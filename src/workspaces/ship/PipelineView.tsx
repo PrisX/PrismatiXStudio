@@ -1,0 +1,261 @@
+import {useEffect, useMemo, useState} from "react";
+import {
+  ArrowRight, FolderOpen, GitCommitHorizontal, Hammer, ListChecks, Loader2, Package, Play, Rocket, Settings2, ShieldCheck,
+  Square, type LucideIcon,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {ship as messages} from "@/lib/i18n/messages/ship";
+import {shell} from "@/lib/host/bridge";
+import {useProject} from "@/lib/project/store";
+import {useTasks, formatBytes, formatElapsed} from "@/lib/ship/tasks";
+import {deriveStages, desktopOutput, runStage, runSteps, stages, taskKey, useShipOptions, type StageId, type StageView} from "@/lib/ship/pipeline";
+import {Button} from "@/components/ui/button";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Field, NumberInput, SwitchInput} from "@/components/studio/fields";
+import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
+import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
+import {useNow} from "@/workspaces/play/PreviewControl";
+import type {ShipView} from "./ShipWorkspace";
+import {useLineage} from "./ShipWorkspace";
+
+const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
+
+export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
+  const t = useT(messages);
+  const tasks = useTasks((state) => state.tasks);
+  const root = useProject((state) => state.root)!;
+  const manifest = useProject((state) => state.manifest);
+  const options = useShipOptions();
+  const views = useMemo(() => deriveStages(tasks), [tasks]);
+  const [selected, setSelected] = useState<StageId>("release");
+  const [stepping, setStepping] = useState(false);
+  const running = stages.some((stage) => views[stage].status === "running") || stepping;
+  const now = useNow(running, 250);
+  const lineage = useLineage();
+
+  // Follow the step that is running.
+  useEffect(() => {
+    const active = stages.find((stage) => views[stage].status === "running");
+    if (active) setSelected(active);
+  }, [views]);
+
+  // A finished release, or a pack that the Verify step then checked.
+  const result = views.release.status === "success" && views.release.result ? views.release.result
+    : views.pack.status === "success" && views.verify.status === "success" && views.pack.source === "step" ? views.pack.result : null;
+  const output = typeof result?.output === "string" ? result.output.replaceAll("\\", "/") : desktopOutput(root, manifest, options);
+  const player = typeof result?.player === "string" ? result.player.replaceAll("\\", "/") : null;
+  const view = views[selected];
+
+  const cancelAll = () => {
+    for (const stage of stages) void useTasks.getState().cancel(taskKey(stage));
+  };
+
+  const steps = async () => {
+    setStepping(true);
+    try {
+      await runSteps();
+    } finally {
+      setStepping(false);
+    }
+  };
+
+  return (
+    <Panel className="min-w-0 flex-1">
+      <PanelHeader icon={Rocket} title={t("pipeline.title")} subtitle={t("pipeline.output", {path: output.startsWith(root) ? output.slice(root.length + 1) : output})}>
+        <OptionsButton />
+      </PanelHeader>
+      <PanelBody className="flex flex-col gap-3 p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-foreground">{t("pipeline.hero")}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("pipeline.heroHint")}</p>
+          </div>
+          {running ? (
+            <Button size="sm" variant="secondary" onClick={cancelAll}>
+              <Square className="size-3 fill-current" /> {t("pipeline.cancel")}
+            </Button>
+          ) : (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => void steps()}>
+                <ListChecks className="size-3.5" strokeWidth={1.75} /> {t("pipeline.steps")}
+              </Button>
+              <Button size="sm" onClick={() => void runStage("release")}>
+                <Rocket className="size-3.5" strokeWidth={1.75} /> {t("pipeline.release")}
+              </Button>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-5 gap-2">
+          {stages.map((stage, index) => (
+            <StageCard
+              key={stage}
+              view={views[stage]}
+              now={now}
+              selected={selected === stage}
+              last={index === stages.length - 1}
+              disabled={running}
+              onSelect={() => setSelected(stage)}
+              onRun={() => void runStage(stage)}
+            />
+          ))}
+        </div>
+
+        {result ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-success/20 bg-success/[0.06] px-3 py-2.5">
+            <Rocket className="size-4 text-success" strokeWidth={1.75} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-foreground">{t("pipeline.ready")}</p>
+              <p className="mt-0.5 truncate font-mono text-2xs text-muted-foreground">
+                {output}{typeof result?.rawBytes === "number" ? ` · ${t("pipeline.resources", {count: Number(result.resources ?? 0), size: formatBytes(result.rawBytes)})}` : ""}
+              </p>
+            </div>
+            <Button size="xs" variant="secondary" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
+            {player && <Button size="xs" variant="secondary" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+            <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
+            {lineage?.lineage && (
+              <p className="flex basis-full items-center gap-1.5 text-2xs text-muted-foreground">
+                <GitCommitHorizontal className="size-3 text-iris" strokeWidth={1.75} />
+                {t("pipeline.commitLineage")}
+                <button type="button" className="text-iris hover:underline" onClick={() => onShow("identities")}>{t("pipeline.aboutLineage")}</button>
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        <div className="flex min-h-[260px] flex-1 flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <TaskStatusIcon status={view.status} />
+            <p className="text-xs font-medium text-foreground">{t(`stage.${selected}`)}</p>
+            <p className="truncate text-2xs text-faint-foreground">{t(`stage.${selected}.detail`)}</p>
+            {view.task && <span className="ml-auto truncate font-mono text-2xs text-faint-foreground">$ prismatix {view.task.args.slice(0, 1).join(" ")}</span>}
+          </div>
+          {view.diagnostics.length > 0 && (
+            <div className="max-h-44 overflow-auto rounded-md border border-white/[0.06] p-1">
+              <DiagnosticList records={view.diagnostics} />
+            </div>
+          )}
+          {view.task?.error && <p className="text-xs text-danger">{view.task.error}</p>}
+          <TaskLog lines={view.lines} className="min-h-40 flex-1" />
+        </div>
+      </PanelBody>
+    </Panel>
+  );
+}
+
+function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
+  view: StageView;
+  now: number;
+  selected: boolean;
+  last: boolean;
+  disabled: boolean;
+  onSelect(): void;
+  onRun(): void;
+}) {
+  const t = useT(messages);
+  const Icon = icons[view.stage];
+  const elapsed = view.startedAt ? (view.status === "running" ? now : view.endedAt ?? now) - view.startedAt : null;
+  const errors = view.diagnostics.filter((record) => record.severity === "error").length;
+  const warnings = view.diagnostics.length - errors;
+  return (
+    <div className="relative">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onSelect}
+        onKeyDown={(event) => (event.key === "Enter" ? onSelect() : undefined)}
+        className={cn(
+          "group flex h-full cursor-pointer flex-col gap-2 rounded-lg border p-2.5 transition-colors duration-150",
+          selected ? "border-iris/45 bg-iris/[0.07]" : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.12]",
+          view.status === "failed" && !selected && "border-danger/30",
+        )}
+      >
+        <div className="flex items-center gap-1.5">
+          <Icon className={cn("size-3.5", view.status === "success" ? "text-success" : "text-muted-foreground")} strokeWidth={1.75} />
+          <span className="text-xs font-medium text-foreground">{t(`stage.${view.stage}`)}</span>
+          <span className="ml-auto"><TaskStatusIcon status={view.status} /></span>
+        </div>
+        <p className="line-clamp-2 min-h-[2lh] text-2xs leading-snug text-faint-foreground">{t(`stage.${view.stage}.detail`)}</p>
+        <div className="mt-auto space-y-1.5">
+          {view.status === "running" ? <ProgressLine progress={view.progress} running /> : (
+            <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+              {view.status === "idle" ? t("stage.notRun") : t(`status.${view.status}`)}
+              {errors > 0 && <span className="text-danger">· {t("stage.errors", {count: errors})}</span>}
+              {warnings > 0 && <span className="text-warning">· {t("stage.warnings", {count: warnings})}</span>}
+            </p>
+          )}
+          <div className="flex items-center gap-1">
+            <span className="font-mono text-2xs text-faint-foreground tabular-nums">{elapsed !== null ? formatElapsed(elapsed) : ""}</span>
+            {view.source === "release" && view.stage !== "release" && <span className="text-2xs text-faint-foreground">· {t("stage.viaRelease")}</span>}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={(event) => {
+                event.stopPropagation();
+                onRun();
+              }}
+              className="ml-auto flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:opacity-40"
+              title={t(`stage.${view.stage}.run`)}
+            >
+              {view.status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" strokeWidth={1.75} />}
+              {t("stage.run")}
+            </button>
+          </div>
+        </div>
+      </div>
+      {!last && <ArrowRight className="absolute top-1/2 -right-[11px] z-10 size-3 -translate-y-1/2 text-faint-foreground/60" strokeWidth={2} />}
+    </div>
+  );
+}
+
+function OptionsButton() {
+  const t = useT(messages);
+  const options = useShipOptions();
+  const set = options.set;
+  const changed = !!(options.output || options.compression || options.archiveShards !== undefined || options.encrypt || options.publisherKey || options.previousPackage || options.noTranscode || options.ignoreDiskSpace);
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="xs" variant={changed ? "secondary" : "ghost"} className={cn(!changed && "text-muted-foreground")}>
+          <Settings2 className="size-3" strokeWidth={1.75} /> {t("options.title")}{changed ? " ·" : ""}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[420px] space-y-3 p-4">
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("options.hint")}</p>
+        <Field label={t("options.output")}><PathField value={options.output} onChange={(value) => set({output: value})} placeholder={t("options.outputPlaceholder")} /></Field>
+        <Field label={t("options.compression")}>
+          <Segmented<string>
+            size="xs"
+            value={options.compression || "default"}
+            onChange={(value) => set({compression: value === "default" ? "" : value as "none" | "fast" | "balanced" | "maximum"})}
+            options={[
+              {value: "default", label: t("options.default")},
+              {value: "none", label: t("options.compression.none")},
+              {value: "fast", label: t("options.compression.fast")},
+              {value: "balanced", label: t("options.compression.balanced")},
+              {value: "maximum", label: t("options.compression.maximum")},
+            ]}
+          />
+        </Field>
+        <Field label={t("options.shards")} hint={t("options.shardsHint")}>
+          <NumberInput value={options.archiveShards} min={1} max={64} placeholder="1" onCommit={(value) => set({archiveShards: value})} />
+        </Field>
+        <Field label={t("options.previous")} hint={t("options.previousHint")}>
+          <PathField value={options.previousPackage} onChange={(value) => set({previousPackage: value})} placeholder="release/v1" />
+        </Field>
+        <Field label={t("options.publisherKey")} hint={t("options.publisherKeyHint")}>
+          <PathField mode="file" value={options.publisherKey} onChange={(value) => set({publisherKey: value})} placeholder="public-key.txt" />
+        </Field>
+        <div className="grid grid-cols-2 gap-x-3">
+          <SwitchInput value={options.encrypt} onCommit={(value) => set({encrypt: value})} label={t("options.encrypt")} />
+          <SwitchInput value={options.noTranscode} onCommit={(value) => set({noTranscode: value})} label={t("options.noTranscode")} />
+          <SwitchInput value={options.ignoreDiskSpace} onCommit={(value) => set({ignoreDiskSpace: value})} label={t("options.ignoreDisk")} />
+        </div>
+        <div className="flex justify-end">
+          <Button size="xs" variant="ghost" disabled={!changed} onClick={() => options.reset()}>{t("options.reset")}</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -1,10 +1,153 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import {useEffect, useState, type ReactNode} from "react";
+import {Fingerprint, FolderOutput, GitBranch, Hammer, MonitorSmartphone, PackageCheck, Rocket, ShieldCheck, type LucideIcon} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {ship as messages} from "@/lib/i18n/messages/ship";
+import {useRegisterCommands} from "@/lib/commands";
+import {useNav} from "@/lib/nav";
+import {useProject} from "@/lib/project/store";
+import {useTasks} from "@/lib/ship/tasks";
+import {useIds} from "@/lib/ship/ids";
+import {readLineage, runStage, runSteps, type Lineage} from "@/lib/ship/pipeline";
+import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {PipelineView} from "./PipelineView";
+import {TargetsView} from "./TargetsView";
+import {IdentitiesView} from "./IdentitiesView";
+import {UpdatesView} from "./UpdatesView";
+import {OutputView} from "./OutputView";
+import {TaskStatusIcon} from "./parts";
+
+// Ship: from a checked project to files players can run, and keeping the
+// saves of players who already have an earlier version working.
+
+export type ShipView = "release" | "targets" | "identities" | "updates" | "output";
+
+const viewKey = "prismatix.ship.view";
+
+function initialView(): ShipView {
+  try {
+    const stored = localStorage.getItem(viewKey);
+    if (stored === "release" || stored === "targets" || stored === "identities" || stored === "updates" || stored === "output") return stored;
+  } catch {
+    // Storage is optional.
+  }
+  return "release";
+}
+
+export function useLineage() {
+  const root = useProject((state) => state.root);
+  const release = useTasks((state) => state.tasks["ship.release"]?.status);
+  const pack = useTasks((state) => state.tasks["ship.pack"]?.status);
+  const revision = useProject((state) => state.revision);
+  const [lineage, setLineage] = useState<{path: string; lineage: Lineage | null; mtime: number | null} | null>(null);
+  useEffect(() => {
+    if (root) void readLineage(root).then(setLineage);
+  }, [root, release, pack, revision]);
+  return lineage;
+}
 
 export default function ShipWorkspace() {
+  const t = useT(messages);
+  const [view, setViewState] = useState<ShipView>(initialView);
+  const reveal = useNav((state) => state.reveal);
+  const manifest = useProject((state) => state.manifest);
+  const releaseTask = useTasks((state) => state.tasks["ship.release"]);
+  const idsStatus = useIds((state) => state.status);
+  const lineage = useLineage();
+
+  const setView = (next: ShipView) => {
+    setViewState(next);
+    try {
+      localStorage.setItem(viewKey, next);
+    } catch {
+      // Not remembered; harmless.
+    }
+  };
+
+  useEffect(() => {
+    if (reveal?.workspace !== "ship") return;
+    const item = reveal.item;
+    if (item === "release" || item === "targets" || item === "identities" || item === "updates" || item === "output") setView(item);
+  }, [reveal]);
+
+  useEffect(() => {
+    if (useIds.getState().status === "unknown") void useIds.getState().check();
+  }, []);
+
+  useRegisterCommands(() => [
+    {id: "ship.release", title: t("cmd.release"), icon: Rocket, group: t("title"), run: () => void runStage("release")},
+    {id: "ship.steps", title: t("cmd.steps"), icon: Hammer, group: t("title"), run: () => void runSteps()},
+    {id: "ship.build", title: t("cmd.build"), icon: Hammer, group: t("title"), run: () => void runStage("build")},
+    {id: "ship.pack", title: t("cmd.pack"), icon: PackageCheck, group: t("title"), run: () => void runStage("pack")},
+    {id: "ship.verify", title: t("cmd.verify"), icon: ShieldCheck, group: t("title"), run: () => void runStage("verify")},
+    {id: "ship.check", title: t("cmd.check"), icon: ShieldCheck, group: t("title"), run: () => void runStage("check")},
+    {id: "ship.ids", title: t("cmd.ids"), icon: Fingerprint, group: t("title"), run: () => {
+      setView("identities");
+      void useIds.getState().check();
+    }},
+  ], [t]);
+
+  const contentVersion = manifest?.contentVersion as string | undefined;
+  const saveVersion = manifest?.saveVersion as number | undefined;
+
+  const items: {id: ShipView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
+    {id: "release", icon: Rocket, label: t("nav.release"), hint: t("nav.release.hint"), badge: releaseTask ? <TaskStatusIcon status={releaseTask.status} /> : undefined},
+    {id: "targets", icon: MonitorSmartphone, label: t("nav.targets"), hint: t("nav.targets.hint")},
+    {id: "identities", icon: Fingerprint, label: t("nav.identities"), hint: t("nav.identities.hint"),
+      badge: idsStatus === "changed" || idsStatus === "missing" ? <Pill tone="warning">!</Pill> : idsStatus === "problem" ? <Pill tone="danger">!</Pill> : undefined},
+    {id: "updates", icon: GitBranch, label: t("nav.updates"), hint: t("nav.updates.hint")},
+    {id: "output", icon: FolderOutput, label: t("nav.output"), hint: t("nav.output.hint")},
+  ];
+
   return (
-    <Panel className="flex-1">
-      <EmptyState icon={Construction} title="ShipWorkspace" description="This workspace is being built." />
-    </Panel>
+    <>
+      <Panel className="w-60 shrink-0">
+        <PanelHeader title={t("title")} />
+        <PanelBody className="flex flex-col">
+          <div className="hairline-b space-y-2 p-3">
+            <p className="truncate text-sm font-medium text-foreground">{manifest?.name ?? "—"}</p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-2xs">
+              <dt className="text-faint-foreground">{t("summary.id")}</dt>
+              <dd className="truncate font-mono text-muted-foreground">{manifest?.id ?? "—"}</dd>
+              <dt className="text-faint-foreground">{t("summary.version")}</dt>
+              <dd className="truncate font-mono text-muted-foreground">{manifest?.version ?? "—"}</dd>
+              <dt className="text-faint-foreground">{t("summary.saveVersion")}</dt>
+              <dd className="truncate font-mono text-muted-foreground">{contentVersion ?? "1"} / {saveVersion ?? 1}</dd>
+              <dt className="text-faint-foreground">{t("summary.lineage")}</dt>
+              <dd className={cn("truncate", lineage?.lineage ? "text-success" : "text-faint-foreground")}>
+                {lineage?.lineage ? t("summary.lineageRecorded") : t("summary.lineageNone")}
+              </dd>
+            </dl>
+          </div>
+          <nav className="flex flex-col gap-0.5 p-2" aria-label={t("title")}>
+            {items.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                >
+                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-iris" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-xs font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
+                    <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{item.hint}</span>
+                  </span>
+                  {item.badge}
+                </button>
+              );
+            })}
+          </nav>
+        </PanelBody>
+      </Panel>
+      {view === "release" && <PipelineView onShow={setView} />}
+      {view === "targets" && <TargetsView />}
+      {view === "identities" && <IdentitiesView />}
+      {view === "updates" && <UpdatesView />}
+      {view === "output" && <OutputView />}
+    </>
   );
 }

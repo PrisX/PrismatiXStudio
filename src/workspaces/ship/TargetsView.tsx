@@ -1,0 +1,456 @@
+import {useEffect, useState, type ReactNode} from "react";
+import {
+  AppWindow, CheckCircle2, CircleAlert, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2, Play,
+  Smartphone, Square,
+} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {ship as messages} from "@/lib/i18n/messages/ship";
+import {app, shell} from "@/lib/host/bridge";
+import {join, useProject} from "@/lib/project/store";
+import type {ProjectManifest} from "@/lib/project/types";
+import {useTasks, type Task} from "@/lib/ship/tasks";
+import {distribution, runStage} from "@/lib/ship/pipeline";
+import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
+import {Button} from "@/components/ui/button";
+import {Textarea} from "@/components/ui/textarea";
+import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
+import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
+import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
+
+type Json = Record<string, unknown>;
+
+function asObject(value: unknown): Json {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
+}
+
+function clean(value: Json): Json | undefined {
+  const result = Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined && item !== "" && !(typeof item === "object" && item !== null && !Array.isArray(item) && Object.keys(item).length === 0)));
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** Writes `distribution.<path>` in prismatix.json, dropping empty values. */
+function useDistribution() {
+  const manifest = useProject((state) => state.manifest);
+  const root = useProject((state) => state.root)!;
+  const dist = distribution(manifest);
+  const update = (patch: (current: Json) => Json) => void useProject.getState().updateManifest((current: ProjectManifest) => {
+    const next = clean(patch(asObject(current.distribution)));
+    const result = {...current};
+    if (next) result.distribution = next;
+    else delete result.distribution;
+    return result;
+  });
+  const set = (key: string, value: unknown) => update((current) => ({...current, [key]: value}));
+  /** Project-relative when inside the project, as prismatix.json writes paths. */
+  const relative = (path: string) => {
+    const normalized = path.replaceAll("\\", "/");
+    return normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+  };
+  return {dist, set, update, relative, root};
+}
+
+function Card({icon: Icon, title, badge, description, children, actions}: {
+  icon: typeof AppWindow;
+  title: string;
+  badge?: ReactNode;
+  description: string;
+  children?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-white/[0.07] bg-white/[0.02]">
+      <header className="flex items-start gap-3 px-4 pt-3.5 pb-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+          <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-medium text-foreground">{title}</h3>
+            {badge}
+          </div>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
+        </div>
+        {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      </header>
+      {children && <div className="hairline-t space-y-3 px-4 py-3.5">{children}</div>}
+    </section>
+  );
+}
+
+function TaskStrip({task}: {task: Task | undefined}) {
+  const [open, setOpen] = useState(false);
+  if (!task) return null;
+  const running = task.status === "running";
+  return (
+    <div className="space-y-2">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 text-left">
+        <TaskStatusIcon status={task.status} />
+        <span className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="block truncate font-mono text-2xs text-faint-foreground">$ prismatix {task.args.join(" ")}</span>}</span>
+      </button>
+      {task.diagnostics.length > 0 && <DiagnosticList records={task.diagnostics} />}
+      {task.error && <p className="text-xs text-danger">{task.error}</p>}
+      {(open || task.status === "failed") && <TaskLog lines={task.lines} className="h-48" />}
+    </div>
+  );
+}
+
+function RunButton({taskKey, label, icon: Icon, onRun, disabled, variant = "default"}: {
+  taskKey: string;
+  label: string;
+  icon: typeof Hammer;
+  onRun(): void;
+  disabled?: boolean;
+  variant?: "default" | "secondary";
+}) {
+  const t = useT(messages);
+  const task = useTasks((state) => state.tasks[taskKey]);
+  if (task?.status === "running") {
+    return <Button size="xs" variant="secondary" onClick={() => void useTasks.getState().cancel(taskKey)}><Square className="size-3 fill-current" /> {t("pipeline.cancel")}</Button>;
+  }
+  return <Button size="xs" variant={variant} disabled={disabled} onClick={onRun}><Icon className="size-3" strokeWidth={1.75} /> {label}</Button>;
+}
+
+export function TargetsView() {
+  const t = useT(messages);
+  return (
+    <Panel className="min-w-0 flex-1">
+      <PanelHeader icon={AppWindow} title={t("targets.title")} subtitle={t("targets.subtitle")} />
+      <PanelBody className="p-3">
+        <div className="mx-auto max-w-3xl space-y-3">
+          <DesktopCard />
+          <TranscodeCard />
+          <WebCard />
+          <AndroidCard />
+        </div>
+      </PanelBody>
+    </Panel>
+  );
+}
+
+function DesktopCard() {
+  const t = useT(messages);
+  const {dist, set, relative, root} = useDistribution();
+  const build = useTasks((state) => state.tasks["ship.target.desktop"]);
+  const [platform, setPlatform] = useState("");
+  useEffect(() => {
+    void app.info().then((info) => setPlatform(info.platform)).catch(() => undefined);
+  }, []);
+  const output = typeof build?.result?.output === "string" ? build.result.output.replaceAll("\\", "/") : null;
+  const player = typeof build?.result?.player === "string" ? build.result.player.replaceAll("\\", "/") : null;
+  const runBuild = async () => {
+    await useProject.getState().saveAll();
+    const task = await useTasks.getState().run("ship.target.desktop", ["build", root, "--json"], {projectRoot: root});
+    if (task.status === "success") toast.success(t("targets.desktop.built"));
+  };
+  return (
+    <Card
+      icon={AppWindow}
+      title={t("targets.desktop.title")}
+      badge={<Pill tone="iris">{platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform || "—"}</Pill>}
+      description={t("targets.desktop.description")}
+      actions={(
+        <>
+          <RunButton taskKey="ship.build" variant="secondary" icon={Hammer} label={t("targets.desktop.artifact")} onRun={() => void runStage("build")} />
+          <RunButton taskKey="ship.target.desktop" icon={Hammer} label={t("targets.desktop.build")} onRun={() => void runBuild()} />
+        </>
+      )}
+    >
+      <Field label={t("targets.desktop.exe")} hint={t("targets.desktop.exeHint")}>
+        <TextInput mono value={dist.executableName as string | undefined} placeholder="PrismatiXPlayer" onCommit={(value) => set("executableName", value.trim() || undefined)} />
+      </Field>
+      <Field label={t("targets.desktop.icon")} hint={t("targets.desktop.iconHint")}>
+        <PathField mode="file" extensions={["ico"]} value={(dist.icon as string | undefined) ?? ""} placeholder="Assets/icon.ico" onChange={(value) => set("icon", value ? relative(value) : undefined)} />
+      </Field>
+      <Field label={t("targets.desktop.output")} hint={t("targets.desktop.outputHint")}>
+        <PathField value={(dist.output as string | undefined) ?? ""} placeholder={`dist/${useProject.getState().manifest?.id ?? "game"}`} onChange={(value) => set("output", value ? relative(value) : undefined)} />
+      </Field>
+      <Field label={t("options.compression")} hint={t("targets.desktop.compressionHint")}>
+        <Segmented<string>
+          size="xs"
+          value={(dist.compression as string | undefined) ?? "balanced"}
+          onChange={(value) => set("compression", value === "balanced" ? undefined : value)}
+          options={[
+            {value: "none", label: t("options.compression.none")},
+            {value: "fast", label: t("options.compression.fast")},
+            {value: "balanced", label: t("options.compression.balanced")},
+            {value: "maximum", label: t("options.compression.maximum")},
+          ]}
+        />
+      </Field>
+      <Field label={t("options.shards")} hint={t("options.shardsHint")}>
+        <NumberInput value={dist.archiveShards as number | undefined} min={1} max={64} placeholder="1" onCommit={(value) => set("archiveShards", value === 1 ? undefined : value)} />
+      </Field>
+      <Field label={t("targets.desktop.linkMedia")} hint={t("targets.desktop.linkMediaHint")}>
+        <SwitchInput value={dist.linkMedia === true} onCommit={(value) => set("linkMedia", value || undefined)} />
+      </Field>
+      <TaskStrip task={build} />
+      {build?.status === "success" && output && (
+        <div className="flex items-center gap-1.5">
+          <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
+          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{output}</span>
+          <Button size="xs" variant="ghost" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
+          {player && <Button size="xs" variant="ghost" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function TranscodeCard() {
+  const t = useT(messages);
+  const {dist, update} = useDistribution();
+  const transcode = dist.transcode === undefined ? null : asObject(dist.transcode);
+  const images = asObject(transcode?.images);
+  const audio = asObject(transcode?.audio);
+  const exclude = Array.isArray(transcode?.exclude) ? (transcode!.exclude as string[]) : [];
+  const [excludeDraft, setExcludeDraft] = useState(exclude.join("\n"));
+  useEffect(() => setExcludeDraft(exclude.join("\n")), [exclude.join("\n")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setTranscode = (patch: (current: Json) => Json | undefined) => update((current) => ({...current, transcode: patch(asObject(current.transcode))}));
+  const setPart = (part: "images" | "audio", key: string, value: unknown) => setTranscode((current) => ({...current, [part]: clean({...asObject(current[part]), [key]: value}) ?? {}}));
+  const lossless = images.quality === "lossless";
+  const vorbis = audio.format === "vorbis";
+
+  return (
+    <Card
+      icon={Minimize2}
+      title={t("targets.transcode.title")}
+      badge={transcode ? <Pill tone="success">{t("targets.on")}</Pill> : <Pill>{t("targets.off")}</Pill>}
+      description={t("targets.transcode.description")}
+      actions={<SwitchInput value={!!transcode} onCommit={(value) => setTranscode(() => (value ? {images: {format: "webp", quality: 90}, audio: {format: "opus", bitrate: 96}} : undefined))} />}
+    >
+      {transcode && (
+        <>
+          <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.transcode.images")}</p>
+          <Field label={t("targets.transcode.quality")} hint={t("targets.transcode.qualityHint")}>
+            <div className="flex items-center gap-2">
+              <NumberInput className="flex-1" value={lossless ? undefined : (images.quality as number | undefined)} min={1} max={100} placeholder="90" onCommit={(value) => setPart("images", "quality", value)} />
+              <SwitchInput value={lossless} onCommit={(value) => setPart("images", "quality", value ? "lossless" : 90)} label={t("targets.transcode.lossless")} />
+            </div>
+          </Field>
+          <Field label={t("targets.transcode.effort")} hint={t("targets.transcode.effortHint")}>
+            <NumberInput value={images.effort as number | undefined} min={0} max={6} placeholder="4" onCommit={(value) => setPart("images", "effort", value)} />
+          </Field>
+          <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.transcode.audio")}</p>
+          <Field label={t("targets.transcode.format")}>
+            <Segmented<string> size="xs" value={vorbis ? "vorbis" : "opus"} onChange={(value) => setTranscode((current) => ({...current, audio: value === "vorbis" ? {format: "vorbis", quality: 5} : {format: "opus", bitrate: 96}}))}
+              options={[{value: "opus", label: "Opus"}, {value: "vorbis", label: "Vorbis"}]} />
+          </Field>
+          {vorbis ? (
+            <Field label={t("targets.transcode.quality")} hint={t("targets.transcode.vorbisHint")}>
+              <NumberInput value={audio.quality as number | undefined} min={-1} max={10} placeholder="5" onCommit={(value) => setPart("audio", "quality", value)} />
+            </Field>
+          ) : (
+            <Field label={t("targets.transcode.bitrate")} hint={t("targets.transcode.bitrateHint")}>
+              <NumberInput value={audio.bitrate as number | undefined} min={6} max={510} unit="kbit/s" placeholder="96" onCommit={(value) => setPart("audio", "bitrate", value)} />
+            </Field>
+          )}
+          <Field label={t("targets.transcode.exclude")} hint={t("targets.transcode.excludeHint")} stacked>
+            <Textarea
+              value={excludeDraft}
+              spellCheck={false}
+              onChange={(event) => setExcludeDraft(event.target.value)}
+              onBlur={() => setTranscode((current) => ({...current, exclude: excludeDraft.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)}))}
+              placeholder="Assets/Music/**"
+              className="well min-h-16 font-mono text-xs"
+            />
+          </Field>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function WebCard() {
+  const t = useT(messages);
+  const root = useProject((state) => state.root)!;
+  const task = useTasks((state) => state.tasks["ship.target.web"]);
+  const [webPlayer, setWebPlayer] = useState("");
+  const [ffmpeg, setFfmpeg] = useState("");
+  const [webPackage, setWebPackage] = useState("");
+  const [server, setServer] = useState<{id: string; url: string} | null>(null);
+  const output = join(root, "dist/web");
+  useEffect(() => {
+    void (async () => {
+      const saved = await readStudioSetting<string>("ship.webPlayer");
+      setWebPlayer(saved ?? (await engineCandidates()).webPlayer ?? "");
+      setFfmpeg((await readStudioSetting<string>("ship.ffmpeg")) ?? "");
+      const running = (await shipHost.servers()).find((item) => item.directory === output);
+      if (running) setServer({id: running.id, url: running.url});
+    })();
+  }, [output]);
+
+  const exportWeb = async () => {
+    await useProject.getState().saveAll();
+    if (server) {
+      await shipHost.stopServe(server.id).catch(() => undefined);
+      setServer(null);
+    }
+    const args = ["pack", root, "--target", "web", "--web-player", webPlayer, ...(webPackage ? ["--web-package", webPackage] : []),
+      ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
+    const result = await useTasks.getState().run("ship.target.web", args, {projectRoot: root});
+    if (result.status === "success") toast.success(t("targets.web.exported"));
+  };
+
+  const preview = async () => {
+    try {
+      const started = server ?? await shipHost.serveWeb(output);
+      setServer(started);
+      await shell.openUrl(started.url);
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+
+  return (
+    <Card
+      icon={Globe}
+      title={t("targets.web.title")}
+      description={t("targets.web.description")}
+      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} disabled={!webPlayer} onRun={() => void exportWeb()} />}
+    >
+      <Field label={t("targets.web.player")} hint={t("targets.web.playerHint")}>
+        <PathField value={webPlayer} placeholder="…/out/package/wasm-player" onChange={(value) => {
+          setWebPlayer(value);
+          void writeStudioSetting("ship.webPlayer", value);
+        }} />
+      </Field>
+      <Field label="FFmpeg" hint={t("targets.web.ffmpegHint")}>
+        <PathField mode="file" value={ffmpeg} placeholder={t("targets.optional")} onChange={(value) => {
+          setFfmpeg(value);
+          void writeStudioSetting("ship.ffmpeg", value);
+        }} />
+      </Field>
+      <Field label={t("targets.web.reuse")} hint={t("targets.web.reuseHint")}>
+        <PathField value={webPackage} placeholder={t("targets.optional")} onChange={setWebPackage} />
+      </Field>
+      <TaskStrip task={task} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground">{output}</span>
+        <Button size="xs" variant="secondary" disabled={task?.status === "running"} onClick={() => void preview()}>
+          <ExternalLink className="size-3" /> {server ? t("targets.web.open") : t("targets.web.preview")}
+        </Button>
+        {server && (
+          <Button size="xs" variant="ghost" onClick={() => void shipHost.stopServe(server.id).then(() => setServer(null))}>
+            <Square className="size-3 fill-current" /> {t("targets.web.stopServer")}
+          </Button>
+        )}
+      </div>
+      {server && <p className="font-mono text-2xs text-success">{server.url}</p>}
+      <ul className="list-disc space-y-1 pl-4 text-2xs leading-relaxed text-faint-foreground">
+        <li>{t("targets.web.host1")}</li>
+        <li>{t("targets.web.host2")}</li>
+        <li>{t("targets.web.host3")}</li>
+      </ul>
+    </Card>
+  );
+}
+
+function Requirement({ok, label, detail}: {ok: boolean | null; label: string; detail?: string | null}) {
+  return (
+    <li className="flex items-start gap-2 text-xs">
+      {ok === null ? <Loader2 className="mt-0.5 size-3.5 animate-spin text-faint-foreground" />
+        : ok ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" strokeWidth={1.75} />
+        : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
+      <span className="min-w-0">
+        <span className="text-foreground">{label}</span>
+        {detail && <span className="block truncate font-mono text-2xs text-faint-foreground">{detail}</span>}
+      </span>
+    </li>
+  );
+}
+
+function AndroidCard() {
+  const t = useT(messages);
+  const {dist, update, relative, root} = useDistribution();
+  const android = asObject(dist.android);
+  const keystore = asObject(android.keystore);
+  const task = useTasks((state) => state.tasks["ship.target.android"]);
+  const [env, setEnv] = useState<HostEnvironment | null>(null);
+  const [envError, setEnvError] = useState(false);
+  const [player, setPlayer] = useState("");
+  const [debug, setDebug] = useState(true);
+  useEffect(() => {
+    void shipHost.env().then(setEnv).catch(() => setEnvError(true));
+    void (async () => setPlayer((await readStudioSetting<string>("ship.androidPlayer")) ?? (await engineCandidates()).androidPlayer ?? ""))();
+  }, []);
+  const setAndroid = (key: string, value: unknown) => update((current) => ({...current, android: clean({...asObject(current.android), [key]: value})}));
+  const setKeystore = (key: string, value: unknown) => setAndroid("keystore", clean({...keystore, [key]: value}));
+  const sdk = env?.env.ANDROID_HOME ?? env?.env.ANDROID_SDK_ROOT ?? null;
+  const apk = typeof task?.result?.apk === "string" ? task.result.apk.replaceAll("\\", "/") : null;
+
+  const build = async () => {
+    await useProject.getState().saveAll();
+    const args = ["pack", root, "--target", "android", "--android-player", player, ...(debug ? ["--debug"] : []), "--json"];
+    const result = await useTasks.getState().run("ship.target.android", args, {projectRoot: root});
+    if (result.status === "success") toast.success(t("targets.android.built"));
+  };
+
+  return (
+    <Card
+      icon={Smartphone}
+      title={t("targets.android.title")}
+      badge={<Pill tone="warning"><FlaskConical className="size-2.5" /> {t("targets.experimental")}</Pill>}
+      description={t("targets.android.description")}
+      actions={<RunButton taskKey="ship.target.android" icon={Smartphone} label={t("targets.android.build")} disabled={!player || !android.applicationId} onRun={() => void build()} />}
+    >
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-2">
+        <Requirement ok={env ? !!(env.env.JAVA_HOME ?? env.tools.java) : envError ? false : null} label={t("targets.android.jdk")} detail={env?.env.JAVA_HOME ?? env?.tools.java} />
+        <Requirement ok={env ? !!sdk : envError ? false : null} label={t("targets.android.sdk")} detail={sdk} />
+        <Requirement ok={env ? !!env.tools.gradle : envError ? false : null} label={t("targets.android.gradle")} detail={env?.tools.gradle} />
+        <Requirement ok={!!player} label={t("targets.android.player")} detail={player || null} />
+      </ul>
+      {envError && <p className="text-2xs text-faint-foreground">{t("targets.envUnavailable")}</p>}
+      <Field label={t("targets.android.playerDir")} hint={t("targets.android.playerHint")}>
+        <PathField value={player} placeholder="…/android/shipped/arm64-v8a" onChange={(value) => {
+          setPlayer(value);
+          void writeStudioSetting("ship.androidPlayer", value);
+        }} />
+      </Field>
+      <Field label={t("targets.android.appId")} hint={t("targets.android.appIdHint")}>
+        <TextInput mono value={android.applicationId as string | undefined} placeholder="com.example.firstlight" onCommit={(value) => setAndroid("applicationId", value.trim() || undefined)} />
+      </Field>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <Field label={t("targets.android.versionCode")}>
+          <NumberInput value={android.versionCode as number | undefined} min={1} placeholder="1" onCommit={(value) => setAndroid("versionCode", value)} />
+        </Field>
+        <Field label={t("targets.android.versionName")}>
+          <TextInput mono value={android.versionName as string | undefined} placeholder={useProject.getState().manifest?.version ?? "1.0.0"} onCommit={(value) => setAndroid("versionName", value.trim() || undefined)} />
+        </Field>
+      </div>
+      <Field label={t("targets.android.label")}>
+        <TextInput value={android.label as string | undefined} placeholder={useProject.getState().manifest?.name ?? ""} onCommit={(value) => setAndroid("label", value.trim() || undefined)} />
+      </Field>
+      <Field label={t("targets.desktop.icon")} hint={t("targets.android.iconHint")}>
+        <PathField mode="file" extensions={["png"]} value={(android.icon as string | undefined) ?? ""} placeholder="Assets/Branding/icon-512.png" onChange={(value) => setAndroid("icon", value ? relative(value) : undefined)} />
+      </Field>
+      <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.android.signing")}</p>
+      <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.android.signingHint")}</p>
+      <Field label={t("targets.android.keystore")}>
+        <PathField mode="file" value={(keystore.path as string | undefined) ?? ""} placeholder="../keys/upload.jks" onChange={(value) => setKeystore("path", value ? relative(value) : undefined)} />
+      </Field>
+      <div className="grid grid-cols-3 gap-x-3 gap-y-3">
+        <Field stacked label={t("targets.android.alias")}>
+          <TextInput mono value={keystore.alias as string | undefined} placeholder="upload" onCommit={(value) => setKeystore("alias", value.trim() || undefined)} />
+        </Field>
+        <Field stacked label={t("targets.android.storeEnv")}>
+          <TextInput mono value={keystore.storePasswordEnv as string | undefined} placeholder="STORE_PASSWORD" onCommit={(value) => setKeystore("storePasswordEnv", value.trim() || undefined)} />
+        </Field>
+        <Field stacked label={t("targets.android.keyEnv")}>
+          <TextInput mono value={keystore.keyPasswordEnv as string | undefined} placeholder="KEY_PASSWORD" onCommit={(value) => setKeystore("keyPasswordEnv", value.trim() || undefined)} />
+        </Field>
+      </div>
+      <SwitchInput value={debug} onCommit={setDebug} label={t("targets.android.debug")} />
+      <TaskStrip task={task} />
+      {apk && task?.status === "success" && (
+        <div className={cn("flex items-center gap-1.5")}>
+          <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
+          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{apk}</span>
+          <Button size="xs" variant="ghost" onClick={() => void shell.reveal(apk)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
+        </div>
+      )}
+      <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.android.status")}</p>
+    </Card>
+  );
+}
