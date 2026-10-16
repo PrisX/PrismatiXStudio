@@ -1,0 +1,204 @@
+import {useEffect, useMemo, useRef, useState} from "react";
+import {useVirtualizer} from "@tanstack/react-virtual";
+import {AlertTriangle, ArrowDownToLine, CircleX, Copy, Info, Eraser, SquareTerminal, Terminal} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {play as messages} from "@/lib/i18n/messages/play";
+import {usePlay, type PlayLine} from "@/lib/play";
+import {openLocation} from "./links";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+
+type Filter = "all" | "problems" | "cli" | "host";
+
+function time(at: number) {
+  const date = new Date(at);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}:${String(date.getSeconds()).padStart(2, "0")}`;
+}
+
+export function LevelIcon({level, className}: {level: PlayLine["level"]; className?: string}) {
+  if (level === "error") return <CircleX className={cn("size-3.5 shrink-0 text-danger", className)} strokeWidth={1.75} />;
+  if (level === "warning") return <AlertTriangle className={cn("size-3.5 shrink-0 text-warning", className)} strokeWidth={1.75} />;
+  if (level === "studio") return <Terminal className={cn("size-3.5 shrink-0 text-iris", className)} strokeWidth={1.75} />;
+  return <Info className={cn("size-3.5 shrink-0 text-faint-foreground/70", className)} strokeWidth={1.75} />;
+}
+
+function Row({entry}: {entry: PlayLine}) {
+  const clickable = !!entry.file;
+  return (
+    <div
+      className={cn(
+        "group flex items-start gap-2 px-3 py-[3px] font-mono text-[11.5px] leading-[18px]",
+        entry.level === "error" && "bg-danger/[0.06]",
+        entry.level === "warning" && "bg-warning/[0.04]",
+        entry.level === "studio" && "mt-1.5 text-iris",
+      )}
+    >
+      <span className="w-14 shrink-0 text-faint-foreground/70 tabular-nums">{time(entry.at)}</span>
+      <LevelIcon level={entry.level} className="mt-[2px] size-3" />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          {entry.code && <span className={cn("shrink-0", entry.level === "error" ? "text-danger" : entry.level === "warning" ? "text-warning" : "text-faint-foreground")}>{entry.code}</span>}
+          <span className={cn("selectable break-words whitespace-pre-wrap", entry.level === "debug" || (entry.source === "host" && entry.level === "info") ? "text-muted-foreground" : "text-foreground")}>
+            {entry.message}
+          </span>
+          {clickable && (
+            <button
+              type="button"
+              onClick={() => openLocation(entry.file, entry.line)}
+              className="shrink-0 text-iris/90 underline-offset-2 hover:underline"
+            >
+              {entry.file}{entry.line ? `:${entry.line}` : ""}{entry.column ? `:${entry.column}` : ""}
+            </button>
+          )}
+        </div>
+        {entry.detail && <p className="selectable mt-0.5 break-words whitespace-pre-wrap text-faint-foreground">{entry.detail}</p>}
+      </div>
+    </div>
+  );
+}
+
+export function ConsoleView() {
+  const t = useT(messages);
+  const log = usePlay((state) => state.log);
+  const status = usePlay((state) => state.status);
+  const clear = usePlay((state) => state.clear);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [follow, setFollow] = useState(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const rows = useMemo(() => {
+    const lowered = query.trim().toLowerCase();
+    return log.filter((entry) => {
+      if (filter === "problems" && entry.level !== "error" && entry.level !== "warning") return false;
+      if (filter === "cli" && entry.source === "host") return false;
+      if (filter === "host" && entry.source !== "host") return false;
+      if (!lowered) return true;
+      return `${entry.code ?? ""} ${entry.message} ${entry.file ?? ""} ${entry.detail ?? ""}`.toLowerCase().includes(lowered);
+    });
+  }, [log, query, filter]);
+
+  // Problems of the current (latest) run, without repeats.
+  const problems = useMemo(() => {
+    let start = 0;
+    for (let index = log.length - 1; index >= 0; index -= 1) {
+      if (log[index]!.level === "studio" && log[index]!.message.startsWith("$ prismatix dev")) {
+        start = index;
+        break;
+      }
+    }
+    const seen = new Set<string>();
+    return log.slice(start).filter((entry) => {
+      if (entry.level !== "error" && entry.level !== "warning") return false;
+      const key = `${entry.code}|${entry.file}|${entry.line}|${entry.message}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [log]);
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 22,
+    overscan: 20,
+  });
+
+  useEffect(() => {
+    if (follow && rows.length > 0) virtualizer.scrollToIndex(rows.length - 1, {align: "end"});
+  }, [rows.length, follow, virtualizer]);
+
+  const onScroll = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
+    if (atBottom !== follow) setFollow(atBottom);
+  };
+
+  const copy = () => {
+    void navigator.clipboard.writeText(rows.map((entry) => entry.text).join("\n"));
+    toast.success(t("console.copied", {count: rows.length}));
+  };
+
+  const errors = problems.filter((entry) => entry.level === "error").length;
+
+  return (
+    <>
+      <Panel className="min-w-0 flex-1">
+        <PanelHeader icon={SquareTerminal} title={t("console.title")} subtitle={t("console.lines", {count: log.length})}>
+          <SearchInput value={query} onChange={setQuery} placeholder={t("console.search")} className="w-52" />
+          <ToolbarDivider />
+          <Segmented<Filter>
+            size="xs"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              {value: "all", label: t("console.filter.all")},
+              {value: "problems", label: t("console.filter.problems")},
+              {value: "cli", label: t("console.filter.cli")},
+              {value: "host", label: t("console.filter.host")},
+            ]}
+          />
+          <ToolbarDivider />
+          <IconButton icon={ArrowDownToLine} label={t("console.follow")} active={follow} onClick={() => setFollow((value) => !value)} />
+          <IconButton icon={Copy} label={t("console.copy")} onClick={copy} disabled={rows.length === 0} />
+          <IconButton icon={Eraser} label={t("console.clear")} onClick={clear} disabled={log.length === 0} />
+        </PanelHeader>
+        <div className="relative min-h-0 flex-1">
+          {log.length === 0 ? (
+            <EmptyState icon={SquareTerminal} title={t("console.empty.title")} description={t("console.empty.description")} className="h-full" />
+          ) : rows.length === 0 ? (
+            <EmptyState title={t("console.noMatch")} className="h-full" />
+          ) : (
+            <div ref={scrollRef} onScroll={onScroll} className="well absolute inset-2 overflow-auto rounded-md py-1">
+              <div style={{height: virtualizer.getTotalSize(), position: "relative"}}>
+                {virtualizer.getVirtualItems().map((item) => (
+                  <div key={rows[item.index]!.id} data-index={item.index} ref={virtualizer.measureElement} className="absolute right-0 left-0" style={{transform: `translateY(${item.start}px)`}}>
+                    <Row entry={rows[item.index]!} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!follow && rows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFollow(true)}
+              className="glass-strong absolute right-6 bottom-5 flex h-7 items-center gap-1.5 rounded-full px-3 text-2xs text-foreground"
+            >
+              <ArrowDownToLine className="size-3" strokeWidth={1.75} /> {t("console.latest")}
+              {status === "running" && <span className="size-1.5 animate-pulse rounded-full bg-success" />}
+            </button>
+          )}
+        </div>
+      </Panel>
+      <Panel className="w-72 shrink-0">
+        <PanelHeader title={t("console.problems")}>
+          {problems.length > 0 && <Pill tone={errors > 0 ? "danger" : "warning"}>{problems.length}</Pill>}
+        </PanelHeader>
+        <PanelBody className="p-1.5">
+          {problems.length === 0 ? (
+            <EmptyState title={t("console.problems.none")} description={t("console.problems.noneHint")} />
+          ) : problems.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              disabled={!entry.file}
+              onClick={() => openLocation(entry.file, entry.line)}
+              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left enabled:hover:bg-white/[0.06]"
+            >
+              <LevelIcon level={entry.level} className="mt-0.5" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs leading-snug text-foreground">{entry.message}</span>
+                <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+                  {entry.code}{entry.file ? ` · ${entry.file}${entry.line ? `:${entry.line}` : ""}` : ""}
+                </span>
+              </span>
+            </button>
+          ))}
+        </PanelBody>
+      </Panel>
+    </>
+  );
+}

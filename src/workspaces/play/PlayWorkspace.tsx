@@ -1,10 +1,115 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import {useEffect, useState, type ReactNode} from "react";
+import {Clapperboard, FlaskConical, Save, SquareTerminal, type LucideIcon} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {play as messages} from "@/lib/i18n/messages/play";
+import {useNav} from "@/lib/nav";
+import {usePlay} from "@/lib/play";
+import {useProject} from "@/lib/project/store";
+import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {PreviewControl} from "./PreviewControl";
+import {ConsoleView} from "./ConsoleView";
+import {StoryboardView} from "./StoryboardView";
+import {JourneysView} from "./JourneysView";
+import {SavesView} from "./SavesView";
+import {useStoryboardTarget} from "./state";
+
+// Play: run the game natively (Preview), scrub through it in the Studio
+// (storyboard), run automated journeys against a QA build, and read saves.
+
+export type PlayView = "storyboard" | "console" | "journeys" | "saves";
+
+const viewKey = "prismatix.play.view";
+
+function initialView(): PlayView {
+  try {
+    const stored = localStorage.getItem(viewKey);
+    if (stored === "storyboard" || stored === "console" || stored === "journeys" || stored === "saves") return stored;
+  } catch {
+    // Storage is optional.
+  }
+  return "storyboard";
+}
 
 export default function PlayWorkspace() {
+  const t = useT(messages);
+  const [view, setViewState] = useState<PlayView>(initialView);
+  const reveal = useNav((state) => state.reveal);
+  const log = usePlay((state) => state.log);
+  const files = useProject((state) => state.files);
+  const root = useProject((state) => state.root);
+
+  const setView = (next: PlayView) => {
+    setViewState(next);
+    try {
+      localStorage.setItem(viewKey, next);
+    } catch {
+      // Not remembered; harmless.
+    }
+  };
+
+  // Other workspaces open a view ("console", "journeys"...) or a Story place on the storyboard.
+  useEffect(() => {
+    if (!reveal || reveal.workspace !== "play") return;
+    if (reveal.item === "console" || reveal.item === "journeys" || reveal.item === "saves" || reveal.item === "storyboard") setView(reveal.item);
+    if (reveal.path && reveal.path.endsWith(".pxstory")) {
+      const scene = useProject.getState().scenes.find((item) => Object.values(item.sources).includes(reveal.path!) || item.path === reveal.path);
+      if (scene) {
+        useStoryboardTarget.getState().set({sceneId: scene.id, line: reveal.line});
+        setView("storyboard");
+      }
+    }
+  }, [reveal]);
+
+  const problems = log.filter((entry) => entry.level === "error").length;
+  const journeys = files.filter((file) => file.kind === "file" && root && file.path.startsWith(`${root}/tests/journeys/`) && /\.(ts|js|mjs)$/u.test(file.path)).length;
+
+  const items: {id: PlayView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
+    {id: "storyboard", icon: Clapperboard, label: t("nav.storyboard"), hint: t("nav.storyboard.hint")},
+    {id: "console", icon: SquareTerminal, label: t("nav.console"), hint: t("nav.console.hint"),
+      badge: problems > 0 ? <Pill tone="danger">{problems}</Pill> : undefined},
+    {id: "journeys", icon: FlaskConical, label: t("nav.journeys"), hint: t("nav.journeys.hint"),
+      badge: journeys > 0 ? <Pill>{journeys}</Pill> : undefined},
+    {id: "saves", icon: Save, label: t("nav.saves"), hint: t("nav.saves.hint")},
+  ];
+
   return (
-    <Panel className="flex-1">
-      <EmptyState icon={Construction} title="PlayWorkspace" description="This workspace is being built." />
-    </Panel>
+    <>
+      <Panel className="w-60 shrink-0">
+        <PanelHeader title={t("title")} />
+        <PanelBody className="flex flex-col">
+          <PreviewControl onShowConsole={() => setView("console")} />
+          <nav className="flex flex-col gap-0.5 p-2" aria-label={t("title")}>
+            {items.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150",
+                    active ? "bg-iris/15" : "hover:bg-white/[0.05]",
+                  )}
+                >
+                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-iris" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block text-xs font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
+                    <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{item.hint}</span>
+                  </span>
+                  {item.badge}
+                </button>
+              );
+            })}
+          </nav>
+        </PanelBody>
+      </Panel>
+      {view === "storyboard" && <StoryboardView />}
+      {view === "console" && <ConsoleView />}
+      {view === "journeys" && <JourneysView />}
+      {view === "saves" && <SavesView />}
+    </>
   );
 }

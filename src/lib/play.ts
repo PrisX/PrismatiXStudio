@@ -1,34 +1,47 @@
 import {create} from "zustand";
 import {cli, on} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
+import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
 
 // The native Preview (`prismatix dev`), started from anywhere in the Studio.
-// One Preview runs at a time; its terminal output is kept for the Play log.
+// One Preview runs at a time; its terminal output is kept, line by line and
+// parsed (diagnostics, host log, progress), for the Play console.
 
-export interface PlayLine {
-  stream: "stdout" | "stderr" | "studio";
-  text: string;
-  at: number;
-}
+/** One console line; `stream`, `text` and `at` are the raw output. */
+export type PlayLine = ConsoleEntry;
 
 interface PlayState {
   processId: string | null;
   status: "idle" | "starting" | "running" | "exited";
+  /** `scene:line` or `scene:label` the Preview started at (null: the title). */
   at: string | null;
   exitCode: number | null;
+  startedAt: number | null;
+  exitedAt: number | null;
   log: PlayLine[];
   start(options?: {at?: string}): Promise<void>;
   stop(): Promise<void>;
+  /** Stops and starts again at the same place. */
+  restart(): Promise<void>;
   clear(): void;
 }
 
 const maxLines = 4000;
+const previewLabel = "studio-preview";
+const splitter = new LineSplitter();
+const ended = new Set<string>();
+
+function studioLine(text: string): PlayLine[] {
+  return appendEntries([], [text], "studio", 1);
+}
 
 export const usePlay = create<PlayState>((set, get) => ({
   processId: null,
   status: "idle",
   at: null,
   exitCode: null,
+  startedAt: null,
+  exitedAt: null,
   log: [],
 
   async start(options = {}) {
@@ -39,17 +52,25 @@ export const usePlay = create<PlayState>((set, get) => ({
     const args = ["dev", root, ...(options.at ? ["--at", options.at] : [])];
     set((state) => ({
       status: "starting",
+      // The previous Preview's exit (if any) no longer concerns this one.
+      processId: null,
       at: options.at ?? null,
       exitCode: null,
-      log: [...state.log, {stream: "studio" as const, text: `$ prismatix ${args.join(" ")}\n`, at: Date.now()}].slice(-maxLines),
+      startedAt: Date.now(),
+      exitedAt: null,
+      log: [...state.log, ...studioLine(`$ prismatix ${args.join(" ")}`)].slice(-maxLines),
     }));
     try {
-      const {id} = await cli.run(args, {projectRoot: root, label: "dev"});
+      const {id} = await cli.run(args, {projectRoot: root, label: previewLabel});
+      // The process may already have been claimed (and even ended) by the
+      // proc.start event below.
+      if (get().processId === id || ended.has(id)) return;
       set({processId: id, status: "running"});
     } catch (error) {
       set((state) => ({
         status: "exited",
-        log: [...state.log, {stream: "stderr", text: `${(error as Error).message}\n`, at: Date.now()}],
+        exitedAt: Date.now(),
+        log: appendEntries(state.log, [`error PXSTUDIO0001: ${(error as Error).message}`], "stderr", maxLines),
       }));
     }
   },
@@ -59,20 +80,37 @@ export const usePlay = create<PlayState>((set, get) => ({
     if (id) await cli.kill(id).catch(() => undefined);
   },
 
+  async restart() {
+    const at = get().at;
+    await get().start(at ? {at} : {});
+  },
+
   clear: () => set({log: []}),
 }));
 
+// Claim the process as soon as it starts, so its first lines are kept.
+on<{id: string; label?: string}>("proc.start", (event) => {
+  const state = usePlay.getState();
+  if (event.label !== previewLabel || state.status !== "starting" || state.processId) return;
+  usePlay.setState({processId: event.id, status: "running"});
+});
+
 on<{id: string; stream: "stdout" | "stderr"; chunk: string}>("proc.output", (event) => {
   if (event.id !== usePlay.getState().processId) return;
-  usePlay.setState((state) => ({log: [...state.log, {stream: event.stream, text: event.chunk, at: Date.now()}].slice(-maxLines)}));
+  const lines = splitter.push(`${event.id}:${event.stream}`, event.chunk);
+  if (lines.length === 0) return;
+  usePlay.setState((state) => ({log: appendEntries(state.log, lines, event.stream, maxLines)}));
 });
 
 on<{id: string; code: number | null}>("proc.exit", (event) => {
   if (event.id !== usePlay.getState().processId) return;
+  ended.add(event.id);
+  const rest = [...splitter.flush(`${event.id}:stdout`), ...splitter.flush(`${event.id}:stderr`)];
   usePlay.setState((state) => ({
     processId: null,
     status: "exited",
     exitCode: event.code,
-    log: [...state.log, {stream: "studio" as const, text: `Preview exited (${event.code ?? "signal"})\n`, at: Date.now()}],
+    exitedAt: Date.now(),
+    log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`Preview exited (${event.code ?? "signal"})`)].slice(-maxLines),
   }));
 });
