@@ -9,6 +9,8 @@ import type {StoryBlock} from "./model";
 export interface StageCharacter {
   alias: string;
   expression?: string;
+  /** `[show alias asset=...]`: an image or .pxportrait shown instead of the expression's. */
+  asset?: string;
   /** 1 left, 2 center, 3 right. */
   slot: 1 | 2 | 3;
   x?: number;
@@ -34,7 +36,8 @@ export interface StageState {
   bgm?: string;
   ambience?: string;
   /** The current line, if the last text block is part of the replay. */
-  dialogue?: {speaker: string | null; text: string; voice?: string};
+  /** `face` is the line's `@alias[face=...]` choice (an expression alias, or "none"). */
+  dialogue?: {speaker: string | null; text: string; voice?: string; face?: string};
   /** Lines collected on the current NVL page. */
   nvl: {speaker: string | null; text: string}[] | null;
   hudVisible: boolean;
@@ -85,7 +88,9 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       if ((expression || position) && state.characters.some((character) => character.alias === block.speaker))
         showOptions(state, block.speaker, {expression, position});
       const voice = options.find((arg) => arg.name === "voice")?.raw;
+      const face = options.find((arg) => arg.name === "face")?.raw;
       say(state, block.speaker, block.text, voice ? decodeValue(voice) : undefined);
+      if (face && state.dialogue) state.dialogue.face = decodeValue(face);
       return;
     }
     case "narration":
@@ -120,6 +125,9 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       if (!alias) break;
       showOptions(state, alias, {expression: read("expression"), position: read("position")});
       const character = state.characters.find((item) => item.alias === alias)!;
+      const asset = read("asset") ?? block.args.find((arg) => arg.name === "sprite")?.raw;
+      if (asset) character.asset = decodeValue(asset);
+      else if (read("expression")) character.asset = undefined;
       if (read("position")) {
         character.x = number(read("x"));
         character.y = number(read("y"));

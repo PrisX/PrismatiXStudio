@@ -110,7 +110,9 @@ export function StageView({state, className, showWindow = true, reveal}: {
             {state.images.filter((image) => image.z < 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
             {state.characters.map((character) => {
               const info = findCharacter(characters, character.alias);
-              const src = expressionPath(root, info, character.expression);
+              const src = character.asset
+                ? resolve("sprite", character.asset) ?? join(root, character.asset)
+                : expressionPath(root, info, character.expression);
               // As the Player's Stage: native size × scale, centred on the slot
               // (25% / 50% / 75% of the width) and standing on the bottom edge.
               const style = {
@@ -190,8 +192,10 @@ function messageFace(root: string, characters: readonly CharacterInfo[], state: 
   const info = findCharacter(characters, alias);
   const doc = info?.doc;
   if (!doc) return undefined;
+  const lineFace = state.dialogue?.face;
+  if (lineFace === "none") return undefined;
   const onStage = state.characters.find((character) => character.alias === alias || doc.aliases.includes(character.alias));
-  const expression = onStage?.expression;
+  const expression = lineFace ?? onStage?.expression;
   const match = (expression && doc.expressions.find((item) => item.name === expression || item.aliases.includes(expression) || item.id === expression)) ||
     doc.expressions.find((item) => item.aliases.includes("default")) || doc.expressions[0];
   return match?.facePath ? join(root, match.facePath) : undefined;
