@@ -1,5 +1,5 @@
 import * as React from "react";
-import {Check, ChevronDown, Copy, ImageOff, Pause, Play, RotateCcw} from "lucide-react";
+import {Check, ChevronDown, Copy, ImageOff, Pause, Play, RotateCcw, TextCursorInput} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -8,6 +8,8 @@ import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
 import {basename, useProject} from "@/lib/project/store";
 import {copyText} from "@/lib/motion/client";
+import {insertAtStoryCursor} from "@/lib/story/insert";
+import {useStoryCursor} from "@/lib/story/cursor";
 import {ease, engineEaseNames} from "@/lib/motion/easing";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {IconButton} from "@/components/studio/primitives";
@@ -29,6 +31,7 @@ export function useResolution() {
 
 /** A Story line ready to paste, with a copy button. */
 export function StoryLine({line, hint, className, extra}: {line: string; hint?: React.ReactNode; className?: string; extra?: React.ReactNode}) {
+  const lineText = line;
   const t = useMotionT();
   const [copied, setCopied] = React.useState(false);
   const copy = async () => {
@@ -38,12 +41,24 @@ export function StoryLine({line, hint, className, extra}: {line: string; hint?: 
       setTimeout(() => setCopied(false), 1400);
     }
   };
+  const at = useStoryCursor((state) => state.at);
+  const insert = async () => {
+    const line = await insertAtStoryCursor(lineText.split(/\r?\n/u));
+    if (line !== null && at) toast.success(t("copy.inserted", {at: `${at.split(":")[0]}:${line}`}));
+  };
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <code className="well selectable flex h-8 min-w-0 flex-1 items-center overflow-x-auto rounded-md px-2.5 font-mono text-xs whitespace-nowrap text-cat-effect">
         {line}
       </code>
       {extra}
+      <IconButton
+        icon={TextCursorInput}
+        label={at ? `${t("copy.insert")} · ${at}` : t("copy.noCursor")}
+        disabled={!at}
+        size="md"
+        onClick={() => void insert()}
+      />
       <button
         type="button"
         onClick={() => void copy()}

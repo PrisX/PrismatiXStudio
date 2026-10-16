@@ -38,6 +38,9 @@ export const motion = defineMessages({
     "file.trashed": "已將 {name} 移到垃圾桶",
 
     "copy.line": "複製",
+    "copy.insert": "插入到劇本游標處",
+    "copy.inserted": "已插入 {at}",
+    "copy.noCursor": "先在劇本中選一行，再插入到那裡",
     "copy.done": "已複製",
     "copy.hint": "到劇本裡貼上即可使用。",
     "copy.where": "貼到劇本中要播放的位置",
@@ -558,6 +561,9 @@ export const motion = defineMessages({
     "file.trashed": "Moved {name} to the trash",
 
     "copy.line": "Copy",
+    "copy.insert": "Insert at the Story cursor",
+    "copy.inserted": "Inserted at {at}",
+    "copy.noCursor": "Select a line in the Story editor first",
     "copy.done": "Copied",
     "copy.hint": "Paste it into a Story to use it.",
     "copy.where": "Paste where the Story should play it",
