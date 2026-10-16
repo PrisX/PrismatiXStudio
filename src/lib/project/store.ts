@@ -73,7 +73,8 @@ export interface ProjectState {
   revision: number;
 
   open(root: string): Promise<void>;
-  close(): void;
+  /** Closes the project; it is no longer reopened on launch unless `keepLast`. */
+  close(options?: {keepLast?: boolean}): void;
   reload(): Promise<void>;
   refreshFiles(): Promise<void>;
   loadText(path: string): Promise<string>;
@@ -84,6 +85,17 @@ export interface ProjectState {
   validate(): Promise<void>;
   abs(relativePath: string): string;
   rel(absolutePath: string): string;
+}
+
+const lastProjectKey = "prismatix.lastProject";
+
+/** The project open when the Studio last closed, reopened on launch. */
+export function lastProject(): string | null {
+  try {
+    return localStorage.getItem(lastProjectKey);
+  } catch {
+    return null;
+  }
 }
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -189,7 +201,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   async open(target) {
     const detected = await app.detectProject(target);
     if (!detected) throw new Error("not-a-project");
-    get().close();
+    get().close({keepLast: true});
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
     await get().reload();
     const located = await cli.locate(detected.root).catch(() => null);
@@ -201,10 +213,22 @@ export const useProject = create<ProjectState>((set, get) => ({
       void handleExternalChange(change.path, change.exists);
     });
     void rememberRecent(detected.root, get().manifest?.name ?? basename(detected.root));
+    try {
+      localStorage.setItem(lastProjectKey, detected.root);
+    } catch {
+      // Without storage the Studio simply starts at Home next time.
+    }
     void get().validate();
   },
 
-  close() {
+  close(options?: {keepLast?: boolean}) {
+    if (!options?.keepLast && get().root) {
+      try {
+        localStorage.removeItem(lastProjectKey);
+      } catch {
+        // Nothing to forget.
+      }
+    }
     for (const timer of saveTimers.values()) clearTimeout(timer);
     saveTimers.clear();
     unwatch?.();

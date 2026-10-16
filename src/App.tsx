@@ -7,7 +7,7 @@ import {common} from "@/lib/i18n/messages/common";
 import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
-import {useProject} from "@/lib/project/store";
+import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri} from "@/lib/host/native";
 import {workspaces} from "@/workspaces/registry";
@@ -68,6 +68,11 @@ export default function App() {
   const loading = useProject((state) => state.loading);
 
   useEffect(() => installGlobalShortcuts(), []);
+  // Pick up where the author left off; a project that moved just shows Home.
+  useEffect(() => {
+    const last = lastProject();
+    if (last && !useProject.getState().root) void useProject.getState().open(last).catch(() => useProject.getState().close());
+  }, []);
   useEffect(() => {
     if (isTauri()) document.documentElement.dataset.windowEffects = "on";
   }, []);
