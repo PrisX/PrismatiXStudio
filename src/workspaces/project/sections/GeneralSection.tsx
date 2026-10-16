@@ -9,7 +9,7 @@ import {
 import {NumberInput, Picker, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
-import {Callout, Chips, Group, PageHeader, PathPicker, Row} from "../ui/bits";
+import {Callout, Chips, Group, PageHeader, PathPicker, Row} from "@/components/studio/form-bits";
 
 export function GeneralSection() {
   const t = useT(messages);

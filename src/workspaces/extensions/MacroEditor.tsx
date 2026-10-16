@@ -16,8 +16,8 @@ import {
 import {Picker} from "@/components/studio/fields";
 import {Pill} from "@/components/studio/primitives";
 import {openExternally} from "@/components/studio/open-external";
-import {CodeEditor} from "@/workspaces/project/ui/CodeEditor";
-import {CellInput, IssueLine, MiniButton, Snippet, TextButton} from "@/workspaces/project/ui/bits";
+import {CodeEditor} from "@/components/studio/code-editor";
+import {CellInput, IssueLine, MiniButton, Snippet, TextButton} from "@/components/studio/form-bits";
 import {Block, UsageList} from "./DeclarationEditor";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;

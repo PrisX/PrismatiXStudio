@@ -9,7 +9,7 @@ import {
 } from "@/lib/extensions/manifest";
 import {NumberInput, Picker, TextInput} from "@/components/studio/fields";
 import {Switch} from "@/components/ui/switch";
-import {CellInput, Chips, IssueLine, MiniButton, TextButton} from "@/workspaces/project/ui/bits";
+import {CellInput, Chips, IssueLine, MiniButton, TextButton} from "@/components/studio/form-bits";
 import {issueText} from "./issues";
 
 // The parameters of one command or Action: a compact table (name, type,

@@ -6,7 +6,7 @@ import {useProject} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {isSafeAuthorPath, isSafePath, manifestDefaults, patchManifest} from "@/lib/project-settings/manifest";
 import type {PickerOption} from "@/components/studio/fields";
-import {Callout, Group, ListEditor, PageHeader, PathPicker, Row, TextButton, useFileOptions} from "../ui/bits";
+import {Callout, Group, ListEditor, PageHeader, PathPicker, Row, TextButton, useFileOptions} from "@/components/studio/form-bits";
 
 const categories = ["bg", "rule", "sprite", "voice", "bgm", "se", "ambience", "video"] as const;
 

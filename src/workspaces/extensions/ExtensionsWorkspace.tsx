@@ -16,7 +16,7 @@ import {contractKey, normalizeContract} from "@/lib/extensions/host-actions";
 import {settingOf} from "@/lib/project-settings/manifest";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
-import {Callout, Snippet, TextButton} from "@/workspaces/project/ui/bits";
+import {Callout, Snippet, TextButton} from "@/components/studio/form-bits";
 import {ExtensionEditor, type DeclarationRef, type ExtensionTab} from "./ExtensionEditor";
 import {MacroEditor} from "./MacroEditor";
 import {HostActionsEditor} from "./HostActionsEditor";

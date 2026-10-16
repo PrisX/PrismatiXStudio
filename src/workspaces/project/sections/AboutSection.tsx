@@ -7,7 +7,7 @@ import {app, cli, fs, shell} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
 import {PrismMark} from "@/components/shell/TitleBar";
 import {Pill} from "@/components/studio/primitives";
-import {Group, MiniButton, Row} from "../ui/bits";
+import {Group, MiniButton, Row} from "@/components/studio/form-bits";
 
 interface AboutInfo {
   studioVersion: string | null;

@@ -7,7 +7,7 @@ import {useProject} from "@/lib/project/store";
 import {fileKind, type FileKind} from "@/lib/project/assets";
 import {Picker, type PickerOption} from "@/components/studio/fields";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
-import {CodeEditor, jsonErrorLocation} from "./CodeEditor";
+import {CodeEditor, jsonErrorLocation} from "./code-editor";
 
 // Small building blocks shared by the Project and Extensions workspaces:
 // settings rows with a one-line explanation, ordered lists, path pickers and

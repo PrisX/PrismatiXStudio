@@ -10,7 +10,7 @@ import {fileUrl} from "@/lib/host/bridge";
 import {emptyLocale, localeFilesIn, localePath, stringKeyPattern, type LocaleDocument} from "@/lib/project-settings/locales";
 import {isSafePath} from "@/lib/project-settings/manifest";
 import {Segmented, SearchInput, Pill, EmptyState} from "@/components/studio/primitives";
-import {CellInput, Group, IssueLine, ListEditor, MiniButton, PageHeader, TextButton, useFileOptions} from "../ui/bits";
+import {CellInput, Group, IssueLine, ListEditor, MiniButton, PageHeader, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {localeName} from "./GeneralSection";
 
 interface LocaleState {

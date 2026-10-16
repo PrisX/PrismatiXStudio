@@ -11,9 +11,9 @@ import {EmptyState, IconButton, SearchInput, Segmented} from "@/components/studi
 import {
   listEngineDocs, projectDocs, searchDocs, tableOfContents, type DocEntry, type LinkTarget,
 } from "@/lib/project-settings/docs";
-import {CodeEditor} from "../ui/CodeEditor";
+import {CodeEditor} from "@/components/studio/code-editor";
 import {Markdown} from "../ui/Markdown";
-import {TextButton} from "../ui/bits";
+import {TextButton} from "@/components/studio/form-bits";
 
 interface Location {
   path: string;

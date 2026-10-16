@@ -24,8 +24,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
-import {CodeEditor} from "@/workspaces/project/ui/CodeEditor";
-import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/workspaces/project/ui/bits";
+import {CodeEditor} from "@/components/studio/code-editor";
+import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {issueText} from "./issues";
 

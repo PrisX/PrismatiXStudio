@@ -13,7 +13,7 @@ import type {Usage} from "@/lib/extensions/stories";
 import {TextInput} from "@/components/studio/fields";
 import {Pill, Segmented} from "@/components/studio/primitives";
 import {Switch} from "@/components/ui/switch";
-import {IssueLine, Snippet, TextButton} from "@/workspaces/project/ui/bits";
+import {IssueLine, Snippet, TextButton} from "@/components/studio/form-bits";
 import {ParameterTable} from "./ParameterTable";
 import {issueText} from "./issues";
 

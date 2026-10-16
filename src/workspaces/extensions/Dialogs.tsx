@@ -11,7 +11,7 @@ import {isSafeAuthorPath, patchManifest} from "@/lib/project-settings/manifest";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
-import {IssueLine, Snippet} from "@/workspaces/project/ui/bits";
+import {IssueLine, Snippet} from "@/components/studio/form-bits";
 import {appendToStory} from "./MacroEditor";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;

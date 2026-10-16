@@ -7,7 +7,7 @@ import {useProject} from "@/lib/project/store";
 import {patchSetting, settingOf} from "@/lib/project-settings/manifest";
 import {formatCondition, parseCondition, type ProfileCondition} from "@/lib/project-settings/player";
 import {inputClass} from "@/components/studio/fields";
-import {Group, JsonValueEditor, useRawToggle} from "../ui/bits";
+import {Group, JsonValueEditor, useRawToggle} from "@/components/studio/form-bits";
 
 // Pieces of the Player settings page: a group whose form can flip to the raw
 // JSON of the keys it edits, and a field for profile conditions.

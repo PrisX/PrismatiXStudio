@@ -6,8 +6,8 @@ import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
 import {EmptyState, SearchInput} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
-import {CodeEditor, jsonErrorLocation} from "../ui/CodeEditor";
-import {TextButton} from "../ui/bits";
+import {CodeEditor, jsonErrorLocation} from "@/components/studio/code-editor";
+import {TextButton} from "@/components/studio/form-bits";
 
 const jsonExtensions = [
   ".json", ".pxextension", ".pxgame", ".pxindex", ".pxcharacter", ".pxportrait", ".pxmotion", ".pxtimeline", ".pxeffect",

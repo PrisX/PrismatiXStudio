@@ -9,7 +9,7 @@ import {isTauri, modKey, pickFiles, pickFolder} from "@/lib/host/native";
 import {editorNames, readPreferences, writePreferences, type StudioPreferences} from "@/lib/project-settings/preferences";
 import {Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
-import {Callout, Group, PageHeader, Row, TextButton} from "../ui/bits";
+import {Callout, Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
 
 export function PreferencesSection() {
   const t = useT(messages);

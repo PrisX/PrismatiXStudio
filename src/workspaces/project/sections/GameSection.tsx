@@ -19,7 +19,7 @@ import {NumberInput, Picker} from "@/components/studio/fields";
 import {EmptyState, Pill, Segmented} from "@/components/studio/primitives";
 import {Switch} from "@/components/ui/switch";
 import {Button} from "@/components/ui/button";
-import {CellInput, Chips, Group, IssueLine, JsonValueEditor, MiniButton, PageHeader, PathPicker, TextButton} from "../ui/bits";
+import {CellInput, Chips, Group, IssueLine, JsonValueEditor, MiniButton, PageHeader, PathPicker, TextButton} from "@/components/studio/form-bits";
 
 type Tab = "variables" | "gallery" | "unlockables" | "input";
 

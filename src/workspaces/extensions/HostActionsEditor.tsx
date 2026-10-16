@@ -14,7 +14,7 @@ import {Picker} from "@/components/studio/fields";
 import {EmptyState} from "@/components/studio/primitives";
 import {Switch} from "@/components/ui/switch";
 import {Button} from "@/components/ui/button";
-import {Callout, CellInput, IssueLine, JsonValueEditor, MiniButton, Snippet, TextButton} from "@/workspaces/project/ui/bits";
+import {Callout, CellInput, IssueLine, JsonValueEditor, MiniButton, Snippet, TextButton} from "@/components/studio/form-bits";
 import {Block, SafetyEditor} from "./DeclarationEditor";
 
 export function HostActionsEditor({extensionActionIds}: {extensionActionIds: ReadonlySet<string>}) {

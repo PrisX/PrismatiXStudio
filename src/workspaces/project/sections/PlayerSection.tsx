@@ -14,7 +14,7 @@ import {NumberInput, Picker, SwitchInput, TextInput} from "@/components/studio/f
 import {Segmented} from "@/components/studio/primitives";
 import {Slider} from "@/components/ui/slider";
 import {Switch} from "@/components/ui/switch";
-import {CellInput, Chips, IssueLine, JsonValueEditor, ListEditor, MiniButton, PageHeader, PathPicker, Row, TextButton, useFileOptions} from "../ui/bits";
+import {CellInput, Chips, IssueLine, JsonValueEditor, ListEditor, MiniButton, PageHeader, PathPicker, Row, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {ConditionInput, SettingGroup, useSetting} from "./player-parts";
 
 const audioFilter = (_path: string, kind: string) => kind === "audio";
