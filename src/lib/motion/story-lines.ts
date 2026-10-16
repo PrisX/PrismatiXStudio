@@ -1,0 +1,73 @@
+// The Story line each preview produces, written the short way an author
+// would type it: positional values first, options that equal the engine
+// default left out.
+
+export function formatMs(ms: number): string {
+  const rounded = Math.round(ms);
+  if (rounded >= 1000 && rounded % 100 === 0) return `${Number((rounded / 1000).toFixed(2))}s`;
+  return `${rounded}ms`;
+}
+
+function option(name: string, value: string | number | boolean | undefined): string {
+  if (value === undefined || value === "") return "";
+  return ` ${name}=${value}`;
+}
+
+export function motionLine(path: string, options: {await?: boolean; speed?: number} = {}): string {
+  return `[motion ${path}${options.await ? " await=true" : ""}${options.speed !== undefined && options.speed !== 1 ? ` speed=${options.speed}` : ""}]`;
+}
+
+export function timelineLine(path: string, options: {await?: boolean; speed?: number} = {}): string {
+  return `[timeline ${path}${options.await ? " await=true" : ""}${options.speed !== undefined && options.speed !== 1 ? ` speed=${options.speed}` : ""}]`;
+}
+
+export type ActTarget = {kind: "character"; alias: string} | {kind: "bg"} | {kind: "image"; name: string} | {kind: "window"};
+
+export function actLine(target: ActTarget, preset: string, options: {size?: number; timeMs?: number; loop?: number; ease?: string}): string {
+  const who = target.kind === "character" ? target.alias : target.kind === "bg" ? "bg" : target.kind === "window" ? "window" : `image=${target.name}`;
+  const parts = `[act ${who} ${preset}`;
+  if (preset === "stop") return `${parts}]`;
+  return `${parts}${option("size", options.size || undefined)}${option("time", options.timeMs ? formatMs(options.timeMs) : undefined)}${
+    option("loop", options.loop !== undefined && options.loop !== 1 ? options.loop : undefined)}${option("ease", options.ease || undefined)}]`;
+}
+
+export function moveLine(alias: string, options: {position?: string; x?: number; y?: number; scale?: number; rotate?: number; durationMs?: number; ease?: string; wait?: boolean}): string {
+  const tweened = options.x !== undefined || options.y !== undefined || options.scale !== undefined || options.rotate !== undefined;
+  return `[move ${alias}${option("position", options.position)}${option("x", options.x)}${option("y", options.y)}${option("scale", options.scale)}${
+    option("rotate", options.rotate)}${tweened && options.durationMs !== undefined && options.durationMs !== 600 ? option("duration", formatMs(options.durationMs)) : ""}${
+    tweened && options.ease && options.ease !== "outCubic" ? option("ease", options.ease) : ""}${options.wait ? " wait=true" : ""}]`;
+}
+
+export function showLine(alias: string, expression: string | undefined, position: string, transition: boolean): string {
+  return `[show ${alias}${expression ? ` ${expression}` : ""} ${position}${transition ? "" : " transition=false"}]`;
+}
+
+export function transitionLine(options: {durationMs: number; rule?: string; vague?: number; wait?: boolean}): string {
+  return `[transition ${formatMs(options.durationMs)}${option("rule", options.rule)}${options.rule && options.vague !== undefined && options.vague !== 64 ? option("vague", options.vague) : ""}${options.wait === false ? " wait=false" : ""}]`;
+}
+
+export function bgLine(asset: string, options: {durationMs?: number; rule?: string; vague?: number}): string {
+  return `[bg ${asset}${options.durationMs !== undefined ? option("duration", formatMs(options.durationMs)) : ""}${option("rule", options.rule)}${
+    options.rule && options.vague !== undefined && options.vague !== 64 ? option("vague", options.vague) : ""}]`;
+}
+
+export function shakeLine(options: {durationMs: number; amplitude?: number; dir?: string; count?: number; target?: string}): string {
+  return `[shake ${formatMs(options.durationMs)}${options.amplitude !== undefined ? ` ${options.amplitude}` : ""}${option("dir", options.dir)}${
+    options.dir && options.count !== undefined && options.count !== 10 ? option("count", options.count) : ""}${options.target === "window" ? " target=window" : ""}]`;
+}
+
+export function flashLine(options: {color: string; alpha: number; durationMs: number; loop: number}): string {
+  const color = options.color.replace(/^#/u, "").toUpperCase().slice(0, 6);
+  return `[flash${color !== "FFFFFF" ? ` color=${color}` : ""}${options.alpha !== 1 ? ` alpha=${options.alpha}` : ""}${
+    options.durationMs !== 200 ? ` duration=${formatMs(options.durationMs)}` : ""}${options.loop !== 1 ? ` loop=${options.loop}` : ""}]`;
+}
+
+export function toneLine(mode: string): string {
+  return `[tone ${mode}]`;
+}
+
+export function cameraLine(options: {x?: number; y?: number; zoom?: number; durationMs?: number; ease?: string; wait?: boolean}): string {
+  return `[camera${option("x", options.x)}${option("y", options.y)}${option("zoom", options.zoom)}${
+    options.durationMs !== undefined && options.durationMs !== 600 ? option("duration", formatMs(options.durationMs)) : ""}${
+    options.ease && options.ease !== "outCubic" ? option("ease", options.ease) : ""}${options.wait === false ? " wait=false" : ""}]`;
+}
