@@ -13,6 +13,8 @@ import {randomBytes} from "node:crypto";
 import {createReadStream} from "node:fs";
 import {stat} from "node:fs/promises";
 import path from "node:path";
+import {readdirSync} from "node:fs";
+import {pathToFileURL} from "node:url";
 import {methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
 
@@ -26,6 +28,13 @@ const option = (name: string) => {
 const dev = flag("dev");
 const token = option("token") ?? (dev ? "dev" : randomBytes(24).toString("hex"));
 const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRIDGE_PORT ?? 47621 : 0));
+
+// Workspaces add their own methods in bridge/methods-<area>.ts files that
+// export `methods`; they are merged here so no shared file needs editing.
+for (const file of readdirSync(import.meta.dirname).filter((name) => /^methods-[\w-]+\.ts$/u.test(name)).sort()) {
+  const extra = await import(pathToFileURL(path.join(import.meta.dirname, file)).href) as {methods?: typeof methods};
+  Object.assign(methods, extra.methods ?? {});
+}
 
 const clients = new Set<ServerResponse>();
 const context: BridgeContext = {

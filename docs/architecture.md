@@ -1,0 +1,90 @@
+# PrismatiX Studio architecture
+
+PrismatiX Studio is a desktop authoring app for PrismatiXEngine games: a Tauri 2
+shell around a React + TypeScript UI, with a Node "bridge" process that owns
+the disk, the Authoring SDK and the CLI. The files of a PrismatiX project stay
+the single source of truth; every workspace is a lossless view of them.
+
+```text
+PrismatiXStudio/
+├── bridge/                 Node process: files, SDK, CLI, shell (HTTP on 127.0.0.1)
+│   ├── server.ts           routes /bridge/rpc, /bridge/events (SSE), /bridge/file
+│   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
+│   └── methods-<area>.ts   optional per-area methods, merged automatically
+├── src-tauri/              Rust shell: window, dialogs, starts the bridge
+├── src/
+│   ├── App.tsx             shell: title bar, rail, workspace, status bar
+│   ├── components/
+│   │   ├── ui/             shadcn/ui primitives (do not restyle per use)
+│   │   ├── studio/         Studio primitives: Panel, IconButton, fields, colour picker
+│   │   ├── shell/          title bar, rail, status bar, palette, home
+│   │   └── stage/          StageView: draws a StageState at game resolution
+│   ├── lib/
+│   │   ├── host/           bridge client (fs, cli, shell, app) and native (Tauri) helpers
+│   │   ├── project/        project store (manifest, files, characters, scenes, docs, validation)
+│   │   ├── story/          Story model: parse/serialize, catalog, edit, analyze, stage simulation
+│   │   ├── i18n/           defineMessages/useT and one message table per area
+│   │   ├── commands.ts     command registry + global shortcuts
+│   │   ├── nav.ts          active workspace and cross-workspace "reveal"
+│   │   └── play.ts         native Preview process (prismatix dev)
+│   └── workspaces/<id>/    one folder per workspace, lazy-loaded
+└── docs/
+```
+
+## Running
+
+```bash
+pnpm install
+pnpm bridge          # node bridge/server.ts --dev  (port 47621, token "dev")
+pnpm dev             # Vite on :1420, proxies /bridge to the bridge
+pnpm tauri dev       # the desktop app (starts its own bridge)
+```
+
+The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
+falls back to the sibling `../PrismatiXEngine` workspace (or `PRISMATIX_ENGINE_ROOT`).
+
+## Conventions
+
+- **Files are the truth.** Read and write project files through `useProject`
+  (`loadText`, `setText` autosaves after 700 ms, `writeJson`, `updateManifest`).
+  Never keep a second copy of project state that can drift; derive views.
+- **Structural project changes go through the CLI** when the CLI has a command
+  for them (`add scene`, `add character`, `eject ui`, `ids --sync`), via
+  `cli.exec` / `cli.run`, then `useProject.getState().reload()`.
+- **Nothing is deleted outright.** Use `fs.trash(path, root)`, which moves files
+  into `<project>/.prismatix-studio/trash/`, and offer Undo (`fs.restore`).
+- **Story text** is edited through `useStoryDocument(path)` (blocks) or as text;
+  `parseStoryText`/`serializeStory` round-trip byte for byte. Change one block with
+  `withChanges(block, fields)`; read and write command arguments with
+  `readParam`/`writeParam` so authored spelling is kept.
+- **Strings** live in `src/lib/i18n/messages/<area>.ts` (`defineMessages`, zh + en
+  columns, identical keys). Never hard-code UI text in components.
+- **Commands and shortcuts**: register with `useRegisterCommands` so they appear
+  in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
+  Global keys already taken: mod+1…9, mod+, (workspaces), mod+k, mod+shift+p,
+  mod+s, mod+shift+b (validate), F5 / shift+F5 (play).
+- **Cross-workspace navigation**: `useNav.getState().show({workspace, path, line, item})`;
+  a workspace reacts to `useNav((s) => s.reveal)` when `reveal.workspace` is its id.
+- **Play from here**: `useStoryCursor.getState().set(sceneId, line)` while the
+  author works in a Story; the title-bar Play button and F5 start there.
+- **Bridge additions**: put new methods in `bridge/methods-<area>.ts`
+  (`export const methods = {"area.name": async (params, context) => ...}`) and
+  typed client wrappers in `src/lib/<area>/` — do not edit `bridge/methods.ts`.
+
+## Visual system
+
+Black ground (`--background`), frosted glass layers (`.glass`, `.glass-strong`)
+on an 8px gutter, recessed wells (`.well`) for inputs and canvases, hairlines
+(`.hairline-b/t`). White primary buttons; iris (`text-iris`, `bg-iris/15`) only
+for selection and focus. Story command families have their own hue
+(`categoryTone` in `lib/story/catalog.ts`). Geist for UI, Geist Mono for numbers
+and source; base text 13px (`text-sm`), labels 12px (`text-xs`), meta 11px
+(`text-2xs`). Lucide icons at `strokeWidth={1.75}`, 14–16px. Motion 150–250 ms,
+state changes only. A faint prism light sits behind everything (toggle in the
+project menu); do not add other background gradients.
+
+Use `Panel`/`PanelHeader`/`PanelBody`, `IconButton` (tooltip + shortcut),
+`Section`, `Field`, `TextInput`, `NumberInput` (drag to scrub), `DurationInput`,
+`ColorInput`, `Picker` (searchable select), `Segmented`, `SearchInput`, `Pill`,
+`EmptyState` from `components/studio`. Every state is designed: empty (teaches
+the next action), loading (skeletons), error (names the problem and the fix).
