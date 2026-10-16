@@ -10,7 +10,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "sync:sdk-schema": "node scripts/sync-sdk-schema.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

@@ -1,0 +1,28 @@
+[package]
+name = "prismatix-studio"
+version = "0.1.0"
+description = "PrismatiX Studio: visual authoring for PrismatiXEngine"
+authors = ["Owen Liu"]
+edition = "2021"
+rust-version = "1.80"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# macos-private-api: transparent windows with vibrancy on macOS.
+tauri = { version = "2.12", features = ["macos-private-api"] }
+tauri-plugin-dialog = "2.8"
+tauri-plugin-opener = "2.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Already in tauri's tree; used directly so Mica can fall back to Acrylic.
+window-vibrancy = "0.8.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

@@ -37,11 +37,26 @@ PrismatiXStudio/
 pnpm install
 pnpm bridge          # node bridge/server.ts --dev  (port 47621, token "dev")
 pnpm dev             # Vite on :1420, proxies /bridge to the bridge
-pnpm tauri dev       # the desktop app (starts its own bridge)
+pnpm tauri dev       # the desktop app (starts Vite if needed, and its own bridge)
+pnpm tauri build     # installers in src-tauri/target/release/bundle
+pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the engine SDK
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
 falls back to the sibling `../PrismatiXEngine` workspace (or `PRISMATIX_ENGINE_ROOT`).
+
+The desktop shell (`src-tauri/`) needs Rust and Node.js 24+. On start it runs
+`node bridge/server.ts --port 0` (from the repo in development, from the bundled
+`bridge/` resources in a build), reads the `PRISMATIX_BRIDGE {port, token}` line and
+answers the UI's `bridge_endpoint` command with it; the bridge exits with the app.
+Node is looked up on PATH and in the usual install and version-manager folders
+(`PRISMATIX_NODE` overrides); without it the app explains what to install.
+`PRISMATIX_BRIDGE_DIR` points the shell at another bridge. The shell and bridge
+log to `studio.log` in the app log folder (`%LOCALAPPDATA%\com.prismatix.studio\logs`,
+`~/Library/Logs/com.prismatix.studio`). The window is frameless on Windows (Mica,
+Acrylic on Windows 10) and uses the overlay title bar with vibrancy on macOS.
+The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
+src-tauri/icons/app-icon.png`.
 
 ## Conventions
 
