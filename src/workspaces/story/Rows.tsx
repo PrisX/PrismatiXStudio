@@ -1,0 +1,642 @@
+import {memo, useRef, useState, type ReactNode} from "react";
+import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Mic, Split, TriangleAlert} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {commandLabel, story} from "@/lib/i18n/messages/story";
+import type {Diagnostic} from "@/lib/project/store";
+import {categoryTone, commandSpec, labelIcon} from "@/lib/story/catalog";
+import {parseFlowTarget} from "@/lib/story/analyze";
+import {decodeValue, formatArgs} from "@/lib/story/args";
+import type {
+  BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
+} from "@/lib/story/model";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {
+  isMalformed, openSpeakerPicker, select, startEdit, useEditor, type Draft, type Editing,
+} from "./controller";
+import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
+import {CommandSummary, ConditionText, TargetChip} from "./CommandSummary";
+import {LineEditor, proseClass} from "./LineEditor";
+import {MarkupText, rawOffsetFromPoint} from "./Markup";
+import {InsertMenu} from "./InsertMenu";
+import {SpeakerPicker} from "./SpeakerPicker";
+import {AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, isPosition, useCharacter, useSpeakerLook} from "./media";
+
+// Every block kind drawn in two columns: who or what (speaker, command) on
+// the left, the content on the right, so prose reads as one column and
+// staging reads as margin notes beside it.
+
+export interface RowProps {
+  index: number;
+  block: StoryBlock;
+  line: number;
+  depth: number;
+  selected: boolean;
+  focused: boolean;
+  editing: Editing | null;
+  draftWithin: Draft | null;
+  scopeSpeaker: string | null;
+  problems: Diagnostic[];
+  highlight: RegExp | null;
+  activeMatch: boolean;
+}
+
+const leftColumn = "w-[120px] shrink-0";
+
+function interactive(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("button, input, textarea, a, [data-no-select]") !== null;
+}
+
+/** Common frame: line number, problems, selection, indentation guides, mouse handling. */
+function RowFrame({props, children, className, onTextMouseDown}: {
+  props: RowProps;
+  children: ReactNode;
+  className?: string;
+  onTextMouseDown?: (event: React.MouseEvent, sub: number | undefined) => void;
+}) {
+  const {index, line, depth, selected, focused, problems, activeMatch} = props;
+  const t = useT(story);
+  const severity = problems.some((problem) => problem.severity === "error") ? "error" : problems.length > 0 ? "warning" : null;
+  return (
+    <div
+      data-row={index}
+      className={cn(
+        "group/row relative flex items-stretch rounded-md transition-colors duration-100",
+        selected ? "bg-iris/[0.09]" : "hover:bg-white/[0.022]",
+        activeMatch && !selected && "bg-warning/[0.07]",
+        className,
+      )}
+      onMouseDown={(event) => {
+        if (event.button !== 0 && !(event.button === 2 && !selected)) return;
+        if (interactive(event.target)) return;
+        const textHost = event.target instanceof Element ? event.target.closest("[data-text-sub]") : null;
+        if (textHost && onTextMouseDown && !event.shiftKey && event.button === 0) {
+          const sub = textHost.getAttribute("data-text-sub");
+          event.preventDefault();
+          onTextMouseDown(event, sub === "" || sub === null ? undefined : Number(sub));
+          return;
+        }
+        event.preventDefault();
+        select(index, {extend: event.shiftKey, scroll: false});
+        requestAnimationFrame(() => (document.querySelector("[data-story-surface]") as HTMLElement | null)?.focus({preventScroll: true}));
+      }}
+      onDoubleClick={(event) => {
+        if (interactive(event.target)) return;
+        startEdit(index);
+      }}
+    >
+      {selected && <span className={cn("absolute top-1 bottom-1 left-0 w-[2px] rounded-full", focused ? "bg-iris" : "bg-iris/50")} />}
+      <div className="flex w-11 shrink-0 items-start justify-end gap-1 pt-[5px] pr-2.5">
+        {severity && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span data-no-select className="mt-[1px]">
+                {severity === "error" ? <CircleAlert className="size-3 text-danger" strokeWidth={2} /> : <TriangleAlert className="size-3 text-warning" strokeWidth={2} />}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right" className="max-w-sm space-y-1">
+              {problems.map((problem, at) => (
+                <p key={at} className="text-xs"><span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}</p>
+              ))}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        <span className={cn("font-mono text-[10px] leading-4 tabular-nums select-none", selected ? "text-iris/80" : "text-faint-foreground/45 group-hover/row:text-faint-foreground/80")}>
+          {line}
+        </span>
+      </div>
+      <div className="relative flex min-w-0 flex-1 flex-col" style={{paddingLeft: depth * 14}}>
+        {Array.from({length: depth}, (_, level) => (
+          <span key={level} aria-hidden className="absolute top-0 bottom-0 w-px bg-cat-flow/15" style={{left: level * 14 + 4}} />
+        ))}
+        {children}
+        {selected && problems.length > 0 && (
+          <div className="flex flex-col gap-0.5 pb-1.5 pl-[120px]">
+            {problems.slice(0, 3).map((problem, at) => (
+              <p key={at} className={cn("flex items-start gap-1.5 text-2xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
+                <AlertTriangle className="mt-[2px] size-3 shrink-0" strokeWidth={1.75} />
+                <span><span className="font-mono opacity-70">{problem.code}</span> {problem.message ?? t("toolbar.problems")}</span>
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Speakers ------------------------------------------------------------------------------
+
+function SpeakerChip({speaker, index, faint}: {speaker: string; index: number; faint?: boolean}) {
+  const look = useSpeakerLook(speaker);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const picker = useEditor((state) => (state.picker?.purpose === "block" && state.picker.index === index ? state.picker : null));
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          select(index, {scroll: false});
+          openSpeakerPicker("block", index);
+        }}
+        className={cn("flex max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 pl-0.5 text-left transition-colors hover:bg-white/[0.06]", faint && "opacity-60")}
+      >
+        <Avatar name={speaker} size={20} />
+        <span className="truncate text-xs font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
+      </button>
+      {picker && <SpeakerPicker anchor={anchor.current} purpose="block" index={index} current={speaker} />}
+    </>
+  );
+}
+
+function ScopeHint({speaker}: {speaker: string}) {
+  const look = useSpeakerLook(speaker);
+  const t = useT(story);
+  return (
+    <span className="flex min-w-0 items-center gap-1 pt-[3px] pl-1 text-2xs opacity-55" title={t("block.continues", {speaker: look.label})}>
+      <CornerDownRight className="size-3 shrink-0" strokeWidth={1.75} style={{color: look.color}} />
+      <span className="truncate" style={{color: look.color}}>{look.label}</span>
+    </span>
+  );
+}
+
+function DisplayText({text, sub, highlight}: {text: string; sub?: number; highlight: RegExp | null}) {
+  const t = useT(story);
+  return (
+    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[1.7em] cursor-text text-foreground/95")}>
+      <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />
+    </div>
+  );
+}
+
+function startTextEdit(index: number, sub: number | undefined, event: React.MouseEvent) {
+  const offset = rawOffsetFromPoint(event.clientX, event.clientY);
+  startEdit(index, {kind: "text", sub}, offset ?? "end");
+}
+
+function OptionChips({options, speaker}: {options: StoryArg[] | null; speaker: string}) {
+  const t = useT(story);
+  return (
+    <span className="flex shrink-0 items-center gap-1 pt-[3px]">
+      {(options ?? []).map((option, at) => {
+        if (!option.name) {
+          if (isPosition(option.raw)) return <Chip key={at}><PositionGlyph value={option.raw} />{option.raw}</Chip>;
+          return <ExpressionChip key={at} value={option.raw} speaker={speaker} />;
+        }
+        const value = decodeValue(option.raw);
+        if (option.name === "voice") return <Chip key={at} className="pl-0.5"><AudioButton category="voice" name={value} className="size-4" /><Mic className="size-3" strokeWidth={1.75} />{value}</Chip>;
+        if (option.name === "face") return <Chip key={at}>{t("inspector.face")} {value}</Chip>;
+        if (option.name === "act") return <Chip key={at} className="text-cat-stage">{value}</Chip>;
+        return <Chip key={at} mono>{option.name}={option.raw}</Chip>;
+      })}
+    </span>
+  );
+}
+
+function ExpressionChip({value, speaker}: {value: string; speaker: string}) {
+  const character = useCharacter(speaker);
+  return <Chip className="pl-0.5"><ExpressionThumb character={character} expression={value} size={16} className="rounded-[3px]" />{value}</Chip>;
+}
+
+const DialogueRow = memo(function DialogueRow(props: RowProps & {block: DialogueBlock}) {
+  const {block, index, editing, highlight} = props;
+  const t = useT(story);
+  const editingText = editing?.target.kind === "text";
+  return (
+    <RowFrame props={props} onTextMouseDown={(event) => startTextEdit(index, undefined, event)}>
+      <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+        <div className={cn(leftColumn, "pt-[1px]")}><SpeakerChip speaker={block.speaker} index={index} /></div>
+        {editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : editingText ? (
+          <LineEditor mode="block" value={block.text} index={index} caret={editing.caret} nonce={editing.nonce} placeholder={t("block.typeHere")} className="flex-1" />
+        ) : (
+          <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
+        )}
+        {block.options && block.options.length > 0 && <OptionChips options={block.options} speaker={block.speaker} />}
+      </div>
+    </RowFrame>
+  );
+});
+
+const NarrationRow = memo(function NarrationRow(props: RowProps & {block: NarrationBlock}) {
+  const {block, index, editing, scopeSpeaker, highlight} = props;
+  const t = useT(story);
+  if (isMalformed(block)) {
+    return (
+      <RowFrame props={props}>
+        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+          <div className={cn(leftColumn, "pt-[3px]")}><Chip className="text-danger/90"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("block.malformed")}</Chip></div>
+          {editing ? <RawInline block={block} index={index} editing={editing} /> : (
+            <code className="min-w-0 flex-1 truncate pt-[3px] font-mono text-xs text-danger/85">{block.lines.join(" ⏎ ")}</code>
+          )}
+        </div>
+      </RowFrame>
+    );
+  }
+  return (
+    <RowFrame props={props} onTextMouseDown={(event) => startTextEdit(index, undefined, event)}>
+      <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+        <div className={leftColumn}>{scopeSpeaker && <ScopeHint speaker={scopeSpeaker} />}</div>
+        {editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : editing?.target.kind === "text" ? (
+          <LineEditor mode="block" value={block.text} index={index} caret={editing.caret} nonce={editing.nonce} placeholder={t("block.typeNarration")} className="flex-1" />
+        ) : (
+          <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
+        )}
+      </div>
+    </RowFrame>
+  );
+});
+
+const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlock}) {
+  const {block, index, editing, draftWithin, highlight} = props;
+  const t = useT(story);
+  const look = useSpeakerLook(block.speaker);
+  if (editing?.target.kind === "raw") {
+    return (
+      <RowFrame props={props}>
+        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+          <div className={leftColumn}><SpeakerChip speaker={block.speaker} index={index} /></div>
+          <RawInline block={block} index={index} editing={editing} />
+        </div>
+      </RowFrame>
+    );
+  }
+  const lines: ReactNode[] = [];
+  const draftRow = (key: string) => draftWithin ? <DraftLine key={key} draft={draftWithin} /> : null;
+  if (draftWithin && draftWithin.within?.sub === -1) lines.push(draftRow("draft-head"));
+  block.texts.forEach((text, sub) => {
+    const editingThis = editing?.target.kind === "text" && (editing.target.sub ?? 0) === sub;
+    lines.push(
+      <div key={sub} className="min-w-0">
+        {editingThis ? (
+          <LineEditor mode="block" value={text} index={index} sub={sub} caret={editing!.caret} nonce={editing!.nonce} placeholder={t("block.typeHere")} />
+        ) : (
+          <DisplayText text={text} sub={sub} highlight={highlight} />
+        )}
+      </div>,
+    );
+    if (draftWithin && draftWithin.within?.sub === sub) lines.push(draftRow(`draft-${sub}`));
+  });
+  return (
+    <RowFrame props={props} onTextMouseDown={(event, sub) => startTextEdit(index, sub ?? 0, event)}>
+      <div className="flex min-w-0 items-stretch gap-3 py-[3px] pr-3">
+        <div className={cn(leftColumn, "relative pt-[1px]")}>
+          <SpeakerChip speaker={block.speaker} index={index} />
+          {block.texts.length > 1 && (
+            <span aria-hidden className="absolute top-7 bottom-1 left-[9px] w-px rounded-full opacity-40" style={{background: look.color ?? "var(--muted-foreground)"}} />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {lines}
+          {block.texts.length === 0 && !draftWithin && <span className="pt-[3px] text-xs text-faint-foreground italic">{t("block.typeHere")}</span>}
+        </div>
+      </div>
+    </RowFrame>
+  );
+});
+
+// Commands -------------------------------------------------------------------------------
+
+function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
+  const t = useT(story);
+  const spec = commandSpec(name);
+  const tone = categoryTone[spec?.category ?? "system"];
+  const Icon = spec?.icon;
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1.5 pt-[1px]", known ? tone.text : "text-muted-foreground")} title={`[${name}]`}>
+      <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-[5px]", known ? tone.soft : "bg-white/[0.06]")}>
+        {Icon ? <Icon className="size-3" strokeWidth={1.75} /> : <span className="font-mono text-[9px]">[ ]</span>}
+      </span>
+      <span className={cn("truncate text-xs", !known && "font-mono")}>{known ? commandLabel(t, name) : name}</span>
+    </span>
+  );
+}
+
+const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  const spec = commandSpec(block.name);
+  const chapter = block.name === "chapter";
+  const flowEdge = block.name === "else" || block.name === "endif";
+  return (
+    <RowFrame props={props} className={cn(chapter && "mt-3")}>
+      <div className={cn("flex min-w-0 items-center gap-3 pr-3", chapter ? "py-1.5" : "py-[3px]", flowEdge && "opacity-80")}>
+        <div className={leftColumn}><CommandTitle name={block.name} known={!!spec} /></div>
+        {editing?.target.kind === "param" ? (
+          <ParamInline block={block} index={index} editing={editing as Editing & {target: {kind: "param"; param: string}}} />
+        ) : editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : (
+          <>
+            <CommandSummary block={block} />
+            {!spec && <Chip className="shrink-0 text-faint-foreground">{t("block.unknownCommand")}</Chip>}
+          </>
+        )}
+      </div>
+      {chapter && <span aria-hidden className="mr-3 mb-1 ml-[164px] h-px bg-cat-flow/20" />}
+    </RowFrame>
+  );
+});
+
+// Structure ------------------------------------------------------------------------------
+
+const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
+  const {block, index, editing} = props;
+  const Icon = labelIcon;
+  return (
+    <RowFrame props={props} className="mt-2.5">
+      <div className="flex min-w-0 items-center gap-3 py-1 pr-3">
+        <div className={cn(leftColumn, "flex items-center gap-1.5 text-cat-flow")}>
+          <span className="flex size-5 items-center justify-center rounded-[5px] bg-cat-flow/10"><Icon className="size-3" strokeWidth={2} /></span>
+          {editing?.target.kind !== "label" && <span className="truncate font-mono text-xs font-medium">{block.name}</span>}
+        </div>
+        {editing?.target.kind === "label" ? (
+          <LabelInline block={block} index={index} editing={editing} />
+        ) : editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : (
+          <span aria-hidden className="h-px flex-1 bg-cat-flow/20" />
+        )}
+      </div>
+    </RowFrame>
+  );
+});
+
+const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  const marker = block.text.startsWith("@prismatix-ids");
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-center gap-3 py-[3px] pr-3">
+        <div className={cn(leftColumn, "pl-1 font-mono text-xs text-faint-foreground/60")}>;</div>
+        {editing?.target.kind === "comment" ? (
+          <CommentInline block={block} index={index} editing={editing} />
+        ) : editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : marker ? (
+          <Chip className="text-faint-foreground"><Fingerprint className="size-3" strokeWidth={1.75} />{t("block.idsMarker")}</Chip>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-xs text-faint-foreground italic">{block.text}</span>
+        )}
+      </div>
+    </RowFrame>
+  );
+});
+
+const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  const closed = block.lines[block.lines.length - 1]!.trim() === "[endchoice]";
+  if (editing?.target.kind === "raw") {
+    return (
+      <RowFrame props={props}>
+        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+          <div className={leftColumn}><CommandTitle name="choice" /></div>
+          <RawInline block={block} index={index} editing={editing} />
+        </div>
+      </RowFrame>
+    );
+  }
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-start gap-3 py-1 pr-3">
+        <div className={leftColumn}><CommandTitle name="choice" /></div>
+        <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-cat-flow/20 bg-cat-flow/[0.04]">
+          {block.items.map((item, sub) => {
+            if (!item.option) {
+              if (!item.raw?.trim()) return null;
+              return <p key={sub} className="truncate px-2.5 py-0.5 font-mono text-2xs text-faint-foreground">{item.raw}</p>;
+            }
+            const target = parseFlowTarget(item.option.target);
+            const editingThis = editing?.target.kind === "option" && editing.target.sub === sub;
+            return (
+              <div key={sub} className="flex min-h-7 items-center gap-2 border-b border-cat-flow/10 px-2.5 py-0.5 last:border-b-0">
+                <Split className="size-3 shrink-0 text-cat-flow/70" strokeWidth={1.75} />
+                {editingThis ? (
+                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
+                ) : (
+                  <span
+                    className="min-w-0 flex-1 cursor-text truncate text-sm text-foreground/95"
+                    onMouseDown={(event) => {
+                      if (event.button !== 0 || event.shiftKey) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      startEdit(index, {kind: "option", sub}, "end");
+                    }}
+                  >
+                    {item.option.text}
+                  </span>
+                )}
+                <TargetChip label={target.label} scene={target.scene} />
+                {item.option.condition && (
+                  <span className="flex max-w-[40%] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
+                    <span className="font-mono text-2xs text-cat-flow">if</span>
+                    <ConditionText value={item.option.condition} />
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {!closed && <p className="px-2.5 py-1 text-2xs text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
+        </div>
+      </div>
+    </RowFrame>
+  );
+});
+
+const BodyRow = memo(function BodyRow(props: RowProps & {block: BodyBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  const [expanded, setExpanded] = useState(false);
+  const header = formatArgs(block.args);
+  const limit = expanded ? block.body.length : 8;
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-start gap-3 py-1 pr-3">
+        <div className={leftColumn}><CommandTitle name={block.kind} /></div>
+        <div className="min-w-0 flex-1 space-y-1">
+          {editing?.target.kind === "raw" ? (
+            <RawInline block={block} index={index} editing={editing} />
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-2 pt-[1px]">
+                {block.kind === "macro" ? (
+                  <span className="truncate font-mono text-xs text-cat-system">{header || "—"}</span>
+                ) : (
+                  <span className="truncate font-mono text-2xs text-muted-foreground">{header}</span>
+                )}
+                {!block.closed && <Chip className="text-warning">{t("block.unclosed", {close: `[end${block.kind}]`})}</Chip>}
+              </div>
+              <div className="well rounded-md px-2.5 py-1.5" data-no-select={editing?.target.kind === "body" ? "" : undefined}>
+                {editing?.target.kind === "body" ? (
+                  <BodyInline block={block} index={index} editing={editing} />
+                ) : block.body.length === 0 ? (
+                  <p className="text-2xs text-faint-foreground">{t(block.kind === "macro" ? "block.emptyMacro" : "block.emptyCredits")}</p>
+                ) : (
+                  <>
+                    <pre className="font-mono text-xs leading-[1.6] break-all whitespace-pre-wrap text-foreground/85">{block.body.slice(0, limit).join("\n")}</pre>
+                    {block.body.length > 8 && (
+                      <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-1 text-2xs text-muted-foreground hover:text-foreground">
+                        {expanded ? "−" : `+${block.body.length - 8}`} {t("block.lines", {count: block.body.length})}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </RowFrame>
+  );
+});
+
+const BlankRow = memo(function BlankRow(props: RowProps) {
+  const {selected, scopeSpeaker, index, editing, block} = props;
+  const t = useT(story);
+  const look = useSpeakerLook(scopeSpeaker);
+  if (editing?.target.kind === "raw") {
+    return (
+      <RowFrame props={props}>
+        <div className="flex py-[3px] pr-3"><div className={leftColumn} /><RawInline block={block} index={index} editing={editing} /></div>
+      </RowFrame>
+    );
+  }
+  return (
+    <RowFrame props={props} className={cn(selected ? "h-6" : "h-2.5")}>
+      <div className="flex h-full items-center gap-3 pr-3">
+        <div className={cn(leftColumn, "flex items-center")}>
+          {scopeSpeaker && (
+            <span
+              aria-hidden
+              title={t("block.scopeEnd", {speaker: look.label})}
+              className="ml-[9px] h-px w-6 rounded-full opacity-35"
+              style={{background: look.color ?? "var(--muted-foreground)"}}
+            />
+          )}
+        </div>
+        {selected && (
+          <span className="text-2xs text-faint-foreground">
+            {t("block.blank")}{scopeSpeaker ? ` · ${t("block.scopeEnd", {speaker: look.label})}` : ""}
+          </span>
+        )}
+      </div>
+    </RowFrame>
+  );
+});
+
+export const BlockRow = memo(function BlockRow(props: RowProps) {
+  const {block} = props;
+  switch (block.kind) {
+    case "dialogue":
+      return <DialogueRow {...props} block={block} />;
+    case "narration":
+      return <NarrationRow {...props} block={block} />;
+    case "speaker":
+      return <SpeakerRow {...props} block={block} />;
+    case "command":
+      return <CommandRow {...props} block={block} />;
+    case "label":
+      return <LabelRow {...props} block={block} />;
+    case "comment":
+      return <CommentRow {...props} block={block} />;
+    case "choice":
+      return <ChoiceRow {...props} block={block} />;
+    case "macro":
+    case "credits":
+      return <BodyRow {...props} block={block} />;
+    case "blank":
+      return <BlankRow {...props} />;
+  }
+});
+
+// The line being written ------------------------------------------------------------------
+
+function DraftSpeaker({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string | null}) {
+  const t = useT(story);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const picker = useEditor((state) => (state.picker && state.picker.purpose !== "block" ? state.picker : null));
+  const look = useSpeakerLook(draft.speaker);
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => openSpeakerPicker("draft")}
+        className="flex max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 pl-0.5 text-left transition-colors hover:bg-white/[0.06]"
+      >
+        {draft.speaker ? (
+          <>
+            <Avatar name={draft.speaker} size={20} />
+            <span className="truncate text-xs font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
+          </>
+        ) : scopeSpeaker && !draft.blankBefore ? (
+          <ScopeHint speaker={scopeSpeaker} />
+        ) : (
+          <span className="flex items-center gap-1.5 pl-1 text-2xs text-faint-foreground">
+            <span className="size-1.5 rounded-full bg-white/25" />
+            {t("block.narration")}
+          </span>
+        )}
+      </button>
+      {picker && <SpeakerPicker anchor={anchor.current} purpose={picker.purpose} current={draft.speaker} />}
+    </>
+  );
+}
+
+/** A draft inside a speaker block: only the text column. */
+function DraftLine({draft}: {draft: Draft}) {
+  const t = useT(story);
+  const host = useRef<HTMLDivElement>(null);
+  const menuOpen = useEditor((state) => state.menuOpen);
+  return (
+    <div ref={host} className="relative min-w-0 rounded-[4px] bg-white/[0.035] ring-1 ring-iris/30">
+      <LineEditor mode="draft" value={draft.text} caret={draft.caret} nonce={draft.nonce} placeholder={t("block.typeHere")} />
+      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host.current} query={draft.text.slice(1)} />}
+    </div>
+  );
+}
+
+export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string | null}) {
+  const t = useT(story);
+  const host = useRef<HTMLDivElement>(null);
+  const menuOpen = useEditor((state) => state.menuOpen);
+  return (
+    <div className="relative flex flex-col">
+      {draft.blankBefore && (
+        <div className="flex h-5 items-center pl-11">
+          <div className={cn(leftColumn, "flex items-center")}>
+            <span className="ml-[9px] h-px w-6 rounded-full bg-white/25" />
+          </div>
+          <span className="pl-3 text-2xs text-faint-foreground">{t("block.blank")}</span>
+        </div>
+      )}
+      <div className="flex items-start rounded-md bg-white/[0.035] ring-1 ring-iris/25">
+        <span className="absolute top-1 bottom-1 left-0 w-[2px] rounded-full bg-iris" />
+        <div className="w-11 shrink-0" />
+        <div className="flex min-w-0 flex-1 items-start gap-3 py-[3px] pr-3">
+          <div className={cn(leftColumn, "pt-[1px]")}>
+            <DraftSpeaker draft={draft} scopeSpeaker={scopeSpeaker} />
+          </div>
+          <div ref={host} className="min-w-0 flex-1">
+            <LineEditor
+              mode="draft"
+              value={draft.text}
+              caret={draft.caret}
+              nonce={draft.nonce}
+              placeholder={draft.speaker ? t("block.typeHere") : t("block.typeNarration")}
+            />
+          </div>
+        </div>
+      </div>
+      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host.current} query={draft.text.slice(1)} />}
+    </div>
+  );
+}

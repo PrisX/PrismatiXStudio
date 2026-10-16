@@ -1,0 +1,1078 @@
+import {create} from "zustand";
+import {toast} from "sonner";
+import {t as translate} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {useProject} from "@/lib/project/store";
+import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
+import {commandSpec, type ParamSpec} from "@/lib/story/catalog";
+import {writeParam} from "@/lib/story/edit";
+import {
+  blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, moveBlocks, proseToLines, recentSpeakers,
+  replaceInnerLines, serializeBlocks, speakerTextRanges, spliceLines, staysProse, textToLines, toggleCommentLines,
+} from "@/lib/story/editor-ops";
+import {breakGroup, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
+import type {CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import {formatChoiceOption, withChanges} from "@/lib/story/parse";
+
+// The Story editor's state (selection, what is being edited, the line being
+// written) and every action on the document. Actions read the latest document
+// from `doc`, which the editor binds on every render and every write updates
+// at once, so several actions in one key press see each other's results.
+
+export type EditTarget =
+  | {kind: "text"; sub?: number}
+  | {kind: "raw"}
+  | {kind: "param"; param: string}
+  | {kind: "label"}
+  | {kind: "comment"}
+  | {kind: "option"; sub: number}
+  | {kind: "body"};
+
+export interface Editing {
+  index: number;
+  target: EditTarget;
+  caret?: "start" | "end" | "all" | number;
+  /** Started right after inserting the block: finishing the last parameter opens the next line. */
+  fresh?: boolean;
+  nonce: number;
+}
+
+/** A line being written that is not in the file yet. */
+export interface Draft {
+  /** Inserted before this block index. */
+  at: number;
+  /** Inside a speaker block, after its displayed line `sub` (-1: after the `@name` line). */
+  within?: {index: number; sub: number};
+  speaker: string | null;
+  text: string;
+  /** Write an empty line first (ends the speaker block above). */
+  blankBefore: boolean;
+  caret?: number;
+  nonce: number;
+}
+
+export type PickerPurpose = "draft" | "block" | "speakerBlock";
+
+interface EditorState {
+  path: string | null;
+  anchor: number;
+  focus: number;
+  editing: Editing | null;
+  draft: Draft | null;
+  menuOpen: boolean;
+  menuActive: number;
+  picker: {purpose: PickerPurpose; index?: number; nonce: number} | null;
+  mode: "blocks" | "source";
+  find: {open: boolean; replace: boolean; scope: "scene" | "all"; nonce: number};
+  jumpOpen: boolean;
+  cheatsheet: boolean;
+  navOpen: boolean;
+  inspectorOpen: boolean;
+  scroll: {index: number; nonce: number; align: "auto" | "center" | "start"} | null;
+  /** Source mode: a line to reveal (1-based). */
+  sourceReveal: {line: number; nonce: number} | null;
+}
+
+function readPanels(): {navOpen: boolean; inspectorOpen: boolean} {
+  try {
+    const value = JSON.parse(localStorage.getItem("prismatix.story.panels") ?? "{}") as {nav?: boolean; inspector?: boolean};
+    return {navOpen: value.nav ?? true, inspectorOpen: value.inspector ?? true};
+  } catch {
+    return {navOpen: true, inspectorOpen: true};
+  }
+}
+
+export const useEditor = create<EditorState>(() => ({
+  path: null,
+  anchor: 0,
+  focus: 0,
+  editing: null,
+  draft: null,
+  menuOpen: false,
+  menuActive: 0,
+  picker: null,
+  mode: "blocks",
+  find: {open: false, replace: false, scope: "scene", nonce: 0},
+  jumpOpen: false,
+  cheatsheet: false,
+  ...readPanels(),
+  scroll: null,
+  sourceReveal: null,
+}));
+
+useEditor.subscribe((state, previous) => {
+  if (state.navOpen === previous.navOpen && state.inspectorOpen === previous.inspectorOpen) return;
+  try {
+    localStorage.setItem("prismatix.story.panels", JSON.stringify({nav: state.navOpen, inspector: state.inspectorOpen}));
+  } catch {
+    // Not persisted; the panels still toggle for this session.
+  }
+});
+
+let nonce = 0;
+const next = () => (nonce += 1);
+
+// The document ---------------------------------------------------------------------
+
+export interface BoundDoc {
+  path: string;
+  text: string;
+  model: StoryDocumentModel;
+  facts: StoryFacts;
+  starts: number[];
+}
+
+export let doc: BoundDoc | null = null;
+
+export function bindDoc(path: string | null, text: string | null) {
+  if (!path || text === null) {
+    doc = null;
+    return;
+  }
+  if (doc && doc.path === path && doc.text === text) return;
+  const parsed = storyFacts(path, text);
+  doc = {path, text, model: parsed.model, facts: parsed.facts, starts: lineStarts(parsed.model.blocks)};
+}
+
+function blocks(): StoryBlock[] {
+  return doc?.model.blocks ?? [];
+}
+
+function selectionState() {
+  const {anchor, focus} = useEditor.getState();
+  return {anchor, focus};
+}
+
+/** Writes new blocks to the document (with undo) and rebinds at once. */
+function write(nextBlocks: readonly StoryBlock[], group?: string): boolean {
+  if (!doc) return false;
+  const text = serializeBlocks(doc.model, nextBlocks);
+  const path = doc.path;
+  if (!writeWithHistory(path, text, {group, state: selectionState()})) return false;
+  bindDoc(path, text);
+  return true;
+}
+
+/** Writes and returns the 0-based line where `index`'s block started before the write. */
+function lineOfBlock(index: number): number {
+  return doc?.starts[Math.max(0, Math.min(index, doc.starts.length - 1))] ?? 0;
+}
+
+function blockIndexAtLine(line: number): number {
+  return doc ? blockAtLine(doc.starts, line) : -1;
+}
+
+// Pending in-place edits flush before any other action. --------------------------
+
+const flushers = new Set<() => void>();
+
+export function registerFlush(flush: () => void): () => void {
+  flushers.add(flush);
+  return () => {
+    flushers.delete(flush);
+  };
+}
+
+export function flushEdits() {
+  for (const flush of [...flushers]) flush();
+}
+
+// Focus --------------------------------------------------------------------------
+
+let surface: HTMLElement | null = null;
+
+export function setSurface(element: HTMLElement | null) {
+  surface = element;
+}
+
+export function focusSurface() {
+  requestAnimationFrame(() => surface?.focus({preventScroll: true}));
+}
+
+/** Keyboard focus is on the block list (or nowhere in particular). */
+export function surfaceFocused(): boolean {
+  if (useEditor.getState().mode !== "blocks" || !doc) return false;
+  const active = document.activeElement;
+  return !active || active === document.body || (surface !== null && surface.contains(active) &&
+    !(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || (active as HTMLElement).isContentEditable));
+}
+
+// Kinds ---------------------------------------------------------------------------
+
+export function isMalformed(block: StoryBlock): boolean {
+  return block.kind === "narration" && block.lines[0]!.trim().startsWith("@");
+}
+
+export function isTextBlock(block: StoryBlock | undefined): boolean {
+  return !!block && (block.kind === "dialogue" || block.kind === "speaker" || (block.kind === "narration" && !isMalformed(block)));
+}
+
+/** Parameters the inline editor walks through, in order. */
+export function inlineParams(name: string): ParamSpec[] {
+  const spec = commandSpec(name);
+  if (!spec) return [];
+  return spec.params
+    .filter((param) => param.positional !== undefined && !param.advanced)
+    .sort((a, b) => (a.positional ?? 0) - (b.positional ?? 0));
+}
+
+export function defaultTarget(block: StoryBlock): EditTarget | null {
+  switch (block.kind) {
+    case "narration":
+      return isMalformed(block) ? {kind: "raw"} : {kind: "text"};
+    case "dialogue":
+      return {kind: "text"};
+    case "speaker":
+      return {kind: "text", sub: 0};
+    case "label":
+      return {kind: "label"};
+    case "comment":
+      return {kind: "comment"};
+    case "choice": {
+      const first = block.items.findIndex((item) => item.option);
+      return first >= 0 ? {kind: "option", sub: first} : {kind: "raw"};
+    }
+    case "macro":
+    case "credits":
+      return {kind: "body"};
+    case "command": {
+      if (block.name === "set" || block.name === "var") return {kind: "raw"};
+      const params = inlineParams(block.name);
+      return params.length > 0 ? {kind: "param", param: params[0]!.name} : commandSpec(block.name) ? null : {kind: "raw"};
+    }
+    case "blank":
+      return null;
+  }
+}
+
+// Selection -------------------------------------------------------------------------
+
+export function selectionRange(): [number, number] {
+  const {anchor, focus} = useEditor.getState();
+  const count = blocks().length;
+  if (count === 0) return [0, -1];
+  const a = Math.max(0, Math.min(anchor, count - 1));
+  const f = Math.max(0, Math.min(focus, count - 1));
+  return a <= f ? [a, f] : [f, a];
+}
+
+function requestScroll(index: number, align: "auto" | "center" | "start" = "auto") {
+  useEditor.setState({scroll: {index, nonce: next(), align}});
+}
+
+export function select(index: number, options: {extend?: boolean; scroll?: boolean; align?: "auto" | "center" | "start"} = {}) {
+  const count = blocks().length;
+  if (count === 0) return;
+  flushEdits();
+  const settled = settle(index) ?? index;
+  const clamped = Math.max(0, Math.min(settled, blocks().length - 1));
+  useEditor.setState((state) => ({
+    focus: clamped,
+    anchor: options.extend ? state.anchor : clamped,
+    editing: null,
+    picker: null,
+  }));
+  if (options.scroll !== false) requestScroll(clamped, options.align);
+}
+
+export function selectAll() {
+  settle();
+  const count = blocks().length;
+  if (count === 0) return;
+  useEditor.setState({anchor: 0, focus: count - 1, editing: null});
+}
+
+/** Moves the focus, skipping empty lines unless extending a selection. */
+export function moveFocus(delta: number, extend = false) {
+  const list = blocks();
+  if (list.length === 0) return;
+  const {focus, editing, draft} = useEditor.getState();
+  let index = draft && !editing ? Math.min(list.length - 1, delta < 0 ? draft.at - 1 : draft.at) : focus;
+  if (draft && !editing) {
+    if (draft.within) index = draft.within.index;
+    select(Math.max(0, index), {extend});
+    return;
+  }
+  const step = delta < 0 ? -1 : 1;
+  let remaining = Math.abs(delta);
+  while (remaining > 0) {
+    let target = index + step;
+    if (!extend) while (target >= 0 && target < list.length && list[target]!.kind === "blank") target += step;
+    if (target < 0 || target >= list.length) break;
+    index = target;
+    remaining -= 1;
+  }
+  select(index, {extend});
+}
+
+/** Selects the blocks covering 0-based lines `from..to` after a write. */
+function selectLines(from: number, to: number) {
+  const first = blockIndexAtLine(from);
+  const last = blockIndexAtLine(Math.max(from, to));
+  if (first < 0) return;
+  useEditor.setState({anchor: first, focus: last, editing: null});
+  requestScroll(last);
+}
+
+// Editing ---------------------------------------------------------------------------
+
+export function startEdit(at: number, target?: EditTarget | null, caret?: Editing["caret"], fresh = false) {
+  flushEdits();
+  const index = settle(at) ?? at;
+  const block = blocks()[index];
+  if (!block) return;
+  const resolved = target === undefined ? defaultTarget(block) : target;
+  if (resolved === null) {
+    if (block.kind === "blank") newDraftAt(index + 1, {speaker: null});
+    else useEditor.setState({anchor: index, focus: index, editing: null});
+    return;
+  }
+  if (block.kind === "speaker" && resolved.kind === "text" && block.texts.length === 0) {
+    useEditor.setState({anchor: index, focus: index, editing: null});
+    newDraftWithin(index, -1);
+    return;
+  }
+  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, nonce: next()}, picker: null});
+  requestScroll(index);
+}
+
+export function stopEdit(options: {focus?: boolean} = {}) {
+  flushEdits();
+  if (doc) breakGroup(doc.path);
+  useEditor.setState({editing: null, picker: null});
+  if (options.focus !== false) focusSurface();
+}
+
+/** Moves editing to the previous/next text unit, or selects the block there. */
+export function editAdjacent(delta: -1 | 1, from: {index: number; sub?: number}, caret: "start" | "end" = delta < 0 ? "end" : "start") {
+  const list = blocks();
+  const block = list[from.index];
+  if (block?.kind === "speaker" && from.sub !== undefined) {
+    const sub = from.sub + delta;
+    if (sub >= 0 && sub < block.texts.length) {
+      startEdit(from.index, {kind: "text", sub}, caret);
+      return;
+    }
+  }
+  let index = from.index + delta;
+  while (index >= 0 && index < list.length && list[index]!.kind === "blank") index += delta;
+  if (index < 0 || index >= list.length) {
+    stopEdit();
+    return;
+  }
+  const target = list[index]!;
+  if (isTextBlock(target)) {
+    startEdit(index, target.kind === "speaker" ? {kind: "text", sub: delta < 0 ? Math.max(0, target.texts.length - 1) : 0} : {kind: "text"}, caret);
+  } else {
+    select(index);
+    focusSurface();
+  }
+}
+
+/** Current text of an editable unit. */
+export function unitText(block: StoryBlock, sub?: number): string {
+  if (block.kind === "narration" || block.kind === "dialogue") return block.text;
+  if (block.kind === "speaker") return block.texts[sub ?? 0] ?? "";
+  return "";
+}
+
+/**
+ * Writes the text of a line being edited in place. Non-final commits (while
+ * typing) are skipped when they would change what the line is; the final
+ * commit writes whatever was typed, and an emptied line is removed.
+ */
+export function commitText(index: number, sub: number | undefined, value: string, final: boolean): boolean {
+  const list = blocks();
+  const block = list[index];
+  if (!block || !doc) return false;
+  const group = `text:${index}:${sub ?? 0}`;
+  if (unitText(block, sub) === value) return false;
+  const empty = value.trim().length === 0;
+  if (empty && !final) return false;
+  if (block.kind === "narration") {
+    if (empty) return write(spliceLines(list, index, 1, null), group);
+    if (!final && !staysProse(value)) return false;
+    return write(spliceLines(list, index, 1, proseToLines(value, indentOfLine(block.lines[0]))), group);
+  }
+  if (block.kind === "dialogue") {
+    if (empty) return write(spliceLines(list, index, 1, null), group);
+    const changed = withChanges(block, {text: value.replace(/^\s+/u, "")});
+    return write(spliceLines(list, index, 1, changed.lines), group);
+  }
+  if (block.kind === "speaker") {
+    const range = speakerTextRanges(block)[sub ?? 0];
+    if (!range) return false;
+    if (!final && !staysProse(value)) return false;
+    if (empty) {
+      const lines = block.lines.slice();
+      lines.splice(range.start, range.end - range.start + 1);
+      return write(spliceLines(list, index, 1, lines), group);
+    }
+    return write(replaceInnerLines(list, index, range.start, range.end, proseToLines(value, indentOfLine(block.lines[range.start]))), group);
+  }
+  return false;
+}
+
+/** Replaces one block's source lines (raw edit, label, comment, body...). */
+export function commitLines(index: number, lines: string[], group?: string): boolean {
+  const list = blocks();
+  if (!list[index]) return false;
+  const same = list[index]!.lines.length === lines.length && list[index]!.lines.every((line, at) => line === lines[at]);
+  if (same) return false;
+  return write(spliceLines(list, index, 1, lines.length === 0 ? null : lines), group);
+}
+
+export function commitBlock(index: number, block: StoryBlock, group?: string): boolean {
+  return commitLines(index, block.lines, group);
+}
+
+/** Sets one parameter of the command at `index`. */
+export function setParam(index: number, param: string, value: string | undefined, group?: string): boolean {
+  const block = blocks()[index];
+  if (!block || block.kind !== "command") return false;
+  return commitBlock(index, withChanges(block, {args: writeParam(block, param, value)}), group ?? `param:${index}:${param}`);
+}
+
+export function currentCommand(index: number): CommandBlock | undefined {
+  const block = blocks()[index];
+  return block?.kind === "command" ? block : undefined;
+}
+
+// Drafts ------------------------------------------------------------------------------
+
+/**
+ * Writes a pending draft before another action (or drops it when empty) and
+ * keeps the selection on the same blocks. Returns where block `index` is now.
+ */
+export function settle(index?: number): number | undefined {
+  flushEdits();
+  const state = useEditor.getState();
+  const draft = state.draft;
+  if (!draft) return index;
+  useEditor.setState({draft: null, menuOpen: false, picker: null});
+  if (draft.text.trim().length === 0 || draft.text.startsWith("/")) return index;
+  const anchorLine = lineOfBlock(state.anchor);
+  const focusLine = lineOfBlock(state.focus);
+  const indexLine = index === undefined ? 0 : lineOfBlock(index);
+  const {lines} = draftLines(draft, draft.text);
+  const first = insertAtDraft(draft, lines);
+  if (first === null) return index;
+  const map = (line: number) => blockIndexAtLine(line >= first ? line + lines.length : line);
+  useEditor.setState({anchor: map(anchorLine), focus: map(focusLine)});
+  return index === undefined ? undefined : map(indexLine);
+}
+
+export function closeDraft() {
+  if (useEditor.getState().draft) useEditor.setState({draft: null, menuOpen: false, picker: null});
+}
+
+export function newDraftAt(at: number, options: {speaker?: string | null; text?: string; blankBefore?: boolean; caret?: number} = {}) {
+  flushEdits();
+  const list = blocks();
+  const clamped = Math.max(0, Math.min(at, list.length));
+  const text = options.text ?? "";
+  useEditor.setState({
+    editing: null,
+    draft: {
+      at: clamped, speaker: options.speaker ?? null, text, blankBefore: options.blankBefore ?? false,
+      caret: options.caret, nonce: next(),
+    },
+    menuOpen: text.startsWith("/"),
+    menuActive: 0,
+    anchor: Math.max(0, Math.min(clamped - 1, list.length - 1)),
+    focus: Math.max(0, Math.min(clamped - 1, list.length - 1)),
+    picker: null,
+  });
+  requestScroll(clamped);
+}
+
+export function newDraftWithin(index: number, sub: number, options: {text?: string; caret?: number} = {}) {
+  flushEdits();
+  const text = options.text ?? "";
+  useEditor.setState({
+    editing: null,
+    draft: {at: index + 1, within: {index, sub}, speaker: null, text, blankBefore: false, caret: options.caret, nonce: next()},
+    menuOpen: text.startsWith("/"),
+    menuActive: 0,
+    anchor: index,
+    focus: index,
+    picker: null,
+  });
+  requestScroll(index);
+}
+
+/** A new line after the focused block: continues a speaker block, keeps a dialogue's speaker. */
+export function newLineBelow(options: {text?: string; above?: boolean} = {}) {
+  settle();
+  const list = blocks();
+  const {focus, editing} = useEditor.getState();
+  if (list.length === 0) {
+    newDraftAt(0, {text: options.text});
+    return;
+  }
+  const index = Math.min(focus, list.length - 1);
+  const block = list[index]!;
+  if (options.above) {
+    newDraftAt(index, {text: options.text, speaker: block.kind === "dialogue" ? block.speaker : null});
+    return;
+  }
+  if (block.kind === "speaker") {
+    const sub = editing?.index === index && editing.target.kind === "text" ? editing.target.sub ?? block.texts.length - 1 : block.texts.length - 1;
+    newDraftWithin(index, sub, {text: options.text});
+    return;
+  }
+  newDraftAt(index + 1, {text: options.text, speaker: block.kind === "dialogue" ? block.speaker : null});
+}
+
+export function updateDraft(changes: Partial<Draft>) {
+  const draft = useEditor.getState().draft;
+  if (!draft) return;
+  const text = changes.text ?? draft.text;
+  const wasMenu = draft.text.startsWith("/");
+  const isMenu = text.startsWith("/");
+  useEditor.setState((state) => ({
+    draft: {...draft, ...changes},
+    menuOpen: isMenu ? (wasMenu ? state.menuOpen : true) : false,
+    menuActive: changes.text !== undefined && changes.text !== draft.text ? 0 : state.menuActive,
+  }));
+}
+
+/** The speaker a narration line at `at` would be spoken by (an open speaker block above). */
+export function scopeSpeakerAt(at: number): string | null {
+  const list = blocks();
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const block = list[index]!;
+    if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choice" || block.kind === "macro" || block.kind === "credits") return null;
+    if (block.kind === "speaker") return block.speaker;
+    if (block.kind === "narration") return doc?.facts.speakerOf.get(block.id) ?? null;
+  }
+  return null;
+}
+
+function draftLines(draft: Draft, text: string): {lines: string[]; line: number} {
+  const list = blocks();
+  if (draft.within) {
+    const block = list[draft.within.index];
+    if (block?.kind === "speaker") {
+      const ranges = speakerTextRanges(block);
+      const after = draft.within.sub < 0 ? 0 : ranges[draft.within.sub]?.end ?? block.lines.length - 1;
+      const indent = indentOfLine(block.lines[Math.min(after + 1, block.lines.length - 1)] ?? block.lines[0]);
+      return {lines: proseToLines(text, indent), line: lineOfBlock(draft.within.index) + after + 1};
+    }
+  }
+  const neighbour = list[draft.at - 1] ?? list[draft.at];
+  const indent = neighbour && neighbour.kind !== "blank" ? indentOfLine(neighbour.lines[0]) : "";
+  const body = draft.speaker ? dialogueLines(draft.speaker, text.replace(/^\s+/u, ""), indent) : proseToLines(text, indent);
+  return {lines: [...(draft.blankBefore ? [""] : []), ...body], line: lineOfBlock(draft.at)};
+}
+
+/** Inserts lines at the draft's place; returns the 0-based line of the first inserted line. */
+function insertAtDraft(draft: Draft, lines: string[]): number | null {
+  const list = blocks();
+  if (draft.within) {
+    const block = list[draft.within.index];
+    if (block?.kind === "speaker") {
+      const ranges = speakerTextRanges(block);
+      const after = draft.within.sub < 0 ? 0 : ranges[draft.within.sub]?.end ?? block.lines.length - 1;
+      const inner = block.lines.slice();
+      inner.splice(after + 1, 0, ...lines);
+      const line = lineOfBlock(draft.within.index) + after + 1;
+      return write(spliceLines(list, draft.within.index, 1, inner)) ? line : null;
+    }
+  }
+  const line = lineOfBlock(draft.at);
+  const nextBlocks = list.slice();
+  nextBlocks.splice(draft.at, 0, ...spliceLines([], 0, 0, lines));
+  return write(nextBlocks) ? line : null;
+}
+
+/**
+ * Writes the draft. `then`: "next" opens a new draft after it, "select"
+ * selects what was written, "none" leaves the selection alone.
+ */
+export function commitDraft(then: "next" | "select" | "none" = "next"): boolean {
+  const {draft} = useEditor.getState();
+  if (!draft || !doc) return false;
+  const text = draft.text;
+  if (text.trim().length === 0) return false;
+  const {lines} = draftLines(draft, text);
+  const first = insertAtDraft(draft, lines);
+  useEditor.setState({draft: null, menuOpen: false, picker: null});
+  if (first === null) return false;
+  const lastLine = first + lines.length - 1;
+  if (then === "none") return true;
+  const index = blockIndexAtLine(lastLine);
+  if (then === "select") {
+    useEditor.setState({anchor: index, focus: index, editing: null});
+    requestScroll(index);
+    focusSurface();
+    return true;
+  }
+  continueAfterLine(lastLine);
+  return true;
+}
+
+/** Opens the next draft after the line at `line` (0-based). */
+function continueAfterLine(line: number) {
+  const list = blocks();
+  const index = blockIndexAtLine(line);
+  const block = list[index];
+  if (!block) return;
+  if (block.kind === "speaker") {
+    const offset = line - lineOfBlock(index);
+    const ranges = speakerTextRanges(block);
+    const sub = ranges.findIndex((range) => offset >= range.start && offset <= range.end);
+    newDraftWithin(index, sub < 0 ? ranges.length - 1 : sub);
+    return;
+  }
+  newDraftAt(index + 1, {speaker: block.kind === "dialogue" ? block.speaker : null});
+}
+
+/** Enter on an empty draft: step out of the speaker block, drop the speaker, then end the scope. */
+export function emptyDraftEnter() {
+  const {draft} = useEditor.getState();
+  if (!draft) return;
+  if (draft.within) {
+    const index = draft.within.index;
+    useEditor.setState({draft: {...draft, within: undefined, at: index + 1, blankBefore: true, speaker: null, nonce: next()}});
+    return;
+  }
+  if (draft.speaker) {
+    updateDraft({speaker: null});
+    return;
+  }
+  const previous = blocks()[draft.at - 1];
+  if (!draft.blankBefore && previous && previous.kind !== "blank") {
+    updateDraft({blankBefore: true});
+    return;
+  }
+  // A second empty line: write it, keep writing below.
+  const first = insertAtDraft(draft, draft.blankBefore ? ["", ""] : [""]);
+  useEditor.setState({draft: null});
+  if (first !== null) newDraftAt(blockIndexAtLine(first + (draft.blankBefore ? 1 : 0)) + 1);
+}
+
+/** Backspace on an empty draft. */
+export function emptyDraftBackspace() {
+  const {draft} = useEditor.getState();
+  if (!draft) return;
+  if (draft.speaker) {
+    updateDraft({speaker: null});
+    return;
+  }
+  if (draft.blankBefore) {
+    updateDraft({blankBefore: false});
+    return;
+  }
+  useEditor.setState({draft: null, menuOpen: false});
+  const list = blocks();
+  if (draft.within) {
+    if (draft.within.sub >= 0) startEdit(draft.within.index, {kind: "text", sub: draft.within.sub}, "end");
+    else select(draft.within.index);
+    return;
+  }
+  const previous = draft.at - 1;
+  if (previous >= 0 && isTextBlock(list[previous])) {
+    const block = list[previous]!;
+    startEdit(previous, block.kind === "speaker" ? {kind: "text", sub: Math.max(0, block.texts.length - 1)} : {kind: "text"}, "end");
+  } else if (previous >= 0) {
+    select(previous);
+    focusSurface();
+  } else focusSurface();
+}
+
+/** Leaves the draft: writes it when it has text, otherwise drops it. */
+export function leaveDraft(focus = true) {
+  const {draft} = useEditor.getState();
+  if (!draft) return;
+  if (draft.text.trim().length > 0 && !draft.text.startsWith("/")) commitDraft(focus ? "select" : "none");
+  else {
+    useEditor.setState({draft: null, menuOpen: false, picker: null});
+    if (focus) focusSurface();
+  }
+}
+
+/** Enter in the middle of a line: the rest moves to a new line below. */
+export function splitLine(index: number, sub: number | undefined, before: string, after: string) {
+  const block = blocks()[index];
+  if (!block) return;
+  commitText(index, sub, before, true);
+  const list = blocks();
+  const current = list[index];
+  if (!current) return;
+  if (current.kind === "speaker") {
+    newDraftWithin(index, sub ?? 0, {text: after, caret: 0});
+  } else if (current.kind === "narration" || current.kind === "dialogue") {
+    newDraftAt(index + 1, {speaker: current.kind === "dialogue" ? current.speaker : null, text: after, caret: 0});
+  } else {
+    newDraftAt(index + 1, {text: after, caret: 0});
+  }
+}
+
+// Speakers -----------------------------------------------------------------------------
+
+export function speakersNear(): string[] {
+  const {draft, focus} = useEditor.getState();
+  const at = draft ? Math.max(0, (draft.within?.index ?? draft.at) - (draft.within ? 0 : 1)) : focus;
+  return recentSpeakers(blocks(), at, 9);
+}
+
+/** Sets who speaks the draft or the focused line (null: narration). */
+export function applySpeaker(speaker: string | null, index?: number) {
+  const {draft, editing, focus} = useEditor.getState();
+  if (draft && index === undefined) {
+    if (draft.within && speaker !== null) {
+      // A different speaker inside a speaker block: write it as its own line below the block.
+      const block = blocks()[draft.within.index];
+      if (block?.kind === "speaker" && block.speaker === speaker) return;
+      updateDraft({within: undefined, at: draft.within.index + 1, blankBefore: true, speaker});
+      return;
+    }
+    updateDraft({speaker});
+    return;
+  }
+  flushEdits();
+  const at = index ?? editing?.index ?? focus;
+  const list = blocks();
+  const block = list[at];
+  if (!block) return;
+  const group = `speaker:${at}`;
+  if (block.kind === "dialogue") {
+    if (speaker === null) {
+      if (block.options && block.options.length > 0) return;
+      if (!staysProse(block.text)) return;
+      commitLines(at, proseToLines(block.text, indentOfLine(block.lines[0])), group);
+    } else commitBlock(at, withChanges(block, {speaker}), group);
+  } else if (block.kind === "speaker") {
+    if (speaker !== null) commitBlock(at, withChanges(block, {speaker}), group);
+  } else if (block.kind === "narration" && !isMalformed(block)) {
+    if (speaker !== null) commitLines(at, dialogueLines(speaker, block.text, indentOfLine(block.lines[0])), group);
+  }
+}
+
+export function speakerByNumber(number: number) {
+  if (number === 0) {
+    applySpeaker(null);
+    return;
+  }
+  const speaker = speakersNear()[number - 1];
+  if (speaker) applySpeaker(speaker);
+}
+
+export function openSpeakerPicker(purpose: PickerPurpose = "block", index?: number) {
+  useEditor.setState({picker: {purpose, index, nonce: next()}});
+}
+
+/** Inserts `@name` and starts writing its first line. */
+export function insertSpeakerBlock(speaker: string) {
+  const {draft} = useEditor.getState();
+  if (!draft) return;
+  const lines = [...(draft.blankBefore ? [""] : []), `@${speaker}`];
+  const first = insertAtDraft({...draft, within: undefined}, lines);
+  useEditor.setState({draft: null, menuOpen: false, picker: null});
+  if (first === null) return;
+  const index = blockIndexAtLine(first + lines.length - 1);
+  newDraftWithin(index, -1);
+}
+
+// Inserting from the menu ---------------------------------------------------------------
+
+export type InsertEntry =
+  | {type: "narration"}
+  | {type: "dialogue"}
+  | {type: "speaker"}
+  | {type: "label"; name: string}
+  | {type: "comment"}
+  | {type: "blank"}
+  | {type: "if"}
+  | {type: "choice"; option: string}
+  | {type: "macro"}
+  | {type: "credits"}
+  | {type: "command"; name: string};
+
+export function insertEntry(entry: InsertEntry) {
+  const {draft} = useEditor.getState();
+  const base: Draft = draft ?? {at: Math.min(useEditor.getState().focus + 1, blocks().length), speaker: null, text: "", blankBefore: false, nonce: next()};
+  const keep = {...base, text: ""};
+  if (entry.type === "narration" || entry.type === "dialogue") {
+    useEditor.setState({draft: {...keep, speaker: null, nonce: next()}, menuOpen: false});
+    if (entry.type === "dialogue") openSpeakerPicker("draft");
+    return;
+  }
+  if (entry.type === "speaker") {
+    useEditor.setState({draft: {...keep, within: undefined, nonce: next()}, menuOpen: false});
+    openSpeakerPicker("speakerBlock");
+    return;
+  }
+  const target = {...keep, within: undefined, speaker: null};
+  const insertWithin = draft?.within ? draft : null;
+  let lines: string[];
+  let edit: EditTarget | null = null;
+  let caret: Editing["caret"] | undefined;
+  switch (entry.type) {
+    case "label":
+      lines = [`*${entry.name}`];
+      edit = {kind: "label"};
+      caret = "all";
+      break;
+    case "comment":
+      lines = [";"];
+      edit = {kind: "comment"};
+      break;
+    case "blank":
+      lines = [""];
+      break;
+    case "if":
+      lines = ["[if]", "[endif]"];
+      edit = {kind: "param", param: "condition"};
+      break;
+    case "choice":
+      lines = ["[choice]", formatChoiceOption({text: entry.option, target: "", condition: null}), "[endchoice]"];
+      edit = {kind: "option", sub: 0};
+      caret = "all";
+      break;
+    case "macro":
+      lines = ["[macro name]", "[endmacro]"];
+      edit = {kind: "raw"};
+      caret = 7;
+      break;
+    case "credits":
+      lines = ["[credits]", "# Staff", "[endcredits]"];
+      edit = {kind: "body"};
+      break;
+    case "command": {
+      const spec = commandSpec(entry.name);
+      const template = spec?.template?.trim();
+      lines = [`[${template && !template.includes("=") ? template : entry.name}]`];
+      if (entry.name === "set" || entry.name === "var") {
+        lines = [`[${entry.name} ]`];
+        edit = {kind: "raw"};
+        caret = entry.name.length + 2;
+      } else {
+        const params = inlineParams(entry.name).filter((param) => !(entry.name === "auto" && param.name === "mode"));
+        if (params.length > 0) edit = {kind: "param", param: params[0]!.name};
+      }
+      break;
+    }
+  }
+  const first = insertWithin ? insertAtDraft(insertWithin, lines) : insertAtDraft(target, [...(target.blankBefore ? [""] : []), ...lines]);
+  useEditor.setState({draft: null, menuOpen: false});
+  if (first === null) return;
+  const line = first + (!insertWithin && target.blankBefore ? 1 : 0);
+  const index = blockIndexAtLine(line);
+  if (edit) startEdit(index, edit, caret, true);
+  else {
+    useEditor.setState({anchor: index, focus: index, editing: null});
+    requestScroll(index);
+    newDraftAt(index + 1);
+  }
+}
+
+// Block operations --------------------------------------------------------------------
+
+export function deleteSelection() {
+  settle();
+  const [first, last] = selectionRange();
+  if (last < first || !doc) return;
+  const count = last - first + 1;
+  if (!write(spliceLines(blocks(), first, count, null))) return;
+  const remaining = blocks().length;
+  const index = Math.max(0, Math.min(first, remaining - 1));
+  useEditor.setState({anchor: index, focus: index, editing: null});
+  requestScroll(index);
+  focusSurface();
+  toast(translate(story, "action.deleted", {count}), {
+    action: {label: translate(story, "action.undo"), onClick: () => undo()},
+  });
+}
+
+export function moveSelection(delta: -1 | 1) {
+  settle();
+  const [first, last] = selectionRange();
+  const moved = moveBlocks(blocks(), first, last, delta);
+  if (!moved || !write(moved, `move:${first}:${last}`)) return;
+  useEditor.setState((state) => ({anchor: state.anchor + delta, focus: state.focus + delta, editing: null}));
+  requestScroll(useEditor.getState().focus);
+}
+
+export function duplicateSelection() {
+  settle();
+  const [first, last] = selectionRange();
+  if (last < first) return;
+  const list = blocks();
+  const lines = blockLines(list, first, last);
+  const nextBlocks = list.slice();
+  nextBlocks.splice(last + 1, 0, ...spliceLines([], 0, 0, lines));
+  const startLine = lineOfBlock(last + 1);
+  if (!write(nextBlocks)) return;
+  selectLines(startLine, startLine + lines.length - 1);
+}
+
+export function toggleCommentSelection() {
+  settle();
+  const [first, last] = selectionRange();
+  if (last < first) return;
+  const list = blocks();
+  const lines = blockLines(list, first, last);
+  const startLine = lineOfBlock(first);
+  if (!write(spliceLines(list, first, last - first + 1, toggleCommentLines(lines)))) return;
+  selectLines(startLine, startLine + lines.length - 1);
+}
+
+let internalClipboard = "";
+
+export function selectionText(): string {
+  const [first, last] = selectionRange();
+  if (last < first || !doc) return "";
+  return blockLines(blocks(), first, last).join(doc.model.eol);
+}
+
+export function copySelection(cut = false) {
+  flushEdits();
+  const text = selectionText();
+  if (!text) return;
+  internalClipboard = text;
+  void navigator.clipboard?.writeText(text).catch(() => undefined);
+  const [first, last] = selectionRange();
+  if (cut) deleteSelection();
+  else toast(translate(story, "action.copied", {count: last - first + 1}));
+}
+
+/** Inserts pasted Story text after the selection (or at the draft). */
+export function pasteText(text: string) {
+  flushEdits();
+  const lines = textToLines(text);
+  if (lines.length === 0 || !doc) return;
+  const {draft} = useEditor.getState();
+  let first: number | null;
+  if (draft && draft.text.trim().length === 0) {
+    first = insertAtDraft(draft, lines);
+    useEditor.setState({draft: null, menuOpen: false});
+  } else {
+    if (draft) commitDraft("none");
+    const [, last] = selectionRange();
+    const at = blocks().length === 0 ? 0 : last + 1;
+    const list = blocks();
+    const nextBlocks = list.slice();
+    nextBlocks.splice(at, 0, ...spliceLines([], 0, 0, lines));
+    const line = lineOfBlock(at);
+    first = write(nextBlocks) ? line : null;
+  }
+  if (first === null) return;
+  selectLines(first, first + lines.length - 1);
+  focusSurface();
+  toast(translate(story, "action.pasted", {count: lines.length}));
+}
+
+export async function pasteFromClipboard() {
+  let text = "";
+  try {
+    text = (await navigator.clipboard?.readText()) ?? "";
+  } catch {
+    text = internalClipboard;
+  }
+  if (text) pasteText(text);
+}
+
+// Undo -------------------------------------------------------------------------------------
+
+function restore(state: {anchor: number; focus: number} | undefined) {
+  const path = doc?.path;
+  const text = path ? useProject.getState().documents[path]?.text ?? null : null;
+  bindDoc(path ?? null, text);
+  const count = blocks().length;
+  const focus = Math.max(0, Math.min(state?.focus ?? useEditor.getState().focus, count - 1));
+  const anchor = Math.max(0, Math.min(state?.anchor ?? focus, count - 1));
+  useEditor.setState({anchor, focus, editing: null, draft: null, menuOpen: false});
+  requestScroll(focus);
+}
+
+export function undo() {
+  if (!doc) return;
+  flushEdits();
+  closeDraft();
+  const entry = historyUndo<{anchor: number; focus: number}>(doc.path, doc.text, selectionState());
+  if (!entry) {
+    toast(translate(story, "action.nothingToUndo"));
+    return;
+  }
+  restore(entry.state);
+  focusSurface();
+}
+
+export function redo() {
+  if (!doc) return;
+  flushEdits();
+  closeDraft();
+  const entry = historyRedo<{anchor: number; focus: number}>(doc.path, doc.text, selectionState());
+  if (entry) restore(entry.state);
+  focusSurface();
+}
+
+// Navigation helpers ------------------------------------------------------------------
+
+/** Selects the block at a 1-based source line. */
+export function revealLine(line: number, options: {edit?: boolean} = {}) {
+  if (!doc) return;
+  const index = blockIndexAtLine(line - 1);
+  if (index < 0) return;
+  if (useEditor.getState().mode === "source") {
+    useEditor.setState({sourceReveal: {line, nonce: next()}, anchor: index, focus: index});
+    return;
+  }
+  if (options.edit && isTextBlock(blocks()[index])) {
+    const block = blocks()[index]!;
+    if (block.kind === "speaker") {
+      const offset = line - 1 - lineOfBlock(index);
+      const sub = speakerTextRanges(block).findIndex((range) => offset >= range.start && offset <= range.end);
+      startEdit(index, {kind: "text", sub: Math.max(0, sub)});
+    } else startEdit(index);
+    return;
+  }
+  select(index, {align: "center"});
+  focusSurface();
+}
+
+export function revealLabel(name: string) {
+  const label = doc?.facts.labels.find((item) => item.name === name);
+  if (label) revealLine(label.line);
+}
+
+export function setMode(mode: "blocks" | "source") {
+  flushEdits();
+  closeDraft();
+  const state = useEditor.getState();
+  if (state.mode === mode) return;
+  if (mode === "source") {
+    const focus = blocks()[state.focus];
+    const line = focus ? (doc?.facts.lineOf.get(focus.id) ?? 1) : 1;
+    useEditor.setState({mode, editing: null, sourceReveal: {line, nonce: next()}});
+  } else {
+    useEditor.setState({mode, editing: null});
+    requestScroll(state.focus, "center");
+    focusSurface();
+  }
+}
+
+export function resetForPath(path: string | null) {
+  const state = useEditor.getState();
+  if (state.path === path) return;
+  useEditor.setState({path, anchor: 0, focus: 0, editing: null, draft: null, menuOpen: false, picker: null, scroll: null});
+}
+
+/** Gives keyboard focus back to the line being written or edited. */
+export function refocusEditor() {
+  const {draft, editing} = useEditor.getState();
+  if (draft) useEditor.setState({draft: {...draft, nonce: next()}});
+  else if (editing) useEditor.setState({editing: {...editing, nonce: next()}});
+  else focusSurface();
+}
+
+/** Replaces the whole text (find/replace, source edits) with undo. */
+export function writeText(next: string, group?: string): boolean {
+  if (!doc) return false;
+  const path = doc.path;
+  if (!writeWithHistory(path, next, {group, state: selectionState()})) return false;
+  bindDoc(path, next);
+  return true;
+}

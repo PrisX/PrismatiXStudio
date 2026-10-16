@@ -1,0 +1,460 @@
+import {useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
+import {useVirtualizer} from "@tanstack/react-virtual";
+import {
+  AlertTriangle, Code, CopyPlus, FileCode2, Keyboard, LayoutList, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
+  Redo2, Search, Trash2, Undo2,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {usePlay} from "@/lib/play";
+import {useProject, type Diagnostic} from "@/lib/project/store";
+import type {SceneInfo} from "@/lib/project/types";
+import {useStoryCursor} from "@/lib/story/cursor";
+import {blockAtLine} from "@/lib/story/editor-ops";
+import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
+import type {StoryBlock} from "@/lib/story/model";
+import {
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
+import {
+  bindDoc, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, openSpeakerPicker, pasteFromClipboard,
+  pasteText, redo, revealLine, scopeSpeakerAt, selectionText, setMode, setSurface, startEdit, surfaceFocused,
+  toggleCommentSelection, undo, useEditor,
+} from "./controller";
+import {editFocused, togglePanel} from "./commands";
+import {FindBar} from "./FindBar";
+import {useFind, useHighlight, openFind} from "./find-state";
+import {BlockRow, DraftRow} from "./Rows";
+import {SourceEditor} from "./SourceEditor";
+
+// The centre panel: toolbar, find bar and the block list. Only the rows on
+// screen are rendered, so a 2,000-line scene scrolls as lightly as a short one.
+
+function estimate(block: StoryBlock | undefined): number {
+  if (!block) return 32;
+  switch (block.kind) {
+    case "blank":
+      return 10;
+    case "command":
+      return block.name === "chapter" ? 44 : 28;
+    case "label":
+      return 40;
+    case "choice":
+      return 16 + block.items.length * 29;
+    case "speaker":
+      return 8 + Math.max(1, block.texts.length) * 24;
+    case "macro":
+    case "credits":
+      return 44 + Math.min(8, block.body.length) * 19;
+    case "dialogue":
+    case "narration":
+      return 8 + Math.ceil(Math.max(1, block.text.length) / 48) * 22;
+    default:
+      return 28;
+  }
+}
+
+function useHistoryFlags(path: string | null) {
+  return useSyncExternalStore(subscribeHistory, () => `${canUndo(path)}|${canRedo(path)}`);
+}
+
+export function BlockEditor({path, text, scene, loading, error}: {
+  path: string;
+  text: string | null;
+  scene: SceneInfo | null;
+  loading: boolean;
+  error: string | null;
+}) {
+  const t = useT(story);
+  bindDoc(path, text);
+  const model = doc?.path === path ? doc.model : null;
+  const facts = doc?.path === path ? doc.facts : null;
+  const blocks = useMemo(() => model?.blocks ?? [], [model]);
+  const anchor = useEditor((state) => state.anchor);
+  const focus = useEditor((state) => state.focus);
+  const editing = useEditor((state) => state.editing);
+  const draft = useEditor((state) => state.draft);
+  const scroll = useEditor((state) => state.scroll);
+  const mode = useEditor((state) => state.mode);
+  const inspectorOpen = useEditor((state) => state.inspectorOpen);
+  const findOpen = useFind((state) => state.open);
+  const findActive = useFind((state) => state.active);
+  const highlight = useHighlight();
+  const diagnostics = useProject((state) => state.diagnostics);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const history = useHistoryFlags(path);
+  const [undoable, redoable] = history.split("|").map((value) => value === "true");
+
+  const starts = doc?.starts ?? [0];
+  const first = Math.min(anchor, focus);
+  const last = Math.max(anchor, focus);
+
+  // Rows: the blocks, plus the line being written when it is not inside a speaker block.
+  const draftRow = draft && !draft.within ? Math.min(draft.at, blocks.length) : -1;
+  const count = blocks.length + (draftRow >= 0 ? 1 : 0);
+  const blockOfRow = (row: number) => (draftRow >= 0 && row > draftRow ? row - 1 : row);
+  const rowOfBlock = (index: number) => (draftRow >= 0 && index >= draftRow ? index + 1 : index);
+
+  // Speaker scope that each empty line ends (for its subtle mark).
+  const scopeBefore = useMemo(() => {
+    const result: (string | null)[] = [];
+    let active: string | null = null;
+    for (const block of blocks) {
+      result.push(active);
+      if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choice" || block.kind === "macro" || block.kind === "credits") active = null;
+      else if (block.kind === "speaker") active = block.speaker;
+    }
+    return result;
+  }, [blocks]);
+
+  const problems = useMemo(() => {
+    const map = new Map<number, Diagnostic[]>();
+    const normalized = path.toLowerCase();
+    for (const diagnostic of diagnostics) {
+      if (!diagnostic.file || diagnostic.file.toLowerCase() !== normalized || !diagnostic.line) continue;
+      const index = blockAtLine(starts, diagnostic.line - 1);
+      if (index < 0) continue;
+      map.set(index, [...(map.get(index) ?? []), diagnostic]);
+    }
+    return map;
+  }, [diagnostics, path, starts]);
+
+  const matchLines = useMemo(() => {
+    if (!highlight || !text) return null;
+    const lines = new Set<number>();
+    let active = -1;
+    const split = text.split(/\r?\n/u);
+    let found = 0;
+    split.forEach((line, index) => {
+      const pattern = new RegExp(highlight.source, highlight.flags);
+      if (pattern.test(line)) {
+        const block = blockAtLine(starts, index);
+        lines.add(block);
+        let count = 0;
+        const global = new RegExp(highlight.source, highlight.flags.includes("g") ? highlight.flags : `${highlight.flags}g`);
+        while (global.exec(line)) {
+          if (found + count === findActive) active = block;
+          count += 1;
+          if (global.lastIndex === 0) break;
+        }
+        found += count;
+      }
+    });
+    return {lines, active};
+  }, [highlight, text, starts, findActive]);
+
+  const virtualizer = useVirtualizer({
+    count,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (row) => (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)])),
+    overscan: 10,
+    paddingStart: 12,
+    paddingEnd: 160,
+  });
+
+  useLayoutEffect(() => {
+    setSurface(surfaceRef.current);
+    return () => setSurface(null);
+  }, []);
+
+  useEffect(() => {
+    if (!scroll) return;
+    const row = rowOfBlock(scroll.index);
+    if (row >= 0 && row < count) virtualizer.scrollToIndex(row, {align: scroll.align === "start" ? "start" : scroll.align});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scroll]);
+
+  useEffect(() => {
+    if (draftRow >= 0) virtualizer.scrollToIndex(draftRow, {align: "auto"});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.nonce]);
+
+  // Play from here follows the focused line.
+  useEffect(() => {
+    const block = blocks[focus];
+    const line = block && facts ? facts.lineOf.get(block.id) ?? null : null;
+    useStoryCursor.getState().set(scene?.id ?? null, scene ? line : null);
+  }, [blocks, focus, facts, scene]);
+
+  // Clipboard on the block list: the native events carry text in and out.
+  const pending = useRef<"copy" | "cut" | "paste" | null>(null);
+  const onSurfaceKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget && !(event.target instanceof HTMLButtonElement)) return;
+    if (event.nativeEvent.isComposing) return;
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (mod && !event.shiftKey && !event.altKey && (key === "c" || key === "x" || key === "v")) {
+      // Let the browser raise copy/cut/paste; stop the global shortcut from doing it twice.
+      event.stopPropagation();
+      const kind = key === "c" ? "copy" : key === "x" ? "cut" : "paste";
+      pending.current = kind;
+      setTimeout(() => {
+        if (pending.current !== kind) return;
+        pending.current = null;
+        if (kind === "paste") void pasteFromClipboard();
+        else copySelection(kind === "cut");
+      }, 80);
+      return;
+    }
+    if (!mod && !event.altKey && event.key === "/") {
+      event.preventDefault();
+      newLineBelow({text: "/"});
+      return;
+    }
+    if (!mod && !event.altKey && event.key === "@") {
+      event.preventDefault();
+      newLineBelow();
+      openSpeakerPicker("draft");
+    }
+  };
+
+  if (error) {
+    return (
+      <EmptyState icon={AlertTriangle} title={t("error.load")} description={t("error.loadHint", {message: error})}>
+        <button type="button" onClick={() => void useProject.getState().reload()} className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground">
+          {t("error.reload")}
+        </button>
+      </EmptyState>
+    );
+  }
+
+  const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || (block.kind === "comment" && block.text.startsWith("@prismatix-ids"))) && !draft;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <EditorToolbar
+        scene={scene}
+        path={path}
+        undoable={undoable!}
+        redoable={redoable!}
+        stats={facts ? {lines: facts.lines, chars: facts.characters} : null}
+        malformed={blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length}
+        problems={problems}
+        inspectorOpen={inspectorOpen}
+        mode={mode}
+      />
+      {findOpen && (mode === "blocks" || useFind.getState().scope === "all") && <FindBar text={text ?? ""} />}
+      {mode === "source" && text !== null ? (
+        <SourceEditor path={path} text={text} sceneId={scene?.id ?? null} />
+      ) : (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            ref={scrollRef}
+            className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) surfaceRef.current?.focus({preventScroll: true});
+            }}
+          >
+            <div
+              ref={surfaceRef}
+              tabIndex={0}
+              data-story-surface=""
+              role="listbox"
+              aria-multiselectable
+              aria-label={scene?.title ?? path}
+              onKeyDown={onSurfaceKey}
+              onCopy={(event) => {
+                if (!surfaceFocused()) return;
+                pending.current = null;
+                event.preventDefault();
+                event.clipboardData.setData("text/plain", selectionText());
+              }}
+              onCut={(event) => {
+                if (!surfaceFocused()) return;
+                pending.current = null;
+                event.preventDefault();
+                event.clipboardData.setData("text/plain", selectionText());
+                deleteSelection();
+              }}
+              onPaste={(event) => {
+                if (!surfaceFocused()) return;
+                pending.current = null;
+                event.preventDefault();
+                pasteText(event.clipboardData.getData("text/plain"));
+              }}
+              className="relative mx-auto w-full max-w-[920px] outline-none"
+              style={{height: virtualizer.getTotalSize()}}
+            >
+              {loading && <LoadingRows />}
+              {emptyScene && (
+                <div className="absolute inset-x-0 top-10">
+                  <EmptyState icon={PenLine} title={t("empty.blankScene")} description={t("empty.blankSceneHint")}>
+                    <button
+                      type="button"
+                      onClick={() => newDraftAt(blocks.length)}
+                      className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+                    >
+                      {t("empty.startWriting")} <ShortcutKeys shortcut="enter" className="opacity-70" />
+                    </button>
+                  </EmptyState>
+                </div>
+              )}
+              {!loading && virtualizer.getVirtualItems().map((item) => {
+                const row = item.index;
+                if (row === draftRow && draft) {
+                  return (
+                    <div key={`draft-${draft.nonce}`} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 px-2" style={{transform: `translateY(${item.start}px)`}}>
+                      <DraftRow draft={draft} scopeSpeaker={draft.blankBefore ? null : scopeSpeakerAt(draft.at)} />
+                    </div>
+                  );
+                }
+                const index = blockOfRow(row);
+                const block = blocks[index];
+                if (!block) return null;
+                const editingHere = editing && editing.index === index ? editing : null;
+                return (
+                  <div key={row} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 px-2" style={{transform: `translateY(${item.start}px)`}}>
+                    <BlockRow
+                      index={index}
+                      block={block}
+                      line={(starts[index] ?? 0) + 1}
+                      depth={facts?.depthOf.get(block.id) ?? 0}
+                      selected={index >= first && index <= last && !draft}
+                      focused={index === focus}
+                      editing={editingHere}
+                      draftWithin={draft?.within?.index === index ? draft : null}
+                      scopeSpeaker={block.kind === "narration" ? facts?.speakerOf.get(block.id) ?? null : block.kind === "blank" ? scopeBefore[index] ?? null : null}
+                      problems={problems.get(index) ?? noProblems}
+                      highlight={matchLines?.lines.has(index) ? highlight : null}
+                      activeMatch={matchLines?.active === index}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </ContextMenuTrigger>
+        <BlockContextMenu />
+      </ContextMenu>
+      )}
+    </div>
+  );
+}
+
+const noProblems: Diagnostic[] = [];
+
+function LoadingRows() {
+  return (
+    <div className="space-y-3 px-14 pt-6">
+      {[72, 54, 88, 40, 66, 80, 48].map((width, index) => (
+        <div key={index} className="flex items-center gap-4">
+          <span className="h-3 w-20 animate-pulse rounded bg-white/[0.06]" />
+          <span className="h-3 animate-pulse rounded bg-white/[0.05]" style={{width: `${width}%`}} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BlockContextMenu() {
+  const t = useT(story);
+  const item = (label: string, shortcut: string | undefined, run: () => void, icon?: typeof Code, danger?: boolean) => {
+    const Icon = icon;
+    return (
+      <ContextMenuItem onSelect={() => requestAnimationFrame(run)} className={cn("gap-2 text-xs", danger && "text-danger focus:text-danger")}>
+        {Icon && <Icon className="size-3.5" strokeWidth={1.75} />}
+        {label}
+        {shortcut && <ContextMenuShortcut><ShortcutKeys shortcut={shortcut} /></ContextMenuShortcut>}
+      </ContextMenuItem>
+    );
+  };
+  return (
+    <ContextMenuContent className="glass-strong w-60 border-white/10">
+      {item(t("action.edit"), "enter", editFocused, PenLine)}
+      {item(t("action.editRaw"), "f2", () => startEdit(useEditor.getState().focus, {kind: "raw"}), Code)}
+      <ContextMenuSeparator />
+      {item(t("action.newBelow"), "mod+enter", () => newLineBelow(), Plus)}
+      {item(t("action.newAbove"), "mod+shift+enter", () => newLineBelow({above: true}))}
+      {item(t("action.insertMenu"), "mod+space", () => newLineBelow({text: "/"}))}
+      <ContextMenuSeparator />
+      {item(t("action.copy"), "mod+c", () => copySelection())}
+      {item(t("action.cut"), "mod+x", () => copySelection(true))}
+      {item(t("action.paste"), "mod+v", () => void pasteFromClipboard())}
+      {item(t("action.duplicate"), "mod+d", duplicateSelection, CopyPlus)}
+      {item(t("action.toggleComment"), "mod+/", toggleCommentSelection, MessageSquareQuote)}
+      <ContextMenuSeparator />
+      {item(t("action.playHere"), "f5", () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined}), Play)}
+      <ContextMenuSeparator />
+      {item(t("action.delete"), "mod+shift+k", deleteSelection, Trash2, true)}
+    </ContextMenuContent>
+  );
+}
+
+function EditorToolbar({scene, path, undoable, redoable, stats, malformed, problems, inspectorOpen, mode}: {
+  scene: SceneInfo | null;
+  path: string;
+  undoable: boolean;
+  redoable: boolean;
+  stats: {lines: number; chars: number} | null;
+  malformed: number;
+  problems: Map<number, Diagnostic[]>;
+  inspectorOpen: boolean;
+  mode: "blocks" | "source";
+}) {
+  const t = useT(story);
+  const all = [...problems.values()].flat();
+  const errors = all.filter((problem) => problem.severity === "error").length;
+  const fileName = path.split("/").pop() ?? path;
+  return (
+    <header className="hairline-b flex h-10 shrink-0 items-center gap-1.5 px-2.5">
+      <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
+        <h2 className="truncate text-xs font-medium text-foreground">{scene?.title ?? fileName}</h2>
+        <span className="truncate font-mono text-2xs text-faint-foreground">{scene ? scene.id : path}</span>
+        {stats && <span className="hidden truncate text-2xs text-faint-foreground tabular-nums xl:inline">{t("toolbar.stats", {lines: stats.lines, chars: stats.chars})}</span>}
+      </div>
+      {malformed > 0 && (
+        <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
+      )}
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" className="shrink-0" aria-label={t("toolbar.problems")}>
+            {all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{all.length}</Pill> : <Pill tone="success">0</Pill>}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="glass-strong w-96 border-white/10 p-1">
+          {all.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("toolbar.noProblems")}</p>}
+          {malformed > 0 && <p className="px-2 py-1.5 text-2xs text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
+          <div className="max-h-80 overflow-y-auto">
+            {all.map((problem, index) => (
+              <button
+                key={index}
+                type="button"
+                onClick={() => problem.line && revealLine(problem.line)}
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
+              >
+                <AlertTriangle className={cn("mt-0.5 size-3 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={2} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs text-foreground">{problem.message}</span>
+                  <span className="font-mono text-2xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+      <ToolbarDivider />
+      <Segmented
+        size="xs"
+        value={mode}
+        onChange={(next) => setMode(next)}
+        options={[
+          {value: "blocks", label: t("toolbar.blocks"), icon: LayoutList, title: "Ctrl+E"},
+          {value: "source", label: t("toolbar.source"), icon: FileCode2, title: "Ctrl+E"},
+        ]}
+      />
+      <ToolbarDivider />
+      <IconButton icon={Undo2} label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
+      <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
+      <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
+      <IconButton icon={Plus} label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
+      <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={() => useEditor.setState({cheatsheet: true})} />
+      <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="f5" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
+      <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
+    </header>
+  );
+}

@@ -1,0 +1,108 @@
+import {
+  ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2,
+  Hash, Keyboard, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search,
+  SquareSlash, TextSelect, Trash2, Undo2, UserRound,
+} from "lucide-react";
+import {useRegisterCommands, type Command} from "@/lib/commands";
+import {useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {usePlay} from "@/lib/play";
+import {useStoryCursor} from "@/lib/story/cursor";
+import {
+  copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
+  newLineBelow, openSpeakerPicker, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
+  startEdit, surfaceFocused, toggleCommentSelection, undo, useEditor,
+} from "./controller";
+import {openFind} from "./find-state";
+
+/** Enter on the focused block: edit what it holds, or start a line below it. */
+export function editFocused() {
+  const blocks = doc?.model.blocks ?? [];
+  const {focus} = useEditor.getState();
+  const block = blocks[focus];
+  if (!block) {
+    newDraftAt(blocks.length);
+    return;
+  }
+  const target = defaultTarget(block);
+  if (target === null) {
+    if (block.kind === "blank") startEdit(focus);
+    else newLineBelow();
+    return;
+  }
+  startEdit(focus, target);
+}
+
+export function togglePanel(panel: "navOpen" | "inspectorOpen") {
+  useEditor.setState((state) => ({[panel]: !state[panel]}) as Partial<ReturnType<typeof useEditor.getState>>);
+}
+
+/** Registers every Story editor command (palette + keys) while the workspace is open. */
+export function useStoryCommands(active: boolean) {
+  const t = useT(story);
+  useRegisterCommands(() => {
+    if (!active) return [];
+    const group = t("cmd.group");
+    const onBlocks = () => surfaceFocused();
+    const inBlocks = () => useEditor.getState().mode === "blocks" && doc !== null;
+    const base = (command: Omit<Command, "group">): Command => ({group, ...command});
+    const list: Command[] = [
+      base({id: "story.prev", title: t("action.prevBlock"), icon: ArrowUp, shortcut: "arrowup", enabled: onBlocks, run: () => moveFocus(-1)}),
+      base({id: "story.next", title: t("action.nextBlock"), icon: ArrowDown, shortcut: "arrowdown", enabled: onBlocks, run: () => moveFocus(1)}),
+      base({id: "story.extendUp", title: t("action.extendUp"), shortcut: "shift+arrowup", enabled: onBlocks, run: () => moveFocus(-1, true)}),
+      base({id: "story.extendDown", title: t("action.extendDown"), shortcut: "shift+arrowdown", enabled: onBlocks, run: () => moveFocus(1, true)}),
+      base({id: "story.pageUp", title: t("action.prevBlock"), shortcut: "pageup", hidden: true, enabled: onBlocks, run: () => moveFocus(-12)}),
+      base({id: "story.pageDown", title: t("action.nextBlock"), shortcut: "pagedown", hidden: true, enabled: onBlocks, run: () => moveFocus(12)}),
+      base({id: "story.first", title: t("action.firstBlock"), icon: ArrowUpToLine, shortcut: "mod+home", enabled: onBlocks, run: () => select(0)}),
+      base({id: "story.last", title: t("action.lastBlock"), icon: ArrowDownToLine, shortcut: "mod+end", enabled: onBlocks, run: () => select((doc?.model.blocks.length ?? 1) - 1)}),
+      base({id: "story.edit", title: t("action.edit"), icon: Pencil, shortcut: "enter", enabled: onBlocks, run: editFocused}),
+      base({id: "story.editRaw", title: t("action.editRaw"), icon: Code, shortcut: "f2", enabled: onBlocks, run: () => startEdit(useEditor.getState().focus, {kind: "raw"}, "end")}),
+      base({id: "story.collapse", title: t("action.exitEdit"), shortcut: "escape", hidden: true, enabled: onBlocks, run: () => useEditor.setState((state) => ({anchor: state.focus}))}),
+      base({id: "story.newBelow", title: t("action.newBelow"), icon: CornerDownLeft, shortcut: "mod+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow()}),
+      base({id: "story.newAbove", title: t("action.newAbove"), shortcut: "mod+shift+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow({above: true})}),
+      base({id: "story.insert", title: t("action.insertMenu"), icon: SquareSlash, shortcut: "mod+space", enabled: inBlocks, run: () => newLineBelow({text: "/"})}),
+      base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, enabled: inBlocks, run: () => {
+        newLineBelow();
+        openSpeakerPicker("draft");
+      }}),
+      base({id: "story.moveUp", title: t("action.moveUp"), icon: ArrowUp, shortcut: "alt+arrowup", allowInInput: true, enabled: inBlocks, run: () => moveSelection(-1)}),
+      base({id: "story.moveDown", title: t("action.moveDown"), icon: ArrowDown, shortcut: "alt+arrowdown", allowInInput: true, enabled: inBlocks, run: () => moveSelection(1)}),
+      base({id: "story.duplicate", title: t("action.duplicate"), icon: CopyPlus, shortcut: "mod+d", allowInInput: true, enabled: inBlocks, run: duplicateSelection}),
+      base({id: "story.delete", title: t("action.delete"), icon: Trash2, shortcut: "mod+shift+k", allowInInput: true, enabled: inBlocks, run: deleteSelection}),
+      base({id: "story.deleteKey", title: t("action.delete"), shortcut: "delete", hidden: true, enabled: onBlocks, run: deleteSelection}),
+      base({id: "story.backspaceKey", title: t("action.delete"), shortcut: "backspace", hidden: true, enabled: onBlocks, run: deleteSelection}),
+      base({id: "story.selectAll", title: t("action.selectAll"), icon: TextSelect, shortcut: "mod+a", enabled: onBlocks, run: selectAll}),
+      base({id: "story.copy", title: t("action.copy"), icon: Copy, shortcut: "mod+c", enabled: onBlocks, run: () => copySelection()}),
+      base({id: "story.cut", title: t("action.cut"), icon: Scissors, shortcut: "mod+x", enabled: onBlocks, run: () => copySelection(true)}),
+      base({id: "story.paste", title: t("action.paste"), icon: ClipboardPaste, shortcut: "mod+v", enabled: onBlocks, run: () => void pasteFromClipboard()}),
+      base({id: "story.undo", title: t("action.undo"), icon: Undo2, shortcut: "mod+z", enabled: () => doc !== null && useEditor.getState().mode === "blocks", run: undo}),
+      base({id: "story.redo", title: t("action.redo"), icon: Redo2, shortcut: "mod+shift+z", enabled: () => doc !== null && useEditor.getState().mode === "blocks", run: redo}),
+      base({id: "story.redoAlt", title: t("action.redo"), shortcut: "mod+y", hidden: true, enabled: () => doc !== null && useEditor.getState().mode === "blocks", run: redo}),
+      base({id: "story.comment", title: t("action.toggleComment"), icon: MessageSquareQuote, shortcut: "mod+/", allowInInput: true, enabled: inBlocks, run: toggleCommentSelection}),
+      base({id: "story.find", title: t("action.find"), icon: Search, shortcut: "mod+f", allowInInput: true, enabled: () => doc !== null, run: () => openFind({scope: "scene"})}),
+      base({id: "story.replace", title: t("find.replace"), icon: Replace, shortcut: "mod+h", allowInInput: true, enabled: () => doc !== null, run: () => openFind({scope: "scene", replace: true})}),
+      base({id: "story.findAll", title: t("action.findAll"), icon: Search, shortcut: "mod+shift+f", allowInInput: true, run: () => openFind({scope: "all"})}),
+      base({id: "story.source", title: t("action.toggleSource"), icon: FileCode2, shortcut: "mod+e", allowInInput: true, enabled: () => doc !== null, run: () => setMode(useEditor.getState().mode === "blocks" ? "source" : "blocks")}),
+      base({id: "story.jump", title: t("action.jumpLabel"), icon: Hash, shortcut: "mod+l", allowInInput: true, enabled: () => doc !== null, run: () => {
+        settle();
+        useEditor.setState({jumpOpen: true});
+      }}),
+      base({id: "story.cheatsheet", title: t("action.cheatsheet"), icon: Keyboard, shortcut: "mod+shift+?", allowInInput: true, run: () => useEditor.setState({cheatsheet: true})}),
+      base({id: "story.cheatsheetF1", title: t("action.cheatsheet"), shortcut: "f1", hidden: true, allowInInput: true, run: () => useEditor.setState({cheatsheet: true})}),
+      base({id: "story.toggleNav", title: t("action.toggleNavigator"), icon: PanelLeft, shortcut: "mod+b", run: () => togglePanel("navOpen")}),
+      base({id: "story.toggleInspector", title: t("action.toggleInspector"), icon: PanelRight, shortcut: "mod+alt+b", allowInInput: true, run: () => togglePanel("inspectorOpen")}),
+      base({id: "story.speakerNone", title: t("action.speakerNone"), shortcut: "alt+0", enabled: inBlocks, run: () => speakerByNumber(0)}),
+      base({id: "story.newLine", title: t("toolbar.insert"), icon: Plus, hidden: true, enabled: inBlocks, run: () => newLineBelow()}),
+      base({id: "story.playHere", title: t("action.playHere"), icon: Play, enabled: () => useStoryCursor.getState().at !== null, run: () => {
+        void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
+      }}),
+    ];
+    for (let number = 1; number <= 9; number += 1) {
+      list.push(base({
+        id: `story.speaker${number}`, title: t("action.speaker", {index: number}), shortcut: `alt+${number}`, hidden: number > 1,
+        enabled: inBlocks, run: () => speakerByNumber(number),
+      }));
+    }
+    return list;
+  }, [t, active]);
+}

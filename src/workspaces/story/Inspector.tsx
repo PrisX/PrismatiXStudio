@@ -1,0 +1,605 @@
+import {useMemo, useState, type ReactNode} from "react";
+import {
+  AlignLeft, ArrowDown, ArrowUp, Braces, CopyPlus, Hash, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus,
+  ScrollText, Split, SquareMousePointer, Trash2, X, type LucideIcon,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {useProject, type Diagnostic} from "@/lib/project/store";
+import {parseFlowTarget} from "@/lib/story/analyze";
+import {decodeValue, encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
+import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
+import {assignment, readParam, unknownArgs, writeParam} from "@/lib/story/edit";
+import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
+import type {
+  BodyBlock, ChoiceBlock, ChoiceItem, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
+} from "@/lib/story/model";
+import {withChanges} from "@/lib/story/parse";
+import {simulateStage} from "@/lib/story/stage";
+import {StageView} from "@/components/stage/StageView";
+import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/primitives";
+import {Field, Picker, TextInput} from "@/components/studio/fields";
+import {Checkbox} from "@/components/ui/checkbox";
+import {
+  applySpeaker, bindDoc, commitBlock, commitText, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
+  setParam, toggleCommentSelection, useEditor, writeText,
+} from "./controller";
+import {
+  AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TextArea,
+} from "./ParamFields";
+import {isPosition, useSpeakerLook} from "./media";
+
+// The right panel: every setting of the selected block as a control, its
+// source, its problems and the Stage as it looks at this line.
+
+function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon; tone: string; title: ReactNode; subtitle?: ReactNode; children?: ReactNode}) {
+  return (
+    <div className="hairline-b flex items-start gap-2.5 px-3 py-3">
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tone)}>
+        <Icon className="size-3.5" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        {subtitle && <p className="truncate text-2xs text-faint-foreground">{subtitle}</p>}
+      </div>
+      <div className="flex shrink-0 items-center">{children}</div>
+    </div>
+  );
+}
+
+function BlockActions() {
+  const t = useT(story);
+  return (
+    <>
+      <IconButton icon={CopyPlus} label={t("inspector.duplicate")} shortcut="mod+d" onClick={duplicateSelection} />
+      <IconButton icon={MessageSquareQuote} label={t("inspector.commentOut")} shortcut="mod+/" onClick={toggleCommentSelection} />
+      <IconButton icon={Trash2} label={t("inspector.delete")} shortcut="mod+shift+k" tone="danger" onClick={deleteSelection} />
+    </>
+  );
+}
+
+export function Inspector({path}: {path: string | null}) {
+  const t = useT(story);
+  const text = useProject((state) => (path ? state.documents[path]?.text ?? null : null));
+  const focus = useEditor((state) => state.focus);
+  const anchor = useEditor((state) => state.anchor);
+  const draft = useEditor((state) => state.draft);
+  const diagnostics = useProject((state) => state.diagnostics);
+  bindDoc(path, text);
+  const blocks = doc && doc.path === path ? doc.model.blocks : [];
+  const index = Math.min(focus, blocks.length - 1);
+  const block = blocks[index];
+  const multi = anchor !== focus;
+  const lineStart = doc?.starts[index] ?? 0;
+
+  const problems = useMemo(() => {
+    if (!path || !block || !doc) return [] as Diagnostic[];
+    const starts = doc.starts;
+    return diagnostics.filter((diagnostic) => diagnostic.file?.toLowerCase() === path.toLowerCase() && diagnostic.line !== undefined &&
+      blockAtLine(starts, diagnostic.line - 1) === index);
+  }, [diagnostics, path, block, index]);
+
+  if (!path || !doc) return <PanelHeader title={t("inspector.title")} />;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {!block || draft ? (
+          <>
+            <PanelHeader title={t("inspector.title")} />
+            <EmptyState icon={SquareMousePointer} title={t("inspector.nothing")} description={t("inspector.nothingHint")} />
+          </>
+        ) : multi ? (
+          <MultiInspector />
+        ) : (
+          <div key={`${path}:${index}:${block.kind}:${block.lines[0]?.slice(0, 1)}`}>
+            <BlockInspector block={block} index={index} />
+            {problems.length > 0 && (
+              <Section title={t("inspector.problems")}>
+                {problems.map((problem, at) => (
+                  <p key={at} className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
+                    <span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}
+                  </p>
+                ))}
+              </Section>
+            )}
+            <Section title={t("inspector.raw")} defaultOpen={block.kind === "command" && !commandSpec(block.name) || isMalformed(block)}>
+              <pre className="well max-h-48 overflow-auto rounded-md px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground selectable">
+                {block.lines.map((line, at) => (
+                  <span key={at} className="block"><span className="mr-2 inline-block w-6 text-right text-faint-foreground/60 select-none">{lineStart + at + 1}</span>{line || " "}</span>
+                ))}
+              </pre>
+              <p className="text-2xs text-faint-foreground">{t("inspector.rawHint")}</p>
+            </Section>
+          </div>
+        )}
+      </div>
+      <StageThumbnail blocks={blocks} index={index} />
+    </div>
+  );
+}
+
+function StageThumbnail({blocks, index}: {blocks: StoryBlock[]; index: number}) {
+  const t = useT(story);
+  const state = useMemo(() => simulateStage(blocks, index), [blocks, index]);
+  return (
+    <div className="hairline-t shrink-0 p-3">
+      <div className="mb-2 flex items-baseline justify-between">
+        <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("inspector.stage")}</span>
+        <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+      </div>
+      <StageView state={state} className="aspect-video w-full overflow-hidden rounded-md bg-black/60 ring-1 ring-white/10" />
+    </div>
+  );
+}
+
+function MultiInspector() {
+  const t = useT(story);
+  const [first, last] = selectionRange();
+  const lines = (doc?.starts[last + 1] ?? 0) - (doc?.starts[first] ?? 0);
+  return (
+    <>
+      <Header icon={MessagesSquare} tone="bg-iris/15 text-iris" title={t("inspector.multi", {count: last - first + 1})} subtitle={t("inspector.blockLines", {from: (doc?.starts[first] ?? 0) + 1, to: (doc?.starts[first] ?? 0) + lines})}>
+        <BlockActions />
+      </Header>
+    </>
+  );
+}
+
+function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
+  const t = useT(story);
+  const from = (doc?.starts[index] ?? 0) + 1;
+  const to = from + block.lines.length - 1;
+  const where = from === to ? t("inspector.line", {line: from}) : t("inspector.blockLines", {from, to});
+  switch (block.kind) {
+    case "dialogue":
+      return <DialogueInspector block={block} index={index} where={where} />;
+    case "narration":
+      return <NarrationInspector block={block} index={index} where={where} />;
+    case "speaker":
+      return <SpeakerInspector block={block} index={index} where={where} />;
+    case "command":
+      return <CommandInspector block={block} index={index} where={where} />;
+    case "choice":
+      return <ChoiceInspector block={block} index={index} where={where} />;
+    case "label":
+      return <LabelInspector block={block} index={index} where={where} />;
+    case "comment":
+      return <CommentInspector block={block} index={index} where={where} />;
+    case "macro":
+    case "credits":
+      return <BodyInspector block={block} index={index} where={where} />;
+    case "blank":
+      return (
+        <>
+          <Header icon={Minus} tone="bg-white/[0.06] text-muted-foreground" title={t("block.blank")} subtitle={where}><BlockActions /></Header>
+          <p className="px-3 py-3 text-xs leading-relaxed text-muted-foreground">{t("inspector.blank")}</p>
+        </>
+      );
+  }
+}
+
+// Text -----------------------------------------------------------------------------------------
+
+function optionIndex(options: StoryArg[], kind: "expression" | "position" | string): number {
+  if (kind === "expression") return options.findIndex((option) => !option.name && !isPosition(option.raw));
+  if (kind === "position") return options.findIndex((option) => !option.name && isPosition(option.raw));
+  return options.findIndex((option) => option.name === kind);
+}
+
+function withOption(options: StoryArg[] | null, kind: string, value: string | undefined): StoryArg[] | null {
+  const next = (options ?? []).map((option) => ({...option}));
+  const at = optionIndex(next, kind);
+  if (value === undefined || value === "") {
+    if (at >= 0) next.splice(at, 1);
+  } else {
+    const option: StoryArg = kind === "expression" || kind === "position" ? {raw: value} : {name: kind, raw: encodeValue(value)};
+    if (at >= 0) next[at] = option;
+    else if (kind === "expression") next.unshift(option);
+    else if (kind === "position") next.splice(next.findIndex((item) => item.name !== undefined) < 0 ? next.length : next.findIndex((item) => item.name !== undefined), 0, option);
+    else next.push(option);
+  }
+  return next.length > 0 ? next : null;
+}
+
+function DialogueInspector({block, index, where}: {block: DialogueBlock; index: number; where: string}) {
+  const t = useT(story);
+  const look = useSpeakerLook(block.speaker);
+  const options = block.options ?? [];
+  const read = (kind: string) => {
+    const at = optionIndex(options, kind);
+    return at >= 0 ? decodeValue(options[at]!.raw) : undefined;
+  };
+  const write = (kind: string, value: string | undefined) => commitBlock(index, withChanges(block, {options: withOption(block.options, kind, value)}), `option:${index}:${kind}`);
+  const extra = options.filter((option) => option.name && !["voice", "face", "act"].includes(option.name));
+  return (
+    <>
+      <Header icon={MessageSquare} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={<span style={{color: look.color}}>{look.label}</span>} subtitle={`${t("block.dialogue")} · ${where}`}>
+        <BlockActions />
+      </Header>
+      <div className="space-y-2.5 px-3 py-3">
+        <Field label={t("inspector.speaker")}>
+          <CharacterField value={block.speaker} onChange={(value) => applySpeaker(value ?? null, index)} allowNone={t("speaker.narration")} />
+        </Field>
+        <Field label={t("inspector.text")} stacked>
+          <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={3} />
+        </Field>
+      </div>
+      <Section title={t("inspector.lineOptions")}>
+        {!look.character && <p className="text-2xs text-faint-foreground">{t("inspector.optionsNeedCharacter")}</p>}
+        <Field label={t("inspector.expression")} stacked onReset={read("expression") ? () => write("expression", undefined) : undefined}>
+          <ExpressionGrid character={block.speaker} value={read("expression")} onChange={(value) => write("expression", value)} />
+        </Field>
+        <Field label={t("inspector.position")} onReset={read("position") ? () => write("position", undefined) : undefined}>
+          <PositionField value={read("position")} onChange={(value) => write("position", value)} />
+        </Field>
+        <Field label={t("inspector.voice")} onReset={read("voice") ? () => write("voice", undefined) : undefined}>
+          <AssetField category="voice" value={read("voice")} onChange={(value) => write("voice", value)} />
+        </Field>
+        <Field label={t("inspector.face")} onReset={read("face") ? () => write("face", undefined) : undefined}>
+          <Picker
+            value={read("face")}
+            allowCustom
+            emptyLabel={t("inspector.none")}
+            onCommit={(value) => write("face", value)}
+            options={[{value: "none", label: valueLabel(t, "none")}, ...(look.character?.doc?.expressions ?? []).map((expression) => ({value: expression.aliases[0] ?? expression.name, label: expression.aliases[0] ?? expression.name, detail: expression.name}))]}
+          />
+        </Field>
+        <Field label={t("inspector.act")} onReset={read("act") ? () => write("act", undefined) : undefined}>
+          <EnumField values={actorActions} value={read("act")} onChange={(value) => write("act", value)} />
+        </Field>
+        {extra.length > 0 && (
+          <RawArgs
+            args={extra}
+            onChange={(next) => {
+              const kept = options.filter((option) => !extra.includes(option));
+              commitBlock(index, withChanges(block, {options: [...kept, ...next].length > 0 ? [...kept, ...next] : null}));
+            }}
+          />
+        )}
+      </Section>
+    </>
+  );
+}
+
+function NarrationInspector({block, index, where}: {block: NarrationBlock; index: number; where: string}) {
+  const t = useT(story);
+  const scope = doc?.facts.speakerOf.get(block.id) ?? null;
+  const look = useSpeakerLook(scope);
+  if (isMalformed(block)) {
+    return (
+      <>
+        <Header icon={AlignLeft} tone="bg-danger/15 text-danger" title={t("block.malformed")} subtitle={where}><BlockActions /></Header>
+        <div className="px-3 py-3"><TextArea mono value={block.lines.join("\n")} onChange={(value) => commitBlock(index, rawBlock((value ?? "").split("\n")))} rows={4} /></div>
+      </>
+    );
+  }
+  return (
+    <>
+      <Header icon={AlignLeft} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={t("block.narration")} subtitle={where}><BlockActions /></Header>
+      <div className="space-y-2.5 px-3 py-3">
+        {scope && <p className="text-2xs text-muted-foreground">{t("inspector.narrationScope", {speaker: look.label})}</p>}
+        <Field label={t("inspector.text")} stacked>
+          <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={4} />
+        </Field>
+        <Field label={t("inspector.convertDialogue")}>
+          <CharacterField value={undefined} onChange={(value) => value && applySpeaker(value, index)} />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: number; where: string}) {
+  const t = useT(story);
+  const look = useSpeakerLook(block.speaker);
+  return (
+    <>
+      <Header icon={MessagesSquare} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={<span style={{color: look.color}}>{look.label}</span>} subtitle={`${t("block.speaker")} · ${where}`}>
+        <BlockActions />
+      </Header>
+      <div className="space-y-2.5 px-3 py-3">
+        <Field label={t("inspector.speaker")}>
+          <CharacterField value={block.speaker} onChange={(value) => value && applySpeaker(value, index)} />
+        </Field>
+        {block.texts.map((text, sub) => (
+          <Field key={sub} label={`${t("inspector.text")} ${sub + 1}`} stacked>
+            <TextArea value={text} onChange={(value) => commitText(index, sub, value ?? "", true)} rows={2} />
+          </Field>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// Commands -------------------------------------------------------------------------------------
+
+function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[]): void}) {
+  const t = useT(story);
+  const update = (at: number, change: Partial<StoryArg>) => onChange(args.map((arg, index) => (index === at ? {...arg, ...change} : arg)));
+  return (
+    <div className="space-y-1.5">
+      <p className="text-2xs font-medium text-muted-foreground">{t("inspector.otherArgs")}</p>
+      {args.map((arg, at) => (
+        <div key={at} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] items-center gap-1">
+          <TextInput value={arg.name ?? ""} mono placeholder="—" onCommit={(value) => update(at, {name: value.trim() || undefined})} />
+          <TextInput value={arg.raw} mono onCommit={(value) => update(at, {raw: value})} />
+          <IconButton icon={X} label={t("inspector.removeOption")} onClick={() => onChange(args.filter((_, index) => index !== at))} />
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...args, {name: "key", raw: "value"}])}
+        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+      >
+        <Plus className="size-3" strokeWidth={2} /> {t("inspector.addArg")}
+      </button>
+    </div>
+  );
+}
+
+function CommandInspector({block, index, where}: {block: CommandBlock; index: number; where: string}) {
+  const t = useT(story);
+  const spec = commandSpec(block.name);
+  const tone = categoryTone[spec?.category ?? "system"];
+  const Icon = spec?.icon ?? Braces;
+  const read = (name: string) => readParam(block, name);
+  const hint = commandHint(t, block.name);
+  const header = (
+    <Header icon={Icon} tone={cn(tone.soft, tone.text)} title={commandLabel(t, block.name)} subtitle={`[${block.name}] · ${where}`}>
+      <BlockActions />
+    </Header>
+  );
+
+  if (!spec) {
+    return (
+      <>
+        {header}
+        <div className="space-y-2.5 px-3 py-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("inspector.unknownHint")}</p>
+          <RawArgs args={block.args} onChange={(args) => commitBlock(index, withChanges(block, {args}))} />
+        </div>
+      </>
+    );
+  }
+
+  if (block.name === "set" || block.name === "var") return <>{header}<AssignmentInspector block={block} index={index} /></>;
+
+  const set = (param: string) => (value: string | undefined) => setParam(index, param, value);
+  const main = spec.params.filter((param) => !param.advanced);
+  const advanced = spec.params.filter((param) => param.advanced);
+  const extra = unknownArgs(block);
+
+  return (
+    <>
+      {header}
+      {hint && <p className="px-3 pt-2.5 text-2xs leading-relaxed text-faint-foreground">{hint}</p>}
+      <div className="space-y-2.5 px-3 py-3">
+        {block.name === "if" || block.name === "elseif" ? (
+          <Field label={paramLabel(t, "condition")} stacked>
+            <ConditionField value={read("condition")} onChange={set("condition")} />
+          </Field>
+        ) : block.name === "chapter" ? (
+          <Field label={paramLabel(t, "title")}>
+            <TextInput value={read("title")} onCommit={(value) => set("title")(value || undefined)} />
+          </Field>
+        ) : (
+          main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
+        )}
+        {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "chapter" && (
+          <p className="text-2xs text-faint-foreground">{t("inspector.none")}</p>
+        )}
+      </div>
+      {advanced.length > 0 && (
+        <Section title={t("inspector.advanced")} defaultOpen={advanced.some((param) => read(param.name) !== undefined)}>
+          {advanced.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)}
+        </Section>
+      )}
+      {extra.length > 0 && (
+        <Section title={t("inspector.otherArgs")}>
+          <RawArgs
+            args={extra}
+            onChange={(next) => {
+              const kept = block.args.filter((arg) => !extra.includes(arg));
+              commitBlock(index, withChanges(block, {args: [...kept, ...next]}));
+            }}
+          />
+        </Section>
+      )}
+    </>
+  );
+}
+
+function ParamRow({block, param, onChange}: {block: CommandBlock; param: ParamSpec; onChange(value: string | undefined): void}) {
+  return <ParamField spec={param} value={readParam(block, param.name)} onChange={onChange} read={(name) => readParam(block, name)} />;
+}
+
+function AssignmentInspector({block, index}: {block: CommandBlock; index: number}) {
+  const t = useT(story);
+  const pair = assignment(block);
+  const type = block.args.find((arg) => arg.name === "type")?.raw;
+  const scope = block.args.find((arg) => arg.name === "scope")?.raw;
+  const isVar = block.name === "var";
+  const reserved = new Set(isVar ? ["type", "scope"] : []);
+  const pairIndex = block.args.findIndex((arg) => arg.name !== undefined && !reserved.has(arg.name));
+  const writePair = (name: string, raw: string) => {
+    const args = block.args.map((arg) => ({...arg}));
+    if (pairIndex >= 0) args[pairIndex] = {name, raw};
+    else args.unshift({name, raw});
+    commitBlock(index, withChanges(block, {args}));
+  };
+  const setNamed = (name: string, value: string | undefined) => commitBlock(index, withChanges(block, {args: writeParam(block, name, value)}));
+  const encode = (value: string) =>
+    type === "string" && /^(true|false|-?\d+(\.\d+)?)$/u.test(value) ? JSON.stringify(value) : encodeValue(value);
+  return (
+    <div className="space-y-2.5 px-3 py-3">
+      <Field label={t("inspector.variable")}>
+        <TextInput value={pair?.name} mono onCommit={(name) => name.trim() && writePair(name.trim(), encode(pair?.value ?? "0"))} />
+      </Field>
+      <Field label={t("inspector.value")}>
+        {(pair?.value === "true" || pair?.value === "false") ? (
+          <EnumField values={["true", "false"]} value={pair.value} onChange={(value) => value && pair && writePair(pair.name, value)} />
+        ) : (
+          <TextInput value={pair?.value} mono onCommit={(value) => pair && writePair(pair.name, encode(value))} />
+        )}
+      </Field>
+      {isVar && (
+        <>
+          <Field label={t("inspector.varType")} onReset={type ? () => setNamed("type", undefined) : undefined}>
+            <EnumField values={["boolean", "integer", "number", "string"]} value={type} onChange={(value) => setNamed("type", value)} />
+          </Field>
+          <Field label={paramLabel(t, "scope")} onReset={scope ? () => setNamed("scope", undefined) : undefined}>
+            <EnumField values={["session", "profile"]} value={scope} placeholder="session" onChange={(value) => setNamed("scope", value)} />
+          </Field>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Structure ------------------------------------------------------------------------------------
+
+function TargetEditor({target, onChange}: {target: string; onChange(target: string): void}) {
+  const t = useT(story);
+  const parsed = parseFlowTarget(target);
+  const compose = (label: string | undefined, scene: string | undefined) =>
+    [label, scene ? `scene=${encodeValue(scene)}` : undefined].filter(Boolean).join(" ");
+  const sceneId = parsed.scene && parsed.scene !== "next" ? parsed.scene : undefined;
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      <SceneField value={parsed.scene} allowNone={t("inspector.currentScene")} onChange={(scene) => onChange(compose(parsed.label, scene))} />
+      <LabelField value={parsed.label} sceneId={sceneId} onChange={(label) => onChange(compose(label, parsed.scene))} />
+    </div>
+  );
+}
+
+function ChoiceInspector({block, index, where}: {block: ChoiceBlock; index: number; where: string}) {
+  const t = useT(story);
+  const write = (items: ChoiceItem[]) => commitBlock(index, withChanges(block, {items}));
+  const update = (at: number, change: Partial<NonNullable<ChoiceItem["option"]>>) =>
+    write(block.items.map((item, position) => (position === at && item.option ? {option: {...item.option, ...change}} : item)));
+  const move = (at: number, delta: -1 | 1) => {
+    const options = block.items.map((item, position) => ({item, position})).filter((entry) => entry.item.option);
+    const order = options.findIndex((entry) => entry.position === at);
+    const other = options[order + delta];
+    if (!other) return;
+    const items = block.items.slice();
+    [items[at], items[other.position]] = [items[other.position]!, items[at]!];
+    write(items);
+  };
+  return (
+    <>
+      <Header icon={Split} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={t("block.choice")} subtitle={`${t("block.options", {count: block.items.filter((item) => item.option).length})} · ${where}`}>
+        <BlockActions />
+      </Header>
+      <div className="space-y-2 px-3 py-3">
+        {block.items.map((item, at) => {
+          if (!item.option) return null;
+          return (
+            <div key={at} className="well space-y-1.5 rounded-md p-2">
+              <div className="flex items-center gap-1">
+                <TextInput value={item.option.text} onCommit={(text) => text.trim() && update(at, {text: text.trim()})} />
+                <IconButton icon={ArrowUp} label={t("inspector.moveUp")} onClick={() => move(at, -1)} />
+                <IconButton icon={ArrowDown} label={t("inspector.moveDown")} onClick={() => move(at, 1)} />
+                <IconButton icon={X} label={t("inspector.removeOption")} tone="danger" onClick={() => write(block.items.filter((_, position) => position !== at))} />
+              </div>
+              <TargetEditor target={item.option.target} onChange={(target) => update(at, {target})} />
+              <ConditionField value={item.option.condition ?? undefined} onChange={(condition) => update(at, {condition: condition ?? null})} />
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => write([...block.items, {option: {text: t("insert.newOption"), target: "", condition: null}}])}
+          className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-xs text-muted-foreground hover:border-white/25 hover:text-foreground"
+        >
+          <Plus className="size-3" strokeWidth={2} /> {t("inspector.addOption")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function LabelInspector({block, index, where}: {block: LabelBlock; index: number; where: string}) {
+  const t = useT(story);
+  const [updateRefs, setUpdateRefs] = useState(true);
+  const references = (doc?.facts.edges ?? []).filter((edge) => edge.label === block.name && !edge.scene).length;
+  const rename = (name: string) => {
+    const next = name.trim().replace(/\s+/gu, "_");
+    if (!next || next === block.name || !doc) return;
+    if (!updateRefs || references === 0) {
+      commitBlock(index, withChanges(block, {name: next}));
+      return;
+    }
+    const lines = doc.model.blocks.flatMap((item, at) => (at === index ? withChanges(block, {name: next}).lines : item.lines));
+    const renamed = renameLabelReferences(lines, block.name, next);
+    writeText(serializeBlocks(doc.model, [rawBlock(renamed.lines)]));
+  };
+  return (
+    <>
+      <Header icon={Hash} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={<span className="font-mono">*{block.name}</span>} subtitle={`${t("block.label")} · ${where}`}>
+        <BlockActions />
+      </Header>
+      <div className="space-y-2.5 px-3 py-3">
+        <Field label={t("inspector.labelName")}>
+          <TextInput value={block.name} mono onCommit={rename} />
+        </Field>
+        {references > 0 && (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox checked={updateRefs} onCheckedChange={(value) => setUpdateRefs(value === true)} />
+            {t("inspector.renameRefs", {count: references})}
+          </label>
+        )}
+        <p className="text-2xs leading-relaxed text-faint-foreground">{t("inspector.references", {count: references})} · {t("inspector.label", {name: block.name})}</p>
+      </div>
+    </>
+  );
+}
+
+function CommentInspector({block, index, where}: {block: CommentBlock; index: number; where: string}) {
+  const t = useT(story);
+  return (
+    <>
+      <Header icon={MessageSquareQuote} tone="bg-white/[0.06] text-muted-foreground" title={t("block.comment")} subtitle={where}><BlockActions /></Header>
+      <div className="px-3 py-3">
+        <Field label={t("inspector.comment")} stacked>
+          <TextArea value={block.text} onChange={(value) => commitBlock(index, withChanges(block, {text: value ?? ""}))} rows={2} />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function BodyInspector({block, index, where}: {block: BodyBlock; index: number; where: string}) {
+  const t = useT(story);
+  const spec = commandSpec(block.kind);
+  const tone = categoryTone[spec?.category ?? "system"];
+  const proxy: CommandBlock = {id: block.id, kind: "command", name: block.kind, args: block.args, lines: []};
+  const setArg = (name: string, value: string | undefined) => commitBlock(index, withChanges(block, {args: writeParam(proxy, name, value)}));
+  return (
+    <>
+      <Header icon={block.kind === "macro" ? Braces : ScrollText} tone={cn(tone.soft, tone.text)} title={commandLabel(t, block.kind)} subtitle={where}>
+        <BlockActions />
+      </Header>
+      <div className="space-y-2.5 px-3 py-3">
+        {block.kind === "macro" ? (
+          <Field label={t("inspector.macroName")} stacked>
+            <TextInput
+              value={formatArgs(block.args)}
+              mono
+              onCommit={(value) => commitBlock(index, withChanges(block, {args: parseArgs(tokenize(value.trim()).tokens)}))}
+            />
+          </Field>
+        ) : (
+          spec?.params.map((param) => (
+            <ParamField key={param.name} spec={param} value={readParam(proxy, param.name)} onChange={(value) => setArg(param.name, value)} read={(name) => readParam(proxy, name)} />
+          ))
+        )}
+        <Field label={t("inspector.body")} stacked>
+          <TextArea mono value={block.body.join("\n")} rows={Math.min(16, Math.max(4, block.body.length + 1))} onChange={(value) => commitBlock(index, withChanges(block, {body: (value ?? "").split("\n")}))} />
+        </Field>
+      </div>
+    </>
+  );
+}

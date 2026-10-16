@@ -83,7 +83,7 @@ const framing = (withAlpha: boolean): ParamSpec[] => [
   {name: "rotate", kind: num({unit: "°"}), advanced: true},
   {name: "anchor", kind: {type: "vec2"}, advanced: true},
   ...(withAlpha ? [{name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), advanced: true}] : []),
-  {name: "ease", kind: {type: "ease"}, advanced: true},
+  {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic", advanced: true},
   {name: "from-x", kind: num({unit: "px"}), advanced: true},
   {name: "from-y", kind: num({unit: "px"}), advanced: true},
   {name: "from-zoom", kind: num({min: 0.01, step: 0.05}), advanced: true},
@@ -93,7 +93,7 @@ const framing = (withAlpha: boolean): ParamSpec[] => [
 const audio = (category: AssetCategory, extra: ParamSpec[]): ParamSpec[] => [
   {name: "asset", kind: {type: "asset", category}, positional: 0, required: true},
   ...extra,
-  {name: "volume", kind: num({min: 0, max: 100, step: 1, unit: "%"})},
+  {name: "volume", kind: num({min: 0, max: 100, step: 1, unit: "%"}), defaultValue: "100"},
 ];
 
 export const commandSpecs: CommandSpec[] = [
@@ -130,25 +130,25 @@ export const commandSpecs: CommandSpec[] = [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
     {name: "expression", kind: {type: "expression"}, positional: 1},
     {name: "position", kind: {type: "position"}, positional: 2},
-    {name: "transition", kind: {type: "enum", values: ["true", "false", "auto"]}},
+    {name: "transition", kind: {type: "enum", values: ["true", "false", "auto"]}, defaultValue: "true"},
     {name: "x", kind: num({unit: "px"}), advanced: true},
     {name: "y", kind: num({unit: "px"}), advanced: true},
     {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
     {name: "rotate", kind: num({unit: "°"}), advanced: true},
-    {name: "asset", kind: {type: "resource", extensions: [".png", ".webp", ".pxportrait"]}, advanced: true},
+    {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true},
   ]},
   {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
     {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
     {name: "transition", kind: bool, defaultValue: "true"},
     {name: "image", kind: {type: "imageLayer", allowAll: true}, advanced: true},
-    {name: "duration", kind: duration(), advanced: true},
+    {name: "duration", kind: duration(), positional: 1, advanced: true},
   ]},
   {name: "move", category: "stage", icon: Move, template: "move ", params: [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
     {name: "position", kind: {type: "position"}},
-    {name: "duration", kind: duration({presets: [200, 400, 800, 1200]})},
-    {name: "ease", kind: {type: "ease"}},
-    {name: "wait", kind: bool},
+    {name: "duration", kind: duration({presets: [200, 400, 800, 1200]}), defaultValue: "600ms"},
+    {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic"},
+    {name: "wait", kind: bool, defaultValue: "false"},
     {name: "x", kind: num({unit: "px"})},
     {name: "y", kind: num({unit: "px"})},
     {name: "scale", kind: num({min: 0.01, step: 0.05})},
@@ -164,8 +164,8 @@ export const commandSpecs: CommandSpec[] = [
     {name: "preset", kind: {type: "enum", values: actorActions}, positional: 1, required: true},
     {name: "size", kind: num()},
     {name: "time", kind: duration({maxMs: 600000})},
-    {name: "loop", kind: {type: "integer", min: -1}},
-    {name: "ease", kind: {type: "enum", values: ["linear", "in", "out", "inout"]}},
+    {name: "loop", kind: {type: "integer", min: -1, max: 1000}, defaultValue: "1"},
+    {name: "ease", kind: {type: "enum", values: ["none", "in", "out", "inout", ...easeNames]}},
     {name: "image", kind: {type: "imageLayer"}, advanced: true},
   ]},
   {name: "image", category: "stage", icon: Layers, template: "image ", params: [
@@ -255,7 +255,7 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "shake", category: "effect", icon: Activity, template: "shake ", params: [
     {name: "duration", kind: duration({presets: [300, 630, 1000]}), positional: 0, required: true},
-    {name: "amplitude", kind: num({min: 0, unit: "px"}), positional: 1},
+    {name: "amplitude", kind: {type: "integer", min: 0}, positional: 1, defaultValue: "12"},
     {name: "target", kind: {type: "enum", values: ["stage", "window"]}, defaultValue: "stage"},
     {name: "dir", kind: {type: "enum", values: ["h", "v", "r"]}},
     {name: "count", kind: {type: "integer", min: 1, max: 100}},
@@ -274,14 +274,14 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "motion", category: "effect", icon: Clapperboard, template: "motion ", params: [
     {name: "asset", kind: {type: "resource", extensions: [".pxmotion"]}, positional: 0, required: true},
-    {name: "await", kind: bool},
-    {name: "speed", kind: num({min: 0.01, max: 16, step: 0.05})},
+    {name: "await", kind: bool, defaultValue: "false"},
+    {name: "speed", kind: num({min: 0.01, max: 16, step: 0.05}), defaultValue: "1"},
   ]},
   {name: "motion.stop", category: "effect", icon: Square, params: []},
   {name: "timeline", category: "effect", icon: ChartGantt, template: "timeline ", params: [
     {name: "timeline", kind: {type: "resource", extensions: [".pxtimeline", ".pxanim"]}, positional: 0, required: true},
-    {name: "await", kind: bool},
-    {name: "speed", kind: num({min: 0.01, step: 0.05})},
+    {name: "await", kind: bool, defaultValue: "false"},
+    {name: "speed", kind: num({min: 0.01, step: 0.05}), defaultValue: "1"},
   ]},
   {name: "video", category: "effect", icon: Film, template: "video ", params: [
     {name: "asset", kind: {type: "asset", category: "video"}, positional: 0, required: true},
@@ -310,7 +310,7 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "ui", category: "system", icon: AppWindow, template: "ui route=", params: [
     {name: "route", kind: {type: "route"}, positional: 0, required: true},
-    {name: "operation", kind: {type: "enum", values: ["push", "replace", "pop"]}, defaultValue: "push"},
+    {name: "operation", kind: {type: "enum", values: ["push", "replace", "modal", "back"]}, defaultValue: "push"},
   ]},
   {name: "auto", category: "system", icon: CirclePlay, template: "auto on", params: [
     {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
@@ -326,6 +326,9 @@ export const commandSpecs: CommandSpec[] = [
     {name: "id", kind: {type: "identifier"}, positional: 1, required: true},
   ]},
   {name: "macro", category: "system", icon: Braces, block: "macro", params: []},
+  {name: "endmacro", category: "system", icon: Braces, hidden: true, params: []},
+  {name: "endchoice", category: "flow", icon: Split, hidden: true, params: []},
+  {name: "endcredits", category: "text", icon: ScrollText, hidden: true, params: []},
   {name: "id", category: "system", icon: Fingerprint, hidden: true, params: [
     {name: "value", kind: {type: "identifier"}, positional: 0, required: true},
   ]},
@@ -346,10 +349,9 @@ export function extensionCommandSpec(id: string, parameters: {name: string; type
     name: id,
     category: "system",
     icon: WandSparkles,
-    params: parameters.map((parameter, index) => ({
+    params: parameters.map((parameter) => ({
       name: parameter.name,
       required: parameter.required === true,
-      positional: index,
       kind: parameter.enum
         ? {type: "enum", values: parameter.enum.map(String)}
         : parameter.type === "boolean" ? {type: "boolean"}

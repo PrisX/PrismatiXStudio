@@ -1,10 +1,242 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {FilePlus2, PanelLeftOpen, PenLine} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {useNav} from "@/lib/nav";
+import {useProject} from "@/lib/project/store";
+import {useStoryDocument} from "@/lib/story/document";
+import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
+import {bindDoc, doc, resetForPath, revealLabel, revealLine, useEditor} from "./controller";
+import {togglePanel, useStoryCommands} from "./commands";
+import {BlockEditor} from "./BlockEditor";
+import {Cheatsheet, JumpDialog, NewSceneDialog} from "./Dialogs";
+import {Inspector} from "./Inspector";
+import {Navigator, scenePath} from "./Navigator";
+import {stopPreview} from "./media";
+
+// 劇本: scene navigator | block editor | inspector with a live stage. Three
+// glass panels on the 8px gutter; the side panels resize and collapse.
+
+function storageKey(root: string) {
+  return `prismatix.story.last:${root}`;
+}
+
+function readNumber(key: string, fallback: number): number {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeValue(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Only a convenience; nothing to recover.
+  }
+}
+
+/** A drag handle in the gutter between two panels. */
+function Gutter({onDrag}: {onDrag(delta: number): void}) {
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      className="group/gutter relative w-2 shrink-0 cursor-col-resize touch-none"
+      onPointerDown={(event) => {
+        const target = event.currentTarget;
+        target.setPointerCapture(event.pointerId);
+        let last = event.clientX;
+        const move = (moveEvent: PointerEvent) => {
+          onDrag(moveEvent.clientX - last);
+          last = moveEvent.clientX;
+        };
+        const up = () => {
+          target.removeEventListener("pointermove", move);
+          target.removeEventListener("pointerup", up);
+        };
+        target.addEventListener("pointermove", move);
+        target.addEventListener("pointerup", up);
+      }}
+    >
+      <span className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 rounded-full bg-white/0 transition-colors duration-150 group-hover/gutter:bg-white/15" />
+    </div>
+  );
+}
 
 export default function StoryWorkspace() {
+  const t = useT(story);
+  const root = useProject((state) => state.root);
+  const scenes = useProject((state) => state.scenes);
+  const files = useProject((state) => state.files);
+  const manifest = useProject((state) => state.manifest);
+  const storyIndex = useProject((state) => state.storyIndex);
+  const reveal = useNav((state) => state.reveal);
+  const navOpen = useEditor((state) => state.navOpen);
+  const inspectorOpen = useEditor((state) => state.inspectorOpen);
+  const [path, setPath] = useState<string | null>(null);
+  const [newScene, setNewScene] = useState(false);
+  const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 240));
+  const [inspectorWidth, setInspectorWidth] = useState(() => readNumber("prismatix.story.inspectorWidth", 300));
+  const pendingReveal = useRef<{line?: number; label?: string} | null>(null);
+
+  useStoryCommands(true);
+  useEffect(() => () => stopPreview(), []);
+
+  const storyFiles = useMemo(() => files.filter((file) => file.kind === "file" && file.path.endsWith(".pxstory")), [files]);
+  const locales = useMemo(() => {
+    const set = new Set<string>();
+    for (const scene of scenes) for (const locale of Object.keys(scene.sources)) set.add(locale);
+    const list = [...set];
+    const preferred = manifest?.defaultLocale;
+    return preferred && list.includes(preferred) ? [preferred, ...list.filter((item) => item !== preferred)] : list;
+  }, [scenes, manifest]);
+
+  const scene = useMemo(() => {
+    if (!path) return null;
+    const lower = path.toLowerCase();
+    return scenes.find((item) => Object.values(item.sources).some((source) => source.toLowerCase() === lower) || item.path.toLowerCase() === lower) ?? null;
+  }, [scenes, path]);
+  const locale = useMemo(() => {
+    if (!scene || !path) return locales[0] ?? null;
+    return Object.entries(scene.sources).find(([, source]) => source.toLowerCase() === path.toLowerCase())?.[0] ?? locales[0] ?? null;
+  }, [scene, path, locales]);
+
+  const open = useCallback((next: string) => {
+    setPath(next);
+    if (root) writeValue(storageKey(root), next);
+  }, [root]);
+
+  // First scene to show: the last one opened here, else the entry scene, else the first.
+  useEffect(() => {
+    if (!root || path) return;
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(storageKey(root));
+    } catch {
+      last = null;
+    }
+    const exists = (candidate: string | null) => !!candidate && storyFiles.some((file) => file.path.toLowerCase() === candidate.toLowerCase());
+    if (exists(last)) setPath(last);
+    else {
+      const entry = scenes.find((item) => item.id === storyIndex?.entryScene) ?? scenes[0];
+      if (entry) setPath(scenePath(entry, locales[0] ?? null));
+    }
+  }, [root, path, scenes, storyFiles, storyIndex, locales]);
+
+  // Another workspace asked to show a place in a Story.
+  useEffect(() => {
+    if (!reveal || reveal.workspace !== "story") return;
+    const next = reveal.path?.replaceAll("\\", "/");
+    pendingReveal.current = {line: reveal.line, label: reveal.label};
+    if (next && next.toLowerCase() !== path?.toLowerCase()) open(next);
+    else applyPending();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reveal]);
+
+  const handle = useStoryDocument(path);
+  const text = handle.text;
+
+  useEffect(() => {
+    resetForPath(path);
+  }, [path]);
+
+  const applyPending = () => {
+    const target = pendingReveal.current;
+    if (!target || !path || text === null) return;
+    bindDoc(path, text);
+    if (!doc || doc.path !== path) return;
+    pendingReveal.current = null;
+    requestAnimationFrame(() => {
+      if (target.label) revealLabel(target.label);
+      else if (target.line) revealLine(target.line);
+    });
+  };
+
+  useEffect(() => {
+    applyPending();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, text]);
+
+  const onLocale = (next: string) => {
+    if (scene?.sources[next]) open(scene.sources[next]!);
+  };
+
+  const noStories = scenes.length === 0 && storyFiles.length === 0;
+
   return (
-    <Panel className="flex-1">
-      <EmptyState icon={Construction} title="StoryWorkspace" description="This workspace is being built." />
-    </Panel>
+    <div className="flex min-h-0 min-w-0 flex-1">
+      {navOpen ? (
+        <>
+          <Panel style={{width: navWidth}} className="shrink-0">
+            <Navigator
+              currentPath={path}
+              locale={locale}
+              locales={locales}
+              onLocale={onLocale}
+              onOpen={open}
+              onNewScene={() => setNewScene(true)}
+            />
+          </Panel>
+          <Gutter onDrag={(delta) => setNavWidth((width) => {
+            const next = Math.max(180, Math.min(420, width + delta));
+            writeValue("prismatix.story.navWidth", String(next));
+            return next;
+          })} />
+        </>
+      ) : (
+        <>
+          <Panel className="w-10 shrink-0 items-center py-1.5">
+            <IconButton icon={PanelLeftOpen} label={t("nav.expand")} shortcut="mod+b" side="right" onClick={() => togglePanel("navOpen")} />
+          </Panel>
+          <div className="w-2 shrink-0" />
+        </>
+      )}
+
+      <Panel className="min-w-0 flex-1">
+        {noStories ? (
+          <EmptyState icon={PenLine} title={t("empty.noScenes")} description={t("empty.noScenesHint")}>
+            <button
+              type="button"
+              onClick={() => setNewScene(true)}
+              className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+            >
+              <FilePlus2 className="size-3.5" strokeWidth={1.75} /> {t("nav.newScene")}
+            </button>
+          </EmptyState>
+        ) : path ? (
+          <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
+        ) : (
+          <EmptyState icon={PenLine} title={t("empty.pick")} description={t("empty.pickHint")} />
+        )}
+      </Panel>
+
+      {inspectorOpen && path && !noStories && (
+        <>
+          <Gutter onDrag={(delta) => setInspectorWidth((width) => {
+            const next = Math.max(260, Math.min(520, width - delta));
+            writeValue("prismatix.story.inspectorWidth", String(next));
+            return next;
+          })} />
+          <Panel style={{width: inspectorWidth}} className={cn("shrink-0")}>
+            <Inspector path={path} />
+          </Panel>
+        </>
+      )}
+
+      <Cheatsheet />
+      <JumpDialog onOpenScene={open} />
+      <NewSceneDialog
+        open={newScene}
+        onOpenChange={setNewScene}
+        onCreated={(id) => {
+          const created = useProject.getState().scenes.find((item) => item.id === id);
+          if (created) open(scenePath(created, locale));
+        }}
+      />
+    </div>
   );
 }

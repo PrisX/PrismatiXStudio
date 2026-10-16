@@ -1,0 +1,214 @@
+import {useMemo, useState} from "react";
+import {BookOpen, ChevronRight, FileText, Hash, PanelLeftClose, Plus, Split} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {useProject} from "@/lib/project/store";
+import type {SceneInfo} from "@/lib/project/types";
+import {readParam} from "@/lib/story/edit";
+import {fuzzyScore} from "@/lib/story/editor-ops";
+import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
+import {doc, revealLine, useEditor} from "./controller";
+import {togglePanel} from "./commands";
+
+// The left panel: chapters and their scenes (per locale), other Story files,
+// and the open scene's outline (labels, chapter titles, choices) to jump to.
+
+export function scenePath(scene: SceneInfo, locale: string | null): string {
+  return (locale && scene.sources[locale]) || scene.path;
+}
+
+export interface OutlineItem {
+  kind: "label" | "chapter" | "choice";
+  title: string;
+  line: number;
+}
+
+export function outlineOf(): OutlineItem[] {
+  if (!doc) return [];
+  const items: OutlineItem[] = [];
+  doc.model.blocks.forEach((block, index) => {
+    const line = (doc!.starts[index] ?? 0) + 1;
+    if (block.kind === "label") items.push({kind: "label", title: block.name, line});
+    else if (block.kind === "command" && block.name === "chapter") items.push({kind: "chapter", title: readParam(block, "title") ?? "", line});
+    else if (block.kind === "choice") {
+      const texts = block.items.filter((item) => item.option).map((item) => item.option!.text);
+      items.push({kind: "choice", title: texts.join(" / "), line});
+    }
+  });
+  return items;
+}
+
+export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene}: {
+  currentPath: string | null;
+  locale: string | null;
+  locales: string[];
+  onLocale(locale: string): void;
+  onOpen(path: string): void;
+  onNewScene(): void;
+}) {
+  const t = useT(story);
+  const scenes = useProject((state) => state.scenes);
+  const index = useProject((state) => state.storyIndex);
+  const files = useProject((state) => state.files);
+  const root = useProject((state) => state.root) ?? "";
+  const diagnostics = useProject((state) => state.diagnostics);
+  const text = useProject((state) => (currentPath ? state.documents[currentPath]?.text : undefined));
+  const [query, setQuery] = useState("");
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const focusIndex = useEditor((state) => state.focus);
+
+  const problemCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const diagnostic of diagnostics) {
+      if (!diagnostic.file) continue;
+      const key = diagnostic.file.toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [diagnostics]);
+
+  const groups = useMemo(() => {
+    const trimmed = query.trim();
+    const matches = (scene: SceneInfo) => !trimmed || fuzzyScore(trimmed, scene.title) >= 0 || fuzzyScore(trimmed, scene.id) >= 0;
+    const result: {id: string; title: string; scenes: SceneInfo[]}[] = [];
+    for (const chapter of index?.chapters ?? []) {
+      const list = chapter.scenes.map((id) => scenes.find((scene) => scene.id === id)).filter((scene): scene is SceneInfo => !!scene && matches(scene));
+      if (list.length > 0) result.push({id: chapter.id, title: chapter.title, scenes: list});
+    }
+    const loose = scenes.filter((scene) => !scene.chapterId && matches(scene));
+    if (loose.length > 0) result.push({id: "", title: t("nav.unchaptered"), scenes: loose});
+    return result;
+  }, [scenes, index, query, t]);
+
+  const others = useMemo(() => {
+    const known = new Set(scenes.flatMap((scene) => Object.values(scene.sources).map((path) => path.toLowerCase())));
+    const trimmed = query.trim();
+    return files
+      .filter((file) => file.kind === "file" && file.path.endsWith(".pxstory") && !known.has(file.path.toLowerCase()))
+      .filter((file) => !trimmed || fuzzyScore(trimmed, file.name) >= 0)
+      .map((file) => ({path: file.path, rel: file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path}));
+  }, [files, scenes, query, root]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const outline = useMemo(() => outlineOf(), [text, currentPath]);
+  const currentLine = (doc?.starts[focusIndex] ?? 0) + 1;
+  const activeOutline = outline.reduce((found, item, at) => (item.line <= currentLine ? at : found), -1);
+
+  const toggle = (id: string) => setCollapsed((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PanelHeader title={t("nav.title")}>
+        <IconButton icon={Plus} label={t("nav.newScene")} onClick={onNewScene} />
+        <IconButton icon={PanelLeftClose} label={t("nav.collapse")} shortcut="mod+b" onClick={() => togglePanel("navOpen")} />
+      </PanelHeader>
+      <div className="space-y-2 px-2.5 pt-2.5 pb-2">
+        <SearchInput value={query} onChange={setQuery} placeholder={t("nav.filter")} />
+        {locales.length > 1 && (
+          <Segmented size="xs" className="w-full" value={locale ?? locales[0]} onChange={onLocale} options={locales.map((item) => ({value: item, label: item}))} />
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        {groups.length === 0 && others.length === 0 && query && (
+          <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("nav.noMatch", {query})}</p>
+        )}
+        {groups.map((group) => {
+          const closed = collapsed.has(group.id) && !query;
+          return (
+            <div key={group.id || "loose"} className="mb-1">
+              {(groups.length > 1 || group.id) && (
+                <button
+                  type="button"
+                  onClick={() => toggle(group.id)}
+                  className="flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-2xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+                >
+                  <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !closed && "rotate-90")} strokeWidth={2} />
+                  <span className="truncate">{group.title}</span>
+                  <span className="ml-auto font-mono text-[10px] text-faint-foreground normal-case">{group.scenes.length}</span>
+                </button>
+              )}
+              {!closed && group.scenes.map((scene) => {
+                const path = scenePath(scene, locale);
+                const active = currentPath?.toLowerCase() === path.toLowerCase();
+                const count = problemCount.get(path.toLowerCase()) ?? 0;
+                return (
+                  <button
+                    key={scene.id}
+                    type="button"
+                    onClick={() => onOpen(path)}
+                    title={scene.id}
+                    className={cn(
+                      "group/scene flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors",
+                      active ? "bg-iris/12 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                    )}
+                  >
+                    <FileText className={cn("size-3.5 shrink-0", active ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+                    <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
+                    {scene.title !== scene.id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{scene.id}</span>}
+                    {count > 0 && <Pill tone="warning">{count}</Pill>}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+        {others.length > 0 && (
+          <div className="mt-2">
+            <p className="flex h-7 items-center px-1.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("nav.otherFiles")}</p>
+            {others.map((file) => {
+              const active = currentPath?.toLowerCase() === file.path.toLowerCase();
+              return (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => onOpen(file.path)}
+                  title={file.rel}
+                  className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left", active ? "bg-iris/12 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+                >
+                  <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.rel}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {currentPath && (
+        <div className="hairline-t flex max-h-[42%] min-h-0 shrink-0 flex-col">
+          <p className="flex h-8 shrink-0 items-center gap-2 px-3 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+            {t("nav.outline")}
+            <ShortcutKeys shortcut="mod+l" className="ml-auto normal-case" />
+          </p>
+          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+            {outline.length === 0 && <p className="px-2 pb-2 text-2xs leading-relaxed text-faint-foreground">{t("nav.outlineEmpty")}</p>}
+            {outline.map((item, at) => {
+              const Icon = item.kind === "label" ? Hash : item.kind === "chapter" ? BookOpen : Split;
+              return (
+                <button
+                  key={`${item.line}-${at}`}
+                  type="button"
+                  onClick={() => revealLine(item.line)}
+                  className={cn(
+                    "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left transition-colors",
+                    at === activeOutline ? "bg-white/[0.06] text-foreground" : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
+                    item.kind === "choice" && "pl-5",
+                  )}
+                >
+                  <Icon className={cn("size-3 shrink-0", item.kind === "chapter" ? "text-cat-flow" : "text-cat-flow/70")} strokeWidth={1.75} />
+                  <span className={cn("min-w-0 flex-1 truncate text-xs", item.kind === "label" && "font-mono")}>{item.title}</span>
+                  <span className="font-mono text-[10px] tabular-nums text-faint-foreground">{item.line}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,549 @@
+import {useMemo, useState, type ReactNode} from "react";
+import {Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
+import {useProject} from "@/lib/project/store";
+import type {CharacterInfo} from "@/lib/project/types";
+import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
+import {fuzzyScore} from "@/lib/story/editor-ops";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {
+  ColorInput, DurationInput, Field, NumberInput, Picker, SwitchInput, TextInput, Vec2Input, inputClass, type PickerOption,
+} from "@/components/studio/fields";
+import {Segmented} from "@/components/studio/primitives";
+import {findCharacter} from "@/components/stage/StageView";
+import {doc} from "./controller";
+import {AssetThumb, AudioButton, Avatar, ExpressionThumb, PositionGlyph, unquote} from "./media";
+import {useProjectScan} from "./scan";
+
+// One control per kind of Story argument: assets with thumbnails, characters
+// with avatars, expressions as a picture grid, positions as L/C/R, durations
+// with presets, easing with its curve, colours, conditions with variables.
+
+export interface ParamFieldProps {
+  spec: ParamSpec;
+  value: string | undefined;
+  onChange(value: string | undefined): void;
+  /** Other arguments of the same command (expression needs the character). */
+  read(name: string): string | undefined;
+}
+
+export function ParamField({spec, value, onChange, read}: ParamFieldProps) {
+  const t = useT(story);
+  const label = paramLabel(t, spec.name);
+  const reset = value !== undefined ? () => onChange(undefined) : undefined;
+  const stacked = spec.kind.type === "expression" || spec.kind.type === "asset" && spec.kind.category !== "rule" || (spec.kind.type === "text" && spec.kind.multiline) || spec.kind.type === "condition" || spec.kind.type === "duration";
+  return (
+    <Field label={label} onReset={reset} stacked={stacked} hint={spec.required && value === undefined ? <span className="text-warning">{label} *</span> : undefined}>
+      <ParamControl spec={spec} value={value} onChange={onChange} read={read} />
+    </Field>
+  );
+}
+
+function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
+  const t = useT(story);
+  const kind = spec.kind;
+  const placeholder = spec.defaultValue;
+  switch (kind.type) {
+    case "asset":
+      return <AssetField category={kind.category} value={value} onChange={onChange} />;
+    case "resource":
+      return <ResourceField extensions={kind.extensions} value={value} onChange={onChange} />;
+    case "character":
+      return <CharacterField value={value} onChange={onChange} allowAll={kind.allowAll} />;
+    case "expression":
+      return <ExpressionGrid character={read("character")} value={value} onChange={onChange} />;
+    case "position":
+      return <PositionField value={value} onChange={onChange} />;
+    case "label":
+      return <LabelField value={value} onChange={onChange} />;
+    case "scene":
+      return <SceneField value={value} onChange={onChange} />;
+    case "duration":
+      return <DurationInput value={value} onCommit={onChange} presets={kind.presets ?? [250, 500, 1000, 2000]} placeholder={placeholder} maxMs={kind.maxMs} />;
+    case "number":
+      return <NumberInput value={numberOf(value)} onCommit={(next) => onChange(next === undefined ? undefined : String(next))} min={kind.min} max={kind.max} step={kind.step ?? 1} unit={kind.unit} placeholder={placeholder} />;
+    case "integer":
+      return <NumberInput value={numberOf(value)} onCommit={(next) => onChange(next === undefined ? undefined : String(Math.round(next)))} min={kind.min} max={kind.max} step={1} placeholder={placeholder} />;
+    case "boolean":
+      return (
+        <span className="flex items-center gap-2">
+          <SwitchInput value={(value ?? placeholder) === "true"} onCommit={(next) => onChange(String(next))} />
+          {value === undefined && placeholder !== undefined && <span className="text-2xs text-faint-foreground">{t("inspector.default", {value: valueLabel(t, placeholder)})}</span>}
+        </span>
+      );
+    case "enum":
+      return <EnumField values={kind.values} value={value} placeholder={placeholder} onChange={onChange} />;
+    case "color":
+      return <ColorInput value={value} onCommit={onChange} alpha={kind.alpha} placeholder={placeholder} />;
+    case "condition":
+      return <ConditionField value={value} onChange={onChange} />;
+    case "variable":
+      return <VariableField value={value} onChange={onChange} />;
+    case "text":
+      return kind.multiline ? <TextArea value={value} onChange={onChange} /> : <TextInput value={value} onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />;
+    case "vec2":
+      return <Vec2Input value={value} onCommit={onChange} />;
+    case "ease":
+      return <EaseField value={value} onChange={onChange} placeholder={placeholder} />;
+    case "imageLayer":
+      return (
+        <Picker
+          value={value}
+          allowCustom
+          onCommit={onChange}
+          placeholder={placeholder}
+          options={[...(kind.allowAll ? [{value: "all", label: t("block.all")}] : []), ...(doc?.facts.imageLayers ?? []).map((layer) => ({value: layer, label: layer}))]}
+        />
+      );
+    case "route":
+      return <RouteField value={value} onChange={onChange} />;
+    case "identifier":
+      return <TextInput value={value} mono onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />;
+  }
+}
+
+function numberOf(value: string | undefined): number | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function TextArea({value, onChange, mono, placeholder, rows = 3}: {value: string | undefined; onChange(value: string | undefined): void; mono?: boolean; placeholder?: string; rows?: number}) {
+  const [draft, setDraft] = useState(value ?? "");
+  const [last, setLast] = useState(value);
+  if (last !== value) {
+    setLast(value);
+    setDraft(value ?? "");
+  }
+  return (
+    <textarea
+      value={draft}
+      rows={rows}
+      spellCheck={false}
+      placeholder={placeholder}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => {
+        if (draft !== (value ?? "")) onChange(draft === "" ? undefined : draft);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) (event.target as HTMLTextAreaElement).blur();
+      }}
+      className={cn("well w-full resize-y rounded-md px-2 py-1.5 text-xs leading-relaxed text-foreground outline-none focus:border-ring/60", mono && "font-mono")}
+    />
+  );
+}
+
+// Assets ------------------------------------------------------------------------------
+
+export function AssetField({category, value, onChange}: {category: AssetCategory; value: string | undefined; onChange(value: string | undefined): void}) {
+  const t = useT(story);
+  const assets = useStoryAssetNames(category);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const images = category === "bg" || category === "rule" || category === "sprite";
+  const audio = category === "bgm" || category === "se" || category === "voice" || category === "ambience";
+  const filtered = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return assets.slice(0, 240);
+    return assets
+      .map((asset) => ({asset, score: Math.max(fuzzyScore(trimmed, asset.name), fuzzyScore(trimmed, asset.rel) - 5)}))
+      .filter((entry) => entry.score >= 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 240)
+      .map((entry) => entry.asset);
+  }, [assets, query]);
+  const known = value === undefined || assets.some((asset) => asset.name === value) || value === "black" || value === "white";
+
+  const choose = (next: string | undefined) => {
+    onChange(next);
+    setOpen(false);
+    setQuery("");
+  };
+
+  return (
+    <div className="flex min-w-0 items-center gap-1.5">
+      {audio && <AudioButton category={category} name={value} />}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" className={cn(inputClass, "flex h-auto min-h-7 items-center gap-2 py-1 text-left")}>
+            {images && <AssetThumb category={category} name={value} className={category === "rule" ? "size-5" : "h-8 w-14"} />}
+            {!images && <Music className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />}
+            <span className={cn("min-w-0 flex-1 truncate font-mono", !value && "text-faint-foreground", !known && "text-warning")}>{value ?? "—"}</span>
+            <ChevronDown className="size-3 shrink-0 text-faint-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className={cn("glass-strong border-white/10 p-1.5", images ? "w-[420px]" : "w-80")}>
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                const exact = filtered.find((asset) => asset.name === query.trim());
+                choose(exact?.name ?? filtered[0]?.name ?? (query.trim() || undefined));
+              }
+            }}
+            placeholder={t("inspector.searchAssets")}
+            className="mb-1.5 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+          />
+          <div className="max-h-80 overflow-y-auto overscroll-contain">
+            {filtered.length === 0 && !query.trim() && <p className="py-6 text-center text-xs text-faint-foreground">{t("inspector.noAssets")}</p>}
+            {images ? (
+              <div className="grid grid-cols-3 gap-1.5">
+                {filtered.map((asset) => (
+                  <button
+                    key={asset.path}
+                    type="button"
+                    title={asset.rel}
+                    onClick={() => choose(asset.name)}
+                    className={cn("group/asset overflow-hidden rounded-md text-left ring-1 ring-white/10 transition hover:ring-white/30", asset.name === value && "ring-2 ring-iris")}
+                  >
+                    {fileKind(asset.path) === "image" ? (
+                      <AssetThumb category={category} name={asset.name} className="aspect-video w-full rounded-none ring-0" />
+                    ) : (
+                      <span className="flex aspect-video items-center justify-center bg-white/[0.04]"><ImageIcon className="size-4 text-faint-foreground" /></span>
+                    )}
+                    <span className="block truncate px-1.5 py-1 font-mono text-[10px] text-muted-foreground group-hover/asset:text-foreground">{asset.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              filtered.map((asset) => (
+                <div key={asset.path} className={cn("flex h-8 items-center gap-2 rounded-md px-1.5 hover:bg-white/[0.06]", asset.name === value && "bg-iris/10")}>
+                  {audio && <AudioButton path={asset.path} />}
+                  <button type="button" onClick={() => choose(asset.name)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{asset.name}</span>
+                    {asset.rel !== asset.name && <span className="truncate text-2xs text-faint-foreground">{asset.rel}</span>}
+                    {asset.name === value && <Check className="size-3 text-iris" />}
+                  </button>
+                </div>
+              ))
+            )}
+            {query.trim() && !assets.some((asset) => asset.name === query.trim()) && (
+              <button type="button" onClick={() => choose(query.trim())} className="mt-1 flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-white/[0.06]">
+                {t("inspector.custom", {value: query.trim()})}
+              </button>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+function ResourceField({extensions, value, onChange}: {extensions: string[]; value: string | undefined; onChange(value: string | undefined): void}) {
+  const files = useProject((state) => state.files);
+  const root = useProject((state) => state.root) ?? "";
+  const options = useMemo<PickerOption[]>(() => files
+    .filter((file) => file.kind === "file" && (extensions.length === 0 || extensions.some((extension) => file.path.toLowerCase().endsWith(extension))))
+    .map((file) => {
+      const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
+      return {value: rel, label: <span className="font-mono">{rel}</span>, keywords: rel};
+    }), [files, extensions, root]);
+  return <Picker value={value} options={options} onCommit={onChange} allowCustom />;
+}
+
+// Characters -----------------------------------------------------------------------------
+
+export function CharacterField({value, onChange, allowAll, allowNone}: {value: string | undefined; onChange(value: string | undefined): void; allowAll?: boolean; allowNone?: string}) {
+  const t = useT(story);
+  const characters = useProject((state) => state.characters);
+  const speakers = doc?.facts.speakers ?? [];
+  const options = useMemo<PickerOption[]>(() => {
+    const list: PickerOption[] = [];
+    if (allowAll) list.push({value: "all", label: t("inspector.allCharacters")});
+    const seen = new Set<string>();
+    for (const character of characters) {
+      seen.add(character.alias);
+      seen.add(character.displayName);
+      list.push({
+        value: character.alias,
+        label: <span style={{color: character.doc?.nameColor}}>{character.displayName}</span>,
+        detail: character.alias,
+        icon: <Avatar character={character} size={18} />,
+        keywords: `${character.displayName} ${character.doc?.aliases.join(" ") ?? ""}`,
+      });
+    }
+    for (const speaker of speakers) {
+      if (seen.has(unquote(speaker))) continue;
+      seen.add(unquote(speaker));
+      list.push({value: speaker, label: unquote(speaker), icon: <Avatar name={speaker} size={18} />});
+    }
+    return list;
+  }, [characters, speakers, allowAll, t]);
+  const current = value ? findCharacter(characters, unquote(value)) : undefined;
+  return (
+    <Picker
+      value={value}
+      options={options}
+      allowCustom
+      emptyLabel={allowNone}
+      onCommit={onChange}
+      renderValue={() => (
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {value && <Avatar name={value} size={18} />}
+          <span className={cn("truncate", !value && "text-faint-foreground")} style={{color: current?.doc?.nameColor}}>
+            {value === "all" ? t("inspector.allCharacters") : current?.displayName ?? (value ? unquote(value) : "—")}
+          </span>
+          {current && current.alias !== value && <span className="truncate font-mono text-2xs text-faint-foreground">{value}</span>}
+        </span>
+      )}
+    />
+  );
+}
+
+export function ExpressionGrid({character: alias, value, onChange}: {character: string | undefined; value: string | undefined; onChange(value: string | undefined): void}) {
+  const t = useT(story);
+  const characters = useProject((state) => state.characters);
+  const character: CharacterInfo | undefined = alias ? findCharacter(characters, unquote(alias)) : undefined;
+  const expressions = character?.doc?.expressions ?? [];
+  if (!alias) return <p className="text-2xs text-faint-foreground">{t("inspector.pickCharacterFirst")}</p>;
+  if (expressions.length === 0) return <TextInput value={value} mono onCommit={(next) => onChange(next || undefined)} placeholder={t("inspector.noExpressions")} />;
+  const matches = (expression: (typeof expressions)[number]) => value !== undefined && (expression.name === value || expression.aliases.includes(value) || expression.id === value);
+  return (
+    <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto pr-0.5">
+      {expressions.map((expression) => {
+        const written = expression.aliases[0] ?? expression.name;
+        const selected = matches(expression);
+        return (
+          <button
+            key={expression.id ?? expression.name}
+            type="button"
+            title={`${expression.name}${expression.aliases.length ? ` (${expression.aliases.join(", ")})` : ""}`}
+            onClick={() => onChange(selected ? undefined : written)}
+            className={cn("group/expr overflow-hidden rounded-md text-left ring-1 ring-white/10 transition hover:ring-white/30", selected && "ring-2 ring-iris")}
+          >
+            <ExpressionThumb character={character} expression={written} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
+            <span className="block truncate px-1 py-0.5 text-center font-mono text-[10px] text-muted-foreground group-hover/expr:text-foreground">{written}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function PositionField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
+  const t = useT(story);
+  const normalized = value === undefined ? "none" : value.toLowerCase() === "1" ? "left" : value === "2" || value.toLowerCase() === "centre" ? "center" : value === "3" ? "right" : value.toLowerCase();
+  return (
+    <Segmented
+      value={normalized as "none" | "left" | "center" | "right"}
+      onChange={(next) => onChange(next === "none" ? undefined : next)}
+      className="w-full"
+      options={[
+        {value: "none", label: "—", title: t("inspector.none")},
+        ...(["left", "center", "right"] as const).map((slot) => ({value: slot, label: <span className="flex items-center gap-1"><PositionGlyph value={slot} />{valueLabel(t, slot)}</span>})),
+      ]}
+    />
+  );
+}
+
+// Flow ------------------------------------------------------------------------------------
+
+export function LabelField({value, onChange, sceneId}: {value: string | undefined; onChange(value: string | undefined): void; sceneId?: string}) {
+  const t = useT(story);
+  const scan = useProjectScan(sceneId !== undefined);
+  const labels = sceneId !== undefined ? scan.labels.get(sceneId) ?? [] : (doc?.facts.labels ?? []).map((label) => label.name);
+  return (
+    <Picker
+      value={value}
+      allowCustom
+      emptyLabel={t("inspector.none")}
+      placeholder={t("inspector.chooseLabel")}
+      onCommit={onChange}
+      options={labels.map((label) => ({value: label, label: <span className="font-mono">{label}</span>, keywords: label}))}
+    />
+  );
+}
+
+export function SceneField({value, onChange, allowNone}: {value: string | undefined; onChange(value: string | undefined): void; allowNone?: string}) {
+  const t = useT(story);
+  const scenes = useProject((state) => state.scenes);
+  return (
+    <Picker
+      value={value}
+      allowCustom
+      emptyLabel={allowNone ?? t("inspector.none")}
+      placeholder={t("inspector.chooseScene")}
+      onCommit={onChange}
+      options={[
+        {value: "next", label: t("inspector.sceneNext")},
+        ...scenes.map((scene) => ({value: scene.id, label: scene.title, detail: scene.id, keywords: scene.id})),
+      ]}
+    />
+  );
+}
+
+export function ConditionField({value, onChange, placeholder}: {value: string | undefined; onChange(value: string | undefined): void; placeholder?: string}) {
+  const t = useT(story);
+  const scan = useProjectScan(true);
+  const [draft, setDraft] = useState(value ?? "");
+  const [last, setLast] = useState(value);
+  const [focused, setFocused] = useState(false);
+  if (last !== value) {
+    setLast(value);
+    setDraft(value ?? "");
+  }
+  const word = /([A-Za-z_][A-Za-z0-9_.]*)$/u.exec(draft)?.[1] ?? "";
+  const suggestions = focused ? scan.variables.filter((variable) => !word || (variable.name.toLowerCase().startsWith(word.toLowerCase()) && variable.name !== word)).slice(0, 8) : [];
+  const commit = (next: string) => {
+    if (next.trim() !== (value ?? "")) onChange(next.trim() === "" ? undefined : next.trim());
+  };
+  return (
+    <div className="space-y-1">
+      <input
+        value={draft}
+        spellCheck={false}
+        placeholder={placeholder ?? t("inspector.conditionPlaceholder")}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          commit(draft);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) (event.target as HTMLInputElement).blur();
+          if (event.key === "Tab" && suggestions[0] && word) {
+            event.preventDefault();
+            setDraft(draft.slice(0, draft.length - word.length) + suggestions[0].name);
+          }
+        }}
+        className={cn(inputClass, "font-mono")}
+      />
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {suggestions.map((variable) => (
+            <button
+              key={variable.name}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setDraft(`${draft.slice(0, draft.length - word.length)}${variable.name}`)}
+              className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-cat-system/10 px-1.5 font-mono text-2xs text-cat-system hover:bg-cat-system/20"
+            >
+              {variable.name}
+              <span className="text-faint-foreground">{variable.type}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {focused && scan.variables.length === 0 && <p className="text-2xs text-faint-foreground">{t("inspector.noVariables")}</p>}
+    </div>
+  );
+}
+
+export function VariableField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
+  const scan = useProjectScan(true);
+  return (
+    <Picker
+      value={value}
+      allowCustom
+      onCommit={onChange}
+      options={scan.variables.map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: variable.type, keywords: variable.name}))}
+    />
+  );
+}
+
+function RouteField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
+  const manifest = useProject((state) => state.manifest);
+  const routes = Object.keys(manifest?.uiEntryPoints ?? {});
+  return <Picker value={value} allowCustom onCommit={onChange} options={routes.map((route) => ({value: route, label: <span className="font-mono">{route}</span>, detail: manifest?.uiEntryPoints?.[route]}))} />;
+}
+
+export function EnumField({values, value, placeholder, onChange}: {values: string[]; value: string | undefined; placeholder?: string; onChange(value: string | undefined): void}) {
+  const t = useT(story);
+  if (values.length <= 4) {
+    return (
+      <Segmented
+        value={value ?? placeholder}
+        onChange={(next) => onChange(next)}
+        className="w-full"
+        options={values.map((item) => ({value: item, label: valueLabel(t, item), title: item}))}
+      />
+    );
+  }
+  return <Picker value={value} placeholder={placeholder} onCommit={onChange} allowCustom options={values.map((item) => ({value: item, label: valueLabel(t, item), detail: valueLabel(t, item) !== item ? item : undefined}))} />;
+}
+
+// Easing ----------------------------------------------------------------------------------
+
+const c1 = 1.70158;
+const c3 = c1 + 1;
+function bounceOut(x: number): number {
+  const n = 7.5625;
+  const d = 2.75;
+  if (x < 1 / d) return n * x * x;
+  if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+  if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+  return n * (x -= 2.625 / d) * x + 0.984375;
+}
+const curves: Record<string, (x: number) => number> = {
+  linear: (x) => x,
+  inQuad: (x) => x * x,
+  outQuad: (x) => 1 - (1 - x) * (1 - x),
+  inOutQuad: (x) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2),
+  inCubic: (x) => x ** 3,
+  outCubic: (x) => 1 - (1 - x) ** 3,
+  inOutCubic: (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2),
+  inQuart: (x) => x ** 4,
+  outQuart: (x) => 1 - (1 - x) ** 4,
+  inOutQuart: (x) => (x < 0.5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2),
+  inSine: (x) => 1 - Math.cos((x * Math.PI) / 2),
+  outSine: (x) => Math.sin((x * Math.PI) / 2),
+  inOutSine: (x) => -(Math.cos(Math.PI * x) - 1) / 2,
+  inExpo: (x) => (x === 0 ? 0 : 2 ** (10 * x - 10)),
+  outExpo: (x) => (x === 1 ? 1 : 1 - 2 ** (-10 * x)),
+  inOutExpo: (x) => (x === 0 ? 0 : x === 1 ? 1 : x < 0.5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2),
+  inBack: (x) => c3 * x ** 3 - c1 * x * x,
+  outBack: (x) => 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2,
+  inOutBack: (x) => {
+    const c2 = c1 * 1.525;
+    return x < 0.5 ? ((2 * x) ** 2 * ((c2 + 1) * 2 * x - c2)) / 2 : ((2 * x - 2) ** 2 * ((c2 + 1) * (x * 2 - 2) + c2) + 2) / 2;
+  },
+  inElastic: (x) => (x === 0 ? 0 : x === 1 ? 1 : -(2 ** (10 * x - 10)) * Math.sin((x * 10 - 10.75) * ((2 * Math.PI) / 3))),
+  outElastic: (x) => (x === 0 ? 0 : x === 1 ? 1 : 2 ** (-10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1),
+  inBounce: (x) => 1 - bounceOut(1 - x),
+  outBounce: bounceOut,
+  smoothstep: (x) => x * x * (3 - 2 * x),
+};
+
+export function EaseCurve({name, size = 18, className}: {name: string | undefined; size?: number; className?: string}) {
+  const curve = (name && curves[name]) || curves.linear!;
+  const points = Array.from({length: 25}, (_, index) => {
+    const x = index / 24;
+    const y = curve(x);
+    return `${(2 + x * (size - 4)).toFixed(2)},${(size - 3 - y * (size - 7)).toFixed(2)}`;
+  }).join(" ");
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={cn("shrink-0 overflow-visible", className)} aria-hidden>
+      <rect x="0.5" y="0.5" width={size - 1} height={size - 1} rx="3" className="fill-white/[0.04] stroke-white/10" />
+      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function EaseField({value, onChange, placeholder}: {value: string | undefined; onChange(value: string | undefined): void; placeholder?: string}) {
+  return (
+    <Picker
+      value={value}
+      placeholder={placeholder}
+      onCommit={onChange}
+      options={easeNames.map((name) => ({value: name, label: <span className="font-mono">{name}</span>, icon: <EaseCurve name={name} className="text-cat-stage" />}))}
+      renderValue={() => (
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <EaseCurve name={value ?? placeholder} className="text-cat-stage" />
+          <span className={cn("truncate font-mono", !value && "text-faint-foreground")}>{value ?? placeholder ?? "—"}</span>
+        </span>
+      )}
+    />
+  );
+}
+
+export function FieldGroup({children}: {children: ReactNode}) {
+  return <div className="space-y-2.5">{children}</div>;
+}
+
+export type {ParamKind};

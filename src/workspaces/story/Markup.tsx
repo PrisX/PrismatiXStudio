@@ -1,0 +1,145 @@
+import {memo, type ReactNode} from "react";
+import {CornerDownLeft, Gauge, Hourglass, Zap} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {styledRuns, tokenizeMarkup} from "@/lib/story/markup";
+
+// Dialogue text two ways: read (tags rendered as styles and small tokens) and
+// edit (the raw text with its tags tinted, drawn under a transparent textarea).
+
+function splitHighlight(text: string, start: number, highlight: RegExp | null | undefined, className?: string, style?: React.CSSProperties): ReactNode[] {
+  if (!highlight || !text) return [<span key={start} data-s={start} className={className} style={style}>{text}</span>];
+  const parts: ReactNode[] = [];
+  const pattern = new RegExp(highlight.source, highlight.flags.includes("g") ? highlight.flags : `${highlight.flags}g`);
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (match[0].length === 0) {
+      pattern.lastIndex += 1;
+      continue;
+    }
+    if (match.index > last) parts.push(<span key={`${start}-${last}`} data-s={start + last} className={className} style={style}>{text.slice(last, match.index)}</span>);
+    parts.push(
+      <mark key={`${start}-m${match.index}`} data-s={start + match.index} className={cn("rounded-[2px] bg-warning/30 text-inherit", className)} style={style}>
+        {match[0]}
+      </mark>,
+    );
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push(<span key={`${start}-${last}`} data-s={start + last} className={className} style={style}>{text.slice(last)}</span>);
+  return parts;
+}
+
+function Token({end, children, title, className}: {end: number; children: ReactNode; title?: string; className?: string}) {
+  return (
+    <span
+      data-e={end}
+      title={title}
+      className={cn("mx-0.5 inline-flex h-4 translate-y-[-1px] items-center gap-0.5 rounded-[4px] bg-white/[0.07] px-1 align-middle font-mono text-[10px] leading-none text-faint-foreground", className)}
+    >
+      {children}
+    </span>
+  );
+}
+
+export const MarkupText = memo(function MarkupText({text, highlight, varTitle, unknownTitle}: {
+  text: string;
+  highlight?: RegExp | null;
+  varTitle?: (name: string) => string;
+  unknownTitle?: string;
+}) {
+  const runs = styledRuns(text);
+  return (
+    <>
+      {runs.map((run, index) => {
+        switch (run.kind) {
+          case "text":
+          case "ruby": {
+            const style: React.CSSProperties = {};
+            if (run.color) style.color = run.color.startsWith("#") || /^[a-z]+$/iu.test(run.color) ? run.color : `#${run.color}`;
+            if (run.scale && run.scale !== 1) style.fontSize = `${Math.min(1.6, Math.max(0.72, run.scale))}em`;
+            if (run.font) style.textDecoration = "underline dotted oklch(1 0 0 / 0.3)";
+            const className = cn(run.bold && "font-semibold", run.italic && "italic", run.timed && "underline decoration-white/15 decoration-wavy underline-offset-4");
+            if (run.kind === "ruby") {
+              return (
+                <ruby key={index} className={className} style={style}>
+                  {splitHighlight(run.text, run.start, highlight)}
+                  <rt className="text-[0.6em] text-muted-foreground">{run.reading}</rt>
+                </ruby>
+              );
+            }
+            return <span key={index}>{splitHighlight(run.text, run.start, highlight, className, style)}</span>;
+          }
+          case "var":
+            return (
+              <span key={index} data-e={run.end} title={varTitle?.(run.text)} className="rounded-[3px] bg-cat-system/12 px-0.5 font-mono text-[0.92em] text-cat-system">
+                {run.text}
+              </span>
+            );
+          case "pause":
+            return <Token key={index} end={run.end}><Hourglass className="size-2.5" strokeWidth={2} />{run.value}</Token>;
+          case "speed":
+            return <Token key={index} end={run.end}><Gauge className="size-2.5" strokeWidth={2} />{run.value}</Token>;
+          case "nowait":
+            return <Token key={index} end={run.end}><Zap className="size-2.5" strokeWidth={2} /></Token>;
+          case "break":
+            return (
+              <span key={index} data-e={run.end}>
+                <CornerDownLeft className="mx-0.5 inline size-3 text-faint-foreground" strokeWidth={1.75} />
+                <br />
+              </span>
+            );
+          case "unknown":
+            return (
+              <span key={index} data-e={run.end} title={unknownTitle} className="rounded-[3px] font-mono text-[0.92em] text-danger/80 underline decoration-danger/50 decoration-dashed underline-offset-4">
+                {run.text}
+              </span>
+            );
+        }
+      })}
+    </>
+  );
+});
+
+/** The raw text with tags tinted, for drawing under a transparent textarea. */
+export function MarkupOverlay({text}: {text: string}) {
+  return (
+    <>
+      {tokenizeMarkup(text).map((token, index) => {
+        if (token.type === "text") return <span key={index}>{token.raw}</span>;
+        if (token.type === "var") return <span key={index} className="text-cat-system">{token.raw}</span>;
+        if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
+        const timing = token.name === "w" || token.name === "speed" || token.name === "nowait";
+        return <span key={index} className={timing ? "text-cat-flow/80" : "text-iris/85"}>{token.raw}</span>;
+      })}
+      {"​"}
+    </>
+  );
+}
+
+/** Where in the raw text a click on rendered markup landed. */
+export function rawOffsetFromPoint(x: number, y: number): number | undefined {
+  const doc = document as Document & {caretPositionFromPoint?: (x: number, y: number) => {offsetNode: Node; offset: number} | null};
+  let node: Node | null = null;
+  let offset = 0;
+  if (doc.caretPositionFromPoint) {
+    const position = doc.caretPositionFromPoint(x, y);
+    if (position) {
+      node = position.offsetNode;
+      offset = position.offset;
+    }
+  } else if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(x, y);
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  }
+  if (!node) return undefined;
+  const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element);
+  const holder = element?.closest("[data-s],[data-e]");
+  if (!holder) return undefined;
+  const start = holder.getAttribute("data-s");
+  if (start !== null && node.nodeType === Node.TEXT_NODE) return Number(start) + offset;
+  const end = holder.getAttribute("data-e");
+  return end !== null ? Number(end) : start !== null ? Number(start) : undefined;
+}

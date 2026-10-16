@@ -1,0 +1,158 @@
+import {useEffect, useMemo, useRef} from "react";
+import {
+  AlignLeft, Braces, GitBranch, Hash, MessageSquare, MessagesSquare, Minus, ScrollText, Split, type LucideIcon,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
+import type {Translate} from "@/lib/i18n";
+import {categoryOrder, categoryTone, commandSpecs, type CommandCategory} from "@/lib/story/catalog";
+import {fuzzyScore} from "@/lib/story/editor-ops";
+import {insertEntry, useEditor, type InsertEntry} from "./controller";
+import {FloatingPanel} from "./floating";
+
+// The "/" menu: every command and block grouped by family, filtered by what is
+// typed after the slash. Arrow keys move, Enter inserts.
+
+interface MenuItem {
+  id: string;
+  entry: InsertEntry;
+  label: string;
+  hint?: string;
+  icon: LucideIcon;
+  group: "write" | "structure" | CommandCategory;
+  name: string;
+  keywords: string;
+}
+
+export function menuItems(t: Translate<StoryKey>): MenuItem[] {
+  const items: MenuItem[] = [
+    {id: "narration", entry: {type: "narration"}, label: t("insert.narration"), hint: t("insert.narration.hint"), icon: AlignLeft, group: "write", name: "text", keywords: "narration narrate prose 旁白 文字"},
+    {id: "dialogue", entry: {type: "dialogue"}, label: t("insert.dialogue"), hint: t("insert.dialogue.hint"), icon: MessageSquare, group: "write", name: "@", keywords: "dialogue say speaker 對話 台詞 說"},
+    {id: "speaker", entry: {type: "speaker"}, label: t("insert.speaker"), hint: t("insert.speaker.hint"), icon: MessagesSquare, group: "write", name: "@block", keywords: "speaker block 說話 區塊 多行"},
+    {id: "label", entry: {type: "label", name: t("insert.newLabel")}, label: t("insert.label"), hint: t("insert.label.hint"), icon: Hash, group: "structure", name: "*label", keywords: "label anchor 標籤 錨點"},
+    {id: "choiceBlock", entry: {type: "choice", option: t("insert.newOption")}, label: t("insert.choiceBlock"), hint: t("insert.choiceBlock.hint"), icon: Split, group: "structure", name: "choice", keywords: "choice option branch menu 選項 分歧 選擇"},
+    {id: "ifBlock", entry: {type: "if"}, label: t("insert.ifBlock"), hint: t("insert.ifBlock.hint"), icon: GitBranch, group: "structure", name: "if", keywords: "if condition endif 條件 如果"},
+    {id: "comment", entry: {type: "comment"}, label: t("insert.comment"), hint: t("insert.comment.hint"), icon: Hash, group: "structure", name: ";", keywords: "comment note 註解 備註"},
+    {id: "blank", entry: {type: "blank"}, label: t("insert.blank"), hint: t("insert.blank.hint"), icon: Minus, group: "structure", name: "blank", keywords: "blank empty line 空行"},
+    {id: "macroBlock", entry: {type: "macro"}, label: t("insert.macroBlock"), hint: t("insert.macroBlock.hint"), icon: Braces, group: "structure", name: "macro", keywords: "macro define 巨集"},
+    {id: "creditsBlock", entry: {type: "credits"}, label: t("insert.creditsBlock"), hint: t("insert.creditsBlock.hint"), icon: ScrollText, group: "text", name: "credits", keywords: "credits staff roll 工作人員 名單"},
+  ];
+  for (const category of categoryOrder) {
+    for (const spec of commandSpecs) {
+      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if") continue;
+      items.push({
+        id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
+        hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: spec.name,
+      });
+    }
+  }
+  return items;
+}
+
+const groupOrder: MenuItem["group"][] = ["write", "structure", ...categoryOrder];
+
+function groupTitle(t: Translate<StoryKey>, group: MenuItem["group"]): string {
+  if (group === "write") return t("insert.group.write");
+  if (group === "structure") return t("insert.group.structure");
+  return t(`family.${group}`);
+}
+
+function toneOf(group: MenuItem["group"]) {
+  return group === "write" || group === "structure" ? (group === "write" ? categoryTone.text : categoryTone.flow) : categoryTone[group];
+}
+
+export function filterItems(items: MenuItem[], query: string): MenuItem[] {
+  const trimmed = query.trim();
+  if (!trimmed) return groupOrder.flatMap((group) => items.filter((item) => item.group === group));
+  return items
+    .map((item) => ({item, score: Math.max(fuzzyScore(trimmed, item.name) + 20, fuzzyScore(trimmed, item.label) + 10, fuzzyScore(trimmed, item.keywords))}))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.item);
+}
+
+// The draft's key handler drives the open menu through these.
+let visible: MenuItem[] = [];
+
+export function menuKey(key: string): boolean {
+  const {menuActive} = useEditor.getState();
+  if (key === "ArrowDown" || key === "ArrowUp") {
+    if (visible.length === 0) return true;
+    const delta = key === "ArrowDown" ? 1 : -1;
+    useEditor.setState({menuActive: (menuActive + delta + visible.length) % visible.length});
+    return true;
+  }
+  if (key === "Enter" || key === "Tab") {
+    const item = visible[menuActive] ?? visible[0];
+    if (!item) return false;
+    insertEntry(item.entry);
+    return true;
+  }
+  if (key === "Escape") {
+    useEditor.setState({menuOpen: false});
+    return true;
+  }
+  return false;
+}
+
+export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: string}) {
+  const t = useT(story);
+  const active = useEditor((state) => state.menuActive);
+  const all = useMemo(() => menuItems(t), [t]);
+  const items = useMemo(() => filterItems(all, query), [all, query]);
+  visible = items;
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({block: "nearest"});
+  }, [active, items]);
+  useEffect(() => () => {
+    visible = [];
+  }, []);
+
+  let lastGroup: string | null = null;
+  return (
+    <FloatingPanel anchor={anchor} width={320} className="overflow-hidden p-1">
+      <div ref={list} className="max-h-[340px] overflow-y-auto overscroll-contain" role="listbox">
+        {items.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("insert.empty")}</p>}
+        {items.map((item, index) => {
+          const showGroup = !query.trim() && item.group !== lastGroup;
+          lastGroup = item.group;
+          const tone = toneOf(item.group);
+          const Icon = item.icon;
+          return (
+            <div key={item.id}>
+              {showGroup && (
+                <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{groupTitle(t, item.group)}</p>
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === active}
+                data-index={index}
+                onMouseEnter={() => useEditor.setState({menuActive: index})}
+                onClick={() => insertEntry(item.entry)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-100",
+                  index === active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]",
+                )}
+              >
+                <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", tone.soft, tone.text)}>
+                  <Icon className="size-3.5" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="truncate text-xs text-foreground">{item.label}</span>
+                    <span className="truncate font-mono text-2xs text-faint-foreground">{item.name}</span>
+                  </span>
+                  {item.hint && <span className="block truncate text-2xs text-muted-foreground">{item.hint}</span>}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <p className="hairline-t px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("insert.navigate")}</p>
+    </FloatingPanel>
+  );
+}

@@ -1,0 +1,387 @@
+import type {ReactNode} from "react";
+import {
+  ArrowRight, Eye, EyeOff, FileText, Hash, Lock, Repeat, Volume2, Waves,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {story, valueLabel} from "@/lib/i18n/messages/story";
+import {useProject} from "@/lib/project/store";
+import {useNav} from "@/lib/nav";
+import {decodeValue, positionals} from "@/lib/story/args";
+import {commandSpec} from "@/lib/story/catalog";
+import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
+import type {CommandBlock} from "@/lib/story/model";
+import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, Swatch, TimingBar, unquote, useCharacter} from "./media";
+import {revealLabel} from "./controller";
+
+// One line that says what a command does, with pictures: thumbnails for
+// images, a play button for sounds, bars for timings, swatches for colours.
+
+function Name({children, mono = true, className}: {children: ReactNode; mono?: boolean; className?: string}) {
+  return <span className={cn("min-w-0 truncate text-xs text-foreground/90", mono && "font-mono", className)}>{children}</span>;
+}
+
+function CharacterRef({alias, expression, position}: {alias: string | undefined; expression?: string; position?: string}) {
+  const character = useCharacter(alias);
+  const t = useT(story);
+  if (!alias) return null;
+  if (alias === "all") return <Chip>{t("block.all")}</Chip>;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5">
+      <Avatar name={alias} size={18} />
+      <span className="truncate text-xs text-foreground/90" style={{color: character?.doc?.nameColor}}>{character?.displayName ?? unquote(alias)}</span>
+      {expression && (
+        <span className="inline-flex items-center gap-1">
+          <ExpressionThumb character={character} expression={expression} size={20} />
+          <span className="font-mono text-2xs text-muted-foreground">{expression}</span>
+        </span>
+      )}
+      {position && (
+        <span className="inline-flex items-center gap-1 text-muted-foreground">
+          <PositionGlyph value={position} />
+          <span className="text-2xs">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function TargetChip({label, scene}: {label?: string; scene?: string}) {
+  const t = useT(story);
+  const scenes = useProject((state) => state.scenes);
+  const sceneInfo = scene && scene !== "next" ? scenes.find((item) => item.id === scene) : undefined;
+  if (!label && !scene) return <Chip className="text-danger/80">{t("block.noTarget")}</Chip>;
+  return (
+    <button
+      type="button"
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (scene && sceneInfo) useNav.getState().show({workspace: "story", path: sceneInfo.path, label});
+        else if (label && !scene) revealLabel(label);
+      }}
+      className="inline-flex h-5 min-w-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 px-1.5 text-2xs text-cat-flow transition-colors hover:bg-cat-flow/20"
+    >
+      {scene && (
+        <>
+          <FileText className="size-3 shrink-0" strokeWidth={1.75} />
+          <span className="truncate">{scene === "next" ? t("block.nextScene") : sceneInfo?.title ?? scene}</span>
+        </>
+      )}
+      {scene && label && <ArrowRight className="size-2.5 shrink-0 opacity-60" />}
+      {label && (
+        <>
+          <Hash className="size-3 shrink-0" strokeWidth={1.75} />
+          <span className="truncate font-mono">{label}</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+/** Colours the parts of a condition so it reads at a glance. */
+export function ConditionText({value}: {value: string | undefined}) {
+  if (!value) return <span className="text-2xs text-faint-foreground">—</span>;
+  const parts = value.split(/(\s*(?:==|!=|>=|<=|&&|\|\||>|<|!)\s*|\s+(?:and|or|not)\s+)/u);
+  return (
+    <span className="min-w-0 truncate font-mono text-xs">
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <span key={index} className="text-cat-flow">{part}</span>
+        ) : /^-?\d+(\.\d+)?$|^(true|false)$|^".*"$/u.test(part.trim()) ? (
+          <span key={index} className="text-cat-audio">{part}</span>
+        ) : (
+          <span key={index} className="text-foreground/90">{part}</span>
+        ))}
+    </span>
+  );
+}
+
+function ExtraArgs({block}: {block: CommandBlock}) {
+  const extra = unknownArgs(block);
+  if (extra.length === 0) return null;
+  return (
+    <>
+      {extra.slice(0, 4).map((arg, index) => (
+        <Chip key={index} mono className="text-faint-foreground">{arg.name ? `${arg.name}=${arg.raw}` : arg.raw}</Chip>
+      ))}
+      {extra.length > 4 && <Chip>+{extra.length - 4}</Chip>}
+    </>
+  );
+}
+
+function AudioLine({block, category}: {block: CommandBlock; category: "bgm" | "se" | "voice" | "ambience"}) {
+  const read = (name: string) => readParam(block, name);
+  const asset = read("asset");
+  const volume = read("volume");
+  return (
+    <>
+      <AudioButton category={category} name={asset} />
+      <Name>{asset ?? "—"}</Name>
+      {read("fade") && <TimingBar value={read("fade")} tone="bg-cat-audio" />}
+      {volume && <Chip><Volume2 className="size-3" strokeWidth={1.75} />{volume}%</Chip>}
+      {read("loop") === "true" && category !== "bgm" && <Repeat className="size-3 text-muted-foreground" strokeWidth={1.75} />}
+      {read("loop") === "false" && category === "bgm" && <Chip>loop=false</Chip>}
+      {read("channel") && <Chip mono>ch {read("channel")}</Chip>}
+      {read("intro") && <Chip mono>intro {read("intro")}</Chip>}
+    </>
+  );
+}
+
+export function CommandSummary({block}: {block: CommandBlock}) {
+  const t = useT(story);
+  const read = (name: string) => readParam(block, name);
+  const spec = commandSpec(block.name);
+  let body: ReactNode = null;
+
+  switch (block.name) {
+    case "bg":
+      body = (
+        <>
+          <AssetThumb category="bg" name={read("asset")} className="h-6 w-10" />
+          <Name>{read("asset") ?? "—"}</Name>
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
+          {read("rule") && <Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip>}
+          {read("transition") === "false" && <Chip>{t("block.noWait")}</Chip>}
+        </>
+      );
+      break;
+    case "image":
+      body = (
+        <>
+          <Chip mono>{read("name")}</Chip>
+          <AssetThumb category="bg" name={read("asset")} className="h-6 w-10" />
+          <Name>{read("asset") ?? "—"}</Name>
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
+          {read("z") && <Chip mono>z {read("z")}</Chip>}
+        </>
+      );
+      break;
+    case "image.hide":
+      body = (
+        <>
+          <Chip mono>{read("name") === "all" ? t("block.all") : read("name")}</Chip>
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
+        </>
+      );
+      break;
+    case "show":
+      body = <CharacterRef alias={read("character")} expression={read("expression")} position={read("position")} />;
+      break;
+    case "hide": {
+      const image = block.args.find((arg) => arg.name === "image");
+      body = image ? <Chip mono>{decodeValue(image.raw)}</Chip> : <CharacterRef alias={read("character") ?? "all"} />;
+      if (read("transition") === "false") body = <>{body}<Chip>{t("block.noWait")}</Chip></>;
+      break;
+    }
+    case "move":
+      body = (
+        <>
+          <CharacterRef alias={read("character")} position={read("position")} />
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
+          {read("ease") && <Chip mono>{read("ease")}</Chip>}
+        </>
+      );
+      break;
+    case "face":
+      body = <CharacterRef alias={read("character")} expression={read("face")} />;
+      break;
+    case "act":
+      body = (
+        <>
+          {block.args.some((arg) => arg.name === "image") ? <Chip mono>{read("image")}</Chip> : <CharacterRef alias={read("character")} />}
+          <Chip className="text-cat-stage">{read("preset") ?? "—"}</Chip>
+          {read("time") && <TimingBar value={read("time")} tone="bg-cat-stage" />}
+          {read("loop") && <Chip><Repeat className="size-3" strokeWidth={1.75} />{read("loop") === "-1" ? "∞" : read("loop")}</Chip>}
+        </>
+      );
+      break;
+    case "camera": {
+      const value = read("value");
+      body = (
+        <>
+          {value && <Chip mono>{value}</Chip>}
+          {read("x") !== undefined && <Chip mono>x {read("x")}</Chip>}
+          {read("y") !== undefined && <Chip mono>y {read("y")}</Chip>}
+          {read("zoom") !== undefined && <Chip mono>×{read("zoom")}</Chip>}
+          <TimingBar value={read("duration") ?? "600ms"} tone="bg-cat-stage" />
+          {read("ease") && <Chip mono>{read("ease")}</Chip>}
+        </>
+      );
+      break;
+    }
+    case "bgm":
+    case "se":
+    case "voice":
+    case "ambience":
+      body = <AudioLine block={block} category={block.name} />;
+      break;
+    case "bgm.stop":
+    case "ambience.stop":
+    case "se.stop":
+      body = (
+        <>
+          {read("fade") && <TimingBar value={read("fade")} tone="bg-cat-audio" />}
+          {read("channel") && <Chip mono>ch {read("channel")}</Chip>}
+        </>
+      );
+      break;
+    case "jump":
+    case "call": {
+      const scene = block.args.find((arg) => arg.name === "scene");
+      body = <TargetChip label={read("target")} scene={scene ? decodeValue(scene.raw) : undefined} />;
+      break;
+    }
+    case "if":
+    case "elseif":
+      body = <ConditionText value={read("condition")} />;
+      break;
+    case "chapter":
+      body = <span className="truncate text-sm font-medium text-foreground">{read("title")}</span>;
+      break;
+    case "wait":
+      body = <TimingBar value={read("duration")} tone="bg-cat-flow" />;
+      break;
+    case "transition":
+      body = (
+        <>
+          <TimingBar value={read("duration") ?? "500ms"} tone="bg-cat-effect" />
+          {read("rule") && <Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip>}
+          {read("vague") && <Chip mono>vague {read("vague")}</Chip>}
+          {read("wait") === "false" && <Chip>{t("block.noWait")}</Chip>}
+        </>
+      );
+      break;
+    case "shake":
+      body = (
+        <>
+          <Waves className="size-3.5 text-cat-effect" strokeWidth={1.75} />
+          <TimingBar value={read("duration")} tone="bg-cat-effect" />
+          {read("amplitude") && <Chip mono>{read("amplitude")}px</Chip>}
+          {read("target") && <Chip>{valueLabel(t, read("target")!)}</Chip>}
+          {read("dir") && <Chip>{valueLabel(t, read("dir")!)}</Chip>}
+        </>
+      );
+      break;
+    case "flash":
+      body = (
+        <>
+          <Swatch color={read("color") ?? "#FFFFFF"} />
+          <Name>{read("color") ?? "#FFFFFF"}</Name>
+          {read("alpha") && <Chip mono>α {read("alpha")}</Chip>}
+          <TimingBar value={read("duration") ?? "200ms"} tone="bg-cat-effect" />
+          {read("loop") && <Chip>×{read("loop")}</Chip>}
+        </>
+      );
+      break;
+    case "tone": {
+      const mode = read("mode");
+      body = (
+        <>
+          <span className="inline-block size-3 rounded-[3px] ring-1 ring-white/20" style={{background: mode === "sepia" ? "#9C7A52" : mode === "gray" ? "#8A8A8A" : "transparent"}} />
+          <span className="text-xs text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span>
+        </>
+      );
+      break;
+    }
+    case "motion":
+    case "timeline":
+    case "effect":
+    case "video": {
+      const value = read(block.name === "timeline" ? "timeline" : block.name === "effect" ? "value" : "asset");
+      body = (
+        <>
+          <Name>{value ?? "—"}</Name>
+          {read("await") === "true" && <Chip>{t("block.wait")}</Chip>}
+          {read("speed") && <Chip mono>×{read("speed")}</Chip>}
+        </>
+      );
+      break;
+    }
+    case "set":
+    case "var": {
+      const pair = assignment(block);
+      body = pair ? (
+        <>
+          <span className="font-mono text-xs text-cat-system">{pair.name}</span>
+          <span className="font-mono text-xs text-faint-foreground">=</span>
+          <span className="truncate font-mono text-xs text-foreground/90">{pair.value}</span>
+          {block.name === "var" && read("type") && <Chip>{valueLabel(t, read("type")!)}</Chip>}
+          {block.name === "var" && read("scope") === "profile" && <Chip>{valueLabel(t, "profile")}</Chip>}
+        </>
+      ) : <Name>{block.args.map((arg) => (arg.name ? `${arg.name}=${arg.raw}` : arg.raw)).join(" ")}</Name>;
+      break;
+    }
+    case "add":
+      body = (
+        <>
+          <span className="font-mono text-xs text-cat-system">{read("name")}</span>
+          <span className="font-mono text-xs text-faint-foreground">+=</span>
+          <span className="font-mono text-xs text-foreground/90">{read("amount")}</span>
+        </>
+      );
+      break;
+    case "input":
+      body = (
+        <>
+          <span className="font-mono text-xs text-cat-system">{read("var")}</span>
+          {read("prompt") && <span className="truncate text-xs text-muted-foreground">“{read("prompt")}”</span>}
+        </>
+      );
+      break;
+    case "hud": {
+      const visible = (read("visible") ?? positionals(block.args)[0]?.raw) !== "false";
+      body = (
+        <>
+          {visible ? <Eye className="size-3.5 text-cat-system" strokeWidth={1.75} /> : <EyeOff className="size-3.5 text-cat-system" strokeWidth={1.75} />}
+          <span className="text-xs text-foreground/90">{t(visible ? "block.on" : "block.off")}</span>
+          {read("time") && <TimingBar value={read("time")} tone="bg-cat-system" />}
+        </>
+      );
+      break;
+    }
+    case "ui":
+      body = (
+        <>
+          <Chip mono className="text-cat-system">{read("route")}</Chip>
+          {read("operation") && <Chip>{valueLabel(t, read("operation")!)}</Chip>}
+        </>
+      );
+      break;
+    case "auto":
+      body = (
+        <>
+          <span className="text-xs text-foreground/90">{valueLabel(t, read("mode") ?? "on")}</span>
+          {read("speed") && <Chip mono>{read("speed")}ms</Chip>}
+          {read("wait") && <TimingBar value={read("wait")} tone="bg-cat-system" />}
+          {read("lock") === "true" && <Lock className="size-3 text-muted-foreground" strokeWidth={1.75} />}
+        </>
+      );
+      break;
+    case "unlock":
+      body = <><Chip mono>{read("kind")}</Chip><Name>{read("id")}</Name></>;
+      break;
+    case "id":
+      body = <Name className="text-faint-foreground">{read("value")}</Name>;
+      break;
+    default:
+      if (!spec) {
+        body = block.args.length > 0 ? (
+          <>
+            {block.args.slice(0, 6).map((arg, index) => (
+              <Chip key={index} mono>{arg.name ? <><span className="text-faint-foreground">{arg.name}=</span>{arg.raw}</> : arg.raw}</Chip>
+            ))}
+            {block.args.length > 6 && <Chip>+{block.args.length - 6}</Chip>}
+          </>
+        ) : null;
+      }
+      break;
+  }
+
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+      {body}
+      {spec && <ExtraArgs block={block} />}
+    </span>
+  );
+}
