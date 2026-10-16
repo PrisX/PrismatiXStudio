@@ -32,8 +32,13 @@ const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRID
 // Workspaces add their own methods in bridge/methods-<area>.ts files that
 // export `methods`; they are merged here so no shared file needs editing.
 for (const file of readdirSync(import.meta.dirname).filter((name) => /^methods-[\w-]+\.ts$/u.test(name)).sort()) {
-  const extra = await import(pathToFileURL(path.join(import.meta.dirname, file)).href) as {methods?: typeof methods};
-  Object.assign(methods, extra.methods ?? {});
+  // One broken module must not keep the rest of the Studio from working.
+  try {
+    const extra = await import(pathToFileURL(path.join(import.meta.dirname, file)).href) as {methods?: typeof methods};
+    Object.assign(methods, extra.methods ?? {});
+  } catch (error) {
+    process.stderr.write(`PrismatiX bridge: skipped ${file}: ${(error as Error).message}\n`);
+  }
 }
 
 const clients = new Set<ServerResponse>();

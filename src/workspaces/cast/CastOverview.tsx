@@ -1,0 +1,239 @@
+import * as React from "react";
+import {ArrowLeft, LayoutGrid, List, TriangleAlert, UserRoundPlus, UsersRound} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {cast} from "@/lib/i18n/messages/cast";
+import {join, useProject} from "@/lib/project/store";
+import type {CharacterInfo} from "@/lib/project/types";
+import {Button} from "@/components/ui/button";
+import {Picker} from "@/components/studio/fields";
+import {EmptyState, IconButton, Panel, PanelHeader, Pill, SearchInput, Segmented} from "@/components/studio/primitives";
+import {defaultIndex, isPortrait} from "@/lib/cast/character";
+import {manifestEntry} from "@/lib/cast/edit";
+import {emptyUsage, type CharacterUsage} from "@/lib/cast/usage";
+import type {IncomingFile} from "@/lib/cast/host";
+import {ColorDot, DropHint, ExpressionPicture, useFileDrop, usePortraitDocs} from "./shared";
+import {useCastUi, type CastSort} from "./state";
+
+// Every character at a glance (default portrait, name in its colour, alias,
+// expressions, lines spoken), and the compact list beside an open character.
+
+export function useSortedCast(characters: CharacterInfo[], usage: Map<string, CharacterUsage>) {
+  const query = useCastUi((state) => state.query).trim().toLowerCase();
+  const sort = useCastUi((state) => state.sort);
+  return React.useMemo(() => {
+    const filtered = characters.filter((character) => !query ||
+      `${character.displayName} ${character.alias} ${(character.doc?.aliases ?? []).join(" ")} ${Object.values(character.doc?.displayNames ?? {}).join(" ")}`
+        .toLowerCase().includes(query));
+    const by: Record<CastSort, (a: CharacterInfo, b: CharacterInfo) => number> = {
+      order: () => 0,
+      name: (a, b) => a.displayName.localeCompare(b.displayName),
+      lines: (a, b) => (usage.get(b.path)?.lines ?? 0) - (usage.get(a.path)?.lines ?? 0),
+      expressions: (a, b) => (b.doc?.expressions.length ?? 0) - (a.doc?.expressions.length ?? 0),
+    };
+    return [...filtered].sort(by[sort]);
+  }, [characters, usage, query, sort]);
+}
+
+function useDefaultPortraits(characters: CharacterInfo[]) {
+  const root = useProject((state) => state.root) ?? "";
+  const paths = characters.flatMap((character) => {
+    const doc = character.doc;
+    const expression = doc ? doc.expressions[defaultIndex(doc)] : undefined;
+    return expression?.assetPath && isPortrait(expression.assetPath) ? [join(root, expression.assetPath)] : [];
+  });
+  return usePortraitDocs(paths);
+}
+
+function defaultAsset(character: CharacterInfo) {
+  const doc = character.doc;
+  return doc ? doc.expressions[defaultIndex(doc)]?.assetPath : undefined;
+}
+
+export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}: {
+  characters: CharacterInfo[];
+  usage: Map<string, CharacterUsage>;
+  onNew(): void;
+  onDropFiles(files: IncomingFile[]): void;
+  searchRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const t = useT(cast);
+  const ui = useCastUi();
+  const sorted = useSortedCast(characters, usage);
+  const portraits = useDefaultPortraits(characters);
+  const drop = useFileDrop(onDropFiles, {enabled: !ui.newCharacterOpen});
+  const totalLines = [...usage.values()].reduce((sum, item) => sum + item.lines, 0);
+
+  return (
+    <Panel className="relative flex-1">
+      <PanelHeader title={t("title")} icon={UsersRound} subtitle={t("overview.subtitle", {count: characters.length, lines: totalLines})}>
+        <div ref={searchRef}>
+          <SearchInput value={ui.query} onChange={(value) => ui.set({query: value})} placeholder={t("overview.search")} className="w-56" />
+        </div>
+        <Picker
+          className="ml-1.5 h-7 w-36"
+          value={ui.sort}
+          onCommit={(value) => ui.set({sort: (value as CastSort | undefined) ?? "order"})}
+          options={(["order", "name", "lines", "expressions"] as const).map((value) => ({value, label: t(`sort.${value}`)}))}
+        />
+        <Segmented
+          className="ml-1.5"
+          value={ui.overviewView}
+          onChange={(value) => ui.set({overviewView: value})}
+          options={[{value: "grid", label: "", icon: LayoutGrid, title: t("view.grid")}, {value: "list", label: "", icon: List, title: t("view.list")}]}
+        />
+        <Button size="sm" className="ml-2 h-7" onClick={onNew}><UserRoundPlus strokeWidth={1.75} />{t("action.newCharacter")}</Button>
+      </PanelHeader>
+      <div ref={drop.ref} {...drop.props} className="relative min-h-0 flex-1 overflow-y-auto">
+        {characters.length === 0 ? (
+          <EmptyState icon={UsersRound} title={t("overview.emptyTitle")} description={t("overview.emptyBody")}>
+            <Button size="sm" onClick={onNew}><UserRoundPlus strokeWidth={1.75} />{t("action.newCharacter")}</Button>
+          </EmptyState>
+        ) : sorted.length === 0 ? (
+          <EmptyState title={t("overview.noMatch", {query: ui.query})} />
+        ) : ui.overviewView === "grid" ? (
+          <div className="grid gap-3 p-4" style={{gridTemplateColumns: "repeat(auto-fill, minmax(176px, 1fr))"}}>
+            {sorted.map((character) => (
+              <CharacterCard key={character.path} character={character} usage={usage.get(character.path) ?? emptyUsage()} portraits={portraits} />
+            ))}
+          </div>
+        ) : (
+          <CastTable characters={sorted} usage={usage} portraits={portraits} />
+        )}
+        <DropHint active={drop.active} label={t("drop.newCharacter")} />
+      </div>
+    </Panel>
+  );
+}
+
+function CharacterCard({character, usage, portraits}: {character: CharacterInfo; usage: CharacterUsage; portraits: ReturnType<typeof usePortraitDocs>}) {
+  const t = useT(cast);
+  const doc = character.doc;
+  const unregistered = !manifestEntry(character.path);
+  return (
+    <button
+      type="button"
+      onClick={() => useCastUi.getState().open(character.path)}
+      className="group flex flex-col overflow-hidden rounded-xl bg-white/[0.025] text-left ring-1 ring-white/[0.07] transition-[background-color,box-shadow] duration-200 hover:bg-white/[0.05] hover:ring-white/15 focus-visible:ring-iris"
+    >
+      <div className="checker relative aspect-[4/5] overflow-hidden">
+        <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={doc?.nameColor} />} />
+        {(character.error || unregistered) && (
+          <span className="absolute top-2 right-2 rounded-md bg-black/60 p-1 backdrop-blur-sm" title={character.error ? t("overview.unreadable") : t("overview.unregistered")}>
+            <TriangleAlert className="size-3.5 text-warning" strokeWidth={1.75} />
+          </span>
+        )}
+      </div>
+      <div className="space-y-1 px-3 py-2.5">
+        <p className="truncate text-sm font-semibold" style={{color: doc?.nameColor ?? undefined}}>{character.displayName}</p>
+        <div className="flex items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground">@{character.alias}</span>
+          <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
+        </div>
+        <p className="text-2xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</p>
+      </div>
+    </button>
+  );
+}
+
+function CastTable({characters, usage, portraits}: {characters: CharacterInfo[]; usage: Map<string, CharacterUsage>; portraits: ReturnType<typeof usePortraitDocs>}) {
+  const t = useT(cast);
+  const rel = useProject((state) => state.rel);
+  return (
+    <table className="w-full text-xs">
+      <thead className="sticky top-0 z-10 bg-[var(--glass-strong)] text-2xs text-faint-foreground backdrop-blur">
+        <tr className="hairline-b">
+          <th className="w-14 py-2" />
+          <th className="px-2 text-left font-normal">{t("field.displayName")}</th>
+          <th className="px-2 text-left font-normal">{t("field.alias")}</th>
+          <th className="px-2 text-left font-normal">{t("field.nameColor")}</th>
+          <th className="px-2 text-right font-normal">{t("list.expressions")}</th>
+          <th className="px-2 text-right font-normal">{t("list.lines")}</th>
+          <th className="px-2 text-right font-normal">{t("list.scenes")}</th>
+          <th className="px-3 text-left font-normal">{t("field.file")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {characters.map((character) => {
+          const item = usage.get(character.path) ?? emptyUsage();
+          return (
+            <tr key={character.path} onClick={() => useCastUi.getState().open(character.path)} className="hairline-b cursor-default hover:bg-white/[0.04]">
+              <td className="py-1.5 pl-3">
+                <div className="checker size-10 overflow-hidden rounded-md">
+                  <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} align="center" fallback={<Monogram name={character.displayName} color={character.doc?.nameColor} small />} />
+                </div>
+              </td>
+              <td className="px-2 font-medium" style={{color: character.doc?.nameColor ?? undefined}}>{character.displayName}</td>
+              <td className="px-2 font-mono text-2xs text-muted-foreground">{(character.doc?.aliases ?? [character.alias]).join(", ")}</td>
+              <td className="px-2"><span className="inline-flex items-center gap-1.5 font-mono text-2xs text-muted-foreground"><ColorDot color={character.doc?.nameColor} />{character.doc?.nameColor ?? "—"}</span></td>
+              <td className="px-2 text-right tabular-nums text-muted-foreground">{character.doc?.expressions.length ?? 0}</td>
+              <td className="px-2 text-right tabular-nums text-muted-foreground">{item.lines}</td>
+              <td className="px-2 text-right tabular-nums text-muted-foreground">{item.scenes.size}</td>
+              <td className="max-w-64 truncate px-3 font-mono text-2xs text-faint-foreground">
+                {rel(character.path)}
+                {character.error && <span className="ml-2 text-warning">{t("overview.unreadable")}</span>}
+                {!character.error && !manifestEntry(character.path) && <span className="ml-2 text-warning">{t("overview.unregistered")}</span>}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function Monogram({name, color, small}: {name: string; color?: string; small?: boolean}) {
+  return (
+    <div className="flex size-full items-center justify-center bg-[oklch(0.16_0.004_285)]">
+      <span className={cn("font-semibold", small ? "text-sm" : "text-4xl")} style={{color: color ?? "var(--muted-foreground)"}}>{Array.from(name)[0] ?? "?"}</span>
+    </div>
+  );
+}
+
+export function CastList({characters, usage, selected, onNew, searchRef}: {
+  characters: CharacterInfo[];
+  usage: Map<string, CharacterUsage>;
+  selected: string;
+  onNew(): void;
+  searchRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const t = useT(cast);
+  const ui = useCastUi();
+  const sorted = useSortedCast(characters, usage);
+  const portraits = useDefaultPortraits(characters);
+  return (
+    <Panel className="w-56 shrink-0">
+      <header className="hairline-b flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1">
+        <IconButton icon={ArrowLeft} label={t("action.backToCast")} shortcut="escape" onClick={() => ui.open(null)} />
+        <span className="text-xs font-medium text-foreground">{t("title")}</span>
+        <span className="ml-0.5 text-2xs text-faint-foreground tabular-nums">{characters.length}</span>
+        <IconButton icon={UserRoundPlus} label={t("action.newCharacter")} shortcut="mod+n" className="ml-auto" onClick={onNew} />
+      </header>
+      <div ref={searchRef} className="p-2 pb-1">
+        <SearchInput value={ui.query} onChange={(value) => ui.set({query: value})} placeholder={t("overview.search")} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+        {sorted.map((character) => (
+          <button
+            key={character.path}
+            type="button"
+            onClick={() => ui.open(character.path)}
+            className={cn(
+              "flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors",
+              character.path === selected ? "bg-iris/15" : "hover:bg-white/[0.05]",
+            )}
+          >
+            <span className="checker h-9 w-7 shrink-0 overflow-hidden rounded-[4px]">
+              <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={character.doc?.nameColor} small />} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-medium" style={{color: character.doc?.nameColor ?? undefined}}>{character.displayName}</span>
+              <span className="block truncate font-mono text-2xs text-faint-foreground">@{character.alias}</span>
+            </span>
+            <span className="text-2xs text-faint-foreground tabular-nums">{character.doc?.expressions.length ?? 0}</span>
+          </button>
+        ))}
+      </div>
+    </Panel>
+  );
+}
