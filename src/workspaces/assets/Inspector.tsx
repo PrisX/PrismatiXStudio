@@ -260,7 +260,7 @@ function StoryName({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
       {(!owner || entry.kind !== "portrait") && <SnippetRow value={storySnippet(category, name, entry.owner)} />}
       <div className="flex items-center gap-1.5">
         <span className="text-2xs text-faint-foreground">{t("story.name")}</span>
-        <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-iris">{name}</code>
+        <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-foreground">{name}</code>
         <IconButton icon={Copy} label={t("action.copyName")} onClick={() => void copyText(name)} />
       </div>
       {!reachable && !owner && (

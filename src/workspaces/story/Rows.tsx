@@ -48,11 +48,13 @@ function interactive(target: EventTarget | null): boolean {
 }
 
 /** Common frame: line number, problems, selection, indentation guides, mouse handling. */
-function RowFrame({props, children, className, onTextMouseDown}: {
+function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
   props: RowProps;
   children: ReactNode;
   className?: string;
   onTextMouseDown?: (event: React.MouseEvent, sub: number | undefined) => void;
+  /** A collapsed row too short for its number (a blank line): the number would spill onto the next row's. */
+  hideLine?: boolean;
 }) {
   const {index, line, depth, selected, focused, problems, activeMatch} = props;
   const t = useT(story);
@@ -101,9 +103,11 @@ function RowFrame({props, children, className, onTextMouseDown}: {
             </TooltipContent>
           </Tooltip>
         )}
-        <span className={cn("font-mono text-[10px] leading-4 tabular-nums select-none", selected ? "text-iris/80" : "text-faint-foreground/45 group-hover/row:text-faint-foreground/80")}>
-          {line}
-        </span>
+        {!hideLine && (
+          <span className={cn("font-mono text-2xs leading-4 tabular-nums select-none", selected ? "text-iris/80" : "text-faint-foreground group-hover/row:text-muted-foreground")}>
+            {line}
+          </span>
+        )}
       </div>
       <div className="relative flex min-w-0 flex-1 flex-col" style={{paddingLeft: depth * 14}}>
         {Array.from({length: depth}, (_, level) => (
@@ -255,7 +259,6 @@ const NarrationRow = memo(function NarrationRow(props: RowProps & {block: Narrat
 const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlock}) {
   const {block, index, editing, draftWithin, highlight} = props;
   const t = useT(story);
-  const look = useSpeakerLook(block.speaker);
   if (editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
@@ -285,11 +288,8 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
   return (
     <RowFrame props={props} onTextMouseDown={(event, sub) => startTextEdit(index, sub ?? 0, event)}>
       <div className="flex min-w-0 items-stretch gap-3 py-[3px] pr-3">
-        <div className={cn(leftColumn, "relative pt-[1px]")}>
+        <div className={cn(leftColumn, "pt-[1px]")}>
           <SpeakerChip speaker={block.speaker} index={index} />
-          {block.texts.length > 1 && (
-            <span aria-hidden className="absolute top-7 bottom-1 left-[9px] w-px rounded-full opacity-40" style={{background: look.color ?? "var(--muted-foreground)"}} />
-          )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           {lines}
@@ -509,18 +509,9 @@ const BlankRow = memo(function BlankRow(props: RowProps) {
     );
   }
   return (
-    <RowFrame props={props} className={cn(selected ? "h-6" : "h-2.5")}>
+    <RowFrame props={props} className={cn(selected ? "h-6" : "h-2.5")} hideLine={!selected}>
       <div className="flex h-full items-center gap-3 pr-3">
-        <div className={cn(leftColumn, "flex items-center")}>
-          {scopeSpeaker && (
-            <span
-              aria-hidden
-              title={t("block.scopeEnd", {speaker: look.label})}
-              className="ml-[9px] h-px w-6 rounded-full opacity-35"
-              style={{background: look.color ?? "var(--muted-foreground)"}}
-            />
-          )}
-        </div>
+        <div className={leftColumn} />
         {selected && (
           <span className="text-2xs text-faint-foreground">
             {t("block.blank")}{scopeSpeaker ? ` · ${t("block.scopeEnd", {speaker: look.label})}` : ""}

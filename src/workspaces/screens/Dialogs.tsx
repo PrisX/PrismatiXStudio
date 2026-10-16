@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {ArrowRightLeft, LayoutTemplate, Loader2, Square, SquareStack} from "lucide-react";
+import {ArrowRightLeft, LayoutTemplate, Loader2, Minus, Plus, RotateCcw, Square, SquareStack} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -155,16 +155,16 @@ export function ConvertDialog({entry, onClose, onConverted}: {entry: ScreenEntry
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className={cn(dialogClass, "sm:max-w-lg")}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-iris" strokeWidth={1.75} />{t("convert.title")}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("convert.title")}</DialogTitle>
           <DialogDescription className="font-mono text-2xs">{entry.source}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-xs leading-relaxed text-muted-foreground">
           <p>{t("convert.what")}</p>
           <ul className="space-y-1.5">
-            <li className="flex gap-2"><span className="text-success">＋</span>{t("convert.gain")}</li>
-            <li className="flex gap-2"><span className="text-success">＋</span>{t("convert.same")}</li>
-            <li className="flex gap-2"><span className="text-warning">－</span>{canonical ? t("convert.lossCanonical") : t("convert.loss")}</li>
-            <li className="flex gap-2"><span className="text-muted-foreground">↺</span>{t("convert.backupNote")}</li>
+            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.gain")}</li>
+            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.same")}</li>
+            <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{canonical ? t("convert.lossCanonical") : t("convert.loss")}</li>
+            <li className="flex gap-2"><RotateCcw className="mt-[3px] size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />{t("convert.backupNote")}</li>
           </ul>
         </div>
         <DialogFooter>

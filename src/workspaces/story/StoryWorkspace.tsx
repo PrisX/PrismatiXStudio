@@ -79,7 +79,7 @@ export default function StoryWorkspace() {
   const inspectorOpen = useEditor((state) => state.inspectorOpen);
   const [path, setPath] = useState<string | null>(null);
   const [newScene, setNewScene] = useState(false);
-  const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 240));
+  const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 280));
   const [inspectorWidth, setInspectorWidth] = useState(() => readNumber("prismatix.story.inspectorWidth", 300));
   const pendingReveal = useRef<{line?: number; label?: string} | null>(null);
 

@@ -46,6 +46,9 @@ function dashOf(data: StoryEdgeData): string | undefined {
   return undefined;
 }
 
+/** Space kept between a label and the node borders on either side. */
+const labelClearance = 14;
+
 const zoomedIn = (state: {transform: [number, number, number]}) => state.transform[2] >= 0.55;
 
 export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>) {
@@ -73,14 +76,18 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
     opacity: data.emphasis === "dim" ? 0.14 : 1,
   };
   const labelVisible = data.emphasis !== "dim" && (selected || showLabels) && (data.kind === "choice" || (data.conditional && !faint) || data.broken);
+  // The label sits at the edge midpoint, kept inside the gap between the two
+  // nodes with clearance from their borders (truncated, full text in the title).
+  const gap = data.loop ? 200 : Math.abs(targetX - sourceX) - labelClearance * 2;
+  const labelWidth = Math.max(88, Math.min(220, gap));
   return (
     <>
       <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={16} />
       {labelVisible && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan pointer-events-auto absolute flex max-w-[200px] cursor-pointer items-center gap-1"
-            style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`}}
+            className="nodrag nopan pointer-events-auto absolute flex cursor-pointer items-center gap-1 whitespace-nowrap"
+            style={{transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, maxWidth: labelWidth, zIndex: 3}}
             onClick={() => {
               const ui = useFlowUi.getState();
               ui.select({type: "edge", id});
@@ -90,7 +97,7 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
             {data.kind === "choice" && data.text !== undefined && (
               <span
                 className={cn(
-                  "truncate rounded-full border px-2 py-px text-2xs leading-4 shadow-[0_4px_12px_-4px_oklch(0_0_0/0.8)]",
+                  "min-w-0 truncate rounded-full border px-2 py-px text-2xs leading-4 shadow-[0_4px_12px_-4px_oklch(0_0_0/0.8)]",
                   selected ? "border-iris/60 bg-[oklch(0.22_0.03_275)] text-foreground" : "border-cat-flow/25 bg-[oklch(0.19_0.012_80)] text-cat-flow",
                 )}
                 title={data.text}
@@ -99,7 +106,7 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
               </span>
             )}
             {(data.condition || (data.conditional && data.kind !== "choice")) && (
-              <span className="shrink-0 truncate rounded-full border border-white/10 bg-[oklch(0.16_0.004_285)] px-1.5 py-px font-mono text-[10px] leading-4 text-muted-foreground" title={data.condition ?? undefined}>
+              <span className="min-w-0 truncate rounded-full border border-white/10 bg-[oklch(0.16_0.004_285)] px-1.5 py-px font-mono text-[10px] leading-4 text-muted-foreground" title={data.condition ?? undefined}>
                 {data.condition ? `if ${data.condition}` : "if"}
               </span>
             )}

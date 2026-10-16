@@ -324,7 +324,7 @@ export function StoryboardView() {
             {t("board.step", {current: Math.max(0, current + 1), total: trace?.steps.length ?? 0})}
           </span>
           {step && (
-            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-3 truncate font-mono text-2xs text-iris/90 hover:underline">
+            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-3 truncate font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
               {step.sceneId}:{step.line}
             </button>
           )}

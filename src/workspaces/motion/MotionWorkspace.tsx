@@ -10,7 +10,7 @@ import {useNav} from "@/lib/nav";
 import {fs} from "@/lib/host/bridge";
 import {basename, dirname, useProject} from "@/lib/project/store";
 import {parseMotion, serializeMotion} from "@/lib/motion/model";
-import {Panel, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
+import {NewButton, Panel, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {useMotionT} from "./shared";
 import {useMotionUi, type ActionsTab, type MotionSection, type TransitionsTab} from "./state";
@@ -154,7 +154,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
   };
 
   return (
-    <Panel className="w-[232px] shrink-0">
+    <Panel className="w-[280px] shrink-0">
       <PanelHeader icon={Clapperboard} title={t("ws.title")} subtitle={t("ws.subtitle")} />
       <nav className="hairline-b space-y-0.5 p-1.5">
         {sections.map(({id, icon: Icon}) => (
@@ -182,11 +182,9 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
             <div className="flex items-center gap-1 p-1.5 pb-1">
               <SearchInput value={query} onChange={setQuery} placeholder={t("file.search")} className="min-w-0 flex-1" />
               {(ui.section === "clips" || ui.section === "effects" || ui.section === "timelines") && (
-                <button type="button" onClick={ui.section === "clips" ? onNewClip : () => ui.setCreating(ui.section)} title={t(`file.new.${ui.section}`)}
-                  aria-label={t(`file.new.${ui.section}`)}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90">
-                  <FilePlus2 className="size-3.5" strokeWidth={1.75} />
-                </button>
+                <NewButton icon={FilePlus2} tooltip={t(`file.new.${ui.section}`)} onClick={ui.section === "clips" ? onNewClip : () => ui.setCreating(ui.section)}>
+                  {t("file.newShort")}
+                </NewButton>
               )}
             </div>
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 pt-0">

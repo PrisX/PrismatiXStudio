@@ -146,7 +146,7 @@ export function SavesView() {
           {outputs.length === 0 && (
             <p className="text-2xs text-faint-foreground">
               {t("saves.noPackage")}{" "}
-              <button type="button" className="text-iris hover:underline" onClick={() => useNav.getState().go("ship")}>{t("saves.goShip")}</button>
+              <button type="button" className="text-foreground underline underline-offset-2 hover:text-foreground/80" onClick={() => useNav.getState().go("ship")}>{t("saves.goShip")}</button>
             </p>
           )}
         </div>

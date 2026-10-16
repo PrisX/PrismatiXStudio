@@ -19,7 +19,7 @@ function time(at: number) {
 export function LevelIcon({level, className}: {level: PlayLine["level"]; className?: string}) {
   if (level === "error") return <CircleX className={cn("size-3.5 shrink-0 text-danger", className)} strokeWidth={1.75} />;
   if (level === "warning") return <AlertTriangle className={cn("size-3.5 shrink-0 text-warning", className)} strokeWidth={1.75} />;
-  if (level === "studio") return <Terminal className={cn("size-3.5 shrink-0 text-iris", className)} strokeWidth={1.75} />;
+  if (level === "studio") return <Terminal className={cn("size-3.5 shrink-0 text-muted-foreground", className)} strokeWidth={1.75} />;
   return <Info className={cn("size-3.5 shrink-0 text-faint-foreground/70", className)} strokeWidth={1.75} />;
 }
 
@@ -31,10 +31,10 @@ function Row({entry}: {entry: PlayLine}) {
         "group flex items-start gap-2 px-3 py-[3px] font-mono text-[11.5px] leading-[18px]",
         entry.level === "error" && "bg-danger/[0.06]",
         entry.level === "warning" && "bg-warning/[0.04]",
-        entry.level === "studio" && "mt-1.5 text-iris",
+        entry.level === "studio" && "mt-1.5 text-foreground",
       )}
     >
-      <span className="w-14 shrink-0 text-faint-foreground/70 tabular-nums">{time(entry.at)}</span>
+      <span className="w-14 shrink-0 text-faint-foreground tabular-nums">{time(entry.at)}</span>
       <LevelIcon level={entry.level} className="mt-[2px] size-3" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
@@ -46,7 +46,7 @@ function Row({entry}: {entry: PlayLine}) {
             <button
               type="button"
               onClick={() => openLocation(entry.file, entry.line)}
-              className="shrink-0 text-iris/90 underline-offset-2 hover:underline"
+              className="shrink-0 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
             >
               {entry.file}{entry.line ? `:${entry.line}` : ""}{entry.column ? `:${entry.column}` : ""}
             </button>

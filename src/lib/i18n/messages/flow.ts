@@ -5,7 +5,7 @@ export const flowMessages = defineMessages({
     "title": "流程",
     "subtitle.scenes": "{scenes} 個場景 · {edges} 條連線",
     "subtitle.labels": "{labels} 個標籤 · 單一劇本",
-    "status": "{scenes} 場景 · {edges} 連線 · {problems} 個問題",
+    "status": "{scenes} 場景 · {edges} 連線 · 流程：{problems} 個問題",
     "loading": "正在讀取場景 {done}/{total}…",
     "loading.short": "讀取中…",
 
@@ -258,7 +258,7 @@ export const flowMessages = defineMessages({
     "title": "Flow",
     "subtitle.scenes": "{scenes} scenes · {edges} connections",
     "subtitle.labels": "{labels} labels · single Story",
-    "status": "{scenes} scenes · {edges} connections · {problems} problems",
+    "status": "{scenes} scenes · {edges} connections · Flow: {problems} problems",
     "loading": "Reading scenes {done}/{total}…",
     "loading.short": "Loading…",
 

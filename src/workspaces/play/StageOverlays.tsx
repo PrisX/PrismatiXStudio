@@ -68,7 +68,7 @@ export function EndingBanner({trace, inline}: {trace: Trace; inline?: boolean}) 
       <Icon className={cn("size-3.5 shrink-0", problem ? "text-warning" : "text-muted-foreground")} strokeWidth={1.75} />
       <span className={cn("text-xs", problem ? "text-warning" : "text-foreground")}>{text}</span>
       {ending.sceneId && ending.line && (
-        <button type="button" onClick={() => openInStory(ending.sceneId!, ending.line!)} className="pointer-events-auto font-mono text-2xs text-iris hover:underline">
+        <button type="button" onClick={() => openInStory(ending.sceneId!, ending.line!)} className="pointer-events-auto font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
           {ending.sceneId}:{ending.line}
         </button>
       )}

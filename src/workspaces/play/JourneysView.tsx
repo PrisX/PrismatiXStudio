@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
 import {
-  CheckCircle2, ChevronRight, CircleX, FilePlus2, FlaskConical, FolderOpen, Image as ImageIcon, Package, Play, Square, Wrench,
+  Check, CheckCircle2, ChevronRight, CircleX, FilePlus2, FlaskConical, FolderOpen, Image as ImageIcon, Package, Play, Square,
+  Wrench,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -222,8 +223,8 @@ export function JourneysView() {
 function Requirement({done, title, detail, children}: {done: boolean; title: string; detail: string; children?: ReactNode}) {
   return (
     <li className="flex gap-2.5">
-      <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border text-[9px]", done ? "border-success/40 bg-success/15 text-success" : "border-white/15 text-faint-foreground")}>
-        {done ? "✓" : ""}
+      <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", done ? "border-success/40 bg-success/15 text-success" : "border-white/15 text-faint-foreground")}>
+        {done && <Check className="size-2.5" strokeWidth={1.75} aria-hidden />}
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-xs font-medium text-foreground">{title}</p>

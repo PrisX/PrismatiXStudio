@@ -37,7 +37,7 @@ function TemplatePreview({template}: {template: TemplateId}) {
         const {a, b, c, d, tx, ty} = layer.transform;
         return (
           <rect key={index} width={layer.layer.width} height={layer.layer.height} rx={template === "characterBounce" ? 10 : 4}
-            transform={`matrix(${a} ${b} ${c} ${d} ${tx} ${ty})`} opacity={layer.opacity} fill="oklch(0.74 0.13 275 / 0.85)" />
+            transform={`matrix(${a} ${b} ${c} ${d} ${tx} ${ty})`} opacity={layer.opacity} fill="oklch(1 0 0 / 0.72)" />
         );
       })}
     </svg>

@@ -122,7 +122,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
     <fieldset disabled={!editable} className="min-w-0">
       <div className="hairline-b space-y-2 px-3 py-3">
         <div className="flex items-center gap-2">
-          {Icon && <Icon className="size-4 shrink-0 text-iris" strokeWidth={1.75} />}
+          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
           {single ? (
             <TextInput value={name} onCommit={(value) => value.trim() && edit.set("name", value.trim())} className="h-7 font-medium" aria-label={t("inspector.name")} />
           ) : (
@@ -131,7 +131,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {type && <Pill>{t(`type.${type}`)}</Pill>}
-          {required && <Pill tone="iris"><ShieldCheck className="size-3" strokeWidth={1.75} />{t("inspector.playerNamePill")}</Pill>}
+          {required && <Pill><ShieldCheck className="size-3" strokeWidth={1.75} />{t("inspector.playerNamePill")}</Pill>}
           {single?.placement === "flow" && <Pill>{t("inspector.inFlow")}</Pill>}
           {inTemplate && <Pill>{t("inspector.inTemplate")}</Pill>}
         </div>

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {
-  Background, BackgroundVariant, MiniMap, ReactFlow, applyNodeChanges, useReactFlow,
+  Background, BackgroundVariant, MiniMap, ReactFlow, applyNodeChanges, useNodesInitialized, useReactFlow,
   type FinalConnectionState, type NodeChange, type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
@@ -41,7 +41,7 @@ export interface CanvasProps {
   ready: boolean;
 }
 
-const fitOptions = {padding: 0.12, duration: 250, maxZoom: 1.1};
+const fitOptions = {padding: 0.14, duration: 250, maxZoom: 1.1};
 
 export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missingFiles, variables, ready: readyNow}: CanvasProps) {
   // Once everything has been read, later additions (a new scene) never blank the canvas.
@@ -64,6 +64,8 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const [dropChapter, setDropChapter] = useState<string | null>(null);
   const dataCache = useRef(new Map<string, SceneNodeData>());
   const fitted = useRef(false);
+  /** The view follows the whole graph until the author pans or zooms. */
+  const autoFit = useRef(false);
   const dropChapterRef = useRef<string | null>(null);
   const frameRects = useRef(new Map<string, Rect>());
 
@@ -218,16 +220,36 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     return () => useFlowUi.setState({canvas: null});
   }, [flow, autoLayout]);
 
-  // First view: the last viewport of this session, or everything.
+  // First view: the last viewport of this session, or everything. Wait until
+  // React Flow has measured the nodes, so the fit uses their real size and the
+  // graph is centred instead of sitting off to one side of an empty canvas.
+  const initialized = useNodesInitialized();
+  // Large graphs render only what is visible, so not every node gets measured.
+  const measured = initialized || nodes.length > 120;
   useEffect(() => {
-    if (fitted.current || !ready || !saved.ready || nodes.length === 0) return;
+    if (fitted.current || !ready || !saved.ready || nodes.length === 0 || !measured) return;
     fitted.current = true;
     const last = root ? sessionViewport.get(`${root}#${labelScene ?? ""}`) : undefined;
     requestAnimationFrame(() => {
       if (last) void flow.setViewport(last);
-      else void flow.fitView({...fitOptions, duration: 0});
+      else {
+        autoFit.current = true;
+        void flow.fitView({...fitOptions, duration: 0});
+      }
     });
-  }, [ready, saved.ready, nodes.length, flow, root, labelScene]);
+  }, [ready, saved.ready, nodes.length, measured, flow, root, labelScene]);
+
+  // Until the author pans or zooms, keep the whole graph in view while the
+  // canvas settles (side panels opening, the window resizing).
+  useEffect(() => {
+    const element = wrapper.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      if (autoFit.current) void flow.fitView({...fitOptions, duration: 0});
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [flow]);
 
   // Centre on a node when asked (outline, problems, search).
   useEffect(() => {
@@ -400,11 +422,11 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const minimapColor = useCallback((node: FlowNode) => {
     if (node.type === "chapter") return "oklch(1 0 0 / 0.035)";
     if (node.type === "ghost") return "oklch(0.68 0.19 22 / 0.8)";
-    if (node.type === "label") return node.data.info.first ? "oklch(0.74 0.13 275)" : "oklch(1 0 0 / 0.32)";
+    if (node.type === "label") return node.selected ? "oklch(0.74 0.13 275)" : node.data.info.first ? "oklch(0.84 0.12 80 / 0.8)" : "oklch(1 0 0 / 0.32)";
     const scene = node.data.scene;
     if (node.selected) return "oklch(0.74 0.13 275)";
     if (scene.missingRequired.length > 0) return "oklch(0.68 0.19 22)";
-    if (scene.entry) return "oklch(0.74 0.13 275 / 0.8)";
+    if (scene.entry) return "oklch(0.84 0.12 80 / 0.8)";
     if (scene.endsStory) return "oklch(0.77 0.13 350 / 0.75)";
     if (node.data.emphasis === "dim") return "oklch(1 0 0 / 0.1)";
     if (node.data.emphasis === "match" || node.data.emphasis === "route") return "oklch(0.83 0.13 80 / 0.8)";
@@ -447,7 +469,10 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onMoveEnd={onMoveEnd}
-        onMoveStart={() => pending && setPending(null)}
+        onMoveStart={(event) => {
+          if (event) autoFit.current = false;
+          if (pending) setPending(null);
+        }}
         minZoom={0.04}
         maxZoom={2}
         deleteKeyCode={null}
@@ -462,7 +487,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
         nodesFocusable
         edgesFocusable
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="oklch(1 0 0 / 0.07)" />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.1} color="oklch(1 0 0 / 0.11)" />
         <MiniMap<FlowNode>
           pannable
           zoomable

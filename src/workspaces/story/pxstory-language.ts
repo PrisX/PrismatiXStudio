@@ -194,7 +194,7 @@ export const studioTheme = EditorView.theme({
   ".cm-scroller": {fontFamily: "var(--font-mono)", lineHeight: "1.7"},
   ".cm-content": {caretColor: "var(--foreground)", padding: "12px 0 160px"},
   ".cm-cursor, .cm-dropCursor": {borderLeftColor: "var(--foreground)"},
-  ".cm-gutters": {backgroundColor: "transparent", color: "oklch(1 0 0 / 0.28)", border: "none", paddingLeft: "6px"},
+  ".cm-gutters": {backgroundColor: "transparent", color: "oklch(1 0 0 / 0.42)", border: "none", paddingLeft: "6px"},
   ".cm-activeLineGutter": {backgroundColor: "transparent", color: "var(--iris)"},
   ".cm-activeLine": {backgroundColor: "oklch(1 0 0 / 0.03)"},
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {backgroundColor: "oklch(0.74 0.13 275 / 0.3) !important"},

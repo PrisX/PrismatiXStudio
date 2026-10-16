@@ -380,7 +380,7 @@ export default function FlowWorkspace() {
     <ReactFlowProvider>
       <div className="flex min-h-0 min-w-0 flex-1 gap-2">
         {outlineOpen && !labelScene && (
-          <Panel className="w-60 shrink-0">
+          <Panel className="w-[280px] shrink-0">
             <PanelHeader icon={ListTree} title={t("outline.title")}>
               <IconButton icon={Plus} label={t("toolbar.newScene")} shortcut="n" onClick={newScene} />
               <IconButton icon={FolderPlus} label={t("toolbar.newChapter")} shortcut="shift+n" onClick={newChapter} />
@@ -437,7 +437,7 @@ export default function FlowWorkspace() {
             {!complete && firstLoad && (
               <div className="pointer-events-none absolute inset-x-1.5 top-1.5 z-20 overflow-hidden rounded-t-md">
                 <div className="h-0.5 bg-white/[0.06]">
-                  <div className="h-full bg-iris transition-[width] duration-200" style={{width: `${Math.round((done / Math.max(1, total)) * 100)}%`}} />
+                  <div className="h-full bg-foreground/60 transition-[width] duration-200" style={{width: `${Math.round((done / Math.max(1, total)) * 100)}%`}} />
                 </div>
                 <p className="glass-strong mx-auto mt-3 w-fit rounded-full px-3 py-1 text-2xs tabular-nums text-muted-foreground">{t("loading", {done, total})}</p>
               </div>

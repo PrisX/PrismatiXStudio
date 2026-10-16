@@ -22,6 +22,8 @@ export const labelNodeWidth = 208;
 export const labelNodeHeight = 64;
 export const framePadding = {top: 46, side: 22, bottom: 22};
 const chapterGap = 64;
+/** Horizontal gap between layers: room for a choice label between two nodes, with clearance. */
+export const rankGap = 150;
 const rowHeight = 24;
 
 /** The node height the layout plans for (the canvas measures the real one). */
@@ -59,7 +61,7 @@ function layeredLayout(ids: readonly string[], edges: readonly [string, string][
   let bottom = 0;
   if (linked.length > 0) {
     const graph = new dagre.graphlib.Graph({multigraph: false});
-    graph.setGraph({rankdir: "LR", nodesep: 26, ranksep: 70, marginx: 0, marginy: 0});
+    graph.setGraph({rankdir: "LR", nodesep: 26, ranksep: rankGap, marginx: 0, marginy: 0});
     graph.setDefaultEdgeLabel(() => ({}));
     for (const id of linked) graph.setNode(id, size(id));
     for (const [a, b] of edges) if (a !== b) graph.setEdge(a, b);
@@ -149,7 +151,7 @@ export function placeMissing(order: readonly string[], saved: ReadonlyMap<string
     if (result.has(id)) return;
     const box = size(id);
     const previous = index > 0 ? result.get(order[index - 1]!) : undefined;
-    const start = previous ? {x: previous.x + size(order[index - 1]!).width + 70, y: previous.y} : auto.get(id) ?? {x: 0, y: 0};
+    const start = previous ? {x: previous.x + size(order[index - 1]!).width + rankGap, y: previous.y} : auto.get(id) ?? {x: 0, y: 0};
     const rect = {...start, ...box};
     for (let attempt = 0; attempt < 200 && overlaps(rect); attempt += 1) rect.y += box.height + 24;
     result.set(id, {x: rect.x, y: rect.y});

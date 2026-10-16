@@ -1,8 +1,9 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  ArrowDownWideNarrow, ArrowUpNarrowWide, BookMarked, Check, ChevronRight, ClipboardCopy, Copy, CopyPlus, Download, ExternalLink,
-  FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Tag, Trash2, Upload, UsersRound,
+  ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BookMarked, Check, ChevronRight, ClipboardCopy, Copy, CopyPlus,
+  Download, ExternalLink, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Tag,
+  Trash2, Upload, UsersRound,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale, useT, type Translate} from "@/lib/i18n";
@@ -16,7 +17,7 @@ import {includedBy, type LibraryEntry} from "@/lib/assets/library";
 import {useAssetMeta} from "@/lib/assets/meta";
 import {useAssetScan} from "@/lib/assets/scan";
 import {openExternally} from "@/components/studio/open-external";
-import {EmptyState, IconButton, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconButton, NewButton, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
 import {Slider} from "@/components/ui/slider";
 import {
@@ -157,7 +158,9 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           {(["name", "modified", "size", "type", "usage", "dimensions"] as SortKey[]).map((key) => (
             <DropdownMenuCheckboxItem key={key} checked={sort.key === key} onCheckedChange={() => setSort(key)} onSelect={(event) => event.preventDefault()}>
               {t(`sort.${key}`)}
-              {sort.key === key && <span className="ml-auto text-2xs text-faint-foreground">{sort.dir === 1 ? "↑" : "↓"}</span>}
+              {sort.key === key && (sort.dir === 1
+                ? <ArrowUp className="ml-auto size-3 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                : <ArrowDown className="ml-auto size-3 text-muted-foreground" strokeWidth={1.75} aria-hidden />)}
             </DropdownMenuCheckboxItem>
           ))}
         </DropdownMenuContent>
@@ -183,10 +186,9 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
       />
       <ToolbarDivider />
       <IconButton icon={FolderPlus} label={t("action.newFolder")} shortcut="mod+shift+n" onClick={() => setDialogs({newFolder: {parent: collection.type === "folder" ? collection.rel : "Assets"}})} />
-      <Button size="xs" className="h-7 gap-1.5 px-2.5" onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>
-        <Download className="size-3.5" strokeWidth={1.75} />
+      <NewButton icon={Download} onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>
         {t("action.import")}
-      </Button>
+      </NewButton>
     </header>
   );
 }
@@ -718,7 +720,9 @@ function ListView({items}: {items: BrowserItem[]}) {
               className={cn("flex items-center gap-1 truncate hover:text-foreground", column.align === "right" && "justify-end", sort.key === column.key && "text-foreground")}
             >
               {t(`sort.${column.key as SortKey}`)}
-              {sort.key === column.key && <span>{sort.dir === 1 ? "↑" : "↓"}</span>}
+              {sort.key === column.key && (sort.dir === 1
+                ? <ArrowUp className="size-3 shrink-0" strokeWidth={1.75} aria-hidden />
+                : <ArrowDown className="size-3 shrink-0" strokeWidth={1.75} aria-hidden />)}
             </button>
           )
         ))}

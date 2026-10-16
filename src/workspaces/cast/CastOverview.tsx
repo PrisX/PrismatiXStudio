@@ -7,7 +7,7 @@ import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
 import {Button} from "@/components/ui/button";
 import {Picker} from "@/components/studio/fields";
-import {EmptyState, IconButton, Panel, PanelHeader, Pill, SearchInput, Segmented} from "@/components/studio/primitives";
+import {EmptyState, IconButton, NewButton, Panel, PanelHeader, Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {defaultIndex, isPortrait} from "@/lib/cast/character";
 import {manifestEntry} from "@/lib/cast/edit";
 import {emptyUsage, type CharacterUsage} from "@/lib/cast/usage";
@@ -82,7 +82,7 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
           onChange={(value) => ui.set({overviewView: value})}
           options={[{value: "grid", label: "", icon: LayoutGrid, title: t("view.grid")}, {value: "list", label: "", icon: List, title: t("view.list")}]}
         />
-        <Button size="sm" className="ml-2 h-7" onClick={onNew}><UserRoundPlus strokeWidth={1.75} />{t("action.newCharacter")}</Button>
+        <NewButton icon={UserRoundPlus} className="ml-2" onClick={onNew}>{t("action.newCharacter")}</NewButton>
       </PanelHeader>
       <div ref={drop.ref} {...drop.props} className="relative min-h-0 flex-1 overflow-y-auto">
         {characters.length === 0 ? (
@@ -202,7 +202,7 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
   const sorted = useSortedCast(characters, usage);
   const portraits = useDefaultPortraits(characters);
   return (
-    <Panel className="w-56 shrink-0">
+    <Panel className="w-[280px] shrink-0">
       <header className="hairline-b flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1">
         <IconButton icon={ArrowLeft} label={t("action.backToCast")} shortcut="escape" onClick={() => ui.open(null)} />
         <span className="text-xs font-medium text-foreground">{t("title")}</span>

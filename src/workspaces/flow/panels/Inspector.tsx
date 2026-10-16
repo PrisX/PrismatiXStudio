@@ -51,7 +51,8 @@ function EdgeRow({graph, edge, incoming}: {graph: FlowGraph; edge: GraphEdge; in
       <span className="min-w-0 flex-1">
         {edge.kind === "choice" && edge.text !== undefined && <span className="block truncate text-xs text-foreground">{edge.text}</span>}
         <span className={cn("block truncate text-2xs", edge.broken ? "text-danger" : "text-muted-foreground")}>
-          {incoming ? other : `→ ${other}`}
+          {!incoming && <ArrowRight className="mr-0.5 inline size-3 align-[-2px]" strokeWidth={1.75} aria-hidden />}
+          {other}
           {edge.next && <span className="ml-1 font-mono text-faint-foreground">next</span>}
         </span>
       </span>
@@ -187,7 +188,7 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
               <button type="button" onClick={() => openInStory(scene.id, {label: section.label!, line: section.line})} className="min-w-0 flex-1 truncate text-left font-mono text-xs text-cat-flow">
                 *{section.label}
               </button>
-              {required.has(section.label!) && <span className="text-[10px] text-iris">{t("scene.required")}</span>}
+              {required.has(section.label!) && <span className="text-[10px] text-cat-flow">{t("scene.required")}</span>}
               <span className="font-mono text-[10px] tabular-nums text-faint-foreground">{section.line}</span>
               {index && (position > 0 || scene.sections[0]?.hasContent) && (
                 <IconButton

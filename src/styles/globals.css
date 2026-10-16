@@ -21,7 +21,9 @@
   --glass: oklch(0.2 0.006 285 / 0.52);
   --glass-strong: oklch(0.19 0.006 285 / 0.82);
   --glass-border: oklch(1 0 0 / 0.075);
-  --glass-highlight: oklch(1 0 0 / 0.055);
+  --glass-highlight: oklch(1 0 0 / 0.075);
+  /* The lit top edge of a frosted layer: a touch brighter than its other sides. */
+  --glass-border-top: oklch(1 0 0 / 0.11);
   --well: oklch(0.08 0.003 285 / 0.6);
 
   --card: oklch(0.17 0.005 285 / 0.7);
@@ -35,8 +37,11 @@
   --secondary: oklch(1 0 0 / 0.07);
   --secondary-foreground: var(--foreground);
   --muted: oklch(1 0 0 / 0.05);
-  --muted-foreground: oklch(0.7 0.01 285);
-  --faint-foreground: oklch(0.56 0.01 285);
+  /* Contrast floor on the glass panels: muted ≥ 8:1, faint ≥ 4.5:1. Faint is
+     for non-essential meta; anything that carries information uses it at full
+     strength (no extra opacity). */
+  --muted-foreground: oklch(0.75 0.01 285);
+  --faint-foreground: oklch(0.62 0.01 285);
   --accent: oklch(1 0 0 / 0.07);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.66 0.19 22);
@@ -225,6 +230,7 @@
     -webkit-backdrop-filter: blur(28px) saturate(150%);
     backdrop-filter: blur(28px) saturate(150%);
     border: 1px solid var(--glass-border);
+    border-top-color: var(--glass-border-top);
     box-shadow: inset 0 1px 0 var(--glass-highlight);
   }
   .glass-strong {
@@ -232,6 +238,7 @@
     -webkit-backdrop-filter: blur(36px) saturate(160%);
     backdrop-filter: blur(36px) saturate(160%);
     border: 1px solid var(--glass-border);
+    border-top-color: var(--glass-border-top);
     box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-float);
   }
   /* A recessed area inside a glass layer: canvases, lists, inputs. */

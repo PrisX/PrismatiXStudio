@@ -116,7 +116,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
             {lineage?.lineage && (
               <p className="flex basis-full items-center gap-1.5 text-2xs text-muted-foreground">
-                <GitCommitHorizontal className="size-3 text-iris" strokeWidth={1.75} />
+                <GitCommitHorizontal className="size-3 text-muted-foreground" strokeWidth={1.75} />
                 {t("pipeline.commitLineage")}
                 <button type="button" className="text-iris hover:underline" onClick={() => onShow("identities")}>{t("pipeline.aboutLineage")}</button>
               </p>

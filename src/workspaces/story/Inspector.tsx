@@ -1,12 +1,13 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {
-  AlignLeft, ArrowDown, ArrowUp, Braces, CopyPlus, Hash, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus,
+  AlignLeft, ArrowDown, ArrowUp, Braces, Clapperboard, CopyPlus, Hash, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus,
   ScrollText, Split, SquareMousePointer, Trash2, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {useProject, type Diagnostic} from "@/lib/project/store";
+import {useResolveStoryAsset} from "@/lib/project/assets";
 import {parseFlowTarget} from "@/lib/story/analyze";
 import {decodeValue, encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
 import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
@@ -107,7 +108,7 @@ export function Inspector({path}: {path: string | null}) {
             <Section title={t("inspector.raw")} defaultOpen={block.kind === "command" && !commandSpec(block.name) || isMalformed(block)}>
               <pre className="well max-h-48 overflow-auto rounded-md px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground selectable">
                 {block.lines.map((line, at) => (
-                  <span key={at} className="block"><span className="mr-2 inline-block w-6 text-right text-faint-foreground/60 select-none">{lineStart + at + 1}</span>{line || " "}</span>
+                  <span key={at} className="block"><span className="mr-2 inline-block w-6 text-right text-faint-foreground select-none">{lineStart + at + 1}</span>{line || " "}</span>
                 ))}
               </pre>
               <p className="text-2xs text-faint-foreground">{t("inspector.rawHint")}</p>
@@ -115,21 +116,39 @@ export function Inspector({path}: {path: string | null}) {
           </div>
         )}
       </div>
-      <StageThumbnail blocks={blocks} index={index} />
+      <StageThumbnail blocks={blocks} index={index} line={lineStart + 1} />
     </div>
   );
 }
 
-function StageThumbnail({blocks, index}: {blocks: StoryBlock[]; index: number}) {
+function StageThumbnail({blocks, index, line}: {blocks: StoryBlock[]; index: number; line: number}) {
   const t = useT(story);
+  const resolve = useResolveStoryAsset();
   const state = useMemo(() => simulateStage(blocks, index), [blocks, index]);
+  // Nothing drawable at this line (no background, layer, character or text):
+  // say so in the frame instead of showing a bare black box.
+  const empty = !(state.background && resolve("bg", state.background.asset)) &&
+    !state.images.some((image) => resolve("bg", image.asset)) &&
+    state.characters.length === 0 && !state.dialogue && !(state.nvl && state.nvl.length > 0);
   return (
     <div className="hairline-t shrink-0 p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("inspector.stage")}</span>
         <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
-      <StageView state={state} className="aspect-video w-full overflow-hidden rounded-md bg-black/60 ring-1 ring-white/10" />
+      {empty ? (
+        <div className="well flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-md px-4 text-center">
+          <span className="flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+            <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
+          </span>
+          <div className="space-y-0.5">
+            <p className="text-xs font-medium text-foreground">{t("inspector.stageEmpty", {line})}</p>
+            <p className="text-2xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
+          </div>
+        </div>
+      ) : (
+        <StageView state={state} className="aspect-video w-full overflow-hidden rounded-md bg-black/60 ring-1 ring-white/10" />
+      )}
     </div>
   );
 }

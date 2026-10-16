@@ -179,7 +179,7 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
               onClick={() => setTemplate(id)}
               className="glass flex items-start gap-3 rounded-lg p-3 text-left transition-colors hover:bg-white/[0.06]"
             >
-              <Plus className="mt-0.5 size-3.5 shrink-0 text-iris" strokeWidth={1.75} />
+              <Plus className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span>
                 <span className="block text-xs text-foreground">{t(`template.${id}`)}</span>
                 <span className="block text-2xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>

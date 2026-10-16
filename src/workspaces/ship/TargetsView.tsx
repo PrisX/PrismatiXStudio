@@ -148,7 +148,7 @@ function DesktopCard() {
     <Card
       icon={AppWindow}
       title={t("targets.desktop.title")}
-      badge={<Pill tone="iris">{platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform || "—"}</Pill>}
+      badge={<Pill>{platform === "darwin" ? "macOS" : platform === "win32" ? "Windows" : platform || "—"}</Pill>}
       description={t("targets.desktop.description")}
       actions={(
         <>

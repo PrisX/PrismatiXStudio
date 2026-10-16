@@ -22,6 +22,7 @@ export const motion = defineMessages({
 
     "file.search": "搜尋檔案…",
     "file.new": "新增",
+    "file.newShort": "新增",
     "file.new.clips": "新增動態片段",
     "file.new.effects": "新增特效",
     "file.new.timelines": "新增時間軸",
@@ -545,6 +546,7 @@ export const motion = defineMessages({
 
     "file.search": "Search files…",
     "file.new": "New",
+    "file.newShort": "New",
     "file.new.clips": "New motion clip",
     "file.new.effects": "New effect",
     "file.new.timelines": "New timeline",

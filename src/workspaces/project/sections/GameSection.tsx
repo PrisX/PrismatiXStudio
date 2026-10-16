@@ -399,7 +399,7 @@ function InputTab({catalog, write}: TabProps) {
           return (
             <div key={index} className="group/row space-y-2 px-3 py-2.5">
               <div className="grid grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_28px] items-start gap-2">
-                <LabeledCell label={<span className="flex items-center gap-1">{t("game.input.id")}{builtin && <Pill tone="iris">{t("game.input.builtin")}</Pill>}</span>}>
+                <LabeledCell label={<span className="flex items-center gap-1">{t("game.input.id")}{builtin && <Pill>{t("game.input.builtin")}</Pill>}</span>}>
                   <Picker
                     value={action.id}
                     allowCustom

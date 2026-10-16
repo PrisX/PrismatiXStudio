@@ -1,5 +1,5 @@
 import * as React from "react";
-import {Plus, Trash2} from "lucide-react";
+import {ArrowRight, Plus, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
@@ -287,7 +287,7 @@ function VoiceProfilesGroup() {
           {prefixes.map(([prefix, profile], index) => (
             <div key={`${prefix}-${index}`} className="flex items-center gap-1.5">
               <CellInput mono value={prefix} placeholder="npc_" onCommit={(value) => value && setPrefix(index, value)} className="w-40" />
-              <span className="text-faint-foreground">→</span>
+              <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
               <Picker value={profile} allowCustom options={ids.map((id) => ({value: id, label: id}))} onCommit={(value) => value && setPrefix(index, prefix, value)} className="flex-1 font-mono" />
               <MiniButton icon={Trash2} tone="danger" label={t("ui.remove")} onClick={() => setPrefix(index, null)} />
             </div>

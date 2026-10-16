@@ -136,7 +136,7 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
   for (const row of included) if (!row.faceFor) nameCounts.set(row.name, (nameCounts.get(row.name) ?? 0) + 1);
   const status = (row: Row): {tone: "neutral" | "iris" | "warning" | "danger" | "success"; text: string} => {
     if (!row.include) return {tone: "neutral", text: t("bulk.status.skipped")};
-    if (row.faceFor) return {tone: "iris", text: t("bulk.status.face", {name: row.faceFor})};
+    if (row.faceFor) return {tone: "neutral", text: t("bulk.status.face", {name: row.faceFor})};
     if (!row.name.trim()) return {tone: "danger", text: t("issue.nameMissing")};
     if (row.alias && !isIdentifier(row.alias)) return {tone: "danger", text: t("bulk.status.badAlias")};
     if ((nameCounts.get(row.name) ?? 0) > 1) return {tone: "danger", text: t("bulk.status.duplicate")};

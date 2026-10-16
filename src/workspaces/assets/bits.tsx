@@ -191,13 +191,27 @@ function VideoThumb({entry}: {entry: LibraryEntry}) {
   );
 }
 
+/** Roughly how many ems wide `text` sets: CJK and Hangul are square, Latin narrower. */
+function emWidth(text: string): number {
+  let width = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    const wide = (code >= 0x2e80 && code <= 0x9fff) || (code >= 0xac00 && code <= 0xd7af) || (code >= 0xf900 && code <= 0xfaff) || (code >= 0xff00 && code <= 0xffef);
+    width += wide ? 1 : 0.68;
+  }
+  return width;
+}
+
 function FontThumb({entry, size, locale}: {entry: LibraryEntry; size: number; locale?: string}) {
   const family = useProjectFont(entry.path, entry.mtime);
   const sample = specimenText(locale);
+  // Sized to fit the tile with room for wide faces and overhanging glyphs
+  // (no clipping box on the text itself), centred on both axes.
+  const fontSize = Math.max(10, Math.round(Math.min(size / 4.2, (size - 28) / (emWidth(sample.short) * 1.25))));
   return (
     <span
-      className={cn("truncate px-2 text-foreground transition-opacity duration-200", family ? "opacity-100" : "opacity-30")}
-      style={{fontFamily: family ? `"${family}"` : undefined, fontSize: Math.round(size / 4.2)}}
+      className={cn("flex items-center justify-center leading-none whitespace-nowrap text-foreground transition-opacity duration-200", family ? "opacity-100" : "opacity-30")}
+      style={{fontFamily: family ? `"${family}"` : undefined, fontSize, height: "1.3em"}}
     >
       {sample.short}
     </span>

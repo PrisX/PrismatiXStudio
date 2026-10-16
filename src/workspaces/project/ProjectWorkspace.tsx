@@ -105,12 +105,12 @@ export default function ProjectWorkspace() {
   if (!root) return null;
   return (
     <>
-      <Panel className="w-56 shrink-0">
+      <Panel className="w-[280px] shrink-0">
         <PanelHeader title={t("workspace.title")} />
         <PanelBody className="px-1.5 py-1">
           {groups.map((group) => (
             <div key={group.id} className="pb-2">
-              <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{group.label}</p>
+              <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground">{group.label}</p>
               {sections.filter((section) => section.group === group.id).map((section) => {
                 const Icon = section.icon;
                 const index = sections.indexOf(section);

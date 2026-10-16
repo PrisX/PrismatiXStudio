@@ -28,7 +28,7 @@ import {
 } from "@/lib/screens/ops";
 import {convertScreen, regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
-import {EmptyState, IconButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconButton, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
 import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
 import {Button} from "@/components/ui/button";
@@ -240,7 +240,7 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
   return (
     <Panel className="flex-1">
       <PanelHeader title={t("home.title")} icon={LayoutTemplate} subtitle={t("home.count", {count: entries.length})}>
-        <Button size="xs" onClick={onNew}><Plus />{t("home.new")}</Button>
+        <NewButton onClick={onNew}>{t("home.new")}</NewButton>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {entries.length === 0 ? (
@@ -289,12 +289,12 @@ function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEn
           >
             <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 truncate">{entry.route ?? entry.label}</span>
-            <span className={cn("size-1.5 shrink-0 rounded-full", {studio: "bg-iris", detached: "bg-warning", code: "bg-white/30", canonical: "bg-white/30", missing: "bg-danger"}[status(entry)])} title={t(`status.${status(entry)}`)} />
+            <span className={cn("size-1.5 shrink-0 rounded-full", {studio: "bg-success", detached: "bg-warning", code: "bg-white/30", canonical: "bg-white/30", missing: "bg-danger"}[status(entry)])} title={t(`status.${status(entry)}`)} />
           </button>
         ))}
       </div>
       <div className="hairline-t p-2">
-        <Button size="xs" variant="ghost" className="w-full" onClick={onNew}><Plus />{t("home.new")}</Button>
+        <NewButton className="w-full" onClick={onNew}>{t("home.new")}</NewButton>
       </div>
     </div>
   );
@@ -659,7 +659,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   return (
     <>
       {/* Left: layers, insert, screens. */}
-      <Panel className="w-[260px] shrink-0">
+      <Panel className="w-[280px] shrink-0">
         <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
           <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
           <Segmented

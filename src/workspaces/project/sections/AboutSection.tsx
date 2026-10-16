@@ -86,7 +86,7 @@ export function AboutSection() {
           <h1 className="text-lg font-medium text-foreground">PrismatiX Studio</h1>
           <p className="text-xs text-muted-foreground">{t("about.tagline")}</p>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <Pill tone="iris">Studio {info?.studioVersion ?? "…"}</Pill>
+            <Pill>Studio {info?.studioVersion ?? "…"}</Pill>
             {info?.engineVersion && <Pill>Engine {info.engineVersion}</Pill>}
           </div>
         </div>

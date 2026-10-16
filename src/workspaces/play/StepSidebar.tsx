@@ -69,7 +69,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
             {step.kind === "text" ? t("side.kind.text") : step.kind === "choice" ? t("side.kind.choice") : `[${step.name}]`}
           </span>
           <span className="font-mono text-2xs text-faint-foreground">#{step.index + 1}</span>
-          <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-auto font-mono text-2xs text-iris hover:underline">
+          <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-auto font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
             {step.sceneId}:{step.line}
           </button>
         </div>

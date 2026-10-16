@@ -130,7 +130,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
             <CellInput mono value={macro.name} invalid={nameProblems.length > 0} onCommit={rename} className="well h-8 text-sm" />
           </div>
           <div className="flex items-center gap-1 pt-5">
-            <Pill tone={macro.shared ? "iris" : "neutral"}>{macro.shared ? t("macro.shared") : t("macro.local")}</Pill>
+            <Pill tone="neutral">{macro.shared ? t("macro.shared") : t("macro.local")}</Pill>
             <TextButton icon={PenLine} onClick={() => useNav.getState().show({workspace: "story", path: macro.path, line: macro.line})}>{t("macro.openInStory")}</TextButton>
             <MiniButton icon={ExternalLink} label={t("macro.openExternal")} onClick={() => void openExternally(macro.path, macro.line)} />
             <MiniButton icon={Trash2} tone="danger" label={t("macro.delete")} onClick={remove} />

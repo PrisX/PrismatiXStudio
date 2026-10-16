@@ -14,7 +14,7 @@ import {validateManifest} from "@/lib/extensions/manifest";
 import {findCalls, macrosIn, useProjectStories, type MacroDefinition} from "@/lib/extensions/stories";
 import {contractKey, normalizeContract} from "@/lib/extensions/host-actions";
 import {settingOf} from "@/lib/project-settings/manifest";
-import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
+import {EmptyState, NewButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
 import {Callout, Snippet, TextButton} from "@/components/studio/form-bits";
 import {ExtensionEditor, type DeclarationRef, type ExtensionTab} from "./ExtensionEditor";
@@ -129,9 +129,9 @@ export default function ExtensionsWorkspace() {
 
   return (
     <>
-      <Panel className="w-64 shrink-0">
+      <Panel className="w-[280px] shrink-0">
         <PanelHeader title={t("ws.title")}>
-          <IconButton icon={Plus} label={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")} />
+          <NewButton tooltip={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")}>{t("list.new")}</NewButton>
         </PanelHeader>
         <div className="px-2 pt-2">
           <SearchInput value={query} onChange={setQuery} placeholder={t("list.search")} />
@@ -179,7 +179,7 @@ export default function ExtensionsWorkspace() {
                 <p className="flex items-center gap-1 truncate px-2 py-0.5 font-mono text-2xs text-faint-foreground" title={group.rel}>
                   <FileText className="size-3 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">{group.rel}</span>
-                  {group.shared && <Pill tone="iris" className="ml-auto">{t("macro.shared")}</Pill>}
+                  {group.shared && <Pill className="ml-auto">{t("macro.shared")}</Pill>}
                 </p>
                 {group.macros.map((macro) => {
                   const active = selection?.kind === "macro" && selection.path === macro.path && selection.name === macro.name;
@@ -344,7 +344,7 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
       <div className="space-y-2">
         <h2 className="text-base font-medium text-foreground">{t("macros.title")}</h2>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("macros.description")}</p>
-        <Snippet>{"[macro scream who line volume=150%]\n[se se9022]\n@%who [size=%volume]%line[/size]\n[endmacro]\n\n[scream 直哉 「ぎゃああ」]\n[scream who=藍 line=「うるさい！」 volume=200%]"}</Snippet>
+        <Snippet>{t("macros.sample")}</Snippet>
       </div>
       <div className="flex flex-wrap gap-2">
         <TextButton icon={FilePlus2} tone="primary" onClick={onNewFile}>{t("cmd.newMacroFile")}</TextButton>

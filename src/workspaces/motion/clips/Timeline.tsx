@@ -1,7 +1,7 @@
 import * as React from "react";
 import {
-  AudioLines, ChevronLeft, ChevronRight, Diamond, Eye, EyeOff, Folder, Image as ImageIcon, Layers, Magnet, MoreHorizontal,
-  Pause, Play, Plus, Repeat, SkipBack, SkipForward, Trash2, ZoomIn, ZoomOut, Maximize2,
+  AudioLines, ChevronLeft, ChevronRight, Diamond, Eye, EyeOff, FastForward, Folder, Image as ImageIcon, Layers, Magnet,
+  Maximize2, MoreHorizontal, Pause, Play, Plus, Repeat, Rewind, SkipBack, SkipForward, Trash2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {fileUrl} from "@/lib/host/bridge";
@@ -506,7 +506,12 @@ export function Timeline() {
         <div className="ml-1 flex items-baseline gap-1 font-mono text-xs tabular-nums">
           <span className="text-foreground">{formatTime(doc, time)}</span>
           <span className="text-faint-foreground">/ {formatTime(doc, duration)}</span>
-          {playing && speed !== 1 && <span className="ml-1 text-2xs text-iris">{speed > 0 ? "▶" : "◀"} {Math.abs(speed)}×</span>}
+          {playing && speed !== 1 && (
+            <span className="ml-1 flex items-center gap-0.5 self-center text-2xs text-muted-foreground">
+              {speed > 0 ? <FastForward className="size-3" strokeWidth={1.75} aria-hidden /> : <Rewind className="size-3" strokeWidth={1.75} aria-hidden />}
+              {Math.abs(speed)}×
+            </span>
+          )}
         </div>
         <ToolbarDivider />
         <Segmented

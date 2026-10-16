@@ -112,7 +112,7 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
       <div className="px-3 pt-2 pb-2">
         <div className="flex h-4 items-center gap-1.5 text-2xs">
           {scene.entry && (
-            <span className="inline-flex items-center gap-1 font-medium text-iris">
+            <span className="inline-flex items-center gap-1 font-medium text-cat-flow">
               <Play className="size-2.5 fill-current" strokeWidth={1.75} />{t("node.entry")}
             </span>
           )}
@@ -183,7 +183,7 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
               <span className={cn("truncate font-mono text-2xs", row.label ? "text-cat-flow" : "text-faint-foreground")}>
                 {row.label ? `*${row.label}` : t("node.top")}
               </span>
-              {row.required && <span className="size-1 rounded-full bg-iris" aria-hidden />}
+              {row.required && <span className="size-1 rounded-full bg-cat-flow" aria-hidden />}
               <span className="ml-auto font-mono text-[10px] tabular-nums text-faint-foreground">{row.line}</span>
               <Handle type="source" position={Position.Right} id={`out:${row.key}`} />
               <Handle type="target" position={Position.Right} id={`rin:${row.key}`} isConnectable={false} className="flow-handle-hidden" />
@@ -244,7 +244,7 @@ export const LabelNode = memo(function LabelNode({data, selected}: NodeProps<Lab
     >
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} />
       <div className="flex h-4 items-center gap-1.5 text-2xs">
-        {info.first && <span className="inline-flex items-center gap-1 font-medium text-iris"><Play className="size-2.5 fill-current" strokeWidth={1.75} />{t("node.entry")}</span>}
+        {info.first && <span className="inline-flex items-center gap-1 font-medium text-cat-flow"><Play className="size-2.5 fill-current" strokeWidth={1.75} />{t("node.entry")}</span>}
         {info.endings.length > 0 && <span className="inline-flex items-center gap-1 font-medium text-cat-effect"><Flag className="size-2.5" strokeWidth={1.75} />{t("node.ending")}</span>}
         {info.unreachable && <span className="inline-flex items-center gap-1 text-warning"><CircleSlash className="size-2.5" strokeWidth={1.75} />{t("node.unreachable")}</span>}
         <span className="ml-auto font-mono tabular-nums text-faint-foreground">{t("label.line", {line: info.line})}</span>

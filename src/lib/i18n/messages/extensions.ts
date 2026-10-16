@@ -21,6 +21,7 @@ export const extensions = defineMessages({
 
     "cmd.group": "擴充",
     "cmd.newExtension": "新增執行期擴充",
+    "list.new": "新增",
     "cmd.newMacroFile": "新增共用巨集檔",
     "cmd.newMacro": "新增巨集",
     "cmd.hostActions": "編輯主程式動作合約",
@@ -243,6 +244,7 @@ export const extensions = defineMessages({
     "issue.handlerMissing": "腳本沒有註冊這個 ID。",
 
     "macros.title": "巨集",
+    "macros.sample": "; Story/_macros.pxstory（共用巨集檔）\n; 換場：先暗到黑，再換上新背景\n[macro scene_change bg rule=wipe-left time=1000ms]\n[hud visible=false]\n[bg black rule=%rule duration=%time]\n[wait %time]\n[hide all transition=false]\n[bg %bg transition=false]\n[transition %time rule=%rule]\n[endmacro]\n\n; 任何場景都能這樣呼叫\n[scene_change bg006a]\n[scene_change bg012 time=600ms]",
     "macros.description": "巨集把重複的劇本片段命名成一行，在編譯時展開，不需要 JavaScript。參數：單字是必填，名稱=值 有預設；本文中 %參數 會被代入，%% 代表 %。放在共用巨集檔的巨集每個場景都能呼叫；寫在場景裡的只在那個檔案有效。",
     "macros.noShared": "還沒有共用巨集檔。建立一個，並列在 prismatix.json 的 storyMacros，所有場景就能共用巨集。",
     "macros.stray": "{path} 第 {lines} 行不是巨集、註解或空行；共用巨集檔只能放巨集（PXSTORY1196）。",
@@ -366,6 +368,7 @@ export const extensions = defineMessages({
 
     "cmd.group": "Extensions",
     "cmd.newExtension": "New runtime extension",
+    "list.new": "New",
     "cmd.newMacroFile": "New shared macro file",
     "cmd.newMacro": "New macro",
     "cmd.hostActions": "Edit host action contract",
@@ -588,6 +591,7 @@ export const extensions = defineMessages({
     "issue.handlerMissing": "The script does not register this ID.",
 
     "macros.title": "Macros",
+    "macros.sample": "; Story/_macros.pxstory (a shared macro file)\n; Scene change: fade to black, then bring in the new background\n[macro scene_change bg rule=wipe-left time=1000ms]\n[hud visible=false]\n[bg black rule=%rule duration=%time]\n[wait %time]\n[hide all transition=false]\n[bg %bg transition=false]\n[transition %time rule=%rule]\n[endmacro]\n\n; Any scene can call it\n[scene_change bg006a]\n[scene_change bg012 time=600ms]",
     "macros.description": "A macro names a repeated stretch of Story; it expands when Story compiles, with no JavaScript. Parameters: a bare word is required, name=value has a default; %param in the body is replaced and %% stands for %. Macros in a shared macro file can be called from every scene; those written in a scene work only in that file.",
     "macros.noShared": "No shared macro file yet. Create one and list it in prismatix.json storyMacros so every scene can use its macros.",
     "macros.stray": "{path} line {lines} is not a macro, comment or blank line; shared macro files hold only macros (PXSTORY1196).",

@@ -77,7 +77,7 @@ function summarise(record: Record<string, unknown>): string {
 
 function LogRow({line}: {line: TaskLine}) {
   const record = line.record;
-  if (line.stream === "studio") return <div className="px-3 pt-1.5 pb-0.5 font-mono text-[11.5px] text-iris">{line.text}</div>;
+  if (line.stream === "studio") return <div className="px-3 pt-1.5 pb-0.5 font-mono text-[11.5px] text-foreground">{line.text}</div>;
   if (record && (record.severity === "error" || record.severity === "warning")) {
     const location = locationOf(record);
     return (

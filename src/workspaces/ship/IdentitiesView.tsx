@@ -110,7 +110,7 @@ export function IdentitiesView() {
                     <button key={`${operation.path}-${operation.sourceId}`} type="button" onClick={() => openStory(operation.path, operation.line)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
                       <Plus className="size-3 shrink-0 text-success" strokeWidth={2} />
-                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-iris">{operation.path}:{operation.line}</span>
+                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-muted-foreground">{operation.path}:{operation.line}</span>
                       <span className="shrink-0 font-mono text-2xs text-faint-foreground">{operation.command ? `[${operation.command}]` : operation.kind}</span>
                       <span className="min-w-0 flex-1 truncate text-xs text-foreground">{operation.preview}</span>
                     </button>
@@ -125,7 +125,7 @@ export function IdentitiesView() {
                     <button key={`${operation.path}-${operation.identity}`} type="button" onClick={() => openStory(operation.path)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
                       <Minus className="size-3 shrink-0 text-danger" strokeWidth={2} />
-                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-iris">{operation.path}</span>
+                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-muted-foreground">{operation.path}</span>
                       <span className="shrink-0 font-mono text-2xs text-faint-foreground">#{operation.oldOperation} {operation.command ? `[${operation.command}]` : operation.kind}</span>
                       <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{operation.identity}</span>
                     </button>
@@ -152,7 +152,7 @@ export function IdentitiesView() {
               ]} />
               {compatible > 48 && <p className="rounded-md bg-warning/10 px-2.5 py-2 text-2xs leading-relaxed text-warning">{t("lineage.nearLimit")}</p>}
               {versionChanged && <p className="rounded-md bg-warning/10 px-2.5 py-2 text-2xs leading-relaxed text-warning">{t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}</p>}
-              <div className="rounded-md bg-iris/10 px-2.5 py-2 text-2xs leading-relaxed text-foreground">{t("lineage.commit")}</div>
+              <div className="rounded-md bg-white/[0.05] px-2.5 py-2 text-2xs leading-relaxed text-foreground">{t("lineage.commit")}</div>
               <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => lineage && void shell.reveal(lineage.path)}>{t("lineage.reveal")}</Button>
             </>
           ) : (

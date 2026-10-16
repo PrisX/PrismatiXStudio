@@ -221,7 +221,7 @@ export default function AssetsWorkspace() {
   const browserDrop = !isTauri();
   return (
     <AssetsProvider value={model}>
-      <Panel className="w-60 shrink-0">
+      <Panel className="w-[280px] shrink-0">
         <Sidebar />
       </Panel>
       <Panel

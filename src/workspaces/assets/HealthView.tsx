@@ -213,7 +213,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
                   <div key={rel} className="group flex items-center gap-2">
                     <CornerDownRight className="size-3 shrink-0 text-faint-foreground" />
                     <span className="truncate font-mono text-2xs text-muted-foreground">{rel}</span>
-                    <span className="truncate font-mono text-2xs text-iris/80">{model.library.index.shortName(item.category, rel)}</span>
+                    <span className="truncate font-mono text-2xs text-muted-foreground">{model.library.index.shortName(item.category, rel)}</span>
                     <button
                       type="button"
                       onClick={() => setDialogs({rename: {key: `${model.root}/${rel}`}})}

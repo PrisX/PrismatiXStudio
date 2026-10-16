@@ -1,5 +1,9 @@
 import * as React from "react";
-import {Info, Square} from "lucide-react";
+import {
+  Activity, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowRightLeft, ArrowUp, ArrowUpFromLine,
+  ArrowUpToLine, ChevronDown, ChevronsDown, Feather, Info, Move, MoveHorizontal, MoveVertical, RotateCcw, Square, Wind, Zap,
+  type LucideIcon,
+} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {fileUrl} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
@@ -76,9 +80,10 @@ function CharacterControls({choice, update, character}: {choice: CharacterChoice
   );
 }
 
-const presetIcons: Record<string, string> = {
-  hop: "↑", jump: "⤒", startle: "!", yawn: "~", bow: "↓", nod: "⌄", nods: "⌄⌄", tremble: "≋", "shake-head": "↔", sway: "⟲",
-  float: "≈", wiggle: "⇔", dip: "⤓", lift: "⤒", "nudge-right": "→", "nudge-left": "←", bob: "↕", waver: "⇆",
+const presetIcons: Record<string, LucideIcon> = {
+  hop: ArrowUp, jump: ArrowUpToLine, startle: Zap, yawn: Wind, bow: ArrowDown, nod: ChevronDown, nods: ChevronsDown, tremble: Activity,
+  "shake-head": MoveHorizontal, sway: RotateCcw, float: Feather, wiggle: ArrowLeftRight, dip: ArrowDownToLine, lift: ArrowUpFromLine,
+  "nudge-right": ArrowRight, "nudge-left": ArrowLeft, bob: MoveVertical, waver: ArrowRightLeft,
 };
 
 function PresetCard({name, active, onClick}: {name: string; active: boolean; onClick(): void}) {
@@ -87,6 +92,7 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
   const track = React.useMemo(() => expandAction({preset: name, loop: 1}), [name]);
   const total = track ? trackDuration(track) : 1;
   const fn = React.useCallback((time: number) => (track ? channelValue(preset, sampleAction(track, time * total).pose) : 0), [track, preset, total]);
+  const Icon = presetIcons[name] ?? Move;
   return (
     <button
       type="button"
@@ -97,7 +103,7 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
       )}
     >
       <span className="flex items-center gap-1">
-        <span className={cn("w-4 text-center text-xs", active ? "text-iris" : "text-faint-foreground")}>{presetIcons[name]}</span>
+        <Icon className={cn("size-3.5 shrink-0", active ? "text-iris" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden />
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">{t(`act.${name}` as "act.hop")}</span>
       </span>
       <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--iris)" : "oklch(1 0 0 / 0.4)"} />

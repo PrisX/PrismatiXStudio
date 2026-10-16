@@ -191,7 +191,7 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
               {required && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <ShieldCheck className="size-3 shrink-0 text-iris/80" strokeWidth={1.75} />
+                    <ShieldCheck className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                   </TooltipTrigger>
                   <TooltipContent side="right">{t("layers.playerName")}</TooltipContent>
                 </Tooltip>

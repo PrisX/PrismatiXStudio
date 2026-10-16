@@ -101,7 +101,7 @@ export default function ShipWorkspace() {
 
   return (
     <>
-      <Panel className="w-60 shrink-0">
+      <Panel className="w-[280px] shrink-0">
         <PanelHeader title={t("title")} />
         <PanelBody className="flex flex-col">
           <div className="hairline-b space-y-2 p-3">

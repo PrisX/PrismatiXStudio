@@ -22,7 +22,7 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           aria-current={active ? "page" : undefined}
           onClick={() => go(entry.id)}
           className={cn(
-            "group relative flex w-full flex-col items-center gap-1 rounded-lg py-2 transition-colors duration-150",
+            "group relative flex w-full flex-col items-center gap-1 rounded-lg py-[7px] transition-colors duration-150",
             active ? "text-foreground" : "text-faint-foreground hover:text-muted-foreground",
           )}
         >
@@ -34,7 +34,7 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           >
             <Icon className="size-[17px]" strokeWidth={active ? 1.9 : 1.6} />
           </span>
-          <span className="text-[10px] leading-none tracking-wide">{t(`ws.${entry.id}`)}</span>
+          <span className="text-[11px] leading-none whitespace-nowrap">{t(`ws.${entry.id}`)}</span>
           {entry.id === "play" && playing && <span className="absolute top-2 right-3 size-1.5 rounded-full bg-success" />}
         </button>
       </TooltipTrigger>
@@ -53,7 +53,7 @@ export function ActivityRail() {
   const primary = workspaces.filter((entry) => !entry.secondary);
   const secondary = workspaces.filter((entry) => entry.secondary);
   return (
-    <nav aria-label="Workspaces" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 px-1.5 pb-2">
+    <nav aria-label="Workspaces" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 px-1 pb-2">
       {primary.map((entry) => <RailButton key={entry.id} entry={entry} />)}
       <div className="mt-auto flex flex-col gap-0.5 pt-2">
         <span className="mx-auto mb-1 h-px w-6 bg-white/10" aria-hidden />

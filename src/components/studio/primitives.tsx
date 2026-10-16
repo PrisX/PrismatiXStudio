@@ -1,7 +1,8 @@
 import * as React from "react";
-import {ChevronRight, Search, X, type LucideIcon} from "lucide-react";
+import {ChevronRight, Plus, Search, X, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {shortcutKeys} from "@/lib/commands";
+import {Button} from "@/components/ui/button";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
 // Building blocks shared by every workspace. A workspace is a row or column
@@ -91,6 +92,34 @@ export const IconButton = React.forwardRef<HTMLButtonElement, React.ComponentPro
       </TooltipTrigger>
       <TooltipContent side={side} className="flex items-center gap-2">
         <span>{label}</span>
+        {shortcut && <ShortcutKeys shortcut={shortcut} />}
+      </TooltipContent>
+    </Tooltip>
+  );
+});
+
+/**
+ * The one treatment for a workspace's "new X" / import action in a header or
+ * list: the white primary button, 28px tall, icon + label. `tooltip` (with an
+ * optional shortcut) names the action in full when the label is short.
+ */
+export const NewButton = React.forwardRef<HTMLButtonElement, React.ComponentProps<"button"> & {
+  icon?: LucideIcon;
+  tooltip?: string;
+  shortcut?: string;
+}>(function NewButton({icon: Icon = Plus, tooltip, shortcut, className, children, ...props}, ref) {
+  const button = (
+    <Button ref={ref} size="xs" className={cn("h-7 gap-1.5 px-2.5 has-[>svg]:px-2.5", className)} aria-label={tooltip} {...props}>
+      <Icon className="size-3.5" strokeWidth={1.75} />
+      {children}
+    </Button>
+  );
+  if (!tooltip) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="bottom" className="flex items-center gap-2">
+        <span>{tooltip}</span>
         {shortcut && <ShortcutKeys shortcut={shortcut} />}
       </TooltipContent>
     </Tooltip>

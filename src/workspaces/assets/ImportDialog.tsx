@@ -205,7 +205,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
         <DialogHeader className="hairline-b space-y-1 px-5 pt-4 pb-3">
           <DialogTitle className="flex items-center gap-2 text-base">
             {t("import.title")}
-            {options.targetFolder !== undefined && <Pill tone="iris">{t("import.into", {folder: options.targetFolder || "/"})}</Pill>}
+            {options.targetFolder !== undefined && <Pill>{t("import.into", {folder: options.targetFolder || "/"})}</Pill>}
           </DialogTitle>
           <DialogDescription className="text-xs">
             {stage === "choose" ? t("import.chooseBody") : stage === "review" ? t("import.reviewBody") : stage === "done" ? t("import.doneBody") : t("import.workingBody")}
@@ -260,7 +260,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                           onCommit={(value) => value && setOptions({...options, destinations: {...options.destinations, [category]: value.replace(/\/+$/u, "")}})}
                           className="h-6 font-mono text-2xs"
                         />
-                        {registrations.has(category) && <p className="mt-1 text-2xs leading-snug text-iris/90">{t("import.willRegister", {category})}</p>}
+                        {registrations.has(category) && <p className="mt-1 text-2xs leading-snug text-muted-foreground">{t("import.willRegister", {category})}</p>}
                       </div>
                     )}
                   </div>
@@ -331,7 +331,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                           >
                             {categoriesForKind(item.kind).map((category) => <option key={category} value={category}>{t(`category.${category}`)}</option>)}
                           </select>
-                          {item.category === item.auto.category && item.auto.reason.kind !== "type" && <Sparkles className="size-3 shrink-0 text-iris/70" strokeWidth={1.75} />}
+                          {item.category === item.auto.category && item.auto.reason.kind !== "type" && <Sparkles className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
                         </span>
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate font-mono text-2xs text-muted-foreground" title={planned?.destination}>{planned?.destination ?? "—"}</span>
