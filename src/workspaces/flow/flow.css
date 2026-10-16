@@ -1,0 +1,119 @@
+/* React Flow, restyled for the Studio: no default chrome, glass nodes on the
+   recessed canvas well, hairline handles that appear on hover. */
+
+.flow-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: oklch(1 0 0 / 0.28);
+  --xy-edge-stroke-selected: var(--iris);
+  --xy-connectionline-stroke: var(--iris);
+  --xy-connectionline-stroke-width: 1.5;
+  --xy-selection-background-color: oklch(0.74 0.13 275 / 0.08);
+  --xy-selection-border: 1px solid oklch(0.74 0.13 275 / 0.5);
+  background: transparent;
+  font-family: var(--font-sans);
+}
+
+.flow-canvas .react-flow__pane {
+  cursor: default;
+}
+.flow-canvas .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+.flow-canvas .react-flow__node {
+  border-radius: 10px;
+}
+.flow-canvas .react-flow__node:focus-visible {
+  outline: none;
+}
+.flow-canvas .react-flow__node-chapter {
+  pointer-events: none !important;
+}
+.flow-canvas .react-flow__node-chapter .flow-chapter-head {
+  pointer-events: auto;
+}
+
+/* Handles: a small ring on the node edge, visible on hover and while connecting. */
+.flow-canvas .react-flow__handle {
+  width: 9px;
+  height: 9px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1.5px solid oklch(1 0 0 / 0.45);
+  background: var(--background);
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out), border-color 150ms, transform 150ms var(--ease-out);
+}
+.flow-canvas .react-flow__node:hover .react-flow__handle,
+.flow-canvas .react-flow__node.selected .react-flow__handle,
+.flow-canvas .react-flow__handle.target.connectionindicator,
+.flow-canvas .react-flow__handle.connectingfrom {
+  opacity: 1;
+}
+.flow-canvas .react-flow__handle.source:hover,
+.flow-canvas .react-flow__handle.connectingfrom {
+  border-color: var(--iris);
+  transform: translate(50%, -50%) scale(1.25);
+}
+.flow-canvas .react-flow__handle-left.source:hover {
+  transform: translate(-50%, -50%) scale(1.25);
+}
+.flow-canvas .react-flow__handle.connectionindicator.target {
+  cursor: crosshair;
+}
+.flow-canvas .react-flow__handle.valid,
+.flow-canvas .react-flow__handle.connectingto {
+  border-color: var(--iris);
+  background: var(--iris);
+  opacity: 1;
+}
+.flow-canvas .react-flow__handle.flow-handle-hidden {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.flow-canvas .react-flow__edge-path {
+  transition: stroke 150ms, opacity 150ms;
+}
+.flow-canvas .react-flow__edge.selected .react-flow__edge-path,
+.flow-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--iris) !important;
+  stroke-width: 2 !important;
+}
+.flow-canvas .react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 2;
+}
+.flow-canvas .react-flow__connection-path {
+  stroke-dasharray: 5 4;
+}
+
+.flow-canvas .react-flow__minimap {
+  background: oklch(0.13 0.004 285 / 0.85);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.flow-canvas .react-flow__minimap-mask {
+  fill: oklch(0 0 0 / 0.55);
+}
+.flow-canvas .react-flow__minimap-node {
+  stroke: none;
+}
+
+.flow-canvas .react-flow__attribution {
+  display: none;
+}
+
+.flow-canvas .react-flow__edgelabel-renderer {
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-canvas .react-flow__handle,
+  .flow-canvas .react-flow__edge-path {
+    transition: none;
+  }
+}
