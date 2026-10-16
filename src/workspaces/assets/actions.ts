@@ -1,0 +1,266 @@
+import {toast} from "sonner";
+import {create} from "zustand";
+import {t} from "@/lib/i18n";
+import {assets as messages} from "@/lib/i18n/messages/assets";
+import {fs, shell} from "@/lib/host/bridge";
+import {useProject} from "@/lib/project/store";
+import type {ProjectManifest} from "@/lib/project/types";
+import type {AssetCategory} from "@/lib/story/catalog";
+import {catalogKinds, type LibraryCategory} from "@/lib/assets/classify";
+import {restoreMany, trashMany} from "@/lib/assets/host";
+import type {ImportSource} from "@/lib/assets/importer";
+import type {LibraryEntry} from "@/lib/assets/library";
+import {applyMovePlan, planMoves, undoMovePlan, type Move, type MovePlan} from "@/lib/assets/moves";
+import {storySnippet} from "@/lib/assets/names";
+import {collectLiterals, collectPortraits, collectRefs, useAssetScan} from "@/lib/assets/scan";
+import {useAssetTags} from "@/lib/assets/tags";
+import type {AssetsModel} from "./data";
+import {folderKey, folderOfKey, isFolderKey, useAssetsUi} from "./state";
+
+// What the workspace does to files. Every change can be undone from its
+// toast; moves and renames keep the game's references working.
+
+export interface ImportRequest {
+  files: {rel: string; size: number; source: ImportSource}[];
+  /** Dropped paths still to expand (desktop). */
+  paths?: string[];
+  targetFolder?: string;
+}
+
+interface DialogState {
+  importRequest: ImportRequest | null;
+  rename: {key: string} | null;
+  move: {plan: MovePlan; label: string} | null;
+  roots: boolean;
+  remove: {keys: string[]} | null;
+  newFolder: {parent: string} | null;
+  moveTo: {keys: string[]} | null;
+  set(partial: Partial<Omit<DialogState, "set">>): void;
+}
+
+export const useAssetDialogs = create<DialogState>((set) => ({
+  importRequest: null,
+  rename: null,
+  move: null,
+  roots: false,
+  remove: null,
+  newFolder: null,
+  moveTo: null,
+  set: (partial) => set(partial),
+}));
+
+export function relOf(model: AssetsModel, key: string): string {
+  return isFolderKey(key) ? folderOfKey(key) : key.slice(model.root.length + 1);
+}
+
+export function absOf(model: AssetsModel, key: string): string {
+  return isFolderKey(key) ? `${model.root}/${folderOfKey(key)}` : key;
+}
+
+export function snippetFor(model: AssetsModel, entry: LibraryEntry): string {
+  if (!entry.storyCategory) return JSON.stringify(entry.rel);
+  const name = model.library.index.shortName(entry.storyCategory as AssetCategory, entry.rel);
+  return storySnippet(entry.storyCategory, name);
+}
+
+export async function copyText(text: string, label?: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(label ?? t(messages, "toast.copied"), {description: text.length > 80 ? `${text.slice(0, 80)}…` : text});
+  } catch {
+    toast.error(t(messages, "toast.copyFailed"));
+  }
+}
+
+export function scanInputs() {
+  const scan = useAssetScan.getState();
+  return {refs: collectRefs(scan), portraits: collectPortraits(scan), literals: collectLiterals(scan)};
+}
+
+export function planFor(model: AssetsModel, moves: Move[]): MovePlan {
+  const project = useProject.getState();
+  return planMoves({root: model.root, library: model.library, manifest: project.manifest, characters: project.characters, moves, ...scanInputs()});
+}
+
+/** A plan that changes nothing outside the moved files needs no review. */
+export function planNeedsReview(plan: MovePlan): boolean {
+  return plan.editCount > 0 || plan.jsonEdits.length > 0 || plan.manifestChanges.length > 0 || plan.uiWarnings.length > 0 || plan.conflicts.length > 0;
+}
+
+export async function performPlan(model: AssetsModel, plan: MovePlan, label: string) {
+  const root = model.root;
+  try {
+    const {undo, skipped, failed} = await applyMovePlan(plan, root);
+    if (failed.length > 0) toast.error(t(messages, "toast.moveFailed", {count: failed.length}), {description: failed.slice(0, 3).join("\n")});
+    if (undo.moves.length === 0) return;
+    const ui = useAssetsUi.getState();
+    // Keep the moved files selected.
+    const map = new Map(plan.moves.map((move) => [move.from, move.to]));
+    const nextKeys = [...ui.selected].map((key) => {
+      const rel = relOf(model, key);
+      const next = map.get(rel);
+      if (next === undefined) return key;
+      return isFolderKey(key) ? folderKey(next) : `${root}/${next}`;
+    });
+    ui.select(nextKeys, {scroll: true});
+    const references = plan.editCount + plan.jsonEdits.length;
+    toast.success(label, {
+      description: references > 0 ? t(messages, "toast.referencesUpdated", {count: references}) + (skipped > 0 ? ` · ${t(messages, "toast.referencesSkipped", {count: skipped})}` : "") : undefined,
+      action: {label: t(messages, "action.undo"), onClick: () => void undoMovePlan(undo, root).then(() => toast(t(messages, "toast.undone")))},
+      duration: 8000,
+    });
+    void useAssetScan.getState().scan();
+  } catch (error) {
+    toast.error(t(messages, "toast.moveFailed", {count: plan.moves.length}), {description: (error as Error).message});
+  }
+}
+
+/** Moves files or folders; asks for review when references change. */
+export async function moveKeys(model: AssetsModel, keys: string[], targetFolder: string) {
+  const moves: Move[] = [];
+  for (const key of keys) {
+    const rel = relOf(model, key);
+    const name = rel.slice(rel.lastIndexOf("/") + 1);
+    const to = targetFolder ? `${targetFolder}/${name}` : name;
+    if (to === rel) continue;
+    if (isFolderKey(key) && (targetFolder === rel || targetFolder.startsWith(`${rel}/`))) continue;
+    moves.push({from: rel, to, directory: isFolderKey(key)});
+  }
+  if (moves.length === 0) return;
+  const plan = planFor(model, moves);
+  const label = t(messages, "toast.moved", {count: moves.length, folder: targetFolder || "/"});
+  if (planNeedsReview(plan)) useAssetDialogs.getState().set({move: {plan, label}});
+  else await performPlan(model, plan, label);
+}
+
+export async function trashKeys(model: AssetsModel, keys: string[]) {
+  const root = model.root;
+  const paths = keys.map((key) => absOf(model, key));
+  const results = await trashMany(paths, root);
+  const trashed = results.filter((result) => result.trashed).map((result) => ({trashed: result.trashed!, original: result.path}));
+  const failed = results.filter((result) => result.error);
+  useAssetsUi.getState().select([]);
+  await useProject.getState().refreshFiles();
+  if (failed.length > 0) toast.error(t(messages, "toast.deleteFailed", {count: failed.length}), {description: failed[0]?.error});
+  if (trashed.length === 0) return;
+  toast(t(messages, "toast.deleted", {count: trashed.length}), {
+    description: t(messages, "toast.deletedHint"),
+    action: {
+      label: t(messages, "action.undo"),
+      onClick: () => void restoreMany(trashed).then(async (count) => {
+        await useProject.getState().refreshFiles();
+        useAssetsUi.getState().select(trashed.map((item) => (isFolderKey(keys[0] ?? "") && keys.length === 1 ? folderKey(item.original.slice(root.length + 1)) : item.original)));
+        toast(t(messages, "toast.restored", {count}));
+      }),
+    },
+    duration: 10000,
+  });
+  void useAssetScan.getState().scan();
+}
+
+/** Deletes, asking first when something still uses the files. */
+export function requestDelete(model: AssetsModel, keys: string[]) {
+  if (keys.length === 0) return;
+  const used = keys.some((key) => {
+    if (isFolderKey(key)) {
+      const prefix = `${folderOfKey(key)}/`;
+      return model.library.entries.some((entry) => entry.rel.startsWith(prefix) && (model.usage?.byRel.get(entry.rel)?.length ?? 0) > 0);
+    }
+    return (model.usage?.byRel.get(relOf(model, key))?.length ?? 0) > 0;
+  });
+  if (used || keys.length > 20 || keys.some(isFolderKey)) useAssetDialogs.getState().set({remove: {keys}});
+  else void trashKeys(model, keys);
+}
+
+export async function duplicateKeys(_model: AssetsModel, keys: string[]) {
+  const created: string[] = [];
+  for (const key of keys.filter((item) => !isFolderKey(item))) {
+    const extension = /\.[^./]+$/u.exec(key)?.[0] ?? "";
+    const stem = key.slice(0, key.length - extension.length);
+    try {
+      created.push((await fs.copy(key, `${stem}-copy${extension}`)).path);
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  }
+  if (created.length === 0) return;
+  await useProject.getState().refreshFiles();
+  useAssetsUi.getState().select(created, {scroll: true});
+  toast.success(t(messages, "toast.duplicated", {count: created.length}));
+}
+
+export async function createFolder(model: AssetsModel, parent: string, name: string) {
+  const rel = [parent, name.trim()].filter(Boolean).join("/");
+  await fs.mkdir(`${model.root}/${rel}`);
+  await useProject.getState().refreshFiles();
+  const ui = useAssetsUi.getState();
+  ui.expandTo(rel);
+  ui.select([folderKey(rel)], {scroll: true});
+  return rel;
+}
+
+export function revealKey(model: AssetsModel, key: string) {
+  void shell.reveal(absOf(model, key));
+}
+
+export async function addToCatalog(model: AssetsModel, entries: LibraryEntry[], kind?: string) {
+  const fresh = entries.filter((entry) => !model.catalog.has(entry.rel));
+  if (fresh.length === 0) return;
+  await useProject.getState().updateManifest((manifest) => ({
+    ...manifest,
+    assets: [
+      ...(manifest.assets ?? []),
+      ...fresh.map((entry) => ({
+        id: crypto.randomUUID(),
+        name: entry.name.replace(/\.[^.]+$/u, ""),
+        kind: kind ?? catalogKinds[entry.category as LibraryCategory],
+        source: entry.rel,
+      })),
+    ],
+  }));
+  toast.success(t(messages, "toast.cataloged", {count: fresh.length}));
+}
+
+export async function removeFromCatalog(rels: string[]) {
+  const set = new Set(rels);
+  await useProject.getState().updateManifest((manifest) => ({
+    ...manifest,
+    assets: (manifest.assets ?? []).filter((entry) => !set.has(entry.source.replaceAll("\\", "/").replace(/^\.\//u, ""))),
+  }));
+}
+
+export async function updateCatalogEntry(index: number, fields: {name?: string; kind?: string}) {
+  await useProject.getState().updateManifest((manifest) => {
+    const assets = [...(manifest.assets ?? [])];
+    const current = assets[index];
+    if (!current) return manifest;
+    assets[index] = {...current, ...fields};
+    return {...manifest, assets};
+  });
+}
+
+/** Adds a folder as a Story search root for a category (appended: earlier roots keep winning). */
+export async function addStoryRoot(category: AssetCategory, folder: string) {
+  await useProject.getState().updateManifest((manifest) => {
+    const storyAssets = {...(manifest.storyAssets ?? {})} as Record<string, string[]>;
+    const list = [...(storyAssets[category] ?? [])];
+    if (!list.includes(folder)) list.push(folder);
+    storyAssets[category] = list;
+    return {...manifest, storyAssets};
+  });
+  toast.success(t(messages, "toast.rootAdded", {folder, category}));
+}
+
+export async function toggleInclude(folder: string, include: boolean) {
+  await useProject.getState().updateManifest((manifest) => {
+    const list = (manifest.resourceIncludes ?? []).filter((item) => item.replace(/\/+$/u, "") !== folder);
+    if (include) list.push(folder);
+    const next: ProjectManifest = {...manifest, resourceIncludes: list};
+    if (list.length === 0) delete next.resourceIncludes;
+    return next;
+  });
+}
+
+export function addTag(model: AssetsModel, keys: string[], tag: string) {
+  void useAssetTags.getState().addTag(keys.filter((key) => !isFolderKey(key)).map((key) => relOf(model, key)), tag);
+}
