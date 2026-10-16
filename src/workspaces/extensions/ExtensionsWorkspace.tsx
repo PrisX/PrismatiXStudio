@@ -1,10 +1,378 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import * as React from "react";
+import {
+  BookOpen, CircleAlert, FilePlus2, FileText, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {extensions as messages} from "@/lib/i18n/messages/extensions";
+import {useRegisterCommands} from "@/lib/commands";
+import {useNav} from "@/lib/nav";
+import {useProject} from "@/lib/project/store";
+import {app} from "@/lib/host/bridge";
+import {useExtensions, useEngineVersion} from "@/lib/extensions/discover";
+import {validateManifest} from "@/lib/extensions/manifest";
+import {findCalls, macrosIn, useProjectStories, type MacroDefinition} from "@/lib/extensions/stories";
+import {contractKey, normalizeContract} from "@/lib/extensions/host-actions";
+import {settingOf} from "@/lib/project-settings/manifest";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
+import {Button} from "@/components/ui/button";
+import {Callout, Snippet, TextButton} from "@/workspaces/project/ui/bits";
+import {ExtensionEditor, type DeclarationRef, type ExtensionTab} from "./ExtensionEditor";
+import {MacroEditor} from "./MacroEditor";
+import {HostActionsEditor} from "./HostActionsEditor";
+import {NewExtensionDialog, NewMacroDialog, NewMacroFileDialog} from "./Dialogs";
+
+// Extensions: what the game can do beyond the built-in Story commands.
+// Runtime extensions (JavaScript commands and UI Actions), Story macros
+// (shared and per scene) and the host Action contract, each edited as
+// structure over the files that hold them.
+
+type Selection =
+  | {kind: "extension"; path: string}
+  | {kind: "macro"; path: string; name: string}
+  | {kind: "macros"}
+  | {kind: "host"};
+
+let handledReveal = 0;
 
 export default function ExtensionsWorkspace() {
+  const t = useT(messages);
+  const root = useProject((state) => state.root);
+  const manifest = useProject((state) => state.manifest);
+  const reveal = useNav((state) => state.reveal);
+  const entries = useExtensions();
+  const stories = useProjectStories();
+  const engineVersion = useEngineVersion();
+  const [selection, setSelection] = React.useState<Selection | null>(null);
+  const [tab, setTab] = React.useState<ExtensionTab>("declarations");
+  const [declaration, setDeclaration] = React.useState<DeclarationRef | null>(null);
+  const [query, setQuery] = React.useState("");
+  const [dialog, setDialog] = React.useState<"extension" | "macroFile" | "macro" | null>(null);
+
+  const macros = React.useMemo(() => stories.flatMap(macrosIn), [stories]);
+  const macroNames = React.useMemo(() => new Set(macros.map((macro) => macro.name)), [macros]);
+  const extensionCommands = React.useMemo(() => new Set(entries.flatMap((entry) => (entry.manifest?.commands ?? []).map((command) => command.id))), [entries]);
+  const extensionActions = React.useMemo(() => new Set(entries.filter((entry) => entry.registered).flatMap((entry) => (entry.manifest?.actions ?? []).map((action) => action.id))), [entries]);
+  const issuesByPath = React.useMemo(() => new Map(entries.map((entry) => [
+    entry.path,
+    entry.manifest ? validateManifest(entry.manifest, {engineVersion, macroNames}) : [],
+  ])), [entries, engineVersion, macroNames]);
+  const sharedFiles = stories.filter((story) => story.shared);
+  const hostCount = normalizeContract(settingOf(manifest, contractKey)).actions.length;
+
+  // Pick something to show the first time.
+  React.useEffect(() => {
+    if (selection) return;
+    if (entries[0]) setSelection({kind: "extension", path: entries[0].path});
+    else if (macros[0]) setSelection({kind: "macro", path: macros[0].path, name: macros[0].name});
+    else if (entries.length === 0 && stories.length > 0) setSelection({kind: "macros"});
+  }, [selection, entries, macros, stories.length]);
+
+  // Reveal from elsewhere: a manifest, a script, a macro file (at a line), or a page.
+  React.useEffect(() => {
+    if (!reveal || reveal.workspace !== "extensions" || reveal.nonce === handledReveal) return;
+    handledReveal = reveal.nonce;
+    if (reveal.item === "macros") setSelection({kind: "macros"});
+    else if (reveal.item === "host") setSelection({kind: "host"});
+    if (!reveal.path) return;
+    const path = reveal.path;
+    const extension = entries.find((entry) => entry.path === path || entry.entryPath === path || entry.modulePaths.includes(path));
+    if (extension) {
+      setSelection({kind: "extension", path: extension.path});
+      setTab(path.endsWith(".pxextension") ? "declarations" : "script");
+      if (reveal.item) {
+        const commandIndex = (extension.manifest?.commands ?? []).findIndex((command) => command.id === reveal.item);
+        const actionIndex = (extension.manifest?.actions ?? []).findIndex((action) => action.id === reveal.item);
+        if (commandIndex >= 0) setDeclaration({kind: "command", index: commandIndex});
+        else if (actionIndex >= 0) setDeclaration({kind: "action", index: actionIndex});
+      }
+      return;
+    }
+    if (path.endsWith(".pxstory")) {
+      const inFile = macros.filter((macro) => macro.path === path);
+      const byName = reveal.item ? inFile.find((macro) => macro.name === reveal.item) : undefined;
+      const atLine = reveal.line ? [...inFile].reverse().find((macro) => macro.line <= reveal.line!) : undefined;
+      const target = byName ?? atLine ?? inFile[0];
+      if (target) setSelection({kind: "macro", path: target.path, name: target.name});
+      else setSelection({kind: "macros"});
+    }
+  }, [reveal, entries, macros]);
+
+  const selectExtension = (path: string) => {
+    setSelection({kind: "extension", path});
+    setDeclaration(null);
+  };
+  const selectedEntry = selection?.kind === "extension" ? entries.find((entry) => entry.path === selection.path) : undefined;
+  const selectedMacro = selection?.kind === "macro" ? macros.find((macro) => macro.path === selection.path && macro.name === selection.name) : undefined;
+
+  const openDocs = () => {
+    void app.info().catch(() => null).then((info) => {
+      if (info?.engineRoot) useNav.getState().show({workspace: "project", item: "docs", path: `${info.engineRoot}/runtime-sdk/README.md`});
+      else useNav.getState().show({workspace: "project", item: "docs"});
+    });
+  };
+
+  useRegisterCommands(() => [
+    {id: "extensions.new", title: t("cmd.newExtension"), icon: Puzzle, group: t("cmd.group"), shortcut: "alt+n", run: () => setDialog("extension")},
+    {id: "extensions.newMacroFile", title: t("cmd.newMacroFile"), icon: FilePlus2, group: t("cmd.group"), run: () => setDialog("macroFile")},
+    {id: "extensions.newMacro", title: t("cmd.newMacro"), icon: Repeat2, group: t("cmd.group"), shortcut: "alt+m", run: () => setDialog("macro")},
+    {id: "extensions.hostActions", title: t("cmd.hostActions"), icon: Server, group: t("cmd.group"), run: () => setSelection({kind: "host"})},
+    {id: "extensions.script", title: t("cmd.openScript"), icon: Zap, group: t("cmd.group"), shortcut: "alt+e",
+      enabled: () => selectedEntry !== undefined, run: () => setTab("script")},
+    {id: "extensions.docs", title: t("cmd.docs"), icon: BookOpen, group: t("cmd.group"), run: () => openDocs()},
+  ], [t, selectedEntry]);
+
+  if (!root) return null;
+  const lowered = query.trim().toLowerCase();
+  const matches = (text: string) => !lowered || text.toLowerCase().includes(lowered);
+  const macroGroups = groupMacros(macros.filter((macro) => matches(macro.name)));
+
   return (
-    <Panel className="flex-1">
-      <EmptyState icon={Construction} title="ExtensionsWorkspace" description="This workspace is being built." />
-    </Panel>
+    <>
+      <Panel className="w-64 shrink-0">
+        <PanelHeader title={t("ws.title")}>
+          <IconButton icon={Plus} label={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")} />
+        </PanelHeader>
+        <div className="px-2 pt-2">
+          <SearchInput value={query} onChange={setQuery} placeholder={t("list.search")} />
+        </div>
+        <PanelBody className="px-1.5 pb-3">
+          <ListGroup title={t("list.extensions")} hint={t("list.extensions.hint")} onAdd={() => setDialog("extension")} addLabel={t("cmd.newExtension")}>
+            {entries.filter((entry) => matches(`${entry.manifest?.id ?? ""} ${entry.rel}`)).map((entry) => {
+              const issues = issuesByPath.get(entry.path) ?? [];
+              const errors = issues.filter((issue) => issue.level === "error").length + (entry.parseError ? 1 : 0);
+              const active = selection?.kind === "extension" && selection.path === entry.path;
+              return (
+                <button
+                  key={entry.path}
+                  type="button"
+                  onClick={() => selectExtension(entry.path)}
+                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                >
+                  <Zap className={cn("size-3.5 shrink-0", active ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-mono text-xs text-foreground">{entry.manifest?.id ?? entry.rel}</span>
+                    <span className="block truncate text-2xs text-faint-foreground">
+                      {entry.manifest ? t("list.extension.summary", {commands: (entry.manifest.commands ?? []).length, actions: (entry.manifest.actions ?? []).length}) : entry.rel}
+                    </span>
+                  </span>
+                  {!entry.registered && <Unlink className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}
+                  {errors > 0 && <CircleAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
+                </button>
+              );
+            })}
+            {entries.length === 0 && <p className="px-2 py-1 text-2xs leading-snug text-faint-foreground">{t("list.extensions.empty")}</p>}
+          </ListGroup>
+
+          <ListGroup title={t("list.macros")} hint={t("list.macros.hint")} onAdd={() => setDialog("macro")} addLabel={t("cmd.newMacro")}>
+            <button
+              type="button"
+              onClick={() => setSelection({kind: "macros"})}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "macros" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            >
+              <Sparkles className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+              <span className="flex-1 truncate">{t("list.macros.overview")}</span>
+              <Pill>{macros.length}</Pill>
+            </button>
+            {macroGroups.map((group) => (
+              <div key={group.path} className="pt-1">
+                <p className="flex items-center gap-1 truncate px-2 py-0.5 font-mono text-2xs text-faint-foreground" title={group.rel}>
+                  <FileText className="size-3 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{group.rel}</span>
+                  {group.shared && <Pill tone="iris" className="ml-auto">{t("macro.shared")}</Pill>}
+                </p>
+                {group.macros.map((macro) => {
+                  const active = selection?.kind === "macro" && selection.path === macro.path && selection.name === macro.name;
+                  return (
+                    <button
+                      key={`${macro.path}-${macro.name}-${macro.line}`}
+                      type="button"
+                      onClick={() => setSelection({kind: "macro", path: macro.path, name: macro.name})}
+                      className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                    >
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{macro.name}</span>
+                      <span className="text-2xs text-faint-foreground tabular-nums">{macro.params.length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </ListGroup>
+
+          <ListGroup title={t("list.host")} hint={t("list.host.hint")}>
+            <button
+              type="button"
+              onClick={() => setSelection({kind: "host"})}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "host" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            >
+              <Server className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+              <span className="flex-1 truncate">{t("list.host.contract")}</span>
+              <Pill>{hostCount}</Pill>
+            </button>
+          </ListGroup>
+        </PanelBody>
+      </Panel>
+
+      <Panel className="min-w-0 flex-1">
+        {selection?.kind === "extension" && selectedEntry ? (
+          <ExtensionEditor
+            key={selectedEntry.path}
+            entry={selectedEntry}
+            issues={issuesByPath.get(selectedEntry.path) ?? []}
+            stories={stories}
+            engineVersion={engineVersion}
+            tab={tab}
+            onTab={setTab}
+            declaration={declaration}
+            onDeclaration={setDeclaration}
+          />
+        ) : selection?.kind === "macro" && selectedMacro ? (
+          <PanelBody>
+            <MacroEditor
+              key={`${selectedMacro.path}-${selectedMacro.name}`}
+              macro={selectedMacro}
+              macros={macros}
+              stories={stories}
+              extensionCommands={extensionCommands}
+              sharedFiles={sharedFiles}
+              onRenamed={(name) => setSelection({kind: "macro", path: selectedMacro.path, name})}
+              onMoved={(path) => setSelection({kind: "macro", path, name: selectedMacro.name})}
+            />
+          </PanelBody>
+        ) : selection?.kind === "macros" ? (
+          <PanelBody>
+            <MacrosOverview
+              macros={macros}
+              sharedCount={sharedFiles.length}
+              stories={stories}
+              onNewFile={() => setDialog("macroFile")}
+              onNewMacro={() => setDialog("macro")}
+              onOpen={(macro) => setSelection({kind: "macro", path: macro.path, name: macro.name})}
+            />
+          </PanelBody>
+        ) : selection?.kind === "host" ? (
+          <PanelBody>
+            <HostActionsEditor extensionActionIds={extensionActions} />
+          </PanelBody>
+        ) : (
+          <EmptyState icon={Puzzle} title={t("empty.title")} description={t("empty.description")}>
+            <Button size="sm" onClick={() => setDialog("extension")}><Plus /> {t("cmd.newExtension")}</Button>
+            <Button size="sm" variant="secondary" onClick={() => setDialog("macroFile")}><FilePlus2 /> {t("cmd.newMacroFile")}</Button>
+          </EmptyState>
+        )}
+      </Panel>
+
+      <NewExtensionDialog
+        open={dialog === "extension"}
+        onOpenChange={(open) => setDialog(open ? "extension" : null)}
+        engineVersion={engineVersion}
+        onCreated={(path) => {
+          setSelection({kind: "extension", path});
+          setTab("declarations");
+          setDeclaration(null);
+        }}
+      />
+      <NewMacroFileDialog
+        open={dialog === "macroFile"}
+        onOpenChange={(open) => setDialog(open ? "macroFile" : null)}
+        onCreated={(path) => setSelection({kind: "macro", path, name: "pause_beat"})}
+      />
+      <NewMacroDialog
+        open={dialog === "macro"}
+        onOpenChange={(open) => setDialog(open ? "macro" : null)}
+        stories={stories}
+        macros={macros}
+        extensionCommands={extensionCommands}
+        defaultTarget={selection?.kind === "macro" ? selection.path : sharedFiles[0]?.path ?? null}
+        onCreated={(path, name) => setSelection({kind: "macro", path, name})}
+      />
+    </>
+  );
+}
+
+function groupMacros(macros: MacroDefinition[]): {path: string; rel: string; shared: boolean; macros: MacroDefinition[]}[] {
+  const groups = new Map<string, {path: string; rel: string; shared: boolean; macros: MacroDefinition[]}>();
+  for (const macro of macros) {
+    const group = groups.get(macro.path) ?? {path: macro.path, rel: macro.rel, shared: macro.shared, macros: []};
+    group.macros.push(macro);
+    groups.set(macro.path, group);
+  }
+  return [...groups.values()].sort((a, b) => Number(b.shared) - Number(a.shared) || a.rel.localeCompare(b.rel));
+}
+
+function ListGroup({title, hint, onAdd, addLabel, children}: {title: string; hint: string; onAdd?(): void; addLabel?: string; children: React.ReactNode}) {
+  return (
+    <div className="pt-3">
+      <div className="flex items-center gap-1 px-2 pb-1" title={hint}>
+        <span className="flex-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{title}</span>
+        {onAdd && (
+          <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
+            <Plus className="size-3" />
+          </button>
+        )}
+      </div>
+      <div className="space-y-px">{children}</div>
+    </div>
+  );
+}
+
+function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, onOpen}: {
+  macros: MacroDefinition[];
+  sharedCount: number;
+  stories: ReturnType<typeof useProjectStories>;
+  onNewFile(): void;
+  onNewMacro(): void;
+  onOpen(macro: MacroDefinition): void;
+}) {
+  const t = useT(messages);
+  const counts = React.useMemo(() => new Map(macros.map((macro) => [`${macro.path}#${macro.name}`, findCalls(stories, macro.name).length])), [macros, stories]);
+  const strays = stories.filter((story) => story.shared && story.text !== null).flatMap((story) => {
+    // A shared file may hold only macros, comments and blank lines (PXSTORY1196).
+    const lines = story.text!.split(/\r?\n/u);
+    let inside = false;
+    const bad: number[] = [];
+    lines.forEach((line, index) => {
+      const trimmed = line.trim();
+      if (/^\[macro(\s|\])/u.test(trimmed)) inside = true;
+      else if (trimmed === "[endmacro]") inside = false;
+      else if (!inside && trimmed && !trimmed.startsWith(";")) bad.push(index + 1);
+    });
+    return bad.length > 0 ? [{rel: story.rel, lines: bad}] : [];
+  });
+  return (
+    <div className="mx-auto max-w-3xl space-y-5 px-6 py-6">
+      <div className="space-y-2">
+        <h2 className="text-base font-medium text-foreground">{t("macros.title")}</h2>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("macros.description")}</p>
+        <Snippet>{"[macro scream who line volume=150%]\n[se se9022]\n@%who [size=%volume]%line[/size]\n[endmacro]\n\n[scream 直哉 「ぎゃああ」]\n[scream who=藍 line=「うるさい！」 volume=200%]"}</Snippet>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <TextButton icon={FilePlus2} tone="primary" onClick={onNewFile}>{t("cmd.newMacroFile")}</TextButton>
+        <TextButton icon={Plus} onClick={onNewMacro}>{t("cmd.newMacro")}</TextButton>
+      </div>
+      {sharedCount === 0 && <Callout>{t("macros.noShared")}</Callout>}
+      {strays.map((stray) => (
+        <Callout key={stray.rel} tone="danger">{t("macros.stray", {path: stray.rel, lines: stray.lines.slice(0, 8).join(", ")})}</Callout>
+      ))}
+      {macros.length > 0 && (
+        <div className="well divide-y divide-white/[0.04] rounded-lg">
+          {macros.map((macro) => (
+            <button
+              key={`${macro.path}-${macro.name}-${macro.line}`}
+              type="button"
+              onClick={() => onOpen(macro)}
+              className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_80px] items-center gap-3 px-3 py-2 text-left hover:bg-white/[0.03]"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-mono text-xs text-foreground">{macro.name}</span>
+                <span className="block truncate font-mono text-2xs text-faint-foreground">{macro.params.map((param) => (param.defaultRaw === undefined ? param.name : `${param.name}=${param.defaultRaw}`)).join(" ") || "—"}</span>
+              </span>
+              <span className="truncate font-mono text-2xs text-faint-foreground">{macro.rel}:{macro.line}</span>
+              <span className="text-right text-2xs text-muted-foreground">{t("macros.calls", {count: counts.get(`${macro.path}#${macro.name}`) ?? 0})}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

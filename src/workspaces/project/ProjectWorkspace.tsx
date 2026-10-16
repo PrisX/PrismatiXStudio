@@ -1,10 +1,162 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import * as React from "react";
+import {
+  Braces, BookOpen, Gamepad2, Info, Languages, MonitorCog, ScrollText, SlidersHorizontal, Settings2, type LucideIcon,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {project as messages} from "@/lib/i18n/messages/project";
+import {useRegisterCommands} from "@/lib/commands";
+import {useNav} from "@/lib/nav";
+import {useProject} from "@/lib/project/store";
+import {Panel, PanelBody, PanelHeader, ShortcutKeys} from "@/components/studio/primitives";
+import {GeneralSection} from "./sections/GeneralSection";
+import {StorySection} from "./sections/StorySection";
+import {PlayerSection} from "./sections/PlayerSection";
+import {GameSection} from "./sections/GameSection";
+import {LocalizationSection} from "./sections/LocalizationSection";
+import {isRawJsonFile, RawFilesSection} from "./sections/RawFilesSection";
+import {DocsSection} from "./sections/DocsSection";
+import {PreferencesSection} from "./sections/PreferencesSection";
+import {AboutSection} from "./sections/AboutSection";
+
+// Project: everything about the game that is not a scene or a screen, one
+// page per concern, each a structured lens on prismatix.json and the
+// project's other JSON files, plus the engine docs and Studio preferences.
+
+export type ProjectSectionId = "general" | "story" | "player" | "game" | "localization" | "raw" | "docs" | "preferences" | "about";
+
+const sections: {id: ProjectSectionId; icon: LucideIcon; group: "project" | "reference" | "studio"; full?: boolean}[] = [
+  {id: "general", icon: Settings2, group: "project"},
+  {id: "story", icon: ScrollText, group: "project"},
+  {id: "player", icon: SlidersHorizontal, group: "project"},
+  {id: "game", icon: Gamepad2, group: "project"},
+  {id: "localization", icon: Languages, group: "project", full: true},
+  {id: "raw", icon: Braces, group: "project", full: true},
+  {id: "docs", icon: BookOpen, group: "reference", full: true},
+  {id: "preferences", icon: MonitorCog, group: "studio"},
+  {id: "about", icon: Info, group: "studio"},
+];
+
+const sectionIds = new Set<string>(sections.map((section) => section.id));
+
+/** The last reveal request acted on, so remounting does not replay it. */
+let handledReveal = 0;
 
 export default function ProjectWorkspace() {
+  const t = useT(messages);
+  const root = useProject((state) => state.root);
+  const reveal = useNav((state) => state.reveal);
+  const [active, setActive] = React.useState<ProjectSectionId>(() => {
+    try {
+      const stored = sessionStorage.getItem("prismatix.project.section");
+      if (stored && sectionIds.has(stored)) return stored as ProjectSectionId;
+    } catch {
+      // Session storage is a convenience only.
+    }
+    return "general";
+  });
+  const [rawPath, setRawPath] = React.useState<string | null>(null);
+  const [rawGoto, setRawGoto] = React.useState<{line: number; nonce: number} | null>(null);
+  const [docRequest, setDocRequest] = React.useState<{path?: string; anchor?: string; nonce: number} | null>(null);
+
+  const open = React.useCallback((id: ProjectSectionId) => {
+    setActive(id);
+    try {
+      sessionStorage.setItem("prismatix.project.section", id);
+    } catch {
+      // Not remembered; still opens.
+    }
+  }, []);
+
+  // Other workspaces ask for a file (open it as JSON at a line) or a page.
+  React.useEffect(() => {
+    if (!reveal || reveal.workspace !== "project" || reveal.nonce === handledReveal) return;
+    handledReveal = reveal.nonce;
+    if (reveal.item && sectionIds.has(reveal.item)) open(reveal.item as ProjectSectionId);
+    if (reveal.path) {
+      if (/\.md$/iu.test(reveal.path)) {
+        open("docs");
+        setDocRequest({path: reveal.path, anchor: reveal.label, nonce: reveal.nonce});
+      } else if (isRawJsonFile(reveal.path)) {
+        open("raw");
+        setRawPath(reveal.path);
+        setRawGoto(reveal.line ? {line: reveal.line, nonce: reveal.nonce} : null);
+      }
+    }
+  }, [reveal, open]);
+
+  useRegisterCommands(() => sections.map((section, index) => ({
+    id: `project.section.${section.id}`,
+    title: t("command.openSection", {section: t(`section.${section.id}`)}),
+    group: t("command.group"),
+    icon: section.icon,
+    shortcut: `alt+${index + 1}`,
+    keywords: `${section.id} settings project 設定 專案`,
+    run: () => open(section.id),
+  })), [t, open]);
+
+  const current = sections.find((section) => section.id === active) ?? sections[0]!;
+  const groups: {id: "project" | "reference" | "studio"; label: string}[] = [
+    {id: "project", label: t("nav.project")},
+    {id: "reference", label: t("nav.reference")},
+    {id: "studio", label: t("nav.studio")},
+  ];
+
+  if (!root) return null;
   return (
-    <Panel className="flex-1">
-      <EmptyState icon={Construction} title="ProjectWorkspace" description="This workspace is being built." />
-    </Panel>
+    <>
+      <Panel className="w-56 shrink-0">
+        <PanelHeader title={t("workspace.title")} />
+        <PanelBody className="px-1.5 py-1">
+          {groups.map((group) => (
+            <div key={group.id} className="pb-2">
+              <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{group.label}</p>
+              {sections.filter((section) => section.group === group.id).map((section) => {
+                const Icon = section.icon;
+                const index = sections.indexOf(section);
+                const selected = section.id === active;
+                return (
+                  <button
+                    key={section.id}
+                    type="button"
+                    onClick={() => open(section.id)}
+                    aria-current={selected ? "page" : undefined}
+                    className={cn(
+                      "group/nav flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-150",
+                      selected ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                    )}
+                  >
+                    <Icon className={cn("size-3.5 shrink-0", selected ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+                    <span className="min-w-0 flex-1 truncate">{t(`section.${section.id}`)}</span>
+                    <ShortcutKeys shortcut={`alt+${index + 1}`} className="opacity-0 transition-opacity group-hover/nav:opacity-100" />
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </PanelBody>
+      </Panel>
+      <Panel className="min-w-0 flex-1">
+        {current.full ? (
+          <div className="min-h-0 flex-1">
+            {active === "localization" && <LocalizationSection />}
+            {active === "raw" && <RawFilesSection path={rawPath} onSelect={(path) => {
+              setRawPath(path);
+              setRawGoto(null);
+            }} goto={rawGoto} />}
+            {active === "docs" && <DocsSection request={docRequest} />}
+          </div>
+        ) : (
+          <PanelBody key={active}>
+            {active === "general" && <GeneralSection />}
+            {active === "story" && <StorySection />}
+            {active === "player" && <PlayerSection />}
+            {active === "game" && <GameSection />}
+            {active === "preferences" && <PreferencesSection />}
+            {active === "about" && <AboutSection />}
+          </PanelBody>
+        )}
+      </Panel>
+    </>
   );
 }

@@ -1,0 +1,237 @@
+import * as React from "react";
+import {Loader2} from "lucide-react";
+import {toast} from "sonner";
+import {useT} from "@/lib/i18n";
+import {extensions as messages} from "@/lib/i18n/messages/extensions";
+import {fs} from "@/lib/host/bridge";
+import {join, useProject} from "@/lib/project/store";
+import {manifestTemplate, namespaceFor, scriptTemplate} from "@/lib/extensions/manifest";
+import {reservedStoryNames, type MacroDefinition, type ProjectStory} from "@/lib/extensions/stories";
+import {isSafeAuthorPath, patchManifest} from "@/lib/project-settings/manifest";
+import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Field, Picker, TextInput} from "@/components/studio/fields";
+import {IssueLine, Snippet} from "@/workspaces/project/ui/bits";
+import {appendToStory} from "./MacroEditor";
+
+const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/** Creates `<folder>/<id>.pxextension` and `<id>.js` from the template and registers it. */
+export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  engineVersion: string;
+  onCreated(path: string): void;
+}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const [id, setId] = React.useState("my-extension");
+  const [folder, setFolder] = React.useState("Content/Extensions");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (open) {
+      setError(null);
+      setBusy(false);
+    }
+  }, [open]);
+  const validId = identifier.test(id);
+  const validFolder = isSafeAuthorPath(folder);
+  const manifestRel = `${folder}/${id}.pxextension`;
+  const scriptName = `${id}.js`;
+  const preview = manifestTemplate(id, scriptName, engineVersion);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const manifestPath = join(root, manifestRel);
+      const scriptPath = join(root, folder, scriptName);
+      for (const path of [manifestPath, scriptPath]) {
+        if ((await fs.stat(path)).exists) {
+          setError(t("new.exists", {path: path.slice(root.length + 1)}));
+          return;
+        }
+      }
+      await fs.mkdir(join(root, folder));
+      await useProject.getState().writeJson(manifestPath, preview);
+      useProject.getState().setText(scriptPath, scriptTemplate(preview, `${id}.pxextension`), {immediate: true});
+      await useProject.getState().saveAll();
+      const registered = useProject.getState().manifest?.extensions ?? [];
+      await patchManifest(["extensions"], [...registered.filter((item) => item !== manifestRel), manifestRel]);
+      toast.success(t("new.created", {id}));
+      onOpenChange(false);
+      onCreated(manifestPath);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass-strong max-w-lg border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-base">{t("new.title")}</DialogTitle>
+          <DialogDescription className="text-xs">{t("new.description")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Field label={t("new.id")} hint={t("new.id.hint", {ns: namespaceFor(id)})}>
+            <TextInput mono value={id} live onCommit={setId} autoFocus />
+          </Field>
+          {!validId && <IssueLine level="error">{t("new.id.invalid")}</IssueLine>}
+          <Field label={t("new.folder")}>
+            <TextInput mono value={folder} live onCommit={(value) => setFolder(value.replace(/\/+$/u, ""))} />
+          </Field>
+          {!validFolder && <IssueLine level="error">{t("new.folder.invalid")}</IssueLine>}
+          <div className="space-y-1">
+            <span className="text-2xs text-faint-foreground">{t("new.files")}</span>
+            <Snippet>{`${manifestRel}\n${folder}/${scriptName}`}</Snippet>
+            <p className="text-2xs leading-snug text-faint-foreground">{t("new.contents", {command: preview.commands[0]!.id, action: preview.actions[0]!.id})}</p>
+          </div>
+          {error && <IssueLine level="error">{error}</IssueLine>}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("dialog.cancel")}</Button>
+          <Button size="sm" disabled={!validId || !validFolder || busy} onClick={() => void create()}>
+            {busy && <Loader2 className="animate-spin" />} {t("new.create")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const sharedHeader = (t: (key: "macroFile.header1" | "macroFile.header2") => string) => [
+  `; ${t("macroFile.header1")}`,
+  `; ${t("macroFile.header2")}`,
+];
+
+/** Creates a shared macro file and lists it in `storyMacros`. */
+export function NewMacroFileDialog({open, onOpenChange, onCreated}: {open: boolean; onOpenChange(open: boolean): void; onCreated(path: string): void}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const files = useProject((state) => state.files);
+  const existing = useProject((state) => state.manifest?.storyMacros ?? []);
+  const suggestion = React.useMemo(() => {
+    for (let index = 1; ; index += 1) {
+      const candidate = index === 1 ? "Story/_macros.pxstory" : `Story/_macros${index}.pxstory`;
+      if (!files.some((file) => file.path === join(root, candidate))) return candidate;
+    }
+  }, [files, root]);
+  const [path, setPath] = React.useState(suggestion);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    if (open) setPath(suggestion);
+  }, [open, suggestion]);
+  const valid = isSafeAuthorPath(path) && path.endsWith(".pxstory") && !existing.includes(path) && existing.length < 64;
+
+  const create = async () => {
+    setBusy(true);
+    try {
+      const absolute = join(root, path);
+      const exists = (await fs.stat(absolute)).exists;
+      if (!exists) {
+        const lines = [...sharedHeader(t), "", "[macro pause_beat time=500ms]", "[wait %time]", "[endmacro]", ""];
+        useProject.getState().setText(absolute, lines.join("\n"), {immediate: true});
+        await useProject.getState().saveAll();
+      }
+      await patchManifest(["storyMacros"], [...existing, path]);
+      toast.success(t("macroFile.created", {path}));
+      onOpenChange(false);
+      onCreated(absolute);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass-strong max-w-md border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-base">{t("macroFile.title")}</DialogTitle>
+          <DialogDescription className="text-xs">{t("macroFile.description")}</DialogDescription>
+        </DialogHeader>
+        <Field label={t("macroFile.path")} stacked>
+          <TextInput mono value={path} live onCommit={setPath} autoFocus />
+        </Field>
+        {!valid && <IssueLine level="error">{existing.includes(path) ? t("macroFile.listed") : t("macroFile.invalid")}</IssueLine>}
+        <DialogFooter>
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("dialog.cancel")}</Button>
+          <Button size="sm" disabled={!valid || busy} onClick={() => void create()}>
+            {busy && <Loader2 className="animate-spin" />} {t("macroFile.create")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Adds a new macro block to a shared file or a scene. */
+export function NewMacroDialog({open, onOpenChange, stories, macros, extensionCommands, defaultTarget, onCreated}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  stories: ProjectStory[];
+  macros: MacroDefinition[];
+  extensionCommands: ReadonlySet<string>;
+  defaultTarget: string | null;
+  onCreated(path: string, name: string): void;
+}) {
+  const t = useT(messages);
+  const targets = stories.filter((story) => story.text !== null);
+  const [target, setTarget] = React.useState<string | null>(defaultTarget);
+  const [name, setName] = React.useState("new_macro");
+  const [params, setParams] = React.useState("who line volume=100%");
+  React.useEffect(() => {
+    if (!open) return;
+    setTarget(defaultTarget ?? targets.find((story) => story.shared)?.path ?? targets[0]?.path ?? null);
+    let index = 1;
+    while (macros.some((macro) => macro.name === (index === 1 ? "new_macro" : `new_macro${index}`))) index += 1;
+    setName(index === 1 ? "new_macro" : `new_macro${index}`);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const taken = macros.some((macro) => macro.name === name && (macro.shared || macro.path === target || targets.find((story) => story.path === target)?.shared));
+  const valid = identifier.test(name) && !reservedStoryNames.has(name) && !extensionCommands.has(name) && !taken && target !== null;
+  const header = `[macro ${[name, params.trim()].filter(Boolean).join(" ")}]`;
+
+  const create = () => {
+    if (!target) return;
+    const firstParam = params.trim().split(/\s+/u)[0]?.split("=")[0];
+    appendToStory(target, [header, firstParam ? `; %${firstParam}` : "; …", "[endmacro]"]);
+    onOpenChange(false);
+    onCreated(target, name);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass-strong max-w-md border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-base">{t("newMacro.title")}</DialogTitle>
+          <DialogDescription className="text-xs">{t("newMacro.description")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <Field label={t("newMacro.file")} stacked>
+            <Picker
+              value={target ?? undefined}
+              options={targets.map((story) => ({value: story.path, label: story.rel, detail: story.shared ? t("macro.shared") : story.sceneId ?? ""}))}
+              onCommit={(value) => setTarget(value ?? null)}
+              className="font-mono"
+            />
+          </Field>
+          <Field label={t("newMacro.name")} stacked>
+            <TextInput mono value={name} live onCommit={setName} autoFocus />
+          </Field>
+          <Field label={t("newMacro.params")} hint={t("newMacro.params.hint")} stacked>
+            <TextInput mono value={params} live onCommit={setParams} />
+          </Field>
+          <Snippet>{`${header}\n…\n[endmacro]`}</Snippet>
+          {!valid && name && <IssueLine level="error">{taken ? t("newMacro.taken") : t("newMacro.invalid")}</IssueLine>}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("dialog.cancel")}</Button>
+          <Button size="sm" disabled={!valid} onClick={create}>{t("newMacro.create")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

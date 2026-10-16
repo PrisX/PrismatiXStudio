@@ -1,0 +1,490 @@
+import * as React from "react";
+import {
+  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, MoreHorizontal, Plus, Settings2,
+  Trash2, Unlink, WandSparkles, Zap,
+} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {extensions as messages} from "@/lib/i18n/messages/extensions";
+import {fs} from "@/lib/host/bridge";
+import {basename, dirname, useProject} from "@/lib/project/store";
+import {useNav} from "@/lib/nav";
+import {
+  extensionCapabilities, handlerStub, scriptHandles, scriptTemplate, type DeclarationKind, type ExtensionAction,
+  type ExtensionCommand, type ExtensionManifest, type ManifestIssue,
+} from "@/lib/extensions/manifest";
+import type {ExtensionEntry} from "@/lib/extensions/discover";
+import {findCalls, type ProjectStory} from "@/lib/extensions/stories";
+import {patchManifest} from "@/lib/project-settings/manifest";
+import {TextInput, Picker} from "@/components/studio/fields";
+import {EmptyState, Pill, Segmented} from "@/components/studio/primitives";
+import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {Button} from "@/components/ui/button";
+import {CodeEditor} from "@/workspaces/project/ui/CodeEditor";
+import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/workspaces/project/ui/bits";
+import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
+import {issueText} from "./issues";
+
+export type ExtensionTab = "declarations" | "script" | "manifest";
+
+export interface DeclarationRef {
+  kind: DeclarationKind;
+  index: number;
+}
+
+export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onTab, declaration, onDeclaration}: {
+  entry: ExtensionEntry;
+  issues: ManifestIssue[];
+  stories: ProjectStory[];
+  engineVersion: string;
+  tab: ExtensionTab;
+  onTab(tab: ExtensionTab): void;
+  declaration: DeclarationRef | null;
+  onDeclaration(ref: DeclarationRef | null): void;
+}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const manifest = entry.manifest;
+  const scriptDoc = useProject((state) => (entry.entryPath ? state.documents[entry.entryPath] : undefined));
+  const scriptExists = useProject((state) => (entry.entryPath ? state.files.some((file) => file.path === entry.entryPath) : false));
+  React.useEffect(() => {
+    if (entry.entryPath && scriptExists) void useProject.getState().loadText(entry.entryPath).catch(() => undefined);
+  }, [entry.entryPath, scriptExists]);
+  const scriptText = scriptDoc?.text ?? null;
+
+  const write = (next: ExtensionManifest) => void useProject.getState().writeJson(entry.path, next);
+  const openRaw = () => useNav.getState().show({workspace: "project", path: entry.path});
+
+  if (entry.parseError || !manifest) {
+    return (
+      <EmptyState icon={FileWarning} title={t("ext.invalid.title")} description={entry.parseError ?? t("ext.invalid.missing")}>
+        <Button size="sm" variant="secondary" onClick={openRaw}><Braces /> {t("ext.openJson")}</Button>
+        <OpenExternalButton path={entry.path} />
+      </EmptyState>
+    );
+  }
+
+  const errors = issues.filter((issue) => issue.level === "error").length;
+  const warnings = issues.length - errors;
+
+  const register = () => void patchManifest(["extensions"], [...(useProject.getState().manifest?.extensions ?? []), entry.rel]);
+  const unregister = () => {
+    const next = (useProject.getState().manifest?.extensions ?? []).filter((item) => item !== entry.rel);
+    void patchManifest(["extensions"], next.length === 0 ? undefined : next);
+  };
+  const trash = async () => {
+    const targets = [entry.path, ...(entry.entryPath && scriptExists ? [entry.entryPath] : [])];
+    if (entry.registered) unregister();
+    const trashed: {trashed: string; original: string}[] = [];
+    for (const target of targets) {
+      const result = await fs.trash(target, root).catch(() => null);
+      if (result) trashed.push({trashed: result.trashed, original: target});
+    }
+    await useProject.getState().refreshFiles();
+    toast(t("ext.trashed", {name: manifest.id}), {
+      action: {
+        label: t("ext.undo"),
+        onClick: async () => {
+          for (const item of trashed) await fs.restore(item.trashed, item.original);
+          if (entry.registered) await patchManifest(["extensions"], [...(useProject.getState().manifest?.extensions ?? []), entry.rel]);
+          await useProject.getState().refreshFiles();
+        },
+      },
+    });
+  };
+
+  const addHandler = (kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction) => {
+    if (!entry.entryPath) return;
+    const stub = handlerStub(kind, declaration).join("\n");
+    const current = scriptText ?? "";
+    useProject.getState().setText(entry.entryPath, `${current.replace(/\s*$/u, "")}${current.trim() ? "\n\n" : ""}${stub}\n`);
+    toast.success(t("ext.handlerAdded", {id: declaration.id}));
+  };
+  const createScript = async () => {
+    if (!entry.entryPath) return;
+    useProject.getState().setText(entry.entryPath, scriptTemplate(manifest, basename(entry.path)), {immediate: true});
+    await useProject.getState().saveAll();
+    await useProject.getState().refreshFiles();
+  };
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="hairline-b flex shrink-0 items-center gap-3 px-4 py-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-cat-system/10">
+          <Zap className="size-4 text-cat-system" strokeWidth={1.75} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate font-mono text-sm font-medium text-foreground">{manifest.id}</h2>
+            <span className="font-mono text-2xs text-faint-foreground">v{manifest.version}</span>
+            {entry.registered ? (
+              <Pill tone="success"><Link2 className="size-3" />{t("ext.registered")}</Pill>
+            ) : (
+              <button type="button" onClick={register} className="inline-flex h-[18px] items-center gap-1 rounded-full bg-warning/12 px-1.5 text-2xs font-medium text-warning hover:bg-warning/20">
+                <Unlink className="size-3" />{t("ext.notRegistered")}
+              </button>
+            )}
+            {errors > 0 ? <Pill tone="danger">{t("ext.errors", {count: errors})}</Pill> : warnings > 0 ? <Pill tone="warning">{t("ext.warnings", {count: warnings})}</Pill> : <Pill tone="success"><Check className="size-3" />{t("ext.valid")}</Pill>}
+          </div>
+          <p className="truncate font-mono text-2xs text-faint-foreground">{entry.rel}{entry.entryPath && ` · ${entry.entryPath.slice(root.length + 1)}`}</p>
+        </div>
+        <Segmented
+          value={tab}
+          onChange={(value) => onTab(value as ExtensionTab)}
+          options={[
+            {value: "declarations", label: t("ext.tab.declarations"), icon: ListTree},
+            {value: "script", label: t("ext.tab.script"), icon: CodeXml},
+            {value: "manifest", label: t("ext.tab.manifest"), icon: Settings2},
+          ]}
+        />
+        <OpenExternalButton path={tab === "script" && entry.entryPath ? entry.entryPath : entry.path} />
+        <DropdownMenu>
+          <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground" aria-label={t("ext.more")}>
+            <MoreHorizontal className="size-3.5" strokeWidth={1.75} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onSelect={openRaw}><Braces /> {t("ext.openJson")}</DropdownMenuItem>
+            {entry.entryPath && <DropdownMenuItem onSelect={() => void openExternally(entry.entryPath!)}><CodeXml /> {t("ext.openScriptExternal")}</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            {entry.registered
+              ? <DropdownMenuItem onSelect={unregister}><Unlink /> {t("ext.unregister")}</DropdownMenuItem>
+              : <DropdownMenuItem onSelect={register}><Link2 /> {t("ext.register")}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => void trash()} className="text-danger focus:text-danger"><Trash2 /> {t("ext.trash")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      {!entry.registered && (
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-2xs text-warning">{t("ext.notRegistered.hint")}</div>
+      )}
+
+      {tab === "declarations" && (
+        <Declarations
+          manifest={manifest}
+          issues={issues}
+          stories={stories}
+          scriptText={scriptText}
+          selected={declaration}
+          onSelect={onDeclaration}
+          write={write}
+          onAddHandler={addHandler}
+          onOpenScript={() => onTab("script")}
+        />
+      )}
+      {tab === "script" && (
+        <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} />
+      )}
+      {tab === "manifest" && (
+        <ManifestForm entry={entry} manifest={manifest} issues={issues} engineVersion={engineVersion} write={write} />
+      )}
+    </div>
+  );
+}
+
+function Declarations({manifest, issues, stories, scriptText, selected, onSelect, write, onAddHandler, onOpenScript}: {
+  manifest: ExtensionManifest;
+  issues: ManifestIssue[];
+  stories: ProjectStory[];
+  scriptText: string | null;
+  selected: DeclarationRef | null;
+  onSelect(ref: DeclarationRef | null): void;
+  write(next: ExtensionManifest): void;
+  onAddHandler(kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction): void;
+  onOpenScript(): void;
+}) {
+  const t = useT(messages);
+  const commands = Array.isArray(manifest.commands) ? manifest.commands : [];
+  const actions = Array.isArray(manifest.actions) ? manifest.actions : [];
+  const current = selected
+    ? (selected.kind === "command" ? commands[selected.index] : actions[selected.index])
+    : commands[0] ?? actions[0];
+  const ref: DeclarationRef | null = selected && current ? selected : commands[0] ? {kind: "command", index: 0} : actions[0] ? {kind: "action", index: 0} : null;
+  const usages = React.useMemo(
+    () => (ref?.kind === "command" && current ? findCalls(stories, current.id) : []),
+    [ref?.kind, current, stories],
+  );
+  const counts = React.useMemo(() => new Map(commands.map((command) => [command.id, findCalls(stories, command.id).length])), [commands, stories]);
+
+  const namespace = manifest.id.split(/[^A-Za-z0-9]+/u).filter(Boolean).map((part, index) => (index === 0 ? part.toLowerCase() : part[0]!.toUpperCase() + part.slice(1))).join("") || "ext";
+  const addCommand = () => {
+    let index = commands.length + 1;
+    while (commands.some((command) => command.id === `${namespace}.command${index}`)) index += 1;
+    const command: ExtensionCommand = {id: `${namespace}.command${index}`, rollback: "reversible", capabilities: ["runtime"], parameters: []};
+    write({...manifest, commands: [...commands, command]});
+    onSelect({kind: "command", index: commands.length});
+  };
+  const addAction = () => {
+    let index = actions.length + 1;
+    while (actions.some((action) => action.id === `${namespace}.action${index}`)) index += 1;
+    const action: ExtensionAction = {id: `${namespace}.action${index}`, reentry: "ignoreWhileRunning", parameters: []};
+    write({...manifest, actions: [...actions, action]});
+    onSelect({kind: "action", index: actions.length});
+  };
+  const replace = (target: DeclarationRef, next: ExtensionCommand | ExtensionAction | null) => {
+    if (target.kind === "command") {
+      const list = next === null ? commands.filter((_, index) => index !== target.index) : commands.map((item, index) => (index === target.index ? next as ExtensionCommand : item));
+      write({...manifest, commands: list});
+    } else {
+      const list = next === null ? actions.filter((_, index) => index !== target.index) : actions.map((item, index) => (index === target.index ? next as ExtensionAction : item));
+      write({...manifest, actions: list});
+    }
+    if (next === null) onSelect(null);
+  };
+  const issueCount = (kind: DeclarationKind, index: number) => {
+    const prefix = `${kind === "command" ? "commands" : "actions"}[${index}]`;
+    return issues.filter((issue) => issue.level === "error" && (issue.at === prefix || issue.at.startsWith(`${prefix}.`))).length;
+  };
+
+  const row = (kind: DeclarationKind, item: ExtensionCommand | ExtensionAction, index: number) => {
+    const active = ref?.kind === kind && ref.index === index;
+    const problems = issueCount(kind, index);
+    const handled = scriptText !== null && scriptHandles(scriptText, kind, item.id);
+    return (
+      <button
+        key={`${kind}-${index}`}
+        type="button"
+        onClick={() => onSelect({kind, index})}
+        className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-xs text-foreground">{item.id}</span>
+          <span className="block truncate text-2xs text-faint-foreground">
+            {item.displayName ?? t("decl.params", {count: (item.parameters ?? []).length})}
+            {kind === "command" && ` · ${t("decl.calls", {count: counts.get(item.id) ?? 0})}`}
+          </span>
+        </span>
+        {problems > 0 && <CircleAlert className="size-3 shrink-0 text-danger" />}
+        {!handled && scriptText !== null && <span className="size-1.5 shrink-0 rounded-full bg-warning" title={t("decl.noHandler")} />}
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex w-60 shrink-0 flex-col border-r border-white/[0.05]">
+        <div className="min-h-0 flex-1 overflow-auto p-1.5">
+          <ListHeading label={t("decl.commands")} hint={t("decl.commands.hint")} onAdd={addCommand} addLabel={t("decl.addCommand")} />
+          {commands.map((command, index) => row("command", command, index))}
+          {commands.length === 0 && <p className="px-2 pb-2 text-2xs text-faint-foreground">{t("decl.noCommands")}</p>}
+          <ListHeading label={t("decl.actions")} hint={t("decl.actions.hint")} onAdd={addAction} addLabel={t("decl.addAction")} />
+          {actions.map((action, index) => row("action", action, index))}
+          {actions.length === 0 && <p className="px-2 pb-2 text-2xs text-faint-foreground">{t("decl.noActions")}</p>}
+        </div>
+      </div>
+      <div className="min-w-0 flex-1 overflow-auto">
+        {ref && current ? (
+          <div className="mx-auto max-w-3xl px-6 py-5">
+            <DeclarationEditor
+              key={`${ref.kind}-${ref.index}`}
+              kind={ref.kind}
+              declaration={current}
+              at={`${ref.kind === "command" ? "commands" : "actions"}[${ref.index}]`}
+              manifest={manifest}
+              issues={issues}
+              usages={usages}
+              handled={scriptText !== null && scriptHandles(scriptText, ref.kind, current.id)}
+              onChange={(next) => replace(ref, next)}
+              onRemove={() => replace(ref, null)}
+              onAddHandler={() => onAddHandler(ref.kind, current)}
+              onOpenScript={onOpenScript}
+            />
+          </div>
+        ) : (
+          <EmptyState icon={WandSparkles} title={t("decl.empty.title")} description={t("decl.empty.description")}>
+            <Button size="sm" onClick={addCommand}><Plus /> {t("decl.addCommand")}</Button>
+            <Button size="sm" variant="secondary" onClick={addAction}><Plus /> {t("decl.addAction")}</Button>
+          </EmptyState>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ListHeading({label, hint, onAdd, addLabel}: {label: string; hint: string; onAdd(): void; addLabel: string}) {
+  return (
+    <div className="flex items-center gap-1 px-2 pt-2 pb-1" title={hint}>
+      <span className="flex-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{label}</span>
+      <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
+        <Plus className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+function ScriptView({entry, text, exists, onCreate, manifest}: {entry: ExtensionEntry; text: string | null; exists: boolean; onCreate(): void; manifest: ExtensionManifest}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const files = [entry.entryPath, ...entry.modulePaths].filter((path): path is string => !!path);
+  const [active, setActive] = React.useState(files[0] ?? null);
+  React.useEffect(() => {
+    if (active && !files.includes(active)) setActive(files[0] ?? null);
+  }, [files.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeDoc = useProject((state) => (active ? state.documents[active] : undefined));
+  React.useEffect(() => {
+    if (active && active !== entry.entryPath) void useProject.getState().loadText(active).catch(() => undefined);
+  }, [active, entry.entryPath]);
+  const shownText = active === entry.entryPath ? text : activeDoc?.text ?? null;
+  const missing = [...(manifest.commands ?? []).map((command) => ({kind: "command" as const, id: command.id})), ...(manifest.actions ?? []).map((action) => ({kind: "action" as const, id: action.id}))]
+    .filter((item) => text !== null && !scriptHandles(text, item.kind, item.id));
+
+  if (!entry.entryPath) return <EmptyState icon={FileWarning} title={t("script.noEntry")} />;
+  if (!exists) {
+    return (
+      <EmptyState icon={FilePlus2} title={t("script.missing.title")} description={t("script.missing.description", {path: entry.entryPath.slice(root.length + 1)})}>
+        <Button size="sm" onClick={onCreate}><FilePlus2 /> {t("script.create")}</Button>
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="hairline-b flex shrink-0 items-center gap-1 px-2 py-1.5">
+        {files.map((path) => (
+          <button
+            key={path}
+            type="button"
+            onClick={() => setActive(path)}
+            className={cn("h-6 rounded px-2 font-mono text-2xs", path === active ? "bg-white/[0.09] text-foreground" : "text-muted-foreground hover:text-foreground")}
+          >
+            {path.slice(dirname(entry.path).length + 1)}
+          </button>
+        ))}
+        <span className="ml-auto text-2xs text-faint-foreground">{t("script.sandbox")}</span>
+        {active && <OpenExternalButton path={active} />}
+      </div>
+      {missing.length > 0 && active === entry.entryPath && (
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-2xs text-warning">
+          {t("script.missingHandlers", {ids: missing.map((item) => item.id).join(", ")})}
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        {shownText === null ? (
+          <div className="p-4 text-xs text-faint-foreground">{t("common.loading")}</div>
+        ) : (
+          <CodeEditor
+            key={active ?? ""}
+            value={shownText}
+            language="javascript"
+            onChange={(next) => active && useProject.getState().setText(active, next)}
+            className="h-full"
+            ariaLabel={active ?? "script"}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ManifestForm({entry, manifest, issues, engineVersion, write}: {
+  entry: ExtensionEntry;
+  manifest: ExtensionManifest;
+  issues: ManifestIssue[];
+  engineVersion: string;
+  write(next: ExtensionManifest): void;
+}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const folder = dirname(entry.path);
+  const relativeToManifest = (path: string) => (path.startsWith(`${folder.slice(root.length + 1)}/`) ? path.slice(folder.length - root.length) : null);
+  const scripts = useFileOptions((path) => path.endsWith(".js") || path.endsWith(".mjs"))
+    .map((option) => relativeToManifest(option.value))
+    .filter((path): path is string => path !== null)
+    .map((path) => ({value: path, label: path}));
+  const set = (change: Partial<ExtensionManifest>) => {
+    const next = {...manifest, ...change} as Record<string, unknown>;
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    write(next as unknown as ExtensionManifest);
+  };
+  const fieldIssues = (key: string) => issues.filter((issue) => issue.at === key || issue.at.startsWith(`${key}[`) || issue.at.startsWith(`${key}.`));
+  const capabilities = manifest.capabilities ?? [];
+
+  return (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <div className="mx-auto max-w-3xl space-y-6 px-6 py-5">
+        <Block title={t("manifest.identity")}>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("manifest.id")} hint={t("manifest.id.hint")} issues={fieldIssues("id")}>
+              <TextInput mono value={manifest.id} onCommit={(id) => set({id: id.trim()})} />
+            </Field>
+            <Field label={t("manifest.version")} hint={t("manifest.version.hint")} issues={fieldIssues("version")}>
+              <TextInput mono value={manifest.version} onCommit={(version) => set({version: version.trim()})} />
+            </Field>
+            <Field label={t("manifest.engine")} hint={t("manifest.engine.hint", {engine: engineVersion})} issues={fieldIssues("requiredEngineVersion")} wide>
+              <TextInput mono value={manifest.requiredEngineVersion} onCommit={(value) => set({requiredEngineVersion: value.trim()})} />
+            </Field>
+          </div>
+        </Block>
+        <Block title={t("manifest.code")} description={t("manifest.code.hint")}>
+          <div className="space-y-3">
+            <Field label={t("manifest.entry")} issues={fieldIssues("entry")}>
+              <Picker value={manifest.entry} allowCustom options={scripts} onCommit={(value) => value && set({entry: value})} className="font-mono" />
+            </Field>
+            <Field label={t("manifest.modules")} hint={t("manifest.modules.hint")} issues={fieldIssues("modules")}>
+              <ListEditor
+                items={manifest.modules ?? []}
+                addOptions={scripts.filter((option) => option.value !== manifest.entry)}
+                addPlaceholder={t("manifest.modules.add")}
+                onChange={(modules) => set({modules: modules.length === 0 ? undefined : modules})}
+              />
+            </Field>
+          </div>
+        </Block>
+        <Block title={t("manifest.capabilities")} description={t("manifest.capabilities.hint")}>
+          <div className="grid grid-cols-2 gap-1.5">
+            {extensionCapabilities.map((capability) => {
+              const on = capabilities.includes(capability);
+              return (
+                <button
+                  key={capability}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set({capabilities: on ? capabilities.filter((item) => item !== capability) : [...capabilities, capability]})}
+                  className={cn("flex items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-colors", on ? "border-iris/35 bg-iris/10" : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]")}
+                >
+                  <span className={cn("mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-iris bg-iris text-primary-foreground" : "border-white/20")}>
+                    {on && <Check className="size-2.5" strokeWidth={3} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-mono text-xs text-foreground">{capability}</span>
+                    <span className="block text-2xs leading-snug text-faint-foreground">{t(`capability.${capability}`)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {fieldIssues("capabilities").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
+        </Block>
+        <Block title={t("manifest.safety")} description={t("manifest.safety.hint")}>
+          <SafetyEditor value={manifest.safety} inheritable={false} onChange={(safety) => set({safety})} />
+          {manifest.safety && <TextButton onClick={() => set({safety: undefined})}>{t("manifest.safety.clear")}</TextButton>}
+        </Block>
+        <Block title={t("manifest.problems")}>
+          {issues.length === 0 ? (
+            <p className="flex items-center gap-1.5 text-xs text-success"><Check className="size-3.5" /> {t("manifest.noProblems")}</p>
+          ) : (
+            <div className="space-y-1">
+              {issues.map((issue, index) => (
+                <IssueLine key={index} level={issue.level}><span className="font-mono text-faint-foreground">{issue.at || "/"}</span> {issueText(t, issue)}</IssueLine>
+              ))}
+            </div>
+          )}
+        </Block>
+      </div>
+    </div>
+  );
+}
+
+function Field({label, hint, issues, children, wide}: {label: React.ReactNode; hint?: React.ReactNode; issues?: ManifestIssue[]; children: React.ReactNode; wide?: boolean}) {
+  const t = useT(messages);
+  return (
+    <div className={cn("min-w-0 space-y-1", wide && "col-span-2")}>
+      <span className="block text-2xs text-faint-foreground">{label}</span>
+      {children}
+      {hint && <p className="text-2xs leading-snug text-faint-foreground">{hint}</p>}
+      {issues?.map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
+    </div>
+  );
+}
+
