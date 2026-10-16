@@ -77,7 +77,7 @@ function VariableRow({variable, graph, open, onToggle}: {variable: VariableSumma
                   event.stopPropagation();
                   openInStory(use.sceneId, {line: use.line});
                 }}
-                className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground hover:text-iris"
+                className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground hover:text-foreground"
               >
                 {use.line}
               </span>
@@ -157,7 +157,7 @@ export function EndingsTab({graph}: {graph: FlowGraph}) {
                 event.stopPropagation();
                 openInStory(ending.sceneId, {line: ending.line});
               }}
-              className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground hover:text-iris"
+              className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground hover:text-foreground"
             >
               {ending.line}
             </span>

@@ -1,0 +1,720 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-16T21:51:42.192Z",
+  "title": "Design System: PrismatiX Studio",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Dark Room",
+        "canonical": "oklch(0.118 0.004 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 285)",
+          "oklch(0.27 0.004 285)",
+          "oklch(0.39 0.004 285)",
+          "oklch(0.51 0.004 285)",
+          "oklch(0.63 0.004 285)",
+          "oklch(0.75 0.004 285)",
+          "oklch(0.86 0.004 285)",
+          "oklch(0.95 0.004 285)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Paper White text",
+        "canonical": "oklch(0.965 0.003 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 285)",
+          "oklch(0.27 0.003 285)",
+          "oklch(0.39 0.003 285)",
+          "oklch(0.51 0.003 285)",
+          "oklch(0.63 0.003 285)",
+          "oklch(0.75 0.003 285)",
+          "oklch(0.86 0.003 285)",
+          "oklch(0.95 0.003 285)"
+        ]
+      },
+      "glass": {
+        "role": "neutral",
+        "displayName": "Frost",
+        "canonical": "oklch(0.2 0.006 285 / 0.52)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 285)",
+          "oklch(0.27 0.006 285)",
+          "oklch(0.39 0.006 285)",
+          "oklch(0.51 0.006 285)",
+          "oklch(0.63 0.006 285)",
+          "oklch(0.75 0.006 285)",
+          "oklch(0.86 0.006 285)",
+          "oklch(0.95 0.006 285)"
+        ]
+      },
+      "glass-strong": {
+        "role": "neutral",
+        "displayName": "Heavy Frost",
+        "canonical": "oklch(0.19 0.006 285 / 0.82)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 285)",
+          "oklch(0.27 0.006 285)",
+          "oklch(0.39 0.006 285)",
+          "oklch(0.51 0.006 285)",
+          "oklch(0.63 0.006 285)",
+          "oklch(0.75 0.006 285)",
+          "oklch(0.86 0.006 285)",
+          "oklch(0.95 0.006 285)"
+        ]
+      },
+      "glass-border": {
+        "role": "neutral",
+        "displayName": "Glass Edge",
+        "canonical": "oklch(1 0 0 / 0.075)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "glass-border-top": {
+        "role": "neutral",
+        "displayName": "Lit Edge",
+        "canonical": "oklch(1 0 0 / 0.11)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "oklch(0.08 0.003 285 / 0.6)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 285)",
+          "oklch(0.27 0.003 285)",
+          "oklch(0.39 0.003 285)",
+          "oklch(0.51 0.003 285)",
+          "oklch(0.63 0.003 285)",
+          "oklch(0.75 0.003 285)",
+          "oklch(0.86 0.003 285)",
+          "oklch(0.95 0.003 285)"
+        ]
+      },
+      "popover": {
+        "role": "neutral",
+        "displayName": "Popover Frost",
+        "canonical": "oklch(0.185 0.006 285 / 0.86)",
+        "tonalRamp": [
+          "oklch(0.15 0.006 285)",
+          "oklch(0.27 0.006 285)",
+          "oklch(0.39 0.006 285)",
+          "oklch(0.51 0.006 285)",
+          "oklch(0.63 0.006 285)",
+          "oklch(0.75 0.006 285)",
+          "oklch(0.86 0.006 285)",
+          "oklch(0.95 0.006 285)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Paper White",
+        "canonical": "oklch(0.965 0.003 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 285)",
+          "oklch(0.27 0.003 285)",
+          "oklch(0.39 0.003 285)",
+          "oklch(0.51 0.003 285)",
+          "oklch(0.63 0.003 285)",
+          "oklch(0.75 0.003 285)",
+          "oklch(0.86 0.003 285)",
+          "oklch(0.95 0.003 285)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Paper White (hover)",
+        "canonical": "oklch(0.965 0.003 285 / 0.9)",
+        "tonalRamp": [
+          "oklch(0.15 0.003 285)",
+          "oklch(0.27 0.003 285)",
+          "oklch(0.39 0.003 285)",
+          "oklch(0.51 0.003 285)",
+          "oklch(0.63 0.003 285)",
+          "oklch(0.75 0.003 285)",
+          "oklch(0.86 0.003 285)",
+          "oklch(0.95 0.003 285)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Ink",
+        "canonical": "oklch(0.16 0.004 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.004 285)",
+          "oklch(0.27 0.004 285)",
+          "oklch(0.39 0.004 285)",
+          "oklch(0.51 0.004 285)",
+          "oklch(0.63 0.004 285)",
+          "oklch(0.75 0.004 285)",
+          "oklch(0.86 0.004 285)",
+          "oklch(0.95 0.004 285)"
+        ]
+      },
+      "wash": {
+        "role": "neutral",
+        "displayName": "Wash",
+        "canonical": "oklch(1 0 0 / 0.07)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "wash-active": {
+        "role": "neutral",
+        "displayName": "Wash (active)",
+        "canonical": "oklch(1 0 0 / 0.1)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Fog",
+        "canonical": "oklch(0.75 0.01 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.01 285)",
+          "oklch(0.27 0.01 285)",
+          "oklch(0.39 0.01 285)",
+          "oklch(0.51 0.01 285)",
+          "oklch(0.63 0.01 285)",
+          "oklch(0.75 0.01 285)",
+          "oklch(0.86 0.01 285)",
+          "oklch(0.95 0.01 285)"
+        ]
+      },
+      "faint-foreground": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "oklch(0.62 0.01 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.01 285)",
+          "oklch(0.27 0.01 285)",
+          "oklch(0.39 0.01 285)",
+          "oklch(0.51 0.01 285)",
+          "oklch(0.63 0.01 285)",
+          "oklch(0.75 0.01 285)",
+          "oklch(0.86 0.01 285)",
+          "oklch(0.95 0.01 285)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(1 0 0 / 0.08)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Input Hairline",
+        "canonical": "oklch(1 0 0 / 0.1)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.86 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "iris": {
+        "role": "primary",
+        "displayName": "Prism Iris",
+        "canonical": "oklch(0.74 0.13 275)",
+        "tonalRamp": [
+          "oklch(0.15 0.13 275)",
+          "oklch(0.27 0.13 275)",
+          "oklch(0.39 0.13 275)",
+          "oklch(0.51 0.13 275)",
+          "oklch(0.63 0.13 275)",
+          "oklch(0.75 0.13 275)",
+          "oklch(0.86 0.13 275)",
+          "oklch(0.95 0.13 275)"
+        ]
+      },
+      "iris-soft": {
+        "role": "primary",
+        "displayName": "Iris Halo",
+        "canonical": "oklch(0.74 0.13 275 / 0.16)",
+        "tonalRamp": [
+          "oklch(0.15 0.13 275)",
+          "oklch(0.27 0.13 275)",
+          "oklch(0.39 0.13 275)",
+          "oklch(0.51 0.13 275)",
+          "oklch(0.63 0.13 275)",
+          "oklch(0.75 0.13 275)",
+          "oklch(0.86 0.13 275)",
+          "oklch(0.95 0.13 275)"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Signal Green",
+        "canonical": "oklch(0.78 0.14 155)",
+        "tonalRamp": [
+          "oklch(0.15 0.14 155)",
+          "oklch(0.27 0.14 155)",
+          "oklch(0.39 0.14 155)",
+          "oklch(0.51 0.14 155)",
+          "oklch(0.63 0.14 155)",
+          "oklch(0.75 0.14 155)",
+          "oklch(0.86 0.14 155)",
+          "oklch(0.95 0.14 155)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Signal Amber",
+        "canonical": "oklch(0.83 0.13 80)",
+        "tonalRamp": [
+          "oklch(0.15 0.13 80)",
+          "oklch(0.27 0.13 80)",
+          "oklch(0.39 0.13 80)",
+          "oklch(0.51 0.13 80)",
+          "oklch(0.63 0.13 80)",
+          "oklch(0.75 0.13 80)",
+          "oklch(0.86 0.13 80)",
+          "oklch(0.95 0.13 80)"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Signal Red",
+        "canonical": "oklch(0.68 0.19 22)",
+        "tonalRamp": [
+          "oklch(0.15 0.19 22)",
+          "oklch(0.27 0.19 22)",
+          "oklch(0.39 0.19 22)",
+          "oklch(0.51 0.19 22)",
+          "oklch(0.63 0.19 22)",
+          "oklch(0.75 0.19 22)",
+          "oklch(0.86 0.19 22)",
+          "oklch(0.95 0.19 22)"
+        ]
+      },
+      "destructive": {
+        "role": "status",
+        "displayName": "Destructive",
+        "canonical": "oklch(0.66 0.19 22)",
+        "tonalRamp": [
+          "oklch(0.15 0.19 22)",
+          "oklch(0.27 0.19 22)",
+          "oklch(0.39 0.19 22)",
+          "oklch(0.51 0.19 22)",
+          "oklch(0.63 0.19 22)",
+          "oklch(0.75 0.19 22)",
+          "oklch(0.86 0.19 22)",
+          "oklch(0.95 0.19 22)"
+        ]
+      },
+      "guide": {
+        "role": "status",
+        "displayName": "Guide Red",
+        "canonical": "oklch(0.68 0.21 15)",
+        "tonalRamp": [
+          "oklch(0.15 0.21 15)",
+          "oklch(0.27 0.21 15)",
+          "oklch(0.39 0.21 15)",
+          "oklch(0.51 0.21 15)",
+          "oklch(0.63 0.21 15)",
+          "oklch(0.75 0.21 15)",
+          "oklch(0.86 0.21 15)",
+          "oklch(0.95 0.21 15)"
+        ]
+      },
+      "cat-text": {
+        "role": "tertiary",
+        "displayName": "Text Grey",
+        "canonical": "oklch(0.86 0.01 285)",
+        "tonalRamp": [
+          "oklch(0.15 0.01 285)",
+          "oklch(0.27 0.01 285)",
+          "oklch(0.39 0.01 285)",
+          "oklch(0.51 0.01 285)",
+          "oklch(0.63 0.01 285)",
+          "oklch(0.75 0.01 285)",
+          "oklch(0.86 0.01 285)",
+          "oklch(0.95 0.01 285)"
+        ]
+      },
+      "cat-stage": {
+        "role": "tertiary",
+        "displayName": "Stage Sky",
+        "canonical": "oklch(0.79 0.1 230)",
+        "tonalRamp": [
+          "oklch(0.15 0.1 230)",
+          "oklch(0.27 0.1 230)",
+          "oklch(0.39 0.1 230)",
+          "oklch(0.51 0.1 230)",
+          "oklch(0.63 0.1 230)",
+          "oklch(0.75 0.1 230)",
+          "oklch(0.86 0.1 230)",
+          "oklch(0.95 0.1 230)"
+        ]
+      },
+      "cat-audio": {
+        "role": "tertiary",
+        "displayName": "Audio Emerald",
+        "canonical": "oklch(0.8 0.12 165)",
+        "tonalRamp": [
+          "oklch(0.15 0.12 165)",
+          "oklch(0.27 0.12 165)",
+          "oklch(0.39 0.12 165)",
+          "oklch(0.51 0.12 165)",
+          "oklch(0.63 0.12 165)",
+          "oklch(0.75 0.12 165)",
+          "oklch(0.86 0.12 165)",
+          "oklch(0.95 0.12 165)"
+        ]
+      },
+      "cat-flow": {
+        "role": "tertiary",
+        "displayName": "Flow Amber",
+        "canonical": "oklch(0.84 0.12 80)",
+        "tonalRamp": [
+          "oklch(0.15 0.12 80)",
+          "oklch(0.27 0.12 80)",
+          "oklch(0.39 0.12 80)",
+          "oklch(0.51 0.12 80)",
+          "oklch(0.63 0.12 80)",
+          "oklch(0.75 0.12 80)",
+          "oklch(0.86 0.12 80)",
+          "oklch(0.95 0.12 80)"
+        ]
+      },
+      "cat-effect": {
+        "role": "tertiary",
+        "displayName": "Effect Rose",
+        "canonical": "oklch(0.77 0.13 350)",
+        "tonalRamp": [
+          "oklch(0.15 0.13 350)",
+          "oklch(0.27 0.13 350)",
+          "oklch(0.39 0.13 350)",
+          "oklch(0.51 0.13 350)",
+          "oklch(0.63 0.13 350)",
+          "oklch(0.75 0.13 350)",
+          "oklch(0.86 0.13 350)",
+          "oklch(0.95 0.13 350)"
+        ]
+      },
+      "cat-system": {
+        "role": "tertiary",
+        "displayName": "System Violet",
+        "canonical": "oklch(0.77 0.11 300)",
+        "tonalRamp": [
+          "oklch(0.15 0.11 300)",
+          "oklch(0.27 0.11 300)",
+          "oklch(0.39 0.11 300)",
+          "oklch(0.51 0.11 300)",
+          "oklch(0.63 0.11 300)",
+          "oklch(0.75 0.11 300)",
+          "oklch(0.86 0.11 300)",
+          "oklch(0.95 0.11 300)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Home title only."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel header titles, primary button labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default 13px text: Story lines, list rows."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, input values, segmented options, tooltips."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Subtitles, hints, status bar, Pills, rail labels."
+      },
+      "group-label": {
+        "displayName": "Group Label",
+        "purpose": "Collapsible inspector Sections and list group headings."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Numbers, durations, ids, source, key caps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 18px 50px -12px oklch(0 0 0 / 0.7), 0 2px 8px -2px oklch(0 0 0 / 0.5)",
+        "purpose": "Floating layers only (glass-strong: dialogs, menus, popovers, toasts, palette)."
+      },
+      {
+        "name": "glass-highlight",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.075)",
+        "purpose": "Lit top edge on every glass layer."
+      },
+      {
+        "name": "hairline-b",
+        "value": "inset 0 -1px 0 oklch(1 0 0 / 0.08)",
+        "purpose": "Header and section dividers."
+      },
+      {
+        "name": "selection-halo",
+        "value": "0 0 0 3px oklch(0.74 0.13 275 / 0.16)",
+        "purpose": "Selected handle or keyframe on canvases and timelines."
+      },
+      {
+        "name": "focus-bar",
+        "value": "inset 2px 0 0 oklch(0.74 0.13 275)",
+        "purpose": "Focused row in a list."
+      }
+    ],
+    "materials": [
+      {
+        "name": "glass",
+        "value": "blur(28px) saturate(150%)",
+        "purpose": "Docked panels."
+      },
+      {
+        "name": "glass-strong",
+        "value": "blur(36px) saturate(160%)",
+        "purpose": "Floating layers."
+      },
+      {
+        "name": "prism-field",
+        "value": "two conic-gradient lights, blur(90px), opacity 0.2 / 0.11, drifting 48s / 64s",
+        "purpose": "Optional ambient light; html[data-ambient=off] hides it; static under reduced motion."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "150ms",
+        "purpose": "Colour and background transitions on hover/active."
+      },
+      {
+        "name": "overlay",
+        "value": "200ms",
+        "purpose": "Dialog, popover and menu fade/zoom."
+      },
+      {
+        "name": "ease-out-expo",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Entrances and moves."
+      }
+    ],
+    "breakpoints": [],
+    "layout": [
+      {
+        "name": "title-bar",
+        "value": "44px"
+      },
+      {
+        "name": "status-bar",
+        "value": "28px"
+      },
+      {
+        "name": "rail",
+        "value": "60px"
+      },
+      {
+        "name": "panel-header",
+        "value": "40px"
+      },
+      {
+        "name": "control",
+        "value": "28px"
+      },
+      {
+        "name": "gutter",
+        "value": "8px"
+      },
+      {
+        "name": "field-label-column",
+        "value": "88px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "New Button (primary)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The white primary action; the one treatment for every new/import action.",
+      "html": "<button class=\"ds-btn-new\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg><span>新增場景</span></button>",
+      "css": ".ds-btn-new { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 8px; background: var(--primary, oklch(0.965 0.003 285)); color: var(--primary-foreground, oklch(0.16 0.004 285)); font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 12px; font-weight: 500; transition: background-color 150ms; } .ds-btn-new:hover { background: oklch(0.965 0.003 285 / 0.9); } .ds-btn-new:focus-visible { outline: 2px solid var(--iris, oklch(0.74 0.13 275)); outline-offset: 0; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "icon-button",
+      "description": "Toolbar action with tooltip and shortcut; white wash on hover, stronger wash when on.",
+      "html": "<div class=\"ds-row\"><button class=\"ds-icon-btn\" aria-label=\"Search\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg></button><button class=\"ds-icon-btn ds-on\" aria-pressed=\"true\" aria-label=\"Edit\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z\"/></svg></button></div>",
+      "css": ".ds-row { display: inline-flex; gap: 2px; padding: 8px; background: var(--background, oklch(0.118 0.004 285)); } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 8px; background: transparent; color: var(--muted-foreground, oklch(0.75 0.01 285)); transition: background-color 150ms, color 150ms; } .ds-icon-btn:hover { background: oklch(1 0 0 / 0.07); color: var(--foreground, oklch(0.965 0.003 285)); } .ds-icon-btn.ds-on { background: oklch(1 0 0 / 0.09); color: var(--foreground, oklch(0.965 0.003 285)); } .ds-icon-btn:focus-visible { outline: 2px solid var(--iris, oklch(0.74 0.13 275)); outline-offset: 0; }"
+    },
+    {
+      "name": "Text Field (well)",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "28px recessed well; focus shifts the border to iris at 60%.",
+      "html": "<label class=\"ds-search\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input placeholder=\"篩選場景…\" /></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 6px; height: 28px; width: 220px; padding: 0 8px; border-radius: 8px; background: var(--well, oklch(0.08 0.003 285 / 0.6)); border: 1px solid oklch(1 0 0 / 0.05); color: var(--faint-foreground, oklch(0.62 0.01 285)); transition: border-color 150ms; } .ds-search:focus-within { border-color: oklch(0.74 0.13 275 / 0.6); } .ds-search input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--foreground, oklch(0.965 0.003 285)); font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 12px; } .ds-search input::placeholder { color: var(--faint-foreground, oklch(0.62 0.01 285)); }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Frosted glass panel with a 40px header and hairline divider.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-panel-h\"><span class=\"ds-panel-t\">劇本</span><span class=\"ds-panel-s\">8 句 · 143 字</span></header><div class=\"ds-panel-b\">你好，我是小光。這是你的第一個故事。</div></section>",
+      "css": ".ds-panel { background: var(--glass, oklch(0.2 0.006 285 / 0.52)); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); border: 1px solid var(--glass-border, oklch(1 0 0 / 0.075)); border-top-color: var(--glass-border-top, oklch(1 0 0 / 0.11)); box-shadow: inset 0 1px 0 var(--glass-highlight, oklch(1 0 0 / 0.075)); border-radius: 10px; width: 300px; overflow: hidden; color: var(--foreground, oklch(0.965 0.003 285)); font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; } .ds-panel-h { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; box-shadow: inset 0 -1px 0 oklch(1 0 0 / 0.08); } .ds-panel-t { font-size: 12px; font-weight: 500; } .ds-panel-s { font-size: 11px; color: var(--faint-foreground, oklch(0.62 0.01 285)); } .ds-panel-b { padding: 12px; font-size: 13px; line-height: 1.25rem; }"
+    },
+    {
+      "name": "Pill",
+      "kind": "chip",
+      "refersTo": "pill-neutral",
+      "description": "Counts and states: neutral, iris (selection count), status tones.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill\">12</span><span class=\"ds-pill ds-iris\">3 已選</span><span class=\"ds-pill ds-ok\">0</span><span class=\"ds-pill ds-warn\">2</span></div>",
+      "css": ".ds-pills { display: inline-flex; gap: 6px; } .ds-pill { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9999px; font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; background: oklch(1 0 0 / 0.07); color: var(--muted-foreground, oklch(0.75 0.01 285)); } .ds-iris { background: oklch(0.74 0.13 275 / 0.15); color: var(--iris, oklch(0.74 0.13 275)); } .ds-ok { background: oklch(0.78 0.14 155 / 0.12); color: oklch(0.78 0.14 155); } .ds-warn { background: oklch(0.83 0.13 80 / 0.12); color: oklch(0.83 0.13 80); }"
+    },
+    {
+      "name": "Segmented",
+      "kind": "chip",
+      "refersTo": "segmented-option-selected",
+      "description": "Two to five short options in a well; selected gets a 12% wash and lit edge.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\" class=\"ds-sel\">區塊</button><button role=\"radio\" aria-checked=\"false\">原始碼</button></div>",
+      "css": ".ds-seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--well, oklch(0.08 0.003 285 / 0.6)); border: 1px solid oklch(1 0 0 / 0.05); } .ds-seg button { height: 24px; padding: 0 8px; border: none; border-radius: 5px; background: transparent; color: var(--muted-foreground, oklch(0.75 0.01 285)); font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 12px; transition: color 150ms, background-color 150ms; } .ds-seg button:hover { color: var(--foreground, oklch(0.965 0.003 285)); } .ds-seg .ds-sel { background: oklch(1 0 0 / 0.12); color: var(--foreground, oklch(0.965 0.003 285)); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.08); } .ds-seg button:focus-visible { outline: 2px solid var(--iris, oklch(0.74 0.13 275)); }"
+    },
+    {
+      "name": "Activity Rail item",
+      "kind": "nav",
+      "refersTo": "rail-item-active",
+      "description": "Workspace rail: 32px icon tile over an 11px label; active is a white wash, not iris.",
+      "html": "<nav class=\"ds-rail\"><button class=\"ds-rail-i ds-active\" aria-current=\"page\"><span><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z\"/></svg></span>劇本</button><button class=\"ds-rail-i\"><span><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21\"/></svg></span>素材</button></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: 2px; width: 60px; padding: 8px 4px; background: var(--background, oklch(0.118 0.004 285)); } .ds-rail-i { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0; border: none; background: transparent; color: var(--faint-foreground, oklch(0.62 0.01 285)); font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 11px; line-height: 1; transition: color 150ms; } .ds-rail-i span { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; transition: background-color 150ms; } .ds-rail-i span svg { width: 17px; height: 17px; } .ds-rail-i:hover { color: var(--muted-foreground, oklch(0.75 0.01 285)); } .ds-rail-i:hover span { background: oklch(1 0 0 / 0.05); } .ds-rail-i.ds-active { color: var(--foreground, oklch(0.965 0.003 285)); } .ds-rail-i.ds-active span { background: oklch(1 0 0 / 0.1); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.08); } .ds-rail-i:focus-visible { outline: 2px solid var(--iris, oklch(0.74 0.13 275)); }"
+    },
+    {
+      "name": "Story command chip",
+      "kind": "custom",
+      "refersTo": "cat-stage",
+      "description": "Signature: a Story command tagged by family hue (10% tile, full-strength text).",
+      "html": "<div class=\"ds-cmds\"><span class=\"ds-cmd ds-stage\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21\"/></svg></i>背景</span><span class=\"ds-cmd ds-flow\"><i><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 3v12\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M18 9a9 9 0 0 1-9 9\"/></svg></i>選項</span></div>",
+      "css": ".ds-cmds { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--background, oklch(0.118 0.004 285)); } .ds-cmd { display: inline-flex; align-items: center; gap: 6px; font-family: 'Geist Variable', 'Microsoft JhengHei UI', 'PingFang TC', system-ui, sans-serif; font-size: 13px; } .ds-cmd i { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; } .ds-stage { color: var(--cat-stage, oklch(0.79 0.1 230)); } .ds-stage i { background: oklch(0.79 0.1 230 / 0.1); } .ds-flow { color: var(--cat-flow, oklch(0.84 0.12 80)); } .ds-flow i { background: oklch(0.84 0.12 80 / 0.1); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Glass Over the Dark Room",
+    "overview": "PrismatiX Studio is a production tool for long writing sessions in a dim room. Its world is pinned by the brief: a near-black, faintly cool ground with frosted glass layers floating over it, built from shadcn/ui and Tailwind, drawn with Lucide icons. Everything is quiet so the author's work can be loud: block rows that show their result (background thumbnails, timing bars, character faces, colour swatches) carry the colour, and the chrome stays monochrome.\n\nThe system is dense on purpose. Base text is 13px, fields and toolbar controls are 28px tall, panels sit on an 8px gutter, and every control has a tooltip naming it and its shortcut. White is the action colour (primary buttons are white with near-black text). Iris is the one accent and it means \"this is selected / this has focus\". Six muted family hues tag Story commands so a script reads by kind at a glance.\n\nBehind the glass, an optional prism field (two blurred conic-gradient lights drifting over 48s and 64s) gives the frosting something to refract. The user approved it as an appearance setting (`html[data-ambient=\"off\"]` hides it); it is the only background gradient the system allows. The UI ships in Traditional Chinese by default with English switchable, so every face stack falls through to a CJK UI face.",
+    "keyCharacteristics": [
+      "Near-black cool ground, frosted glass panels, recessed wells; depth from translucency, not from shadow.",
+      "White primary actions; iris only for selection and focus.",
+      "Six Story command family hues, used at 10% fills and full-strength text.",
+      "13px base, 28px controls, 8px gutter: a dense desktop tool.",
+      "Lucide icons at stroke 1.75, 14 to 16px.",
+      "zh-TW first, English second; Geist falls through to Microsoft JhengHei UI / PingFang TC."
+    ],
+    "rules": [
+      {
+        "name": "The Iris Means Selected Rule",
+        "body": "Iris marks the selected object, the focused row and keyboard focus. It is never decoration, never a button fill, never a heading colour. Toggled-on tools and the active workspace use the white wash, not iris.",
+        "section": "colors"
+      },
+      {
+        "name": "The White Acts Rule",
+        "body": "The one primary action in a header, list or dialog is a white button. \"New X\" and import actions always use the NewButton (28px, Plus icon, white).",
+        "section": "colors"
+      },
+      {
+        "name": "The Family Hue Rule",
+        "body": "The six `cat-*` hues belong to Story command kinds (and charts). They do not become generic tags or accents elsewhere.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbers Are Mono Rule",
+        "body": "Values a user scrubs, compares or types (durations, coordinates, resolutions, line numbers, ids) are set in Geist Mono with tabular figures.",
+        "section": "typography"
+      },
+      {
+        "name": "The Four Sizes Rule",
+        "body": "Chrome uses 13, 12 and 11px (plus 10px key caps). Bigger type appears only on Home.",
+        "section": "typography"
+      },
+      {
+        "name": "The Gutter Rule",
+        "body": "Panels never touch. The 8px gutter of dark ground between them is what makes the glass read as separate layers.",
+        "section": "layout"
+      },
+      {
+        "name": "The Docked Is Flat Rule",
+        "body": "Docked panels have no drop shadow. A drop shadow means \"this floats above the workspace\".",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Light Rule",
+        "body": "The prism field is the only background gradient. It is optional (appearance toggle, default on) and stops drifting under reduced motion. No other surface gets a decorative gradient.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do build every workspace from Panels on the 8px gutter, with `PanelHeader` / `PanelBody`.",
+      "Do use NewButton (white, 28px, Plus) for every \"new\" or \"import\" action.",
+      "Do keep iris for selection and focus: iris border plus a 3px `iris-soft` halo for selected canvas objects, a 2px inset iris bar for a focused list row.",
+      "Do use Lucide icons at `strokeWidth={1.75}`, 14 to 16px (the activity rail alone uses 17px at 1.6, 1.9 when active); give every IconButton a label and its shortcut.",
+      "Do set numbers, ids, durations and source in Geist Mono with tabular figures.",
+      "Do colour Story commands by family with the `categoryTone` set (text, 10% fill, 25% border, dot).",
+      "Do route every string through the i18n tables; design layouts that hold both zh-TW and English.",
+      "Do keep motion to 150 to 250ms colour and opacity changes on state; honour reduced motion."
+    ],
+    "donts": [
+      "Don't add background gradients beyond the prism field, and don't make the prism field mandatory; `data-ambient=\"off\"` must keep working.",
+      "Don't fill buttons, headings or decorations with iris.",
+      "Don't put drop shadows on docked panels; shadows belong to floating layers.",
+      "Don't reuse the `cat-*` hues as general accents or tag colours.",
+      "Don't restyle shadcn/ui primitives per use; use the Studio primitives built on them.",
+      "Don't use Mist (`faint-foreground`) for anything that carries information, and don't lower it further with opacity.",
+      "Don't introduce a light theme; the Studio is a single dark world (`color-scheme: dark`)."
+    ]
+  }
+}

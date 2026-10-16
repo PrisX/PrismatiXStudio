@@ -91,7 +91,7 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
     <div>
       <div className="space-y-2.5 px-3 pt-3 pb-3">
         <div className="flex flex-wrap items-center gap-1">
-          {scene.entry && <Pill tone="iris"><Play className="size-2.5 fill-current" />{t("node.entry")}</Pill>}
+          {scene.entry && <Pill className="bg-cat-flow/12 text-cat-flow"><Play className="size-2.5 fill-current" />{t("node.entry")}</Pill>}
           {uiEntry && <Pill>{t("node.uiEntry")}</Pill>}
           {scene.endsStory && <Pill><Flag className="size-2.5 text-cat-effect" />{t("node.ending")}</Pill>}
           {scene.unreachable && !uiEntry && <Pill tone="warning"><CircleSlash className="size-2.5" />{t("node.unreachable")}</Pill>}
@@ -264,7 +264,7 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
           </p>
         )}
         <Field label={t("edge.from")}>
-          <button type="button" onClick={() => select({type: "scene", id: scene.id})} className="flex w-full min-w-0 items-center gap-1.5 truncate rounded-md text-left text-xs text-foreground hover:text-iris">
+          <button type="button" onClick={() => select({type: "scene", id: scene.id})} className="flex w-full min-w-0 items-center gap-1.5 truncate rounded-md text-left text-xs text-foreground hover:text-foreground">
             <span className="truncate">{scene.title}</span>
             {edge.sourceSection && <span className="font-mono text-2xs text-cat-flow">*{edge.sourceSection}</span>}
           </button>
