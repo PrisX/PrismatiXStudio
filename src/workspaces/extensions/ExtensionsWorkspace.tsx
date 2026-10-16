@@ -1,3 +1,4 @@
+import {useStoryAssetNames} from "@/lib/project/assets";
 import * as React from "react";
 import {
   BookOpen, CircleAlert, FilePlus2, FileText, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
@@ -325,6 +326,14 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
   onOpen(macro: MacroDefinition): void;
 }) {
   const t = useT(messages);
+  // The example calls the macro with this project's own backgrounds (not character sprites).
+  const backgrounds = useStoryAssetNames("bg");
+  const characters = useProject((state) => state.characters);
+  const sampleBackgrounds = React.useMemo(() => {
+    const sprites = new Set(characters.flatMap((character) => (character.doc?.expressions ?? []).map((item) => item.assetPath)));
+    const names = backgrounds.filter((item) => !sprites.has(item.rel)).map((item) => item.name);
+    return {first: names[0] ?? "room-day", second: names[1] ?? names[0] ?? "room-night"};
+  }, [backgrounds, characters]);
   const counts = React.useMemo(() => new Map(macros.map((macro) => [`${macro.path}#${macro.name}`, findCalls(stories, macro.name).length])), [macros, stories]);
   const strays = stories.filter((story) => story.shared && story.text !== null).flatMap((story) => {
     // A shared file may hold only macros, comments and blank lines (PXSTORY1196).
@@ -344,7 +353,7 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
       <div className="space-y-2">
         <h2 className="text-base font-medium text-foreground">{t("macros.title")}</h2>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("macros.description")}</p>
-        <Snippet>{t("macros.sample")}</Snippet>
+        <Snippet>{t("macros.sample", sampleBackgrounds)}</Snippet>
       </div>
       <div className="flex flex-wrap gap-2">
         <TextButton icon={FilePlus2} tone="primary" onClick={onNewFile}>{t("cmd.newMacroFile")}</TextButton>
