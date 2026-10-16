@@ -21,7 +21,7 @@ STORY: The author sees where the project stands (diagnostics, current scene), wr
 
 FIRST VIEWPORT: Title bar (project, command palette, validate pill, Play). Left rail of workspace icons in pipeline order. Story workspace: scene list | block editor | inspector + live stage thumbnail. Status bar at bottom.
 
-FORM: Brief-pinned glass-on-black world; not rolled. seed: none (brief-pinned)
+FORM: Brief-pinned glass-on-black world (the user's brief names the material: black ground, frosted glass, minimal, shadcn/ui + Tailwind), so concept-seed was not run, per new-work.md: "a user- or brief-pinned direction beats the roll, always" and "A session that reaches directions or comps without concept-seed having run (a direction the user or brief pinned) reads the mode's file instead" (mode-operate.md was read). seed: none (unavailable)
 
 Signature move: Story blocks that show their result (colour swatches, timing bars, asset thumbnails, a live stage thumbnail) instead of syntax. A dim prism light drifts behind the glass (user re-approved it); it is a Studio appearance toggle, default on.
 

@@ -1,6 +1,7 @@
 // Captures each Studio workspace with headless Edge/Chrome over the DevTools
 // protocol, for design reviews and docs:
 //   node scripts/capture-screens.mjs <project-folder> [out-dir] [--width 1440 --height 900] [--ws story,flow]
+//     [--query "item=guide&line=5"] [--name story-line5] [--wait 6000]
 // Needs the dev servers running (pnpm bridge, pnpm dev).
 
 import {spawn} from "node:child_process";
@@ -80,11 +81,13 @@ mkdirSync(out, {recursive: true});
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile: false});
 for (const workspace of wanted) {
-  const url = `${base}/?project=${encodeURIComponent(project)}&ws=${workspace}`;
+  // --query "item=guide&line=5" reveals something; --name sets the file name.
+  const extra = option("query", "");
+  const url = `${base}/?project=${encodeURIComponent(project)}&ws=${workspace}${extra ? `&${extra}` : ""}`;
   await send("Page.navigate", {url});
   await sleep(Number(option("wait", 6000)));
   const shot = await send("Page.captureScreenshot", {format: "png"});
-  const file = path.join(out, `${workspace}.png`);
+  const file = path.join(out, `${option("name", workspace)}.png`);
   writeFileSync(file, Buffer.from(shot.result.data, "base64"));
   console.log(file);
 }

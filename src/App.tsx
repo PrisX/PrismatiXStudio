@@ -97,8 +97,23 @@ export default function App() {
     const target = requested ?? lastProject();
     if (!target || useProject.getState().root) return;
     const open = () => useProject.getState().open(target);
+    // `&item=`, `&path=` and `&line=` reveal something inside the workspace once the project is open.
+    const item = params.get("item");
+    const path = params.get("path");
+    const line = Number(params.get("line")) || undefined;
+    const reveal = () => {
+      if (!workspace || (!item && !path && !line)) return;
+      const story = workspace === "story" && !path ? useProject.getState().scenes[0]?.path : undefined;
+      setTimeout(() => useNav.getState().show({
+        workspace: workspace as WorkspaceId,
+        ...(item ? {item} : {}),
+        ...(path ? {path: useProject.getState().abs(path)} : story ? {path: story} : {}),
+        ...(line ? {line} : {}),
+      }), 400);
+    };
     void open()
       .catch(() => new Promise((resolve) => setTimeout(resolve, 800)).then(open))
+      .then(reveal)
       .catch((error: unknown) => {
         console.error("PrismatiX Studio: could not reopen", target, error);
         useProject.getState().close();
