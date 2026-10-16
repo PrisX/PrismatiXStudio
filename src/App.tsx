@@ -1,5 +1,5 @@
 import {Suspense, useEffect} from "react";
-import {Loader2, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, Database, Languages, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
 import {useT} from "@/lib/i18n";
@@ -44,6 +44,15 @@ function AppCommands() {
         if (play.status === "running") void play.stop();
         else void play.start({at: useStoryCursor.getState().at ?? undefined});
       }},
+    ...([
+      ["docs", t("action.openDocs"), BookOpen],
+      ["preferences", t("action.openPreferences"), MonitorCog],
+      ["localization", t("action.openLocalization"), Languages],
+      ["game", t("action.openGameData"), Database],
+    ] as const).map(([item, title, icon]) => ({
+      id: `project.open.${item}`, title, icon, group: t("palette.group.general"),
+      enabled: () => root !== null, run: () => useNav.getState().show({workspace: "project", item}),
+    })),
     {id: "play.fromStart", title: `${t("action.play")} (title)`, icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null, run: () => void usePlay.getState().start()},
   ], [t, root]);
