@@ -19,7 +19,8 @@ interface PlayState {
   startedAt: number | null;
   exitedAt: number | null;
   log: PlayLine[];
-  start(options?: {at?: string}): Promise<void>;
+  /** `at` starts at a Story line or label; `route` previews one registered UI screen (`dev --route`). */
+  start(options?: {at?: string; route?: string}): Promise<void>;
   stop(): Promise<void>;
   /** Stops and starts again at the same place. */
   restart(): Promise<void>;
@@ -49,7 +50,7 @@ export const usePlay = create<PlayState>((set, get) => ({
     if (!root) return;
     if (get().processId) await get().stop();
     await useProject.getState().saveAll();
-    const args = ["dev", root, ...(options.at ? ["--at", options.at] : [])];
+    const args = ["dev", root, ...(options.route ? ["--route", options.route] : options.at ? ["--at", options.at] : [])];
     set((state) => ({
       status: "starting",
       // The previous Preview's exit (if any) no longer concerns this one.
