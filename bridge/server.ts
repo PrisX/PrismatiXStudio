@@ -89,12 +89,20 @@ async function serveFile(url: URL, request: IncomingMessage, response: ServerRes
   }
   const type = mimeType(file);
   const range = request.headers.range;
+  // A `v=` version in the URL pins the bytes, so the browser may keep them;
+  // otherwise it revalidates with the file's size and modification time.
+  const etag = `"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
   const headers: Record<string, string | number> = {
     "Content-Type": type,
     "Accept-Ranges": "bytes",
-    "Cache-Control": "no-cache",
+    "Cache-Control": url.searchParams.has("v") ? "private, max-age=31536000, immutable" : "private, no-cache",
     "Last-Modified": info.mtime.toUTCString(),
+    ETag: etag,
   };
+  if (!range && request.headers["if-none-match"] === etag) {
+    response.writeHead(304, headers).end();
+    return;
+  }
   if (range) {
     const match = /bytes=(\d*)-(\d*)/u.exec(range);
     const start = match?.[1] ? Number(match[1]) : 0;

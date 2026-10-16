@@ -17,6 +17,7 @@ const settingsFile = path.join(settingsDirectory, "settings.json");
 const isWindows = platform() === "win32";
 
 const ignoredNames = new Set(["node_modules", ".git", ".DS_Store", "Thumbs.db"]);
+const skippedAtRoot = new Set(["dist", "out", "release"]);
 
 function toPosix(value: string) {
   return value.replaceAll("\\", "/");
@@ -72,6 +73,9 @@ async function listDirectory(root: string, recursive: boolean, depth: number, in
     for (const entry of entries) {
       if (ignoredNames.has(entry.name)) continue;
       if (!includeHidden && entry.name.startsWith(".") && entry.name !== ".prismatix-studio") continue;
+      // Build output and the Studio trash are not project content.
+      if (level === 0 && entry.isDirectory() && skippedAtRoot.has(entry.name)) continue;
+      if (entry.name === "trash" && path.basename(directory) === ".prismatix-studio") continue;
       const full = path.join(directory, entry.name);
       const kind = entry.isDirectory() ? "directory" : "file";
       let size = 0;
@@ -388,7 +392,7 @@ export const methods: Record<string, Handler> = {
     const watcher = watch(root, {recursive: true}, (_event, filename) => {
       if (!filename) return;
       const relative = toPosix(filename.toString());
-      if (relative.split("/").some((part) => ignoredNames.has(part) || part === ".prismatix" || part === "dist")) return;
+      if (relative.split("/").some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio" || part === "dist")) return;
       clearTimeout(pending.get(relative));
       pending.set(relative, setTimeout(() => {
         pending.delete(relative);
