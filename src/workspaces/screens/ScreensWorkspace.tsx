@@ -1,10 +1,932 @@
-import {Construction} from "lucide-react";
-import {EmptyState, Panel} from "@/components/studio/primitives";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
+  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, BringToFront, CircleAlert, ClipboardPaste, Code2, Copy,
+  Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus, Redo2,
+  RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Undo2, Ungroup, ZoomIn, ZoomOut,
+} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {useLocale, useT} from "@/lib/i18n";
+import {screens} from "@/lib/i18n/messages/screens";
+import {fs} from "@/lib/host/bridge";
+import {useRegisterCommands} from "@/lib/commands";
+import {useNav} from "@/lib/nav";
+import {usePlay} from "@/lib/play";
+import {basename, useDocument, useProject} from "@/lib/project/store";
+import {uiDataOf, useCompiledScreens, useScreenContract, type ScreenDiagnostic} from "@/lib/screens/client";
+import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
+import {listScreens, screenStatus, tsxPathFor, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
+import {generateTsx} from "@/lib/screens/generate";
+import {importCanonical} from "@/lib/screens/import";
+import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
+import {defaultMock, type MockState} from "@/lib/screens/mock";
+import {cloneWithNewIds, isStudioDocument, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {
+  addNodes, align, arrange, distribute, duplicate, group, insertionParent, moveBy, remove, setEditorFlags, topLevel, ungroup,
+  type AlignEdge,
+} from "@/lib/screens/ops";
+import {convertScreen, regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
+import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
+import {EmptyState, IconButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {SwitchInput} from "@/components/studio/fields";
+import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
+import {Button} from "@/components/ui/button";
+import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut} from "@/components/ui/context-menu";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {ShortcutKeys} from "@/components/studio/primitives";
+import {ConvertDialog, NewScreenDialog} from "./Dialogs";
+import {InsertPanel} from "./InsertPanel";
+import {Inspector} from "./Inspector";
+import {LayersPanel} from "./LayersPanel";
+import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
+import {ScreenThumbnail} from "./Thumbnail";
+import {useCanvasView} from "./view";
+import {useProjectFont, type RenderContext} from "./render";
+
+type LeftTab = "layers" | "insert" | "screens";
+
+const statusTone: Record<ScreenStatus, "iris" | "neutral" | "warning" | "danger"> = {
+  studio: "iris", detached: "warning", code: "neutral", canonical: "neutral", missing: "danger",
+};
+
+function useScreenEntries() {
+  const root = useProject((state) => state.root) ?? "";
+  const manifest = useProject((state) => state.manifest);
+  const files = useProject((state) => state.files);
+  const entries = useMemo(() => listScreens(root, manifest, files), [root, manifest, files]);
+  // The first line of each TSX says whether the Studio owns it.
+  const [heads, setHeads] = useState<Record<string, string | null>>({});
+  const [layouts, setLayouts] = useState<Record<string, StudioDocument | null>>({});
+  const revision = useProject((state) => state.revision);
+  useEffect(() => {
+    const tsx = entries.filter((entry) => entry.exists && /\.[jt]sx$/iu.test(entry.path)).map((entry) => entry.path);
+    const studio = entries.filter((entry) => entry.hasStudio).map((entry) => entry.studioPath);
+    if (tsx.length + studio.length === 0) return;
+    let cancelled = false;
+    void fs.readMany([...tsx, ...studio]).then((texts) => {
+      if (cancelled) return;
+      setHeads(Object.fromEntries(tsx.map((path) => [path, texts[path]?.slice(0, 200) ?? null])));
+      setLayouts(Object.fromEntries(studio.map((path) => {
+        try {
+          const parsed = JSON.parse(texts[path] ?? "null") as unknown;
+          return [path, isStudioDocument(parsed) ? parsed : null];
+        } catch {
+          return [path, null];
+        }
+      })));
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [entries, revision]);
+  const status = useCallback((entry: ScreenEntry): ScreenStatus => screenStatus(entry, /\.[jt]sx$/iu.test(entry.path) ? heads[entry.path] : undefined), [heads]);
+  return {entries, status, layouts};
+}
 
 export default function ScreensWorkspace() {
+  const t = useT(screens);
+  const root = useProject((state) => state.root) ?? "";
+  const {entries, status, layouts} = useScreenEntries();
+  const [activeKey, setActiveKey] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(`prismatix.screens.active:${root}`);
+    } catch {
+      return null;
+    }
+  });
+  const [creating, setCreating] = useState(false);
+  const [converting, setConverting] = useState<ScreenEntry | null>(null);
+  const active = entries.find((entry) => entry.key === activeKey) ?? null;
+  const loadContract = useScreenContract((state) => state.load);
+
+  useEffect(() => {
+    if (root) void loadContract(root);
+  }, [root, loadContract]);
+
+  const open = useCallback((key: string | null) => {
+    setActiveKey(key);
+    try {
+      if (key) localStorage.setItem(`prismatix.screens.active:${root}`, key);
+      else localStorage.removeItem(`prismatix.screens.active:${root}`);
+    } catch {
+      // A convenience only.
+    }
+  }, [root]);
+
+  // Other workspaces can ask to show a screen (by route, or a file and line).
+  const reveal = useNav((state) => state.reveal);
+  const [revealLine, setRevealLine] = useState<{line: number; nonce: number} | null>(null);
+  useEffect(() => {
+    if (!reveal || reveal.workspace !== "screens") return;
+    const entry = entries.find((item) => (reveal.item && (item.key === reveal.item || item.route === reveal.item)) ||
+      (reveal.path && (item.path === reveal.path || item.studioPath === reveal.path || tsxPathFor(item.path) === reveal.path)));
+    if (entry) {
+      open(entry.key);
+      if (reveal.line) setRevealLine({line: reveal.line, nonce: reveal.nonce});
+    }
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onCreated = useCallback((path: string, convert: boolean) => {
+    void useProject.getState().reload().then(async () => {
+      const state = useProject.getState();
+      const created = listScreens(state.root!, state.manifest, state.files).find((entry) => entry.path === path);
+      if (!created) return;
+      if (convert) {
+        try {
+          await convertScreen(created);
+        } catch (error) {
+          toast.error(t("convert.failed"), {description: (error as Error).message});
+        }
+      }
+      open(created.key);
+      toast.success(t("new.created", {file: basename(path)}));
+      void useProject.getState().validate();
+    });
+  }, [open, t]);
+
+  return (
+    <>
+      {active ? (
+        <ScreenEditorView
+          key={active.key}
+          entry={active}
+          entries={entries}
+          status={status(active)}
+          statusOf={status}
+          onOpen={open}
+          onNew={() => setCreating(true)}
+          onConvert={() => setConverting(active)}
+          revealLine={revealLine}
+        />
+      ) : (
+        <ScreensHome entries={entries} status={status} layouts={layouts} onOpen={open} onNew={() => setCreating(true)} />
+      )}
+      {creating && <NewScreenDialog onClose={() => setCreating(false)} onCreated={onCreated} />}
+      {converting && <ConvertDialog entry={converting} onClose={() => setConverting(null)} onConverted={() => setActiveKey(converting.key)} />}
+    </>
+  );
+}
+
+// The screens list ------------------------------------------------------------------
+
+function StatusPill({status}: {status: ScreenStatus}) {
+  const t = useT(screens);
+  return <Pill tone={statusTone[status]}>{t(`status.${status}`)}</Pill>;
+}
+
+function EntryThumbnail({entry, status, layout}: {entry: ScreenEntry; status: ScreenStatus; layout: StudioDocument | null | undefined}) {
+  const root = useProject((state) => state.root) ?? "";
+  const revision = useProject((state) => state.revision);
+  const compiled = useCompiledScreens((state) => state.entries[entry.path]);
+  const compile = useCompiledScreens((state) => state.compile);
+  const needsCompile = status !== "studio" && status !== "missing";
+  useEffect(() => {
+    if (needsCompile) void compile(root, entry.path, revision);
+  }, [needsCompile, root, entry.path, revision, compile]);
+  const doc = useMemo(() => {
+    if (status === "studio" && layout) return layout;
+    const document = compiled?.result?.document;
+    return document ? importCanonical(document).document : null;
+  }, [status, layout, compiled]);
+  if (doc) return <ScreenThumbnail doc={doc} />;
+  return (
+    <div className="checker flex aspect-video w-full items-center justify-center">
+      {compiled?.loading ? <Loader2 className="size-4 animate-spin text-faint-foreground" /> : <TriangleAlert className="size-4 text-faint-foreground" strokeWidth={1.75} />}
+    </div>
+  );
+}
+
+function ScreensHome({entries, status, layouts, onOpen, onNew}: {
+  entries: ScreenEntry[];
+  status(entry: ScreenEntry): ScreenStatus;
+  layouts: Record<string, StudioDocument | null>;
+  onOpen(key: string): void;
+  onNew(): void;
+}) {
+  const t = useT(screens);
+  const diagnostics = useProject((state) => state.diagnostics);
+  const routes = entries.filter((entry) => entry.route);
+  const components = entries.filter((entry) => entry.component);
+  const others = entries.filter((entry) => !entry.registered);
+  const card = (entry: ScreenEntry) => {
+    const state = status(entry);
+    const problems = diagnostics.filter((item) => item.file === entry.path || item.file === tsxPathFor(entry.path));
+    const errors = problems.filter((item) => item.severity === "error").length;
+    return (
+      <button
+        key={entry.key}
+        type="button"
+        onClick={() => onOpen(entry.key)}
+        className="group overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02] text-left transition-[border-color,background-color] duration-150 hover:border-white/20 hover:bg-white/[0.04] focus-visible:border-iris"
+      >
+        <div className="overflow-hidden border-b border-white/[0.06]">
+          {entry.exists ? <EntryThumbnail entry={entry} status={state} layout={layouts[entry.studioPath]} /> : <div className="checker aspect-video" />}
+        </div>
+        <div className="space-y-1.5 px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{entry.route ? t(`stock.${entry.route}` as "stock.title") === `stock.${entry.route}` ? entry.label : t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
+            <StatusPill status={state} />
+          </div>
+          <div className="flex items-center gap-2 text-2xs text-faint-foreground">
+            <span className="min-w-0 flex-1 truncate font-mono">{entry.route ?? entry.source}</span>
+            {errors > 0 && <Pill tone="danger"><CircleAlert className="size-3" />{errors}</Pill>}
+            {errors === 0 && problems.length > 0 && <Pill tone="warning"><TriangleAlert className="size-3" />{problems.length}</Pill>}
+          </div>
+        </div>
+      </button>
+    );
+  };
   return (
     <Panel className="flex-1">
-      <EmptyState icon={Construction} title="ScreensWorkspace" description="This workspace is being built." />
+      <PanelHeader title={t("home.title")} icon={LayoutTemplate} subtitle={t("home.count", {count: entries.length})}>
+        <Button size="xs" onClick={onNew}><Plus />{t("home.new")}</Button>
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {entries.length === 0 ? (
+          <EmptyState icon={LayoutTemplate} title={t("home.emptyTitle")} description={t("home.emptyBody")}>
+            <Button size="sm" onClick={onNew}><Plus />{t("home.new")}</Button>
+          </EmptyState>
+        ) : (
+          <div className="mx-auto max-w-6xl space-y-8 px-6 py-6">
+            <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{t("home.intro")}</p>
+            {routes.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.routes")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{routes.map(card)}</div>
+              </section>
+            )}
+            {components.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.components")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{components.map(card)}</div>
+              </section>
+            )}
+            {others.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.unregistered")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{others.map(card)}</div>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
     </Panel>
   );
 }
+
+function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEntry[]; status(entry: ScreenEntry): ScreenStatus; active: string; onOpen(key: string): void; onNew(): void}) {
+  const t = useT(screens);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1">
+        {entries.map((entry) => (
+          <button
+            key={entry.key}
+            type="button"
+            onClick={() => onOpen(entry.key)}
+            className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", entry.key === active ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+          >
+            <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+            <span className="min-w-0 flex-1 truncate">{entry.route ?? entry.label}</span>
+            <span className={cn("size-1.5 shrink-0 rounded-full", {studio: "bg-iris", detached: "bg-warning", code: "bg-white/30", canonical: "bg-white/30", missing: "bg-danger"}[status(entry)])} title={t(`status.${status(entry)}`)} />
+          </button>
+        ))}
+      </div>
+      <div className="hairline-t p-2">
+        <Button size="xs" variant="ghost" className="w-full" onClick={onNew}><Plus />{t("home.new")}</Button>
+      </div>
+    </div>
+  );
+}
+
+// The editor ----------------------------------------------------------------------------
+
+const easeKeys = ["left", "hcenter", "right", "top", "vcenter", "bottom"] as const;
+
+function measureText(text: string, fontSize: number) {
+  const canvas = measureText as unknown as {canvas?: HTMLCanvasElement};
+  canvas.canvas ??= document.createElement("canvas");
+  const context = canvas.canvas.getContext("2d")!;
+  context.font = `${fontSize}px "Noto Sans TC", "Microsoft JhengHei UI", sans-serif`;
+  const lines = text.split("\n");
+  return {w: Math.max(...lines.map((line) => context.measureText(line).width)) + 4, h: lines.length * fontSize * 1.35};
+}
+
+function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onConvert, revealLine}: {
+  entry: ScreenEntry;
+  entries: ScreenEntry[];
+  status: ScreenStatus;
+  statusOf(entry: ScreenEntry): ScreenStatus;
+  onOpen(key: string | null): void;
+  onNew(): void;
+  onConvert(): void;
+  revealLine: {line: number; nonce: number} | null;
+}) {
+  const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
+  const root = useProject((state) => state.root) ?? "";
+  const manifest = useProject((state) => state.manifest);
+  const revision = useProject((state) => state.revision);
+  const projectDiagnostics = useProject((state) => state.diagnostics);
+  const contract = useScreenContract((state) => state.contract);
+  const editor = useScreenEditor();
+  const {doc, editable, selection, settings} = editor;
+  const [left, setLeft] = useState<LeftTab>("layers");
+  const tsxPath = tsxPathFor(entry.path);
+  const owned = status === "studio";
+  // Timers and compiles finish after renders; they must see the screen's status now.
+  const ownedRef = useRef(owned);
+  ownedRef.current = owned;
+  const studioDocument = useDocument(owned ? entry.studioPath : null);
+  const lastWritten = useRef<string | null>(null);
+  const [drift, setDrift] = useState(false);
+  const [compileState, setCompileState] = useState<{loading: boolean; diagnostics: ScreenDiagnostic[]; sources: Record<number, {line: number}>; indexOf: Map<string, number>; byIndex: Map<number, string>}>({loading: false, diagnostics: [], sources: {}, indexOf: new Map(), byIndex: new Map()});
+  const compile = useCompiledScreens((state) => state.compile);
+
+  // Load the screen: the Studio layout, or the compiled tree of a hand-written one.
+  useEffect(() => {
+    let cancelled = false;
+    const store = useScreenEditor.getState();
+    if (owned) {
+      void useProject.getState().loadText(entry.studioPath).then(async (text) => {
+        if (cancelled) return;
+        try {
+          const parsed = JSON.parse(text) as unknown;
+          if (!isStudioDocument(parsed)) throw new Error("format");
+          lastWritten.current = text;
+          store.load(entry.path, parsed, true);
+          // The TSX must still be what the layout generates; otherwise someone edited it.
+          const current = await fs.read(tsxPath).catch(() => null);
+          const generated = generateTsx(parsed, basename(entry.studioPath)).text;
+          if (!cancelled) setDrift(current !== null && current.replaceAll("\r\n", "\n") !== generated);
+        } catch {
+          store.load(entry.path, null, false);
+          toast.error(t("editor.badLayout"));
+        }
+      });
+    } else if (status !== "missing") {
+      store.load(entry.path, null, false);
+      setCompileState((state) => ({...state, loading: true}));
+      void compile(root, entry.path, revision, true).then((result) => {
+        if (cancelled || ownedRef.current) return;
+        if (result?.document) {
+          const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity});
+          store.load(entry.path, imported.document, false);
+          setCompileState({loading: false, diagnostics: result.diagnostics, sources: result.sources, indexOf: imported.indexOf, byIndex: imported.byIndex});
+        } else setCompileState({loading: false, diagnostics: result?.diagnostics ?? [], sources: {}, indexOf: new Map(), byIndex: new Map()});
+      });
+    } else store.load(entry.path, null, false);
+    return () => {
+      cancelled = true;
+    };
+  }, [entry.path, entry.studioPath, owned, status]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Hand-written screens follow their file: recompile when the project changes.
+  useEffect(() => {
+    if (owned || status === "missing") return;
+    const timer = setTimeout(() => {
+      if (ownedRef.current) return;
+      void compile(root, entry.path, revision).then((result) => {
+        // Converted to a Studio layout meanwhile: the layout is the truth now.
+        if (ownedRef.current) return;
+        if (!result?.document) {
+          if (result) setCompileState((state) => ({...state, diagnostics: result.diagnostics}));
+          return;
+        }
+        const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity});
+        useScreenEditor.getState().load(entry.path, imported.document, false);
+        setCompileState({loading: false, diagnostics: result.diagnostics, sources: result.sources, indexOf: imported.indexOf, byIndex: imported.byIndex});
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Edits are saved: the layout and its generated TSX, through the project store.
+  const editorRevision = useScreenEditor((state) => state.revision);
+  const firstRevision = useRef(editorRevision);
+  useEffect(() => {
+    if (!owned || !doc || !editable || editorRevision === firstRevision.current) return;
+    if (useScreenEditor.getState().gesture) return;
+    const written = writeStudioScreen(entry.studioPath, doc);
+    lastWritten.current = written.studio;
+    setDrift(false);
+  }, [editorRevision]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The layout file changed outside the Studio (VS Code, git): take it in.
+  useEffect(() => {
+    const text = studioDocument?.text;
+    if (!owned || text === undefined || text === lastWritten.current) return;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (!isStudioDocument(parsed)) return;
+      lastWritten.current = text;
+      const store = useScreenEditor.getState();
+      if (store.doc && serializeStudio(store.doc) !== text) store.external(parsed);
+    } catch {
+      // Half-written JSON: wait for the next change.
+    }
+  }, [studioDocument?.text, owned]);
+
+  // Preview data.
+  const uiData = useMemo(() => uiDataOf(manifest?.settings as Record<string, unknown> | undefined), [manifest?.settings]);
+  const mockOverrides = useScreenEditor((state) => state.mockOverrides);
+  const mock = useMemo<MockState | null>(() => {
+    if (settings.preview !== "data") return null;
+    const base = defaultMock(locale, uiData);
+    return {...base, values: {...base.values, ...mockOverrides}};
+  }, [settings.preview, locale, uiData, mockOverrides]);
+  const scene = useMemo(() => (doc ? resolveScene(doc, {mock, strings: contract.strings, measure: measureText}) : null), [doc, mock, contract.strings]);
+  const themeFontPath = (manifest?.assets ?? []).find((asset) => asset.kind === "font")?.source;
+  // Text without its own font is drawn in the project's font, as the game's theme does.
+  const themeFont = useProjectFont(themeFontPath);
+  const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, design: settings.preview === "design", revision};
+
+  useEffect(() => {
+    if (doc) useCanvasView.getState().setScene(doc.scene.width, doc.scene.height);
+  }, [doc?.scene.width, doc?.scene.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fitted = useRef<string | null>(null);
+  const viewport = useCanvasView((state) => state.viewport);
+  useEffect(() => {
+    if (!doc || fitted.current === entry.path || viewport.w < 50) return;
+    fitted.current = entry.path;
+    requestAnimationFrame(() => useCanvasView.getState().fit());
+  }, [doc, entry.path, viewport.w]);
+
+  // Diagnostics for this screen.
+  const generatedLines = useMemo(() => (doc && owned ? generateTsx(doc, basename(entry.studioPath)).lines : new Map<string, number>()), [doc, owned, entry.studioPath]);
+  const nodeAtLine = useCallback((line: number | undefined): string | undefined => {
+    if (!line) return undefined;
+    if (owned) {
+      let best: [string, number] | undefined;
+      for (const [id, start] of generatedLines) if (start <= line && (!best || start > best[1])) best = [id, start];
+      return best?.[0];
+    }
+    let bestIndex: number | undefined;
+    let bestLine = -1;
+    for (const [index, source] of Object.entries(compileState.sources)) if (source.line <= line && source.line > bestLine) {
+      bestLine = source.line;
+      bestIndex = Number(index);
+    }
+    return bestIndex === undefined ? undefined : compileState.byIndex.get(bestIndex);
+  }, [owned, generatedLines, compileState]);
+  const diagnostics = useMemo(() => {
+    const own = projectDiagnostics.filter((item) => item.file === tsxPath || item.file === entry.path).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined}));
+    const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line));
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details}))];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path]);
+
+  // Reveal at a line.
+  useEffect(() => {
+    if (!revealLine || !scene) return;
+    const id = nodeAtLine(revealLine.line);
+    if (id) useScreenEditor.getState().select([id]);
+  }, [revealLine?.nonce, scene !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const routes = Object.keys(manifest?.uiEntryPoints ?? {});
+  const selectedLine = (() => {
+    const id = selection[0];
+    if (!id) return undefined;
+    if (owned) return generatedLines.get(id);
+    const index = compileState.indexOf.get(id);
+    return index === undefined ? undefined : compileState.sources[index]?.line;
+  })();
+
+  // Editing actions ----------------------------------------------------------------
+  const run = (change: (doc: StudioDocument, scene: ResolvedScene) => StudioDocument | {document: StudioDocument; ids: string[]}, options?: {coalesce?: string}) => {
+    if (!scene || !editable) return;
+    const store = useScreenEditor.getState();
+    let selected: string[] | undefined;
+    store.update((current) => {
+      const result = change(current, scene);
+      if ("document" in result) {
+        selected = result.ids;
+        return result.document;
+      }
+      return result;
+    }, options);
+    if (selected) store.select(selected);
+  };
+
+  const insert = useCallback((payload: InsertPayload, at?: {x: number; y: number}, parentId?: string | null) => {
+    if (!doc || !scene || !editable) return;
+    const scale = Math.min(doc.scene.width / 1920, doc.scene.height / 1080);
+    let node: StudioNode;
+    if (payload.kind === "node") node = createNode(payload.type, locale, scale);
+    else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, locale, scale);
+    else {
+      node = createNode("Image", locale, scale);
+      node.props = {...node.props, name: payload.path.split("/").pop()!.replace(/\.[^.]+$/u, "").replace(/[^A-Za-z0-9_]/gu, "") || "Image", path: payload.path, scaleMode: "Fit"};
+      const image = new Image();
+      image.src = `${root}/${payload.path}`;
+    }
+    const target = parentId !== undefined && parentId !== null ? parentId : insertionParent(doc, scene, selection);
+    const size = (node.props.size as number[] | undefined) ?? [200, 100];
+    const view = useCanvasView.getState();
+    const point = at ?? {x: (view.viewport.w / 2 - view.x) / view.zoom, y: (view.viewport.h / 2 - view.y) / view.zoom};
+    const placeAt = node.props.fill === true ? undefined : {x: Math.round(point.x - (size[0] ?? 0) / 2), y: Math.round(point.y - (size[1] ?? 0) / 2)};
+    run((current, resolved) => addNodes(current, resolved, target, [node], placeAt));
+    setLeft("layers");
+  }, [doc, scene, editable, locale, selection, root]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copy = () => {
+    if (!doc || !scene) return;
+    const ids = topLevel(scene, selection);
+    const nodes: StudioNode[] = [];
+    walk(doc.nodes, (node) => {
+      if (ids.includes(node.id)) {
+        nodes.push(node);
+        return false;
+      }
+    });
+    if (nodes.length) screenClipboard.set(nodes);
+  };
+  const paste = () => {
+    const nodes = screenClipboard.get();
+    if (!doc || !scene || nodes.length === 0) return;
+    const target = insertionParent(doc, scene, selection);
+    run((current, resolved) => addNodes(current, resolved, target, nodes.map(cloneWithNewIds)));
+  };
+  const nudge = (dx: number, dy: number) => run((current, resolved) => moveBy(current, resolved, selection, dx, dy), {coalesce: "nudge"});
+  const alignTo = (edge: AlignEdge) => run((current, resolved) => align(current, resolved, selection, edge));
+  const selectedBoxes = selection.map((id) => scene?.byId.get(id)).filter((box): box is Box => !!box);
+  const has = selection.length > 0;
+  const canUngroup = selectedBoxes.length === 1 && selectedBoxes[0]!.node.children.length > 0 && !nodeSpecs[selectedBoxes[0]!.node.type].template;
+
+  const canvasHasPointer = () => useCanvasView.getState().pointerInside || document.activeElement?.closest("[data-screen-canvas]") !== null;
+  // Plain keys (arrows, Enter, Delete, Esc) act on the canvas only when focus
+  // is not on another control, so buttons and lists keep their own keys.
+  const canvasKeys = () => {
+    const active = document.activeElement;
+    return !active || active === document.body || active.closest("[data-screen-canvas]") !== null || active.closest('[role="tree"]') !== null;
+  };
+  useRegisterCommands(() => {
+    const group_ = t("cmd.group");
+    const can = () => editable && has;
+    return [
+      {id: "screens.undo", title: t("cmd.undo"), icon: Undo2, shortcut: "mod+z", group: group_, enabled: () => editable && useScreenEditor.getState().past.length > 0, run: () => useScreenEditor.getState().undo()},
+      {id: "screens.redo", title: t("cmd.redo"), icon: Redo2, shortcut: "mod+shift+z", group: group_, enabled: () => editable && useScreenEditor.getState().future.length > 0, run: () => useScreenEditor.getState().redo()},
+      {id: "screens.redo.alt", title: t("cmd.redo"), shortcut: "mod+y", hidden: true, enabled: () => editable, run: () => useScreenEditor.getState().redo()},
+      {id: "screens.duplicate", title: t("cmd.duplicate"), icon: Copy, shortcut: "mod+d", group: group_, enabled: can, run: () => run((current, resolved) => duplicate(current, resolved, selection))},
+      {id: "screens.copy", title: t("cmd.copy"), icon: Copy, shortcut: "mod+c", group: group_, enabled: () => has, run: copy},
+      {id: "screens.cut", title: t("cmd.cut"), icon: Scissors, shortcut: "mod+x", group: group_, enabled: can, run: () => {
+        copy();
+        run((current, resolved) => remove(current, resolved, selection));
+      }},
+      {id: "screens.paste", title: t("cmd.paste"), icon: ClipboardPaste, shortcut: "mod+v", group: group_, enabled: () => editable && screenClipboard.get().length > 0, run: paste},
+      {id: "screens.delete", title: t("cmd.delete"), icon: Trash2, shortcut: "delete", group: group_, enabled: () => can() && canvasKeys(), run: () => run((current, resolved) => remove(current, resolved, selection))},
+      {id: "screens.delete.alt", title: t("cmd.delete"), shortcut: "backspace", hidden: true, enabled: () => can() && canvasKeys(), run: () => run((current, resolved) => remove(current, resolved, selection))},
+      {id: "screens.group", title: t("cmd.groupNodes"), icon: Group, shortcut: "mod+g", group: group_, enabled: can, run: () => run((current, resolved) => {
+        const result = group(current, resolved, selection);
+        return {document: result.document, ids: result.id ? [result.id] : selection};
+      })},
+      {id: "screens.ungroup", title: t("cmd.ungroup"), icon: Ungroup, shortcut: "mod+shift+g", group: group_, enabled: () => editable && canUngroup, run: () => run((current, resolved) => ungroup(current, resolved, selection[0]!))},
+      {id: "screens.selectAll", title: t("cmd.selectAll"), shortcut: "mod+a", group: group_, enabled: () => !!scene && canvasKeys(), run: () => {
+        const store = useScreenEditor.getState();
+        const level = store.scope ?? (selection[0] ? scene?.byId.get(selection[0])?.parentId : undefined) ?? doc?.nodes[0]?.id;
+        store.select(scene ? [...scene.byId.values()].filter((box) => box.parentId === level && !box.locked).map((box) => box.id) : []);
+      }},
+      {id: "screens.deselect", title: t("cmd.deselect"), shortcut: "escape", hidden: true, enabled: () => canvasKeys() && (has || !!useScreenEditor.getState().scope), run: () => {
+        const store = useScreenEditor.getState();
+        if (store.selection.length) store.select([]);
+        else store.setScope(null);
+      }},
+      {id: "screens.selectParent", title: t("cmd.selectParent"), shortcut: "shift+enter", group: group_, enabled: () => canvasKeys() && selectedBoxes.length === 1 && !!selectedBoxes[0]!.parentId, run: () => useScreenEditor.getState().select([selectedBoxes[0]!.parentId!])},
+      {id: "screens.selectChildren", title: t("cmd.selectChildren"), shortcut: "enter", group: group_, enabled: () => canvasKeys() && selectedBoxes.length === 1 && selectedBoxes[0]!.node.children.length > 0, run: () => {
+        const store = useScreenEditor.getState();
+        store.setScope(selectedBoxes[0]!.id);
+        store.select(selectedBoxes[0]!.node.children.map((node) => node.id));
+      }},
+      {id: "screens.front", title: t("cmd.front"), icon: BringToFront, shortcut: "mod+shift+]", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "front"))},
+      {id: "screens.back", title: t("cmd.back"), icon: SendToBack, shortcut: "mod+shift+[", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "back"))},
+      {id: "screens.forward", title: t("cmd.forward"), shortcut: "mod+]", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "forward"))},
+      {id: "screens.backward", title: t("cmd.backward"), shortcut: "mod+[", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "backward"))},
+      {id: "screens.hide", title: t("cmd.hide"), icon: Eye, shortcut: "mod+shift+h", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {hidden: !selectedBoxes.every((box) => box.node.editor?.hidden)}))},
+      {id: "screens.lock", title: t("cmd.lock"), icon: Lock, shortcut: "mod+shift+l", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {locked: !selectedBoxes.every((box) => box.node.editor?.locked)}))},
+      ...([["arrowleft", -1, 0], ["arrowright", 1, 0], ["arrowup", 0, -1], ["arrowdown", 0, 1]] as const).flatMap(([key, dx, dy]) => [
+        {id: `screens.nudge.${key}`, title: t("cmd.nudge"), shortcut: key, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx, dy)},
+        {id: `screens.nudge10.${key}`, title: t("cmd.nudge"), shortcut: `shift+${key}`, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx * 10, dy * 10)},
+      ]),
+      ...easeKeys.map((edge) => ({id: `screens.align.${edge}`, title: t(`align.${edge}`), group: group_, enabled: can, run: () => alignTo(edge)})),
+      {id: "screens.distributeX", title: t("align.distributeX"), icon: AlignHorizontalDistributeCenter, group: group_, enabled: () => editable && selection.length >= 3, run: () => run((current, resolved) => distribute(current, resolved, selection, "x"))},
+      {id: "screens.distributeY", title: t("align.distributeY"), icon: AlignVerticalDistributeCenter, group: group_, enabled: () => editable && selection.length >= 3, run: () => run((current, resolved) => distribute(current, resolved, selection, "y"))},
+      {id: "screens.fit", title: t("cmd.fit"), icon: Maximize, shortcut: "mod+0", group: group_, allowInInput: false, run: () => useCanvasView.getState().fit()},
+      {id: "screens.actual", title: t("cmd.actual"), shortcut: "mod+1", group: group_, enabled: canvasHasPointer, run: () => useCanvasView.getState().actual()},
+      {id: "screens.actual.alt", title: t("cmd.actual"), shortcut: "shift+0", hidden: true, run: () => useCanvasView.getState().actual()},
+      {id: "screens.zoomIn", title: t("cmd.zoomIn"), icon: ZoomIn, shortcut: "mod+=", group: group_, run: () => useCanvasView.getState().zoomAt(1.25)},
+      {id: "screens.zoomIn.alt", title: t("cmd.zoomIn"), shortcut: "mod+shift+=", hidden: true, run: () => useCanvasView.getState().zoomAt(1.25)},
+      {id: "screens.zoomOut", title: t("cmd.zoomOut"), icon: ZoomOut, shortcut: "mod+-", group: group_, run: () => useCanvasView.getState().zoomAt(0.8)},
+      {id: "screens.zoomSelection", title: t("cmd.zoomSelection"), shortcut: "shift+2", group: group_, enabled: () => has, run: () => {
+        const box = selectedBoxes[0];
+        if (box) useCanvasView.getState().centerOn(box.rect);
+      }},
+      {id: "screens.grid", title: t("cmd.grid"), icon: Grid2x2, shortcut: "mod+'", group: group_, run: () => useScreenEditor.getState().setSettings({showGrid: !useScreenEditor.getState().settings.showGrid})},
+      {id: "screens.rulers", title: t("cmd.rulers"), icon: Ruler, shortcut: "shift+r", group: group_, run: () => useScreenEditor.getState().setSettings({rulers: !useScreenEditor.getState().settings.rulers})},
+      {id: "screens.preview", title: t("cmd.preview"), icon: Database, shortcut: "mod+e", group: group_, run: () => useScreenEditor.getState().setSettings({preview: useScreenEditor.getState().settings.preview === "data" ? "design" : "data"})},
+      ...([["t", "Text"], ["b", "Button"], ["f", "Group"], ["r", "ColorRect"], ["i", "Image"]] as const).map(([key, type]) => ({
+        id: `screens.insert.${type}`, title: t("cmd.insert", {type: t(`type.${type}`)}), shortcut: key, group: group_, enabled: () => editable && canvasKeys(), run: () => insert({kind: "node", type}),
+      })),
+      {id: "screens.openTsx", title: t("cmd.openTsx"), icon: Code2, group: group_, run: () => void openExternally(tsxPath, selectedLine)},
+      {id: "screens.list", title: t("cmd.list"), icon: LayoutTemplate, group: group_, run: () => onOpen(null)},
+      {id: "screens.new", title: t("home.new"), icon: Plus, group: group_, run: onNew},
+    ];
+  }, [t, editable, selection, scene, doc, insert, selectedLine, tsxPath, canUngroup]);
+
+  const menu = (
+    <ContextMenuContent className="w-56">
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => duplicate(current, resolved, selection))}><Copy />{t("cmd.duplicate")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+d" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={!has} onSelect={copy}><Copy />{t("cmd.copy")}</ContextMenuItem>
+      <ContextMenuItem disabled={!editable || screenClipboard.get().length === 0} onSelect={paste}><ClipboardPaste />{t("cmd.paste")}</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => {
+        const result = group(current, resolved, selection);
+        return {document: result.document, ids: result.id ? [result.id] : selection};
+      })}><Group />{t("cmd.groupNodes")}</ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !canUngroup} onSelect={() => run((current, resolved) => ungroup(current, resolved, selection[0]!))}><Ungroup />{t("cmd.ungroup")}</ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => arrange(current, selection, "front"))}><BringToFront />{t("cmd.front")}</ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => arrange(current, selection, "back"))}><SendToBack />{t("cmd.back")}</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => setEditorFlags(current, selection, {locked: true}))}><Lock />{t("layers.lock")}</ContextMenuItem>
+      <ContextMenuItem disabled={selectedLine === undefined} onSelect={() => void openExternally(tsxPath, selectedLine)}><Code2 />{t("cmd.openAtLine")}</ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem variant="destructive" disabled={!editable || !has} onSelect={() => run((current, resolved) => remove(current, resolved, selection))}><Trash2 />{t("cmd.delete")}</ContextMenuItem>
+    </ContextMenuContent>
+  );
+
+  const zoom = useCanvasView((state) => state.zoom);
+  const play = usePlay();
+
+  return (
+    <>
+      {/* Left: layers, insert, screens. */}
+      <Panel className="w-[260px] shrink-0">
+        <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
+          <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
+          <Segmented
+            size="xs"
+            className="flex-1"
+            value={left}
+            options={[
+              {value: "layers", label: t("tab.layers"), icon: Layers},
+              {value: "insert", label: t("tab.insert"), icon: Shapes},
+              {value: "screens", label: t("tab.screens"), icon: LayoutTemplate},
+            ]}
+            onChange={(value) => setLeft(value as LeftTab)}
+          />
+        </div>
+        {left === "screens" ? (
+          <ScreenList entries={entries} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
+        ) : left === "insert" ? (
+          <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} />
+        ) : doc && scene ? (
+          <LayersPanel doc={doc} scene={scene} route={entry.route} editable={editable} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>
+        )}
+      </Panel>
+
+      {/* Centre: toolbar, canvas, problems. */}
+      <Panel className="min-w-0 flex-1">
+        <header className="hairline-b flex h-10 shrink-0 items-center gap-1 px-2">
+          <div className="flex min-w-0 items-center gap-2 pr-1">
+            <span className="truncate text-xs font-medium text-foreground">{entry.route ?? entry.label}</span>
+            <StatusPill status={status} />
+          </div>
+          <ToolbarDivider />
+          <IconButton icon={Undo2} label={t("cmd.undo")} shortcut="mod+z" disabled={!editable || editor.past.length === 0} onClick={() => editor.undo()} />
+          <IconButton icon={Redo2} label={t("cmd.redo")} shortcut="mod+shift+z" disabled={!editable || editor.future.length === 0} onClick={() => editor.redo()} />
+          <ToolbarDivider />
+          {selection.length > 1 && editable && (
+            <>
+              {([["left", AlignStartVertical], ["hcenter", AlignCenterVertical], ["right", AlignEndVertical], ["top", AlignStartHorizontal], ["vcenter", AlignCenterHorizontal], ["bottom", AlignEndHorizontal]] as const).map(([edge, Icon]) => (
+                <IconButton key={edge} icon={Icon} label={t(`align.${edge}`)} onClick={() => alignTo(edge)} />
+              ))}
+              {selection.length >= 3 && <IconButton icon={AlignHorizontalDistributeCenter} label={t("align.distributeX")} onClick={() => run((current, resolved) => distribute(current, resolved, selection, "x"))} />}
+              {selection.length >= 3 && <IconButton icon={AlignVerticalDistributeCenter} label={t("align.distributeY")} onClick={() => run((current, resolved) => distribute(current, resolved, selection, "y"))} />}
+              <ToolbarDivider />
+            </>
+          )}
+          <Segmented
+            size="xs"
+            value={settings.preview}
+            options={[{value: "design", label: t("preview.design"), title: t("preview.designHint")}, {value: "data", label: t("preview.data"), icon: Database, title: t("preview.dataHint")}]}
+            onChange={(value) => editor.setSettings({preview: value})}
+          />
+          {settings.preview === "data" && doc && <PreviewDataPopover doc={doc} />}
+          <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"}
+            onClick={() => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"})} />
+          <div className="ml-auto flex items-center gap-0.5">
+            <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
+            <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
+            <ToolbarDivider />
+            <IconButton icon={ZoomOut} label={t("cmd.zoomOut")} shortcut="mod+-" onClick={() => useCanvasView.getState().zoomAt(0.8)} />
+            <button type="button" onClick={() => useCanvasView.getState().fit()} title={t("cmd.fit")} className="h-7 w-12 rounded-md font-mono text-2xs text-muted-foreground tabular-nums hover:bg-white/[0.07] hover:text-foreground">{Math.round(zoom * 100)}%</button>
+            <IconButton icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onClick={() => useCanvasView.getState().zoomAt(1.25)} />
+            <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
+            <ToolbarDivider />
+            <OpenExternalButton path={tsxPath} line={selectedLine} label={t("cmd.openTsx")} />
+            <IconButton icon={Play} label={entry.route === "title" || entry.route === "hud" ? t("cmd.play") : t("cmd.playTitle")} shortcut="f5" active={play.status === "running"}
+              onClick={() => void (play.status === "running" ? play.stop() : play.start())} />
+          </div>
+        </header>
+        {!owned && status !== "missing" && (
+          <Banner tone={status === "detached" ? "warning" : "neutral"}>
+            <span className="min-w-0 flex-1">{status === "detached" ? t("banner.detached") : status === "canonical" ? t("banner.canonical") : t("banner.code")}</span>
+            {status === "detached" && (
+              <Button size="xs" variant="ghost" onClick={() => void regenerate(entry).then((trashed) => {
+                toast.success(t("banner.regenerated"), {description: trashed ? t("convert.backup") : undefined});
+              })}>{t("banner.useLayout")}</Button>
+            )}
+            <Button size="xs" onClick={onConvert}><ArrowRightLeft />{status === "detached" ? t("banner.reconvert") : t("banner.convert")}</Button>
+          </Banner>
+        )}
+        {!entry.registered && entry.kind === "scene" && (
+          <Banner tone="neutral">
+            <span className="min-w-0 flex-1">{t("banner.unregistered")}</span>
+            <Button size="xs" variant="ghost" onClick={() => {
+              const route = entry.label.replace(/[^A-Za-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").toLowerCase() || "screen";
+              void registerScreen(entry, route).then(() => {
+                toast.success(t("banner.registered", {route}));
+                onOpen(route);
+              });
+            }}>{t("banner.register", {route: entry.label.replace(/[^A-Za-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").toLowerCase() || "screen"})}</Button>
+          </Banner>
+        )}
+        {owned && drift && (
+          <Banner tone="warning">
+            <span className="min-w-0 flex-1">{t("banner.drift")}</span>
+            <Button size="xs" variant="ghost" onClick={onConvert}>{t("banner.keepTsx")}</Button>
+            <Button size="xs" onClick={() => {
+              if (doc) writeStudioScreen(entry.studioPath, doc, {immediate: true});
+              setDrift(false);
+            }}>{t("banner.useLayout")}</Button>
+          </Banner>
+        )}
+        {doc && scene ? (
+          <ScreenCanvas
+            scene={scene}
+            context={context}
+            editable={editable}
+            background={settings.background}
+            menu={menu}
+            onInsert={(payload, at, parentId) => insert(payload, at, parentId)}
+            onEditText={(box) => {
+              const props = box.node.props;
+              if (!nodeSpecs[box.node.type].text || props.textKey !== undefined || record(props.bind)?.text !== undefined) return false;
+              return true;
+            }}
+          />
+        ) : status === "missing" ? (
+          <EmptyState icon={TriangleAlert} title={t("editor.missingTitle")} description={t("editor.missingBody", {file: entry.source})} />
+        ) : compileState.loading || !doc ? (
+          compileState.diagnostics.some((item) => item.severity === "error") ? (
+            <EmptyState icon={CircleAlert} title={t("editor.compileFailed")} description={t("editor.compileFailedBody")}>
+              <Button size="sm" variant="ghost" onClick={() => void openExternally(entry.path, compileState.diagnostics.find((item) => item.line)?.line)}><Code2 />{t("cmd.openTsx")}</Button>
+              <Button size="sm" variant="ghost" onClick={() => void compile(root, entry.path, revision, true).then(() => useProject.getState().refreshFiles())}><RefreshCw />{t("editor.retry")}</Button>
+            </EmptyState>
+          ) : (
+            <div className="flex flex-1 items-center justify-center gap-2 text-xs text-faint-foreground"><Loader2 className="size-4 animate-spin" />{t("editor.compiling")}</div>
+          )
+        ) : null}
+        <ProblemsBar diagnostics={diagnostics} onPick={(item) => {
+          const id = nodeAtLine(item.line);
+          if (id) useScreenEditor.getState().select([id]);
+          else void openExternally(tsxPath, item.line);
+        }} onOpenLine={(line) => void openExternally(tsxPath, line)} />
+      </Panel>
+
+      {/* Right: inspector. */}
+      <Panel className="w-[300px] shrink-0">
+        <PanelHeader title={t("inspector.title")} subtitle={selection.length > 0 ? t("inspector.selected", {count: selection.length}) : undefined}>
+          {selectedLine !== undefined && <IconButton icon={Code2} label={t("cmd.openAtLine")} onClick={() => void openExternally(tsxPath, selectedLine)} />}
+        </PanelHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {doc && scene ? (
+            <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined} />
+          ) : null}
+        </div>
+      </Panel>
+    </>
+  );
+}
+
+function Banner({tone, children}: {tone: "warning" | "neutral"; children: React.ReactNode}) {
+  return (
+    <div className={cn("hairline-b flex shrink-0 items-center gap-2 px-3 py-2 text-xs leading-relaxed", tone === "warning" ? "bg-warning/[0.07] text-warning" : "bg-white/[0.025] text-muted-foreground")}>
+      {children}
+    </div>
+  );
+}
+
+interface ProblemItem {
+  severity: string;
+  code: string;
+  message: string;
+  line?: number;
+  details?: string;
+}
+
+function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemItem[]; onPick(item: ProblemItem): void; onOpenLine(line?: number): void}) {
+  const t = useT(screens);
+  const [open, setOpen] = useState(false);
+  const errors = diagnostics.filter((item) => item.severity === "error").length;
+  const warnings = diagnostics.length - errors;
+  const validation = useProject((state) => state.validation);
+  return (
+    <div className="hairline-t shrink-0">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-7 w-full items-center gap-2 px-3 text-2xs text-muted-foreground hover:text-foreground">
+        {validation.state === "running" ? <Loader2 className="size-3 animate-spin" /> : diagnostics.length === 0 ? <span className="size-1.5 rounded-full bg-success" /> : null}
+        {diagnostics.length === 0 ? t("problems.none") : (
+          <>
+            {errors > 0 && <Pill tone="danger"><CircleAlert className="size-3" />{errors}</Pill>}
+            {warnings > 0 && <Pill tone="warning"><TriangleAlert className="size-3" />{warnings}</Pill>}
+            <span>{t("problems.title")}</span>
+          </>
+        )}
+        <span className="ml-auto">{t("problems.hint")}</span>
+      </button>
+      {open && diagnostics.length > 0 && (
+        <ul className="max-h-40 overflow-y-auto pb-1">
+          {diagnostics.map((item, index) => (
+            <li key={index} className="flex items-start gap-2 px-3 py-1 text-xs hover:bg-white/[0.04]">
+              {item.severity === "error" ? <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" /> : <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warning" />}
+              <button type="button" onClick={() => onPick(item)} className="min-w-0 flex-1 text-left">
+                <span className="text-foreground">{item.message}</span>
+                {item.details && <span className="block truncate text-2xs text-faint-foreground">{item.details}</span>}
+              </button>
+              <button type="button" onClick={() => onOpenLine(item.line)} className="shrink-0 font-mono text-2xs text-faint-foreground hover:text-foreground">{item.code}{item.line ? `:${item.line}` : ""}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Paths this screen reads, with switches and values for the preview. */
+function PreviewDataPopover({doc}: {doc: StudioDocument}) {
+  const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
+  const overrides = useScreenEditor((state) => state.mockOverrides);
+  const setMock = useScreenEditor((state) => state.setMock);
+  const manifest = useProject((state) => state.manifest);
+  const base = useMemo(() => defaultMock(locale, uiDataOf(manifest?.settings as Record<string, unknown> | undefined)), [locale, manifest?.settings]);
+  const paths = useMemo(() => {
+    const conditions = new Set<string>();
+    const texts = new Set<string>();
+    walk(doc.nodes, (node) => {
+      for (const key of ["visibleWhen", "enabledWhen"]) {
+        const value = str(node.props[key]);
+        if (value && !value.replace(/^!/u, "").startsWith("item.")) conditions.add(value.replace(/^!/u, ""));
+      }
+      const bind = record(node.props.bind) ?? {};
+      for (const [key, value] of Object.entries(bind)) {
+        const path = typeof value === "string" ? value.replace(/^!/u, "") : str(record(value)?.path);
+        if (!path || path.startsWith("item.")) continue;
+        if (key === "text") texts.add(path);
+        else conditions.add(path);
+      }
+    });
+    return {conditions: [...conditions].sort(), texts: [...texts].sort()};
+  }, [doc]);
+  const value = (path: string): JsonValue | undefined => overrides[path] ?? base.values[path];
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button type="button" className="h-7 rounded-md px-2 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 space-y-3 p-3" align="start">
+        <p className="text-2xs leading-relaxed text-faint-foreground">{t("preview.popoverHint")}</p>
+        {paths.conditions.length === 0 && paths.texts.length === 0 && <p className="text-xs text-faint-foreground">{t("preview.nothing")}</p>}
+        {paths.conditions.length > 0 && (
+          <div className="space-y-1">
+            {paths.conditions.map((path) => {
+              const current = value(path);
+              const on = current === undefined ? true : current === true || (typeof current === "number" && current !== 0);
+              return (
+                <div key={path} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={path}>{path}</span>
+                  <SwitchInput value={on} onCommit={(next) => setMock(path, next)} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {paths.texts.map((path) => (
+          <label key={path} className="block space-y-1">
+            <span className="block truncate font-mono text-2xs text-muted-foreground">{path}</span>
+            <input
+              defaultValue={String(value(path) ?? "")}
+              onBlur={(event) => setMock(path, event.target.value)}
+              className="well h-7 w-full rounded-md px-2 text-xs text-foreground outline-none focus:border-ring/60"
+            />
+          </label>
+        ))}
+        {Object.keys(overrides).length > 0 && (
+          <button type="button" className="text-2xs text-iris hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+

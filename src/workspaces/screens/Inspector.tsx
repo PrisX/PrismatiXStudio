@@ -1,0 +1,1023 @@
+import {useMemo, type ReactNode} from "react";
+import {
+  AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
+  AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowDownToLine, ArrowUpToLine,
+  CircleCheck, CircleDashed, FoldVertical, Play, ShieldCheck, TriangleAlert,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useLocale, useT} from "@/lib/i18n";
+import {screens} from "@/lib/i18n/messages/screens";
+import {useProject} from "@/lib/project/store";
+import {useScreenContract, uiDataOf} from "@/lib/screens/client";
+import {useScreenEditor} from "@/lib/screens/editor";
+import {union, type Rect} from "@/lib/screens/layout";
+import {nodeName, nodeSpecs, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {align, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
+import {playerName, playerNameRoles, playerNamesByRoute, runtimeTypeOf} from "@/lib/screens/player-names";
+import type {Box, ResolvedScene} from "@/lib/screens/resolve";
+import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
+import {IconButton, Pill, Section, Segmented} from "@/components/studio/primitives";
+import {OpenExternalButton} from "@/components/studio/open-external";
+import {nodeIcons} from "./icons";
+import {
+  ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, itemFieldsFor, type ActionValue,
+} from "./fields";
+
+const mixed = Symbol("mixed");
+type Value = JsonValue | undefined | typeof mixed;
+
+/** Props shared by every selected node; differing values are `mixed`. */
+function commonProps(nodes: StudioNode[]): Record<string, Value> {
+  const keys = new Set(nodes.flatMap((node) => Object.keys(node.props)));
+  const result: Record<string, Value> = {};
+  for (const key of keys) {
+    const first = JSON.stringify(nodes[0]!.props[key]);
+    result[key] = nodes.every((node) => JSON.stringify(node.props[key]) === first) ? nodes[0]!.props[key] : mixed;
+  }
+  return result;
+}
+
+const val = <T extends JsonValue>(value: Value, guard: (input: unknown) => input is T): T | undefined => (value !== mixed && guard(value) ? value : undefined);
+const isNum = (value: unknown): value is number => typeof value === "number";
+const isStr = (value: unknown): value is string => typeof value === "string";
+const isBool = (value: unknown): value is boolean => typeof value === "boolean";
+
+interface EditApi {
+  ids: string[];
+  props: Record<string, Value>;
+  style: Record<string, Value>;
+  set(key: string, value: JsonValue | undefined, coalesce?: boolean): void;
+  setStyle(key: string, value: JsonValue | undefined, coalesce?: boolean): void;
+  patch(change: (props: Props, node: StudioNode) => Props, key?: string): void;
+}
+
+function useEditApi(nodes: StudioNode[]): EditApi {
+  const update = useScreenEditor((state) => state.update);
+  const ids = nodes.map((node) => node.id);
+  const props = commonProps(nodes);
+  const style = commonProps(nodes.map((node) => ({...node, props: (record(node.props.style) ?? {}) as Props})));
+  const key = ids.join(",");
+  return {
+    ids, props, style,
+    set: (name, value, coalesce) => update((doc) => setProps(doc, ids, (current) => ({...current, [name]: value})), {coalesce: coalesce ? `${key}:${name}` : undefined}),
+    setStyle: (name, value, coalesce) => update((doc) => setProps(doc, ids, (current) => {
+      const next = {...(record(current.style) ?? {}), [name]: value} as Record<string, JsonValue | undefined>;
+      for (const entry of Object.keys(next)) if (next[entry] === undefined) delete next[entry];
+      return {...current, style: Object.keys(next).length > 0 ? next as JsonValue : undefined};
+    }), {coalesce: coalesce ? `${key}:style.${name}` : undefined}),
+    patch: (change, name) => update((doc) => setProps(doc, ids, change), {coalesce: name ? `${key}:${name}` : undefined}),
+  };
+}
+
+function MixedNote({value}: {value: Value}) {
+  const t = useT(screens);
+  return value === mixed ? <span className="text-2xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
+}
+
+export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath}: {
+  doc: StudioDocument;
+  scene: ResolvedScene;
+  route?: string;
+  editable: boolean;
+  routes: string[];
+  tsxPath: string;
+  studioPath?: string;
+}) {
+  const selection = useScreenEditor((state) => state.selection);
+  const boxes = selection.map((id) => scene.byId.get(id)).filter((box): box is Box => !!box);
+  if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} />;
+  return <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} />;
+}
+
+function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box[]; doc: StudioDocument; scene: ResolvedScene; route?: string; editable: boolean; routes: string[]}) {
+  const t = useT(screens);
+  const nodes = boxes.map((box) => box.node);
+  const edit = useEditApi(nodes);
+  const single = boxes.length === 1 ? boxes[0]! : null;
+  const types = new Set(nodes.map((node) => node.type));
+  const type = types.size === 1 ? nodes[0]!.type : null;
+  const spec = type ? nodeSpecs[type] : null;
+  const allText = nodes.every((node) => nodeSpecs[node.type].text);
+  const Icon = type ? nodeIcons[type] : null;
+  const settings = useProject((state) => state.manifest?.settings);
+  const uiData = useMemo(() => uiDataOf(settings as Record<string, unknown> | undefined), [settings]);
+
+  // Inside an item template, bindings can use item.<field>.
+  const itemFields = useMemo(() => {
+    if (!single) return [];
+    let cursor: Box | undefined = single;
+    while (cursor) {
+      if (nodeSpecs[cursor.node.type].flow === "items") return itemFieldsFor(str(record(cursor.node.props.items)?.path), uiData);
+      cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined;
+    }
+    return [];
+  }, [single, scene, uiData]);
+  const inTemplate = itemFields.length > 0;
+
+  const name = single ? nodeName(single.node) : "";
+  const required = single ? playerName(route, name) : null;
+  const typeMismatch = required && single && required.types.length > 0 && !required.types.includes(runtimeTypeOf(single.node.type, single.node.props));
+
+  return (
+    <fieldset disabled={!editable} className="min-w-0">
+      <div className="hairline-b space-y-2 px-3 py-3">
+        <div className="flex items-center gap-2">
+          {Icon && <Icon className="size-4 shrink-0 text-iris" strokeWidth={1.75} />}
+          {single ? (
+            <TextInput value={name} onCommit={(value) => value.trim() && edit.set("name", value.trim())} className="h-7 font-medium" aria-label={t("inspector.name")} />
+          ) : (
+            <span className="text-xs text-foreground">{t("inspector.many", {count: boxes.length})}</span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {type && <Pill>{t(`type.${type}`)}</Pill>}
+          {required && <Pill tone="iris"><ShieldCheck className="size-3" strokeWidth={1.75} />{t("inspector.playerNamePill")}</Pill>}
+          {single?.placement === "flow" && <Pill>{t("inspector.inFlow")}</Pill>}
+          {inTemplate && <Pill>{t("inspector.inTemplate")}</Pill>}
+        </div>
+        {required && (
+          <p className="text-2xs leading-relaxed text-muted-foreground">
+            {t("inspector.playerNameHint", {role: t(`role.${playerNameRoles[name] ?? "generic"}` as "role.generic")})}
+          </p>
+        )}
+        {typeMismatch && (
+          <p className="flex gap-1.5 text-2xs leading-relaxed text-warning">
+            <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
+            {t("inspector.typeMismatch", {types: required!.types.join(" / ")})}
+          </p>
+        )}
+        {!editable && <p className="text-2xs leading-relaxed text-faint-foreground">{t("inspector.readOnly")}</p>}
+      </div>
+
+      <LayoutSection boxes={boxes} edit={edit} scene={scene} />
+      {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
+      {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} />}
+      <AppearanceSection edit={edit} type={type} theme={doc.scene.extra?.theme} />
+      {type && ["Image", "TextureButton", "KeyBindingButton", "WheelBindingButton", "Toggle", "Radio", "Slider", "Motion", "SpriteText"].includes(type) && <MediaSection edit={edit} type={type} />}
+      {type && ["ItemsGrid", "ItemsList", "ItemsPlaced"].includes(type) && <ItemsSection edit={edit} type={type} />}
+      {type === "Modal" && <ModalSection edit={edit} routes={routes} />}
+      <BehaviourSection edit={edit} type={type} routes={routes} inTemplate={inTemplate} itemFields={itemFields} />
+      <DataSection edit={edit} itemFields={itemFields} type={type} />
+      <TransitionSection edit={edit} boxes={boxes} />
+      <AccessibilitySection edit={edit} />
+      {single && <AdvancedSection edit={edit} node={single.node} />}
+    </fieldset>
+  );
+}
+
+// Layout ------------------------------------------------------------------------
+
+const anchorGrid = [["top-left", "top", "top-right"], ["left", "center", "right"], ["bottom-left", "bottom", "bottom-right"]] as const;
+
+function anchorOf(props: Record<string, Value>): string {
+  if (props.fill === true) return "fill";
+  return typeof props.anchor === "string" ? props.anchor : "top-left";
+}
+
+function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene: ResolvedScene}) {
+  const t = useT(screens);
+  const update = useScreenEditor((state) => state.update);
+  const single = boxes.length === 1 ? boxes[0]! : null;
+  const bounds = union(boxes.map((box) => box.rect))!;
+  const parent = single?.parentId ? scene.byId.get(single.parentId) : undefined;
+  const origin = single ? single.parentRect : {x: 0, y: 0, w: scene.width, h: scene.height};
+  const free = boxes.every((box) => box.placement === "free");
+  const flow = boxes.every((box) => box.placement === "flow");
+  const root = boxes.some((box) => box.placement === "root");
+
+  const setBounds = (patch: Partial<Rect>) => {
+    const next = {...bounds, ...patch};
+    const sx = next.w / Math.max(1, bounds.w);
+    const sy = next.h / Math.max(1, bounds.h);
+    const rects = new Map(boxes.map((box) => [box.id, {
+      x: next.x + (box.rect.x - bounds.x) * sx, y: next.y + (box.rect.y - bounds.y) * sy, w: box.rect.w * sx, h: box.rect.h * sy,
+    }]));
+    update((doc) => setRects(doc, scene, rects), {coalesce: `${edit.ids.join(",")}:rect`});
+  };
+  const alignTo = (edge: AlignEdge) => update((doc) => align(doc, scene, edit.ids, edge));
+
+  return (
+    <Section title={t("section.layout")}>
+      {free && (
+        <div className="flex items-center gap-0.5">
+          {([["left", AlignStartVertical], ["hcenter", AlignCenterVertical], ["right", AlignEndVertical], ["top", AlignStartHorizontal], ["vcenter", AlignCenterHorizontal], ["bottom", AlignEndHorizontal]] as const).map(([edge, Icon]) => (
+            <IconButton key={edge} icon={Icon} label={t(`align.${edge}`)} onClick={() => alignTo(edge)} />
+          ))}
+          {boxes.length >= 3 && (
+            <>
+              <IconButton icon={AlignHorizontalDistributeCenter} label={t("align.distributeX")} onClick={() => update((doc) => distribute(doc, scene, edit.ids, "x"))} />
+              <IconButton icon={AlignVerticalDistributeCenter} label={t("align.distributeY")} onClick={() => update((doc) => distribute(doc, scene, edit.ids, "y"))} />
+            </>
+          )}
+        </div>
+      )}
+      {!flow && !root && (
+        <div className="grid grid-cols-2 gap-1.5">
+          <NumberInput value={round(bounds.x - origin.x)} unit="X" onCommit={(value) => value !== undefined && setBounds({x: origin.x + value})} />
+          <NumberInput value={round(bounds.y - origin.y)} unit="Y" onCommit={(value) => value !== undefined && setBounds({y: origin.y + value})} />
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-1.5">
+        <NumberInput value={round(bounds.w)} unit="W" min={1} onCommit={(value) => value !== undefined && setBounds({w: Math.max(1, value)})} />
+        <NumberInput value={round(bounds.h)} unit="H" min={1} onCommit={(value) => value !== undefined && setBounds({h: Math.max(1, value)})} />
+      </div>
+      {flow && single && parent && <Hint>{t("layout.flowHint", {parent: nodeName(parent.node)})}</Hint>}
+      {root && <Hint>{t("layout.rootHint")}</Hint>}
+      {flow && (
+        <Field label={t("layout.align")}>
+          <Segmented
+            size="xs"
+            value={typeof edit.props.align === "string" ? edit.props.align as "start" : undefined}
+            options={(["start", "center", "end", "fill"] as const).map((value) => ({value, label: t(`layout.align.${value}`)}))}
+            onChange={(value) => edit.set("align", value === "start" ? undefined : value)}
+          />
+        </Field>
+      )}
+      {single && free && (
+        <Field label={t("layout.anchor")} hint={t("layout.anchorHint")}>
+          <div className="flex items-start gap-2">
+            <div className="well grid grid-cols-3 gap-0.5 rounded-md p-1">
+              {anchorGrid.flat().map((preset) => {
+                const active = anchorOf(edit.props) === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    title={t(`anchor.${preset}`)}
+                    onClick={() => update((doc) => setAnchor(doc, scene, single.id, preset))}
+                    className={cn("flex size-5 items-center justify-center rounded-[3px] transition-colors hover:bg-white/10")}
+                  >
+                    <span className={cn("size-1.5 rounded-full", active ? "bg-iris" : "bg-white/25")} />
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => update((doc) => setAnchor(doc, scene, single.id, anchorOf(edit.props) === "fill" ? null : "fill"))}
+              className={cn("h-7 rounded-md px-2 text-2xs transition-colors", anchorOf(edit.props) === "fill" ? "bg-iris/15 text-iris" : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground")}
+            >
+              {t("anchor.fill")}
+            </button>
+          </div>
+        </Field>
+      )}
+      {single && (
+        <details className="group/advanced">
+          <summary className="cursor-pointer list-none text-2xs text-faint-foreground hover:text-foreground">{t("layout.more")}</summary>
+          <div className="mt-2 space-y-2">
+            <Field label={t("layout.pivot")}><PairField value={pair(edit.props.pivot as JsonValue)} labels={["x", "y"]} step={0.05} onCommit={(value) => edit.set("pivot", value)} /></Field>
+            <Field label={t("layout.margin")}><NumberInput value={val(edit.props.margin, isNum)} onCommit={(value) => edit.set("margin", value)} /></Field>
+            <Field label={t("layout.clip")}><SwitchInput value={val(edit.props.clipContent, isBool)} onCommit={(value) => edit.set("clipContent", value || undefined)} /></Field>
+            <Field label={t("layout.sizeRule")}>
+              <Segmented
+                size="xs"
+                value={str(record(edit.props.layout as JsonValue)?.sizeRule) as "fixed" | undefined}
+                options={(["fixed", "fill", "content"] as const).map((value) => ({value, label: t(`layout.sizeRule.${value}`)}))}
+                onChange={(value) => edit.patch((props) => ({...props, layout: {...(record(props.layout) ?? {}), sizeRule: value}}))}
+              />
+            </Field>
+          </div>
+        </details>
+      )}
+    </Section>
+  );
+}
+
+const round = (value: number) => Math.round(value * 100) / 100;
+
+function ContainerSection({edit, type}: {edit: EditApi; type: string}) {
+  const t = useT(screens);
+  const runtime = record(edit.props.runtimeProperties === mixed ? undefined : edit.props.runtimeProperties as JsonValue) ?? {};
+  const setRuntime = (key: string, value: JsonValue | undefined) => edit.patch((props) => {
+    const next = {...(record(props.runtimeProperties) ?? {}), [key]: value} as Record<string, JsonValue | undefined>;
+    if (value === undefined) delete next[key];
+    return {...props, runtimeProperties: Object.keys(next).length > 0 ? next as JsonValue : undefined};
+  }, `runtime.${key}`);
+  const gap = pair(runtime.gap);
+  return (
+    <Section title={t("section.container")}>
+      {type === "Grid" ? (
+        <>
+          <Field label={t("container.columns")}><NumberInput value={typeof runtime.columns === "number" ? runtime.columns : undefined} placeholder="2" min={1} onCommit={(value) => setRuntime("columns", value)} /></Field>
+          <Field label={t("container.gap")}><PairField value={gap} labels={["x", "y"]} onCommit={(value) => setRuntime("gap", value ? {type: "vec2", x: value[0], y: value[1]} : undefined)} /></Field>
+        </>
+      ) : (
+        <Field label={t("container.separation")}><NumberInput value={typeof runtime.separation === "number" ? runtime.separation : undefined} placeholder="10" unit="px" onCommit={(value) => setRuntime("separation", value)} /></Field>
+      )}
+      <Hint>{t("container.hint")}</Hint>
+    </Section>
+  );
+}
+
+// Text ----------------------------------------------------------------------------
+
+function TextSection({edit, type, itemFields}: {edit: EditApi; type: string | null; itemFields: string[]}) {
+  const t = useT(screens);
+  const contract = useScreenContract((state) => state.contract);
+  const bind = record(edit.props.bind === mixed ? undefined : edit.props.bind as JsonValue);
+  const binding = bind?.text;
+  const source: "text" | "key" | "data" = edit.props.textKey !== undefined ? "key" : binding !== undefined ? "data" : "text";
+  const setSource = (next: "text" | "key" | "data") => edit.patch((props) => {
+    const result = {...props};
+    const nextBind = {...(record(result.bind) ?? {})};
+    if (next !== "key") delete result.textKey;
+    if (next !== "data") delete nextBind.text;
+    if (next === "key") result.textKey = contract.localeStrings[0] ?? "";
+    if (next === "data") nextBind.text = itemFields.length > 0 ? `item.${itemFields.includes("text") ? "text" : itemFields[0]}` : "dialogue.text";
+    result.bind = Object.keys(nextBind).length > 0 ? nextBind : undefined;
+    return result;
+  });
+  const isButton = type === "Button" || type === "TextureButton";
+  const textual = type !== "TextField" && type !== "SpriteText";
+  return (
+    <Section title={t("section.text")}>
+      {textual && (
+        <Segmented
+          size="xs"
+          className="w-full"
+          value={source}
+          options={[{value: "text", label: t("text.source.text")}, {value: "key", label: t("text.source.key")}, {value: "data", label: t("text.source.data")}]}
+          onChange={setSource}
+        />
+      )}
+      {(source === "text" || !textual) && type !== "SpriteText" && (
+        <Field label={type === "TextField" ? t("text.initial") : t("text.content")} stacked>
+          <textarea
+            key={String(edit.props.text === mixed ? "mixed" : edit.props.text)}
+            defaultValue={val(edit.props.text, isStr) ?? ""}
+            placeholder={edit.props.text === mixed ? t("field.mixed") : undefined}
+            rows={2}
+            onBlur={(event) => event.target.value !== (val(edit.props.text, isStr) ?? "") && edit.set("text", event.target.value === "" && !isButton ? undefined : event.target.value)}
+            className={cn(inputClass, "h-auto min-h-14 resize-y py-1.5 leading-relaxed")}
+          />
+        </Field>
+      )}
+      {type === "TextField" && <Field label={t("text.placeholder")}><TextInput value={val(edit.props.placeholder, isStr)} onCommit={(value) => edit.set("placeholder", value || undefined)} /></Field>}
+      {type === "SpriteText" && <Field label={t("text.content")}><TextInput value={val(edit.props.text, isStr)} onCommit={(value) => edit.set("text", value || undefined)} /></Field>}
+      {source === "key" && (
+        <Field label={t("text.key")} hint={t("text.keyHint")}>
+          <Picker
+            value={val(edit.props.textKey, isStr)}
+            options={contract.localeStrings.map((key) => ({value: key, label: key, detail: contract.strings[key]}))}
+            allowCustom
+            onCommit={(value) => edit.set("textKey", value ?? "")}
+          />
+        </Field>
+      )}
+      {source === "data" && (
+        <Field label={t("text.binding")} hint={t("text.bindingHint")}>
+          <DataPathField value={typeof binding === "string" ? binding : str(record(binding)?.path)} allowNegate={false} itemFields={itemFields}
+            onCommit={(value) => edit.patch((props) => ({...props, bind: {...(record(props.bind) ?? {}), text: value ?? ""}}))} />
+        </Field>
+      )}
+      {type !== "SpriteText" && type !== "TextField" && (
+        <>
+          <Field label={t("text.font")}>
+            <FileField kind="font" value={val(edit.props.font, isStr)} emptyLabel={t("text.themeFont")} onCommit={(value) => edit.set("font", value)} />
+          </Field>
+          <div className="grid grid-cols-2 gap-1.5">
+            <NumberInput value={val(edit.props.fontSize, isNum)} placeholder="18" unit="px" min={1} onCommit={(value) => edit.set("fontSize", value, true)} />
+            <NumberInput value={val(edit.props.letterSpacing, isNum)} placeholder="0" unit={t("text.spacingUnit")} step={0.5} onCommit={(value) => edit.set("letterSpacing", value, true)} />
+          </div>
+          <Field label={t("text.color")}><ColorField value={edit.style.textColor === mixed ? undefined : edit.style.textColor as JsonValue} placeholder="#FFFFFFE6" onCommit={(value) => edit.setStyle("textColor", value)} /></Field>
+          {isButton && <Field label={t("text.hoverColor")}><ColorField value={edit.style.hoverTextColor === mixed ? undefined : edit.style.hoverTextColor as JsonValue} onCommit={(value) => edit.setStyle("hoverTextColor", value)} /></Field>}
+          {type !== "TextField" && (
+            <div className="flex items-center gap-1.5">
+              <Segmented
+                size="xs"
+                value={val(edit.props.horizontalAlignment, isStr) as "Left" | undefined ?? (isButton ? "Center" : "Left")}
+                options={[{value: "Left", label: "", icon: AlignLeft, title: t("text.left")}, {value: "Center", label: "", icon: AlignCenter, title: t("text.center")}, {value: "Right", label: "", icon: AlignRight, title: t("text.right")}]}
+                onChange={(value) => edit.set("horizontalAlignment", value)}
+              />
+              <Segmented
+                size="xs"
+                value={val(edit.props.verticalAlignment, isStr) as "Top" | undefined ?? (isButton ? "Center" : "Top")}
+                options={[{value: "Top", label: "", icon: ArrowUpToLine, title: t("text.top")}, {value: "Center", label: "", icon: FoldVertical, title: t("text.middle")}, {value: "Bottom", label: "", icon: ArrowDownToLine, title: t("text.bottom")}]}
+                onChange={(value) => edit.set("verticalAlignment", value)}
+              />
+            </div>
+          )}
+          {(type === "Text" || type === "RichTextLabel") && (
+            <>
+              <Field label={t("text.wrap")}><SwitchInput value={val(edit.props.wrap, isBool)} onCommit={(value) => edit.set("wrap", value || undefined)} /></Field>
+              <Field label={t("text.outline")}>
+                <div className="grid grid-cols-[64px_1fr] gap-1.5">
+                  <NumberInput value={val(edit.props.outlineSize, isNum)} placeholder="0" min={0} onCommit={(value) => edit.set("outlineSize", value, true)} />
+                  <ColorField value={edit.props.outlineColor === mixed ? undefined : edit.props.outlineColor as JsonValue} onCommit={(value) => edit.set("outlineColor", value)} />
+                </div>
+              </Field>
+            </>
+          )}
+          {type === "RichTextLabel" && (
+            <Field label={t("text.vertical")}>
+              <div className="flex items-center gap-2">
+                <SwitchInput value={val(edit.props.vertical, isBool)} onCommit={(value) => edit.set("vertical", value || undefined)} />
+                {edit.props.vertical === true && <NumberInput value={val(edit.props.verticalRows, isNum)} unit={t("text.rows")} onCommit={(value) => edit.set("verticalRows", value)} />}
+              </div>
+            </Field>
+          )}
+        </>
+      )}
+      <MixedNote value={edit.props.text} />
+    </Section>
+  );
+}
+
+// Appearance --------------------------------------------------------------------
+
+function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | null; theme: JsonValue | undefined}) {
+  const t = useT(screens);
+  const style = edit.style;
+  const color = (key: string) => (style[key] === mixed ? undefined : style[key] as JsonValue);
+  const gradient = style.gradientColor !== undefined && style.gradientColor !== mixed && style.gradientColor !== null;
+  const tokens = Array.isArray(theme) ? theme.map((item) => record(item)).filter(Boolean) as Record<string, JsonValue>[] : [];
+  const interactive = type === null || ["Button", "TextureButton", "KeyBindingButton", "WheelBindingButton", "TextField"].includes(type);
+  return (
+    <Section title={t("section.appearance")}>
+      {type === "ColorRect" && <Field label={t("look.color")}><ColorField value={edit.props.color === mixed ? undefined : edit.props.color as JsonValue} onCommit={(value) => edit.set("color", value ?? "#000000FF")} /></Field>}
+      <Field label={t("look.fill")}>
+        <ColorField value={color("backgroundColor")} onCommit={(value) => edit.setStyle("backgroundColor", value)} />
+      </Field>
+      <Field label={t("look.gradient")}>
+        <div className="flex items-center gap-1.5">
+          <SwitchInput value={gradient} onCommit={(on) => edit.setStyle("gradientColor", on ? "#00000000" : undefined)} />
+          {gradient && (
+            <Segmented
+              size="xs"
+              value={style.gradientDirection === "horizontal" ? "horizontal" : "vertical"}
+              options={[{value: "vertical", label: t("look.vertical")}, {value: "horizontal", label: t("look.horizontal")}]}
+              onChange={(value) => edit.setStyle("gradientDirection", value === "vertical" ? undefined : value)}
+            />
+          )}
+        </div>
+      </Field>
+      {gradient && <Field label={t("look.gradientTo")}><ColorField value={color("gradientColor")} onCommit={(value) => edit.setStyle("gradientColor", value)} /></Field>}
+      <Field label={t("look.radius")}><NumberInput value={val(style.cornerRadius, isNum)} placeholder="0" min={0} unit="px" onCommit={(value) => edit.setStyle("cornerRadius", value, true)} /></Field>
+      <Field label={t("look.border")}>
+        <div className="grid grid-cols-[64px_1fr] gap-1.5">
+          <NumberInput value={val(style.borderWidth, isNum)} placeholder="0" min={0} onCommit={(value) => edit.setStyle("borderWidth", value, true)} />
+          <ColorField value={color("borderColor")} onCommit={(value) => edit.setStyle("borderColor", value)} />
+        </div>
+      </Field>
+      <Field label={t("look.shadow")}>
+        <ColorField value={color("shadowColor")} onCommit={(value) => edit.patch((props) => {
+          const next = {...(record(props.style) ?? {})} as Record<string, JsonValue | undefined>;
+          next.shadowColor = value;
+          if (value && next.shadowBlur === undefined) Object.assign(next, {shadowBlur: 24, shadowOffsetX: 0, shadowOffsetY: 8});
+          if (!value) for (const key of ["shadowColor", "shadowBlur", "shadowOffsetX", "shadowOffsetY"]) delete next[key];
+          return {...props, style: next as JsonValue};
+        })} />
+      </Field>
+      {style.shadowColor !== undefined && style.shadowColor !== mixed && (
+        <div className="grid grid-cols-3 gap-1.5 pl-[96px]">
+          <NumberInput value={val(style.shadowBlur, isNum)} unit={t("look.blur")} min={0} onCommit={(value) => edit.setStyle("shadowBlur", value, true)} />
+          <NumberInput value={val(style.shadowOffsetX, isNum)} unit="x" onCommit={(value) => edit.setStyle("shadowOffsetX", value, true)} />
+          <NumberInput value={val(style.shadowOffsetY, isNum)} unit="y" onCommit={(value) => edit.setStyle("shadowOffsetY", value, true)} />
+        </div>
+      )}
+      <Field label={t("look.opacity")}><NumberInput value={val(style.opacity, isNum)} placeholder="1" min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("opacity", value, true)} /></Field>
+      {interactive && (
+        <details open={style.hoverBackgroundColor !== undefined || style.hoverBorderColor !== undefined}>
+          <summary className="cursor-pointer list-none text-2xs text-faint-foreground hover:text-foreground">{t("look.states")}</summary>
+          <div className="mt-2 space-y-2">
+            <Field label={t("look.hoverFill")}><ColorField value={color("hoverBackgroundColor")} onCommit={(value) => edit.setStyle("hoverBackgroundColor", value)} /></Field>
+            <Field label={t("look.hoverBorder")}><ColorField value={color("hoverBorderColor")} onCommit={(value) => edit.setStyle("hoverBorderColor", value)} /></Field>
+            <Field label={t("look.focus")}><ColorField value={color("focusColor")} onCommit={(value) => edit.setStyle("focusColor", value)} /></Field>
+            <Field label={t("look.disabledOpacity")}><NumberInput value={val(style.disabledOpacity, isNum)} min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("disabledOpacity", value, true)} /></Field>
+            <Hint>{t("look.statesHint")}</Hint>
+          </div>
+        </details>
+      )}
+      {tokens.length > 0 && (
+        <Field label={t("look.token")}>
+          <Picker value={val(style.styleToken, isStr)} emptyLabel={t("field.none")} options={tokens.map((token) => ({value: String(token.id), label: String(token.name ?? token.id), icon: <span className="size-3 rounded-[3px] ring-1 ring-white/20" style={{background: String(token.value)}} />}))}
+            onCommit={(value) => edit.setStyle("styleToken", value)} />
+        </Field>
+      )}
+    </Section>
+  );
+}
+
+// Images and controls ------------------------------------------------------------
+
+function MediaSection({edit, type}: {edit: EditApi; type: string}) {
+  const t = useT(screens);
+  const contract = useScreenContract((state) => state.contract);
+  const files = useProject((state) => state.files);
+  const root = useProject((state) => state.root) ?? "";
+  const path = (key: string) => val(edit.props[key], isStr);
+  const scale = (
+    <Field label={t("media.scale")}>
+      <Segmented size="xs" value={path("scaleMode") as "Fit" | undefined ?? (type === "Image" ? "Fit" : "Stretch")}
+        options={(["Stretch", "Fit", "Fill", "Original"] as const).map((value) => ({value, label: t(`media.scale.${value}`)}))}
+        onChange={(value) => edit.set("scaleMode", value)} />
+    </Field>
+  );
+  if (type === "Image") {
+    const region = Array.isArray(edit.props.region) ? edit.props.region as number[] : undefined;
+    return (
+      <Section title={t("section.image")}>
+        <Field label={t("media.image")}><ImagePathField value={path("path")} onCommit={(value) => edit.set("path", value)} /></Field>
+        {scale}
+        <Field label={t("media.region")} hint={t("media.regionHint")}>
+          <div className="space-y-1.5">
+            <SwitchInput value={region !== undefined} onCommit={(on) => edit.set("region", on ? [0, 0, 128, 128] : undefined)} />
+            {region && <RectField value={region} onCommit={(value) => edit.set("region", value)} />}
+          </div>
+        </Field>
+        <Field label={t("media.imageOpacity")}><NumberInput value={val(edit.props.opacity, isNum)} placeholder="1" min={0} max={1} step={0.05} onCommit={(value) => edit.set("opacity", value)} /></Field>
+      </Section>
+    );
+  }
+  if (type === "TextureButton" || type === "KeyBindingButton" || type === "WheelBindingButton") {
+    const normal = path("normalPath");
+    const stem = normal ? /^(.*)-normal(\.[a-z0-9]+)$/iu.exec(normal) : null;
+    const fillStates = () => {
+      if (!stem) return;
+      const exists = (state: string) => files.some((file) => file.path === `${root}/${stem[1]}-${state}${stem[2]}`);
+      edit.patch((props) => ({
+        ...props,
+        hoverPath: exists("hover") ? `${stem[1]}-hover${stem[2]}` : props.hoverPath,
+        pressedPath: exists("pressed") ? `${stem[1]}-pressed${stem[2]}` : exists("hover") ? `${stem[1]}-hover${stem[2]}` : props.pressedPath,
+        disabledPath: exists("disabled") ? `${stem[1]}-disabled${stem[2]}` : props.disabledPath,
+      }));
+    };
+    return (
+      <Section title={t("section.states")}>
+        {(["normalPath", "hoverPath", "pressedPath", "disabledPath"] as const).map((key) => (
+          <Field key={key} label={t(`media.${key}`)}><ImagePathField value={path(key)} onCommit={(value) => edit.set(key, value)} /></Field>
+        ))}
+        {stem && <button type="button" onClick={fillStates} className="text-2xs text-iris hover:underline">{t("media.fillStates", {stem: stem[1]!.split("/").pop() ?? ""})}</button>}
+        <Hint>{t("media.skinHint")}</Hint>
+        {scale}
+        {type !== "TextureButton" && (
+          <>
+            <Field label={t("media.bindingAction")}>
+              <Picker value={path("bindingAction")} options={[...new Set([...contract.inputActions, "quick-save", "save.open", "backlog", "advance"])].map((id) => ({value: id, label: id}))} allowCustom onCommit={(value) => edit.set("bindingAction", value ?? "")} />
+            </Field>
+            <Field label={t("media.bindingPrompt")}><TextInput value={path("bindingPrompt")} onCommit={(value) => edit.set("bindingPrompt", value || (type === "WheelBindingButton" ? "Scroll up or down" : undefined))} /></Field>
+            <Field label={t("media.unboundText")}><TextInput value={path("unboundText")} onCommit={(value) => edit.set("unboundText", value || undefined)} /></Field>
+            {type === "KeyBindingButton" && (
+              <>
+                {(["selectableBindingKeys", "addCapturedBinding", "confirmSharedBinding", "deleteClearsBinding"] as const).map((key) => (
+                  <Field key={key} label={t(`media.${key}`)}><SwitchInput value={val(edit.props[key], isBool)} onCommit={(value) => edit.set(key, value || undefined)} /></Field>
+                ))}
+              </>
+            )}
+            {type === "WheelBindingButton" && (
+              <Field label={t("media.wheelThreshold")}><NumberInput value={val(edit.props.wheelThreshold, isNum)} min={0} max={100} step={0.5} onCommit={(value) => edit.set("wheelThreshold", value)} /></Field>
+            )}
+          </>
+        )}
+      </Section>
+    );
+  }
+  if (type === "Toggle" || type === "Radio") {
+    const optionNames = Object.keys(contract.options);
+    const byOption = edit.props.option !== undefined;
+    return (
+      <Section title={t("section.control")}>
+        {type === "Toggle" ? (
+          <>
+            <Field label={t("media.on")}><ImagePathField allowStem value={path("on")} onCommit={(value) => edit.set("on", value ?? "")} /></Field>
+            <Field label={t("media.off")}><ImagePathField allowStem value={path("off")} onCommit={(value) => edit.set("off", value ?? "")} /></Field>
+            <Segmented size="xs" className="w-full" value={byOption ? "option" : "checked"} options={[{value: "option", label: t("media.byOption")}, {value: "checked", label: t("media.byData")}]}
+              onChange={(value) => edit.patch((props) => value === "option"
+                ? {...props, option: optionNames[0] ?? "", checked: undefined, action: undefined}
+                : {...props, option: undefined, onValue: undefined, offValue: undefined, checked: "settings.muted.bgm", action: {id: "set.mute.bgm", arguments: {}}})} />
+            {byOption ? (
+              <Field label={t("media.option")}><Picker value={path("option")} options={optionNames.map((name) => ({value: name, label: name}))} allowCustom onCommit={(value) => edit.set("option", value ?? "")} /></Field>
+            ) : (
+              <Field label={t("media.checked")}><DataPathField value={path("checked")} allowNegate={false} onCommit={(value) => edit.set("checked", value ?? "")} /></Field>
+            )}
+          </>
+        ) : (
+          <>
+            <Field label={t("media.radioSkin")}><ImagePathField allowStem value={path("skin")} onCommit={(value) => edit.set("skin", value ?? "")} /></Field>
+            <Field label={t("media.radioSelected")}><ImagePathField allowStem value={path("selected")} onCommit={(value) => edit.set("selected", value ?? "")} /></Field>
+            <Field label={t("media.option")}><Picker value={path("option")} options={optionNames.map((name) => ({value: name, label: name}))} allowCustom onCommit={(value) => edit.set("option", value ?? "")} /></Field>
+            <Field label={t("media.value")}><NumberInput value={val(edit.props.value, isNum)} onCommit={(value) => edit.set("value", Math.round(value ?? 0))} /></Field>
+          </>
+        )}
+        <Hint>{type === "Toggle" ? t("media.toggleHint") : t("media.radioHint")}</Hint>
+      </Section>
+    );
+  }
+  if (type === "Slider") {
+    return (
+      <Section title={t("section.control")}>
+        <Field label={t("media.option")} hint={t("media.sliderHint")}>
+          <Picker value={path("option")} emptyLabel={t("media.sliderByName")} options={Object.keys(contract.options).map((name) => ({value: name, label: name}))} allowCustom onCommit={(value) => edit.set("option", value)} />
+        </Field>
+        <div className="grid grid-cols-2 gap-1.5">
+          <NumberInput value={val(edit.props.minimum, isNum)} unit={t("media.min")} onCommit={(value) => edit.set("minimum", value)} />
+          <NumberInput value={val(edit.props.maximum, isNum)} unit={t("media.max")} onCommit={(value) => edit.set("maximum", value)} />
+          <NumberInput value={val(edit.props.step, isNum)} unit={t("media.step")} onCommit={(value) => edit.set("step", value)} />
+          <NumberInput value={val(edit.props.value, isNum)} unit={t("media.value")} onCommit={(value) => edit.set("value", value, true)} />
+        </div>
+        <Field label={t("media.rail")}><ImagePathField value={path("railPath")} onCommit={(value) => edit.set("railPath", value)} /></Field>
+        <Field label={t("media.knob")}><ImagePathField value={path("knobPath")} onCommit={(value) => edit.set("knobPath", value)} /></Field>
+        <div className="grid grid-cols-2 gap-1.5">
+          <NumberInput value={val(edit.props.railHeight, isNum)} unit={t("media.railHeight")} onCommit={(value) => edit.set("railHeight", value)} />
+          <NumberInput value={val(edit.props.knobSize, isNum)} unit={t("media.knobSize")} onCommit={(value) => edit.set("knobSize", value)} />
+        </div>
+        <Field label={t("media.fillRail")}><SwitchInput value={val(edit.props.fillRailToValue, isBool)} onCommit={(value) => edit.set("fillRailToValue", value || undefined)} /></Field>
+      </Section>
+    );
+  }
+  if (type === "Motion") {
+    return (
+      <Section title={t("section.motion")}>
+        <Field label={t("media.motion")}><FileField kind="motion" value={path("path")} onCommit={(value) => edit.set("path", value ?? "")} /></Field>
+        <Field label={t("media.autoplay")}><SwitchInput value={val(edit.props.autoplay, isBool)} onCommit={(value) => edit.set("autoplay", value)} /></Field>
+        <Field label={t("media.speed")}><NumberInput value={val(edit.props.speed, isNum)} placeholder="1" step={0.1} onCommit={(value) => edit.set("speed", value)} /></Field>
+      </Section>
+    );
+  }
+  if (type === "SpriteText") {
+    const glyphs = Array.isArray(edit.props.glyphs) ? edit.props.glyphs : [];
+    return (
+      <Section title={t("section.glyphs")}>
+        <Field label={t("media.advance")}><NumberInput value={val(edit.props.advance, isNum)} placeholder="0" onCommit={(value) => edit.set("advance", value)} /></Field>
+        <JsonField label={t("media.glyphs", {count: glyphs.length})} value={edit.props.glyphs === mixed ? undefined : edit.props.glyphs as JsonValue} onCommit={(value) => edit.set("glyphs", value ?? [])} />
+      </Section>
+    );
+  }
+  return null;
+}
+
+function ItemsSection({edit, type}: {edit: EditApi; type: string}) {
+  const t = useT(screens);
+  const contract = useScreenContract((state) => state.contract);
+  const items = record(edit.props.items === mixed ? undefined : edit.props.items as JsonValue) ?? {};
+  const setItems = (patch: Record<string, JsonValue | undefined>) => edit.patch((props) => {
+    const next = {...(record(props.items) ?? {path: "", key: "key"}), ...patch} as Record<string, JsonValue | undefined>;
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    return {...props, items: next as JsonValue};
+  });
+  const arrays = ["saveLoad.slots", "dialogue.choices", "backlog.entries", "gallery.items", ...contract.authorDataPaths];
+  const layout = record(edit.props.choiceLayout === mixed ? undefined : edit.props.choiceLayout as JsonValue);
+  return (
+    <Section title={t("section.items")}>
+      <Field label={t("items.source")} hint={t("items.sourceHint")}>
+        <DataPathField value={str(items.path)} allowNegate={false} filter={(path) => arrays.includes(path) || path.endsWith("s")} onCommit={(value) => setItems({path: value ?? ""})} />
+      </Field>
+      <Field label={t("items.key")}><TextInput value={str(items.key)} mono onCommit={(value) => setItems({key: value || "key"})} /></Field>
+      {type === "ItemsPlaced" ? (
+        <>
+          <Field label={t("items.placement")}><TextInput value={str(items.placement)} mono onCommit={(value) => setItems({placement: value || "rect"})} /></Field>
+          {str(items.path) === "dialogue.choices" && (
+            <>
+              <Field label={t("items.choiceArea")} hint={t("items.choiceAreaHint")}>
+                <RectField value={Array.isArray(layout?.area) ? layout!.area as number[] : undefined} onCommit={(value) => edit.set("choiceLayout", {...(layout ?? {}), area: value ?? [0, 0, 100, 40]})} />
+              </Field>
+              <Field label={t("items.pitch")}><NumberInput value={typeof layout?.pitch === "number" ? layout.pitch : undefined} onCommit={(value) => edit.set("choiceLayout", {...(layout ?? {area: [0, 0, 100, 40]}), pitch: value ?? 0})} /></Field>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {type === "ItemsGrid" && <Field label={t("container.columns")}><NumberInput value={val(edit.props.columns, isNum)} min={1} onCommit={(value) => edit.set("columns", value)} /></Field>}
+          <Field label={t("items.extent")}><PairField value={pair(edit.props.itemExtent as JsonValue)} labels={["w", "h"]} onCommit={(value) => edit.set("itemExtent", value)} /></Field>
+          <Field label={t("container.gap")}><PairField value={pair(edit.props.gap as JsonValue)} labels={["x", "y"]} onCommit={(value) => edit.set("gap", value)} /></Field>
+        </>
+      )}
+      <Hint>{t("items.templateHint")}</Hint>
+    </Section>
+  );
+}
+
+function ModalSection({edit, routes}: {edit: EditApi; routes: string[]}) {
+  const t = useT(screens);
+  const panel = record(edit.props.panel === mixed ? undefined : edit.props.panel as JsonValue);
+  return (
+    <Section title={t("section.modal")}>
+      <Field label={t("modal.panel")}>
+        <RectField value={panel ? [Number(panel.x), Number(panel.y), Number(panel.width), Number(panel.height)] : undefined}
+          onCommit={(value) => value && edit.set("panel", {x: value[0]!, y: value[1]!, width: value[2]!, height: value[3]!})} />
+      </Field>
+      <Field label={t("modal.backdrop")}><ColorField value={edit.props.backdropColor === mixed ? undefined : edit.props.backdropColor as JsonValue} placeholder="#00000099" onCommit={(value) => edit.set("backdropColor", value)} /></Field>
+      <Field label={t("modal.backdropImage")}><ImagePathField value={val(edit.props.backdropPath, isStr)} onCommit={(value) => edit.set("backdropPath", value)} /></Field>
+      <Field label={t("modal.backdropAction")} stacked>
+        <ActionField value={edit.props.backdropAction === mixed ? undefined : edit.props.backdropAction as unknown as ActionValue} routes={routes} onCommit={(value) => edit.set("backdropAction", value as JsonValue | undefined)} />
+      </Field>
+      <Hint>{t("modal.hint")}</Hint>
+    </Section>
+  );
+}
+
+// Behaviour and data ----------------------------------------------------------------
+
+function BehaviourSection({edit, type, routes, inTemplate, itemFields}: {edit: EditApi; type: string | null; routes: string[]; inTemplate: boolean; itemFields: string[]}) {
+  const t = useT(screens);
+  const activates = type === null || nodeSpecs[type as keyof typeof nodeSpecs]?.activates || type === "Toggle";
+  return (
+    <Section title={t("section.behaviour")} defaultOpen={activates}>
+      {activates && type !== "Toggle" && (
+        <Field label={t("behaviour.action")} stacked hint={edit.props.action === undefined ? t("behaviour.actionHint") : undefined}>
+          {edit.props.action === mixed ? <MixedNote value={mixed} /> : (
+            <ActionField value={edit.props.action as unknown as ActionValue | undefined} routes={routes} inTemplate={inTemplate} onCommit={(value) => edit.set("action", value as JsonValue | undefined)} />
+          )}
+        </Field>
+      )}
+      {type === "Toggle" && edit.props.checked !== undefined && (
+        <Field label={t("behaviour.toggleAction")} stacked>
+          <ActionField value={edit.props.action as unknown as ActionValue | undefined} routes={routes} onCommit={(value) => edit.set("action", value as JsonValue | undefined)} />
+        </Field>
+      )}
+      <Field label={t("behaviour.enabledWhen")}>
+        <DataPathField value={val(edit.props.enabledWhen, isStr)} itemFields={itemFields} onCommit={(value) => edit.set("enabledWhen", value)} />
+      </Field>
+      {activates && (
+        <>
+          <Field label={t("behaviour.hoverSound")}><FileField kind="audio" value={val(edit.props.hoverSoundPath, isStr)} emptyLabel={t("field.none")} onCommit={(value) => edit.set("hoverSoundPath", value)} /></Field>
+          <Field label={t("behaviour.activateSound")}><FileField kind="audio" value={val(edit.props.activateSoundPath, isStr)} emptyLabel={t("behaviour.defaultSound")} onCommit={(value) => edit.set("activateSoundPath", value)} /></Field>
+        </>
+      )}
+      <Field label={t("behaviour.focus")}>
+        <Segmented size="xs" value={val(edit.props.focusMode, isStr) as "All" | undefined} options={(["None", "Click", "All"] as const).map((value) => ({value, label: t(`behaviour.focus.${value}`)}))} onChange={(value) => edit.set("focusMode", value)} />
+      </Field>
+      <Field label={t("behaviour.mouse")}>
+        <Segmented size="xs" value={val(edit.props.mouseFilter, isStr) as "Stop" | undefined} options={(["Stop", "Pass", "Ignore"] as const).map((value) => ({value, label: t(`behaviour.mouse.${value}`)}))} onChange={(value) => edit.set("mouseFilter", value)} />
+      </Field>
+    </Section>
+  );
+}
+
+function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: string[]; type: string | null}) {
+  const t = useT(screens);
+  const bind = record(edit.props.bind === mixed ? undefined : edit.props.bind as JsonValue) ?? {};
+  const extra = Object.entries(bind).filter(([key]) => key !== "text");
+  const setBind = (key: string, value: JsonValue | undefined) => edit.patch((props) => {
+    const next = {...(record(props.bind) ?? {}), [key]: value} as Record<string, JsonValue | undefined>;
+    if (value === undefined) delete next[key];
+    return {...props, bind: Object.keys(next).length > 0 ? next as JsonValue : undefined};
+  });
+  const hasCondition = edit.props.visibleWhen !== undefined || extra.length > 0;
+  return (
+    <Section title={t("section.data")} defaultOpen={hasCondition}>
+      <Field label={t("data.visibleWhen")} hint={t("data.visibleWhenHint")}>
+        <DataPathField value={val(edit.props.visibleWhen, isStr)} itemFields={itemFields} onCommit={(value) => edit.set("visibleWhen", value)} />
+      </Field>
+      <Field label={t("data.startVisible")}><SwitchInput value={edit.props.visible !== false} onCommit={(value) => edit.set("visible", value ? undefined : false)} /></Field>
+      {extra.map(([key, value]) => (
+        <Field key={key} label={key}>
+          <div className="flex items-center gap-1">
+            <DataPathField value={typeof value === "string" ? value : str(record(value)?.path)} itemFields={itemFields} onCommit={(next) => setBind(key, next)} />
+          </div>
+        </Field>
+      ))}
+      <Field label={t("data.addBinding")}>
+        <Picker value={undefined} placeholder={t("data.property")} allowCustom
+          options={(type === "Slider" ? ["value", "visible", "enabled"] : ["visible", "enabled", "value", "checked", "image", "path"]).filter((key) => !(key in bind)).map((key) => ({value: key, label: key}))}
+          onCommit={(key) => key && setBind(key, itemFields.length > 0 ? `item.${itemFields[0]}` : "")} />
+      </Field>
+      <Hint>{t("data.hint")}</Hint>
+    </Section>
+  );
+}
+
+// Transitions ------------------------------------------------------------------------
+
+const easing: Record<string, [string, string]> = {
+  quad: ["cubic-bezier(0.25, 0.46, 0.45, 0.94)", "cubic-bezier(0.55, 0.085, 0.68, 0.53)"],
+  linear: ["linear", "linear"],
+  cubic: ["cubic-bezier(0.215, 0.61, 0.355, 1)", "cubic-bezier(0.55, 0.055, 0.675, 0.19)"],
+  back: ["cubic-bezier(0.175, 0.885, 0.32, 1.275)", "cubic-bezier(0.6, -0.28, 0.735, 0.045)"],
+};
+
+function previewTransition(ids: string[], phase: "show" | "hide", value: Record<string, JsonValue>, linear: boolean) {
+  const seconds = typeof value.seconds === "number" ? value.seconds : 0.3;
+  const offset = pair(value.offset) ?? [0, 0];
+  const ease = linear ? "linear" : typeof value.ease === "string" ? value.ease : "quad";
+  for (const id of ids) {
+    const element = document.querySelector<HTMLElement>(`[data-screen-canvas] [data-node="${CSS.escape(id)}"]`);
+    if (!element) continue;
+    const away = {opacity: 0, transform: `translate(${offset[0]}px, ${offset[1]}px)`};
+    const here = {opacity: element.style.opacity || "1", transform: "translate(0, 0)"};
+    const animation = element.animate(phase === "show" ? [away, here] : [here, away], {duration: seconds * 1000, easing: easing[ease]?.[phase === "show" ? 0 : 1] ?? "ease"});
+    if (phase === "hide") animation.onfinish = () => element.animate([away, here], {duration: 250, delay: 300, fill: "backwards"});
+  }
+}
+
+function TransitionSection({edit, boxes}: {edit: EditApi; boxes: Box[]}) {
+  const t = useT(screens);
+  const any = edit.props.showTransition !== undefined || edit.props.hideTransition !== undefined;
+  const linear = edit.props.linearTransition === true;
+  const phase = (key: "showTransition" | "hideTransition", label: string) => {
+    const value = record(edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue);
+    const set = (patch: Record<string, JsonValue | undefined>) => edit.patch((props) => {
+      const next = {...(record(props[key]) ?? {seconds: 0.3}), ...patch} as Record<string, JsonValue | undefined>;
+      for (const entry of Object.keys(next)) if (next[entry] === undefined) delete next[entry];
+      return {...props, [key]: next as JsonValue};
+    }, key);
+    return (
+      <div className="space-y-1.5 rounded-md bg-white/[0.025] p-2">
+        <div className="flex items-center gap-2">
+          <SwitchInput value={!!value} onCommit={(on) => edit.set(key, on ? {seconds: 0.3, offset: [0, key === "showTransition" ? 24 : 24]} : undefined)} />
+          <span className="flex-1 text-xs text-muted-foreground">{label}</span>
+          {value && <IconButton icon={Play} label={t("transition.preview")} onClick={() => previewTransition(boxes.map((box) => box.id), key === "showTransition" ? "show" : "hide", value, linear)} />}
+        </div>
+        {value && (
+          <>
+            <div className="grid grid-cols-3 gap-1.5">
+              <NumberInput value={typeof value.seconds === "number" ? value.seconds : undefined} unit="s" min={0} step={0.05} onCommit={(next) => set({seconds: next ?? 0.3})} />
+              <NumberInput value={pair(value.offset)?.[0]} unit="x" onCommit={(next) => set({offset: [next ?? 0, pair(value.offset)?.[1] ?? 0]})} />
+              <NumberInput value={pair(value.offset)?.[1]} unit="y" onCommit={(next) => set({offset: [pair(value.offset)?.[0] ?? 0, next ?? 0]})} />
+            </div>
+            <Segmented size="xs" className="w-full" value={typeof value.ease === "string" ? value.ease as "quad" : "quad"}
+              options={(["quad", "linear", "cubic", "back"] as const).map((ease) => ({value: ease, label: t(`transition.ease.${ease}`)}))}
+              onChange={(ease) => set({ease: ease === "quad" ? undefined : ease})} />
+          </>
+        )}
+      </div>
+    );
+  };
+  return (
+    <Section title={t("section.transitions")} defaultOpen={any}>
+      {phase("showTransition", t("transition.show"))}
+      {phase("hideTransition", t("transition.hide"))}
+      <Field label={t("transition.linear")}><SwitchInput value={linear} onCommit={(value) => edit.set("linearTransition", value || undefined)} /></Field>
+      <Hint>{t("transition.hint")}</Hint>
+    </Section>
+  );
+}
+
+const roles = ["button", "heading", "text", "group", "dialog", "window", "list", "listbox", "grid", "slider", "checkbox", "radio", "textbox", "image", "status", "log"];
+
+function AccessibilitySection({edit}: {edit: EditApi}) {
+  const t = useT(screens);
+  return (
+    <Section title={t("section.accessibility")} defaultOpen={false}>
+      <Field label={t("a11y.role")}><Picker value={val(edit.props.accessibilityRole, isStr)} emptyLabel={t("field.none")} allowCustom options={roles.map((role) => ({value: role, label: role}))} onCommit={(value) => edit.set("accessibilityRole", value)} /></Field>
+      <Field label={t("a11y.label")}><TextInput value={val(edit.props.accessibilityLabel, isStr)} onCommit={(value) => edit.set("accessibilityLabel", value || undefined)} /></Field>
+      <Field label={t("a11y.description")}><TextInput value={val(edit.props.accessibilityDescription, isStr)} onCommit={(value) => edit.set("accessibilityDescription", value || undefined)} /></Field>
+      <Field label={t("a11y.order")}><NumberInput value={val(edit.props.accessibilityFocusOrder, isNum)} min={0} onCommit={(value) => edit.set("accessibilityFocusOrder", value === undefined ? undefined : Math.round(value))} /></Field>
+      <Hint>{t("a11y.hint")}</Hint>
+    </Section>
+  );
+}
+
+function JsonField({label, value, onCommit}: {label: string; value: JsonValue | undefined; onCommit(value: JsonValue | undefined): void}) {
+  const t = useT(screens);
+  return (
+    <Field label={label} stacked>
+      <textarea
+        key={JSON.stringify(value)}
+        defaultValue={value === undefined ? "" : JSON.stringify(value, null, 2)}
+        spellCheck={false}
+        rows={4}
+        onBlur={(event) => {
+          const text = event.target.value.trim();
+          if (text === "") return onCommit(undefined);
+          try {
+            onCommit(JSON.parse(text) as JsonValue);
+            event.target.setCustomValidity("");
+          } catch {
+            event.target.setCustomValidity(t("advanced.invalidJson"));
+            event.target.reportValidity();
+          }
+        }}
+        className={cn(inputClass, "h-auto min-h-20 resize-y py-1.5 font-mono text-2xs leading-relaxed")}
+      />
+    </Field>
+  );
+}
+
+function AdvancedSection({edit, node}: {edit: EditApi; node: StudioNode}) {
+  const t = useT(screens);
+  return (
+    <Section title={t("section.advanced")} defaultOpen={false}>
+      {node.type === "Control" && (
+        <>
+          <Field label="kind"><TextInput value={str(node.props.kind) ?? "control"} mono onCommit={(value) => edit.set("kind", value === "control" ? undefined : value)} /></Field>
+          <Field label="runtimeType"><TextInput value={str(node.props.runtimeType) ?? "Control"} mono onCommit={(value) => edit.set("runtimeType", value === "Control" ? undefined : value)} /></Field>
+        </>
+      )}
+      <Field label={t("advanced.stableId")} hint={t("advanced.stableIdHint")}><TextInput value={str(node.props.stableId)} mono onCommit={(value) => edit.set("stableId", value || undefined)} /></Field>
+      <JsonField label="runtimeProperties" value={node.props.runtimeProperties} onCommit={(value) => edit.set("runtimeProperties", value && typeof value === "object" && Object.keys(value).length > 0 ? value : undefined)} />
+      <Hint>{t("advanced.hint")}</Hint>
+    </Section>
+  );
+}
+
+// The screen itself ---------------------------------------------------------------
+
+function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath}: {doc: StudioDocument; scene: ResolvedScene; route?: string; editable: boolean; tsxPath: string; studioPath?: string}) {
+  const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
+  const manifest = useProject((state) => state.manifest);
+  const update = useScreenEditor((state) => state.update);
+  const settings = useScreenEditor((state) => state.settings);
+  const setSettings = useScreenEditor((state) => state.setSettings);
+  const resolution = manifest?.resolution;
+  const mismatch = resolution && (resolution.width !== doc.scene.width || resolution.height !== doc.scene.height);
+  const named = route ? playerNamesByRoute[route] : undefined;
+  const present = new Map<string, Box>();
+  for (const box of scene.byId.values()) present.set(nodeName(box.node), box);
+  const backgrounds = useMemo(() => [
+    {value: "checker", label: t("canvas.bg.checker")}, {value: "dark", label: t("canvas.bg.dark")}, {value: "light", label: t("canvas.bg.light")},
+  ], [t]);
+  const root = useProject((state) => state.root) ?? "";
+  void locale;
+  return (
+    <fieldset className="min-w-0">
+      <div className="hairline-b space-y-1 px-3 py-3">
+        <p className="text-xs font-medium text-foreground">{doc.scene.name}</p>
+        <p className="text-2xs text-faint-foreground">{route ? t("screen.route", {route}) : t("screen.component")}</p>
+      </div>
+      <Section title={t("section.screen")}>
+        <Field label={t("screen.name")}>
+          <TextInput value={doc.scene.name} disabled={!editable} onCommit={(value) => value.trim() && update((current) => ({...current, scene: {...current.scene, name: value.trim()}}))} />
+        </Field>
+        <Field label={t("screen.size")}>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">{doc.scene.width} × {doc.scene.height}</span>
+        </Field>
+        {mismatch && editable && (
+          <div className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-2xs text-warning">
+            <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
+            <div className="space-y-1">
+              <p>{t("screen.sizeMismatch", {width: resolution!.width, height: resolution!.height})}</p>
+              <button type="button" className="text-foreground underline" onClick={() => update((current) => ({...current, scene: {...current.scene, width: resolution!.width, height: resolution!.height}}))}>{t("screen.matchSize")}</button>
+            </div>
+          </div>
+        )}
+        <Field label={t("screen.file")}>
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={tsxPath}>{tsxPath.slice(root.length + 1)}</span>
+            <OpenExternalButton path={tsxPath} />
+          </div>
+        </Field>
+        {studioPath && (
+          <Field label={t("screen.layoutFile")}>
+            <span className="block truncate font-mono text-2xs text-muted-foreground" title={studioPath}>{studioPath.slice(root.length + 1)}</span>
+          </Field>
+        )}
+      </Section>
+      {named && (
+        <Section title={t("section.playerNames")}>
+          <Hint>{t("screen.playerNamesHint")}</Hint>
+          <ul className="space-y-1">
+            {Object.entries(named).map(([name, types]) => {
+              const box = present.get(name);
+              const wrongType = box && types.length > 0 && !types.includes(runtimeTypeOf(box.node.type, box.node.props));
+              return (
+                <li key={name} className="flex items-center gap-2 text-xs">
+                  {box ? wrongType ? <TriangleAlert className="size-3.5 text-warning" strokeWidth={1.75} /> : <CircleCheck className="size-3.5 text-success" strokeWidth={1.75} /> : <CircleDashed className="size-3.5 text-faint-foreground" strokeWidth={1.75} />}
+                  <button type="button" disabled={!box} onClick={() => box && useScreenEditor.getState().select([box.id])} className={cn("font-mono", box ? "text-foreground hover:underline" : "text-faint-foreground")}>{name}</button>
+                  <span className="ml-auto truncate text-2xs text-faint-foreground">{t(`role.${playerNameRoles[name] ?? "generic"}` as "role.generic")}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      )}
+      <Section title={t("section.canvas")}>
+        <Field label={t("canvas.background")}>
+          <Picker
+            value={settings.background}
+            options={[...backgrounds, ...useBackgroundImages().map((path) => ({value: `${root}/${path}`, label: path.split("/").pop() ?? path, detail: t("canvas.bg.image")}))]}
+            onCommit={(value) => setSettings({background: value ?? "checker"})}
+          />
+        </Field>
+        <Field label={t("canvas.grid")}>
+          <div className="flex items-center gap-2">
+            <SwitchInput value={settings.showGrid} onCommit={(value) => setSettings({showGrid: value})} />
+            <NumberInput value={settings.grid} min={2} max={200} unit="px" onCommit={(value) => setSettings({grid: Math.max(2, Math.round(value ?? 8))})} />
+          </div>
+        </Field>
+        <Field label={t("canvas.snapGrid")}><SwitchInput value={settings.snapGrid} onCommit={(value) => setSettings({snapGrid: value})} /></Field>
+        <Field label={t("canvas.snapObjects")}><SwitchInput value={settings.snapObjects} onCommit={(value) => setSettings({snapObjects: value})} /></Field>
+        <Field label={t("canvas.rulers")}><SwitchInput value={settings.rulers} onCommit={(value) => setSettings({rulers: value})} /></Field>
+        <Field label={t("canvas.outlines")}><SwitchInput value={settings.outlines} onCommit={(value) => setSettings({outlines: value})} /></Field>
+      </Section>
+      {Array.isArray(doc.scene.extra?.theme) && (
+        <Section title={t("section.theme")} defaultOpen={false}>
+          <ul className="space-y-1">
+            {(doc.scene.extra!.theme as JsonValue[]).map((token, index) => {
+              const item = record(token) ?? {};
+              return (
+                <li key={index} className="flex items-center gap-2 text-xs">
+                  <span className="checker size-4 overflow-hidden rounded-[4px] ring-1 ring-white/15"><span className="block size-full" style={{background: String(item.value)}} /></span>
+                  <span className="text-foreground">{String(item.name ?? item.id)}</span>
+                  <span className="ml-auto font-mono text-2xs text-faint-foreground">{String(item.value)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+      )}
+    </fieldset>
+  );
+}
+
+function useBackgroundImages(): string[] {
+  const root = useProject((state) => state.root) ?? "";
+  const files = useProject((state) => state.files);
+  return useMemo(() => files
+    .filter((file) => file.kind === "file" && /\.(?:png|jpe?g|webp)$/iu.test(file.path) && !file.path.includes("/.prismatix") && !file.path.includes("/UI/"))
+    .map((file) => file.path.slice(root.length + 1)).slice(0, 60), [files, root]);
+}
+
+export type {ReactNode};

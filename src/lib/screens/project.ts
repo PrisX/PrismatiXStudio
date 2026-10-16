@@ -1,0 +1,177 @@
+// Screen files in the project: writing a Studio layout with its generated
+// TSX, creating screens (blank, starter, or a stock screen via the CLI's
+// `eject ui`), registering them in prismatix.json, and converting a
+// hand-written or canonical screen into a Studio layout with a way back.
+
+import {cli, fs} from "@/lib/host/bridge";
+import {basename, useProject} from "@/lib/project/store";
+import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
+import {generateTsx} from "./generate.ts";
+import {importCanonical} from "./import.ts";
+import {createNode, createPattern} from "./library.ts";
+import {emptyDocument, type StudioDocument} from "./model.ts";
+import {screensApi} from "./client.ts";
+
+export function serializeStudio(doc: StudioDocument): string {
+  return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** Writes the layout and its generated TSX through the project store (autosave). */
+export function writeStudioScreen(studioPath: string, doc: StudioDocument, options: {immediate?: boolean} = {}): {studio: string; tsx: string} {
+  const store = useProject.getState();
+  const studio = serializeStudio(doc);
+  const tsx = generateTsx(doc, basename(studioPath)).text;
+  store.setText(studioPath, studio, options);
+  store.setText(tsxFor(studioPath), tsx, options);
+  return {studio, tsx};
+}
+
+export function tsxFor(studioPath: string): string {
+  return studioPath.replace(/\.studio\.json$/u, ".tsx");
+}
+
+async function flush() {
+  await useProject.getState().saveAll();
+}
+
+export type Starter = "blank" | "menu" | "overlay";
+
+export async function createScreen(route: string, starter: Starter, locale: "zh-TW" | "en"): Promise<string> {
+  const store = useProject.getState();
+  const root = store.root!;
+  const width = store.manifest?.resolution?.width ?? 1920;
+  const height = store.manifest?.resolution?.height ?? 1080;
+  const file = routeFileName(route);
+  const rel = `Content/UI/${file}.tsx`;
+  const tsxPath = `${root}/${rel}`;
+  if ((await fs.stat(tsxPath)).exists) throw Object.assign(new Error(rel), {code: "exists"});
+  const doc = emptyDocument(file, width, height);
+  const scale = Math.min(width / 1920, height / 1080);
+  const rootNode = doc.nodes[0]!;
+  if (starter === "menu") {
+    const backdrop = createNode("ColorRect", locale, scale);
+    backdrop.props = {name: "Backdrop", fill: true, color: "#0B0D14FF"};
+    const heading = createNode("Text", locale, scale);
+    heading.props = {...heading.props, name: "Heading", position: [Math.round(144 * scale), Math.round(300 * scale)], size: [Math.round(1200 * scale), Math.round(110 * scale)], text: file, fontSize: Math.round(80 * scale)};
+    rootNode.children = [backdrop, heading, createPattern("titleMenu", locale, scale)];
+  } else if (starter === "overlay") {
+    const scrim = createNode("ColorRect", locale, scale);
+    scrim.props = {name: "Scrim", fill: true, color: "#000000B3"};
+    rootNode.children = [scrim, createPattern("card", locale, scale)];
+  }
+  const studioPath = studioPathFor(tsxPath);
+  writeStudioScreen(studioPath, doc, {immediate: true});
+  await flush();
+  await store.updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: rel}}));
+  return tsxPath;
+}
+
+/** Copies a stock Player screen with the CLI (`eject ui <route>`), which also registers it. */
+export async function ejectStock(route: string): Promise<{path: string; error?: string}> {
+  const store = useProject.getState();
+  const root = store.root!;
+  const result = await cli.exec(["eject", "ui", route, "--project", root, "--json"], {projectRoot: root, timeoutMs: 120_000});
+  const record = result.records.find((item) => Array.isArray((item as {created?: unknown}).created)) as {created?: string[]} | undefined;
+  await store.reload();
+  if (result.code !== 0) {
+    const message = result.records.find((item) => item.severity === "error")?.message ?? result.stderr.trim().split("\n").pop() ?? `exit ${result.code}`;
+    return {path: "", error: message};
+  }
+  const rel = record?.created?.[0] ?? `Content/UI/${routeFileName(route)}.tsx`;
+  return {path: `${root}/${rel}`};
+}
+
+export interface ConversionUndo {
+  restore(): Promise<void>;
+}
+
+/**
+ * Turns a hand-written TSX (or canonical .pxui) screen into a Studio layout:
+ * compiles it with the project's toolchain, imports the node tree, moves the
+ * original to the project trash and writes the layout and generated TSX.
+ */
+export async function convertScreen(entry: ScreenEntry): Promise<{undo: ConversionUndo; notes: string[]}> {
+  const store = useProject.getState();
+  const root = store.root!;
+  await flush();
+  const compiled = await screensApi.compile(root, entry.path);
+  if (!compiled.document) {
+    const first = compiled.diagnostics.find((item) => item.severity === "error");
+    throw new Error(first ? `${first.code}: ${first.message}${first.details ? ` (${first.details})` : ""}` : "compile failed");
+  }
+  const canonical = /\.(?:pxui|pxuicomponent)$/iu.test(entry.path);
+  const imported = importCanonical(compiled.document, canonical ? {} : {seeds: compiled.seeds, documentIdentity: compiled.documentIdentity});
+  const tsxPath = tsxPathFor(entry.path);
+  const studioPath = studioPathFor(entry.path);
+  const trashedOriginal = (await fs.trash(entry.path, root)).trashed;
+  const previousStudio = entry.hasStudio && (await fs.stat(studioPath)).exists ? (await fs.trash(studioPath, root)).trashed : null;
+  // Forget cached copies of the files being replaced.
+  useProject.setState((state) => {
+    const documents = {...state.documents};
+    delete documents[entry.path];
+    delete documents[studioPath];
+    delete documents[tsxPath];
+    return {documents};
+  });
+  writeStudioScreen(studioPath, imported.document, {immediate: true});
+  await flush();
+  let manifestChanged = false;
+  if (canonical) {
+    const rel = tsxPath.slice(root.length + 1);
+    manifestChanged = true;
+    await store.updateManifest((manifest) => ({
+      ...manifest,
+      uiEntryPoints: entry.route ? {...(manifest.uiEntryPoints ?? {}), [entry.route]: rel} : manifest.uiEntryPoints,
+      uiComponents: entry.component ? (manifest.uiComponents ?? []).map((item) => item.id === entry.component!.id ? {...item, source: rel} : item) : manifest.uiComponents,
+    }));
+  } else await store.refreshFiles();
+  return {
+    notes: imported.notes,
+    undo: {
+      async restore() {
+        await useProject.getState().saveAll();
+        await fs.trash(studioPath, root).catch(() => undefined);
+        await fs.trash(tsxPath, root).catch(() => undefined);
+        await fs.restore(trashedOriginal, entry.path);
+        if (previousStudio) await fs.restore(previousStudio, studioPath);
+        useProject.setState((state) => {
+          const documents = {...state.documents};
+          delete documents[entry.path];
+          delete documents[studioPath];
+          delete documents[tsxPath];
+          return {documents};
+        });
+        if (manifestChanged) {
+          await useProject.getState().updateManifest((manifest) => ({
+            ...manifest,
+            uiEntryPoints: entry.route ? {...(manifest.uiEntryPoints ?? {}), [entry.route]: entry.source} : manifest.uiEntryPoints,
+            uiComponents: entry.component ? (manifest.uiComponents ?? []).map((item) => item.id === entry.component!.id ? {...item, source: entry.source} : item) : manifest.uiComponents,
+          }));
+        } else await useProject.getState().reload();
+      },
+    },
+  };
+}
+
+/** Regenerates the TSX from the Studio layout (taking a detached screen back). */
+export async function regenerate(entry: ScreenEntry): Promise<string | null> {
+  const store = useProject.getState();
+  const root = store.root!;
+  const text = await fs.read(entry.studioPath);
+  const doc = JSON.parse(text) as StudioDocument;
+  let trashed: string | null = null;
+  if ((await fs.stat(tsxPathFor(entry.path))).exists) trashed = (await fs.trash(tsxPathFor(entry.path), root)).trashed;
+  useProject.setState((state) => {
+    const documents = {...state.documents};
+    delete documents[tsxPathFor(entry.path)];
+    return {documents};
+  });
+  writeStudioScreen(entry.studioPath, doc, {immediate: true});
+  await flush();
+  await store.refreshFiles();
+  return trashed;
+}
+
+export async function registerScreen(entry: ScreenEntry, route: string) {
+  await useProject.getState().updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: entry.source}}));
+}
