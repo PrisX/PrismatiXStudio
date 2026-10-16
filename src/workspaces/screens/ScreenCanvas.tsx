@@ -515,7 +515,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           tabIndex={0}
           data-screen-canvas
           className={cn("relative min-h-0 flex-1 overflow-hidden outline-none select-none", space || panning ? (panning ? "cursor-grabbing" : "cursor-grab") : "cursor-default")}
-          style={{"--guide": "oklch(0.68 0.21 15)"} as React.CSSProperties}
+         
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={finish}

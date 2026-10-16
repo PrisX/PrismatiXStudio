@@ -77,7 +77,10 @@ src-tauri/icons/app-icon.png`.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
   Global keys already taken: mod+1…9, mod+, (workspaces), mod+k, mod+shift+p,
-  mod+s, mod+shift+b (validate), F5 / shift+F5 (play).
+  mod+s, mod+shift+b (validate), F5 / shift+F5 (play). A workspace may reuse a
+  global key only while focus is inside its own canvas (Screens uses mod+1 for
+  100% zoom on its canvas); plain-letter shortcuts likewise act only when the
+  workspace's canvas or list has focus.
 - **Cross-workspace navigation**: `useNav.getState().show({workspace, path, line, item})`;
   a workspace reacts to `useNav((s) => s.reveal)` when `reveal.workspace` is its id.
 - **Play from here**: `useStoryCursor.getState().set(sceneId, line)` while the

@@ -49,6 +49,8 @@
   --success: oklch(0.78 0.14 155);
   --warning: oklch(0.83 0.13 80);
   --danger: oklch(0.68 0.19 22);
+  /* Smart guides and measurements on design canvases. */
+  --guide: oklch(0.68 0.21 15);
 
   /* Story command families */
   --cat-text: oklch(0.86 0.01 285);
@@ -118,6 +120,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-guide: var(--guide);
   --color-cat-text: var(--cat-text);
   --color-cat-stage: var(--cat-stage);
   --color-cat-audio: var(--cat-audio);
