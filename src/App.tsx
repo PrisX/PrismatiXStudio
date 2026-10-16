@@ -5,7 +5,7 @@ import {TooltipProvider} from "@/components/ui/tooltip";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
-import {useNav} from "@/lib/nav";
+import {useNav, type WorkspaceId} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
@@ -16,7 +16,10 @@ import {ActivityRail} from "@/components/shell/ActivityRail";
 import {StatusBar} from "@/components/shell/StatusBar";
 import {CommandPalette} from "@/components/shell/CommandPalette";
 import {Home} from "@/components/shell/Home";
+import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
+
+let launchOpened = false;
 
 function AppCommands() {
   const t = useT(common);
@@ -67,7 +70,9 @@ function Workspace() {
   return (
     <main className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
       <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
-        <Component key={entry.id} />
+        <WorkspaceBoundary key={entry.id} name={entry.id}>
+          <Component />
+        </WorkspaceBoundary>
       </Suspense>
     </main>
   );
@@ -79,9 +84,25 @@ export default function App() {
 
   useEffect(() => installGlobalShortcuts(), []);
   // Pick up where the author left off; a project that moved just shows Home.
+  // `?project=<folder>&ws=<workspace>` opens a project directly (automation, docs
+  // screenshots); otherwise the Studio picks up where the author left off.
   useEffect(() => {
-    const last = lastProject();
-    if (last && !useProject.getState().root) void useProject.getState().open(last).catch(() => useProject.getState().close());
+    // Effects can run twice (React dev mode); opening twice races and resets.
+    if (launchOpened) return;
+    launchOpened = true;
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("project");
+    const workspace = params.get("ws");
+    if (workspace && workspaces.some((entry) => entry.id === workspace)) useNav.getState().go(workspace as WorkspaceId);
+    const target = requested ?? lastProject();
+    if (!target || useProject.getState().root) return;
+    const open = () => useProject.getState().open(target);
+    void open()
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 800)).then(open))
+      .catch((error: unknown) => {
+        console.error("PrismatiX Studio: could not reopen", target, error);
+        useProject.getState().close();
+      });
   }, []);
   useEffect(() => {
     if (isTauri()) document.documentElement.dataset.windowEffects = "on";

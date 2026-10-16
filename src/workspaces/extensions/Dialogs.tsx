@@ -14,6 +14,9 @@ import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {IssueLine, Snippet} from "@/components/studio/form-bits";
 import {appendToStory} from "./MacroEditor";
 
+// A stable empty list: a selector returning a fresh `[]` re-renders forever.
+const noMacroFiles: string[] = [];
+
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
 /** Creates `<folder>/<id>.pxextension` and `<id>.js` from the template and registers it. */
@@ -113,7 +116,7 @@ export function NewMacroFileDialog({open, onOpenChange, onCreated}: {open: boole
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const files = useProject((state) => state.files);
-  const existing = useProject((state) => state.manifest?.storyMacros ?? []);
+  const existing = useProject((state) => state.manifest?.storyMacros) ?? noMacroFiles;
   const suggestion = React.useMemo(() => {
     for (let index = 1; ; index += 1) {
       const candidate = index === 1 ? "Story/_macros.pxstory" : `Story/_macros${index}.pxstory`;

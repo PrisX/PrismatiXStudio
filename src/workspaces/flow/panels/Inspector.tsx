@@ -230,7 +230,9 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
   const t = useT(flowMessages);
   const select = useFlowUi((state) => state.select);
   const scene = graph.byId.get(edge.sceneId);
-  const locales = useProject((state) => (scene ? Object.keys(state.scenes.find((item) => item.id === scene.id)?.sources ?? {}) : []));
+  // Select the stable object, derive the list outside the selector (a new array each call loops).
+  const sources = useProject((state) => (scene ? state.scenes.find((item) => item.id === scene.id)?.sources : undefined));
+  const locales = useMemo(() => Object.keys(sources ?? {}), [sources]);
   const text = useProject((state) => (scene ? state.documents[scene.path]?.text : undefined));
   const enclosing = useMemo(() => {
     if (!scene || text === undefined || !edge.conditional) return [];
