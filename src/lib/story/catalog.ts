@@ -1,3 +1,4 @@
+import {useSyncExternalStore} from "react";
 import {
   Activity, AlignLeft, AppWindow, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay,
   Clapperboard, CornerDownRight, Equal, EyeOff, Film, Fingerprint, Flag, FileText, Forward, GitBranch,
@@ -60,6 +61,11 @@ export interface CommandSpec {
   template?: string;
   /** Hidden from the insert menu (rare, legacy or written by other forms). */
   hidden?: boolean;
+  /** Display name, for commands the Studio has no translation for (extensions). */
+  label?: string;
+  description?: string;
+  /** The .pxextension manifest that declares this command. */
+  extension?: string;
 }
 
 export const easeNames = [
@@ -339,26 +345,65 @@ export const jumpIcon = CornerDownRight;
 
 const byName = new Map(commandSpecs.map((spec) => [spec.name, spec]));
 
+// Commands declared by the open project's `.pxextension` manifests.
+let extensionSpecs: CommandSpec[] = [];
+let extensionVersion = 0;
+const extensionListeners = new Set<() => void>();
+
 export function commandSpec(name: string): CommandSpec | undefined {
-  return byName.get(name);
+  return byName.get(name) ?? extensionSpecs.find((spec) => spec.name === name);
 }
 
-/** Registers commands declared by `.pxextension` manifests. */
-export function extensionCommandSpec(id: string, parameters: {name: string; type: string; required?: boolean; enum?: unknown[]}[]): CommandSpec {
+/** Built-in commands followed by the project's extension commands. */
+export function allCommandSpecs(): CommandSpec[] {
+  return extensionSpecs.length === 0 ? commandSpecs : [...commandSpecs, ...extensionSpecs.filter((spec) => !byName.has(spec.name))];
+}
+
+export function setExtensionCommands(specs: CommandSpec[]) {
+  const same = specs.length === extensionSpecs.length &&
+    specs.every((spec, index) => JSON.stringify({...spec, icon: undefined}) === JSON.stringify({...extensionSpecs[index], icon: undefined}));
+  if (same) return;
+  extensionSpecs = specs;
+  extensionVersion += 1;
+  for (const listener of extensionListeners) listener();
+}
+
+/** Changes whenever the project's extension commands change (for memo dependencies). */
+export function useCommandCatalogVersion(): number {
+  return useSyncExternalStore((listener) => {
+    extensionListeners.add(listener);
+    return () => extensionListeners.delete(listener);
+  }, () => extensionVersion);
+}
+
+export interface ExtensionParameterInput {
+  name: string;
+  type: string;
+  required?: boolean;
+  enum?: unknown[];
+  default?: unknown;
+  range?: {minimum?: number; maximum?: number; step?: number};
+  resourceFilter?: string;
+}
+
+/** A `.pxextension` command as the Studio shows it. Extension arguments are always written by name. */
+export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[], details: {label?: string; description?: string; extension?: string} = {}): CommandSpec {
   return {
     name: id,
     category: "system",
     icon: WandSparkles,
+    ...details,
     params: parameters.map((parameter) => ({
       name: parameter.name,
       required: parameter.required === true,
+      defaultValue: parameter.default === undefined || typeof parameter.default === "object" ? undefined : String(parameter.default),
       kind: parameter.enum
         ? {type: "enum", values: parameter.enum.map(String)}
         : parameter.type === "boolean" ? {type: "boolean"}
-        : parameter.type === "integer" ? {type: "integer"}
-        : parameter.type === "number" ? {type: "number"}
+        : parameter.type === "integer" ? {type: "integer", min: parameter.range?.minimum, max: parameter.range?.maximum}
+        : parameter.type === "number" ? {type: "number", min: parameter.range?.minimum, max: parameter.range?.maximum, step: parameter.range?.step}
         : parameter.type === "color" ? {type: "color", alpha: true}
-        : parameter.type === "resource" ? {type: "resource", extensions: []}
+        : parameter.type === "resource" ? {type: "resource", extensions: (parameter.resourceFilter ?? "").split(/[,;\s]+/u).filter((item) => item.startsWith("."))}
         : {type: "text"},
     })),
   };

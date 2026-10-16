@@ -16,6 +16,7 @@ import {ActivityRail} from "@/components/shell/ActivityRail";
 import {StatusBar} from "@/components/shell/StatusBar";
 import {CommandPalette} from "@/components/shell/CommandPalette";
 import {Home} from "@/components/shell/Home";
+import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 
 function AppCommands() {
   const t = useT(common);
@@ -116,6 +117,7 @@ export default function App() {
         {root && <StatusBar />}
       </div>
       <AppCommands />
+      {root && <ExtensionCatalogSync key={root} />}
       <CommandPalette />
       <Toaster position="bottom-right" toastOptions={{className: "glass-strong !bg-popover !border-white/10"}} />
     </TooltipProvider>

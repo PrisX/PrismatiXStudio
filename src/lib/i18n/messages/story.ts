@@ -1,3 +1,4 @@
+import {commandSpec} from "@/lib/story/catalog";
 import {defineMessages, type Translate} from "@/lib/i18n";
 
 export const story = defineMessages({
@@ -1032,12 +1033,12 @@ function has(key: string): key is StoryKey {
 /** Localized command name, or the command itself for unknown/extension commands. */
 export function commandLabel(t: Translate<StoryKey>, name: string): string {
   const key = `c.${name}`;
-  return has(key) ? t(key) : name;
+  return has(key) ? t(key) : commandSpec(name)?.label ?? name;
 }
 
 export function commandHint(t: Translate<StoryKey>, name: string): string | undefined {
   const key = `h.${name}`;
-  return has(key) ? t(key) : undefined;
+  return has(key) ? t(key) : commandSpec(name)?.description;
 }
 
 export function paramLabel(t: Translate<StoryKey>, name: string): string {

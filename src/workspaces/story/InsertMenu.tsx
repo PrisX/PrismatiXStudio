@@ -6,7 +6,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
 import type {Translate} from "@/lib/i18n";
-import {categoryOrder, categoryTone, commandSpecs, type CommandCategory} from "@/lib/story/catalog";
+import {allCommandSpecs, categoryOrder, categoryTone, useCommandCatalogVersion, type CommandCategory} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {insertEntry, useEditor, type InsertEntry} from "./controller";
 import {FloatingPanel} from "./floating";
@@ -39,11 +39,11 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
     {id: "creditsBlock", entry: {type: "credits"}, label: t("insert.creditsBlock"), hint: t("insert.creditsBlock.hint"), icon: ScrollText, group: "text", name: "credits", keywords: "credits staff roll 工作人員 名單"},
   ];
   for (const category of categoryOrder) {
-    for (const spec of commandSpecs) {
+    for (const spec of allCommandSpecs()) {
       if (spec.category !== category || spec.hidden || spec.block || spec.name === "if") continue;
       items.push({
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
-        hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: spec.name,
+        hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,
       });
     }
   }
@@ -99,7 +99,8 @@ export function menuKey(key: string): boolean {
 export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: string}) {
   const t = useT(story);
   const active = useEditor((state) => state.menuActive);
-  const all = useMemo(() => menuItems(t), [t]);
+  const catalogVersion = useCommandCatalogVersion();
+  const all = useMemo(() => menuItems(t), [t, catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => filterItems(all, query), [all, query]);
   visible = items;
   const list = useRef<HTMLDivElement>(null);
