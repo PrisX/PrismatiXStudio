@@ -1,0 +1,102 @@
+// Shapes of the project files the Studio reads. They follow the engine's
+// Contracts/*.schema.json; unknown fields are preserved on write.
+
+export interface AssetEntry {
+  id?: string;
+  name?: string;
+  kind?: string;
+  source: string;
+  [key: string]: unknown;
+}
+
+export interface ManifestCharacter {
+  alias?: string;
+  id?: string;
+  displayName?: string;
+  source: string;
+}
+
+export interface ProjectManifest {
+  name?: string;
+  id?: string;
+  version?: string;
+  defaultLocale?: string;
+  supportedLocales?: string[];
+  resolution?: {width: number; height: number};
+  uiEntryPoints?: Record<string, string>;
+  storyAssets?: Partial<Record<string, string[]>>;
+  storyMacros?: string[];
+  storyIndex?: string;
+  resourceIncludes?: string[];
+  assets?: AssetEntry[];
+  characters?: ManifestCharacter[];
+  extensions?: string[];
+  uiComponents?: {id: string; name?: string; source: string}[];
+  gameCatalog?: string;
+  graphicsTier?: "basic" | "gpu-effects";
+  effects?: {id: string; source: string}[];
+  settings?: Record<string, unknown>;
+  distribution?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface CharacterExpression {
+  id?: string;
+  name: string;
+  aliases: string[];
+  assetPath?: string;
+  assetId?: string;
+  facePath?: string;
+  faceAssetId?: string;
+  thumbnailAssetId?: string | null;
+  [key: string]: unknown;
+}
+
+export interface CharacterDocument {
+  format: "PrismatiXCharacter";
+  schemaRevision: 1;
+  revision?: number;
+  id?: string;
+  displayName: string;
+  displayNames?: Record<string, string>;
+  aliases: string[];
+  nameColor?: string;
+  expressions: CharacterExpression[];
+  [key: string]: unknown;
+}
+
+export interface CharacterInfo {
+  /** The alias Story uses (first alias). */
+  alias: string;
+  displayName: string;
+  /** Absolute path of the .pxcharacter file. */
+  path: string;
+  doc: CharacterDocument | null;
+  error?: string;
+}
+
+export interface StoryIndexDocument {
+  format: "PrismatiXStoryIndex";
+  schemaRevision: 1;
+  id: string;
+  entryScene: string;
+  chapters: {id: string; title: string; scenes: string[]}[];
+  scenes: {id: string; title?: string; identityNamespace?: string; sources: Record<string, string>; requiredLabels?: string[]}[];
+}
+
+export interface SceneInfo {
+  id: string;
+  title: string;
+  chapterId: string | null;
+  /** Absolute path of the scene's Story in the default locale. */
+  path: string;
+  /** Locale -> absolute path. */
+  sources: Record<string, string>;
+}
+
+export interface GameVariable {
+  name: string;
+  type: "boolean" | "integer" | "number" | "string";
+  default: unknown;
+  scope: "session" | "profile";
+}

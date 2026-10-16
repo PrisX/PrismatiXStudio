@@ -1,0 +1,375 @@
+import {
+  Activity, AlignLeft, AppWindow, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay,
+  Clapperboard, CornerDownRight, Equal, EyeOff, Film, Fingerprint, Flag, FileText, Forward, GitBranch,
+  GitBranchPlus, GitFork, GitMerge, Hash, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen,
+  MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, Eraser,
+  ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, Undo2, UserRoundMinus,
+  UserRoundPlus, Variable, VolumeX, WandSparkles, Wind, type LucideIcon,
+} from "lucide-react";
+
+// What the Studio knows about each Story command: its family, its icon and a
+// typed description of every argument, so each one gets the right control.
+// Argument names, positions and ranges follow compileStory in the Authoring SDK.
+
+export type CommandCategory = "text" | "stage" | "audio" | "flow" | "effect" | "system";
+
+export type AssetCategory = "bg" | "rule" | "sprite" | "voice" | "bgm" | "se" | "ambience" | "video";
+
+export type ParamKind =
+  | {type: "asset"; category: AssetCategory}
+  | {type: "resource"; extensions: string[]}
+  | {type: "character"; allowAll?: boolean; allowTargets?: boolean}
+  | {type: "expression"}
+  | {type: "position"}
+  | {type: "label"}
+  | {type: "scene"}
+  | {type: "duration"; minMs?: number; maxMs?: number; presets?: number[]}
+  | {type: "number"; min?: number; max?: number; step?: number; unit?: string}
+  | {type: "integer"; min?: number; max?: number}
+  | {type: "boolean"}
+  | {type: "enum"; values: string[]}
+  | {type: "color"; alpha?: boolean}
+  | {type: "condition"}
+  | {type: "variable"; varType?: "string" | "integer" | "number" | "boolean"}
+  | {type: "text"; multiline?: boolean}
+  | {type: "vec2"}
+  | {type: "ease"}
+  | {type: "imageLayer"; allowAll?: boolean}
+  | {type: "route"}
+  | {type: "identifier"};
+
+export interface ParamSpec {
+  name: string;
+  kind: ParamKind;
+  /** Index among positional arguments when the short form writes it without a name. */
+  positional?: number;
+  required?: boolean;
+  /** The value the engine uses when the argument is left out. */
+  defaultValue?: string;
+  advanced?: boolean;
+}
+
+export interface CommandSpec {
+  name: string;
+  category: CommandCategory;
+  icon: LucideIcon;
+  params: ParamSpec[];
+  /** Multi-line block commands: written with an end tag. */
+  block?: "choice" | "macro" | "credits";
+  /** Template inserted by the command palette (without brackets). */
+  template?: string;
+  /** Hidden from the insert menu (rare, legacy or written by other forms). */
+  hidden?: boolean;
+}
+
+export const easeNames = [
+  "linear", "inQuad", "outQuad", "inOutQuad", "inCubic", "outCubic", "inOutCubic", "inQuart", "outQuart",
+  "inOutQuart", "inSine", "outSine", "inOutSine", "inExpo", "outExpo", "inOutExpo", "inBack", "outBack",
+  "inOutBack", "inElastic", "outElastic", "inBounce", "outBounce", "smoothstep",
+];
+
+export const actorActions = [
+  "hop", "jump", "startle", "yawn", "bow", "nod", "nods", "tremble", "shake-head", "sway", "float",
+  "wiggle", "dip", "lift", "nudge-right", "nudge-left", "bob", "waver", "stop",
+];
+
+const duration = (extra: Partial<Extract<ParamKind, {type: "duration"}>> = {}): ParamKind => ({type: "duration", ...extra});
+const num = (extra: Partial<Extract<ParamKind, {type: "number"}>> = {}): ParamKind => ({type: "number", ...extra});
+const bool: ParamKind = {type: "boolean"};
+const framing = (withAlpha: boolean): ParamSpec[] => [
+  {name: "x", kind: num({unit: "px"}), advanced: true},
+  {name: "y", kind: num({unit: "px"}), advanced: true},
+  {name: "zoom", kind: num({min: 0.01, step: 0.05}), advanced: true},
+  {name: "rotate", kind: num({unit: "°"}), advanced: true},
+  {name: "anchor", kind: {type: "vec2"}, advanced: true},
+  ...(withAlpha ? [{name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), advanced: true}] : []),
+  {name: "ease", kind: {type: "ease"}, advanced: true},
+  {name: "from-x", kind: num({unit: "px"}), advanced: true},
+  {name: "from-y", kind: num({unit: "px"}), advanced: true},
+  {name: "from-zoom", kind: num({min: 0.01, step: 0.05}), advanced: true},
+  ...(withAlpha ? [{name: "from-alpha", kind: num({min: 0, max: 1, step: 0.05}), advanced: true}] : []),
+];
+
+const audio = (category: AssetCategory, extra: ParamSpec[]): ParamSpec[] => [
+  {name: "asset", kind: {type: "asset", category}, positional: 0, required: true},
+  ...extra,
+  {name: "volume", kind: num({min: 0, max: 100, step: 1, unit: "%"})},
+];
+
+export const commandSpecs: CommandSpec[] = [
+  // Text --------------------------------------------------------------------
+  {name: "say", category: "text", icon: MessageSquare, hidden: true, params: [
+    {name: "speaker", kind: {type: "text"}, required: true},
+    {name: "text", kind: {type: "text", multiline: true}, required: true},
+    {name: "character", kind: {type: "character"}},
+  ]},
+  {name: "narrate", category: "text", icon: AlignLeft, hidden: true, params: [
+    {name: "text", kind: {type: "text", multiline: true}, required: true},
+  ]},
+  {name: "nvl", category: "text", icon: FileText, params: []},
+  {name: "nvl.clear", category: "text", icon: Eraser, params: []},
+  {name: "adv", category: "text", icon: PanelBottom, params: []},
+  {name: "credits", category: "text", icon: ScrollText, block: "credits", params: [
+    {name: "duration", kind: duration({minMs: 1000, maxMs: 600000, presets: [30000, 60000, 90000]}), positional: 0, defaultValue: "30s"},
+    {name: "skippable", kind: bool, defaultValue: "true"},
+    {name: "size", kind: {type: "integer", min: 8, max: 200}, defaultValue: "32"},
+    {name: "color", kind: {type: "color", alpha: true}, defaultValue: "#FFFFFF"},
+    {name: "font", kind: {type: "resource", extensions: [".ttf", ".otf"]}},
+  ]},
+
+  // Stage -------------------------------------------------------------------
+  {name: "bg", category: "stage", icon: Image, template: "bg ", params: [
+    {name: "asset", kind: {type: "asset", category: "bg"}, positional: 0, required: true},
+    {name: "duration", kind: duration({presets: [0, 300, 500, 1000, 2000]})},
+    {name: "rule", kind: {type: "asset", category: "rule"}},
+    {name: "vague", kind: {type: "integer", min: 0, max: 255}},
+    {name: "transition", kind: bool, defaultValue: "true"},
+    ...framing(false),
+  ]},
+  {name: "show", category: "stage", icon: UserRoundPlus, template: "show ", params: [
+    {name: "character", kind: {type: "character"}, positional: 0, required: true},
+    {name: "expression", kind: {type: "expression"}, positional: 1},
+    {name: "position", kind: {type: "position"}, positional: 2},
+    {name: "transition", kind: {type: "enum", values: ["true", "false", "auto"]}},
+    {name: "x", kind: num({unit: "px"}), advanced: true},
+    {name: "y", kind: num({unit: "px"}), advanced: true},
+    {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
+    {name: "rotate", kind: num({unit: "°"}), advanced: true},
+    {name: "asset", kind: {type: "resource", extensions: [".png", ".webp", ".pxportrait"]}, advanced: true},
+  ]},
+  {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
+    {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
+    {name: "transition", kind: bool, defaultValue: "true"},
+    {name: "image", kind: {type: "imageLayer", allowAll: true}, advanced: true},
+    {name: "duration", kind: duration(), advanced: true},
+  ]},
+  {name: "move", category: "stage", icon: Move, template: "move ", params: [
+    {name: "character", kind: {type: "character"}, positional: 0, required: true},
+    {name: "position", kind: {type: "position"}},
+    {name: "duration", kind: duration({presets: [200, 400, 800, 1200]})},
+    {name: "ease", kind: {type: "ease"}},
+    {name: "wait", kind: bool},
+    {name: "x", kind: num({unit: "px"})},
+    {name: "y", kind: num({unit: "px"})},
+    {name: "scale", kind: num({min: 0.01, step: 0.05})},
+    {name: "rotate", kind: num({unit: "°"})},
+  ]},
+  {name: "face", category: "stage", icon: Smile, template: "face ", params: [
+    {name: "character", kind: {type: "character"}, positional: 0, required: true},
+    {name: "face", kind: {type: "expression"}, positional: 1, required: true},
+    {name: "transition", kind: {type: "enum", values: ["auto", "true", "false"]}},
+  ]},
+  {name: "act", category: "stage", icon: PersonStanding, template: "act ", params: [
+    {name: "character", kind: {type: "character", allowTargets: true}, positional: 0},
+    {name: "preset", kind: {type: "enum", values: actorActions}, positional: 1, required: true},
+    {name: "size", kind: num()},
+    {name: "time", kind: duration({maxMs: 600000})},
+    {name: "loop", kind: {type: "integer", min: -1}},
+    {name: "ease", kind: {type: "enum", values: ["linear", "in", "out", "inout"]}},
+    {name: "image", kind: {type: "imageLayer"}, advanced: true},
+  ]},
+  {name: "image", category: "stage", icon: Layers, template: "image ", params: [
+    {name: "name", kind: {type: "identifier"}, positional: 0, required: true},
+    {name: "asset", kind: {type: "asset", category: "bg"}, positional: 1, required: true},
+    {name: "duration", kind: duration()},
+    {name: "z", kind: {type: "integer", min: -9999, max: 9999}},
+    ...framing(true),
+  ]},
+  {name: "image.hide", category: "stage", icon: EyeOff, template: "image.hide ", params: [
+    {name: "name", kind: {type: "imageLayer", allowAll: true}, positional: 0, required: true},
+    {name: "duration", kind: duration(), positional: 1},
+  ]},
+  {name: "camera", category: "stage", icon: Camera, template: "camera ", params: [
+    {name: "x", kind: num({unit: "px"})},
+    {name: "y", kind: num({unit: "px"})},
+    {name: "zoom", kind: num({min: 0.05, step: 0.05}), defaultValue: "1"},
+    {name: "duration", kind: duration({presets: [0, 300, 600, 1200]}), defaultValue: "600ms"},
+    {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic"},
+    {name: "wait", kind: bool, defaultValue: "true"},
+    {name: "value", kind: {type: "text"}, positional: 0, advanced: true},
+  ]},
+
+  // Audio -------------------------------------------------------------------
+  {name: "bgm", category: "audio", icon: Music, template: "bgm ", params: audio("bgm", [
+    {name: "fade", kind: duration()},
+    {name: "loop", kind: bool, defaultValue: "true"},
+    {name: "intro", kind: {type: "asset", category: "bgm"}},
+  ])},
+  {name: "bgm.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0}]},
+  {name: "se", category: "audio", icon: AudioWaveform, template: "se ", params: audio("se", [
+    {name: "channel", kind: {type: "integer", min: 1, max: 64}},
+    {name: "loop", kind: bool},
+    {name: "fade", kind: duration()},
+  ])},
+  {name: "se.stop", category: "audio", icon: VolumeX, params: [
+    {name: "fade", kind: duration(), positional: 0},
+    {name: "channel", kind: {type: "integer", min: 1, max: 64}},
+  ]},
+  {name: "voice", category: "audio", icon: Mic, template: "voice ", params: audio("voice", [])},
+  {name: "voice.stop", category: "audio", icon: VolumeX, params: []},
+  {name: "ambience", category: "audio", icon: Wind, template: "ambience ", params: audio("ambience", [
+    {name: "fade", kind: duration()},
+    {name: "loop", kind: bool, defaultValue: "true"},
+  ])},
+  {name: "ambience.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0}]},
+
+  // Flow --------------------------------------------------------------------
+  {name: "choice", category: "flow", icon: Split, block: "choice", params: [
+    {name: "text", kind: {type: "text"}, required: true},
+    {name: "goto", kind: {type: "label"}},
+    {name: "scene", kind: {type: "scene"}},
+    {name: "if", kind: {type: "condition"}},
+  ]},
+  {name: "jump", category: "flow", icon: Forward, template: "jump ", params: [
+    {name: "target", kind: {type: "label"}, positional: 0},
+    {name: "scene", kind: {type: "scene"}},
+  ]},
+  {name: "call", category: "flow", icon: IterationCw, template: "call ", params: [
+    {name: "target", kind: {type: "label"}, positional: 0},
+    {name: "scene", kind: {type: "scene"}},
+  ]},
+  {name: "return", category: "flow", icon: Undo2, params: []},
+  {name: "end", category: "flow", icon: Flag, params: []},
+  {name: "if", category: "flow", icon: GitBranch, template: "if ", params: [
+    {name: "condition", kind: {type: "condition"}, positional: 0, required: true},
+  ]},
+  {name: "elseif", category: "flow", icon: GitBranchPlus, template: "elseif ", params: [
+    {name: "condition", kind: {type: "condition"}, positional: 0, required: true},
+  ]},
+  {name: "else", category: "flow", icon: GitFork, params: []},
+  {name: "endif", category: "flow", icon: GitMerge, params: []},
+  {name: "chapter", category: "flow", icon: BookOpen, template: "chapter ", params: [
+    {name: "title", kind: {type: "text"}, positional: 0, required: true},
+  ]},
+  {name: "wait", category: "flow", icon: Hourglass, template: "wait ", params: [
+    {name: "duration", kind: duration({presets: [250, 500, 1000, 2000]}), positional: 0, required: true},
+  ]},
+  {name: "choice.wait", category: "flow", icon: ListChecks, hidden: true, params: []},
+
+  // Effect ------------------------------------------------------------------
+  {name: "transition", category: "effect", icon: Blend, template: "transition ", params: [
+    {name: "duration", kind: duration({presets: [300, 500, 1000, 2000]}), positional: 0, defaultValue: "500ms"},
+    {name: "rule", kind: {type: "asset", category: "rule"}},
+    {name: "vague", kind: {type: "integer", min: 0, max: 255}},
+    {name: "wait", kind: bool, defaultValue: "true"},
+  ]},
+  {name: "shake", category: "effect", icon: Activity, template: "shake ", params: [
+    {name: "duration", kind: duration({presets: [300, 630, 1000]}), positional: 0, required: true},
+    {name: "amplitude", kind: num({min: 0, unit: "px"}), positional: 1},
+    {name: "target", kind: {type: "enum", values: ["stage", "window"]}, defaultValue: "stage"},
+    {name: "dir", kind: {type: "enum", values: ["h", "v", "r"]}},
+    {name: "count", kind: {type: "integer", min: 1, max: 100}},
+  ]},
+  {name: "flash", category: "effect", icon: Sparkle, template: "flash ", params: [
+    {name: "color", kind: {type: "color"}, defaultValue: "#FFFFFF"},
+    {name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), defaultValue: "1"},
+    {name: "duration", kind: duration({presets: [100, 200, 300, 600]}), positional: 0, defaultValue: "200ms"},
+    {name: "loop", kind: {type: "integer", min: 1, max: 99}, defaultValue: "1"},
+  ]},
+  {name: "tone", category: "effect", icon: Palette, template: "tone ", params: [
+    {name: "mode", kind: {type: "enum", values: ["gray", "sepia", "none"]}, positional: 0, required: true},
+  ]},
+  {name: "effect", category: "effect", icon: WandSparkles, template: "effect ", params: [
+    {name: "value", kind: {type: "text"}, positional: 0, required: true},
+  ]},
+  {name: "motion", category: "effect", icon: Clapperboard, template: "motion ", params: [
+    {name: "asset", kind: {type: "resource", extensions: [".pxmotion"]}, positional: 0, required: true},
+    {name: "await", kind: bool},
+    {name: "speed", kind: num({min: 0.01, max: 16, step: 0.05})},
+  ]},
+  {name: "motion.stop", category: "effect", icon: Square, params: []},
+  {name: "timeline", category: "effect", icon: ChartGantt, template: "timeline ", params: [
+    {name: "timeline", kind: {type: "resource", extensions: [".pxtimeline", ".pxanim"]}, positional: 0, required: true},
+    {name: "await", kind: bool},
+    {name: "speed", kind: num({min: 0.01, step: 0.05})},
+  ]},
+  {name: "video", category: "effect", icon: Film, template: "video ", params: [
+    {name: "asset", kind: {type: "asset", category: "video"}, positional: 0, required: true},
+    {name: "skippable", kind: bool, defaultValue: "true"},
+  ]},
+
+  // System ------------------------------------------------------------------
+  {name: "var", category: "system", icon: Variable, template: "var ", params: [
+    {name: "type", kind: {type: "enum", values: ["boolean", "integer", "number", "string"]}},
+    {name: "scope", kind: {type: "enum", values: ["session", "profile"]}, defaultValue: "session"},
+  ]},
+  {name: "set", category: "system", icon: Equal, template: "set ", params: []},
+  {name: "add", category: "system", icon: Plus, template: "add ", params: [
+    {name: "name", kind: {type: "variable", varType: "integer"}, positional: 0, required: true},
+    {name: "amount", kind: {type: "integer"}, positional: 1, required: true},
+  ]},
+  {name: "input", category: "system", icon: TextCursorInput, template: "input var=", params: [
+    {name: "var", kind: {type: "variable", varType: "string"}, positional: 0, required: true},
+    {name: "prompt", kind: {type: "text"}},
+    {name: "default", kind: {type: "text"}},
+    {name: "max", kind: {type: "integer", min: 1, max: 256}, defaultValue: "32"},
+  ]},
+  {name: "hud", category: "system", icon: PanelBottomOpen, template: "hud visible=", params: [
+    {name: "visible", kind: bool, positional: 0, required: true},
+    {name: "time", kind: duration({maxMs: 10000}), positional: 1, defaultValue: "200ms"},
+  ]},
+  {name: "ui", category: "system", icon: AppWindow, template: "ui route=", params: [
+    {name: "route", kind: {type: "route"}, positional: 0, required: true},
+    {name: "operation", kind: {type: "enum", values: ["push", "replace", "pop"]}, defaultValue: "push"},
+  ]},
+  {name: "auto", category: "system", icon: CirclePlay, template: "auto on", params: [
+    {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
+    {name: "speed", kind: {type: "integer", min: 0, max: 1000}},
+    {name: "wait", kind: duration({maxMs: 60000})},
+    {name: "lock", kind: bool},
+  ]},
+  {name: "skip.stop", category: "system", icon: SkipForward, params: []},
+  {name: "skip.disable", category: "system", icon: SkipForward, params: []},
+  {name: "skip.enable", category: "system", icon: SkipForward, params: []},
+  {name: "unlock", category: "system", icon: LockOpen, template: "unlock ", params: [
+    {name: "kind", kind: {type: "identifier"}, positional: 0, required: true},
+    {name: "id", kind: {type: "identifier"}, positional: 1, required: true},
+  ]},
+  {name: "macro", category: "system", icon: Braces, block: "macro", params: []},
+  {name: "id", category: "system", icon: Fingerprint, hidden: true, params: [
+    {name: "value", kind: {type: "identifier"}, positional: 0, required: true},
+  ]},
+];
+
+export const labelIcon = Hash;
+export const jumpIcon = CornerDownRight;
+
+const byName = new Map(commandSpecs.map((spec) => [spec.name, spec]));
+
+export function commandSpec(name: string): CommandSpec | undefined {
+  return byName.get(name);
+}
+
+/** Registers commands declared by `.pxextension` manifests. */
+export function extensionCommandSpec(id: string, parameters: {name: string; type: string; required?: boolean; enum?: unknown[]}[]): CommandSpec {
+  return {
+    name: id,
+    category: "system",
+    icon: WandSparkles,
+    params: parameters.map((parameter, index) => ({
+      name: parameter.name,
+      required: parameter.required === true,
+      positional: index,
+      kind: parameter.enum
+        ? {type: "enum", values: parameter.enum.map(String)}
+        : parameter.type === "boolean" ? {type: "boolean"}
+        : parameter.type === "integer" ? {type: "integer"}
+        : parameter.type === "number" ? {type: "number"}
+        : parameter.type === "color" ? {type: "color", alpha: true}
+        : parameter.type === "resource" ? {type: "resource", extensions: []}
+        : {type: "text"},
+    })),
+  };
+}
+
+export const categoryOrder: CommandCategory[] = ["text", "stage", "audio", "flow", "effect", "system"];
+
+/** Tailwind classes for a family's hue (text, soft background, border). */
+export const categoryTone: Record<CommandCategory, {text: string; soft: string; border: string; dot: string}> = {
+  text: {text: "text-cat-text", soft: "bg-cat-text/10", border: "border-cat-text/25", dot: "bg-cat-text"},
+  stage: {text: "text-cat-stage", soft: "bg-cat-stage/10", border: "border-cat-stage/25", dot: "bg-cat-stage"},
+  audio: {text: "text-cat-audio", soft: "bg-cat-audio/10", border: "border-cat-audio/25", dot: "bg-cat-audio"},
+  flow: {text: "text-cat-flow", soft: "bg-cat-flow/10", border: "border-cat-flow/25", dot: "bg-cat-flow"},
+  effect: {text: "text-cat-effect", soft: "bg-cat-effect/10", border: "border-cat-effect/25", dot: "bg-cat-effect"},
+  system: {text: "text-cat-system", soft: "bg-cat-system/10", border: "border-cat-system/25", dot: "bg-cat-system"},
+};

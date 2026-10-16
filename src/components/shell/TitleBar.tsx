@@ -1,0 +1,135 @@
+import {Check, ChevronDown, Command as CommandIcon, Languages, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT, useLocale} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
+import {useNav} from "@/lib/nav";
+import {usePlay} from "@/lib/play";
+import {useProject} from "@/lib/project/store";
+import {isTauri, platform, windowAction} from "@/lib/host/native";
+import {shell} from "@/lib/host/bridge";
+import {ShortcutKeys} from "@/components/studio/primitives";
+import {ValidationPill} from "./ValidationPill";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {useStoryCursor} from "@/lib/story/cursor";
+import {useAppearance} from "@/lib/appearance";
+
+export function PrismMark({className}: {className?: string}) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      <defs>
+        <linearGradient id="prism-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#b9a7ff" />
+          <stop offset=".5" stopColor="#7fd1e8" />
+          <stop offset="1" stopColor="#ffb3c8" />
+        </linearGradient>
+      </defs>
+      <path d="M32 10 52 48H12Z" fill="none" stroke="url(#prism-mark)" strokeWidth="5" strokeLinejoin="round" />
+      <path d="M32 10v38" stroke="#fff" strokeOpacity=".55" strokeWidth="2.5" />
+    </svg>
+  );
+}
+
+export function TitleBar() {
+  const t = useT(common);
+  const {locale, setLocale} = useLocale();
+  const manifest = useProject((state) => state.manifest);
+  const root = useProject((state) => state.root);
+  const close = useProject((state) => state.close);
+  const setPaletteOpen = useNav((state) => state.setPaletteOpen);
+  const play = usePlay();
+  const cursor = useStoryCursor((state) => state.at);
+  const {ambient, setAmbient} = useAppearance();
+  const running = play.status === "running" || play.status === "starting";
+  const native = isTauri();
+  const mac = platform === "macos";
+
+  return (
+    <header
+      data-tauri-drag-region
+      className={cn("drag-region relative z-20 flex h-11 shrink-0 items-center gap-2 pr-1.5", mac && native ? "pl-20" : "pl-3")}
+    >
+      <div className="no-drag flex items-center gap-2">
+        <PrismMark className="size-[18px]" />
+        {root ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-foreground hover:bg-white/[0.06]">
+              <span className="max-w-56 truncate">{manifest?.name ?? t("common.untitled")}</span>
+              <ChevronDown className="size-3 text-faint-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-60">
+              <DropdownMenuItem onSelect={() => void shell.reveal(useProject.getState().manifestPath ?? root)}>
+                <FolderOpen /> {t("action.reveal")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(root)}>
+                <Copy /> {t("action.copyPath")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setLocale(locale === "en" ? "zh-TW" : "en")}>
+                <Languages /> {t("action.switchLanguage")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={(event) => {
+                event.preventDefault();
+                setAmbient(!ambient);
+              }}>
+                <Sparkles /> {t("action.ambient")}
+                {ambient && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => close()}>
+                <LogOut /> {t("action.closeProject")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span className="text-xs font-medium text-muted-foreground">{t("app.name")}</span>
+        )}
+      </div>
+
+      {root && (
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="no-drag absolute left-1/2 flex h-7 w-[min(420px,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-white/[0.07] bg-white/[0.04] px-2.5 text-xs text-faint-foreground transition-colors hover:border-white/[0.12] hover:bg-white/[0.06] hover:text-muted-foreground"
+        >
+          <CommandIcon className="size-3.5" strokeWidth={1.75} />
+          <span className="truncate">{t("palette.placeholder")}</span>
+          <ShortcutKeys shortcut="mod+k" className="ml-auto" />
+        </button>
+      )}
+
+      <div className="no-drag ml-auto flex items-center gap-1.5">
+        {root && <ValidationPill />}
+        {root && (
+          <button
+            type="button"
+            onClick={() => (running ? void play.stop() : void play.start(cursor ? {at: cursor} : {}))}
+            title={running ? t("action.stop") : cursor ? `${t("action.playHere")} · ${cursor}` : t("action.play")}
+            className={cn(
+              "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150",
+              running ? "bg-white/[0.08] text-foreground hover:bg-white/[0.12]" : "bg-primary text-primary-foreground hover:bg-primary/90",
+            )}
+          >
+            {play.status === "starting" ? <Loader2 className="size-3.5 animate-spin" /> : running ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 fill-current" />}
+            {running ? t("action.stop") : t("action.play")}
+            <span className="ml-0.5 font-mono text-2xs opacity-55">F5</span>
+          </button>
+        )}
+        {native && !mac && (
+          <div className="ml-1 flex items-center">
+            <button type="button" aria-label={t("window.minimize")} onClick={() => void windowAction("minimize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+              <Minus className="size-3.5" />
+            </button>
+            <button type="button" aria-label={t("window.maximize")} onClick={() => void windowAction("toggleMaximize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+              <Square className="size-3" />
+            </button>
+            <button type="button" aria-label={t("window.close")} onClick={() => void windowAction("close")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-danger/80 hover:text-white">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

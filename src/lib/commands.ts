@@ -1,0 +1,101 @@
+import {useEffect, useRef} from "react";
+import {create} from "zustand";
+import type {LucideIcon} from "lucide-react";
+import {platform} from "@/lib/host/native";
+
+// Every action a user can take by keyboard is a command: it shows in the
+// command palette (with its shortcut) and runs from the global key handler.
+// Workspaces register their commands while they are on screen.
+
+export interface Command {
+  id: string;
+  title: string;
+  /** Section heading in the palette. */
+  group?: string;
+  icon?: LucideIcon;
+  /** e.g. "mod+s", "mod+shift+p", "f5", "alt+arrowup". `mod` is Ctrl, or ⌘ on macOS. */
+  shortcut?: string;
+  keywords?: string;
+  run(): void;
+  /** When false the command is hidden from the palette and its key ignored. */
+  enabled?: () => boolean;
+  /** Fire even while typing in a text field. */
+  allowInInput?: boolean;
+  /** Not listed in the palette (still bound to its key). */
+  hidden?: boolean;
+}
+
+interface CommandState {
+  commands: Map<string, Command>;
+  register(commands: Command[]): () => void;
+}
+
+export const useCommands = create<CommandState>((set, get) => ({
+  commands: new Map(),
+  register(commands) {
+    const next = new Map(get().commands);
+    for (const command of commands) next.set(command.id, command);
+    set({commands: next});
+    return () => {
+      const current = new Map(get().commands);
+      for (const command of commands) if (current.get(command.id) === command) current.delete(command.id);
+      set({commands: current});
+    };
+  },
+}));
+
+/** Registers commands for as long as the calling component is mounted. */
+export function useRegisterCommands(factory: () => Command[], deps: unknown[]) {
+  const factoryRef = useRef(factory);
+  factoryRef.current = factory;
+  useEffect(() => useCommands.getState().register(factoryRef.current()), deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+export function normalizeEvent(event: KeyboardEvent): string {
+  const parts: string[] = [];
+  const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
+  if (mod) parts.push("mod");
+  if (platform === "macos" && event.ctrlKey) parts.push("ctrl");
+  if (event.altKey) parts.push("alt");
+  if (event.shiftKey) parts.push("shift");
+  let key = event.key.toLowerCase();
+  if (key === " ") key = "space";
+  if (event.code.startsWith("Digit")) key = event.code.slice(5);
+  else if (event.code.startsWith("Key")) key = event.code.slice(3).toLowerCase();
+  parts.push(key);
+  return parts.join("+");
+}
+
+const glyphs: Record<string, string> = platform === "macos"
+  ? {mod: "⌘", shift: "⇧", alt: "⌥", ctrl: "⌃", enter: "↩", backspace: "⌫", delete: "⌦", escape: "Esc", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", space: "Space", tab: "⇥"}
+  : {mod: "Ctrl", shift: "Shift", alt: "Alt", ctrl: "Ctrl", enter: "Enter", backspace: "Backspace", delete: "Del", escape: "Esc", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", space: "Space", tab: "Tab"};
+
+/** "mod+shift+p" -> ["Ctrl", "Shift", "P"] for display. */
+export function shortcutKeys(shortcut: string): string[] {
+  return shortcut.split("+").map((part) => glyphs[part] ?? (part.length === 1 ? part.toUpperCase() : part.replace(/^f(\d+)$/u, "F$1")));
+}
+
+function typingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" ||
+    target.closest(".cm-editor") !== null;
+}
+
+export function installGlobalShortcuts(): () => void {
+  const handler = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const combo = normalizeEvent(event);
+    const typing = typingTarget(event.target);
+    const commands = [...useCommands.getState().commands.values()].reverse();
+    for (const command of commands) {
+      if (command.shortcut !== combo) continue;
+      if (typing && !command.allowInInput) continue;
+      if (command.enabled && !command.enabled()) continue;
+      event.preventDefault();
+      command.run();
+      return;
+    }
+  };
+  window.addEventListener("keydown", handler);
+  return () => window.removeEventListener("keydown", handler);
+}

@@ -1,0 +1,473 @@
+import {spawn, type ChildProcess} from "node:child_process";
+import {existsSync, watch, type FSWatcher} from "node:fs";
+import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
+import {homedir, platform} from "node:os";
+import path from "node:path";
+import {pathToFileURL} from "node:url";
+
+export interface BridgeContext {
+  emit(event: string, data: unknown): void;
+}
+
+type Handler = (params: never, context: BridgeContext) => unknown;
+
+const studioRoot = path.resolve(import.meta.dirname, "..");
+const settingsDirectory = path.join(homedir(), ".prismatix-studio");
+const settingsFile = path.join(settingsDirectory, "settings.json");
+const isWindows = platform() === "win32";
+
+const ignoredNames = new Set(["node_modules", ".git", ".DS_Store", "Thumbs.db"]);
+
+function toPosix(value: string) {
+  return value.replaceAll("\\", "/");
+}
+
+function requireAbsolute(value: unknown, name = "path"): string {
+  if (typeof value !== "string" || !path.isAbsolute(value)) throw Object.assign(new Error(`${name} must be an absolute path`), {code: "bad-path"});
+  return path.normalize(value);
+}
+
+async function readJson<T>(file: string, fallback: T): Promise<T> {
+  try {
+    return JSON.parse(await readFile(file, "utf8")) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function writeAtomic(file: string, data: string | Buffer) {
+  await mkdir(path.dirname(file), {recursive: true});
+  const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(temporary, data);
+  await rename(temporary, file);
+}
+
+async function uniqueDestination(file: string) {
+  if (!existsSync(file)) return file;
+  const extension = path.extname(file);
+  const stem = file.slice(0, file.length - extension.length);
+  for (let index = 2; ; index += 1) {
+    const candidate = `${stem}-${index}${extension}`;
+    if (!existsSync(candidate)) return candidate;
+  }
+}
+
+interface ListEntry {
+  path: string;
+  name: string;
+  kind: "file" | "directory";
+  size: number;
+  mtime: number;
+}
+
+async function listDirectory(root: string, recursive: boolean, depth: number, includeHidden: boolean): Promise<ListEntry[]> {
+  const result: ListEntry[] = [];
+  async function walk(directory: string, level: number) {
+    let entries;
+    try {
+      entries = await readdir(directory, {withFileTypes: true});
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (ignoredNames.has(entry.name)) continue;
+      if (!includeHidden && entry.name.startsWith(".") && entry.name !== ".prismatix-studio") continue;
+      const full = path.join(directory, entry.name);
+      const kind = entry.isDirectory() ? "directory" : "file";
+      let size = 0;
+      let mtime = 0;
+      try {
+        const info = await stat(full);
+        size = info.size;
+        mtime = info.mtimeMs;
+      } catch {
+        continue;
+      }
+      result.push({path: toPosix(full), name: entry.name, kind, size, mtime});
+      if (kind === "directory" && recursive && level < depth) await walk(full, level + 1);
+    }
+  }
+  await walk(root, 0);
+  return result;
+}
+
+// Projects ------------------------------------------------------------------
+
+const manifestNames = ["prismatix.json", "project.pxproject"];
+
+async function detectProject(start: string) {
+  let directory = start;
+  try {
+    if ((await stat(start)).isFile()) directory = path.dirname(start);
+  } catch {
+    return null;
+  }
+  for (;;) {
+    for (const name of manifestNames) {
+      const candidate = path.join(directory, name);
+      if (existsSync(candidate)) return {root: toPosix(directory), manifest: toPosix(candidate), kind: name};
+    }
+    const parent = path.dirname(directory);
+    if (parent === directory) return null;
+    directory = parent;
+  }
+}
+
+function engineRootCandidates(settings: StudioSettings) {
+  return [
+    process.env.PRISMATIX_ENGINE_ROOT,
+    settings.engineRoot,
+    path.resolve(studioRoot, "..", "PrismatiXEngine"),
+    path.resolve(studioRoot, "..", "..", "PrismatiXEngine"),
+  ].filter((value): value is string => typeof value === "string" && value.length > 0);
+}
+
+async function locateCli(projectRoot?: string) {
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  if (projectRoot) {
+    const local = path.join(projectRoot, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
+    if (existsSync(local)) return {cli: toPosix(local), source: "project" as const, sdk: sdkEntry(projectRoot)};
+  }
+  for (const engine of engineRootCandidates(settings)) {
+    const cli = path.join(engine, "packages", "cli", "dist", "src", "cli.js");
+    if (existsSync(cli)) {
+      const sdk = path.join(engine, "packages", "authoring-sdk", "dist", "src", "index.js");
+      return {cli: toPosix(cli), source: "engine" as const, engineRoot: toPosix(engine), sdk: existsSync(sdk) ? toPosix(sdk) : null};
+    }
+  }
+  return {cli: null, source: null, sdk: null};
+}
+
+function sdkEntry(projectRoot: string) {
+  const local = path.join(projectRoot, "node_modules", "@prismatix", "authoring-sdk", "dist", "src", "index.js");
+  return existsSync(local) ? toPosix(local) : null;
+}
+
+// Processes -----------------------------------------------------------------
+
+interface Running {
+  id: string;
+  child: ChildProcess;
+  args: string[];
+  started: number;
+}
+const processes = new Map<string, Running>();
+let processCounter = 0;
+
+function spawnCli(cli: string, args: string[], cwd: string, context: BridgeContext, label?: string) {
+  const id = `p${++processCounter}`;
+  const child = spawn(process.execPath, [cli, ...args], {
+    cwd,
+    env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  processes.set(id, {id, child, args, started: Date.now()});
+  context.emit("proc.start", {id, args, label: label ?? args[0], started: Date.now()});
+  child.stdout?.setEncoding("utf8");
+  child.stderr?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => context.emit("proc.output", {id, stream: "stdout", chunk}));
+  child.stderr?.on("data", (chunk: string) => context.emit("proc.output", {id, stream: "stderr", chunk}));
+  child.on("error", (error) => context.emit("proc.output", {id, stream: "stderr", chunk: `${error.message}\n`}));
+  child.on("close", (code, signal) => {
+    processes.delete(id);
+    context.emit("proc.exit", {id, code, signal});
+  });
+  return id;
+}
+
+function execCli(cli: string, args: string[], cwd: string, timeoutMs = 300_000) {
+  return new Promise<{code: number | null; stdout: string; stderr: string}>((resolve) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      cwd,
+      env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => (stdout += chunk));
+    child.stderr.on("data", (chunk: string) => (stderr += chunk));
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({code, stdout, stderr});
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({code: -1, stdout, stderr: stderr + error.message});
+    });
+  });
+}
+
+function parseNdjson(text: string) {
+  const records: unknown[] = [];
+  for (const line of text.split(/\r?\n/u)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try {
+      records.push(JSON.parse(trimmed));
+    } catch {
+      // Plain progress text between JSON records is not ours to parse.
+    }
+  }
+  return records;
+}
+
+// Shell ---------------------------------------------------------------------
+
+function detached(command: string, args: string[], options: {shell?: boolean} = {}) {
+  return new Promise<boolean>((resolve) => {
+    const child = spawn(command, args, {detached: true, stdio: "ignore", windowsHide: true, shell: options.shell ?? false});
+    child.on("error", () => resolve(false));
+    child.on("spawn", () => {
+      child.unref();
+      resolve(true);
+    });
+  });
+}
+
+function openWithDefault(target: string) {
+  if (isWindows) return detached("cmd", ["/c", "start", "", target]);
+  if (platform() === "darwin") return detached("open", [target]);
+  return detached("xdg-open", [target]);
+}
+
+const editorCommands: Record<string, {command: string; goto: (file: string, line?: number, column?: number) => string[]}> = {
+  vscode: {command: "code", goto: (file, line, column) => line ? ["-g", `${file}:${line}:${column ?? 1}`] : [file]},
+  cursor: {command: "cursor", goto: (file, line, column) => line ? ["-g", `${file}:${line}:${column ?? 1}`] : [file]},
+  windsurf: {command: "windsurf", goto: (file, line, column) => line ? ["-g", `${file}:${line}:${column ?? 1}`] : [file]},
+  zed: {command: "zed", goto: (file, line, column) => [line ? `${file}:${line}:${column ?? 1}` : file]},
+  sublime: {command: "subl", goto: (file, line, column) => [line ? `${file}:${line}:${column ?? 1}` : file]},
+  webstorm: {command: "webstorm", goto: (file, line) => line ? ["--line", String(line), file] : [file]},
+};
+
+async function which(command: string) {
+  const finder = isWindows ? "where" : "which";
+  const result = await new Promise<string>((resolve) => {
+    const child = spawn(finder, [command], {stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
+    let out = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => (out += chunk));
+    child.on("close", () => resolve(out.trim()));
+    child.on("error", () => resolve(""));
+  });
+  return result.split(/\r?\n/u)[0] || null;
+}
+
+// Watchers ------------------------------------------------------------------
+
+const watchers = new Map<string, FSWatcher>();
+
+// Settings --------------------------------------------------------------------
+
+interface StudioSettings {
+  engineRoot?: string;
+  recentProjects?: {root: string; name: string; opened: number}[];
+  [key: string]: unknown;
+}
+
+export const methods: Record<string, Handler> = {
+  "app.info": async () => {
+    const settings = await readJson<StudioSettings>(settingsFile, {});
+    const engine = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli")));
+    return {
+      node: process.version,
+      platform: platform(),
+      home: toPosix(homedir()),
+      studioRoot: toPosix(studioRoot),
+      engineRoot: engine ? toPosix(engine) : null,
+      pathSeparator: path.sep,
+    };
+  },
+
+  "settings.read": async () => readJson<StudioSettings>(settingsFile, {}),
+  "settings.write": async (params: {settings: StudioSettings}) => {
+    await writeAtomic(settingsFile, `${JSON.stringify(params.settings, null, 2)}\n`);
+    return true;
+  },
+
+  "fs.read": async (params: {path: string; encoding?: "utf8" | "base64"}) => {
+    const file = requireAbsolute(params.path);
+    const buffer = await readFile(file);
+    return {content: params.encoding === "base64" ? buffer.toString("base64") : buffer.toString("utf8")};
+  },
+  "fs.readMany": async (params: {paths: string[]}) => {
+    const result: Record<string, string | null> = {};
+    await Promise.all(params.paths.map(async (item) => {
+      try {
+        result[item] = await readFile(requireAbsolute(item), "utf8");
+      } catch {
+        result[item] = null;
+      }
+    }));
+    return result;
+  },
+  "fs.write": async (params: {path: string; content: string; encoding?: "utf8" | "base64"}) => {
+    const file = requireAbsolute(params.path);
+    await writeAtomic(file, params.encoding === "base64" ? Buffer.from(params.content, "base64") : params.content);
+    const info = await stat(file);
+    return {mtime: info.mtimeMs, size: info.size};
+  },
+  "fs.list": async (params: {path: string; recursive?: boolean; depth?: number; hidden?: boolean}) =>
+    listDirectory(requireAbsolute(params.path), params.recursive ?? false, params.depth ?? 32, params.hidden ?? false),
+  "fs.stat": async (params: {path: string}) => {
+    try {
+      const info = await stat(requireAbsolute(params.path));
+      return {exists: true, kind: info.isDirectory() ? "directory" : "file", size: info.size, mtime: info.mtimeMs};
+    } catch {
+      return {exists: false};
+    }
+  },
+  "fs.mkdir": async (params: {path: string}) => {
+    await mkdir(requireAbsolute(params.path), {recursive: true});
+    return true;
+  },
+  "fs.rename": async (params: {from: string; to: string}) => {
+    const to = requireAbsolute(params.to, "to");
+    if (existsSync(to)) throw Object.assign(new Error(`${to} already exists`), {code: "exists"});
+    await mkdir(path.dirname(to), {recursive: true});
+    await rename(requireAbsolute(params.from, "from"), to);
+    return {path: toPosix(to)};
+  },
+  "fs.copy": async (params: {from: string; to: string}) => {
+    const to = await uniqueDestination(requireAbsolute(params.to, "to"));
+    await mkdir(path.dirname(to), {recursive: true});
+    await cp(requireAbsolute(params.from, "from"), to, {recursive: true, errorOnExist: true});
+    return {path: toPosix(to)};
+  },
+  // Nothing is deleted outright: removed files go to the project's trash.
+  "fs.trash": async (params: {path: string; projectRoot: string}) => {
+    const target = requireAbsolute(params.path);
+    const root = requireAbsolute(params.projectRoot, "projectRoot");
+    const relative = path.relative(root, target);
+    if (relative.startsWith("..") || path.isAbsolute(relative)) throw Object.assign(new Error("Only project files can be trashed"), {code: "outside-project"});
+    const stamp = new Date().toISOString().replaceAll(/[:.]/gu, "-");
+    const destination = path.join(root, ".prismatix-studio", "trash", stamp, relative);
+    await mkdir(path.dirname(destination), {recursive: true});
+    await rename(target, destination);
+    return {trashed: toPosix(destination)};
+  },
+  "fs.restore": async (params: {trashed: string; original: string}) => {
+    const original = requireAbsolute(params.original, "original");
+    await mkdir(path.dirname(original), {recursive: true});
+    await rename(requireAbsolute(params.trashed, "trashed"), original);
+    return true;
+  },
+  // Copy outside files (or folders) into the project, never overwriting.
+  "fs.import": async (params: {sources: string[]; destination: string}) => {
+    const destination = requireAbsolute(params.destination, "destination");
+    await mkdir(destination, {recursive: true});
+    const imported: {source: string; path: string}[] = [];
+    for (const source of params.sources) {
+      const from = requireAbsolute(source, "source");
+      const to = await uniqueDestination(path.join(destination, path.basename(from)));
+      const info = await stat(from);
+      if (info.isDirectory()) await cp(from, to, {recursive: true});
+      else await copyFile(from, to);
+      imported.push({source: toPosix(from), path: toPosix(to)});
+    }
+    return imported;
+  },
+  "fs.writeBase64Many": async (params: {files: {path: string; content: string}[]}) => {
+    const written: string[] = [];
+    for (const file of params.files) {
+      const target = await uniqueDestination(requireAbsolute(file.path));
+      await writeAtomic(target, Buffer.from(file.content, "base64"));
+      written.push(toPosix(target));
+    }
+    return written;
+  },
+  "fs.watch": async (params: {root: string}, context) => {
+    const root = requireAbsolute(params.root, "root");
+    const id = toPosix(root);
+    if (watchers.has(id)) return {id};
+    const pending = new Map<string, NodeJS.Timeout>();
+    const watcher = watch(root, {recursive: true}, (_event, filename) => {
+      if (!filename) return;
+      const relative = toPosix(filename.toString());
+      if (relative.split("/").some((part) => ignoredNames.has(part) || part === ".prismatix" || part === "dist")) return;
+      clearTimeout(pending.get(relative));
+      pending.set(relative, setTimeout(() => {
+        pending.delete(relative);
+        const full = toPosix(path.join(root, relative));
+        context.emit("fs.change", {root: id, path: full, exists: existsSync(full)});
+      }, 120));
+    });
+    watchers.set(id, watcher);
+    return {id};
+  },
+  "fs.unwatch": async (params: {id: string}) => {
+    watchers.get(params.id)?.close();
+    watchers.delete(params.id);
+    return true;
+  },
+
+  "project.detect": async (params: {path: string}) => detectProject(requireAbsolute(params.path)),
+
+  "cli.locate": async (params: {projectRoot?: string}) => locateCli(params.projectRoot),
+  // Starts a CLI command and streams its output as proc.* events.
+  "cli.run": async (params: {projectRoot?: string; cwd?: string; args: string[]; label?: string}, context) => {
+    const located = await locateCli(params.projectRoot);
+    if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
+    const cwd = params.cwd ?? params.projectRoot ?? homedir();
+    const id = spawnCli(located.cli, params.args, cwd, context, params.label);
+    return {id, source: located.source};
+  },
+  // Runs a CLI command to completion and returns its NDJSON records.
+  "cli.exec": async (params: {projectRoot?: string; cwd?: string; args: string[]; timeoutMs?: number}) => {
+    const located = await locateCli(params.projectRoot);
+    if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
+    const result = await execCli(located.cli, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
+    return {...result, records: [...parseNdjson(result.stdout), ...parseNdjson(result.stderr)]};
+  },
+  "proc.kill": async (params: {id: string}) => {
+    const running = processes.get(params.id);
+    if (!running) return false;
+    if (isWindows && running.child.pid) spawn("taskkill", ["/pid", String(running.child.pid), "/t", "/f"], {windowsHide: true});
+    else running.child.kill("SIGTERM");
+    return true;
+  },
+  "proc.list": async () => [...processes.values()].map(({id, args, started}) => ({id, args, started})),
+
+  // The Authoring SDK the project builds with, for schema and completions.
+  "sdk.storySchema": async (params: {projectRoot?: string}) => {
+    const located = await locateCli(params.projectRoot);
+    if (!located.sdk) return null;
+    const sdk = await import(pathToFileURL(located.sdk).href) as Record<string, unknown>;
+    const completions = typeof sdk.storyCommandCompletions === "function" ? (sdk.storyCommandCompletions as () => unknown)() : null;
+    const schema = typeof sdk.storyCommandSchema === "function" ? (sdk.storyCommandSchema as () => unknown)() : null;
+    return {completions, schema, actorActions: sdk.storyActorActions ?? null, version: sdk.authoringSdkVersion ?? null};
+  },
+
+  "shell.open": async (params: {path: string}) => openWithDefault(params.path),
+  "shell.openUrl": async (params: {url: string}) => {
+    if (!/^https?:\/\//u.test(params.url)) throw new Error("Only http(s) URLs open in the browser");
+    return openWithDefault(params.url);
+  },
+  "shell.reveal": async (params: {path: string}) => {
+    const target = requireAbsolute(params.path);
+    if (isWindows) return detached("explorer", [`/select,${target}`]);
+    if (platform() === "darwin") return detached("open", ["-R", target]);
+    return detached("xdg-open", [path.dirname(target)]);
+  },
+  "shell.editors": async () => {
+    const found: {id: string; command: string; path: string}[] = [];
+    await Promise.all(Object.entries(editorCommands).map(async ([id, editor]) => {
+      const location = await which(editor.command);
+      if (location) found.push({id, command: editor.command, path: toPosix(location)});
+    }));
+    return found.sort((a, b) => Object.keys(editorCommands).indexOf(a.id) - Object.keys(editorCommands).indexOf(b.id));
+  },
+  // Opens a file in a code editor (at a line when given), a custom
+  // application, or the system default.
+  "shell.edit": async (params: {path: string; line?: number; column?: number; editor?: string; application?: string}) => {
+    const file = requireAbsolute(params.path);
+    if (params.application) return detached(params.application, [file]);
+    const editor = params.editor ? editorCommands[params.editor] : undefined;
+    if (editor) return detached(editor.command, editor.goto(file, params.line, params.column), {shell: isWindows});
+    return openWithDefault(file);
+  },
+};

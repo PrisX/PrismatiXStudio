@@ -1,0 +1,109 @@
+import {Suspense, useEffect} from "react";
+import {Loader2, Play, RefreshCw, Save, Search} from "lucide-react";
+import {Toaster} from "@/components/ui/sonner";
+import {TooltipProvider} from "@/components/ui/tooltip";
+import {useT} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
+import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
+import {useNav} from "@/lib/nav";
+import {usePlay} from "@/lib/play";
+import {useProject} from "@/lib/project/store";
+import {useStoryCursor} from "@/lib/story/cursor";
+import {isTauri} from "@/lib/host/native";
+import {workspaces} from "@/workspaces/registry";
+import {TitleBar} from "@/components/shell/TitleBar";
+import {ActivityRail} from "@/components/shell/ActivityRail";
+import {StatusBar} from "@/components/shell/StatusBar";
+import {CommandPalette} from "@/components/shell/CommandPalette";
+import {Home} from "@/components/shell/Home";
+
+function AppCommands() {
+  const t = useT(common);
+  const root = useProject((state) => state.root);
+  useRegisterCommands(() => [
+    {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
+      run: () => useNav.getState().setPaletteOpen(true)},
+    {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,
+      run: () => useNav.getState().setPaletteOpen(true)},
+    ...workspaces.map((entry) => ({
+      id: `workspace.${entry.id}`,
+      title: t(`ws.${entry.id}` as const),
+      shortcut: entry.shortcut,
+      allowInInput: true,
+      hidden: true,
+      icon: entry.icon,
+      run: () => useNav.getState().go(entry.id),
+    })),
+    {id: "project.save", title: t("action.saveAll"), icon: Save, shortcut: "mod+s", allowInInput: true, group: t("palette.group.project"),
+      enabled: () => root !== null, run: () => void useProject.getState().saveAll()},
+    {id: "project.validate", title: t("action.validate"), icon: RefreshCw, shortcut: "mod+shift+b", allowInInput: true, group: t("palette.group.project"),
+      enabled: () => root !== null, run: () => void useProject.getState().validate()},
+    {id: "play.toggle", title: t("action.play"), icon: Play, shortcut: "f5", allowInInput: true, group: t("palette.group.project"),
+      enabled: () => root !== null, run: () => {
+        const play = usePlay.getState();
+        if (play.status === "running") void play.stop();
+        else void play.start({at: useStoryCursor.getState().at ?? undefined});
+      }},
+    {id: "play.fromStart", title: `${t("action.play")} (title)`, icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
+      enabled: () => root !== null, run: () => void usePlay.getState().start()},
+  ], [t, root]);
+  return null;
+}
+
+function Workspace() {
+  const active = useNav((state) => state.workspace);
+  const entry = workspaces.find((item) => item.id === active) ?? workspaces[0]!;
+  const Component = entry.component;
+  return (
+    <main className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
+      <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
+        <Component key={entry.id} />
+      </Suspense>
+    </main>
+  );
+}
+
+export default function App() {
+  const root = useProject((state) => state.root);
+  const loading = useProject((state) => state.loading);
+
+  useEffect(() => installGlobalShortcuts(), []);
+  useEffect(() => {
+    if (isTauri()) document.documentElement.dataset.windowEffects = "on";
+  }, []);
+  // Keep unsaved edits safe when the window closes.
+  useEffect(() => {
+    const handler = (event: BeforeUnloadEvent) => {
+      const dirty = Object.values(useProject.getState().documents).some((doc) => doc.text !== doc.saved);
+      if (dirty) {
+        void useProject.getState().saveAll();
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, []);
+
+  return (
+    <TooltipProvider delayDuration={350} skipDelayDuration={150}>
+      <div className="prism-field" aria-hidden />
+      <div className="relative flex h-full flex-col">
+        <TitleBar />
+        {root && !loading ? (
+          <div className="flex min-h-0 flex-1">
+            <ActivityRail />
+            <Workspace />
+          </div>
+        ) : root && loading ? (
+          <div className="flex flex-1 items-center justify-center"><Loader2 className="size-5 animate-spin text-faint-foreground" /></div>
+        ) : (
+          <Home />
+        )}
+        {root && <StatusBar />}
+      </div>
+      <AppCommands />
+      <CommandPalette />
+      <Toaster position="bottom-right" toastOptions={{className: "glass-strong !bg-popover !border-white/10"}} />
+    </TooltipProvider>
+  );
+}

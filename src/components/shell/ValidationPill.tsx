@@ -1,0 +1,99 @@
+import {AlertTriangle, CheckCircle2, CircleX, Loader2, RefreshCw} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
+import {useProject, type Diagnostic} from "@/lib/project/store";
+import {useNav} from "@/lib/nav";
+import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {ShortcutKeys} from "@/components/studio/primitives";
+
+export function revealDiagnostic(diagnostic: Diagnostic) {
+  if (!diagnostic.file) return;
+  const nav = useNav.getState();
+  if (diagnostic.file.endsWith(".pxstory")) nav.show({workspace: "story", path: diagnostic.file, line: diagnostic.line});
+  else if (diagnostic.file.endsWith(".tsx")) nav.show({workspace: "screens", path: diagnostic.file, line: diagnostic.line});
+  else if (diagnostic.file.endsWith(".pxcharacter")) nav.show({workspace: "cast", path: diagnostic.file});
+  else nav.show({workspace: "project", path: diagnostic.file, line: diagnostic.line});
+}
+
+export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; onSelect?: () => void}) {
+  const rel = useProject((state) => state.rel);
+  const error = diagnostic.severity === "error";
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        revealDiagnostic(diagnostic);
+        onSelect?.();
+      }}
+      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
+    >
+      {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs leading-snug text-foreground">{diagnostic.message}</span>
+        <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+          {diagnostic.code}
+          {diagnostic.file && ` · ${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}`}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+export function ValidationPill() {
+  const t = useT(common);
+  const validation = useProject((state) => state.validation);
+  const diagnostics = useProject((state) => state.diagnostics);
+  const validate = useProject((state) => state.validate);
+  const errors = diagnostics.filter((item) => item.severity === "error").length;
+  const warnings = diagnostics.length - errors;
+  const running = validation.state === "running";
+
+  const icon = running ? <Loader2 className="size-3.5 animate-spin" />
+    : validation.state === "failed" ? <CircleX className="size-3.5 text-danger" />
+    : errors > 0 ? <CircleX className="size-3.5 text-danger" />
+    : warnings > 0 ? <AlertTriangle className="size-3.5 text-warning" />
+    : validation.state === "done" ? <CheckCircle2 className="size-3.5 text-success" />
+    : <RefreshCw className="size-3.5" />;
+
+  const label = running ? t("status.validating")
+    : validation.state === "failed" ? t("status.checkFailed")
+    : validation.state === "idle" ? t("status.notChecked")
+    : errors + warnings === 0 ? t("status.valid")
+    : `${errors > 0 ? errors : warnings}`;
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        className={cn(
+          "flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+        )}
+      >
+        {icon}
+        <span className="tabular-nums">{label}</span>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[420px] p-0">
+        <div className="hairline-b flex h-10 items-center gap-2 px-3">
+          <span className="text-xs font-medium">{validation.state === "done" ? t("status.problems", {errors, warnings}) : label}</span>
+          <button
+            type="button"
+            onClick={() => void validate()}
+            disabled={running}
+            className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw className={cn("size-3", running && "animate-spin")} />
+            {t("action.validate")}
+            <ShortcutKeys shortcut="mod+shift+b" />
+          </button>
+        </div>
+        <div className="max-h-96 overflow-y-auto p-1">
+          {diagnostics.length === 0 ? (
+            <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
+          ) : (
+            diagnostics.map((diagnostic, index) => <DiagnosticRow key={index} diagnostic={diagnostic} />)
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

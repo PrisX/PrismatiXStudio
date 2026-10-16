@@ -1,0 +1,165 @@
+// PrismatiX Studio bridge: the one process that touches the disk, the
+// Authoring SDK and the CLI. The UI talks to it over HTTP on 127.0.0.1:
+//   POST /bridge/rpc        {method, params} -> {result} | {error}
+//   GET  /bridge/events     server-sent events (process output, file changes)
+//   GET  /bridge/file?path= the bytes of a file, for <img>/<audio>/<video>
+// Every request carries the session token (header or `token` query).
+//
+// Run: node bridge/server.ts [--port 0] [--token <t>] [--dev]
+// With --dev it listens on 47621 with the token "dev" so Vite can proxy to it.
+
+import {createServer, type IncomingMessage, type ServerResponse} from "node:http";
+import {randomBytes} from "node:crypto";
+import {createReadStream} from "node:fs";
+import {stat} from "node:fs/promises";
+import path from "node:path";
+import {methods, type BridgeContext} from "./methods.ts";
+import {mimeType} from "./mime.ts";
+
+const argv = process.argv.slice(2);
+const flag = (name: string) => argv.includes(`--${name}`);
+const option = (name: string) => {
+  const index = argv.indexOf(`--${name}`);
+  return index >= 0 ? argv[index + 1] : undefined;
+};
+
+const dev = flag("dev");
+const token = option("token") ?? (dev ? "dev" : randomBytes(24).toString("hex"));
+const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRIDGE_PORT ?? 47621 : 0));
+
+const clients = new Set<ServerResponse>();
+const context: BridgeContext = {
+  emit(event, data) {
+    const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const client of clients) client.write(frame);
+  },
+};
+
+function cors(request: IncomingMessage, response: ServerResponse) {
+  const origin = request.headers.origin;
+  // Tauri serves the UI from tauri://localhost (macOS) or http://tauri.localhost (Windows).
+  if (origin && /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost|http:\/\/(localhost|127\.0\.0\.1):\d+)$/u.test(origin)) {
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Vary", "Origin");
+    response.setHeader("Access-Control-Allow-Headers", "content-type, x-bridge-token");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+}
+
+function authorized(request: IncomingMessage, url: URL) {
+  return request.headers["x-bridge-token"] === token || url.searchParams.get("token") === token;
+}
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function serveFile(url: URL, request: IncomingMessage, response: ServerResponse) {
+  const file = url.searchParams.get("path");
+  if (!file || !path.isAbsolute(file)) {
+    response.writeHead(400).end();
+    return;
+  }
+  let info;
+  try {
+    info = await stat(file);
+  } catch {
+    response.writeHead(404).end();
+    return;
+  }
+  if (!info.isFile()) {
+    response.writeHead(404).end();
+    return;
+  }
+  const type = mimeType(file);
+  const range = request.headers.range;
+  const headers: Record<string, string | number> = {
+    "Content-Type": type,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-cache",
+    "Last-Modified": info.mtime.toUTCString(),
+  };
+  if (range) {
+    const match = /bytes=(\d*)-(\d*)/u.exec(range);
+    const start = match?.[1] ? Number(match[1]) : 0;
+    const end = match?.[2] ? Number(match[2]) : info.size - 1;
+    response.writeHead(206, {...headers, "Content-Range": `bytes ${start}-${end}/${info.size}`, "Content-Length": end - start + 1});
+    createReadStream(file, {start, end}).pipe(response);
+    return;
+  }
+  response.writeHead(200, {...headers, "Content-Length": info.size});
+  createReadStream(file).pipe(response);
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  cors(request, response);
+  if (request.method === "OPTIONS") {
+    response.writeHead(204).end();
+    return;
+  }
+  if (!authorized(request, url)) {
+    response.writeHead(401).end();
+    return;
+  }
+  const route = url.pathname.replace(/^\/bridge/u, "");
+  try {
+    if (route === "/rpc" && request.method === "POST") {
+      const {method, params} = JSON.parse(await readBody(request)) as {method: string; params?: unknown};
+      const handler = methods[method];
+      if (!handler) {
+        response.writeHead(404, {"Content-Type": "application/json"});
+        response.end(JSON.stringify({error: {code: "unknown-method", message: `Unknown bridge method ${method}`}}));
+        return;
+      }
+      try {
+        const result = await handler((params ?? {}) as never, context);
+        response.writeHead(200, {"Content-Type": "application/json"});
+        response.end(JSON.stringify({result: result ?? null}));
+      } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        response.writeHead(200, {"Content-Type": "application/json"});
+        response.end(JSON.stringify({error: {code: failure.code ?? "failed", message: failure.message}}));
+      }
+      return;
+    }
+    if (route === "/events" && request.method === "GET") {
+      response.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      response.write(": connected\n\n");
+      clients.add(response);
+      const keepAlive = setInterval(() => response.write(": ping\n\n"), 20_000);
+      request.on("close", () => {
+        clearInterval(keepAlive);
+        clients.delete(response);
+      });
+      return;
+    }
+    if (route === "/file" && (request.method === "GET" || request.method === "HEAD")) {
+      await serveFile(url, request, response);
+      return;
+    }
+    response.writeHead(404).end();
+  } catch (error) {
+    response.writeHead(500, {"Content-Type": "text/plain"});
+    response.end(String((error as Error).message));
+  }
+});
+
+server.listen(requestedPort, "127.0.0.1", () => {
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : requestedPort;
+  // The Tauri shell reads this line to learn where the bridge listens.
+  process.stdout.write(`PRISMATIX_BRIDGE ${JSON.stringify({port, token})}\n`);
+});
+
+// When the shell that started us exits (its pipe closes), so do we.
+if (!dev) {
+  process.stdin.on("end", () => process.exit(0));
+  process.stdin.resume();
+}

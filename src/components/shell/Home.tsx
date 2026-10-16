@@ -1,0 +1,313 @@
+import {useEffect, useState} from "react";
+import {ArrowRight, Clock, FolderOpen, Loader2, Plus, Sparkles} from "lucide-react";
+import {toast} from "sonner";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
+import {app, cli, fs} from "@/lib/host/bridge";
+import {isTauri, pickFolder} from "@/lib/host/native";
+import {useProject, join} from "@/lib/project/store";
+import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Field, inputClass, TextInput} from "@/components/studio/fields";
+import {Segmented} from "@/components/studio/primitives";
+import {PrismMark} from "./TitleBar";
+
+interface Recent {
+  root: string;
+  name: string;
+  opened: number;
+}
+
+function slug(value: string) {
+  return value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 64) || "my-game";
+}
+
+function relativeTime(at: number, locale: string) {
+  const minutes = Math.round((Date.now() - at) / 60000);
+  const format = new Intl.RelativeTimeFormat(locale, {numeric: "auto"});
+  if (minutes < 60) return format.format(-minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return format.format(-hours, "hour");
+  return format.format(-Math.round(hours / 24), "day");
+}
+
+function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onOpenChange(open: boolean): void; defaultLocation: string}) {
+  const t = useT(common);
+  const openProject = useProject((state) => state.open);
+  const [name, setName] = useState("");
+  const [id, setId] = useState("");
+  const [idTouched, setIdTouched] = useState(false);
+  const [location, setLocation] = useState(defaultLocation);
+  const [template, setTemplate] = useState<"minimal" | "adv">("adv");
+  const [resolution, setResolution] = useState("1920x1080");
+  const [locale, setLocale] = useState("zh-TW");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => setLocation(defaultLocation), [defaultLocation]);
+  const effectiveId = idTouched ? id : slug(name);
+  const folder = join(location, effectiveId);
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const exists = await fs.stat(folder);
+      if (exists.exists) {
+        setError(t("create.folderExists"));
+        return;
+      }
+      await fs.mkdir(location);
+      const [width, height] = resolution.split("x");
+      const result = await cli.exec(
+        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!, "--template", template],
+        {cwd: location, timeoutMs: 600_000},
+      );
+      if (result.code !== 0) {
+        setError(result.stderr.trim().split("\n").slice(-3).join("\n") || t("create.failed"));
+        return;
+      }
+      onOpenChange(false);
+      await openProject(folder);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
+        <DialogHeader>
+          <DialogTitle>{t("create.title")}</DialogTitle>
+          <DialogDescription>{t("home.newHint")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-1">
+          <Field label={t("create.name")}>
+            <TextInput value={name} live autoFocus placeholder={t("create.namePlaceholder")} onCommit={setName} />
+          </Field>
+          <Field label={t("create.id")} hint={t("create.idHint")}>
+            <TextInput value={effectiveId} live mono onCommit={(value) => {
+              setIdTouched(true);
+              setId(slug(value));
+            }} />
+          </Field>
+          <Field label={t("create.location")} hint={<span className="font-mono">{folder}</span>}>
+            <div className="flex gap-1.5">
+              <TextInput value={location} mono onCommit={setLocation} />
+              {isTauri() && (
+                <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
+                  const picked = await pickFolder(t("create.location"));
+                  if (picked) setLocation(picked);
+                }}>
+                  {t("create.choose")}
+                </Button>
+              )}
+            </div>
+          </Field>
+          <Field label={t("create.template")} stacked>
+            <div className="grid grid-cols-2 gap-2">
+              {(["minimal", "adv"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setTemplate(value)}
+                  className={cn(
+                    "rounded-lg border px-3 py-2.5 text-left transition-colors",
+                    template === value ? "border-iris/60 bg-iris/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
+                  )}
+                >
+                  <span className="block text-xs font-medium text-foreground">{t(`create.template.${value}`)}</span>
+                  <span className="mt-0.5 block text-2xs leading-snug text-muted-foreground">{t(`create.template.${value}.hint`)}</span>
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label={t("create.resolution")}>
+            <Segmented
+              value={resolution}
+              onChange={setResolution}
+              options={[{value: "1280x720", label: "1280×720"}, {value: "1920x1080", label: "1920×1080"}, {value: "2560x1440", label: "2560×1440"}]}
+            />
+          </Field>
+          <Field label={t("create.locale")}>
+            <select value={locale} onChange={(event) => setLocale(event.target.value)} className={inputClass}>
+              <option value="zh-TW">繁體中文 (zh-TW)</option>
+              <option value="ja-JP">日本語 (ja-JP)</option>
+              <option value="en-US">English (en-US)</option>
+              <option value="zh-CN">简体中文 (zh-CN)</option>
+              <option value="ko-KR">한국어 (ko-KR)</option>
+            </select>
+          </Field>
+          {error && <p className="rounded-md bg-danger/10 px-3 py-2 font-mono text-2xs whitespace-pre-wrap text-danger">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>{t("action.cancel")}</Button>
+          <Button onClick={() => void create()} disabled={busy || !effectiveId}>
+            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+            {busy ? t("create.creating") : t("action.create")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function Home() {
+  const t = useT(common);
+  const openProject = useProject((state) => state.open);
+  const [recent, setRecent] = useState<Recent[]>([]);
+  const [engineRoot, setEngineRoot] = useState<string | null | undefined>(undefined);
+  const [home, setHome] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [path, setPath] = useState("");
+  const [opening, setOpening] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const locale = document.documentElement.lang || "zh-TW";
+
+  useEffect(() => {
+    void app.readSettings().then((settings) => setRecent((settings.recentProjects as Recent[] | undefined) ?? [])).catch(() => undefined);
+    void app.info().then((info) => {
+      setEngineRoot(info.engineRoot);
+      setHome(info.home);
+    }).catch(() => setEngineRoot(null));
+  }, []);
+
+  const open = async (target: string) => {
+    setOpening(target);
+    setError(null);
+    try {
+      await openProject(target);
+    } catch (failure) {
+      const message = (failure as Error).message;
+      setError(message === "not-a-project" ? t("home.notProject") : message);
+      toast.error(message === "not-a-project" ? t("home.notProject") : message);
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  const browse = async () => {
+    if (isTauri()) {
+      const picked = await pickFolder(t("home.open"));
+      if (picked) await open(picked);
+    } else document.getElementById("home-path")?.focus();
+  };
+
+  const samples = engineRoot
+    ? [
+      {name: "Prisma Family Demo", root: `${engineRoot}/Samples/PrismaFamilyDemo`},
+      {name: "Commercial VN", root: `${engineRoot}/Samples/CommercialVN`},
+    ]
+    : [];
+
+  return (
+    <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 pb-10">
+      <div className="grid w-full max-w-[880px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12">
+        <div className="flex flex-col justify-center">
+          <PrismMark className="mb-6 size-10" />
+          <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{t("home.title")}</h1>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">{t("home.subtitle")}</p>
+          <div className="mt-8 space-y-2">
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="group flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3 text-left text-primary-foreground transition-colors hover:bg-primary/92"
+            >
+              <Plus className="size-4.5" strokeWidth={2} />
+              <span className="flex-1">
+                <span className="block text-sm font-medium">{t("home.new")}</span>
+                <span className="block text-xs opacity-65">{t("home.newHint")}</span>
+              </span>
+              <ArrowRight className="size-4 opacity-50 transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void browse()}
+              className="glass group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-white/[0.07]"
+            >
+              <FolderOpen className="size-4.5 text-muted-foreground" strokeWidth={1.75} />
+              <span className="flex-1">
+                <span className="block text-sm font-medium text-foreground">{t("home.open")}</span>
+                <span className="block text-xs text-muted-foreground">{t("home.openHint")}</span>
+              </span>
+            </button>
+            {!isTauri() && (
+              <form
+                className="flex gap-1.5 pt-1"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (path.trim()) void open(path.trim().replaceAll("\\", "/"));
+                }}
+              >
+                <input
+                  id="home-path"
+                  value={path}
+                  onChange={(event) => setPath(event.target.value)}
+                  placeholder={t("home.pathPlaceholder")}
+                  aria-label={t("home.pathLabel")}
+                  className={cn(inputClass, "h-8 font-mono")}
+                />
+                <Button type="submit" variant="secondary" size="sm" className="h-8">{t("action.open")}</Button>
+              </form>
+            )}
+            {error && <p className="text-xs text-danger">{error}</p>}
+          </div>
+          <p className="mt-8 truncate font-mono text-2xs text-faint-foreground">
+            {engineRoot === undefined ? "" : engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineMissing")}
+          </p>
+        </div>
+
+        <div className="glass flex min-h-[420px] flex-col rounded-2xl p-2">
+          <h2 className="flex items-center gap-2 px-3 pt-2 pb-2 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
+            <Clock className="size-3" /> {t("home.recent")}
+          </h2>
+          <div className="flex-1 space-y-0.5 overflow-y-auto">
+            {recent.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">{t("home.recentEmpty")}</p>}
+            {recent.map((item) => (
+              <button
+                key={item.root}
+                type="button"
+                onClick={() => void open(item.root)}
+                className="group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/[0.06]"
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-xs font-semibold text-muted-foreground">
+                  {item.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-foreground">{item.name}</span>
+                  <span className="block truncate font-mono text-2xs text-faint-foreground">{item.root}</span>
+                </span>
+                {opening === item.root ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : (
+                  <span className="text-2xs text-faint-foreground">{relativeTime(item.opened, locale)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          {samples.length > 0 && (
+            <>
+              <h2 className="flex items-center gap-2 px-3 pt-3 pb-2 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
+                <Sparkles className="size-3" /> {t("home.samples")}
+              </h2>
+              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
+                {samples.map((sample) => (
+                  <button
+                    key={sample.root}
+                    type="button"
+                    onClick={() => void open(sample.root)}
+                    className="rounded-lg bg-white/[0.03] px-3 py-2 text-left text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
+                  >
+                    {sample.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
+    </div>
+  );
+}

@@ -1,0 +1,11 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+.impeccable/review
+*.log
+.DS_Store
+.claude/settings.local.json
+.impeccable/config.local.json
+.claude/skills/
+.claude/agents/
