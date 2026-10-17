@@ -34,6 +34,22 @@
   pointer-events: auto;
 }
 
+/* A hovered node (and its hover toolbar) sits above its neighbours. */
+.flow-canvas .react-flow__node-scene:hover,
+.flow-canvas .react-flow__node-label:hover {
+  z-index: 1000 !important;
+}
+
+/* Picking a target (Add a jump to…, Change target…): scenes are what to click. */
+.flow-canvas.flow-picking .react-flow__node-scene,
+.flow-canvas.flow-picking .react-flow__node-label {
+  cursor: crosshair;
+}
+.flow-canvas.flow-picking .react-flow__node-scene:hover > div,
+.flow-canvas.flow-picking .react-flow__node-label:hover > div {
+  border-color: var(--blue);
+}
+
 /* Handles: a small ring on the node edge, visible on hover and while connecting. */
 .flow-canvas .react-flow__handle {
   width: 9px;

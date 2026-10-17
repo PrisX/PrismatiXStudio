@@ -12,13 +12,16 @@ import {flowMessages} from "@/lib/i18n/messages/flow";
 import {basename, useProject} from "@/lib/project/store";
 import {isValidId, slugify, uniqueId} from "@/lib/flow/index-edit";
 import type {FlowGraph} from "@/lib/flow/graph";
+import type {Point} from "@/lib/flow/layout";
 import {useFlowUi} from "./ui";
 import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
-import {createChapter, createScene, createStoryIndexFromMain, deleteEdge, flowHistory, splitScene, splitSceneId} from "./actions";
+import {
+  createChapter, createConnectedScene, createScene, createStoryIndexFromMain, deleteEdge, deleteScenes, flowHistory, splitScene, splitSceneId,
+} from "./actions";
 
 // The few questions Flow asks: a new scene's id and title, a new chapter's
 // name, and confirmations for splitting a scene and deleting a connection or
-// a scene.
+// scenes.
 
 const contentClass = "glass-strong max-w-md border-white/10 bg-popover";
 
@@ -33,7 +36,14 @@ function IdField({value, onChange, taken, hint}: {value: string; onChange(value:
   );
 }
 
-function NewSceneDialog({chapterId, after, initialId, onClose}: {chapterId?: string | null; after?: string | null; initialId?: string; onClose(): void}) {
+function NewSceneDialog({chapterId, after, initialId, at, connectFrom, onClose}: {
+  chapterId?: string | null;
+  after?: string | null;
+  initialId?: string;
+  at?: Point;
+  connectFrom?: {sceneId: string; section?: string | null};
+  onClose(): void;
+}) {
   const t = useT(flowMessages);
   const index = useProject((state) => state.storyIndex);
   const scenes = useProject((state) => state.scenes);
@@ -52,7 +62,10 @@ function NewSceneDialog({chapterId, after, initialId, onClose}: {chapterId?: str
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true);
-    const ok = await createScene({id: effectiveId, title: title.trim() || effectiveId, chapterId: chapter, after: placeAfter});
+    // The canvas puts it where it was asked for once it appears.
+    if (at) useFlowUi.getState().place(new Map([[effectiveId, at]]));
+    const options = {id: effectiveId, title: title.trim() || effectiveId, chapterId: chapter, after: placeAfter};
+    const ok = connectFrom ? await createConnectedScene(options, connectFrom) : await createScene(options);
     setBusy(false);
     if (ok) {
       onClose();
@@ -194,6 +207,53 @@ function SplitDialog({sceneId, label, onClose}: {sceneId: string; label: string;
   );
 }
 
+function DeleteScenesDialog({graph, sceneIds, onClose}: {graph: FlowGraph; sceneIds: string[]; onClose(): void}) {
+  const t = useT(flowMessages);
+  const [busy, setBusy] = useState(false);
+  const scenes = sceneIds.map((id) => graph.byId.get(id)).filter((scene) => scene !== undefined);
+  const gone = new Set(sceneIds);
+  const broken = sceneIds.reduce((count, id) => count + (graph.incoming.get(id) ?? []).filter((edge) => !gone.has(edge.sceneId)).length, 0);
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <AlertDialogContent className={contentClass}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("dialog.deleteScenes.title", {count: scenes.length})}</AlertDialogTitle>
+          <AlertDialogDescription>{t("dialog.deleteScenes.body")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="max-h-40 space-y-0.5 overflow-y-auto">
+          {scenes.map((scene) => (
+            <p key={scene.id} className="flex min-w-0 items-center gap-2 text-xs">
+              <span className="truncate text-foreground">{scene.title}</span>
+              <span className="truncate font-mono text-2xs text-faint-foreground">{scene.id}</span>
+            </p>
+          ))}
+        </div>
+        {broken > 0 && (
+          <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-xs leading-relaxed text-warning">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+            {t("dialog.deleteScenes.refs", {count: broken})}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{t("dialog.cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" autoFocus disabled={busy} onClick={(event) => {
+            event.preventDefault();
+            setBusy(true);
+            void deleteScenes(sceneIds).then(() => {
+              setBusy(false);
+              useFlowUi.getState().select(null);
+              onClose();
+            });
+          }}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {t("dialog.deleteScenes.confirm")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function DeleteEdgeDialog({graph, edgeId, onClose}: {graph: FlowGraph; edgeId: string; onClose(): void}) {
   const t = useT(flowMessages);
   const edge = graph.edgesById.get(edgeId);
@@ -262,7 +322,7 @@ export function FlowDialogs({graph}: {graph: FlowGraph}) {
   if (!dialog) return null;
   switch (dialog.kind) {
     case "newScene":
-      return <NewSceneDialog chapterId={dialog.chapterId} after={dialog.after} initialId={dialog.id} onClose={close} />;
+      return <NewSceneDialog chapterId={dialog.chapterId} after={dialog.after} initialId={dialog.id} at={dialog.at} connectFrom={dialog.connectFrom} onClose={close} />;
     case "newChapter":
       return <NewChapterDialog onClose={close} />;
     case "split":
@@ -281,6 +341,8 @@ export function FlowDialogs({graph}: {graph: FlowGraph}) {
           }}
         />
       );
+    case "deleteScenes":
+      return <DeleteScenesDialog graph={graph} sceneIds={dialog.sceneIds} onClose={close} />;
     case "createIndex":
       return <CreateIndexDialog onClose={close} />;
   }

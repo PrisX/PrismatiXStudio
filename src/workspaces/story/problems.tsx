@@ -1,4 +1,4 @@
-import {createContext, useContext, type CSSProperties, type ReactNode} from "react";
+import {createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode} from "react";
 import {toast} from "sonner";
 import {Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -15,7 +15,9 @@ import {declareVariable, doc, removeBlock, useEditor} from "./controller";
 // whose span is one word or value (a variable, an asset, a label) underlines
 // that word in the row; one that covers the whole line runs a wavy line under
 // the row. Each carries its message on hover, and the obvious ones a quick
-// fix (Ctrl+.): declare a missing variable, remove an empty command.
+// fix (Ctrl+.): declare a missing variable, remove an empty command. The
+// block being written keeps its problems to itself until the author leaves it
+// (useQuietBlocks); the toolbar's list and the navigator still count them.
 
 /** A problem of one row: `text` is the exact source it points at, null for the whole line. */
 export interface ProblemMark {
@@ -32,6 +34,37 @@ export function problemMarks(problems: readonly Diagnostic[], block: StoryBlock,
     const text = source.slice(span.start.column - 1, span.end.column - 1).trim();
     return {diagnostic, text: text === "" || text === source.trim() ? null : text};
   });
+}
+
+// How long a block stays quiet after the author leaves it: long enough for the
+// live check of the finished text to land (live-check.ts waits 350 ms, then
+// compiles), and for a hop between two fields of one command not to flash.
+const quietGrace = 900;
+
+/**
+ * The blocks whose problems are not drawn: the one being edited (its line,
+ * a parameter field or suggestion list, a choice option, the speaker block a
+ * line is being written into, its speaker picker), and for a moment the one
+ * just left.
+ */
+export function useQuietBlocks(): readonly number[] {
+  const active = useEditor((state) => state.editing?.index
+    ?? state.draft?.within?.index
+    ?? (state.picker?.purpose === "block" ? state.picker.index ?? state.focus : null));
+  const [lingering, setLingering] = useState<number | null>(null);
+  const previous = useRef<number | null>(null);
+  useEffect(() => {
+    const left = previous.current;
+    previous.current = active;
+    if (left === null || left === active) {
+      setLingering(null);
+      return;
+    }
+    setLingering(left);
+    const timer = setTimeout(() => setLingering(null), quietGrace);
+    return () => clearTimeout(timer);
+  }, [active]);
+  return [active, lingering].filter((index): index is number => index !== null);
 }
 
 export const ProblemContext = createContext<ProblemMark[]>([]);

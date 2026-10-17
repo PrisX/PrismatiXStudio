@@ -22,6 +22,7 @@ export const storyKeymap: KeyGroup[] = [
       {keys: ["enter"], label: {zh: "寫完這一句，接著寫下一句（沿用說話者）", en: "Finish the line and start the next (same speaker)"}},
       {keys: ["enter"], label: {zh: "游標在句中：從這裡分成兩句；在句首：在上方插入一句", en: "Mid-line: split the line here; at the start: add a line above"}},
       {keys: ["shift+enter"], label: {zh: "同一句內換行", en: "Line break inside the line"}},
+      {keys: ["shift+enter"], label: {zh: "在單句對話（@名字 台詞）的結尾：改成說話區塊，接著在區塊內寫下一句（帶 [表情] 等選項的那句保留原樣，區塊從下一句開始）", en: "At the end of a one-line @name text: make it a speaker block and keep writing inside it (a line with @name[…] options stays, the block starts below it)"}},
       {keys: ["enter"], label: {zh: "空白的一句：先結束說話者，再按一次插入空行", en: "On an empty line: end the speaker first, then add a blank line"}},
       {keys: ["backspace"], label: {zh: "在句首：與上一句合併（同一位說話者時）", en: "At the start of a line: join it to the line above (same speaker)"}},
       {keys: ["backspace"], label: {zh: "空白的一句：先移除說話者，再回到上一句", en: "On an empty line: drop the speaker, then go back to the line above"}},
@@ -35,7 +36,8 @@ export const storyKeymap: KeyGroup[] = [
     items: [
       {keys: ["@"], label: {zh: "在行首輸入：列出說話者，繼續輸入可篩選", en: "At the start of a line: list speakers; keep typing to filter"}},
       {keys: ["arrowdown", "arrowup"], label: {zh: "在說話者清單中移動", en: "Move through the speaker list"}},
-      {keys: ["enter", "tab"], label: {zh: "選定說話者", en: "Pick the speaker"}},
+      {keys: ["enter", "tab"], label: {zh: "選定說話者（只說這一句）", en: "Pick the speaker (for this one line)"}},
+      {keys: ["shift+enter"], label: {zh: "選定說話者並開一段說話區塊（@名字 獨立一行，接著寫區塊內的第一句）", en: "Pick the speaker as a block (@name on its own line, then its first line)"}},
       {keys: ["escape"], label: {zh: "關閉清單，保留 @名字（@名字 台詞 會照語法寫成對話）", en: "Close the list and keep @name (@name text is written as dialogue)"}},
       {keys: ["backspace"], label: {zh: "刪掉 @ 也會關閉清單", en: "Deleting the @ closes the list too"}},
       {keys: ["alt+1"], label: {zh: "Alt+1…9：最近的說話者；Alt+0：旁白（清單開著時直接選定）", en: "Alt+1…9: a recent speaker; Alt+0: narration (picks while the list is open)"}},

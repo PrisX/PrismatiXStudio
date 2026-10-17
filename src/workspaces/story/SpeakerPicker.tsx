@@ -178,7 +178,7 @@ export function SpeakerMenu({anchor, query, purpose, current, onChoose}: {
         onHover={(index) => useEditor.setState({speakerActive: index})}
         onChoose={(row) => onChoose(row.value)}
       />
-      <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("speaker.navigate")}</p>
+      <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t(purpose === "draft" ? "speaker.navigateLine" : "speaker.navigate")}</p>
     </FloatingPanel>
   );
 }
@@ -196,12 +196,14 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
   const [active, setActive] = useState(0);
   const rows = useSpeakerRows(query, purpose);
 
-  const choose = (row: SpeakerRow | undefined) => {
+  /** `asBlock` (Shift+Enter, for the line being written): a speaker block that starts with what is written. */
+  const choose = (row: SpeakerRow | undefined, asBlock = false) => {
     if (!row) return;
     useEditor.setState({picker: null});
     if (purpose === "speakerBlock") {
       if (row.value) insertSpeakerBlock(row.value);
-    } else if (purpose === "draft") applySpeaker(row.value);
+    } else if (purpose === "draft" && asBlock && row.value) insertSpeakerBlock(row.value, useEditor.getState().draft?.text ?? "");
+    else if (purpose === "draft") applySpeaker(row.value);
     else applySpeaker(row.value, index);
     refocusEditor();
   };
@@ -234,7 +236,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
           } else if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
             event.stopPropagation();
-            choose(rows[active]);
+            choose(rows[active], event.key === "Enter" && event.shiftKey);
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
@@ -247,7 +249,8 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
         }}
         className="mb-1 h-8 w-full rounded-md bg-white/[0.05] px-2.5 text-sm outline-none placeholder:text-faint-foreground"
       />
-      <SpeakerRows rows={rows} active={active} query={query} current={current} onHover={setActive} onChoose={choose} />
+      <SpeakerRows rows={rows} active={active} query={query} current={current} onHover={setActive} onChoose={(row) => choose(row)} />
+      {purpose === "draft" && <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("speaker.navigateLine")}</p>}
     </FloatingPanel>
   );
 }

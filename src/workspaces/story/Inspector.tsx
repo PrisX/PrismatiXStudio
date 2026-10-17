@@ -29,7 +29,7 @@ import {
 import {
   AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
 } from "./ParamFields";
-import {quickFixes} from "./problems";
+import {quickFixes, useQuietBlocks} from "./problems";
 import {isPosition, useSpeakerLook} from "./media";
 
 // The right panel: every setting of the selected block as a control, its
@@ -68,6 +68,8 @@ export function Inspector({path}: {path: string | null}) {
   const anchor = useEditor((state) => state.anchor);
   const draft = useEditor((state) => state.draft);
   const diagnostics = useProject((state) => state.diagnostics);
+  // Like the row: the block being written shows its problems once it is left.
+  const quiet = useQuietBlocks().includes(focus);
   bindDoc(path, text);
   const blocks = doc && doc.path === path ? doc.model.blocks : [];
   const index = Math.min(focus, blocks.length - 1);
@@ -76,11 +78,11 @@ export function Inspector({path}: {path: string | null}) {
   const lineStart = doc?.starts[index] ?? 0;
 
   const problems = useMemo(() => {
-    if (!path || !block || !doc) return [] as Diagnostic[];
+    if (!path || !block || !doc || quiet) return [] as Diagnostic[];
     const starts = doc.starts;
     return diagnostics.filter((diagnostic) => diagnostic.file?.toLowerCase() === path.toLowerCase() && diagnostic.line !== undefined &&
       blockAtLine(starts, diagnostic.line - 1) === index);
-  }, [diagnostics, path, block, index]);
+  }, [diagnostics, path, block, index, quiet]);
 
   if (!path || !doc) return <PanelHeader title={t("inspector.title")} />;
 

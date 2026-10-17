@@ -44,6 +44,8 @@ export interface SceneBuildContext {
   positions: ReadonlyMap<string, Point>;
   expanded(id: string): boolean;
   selection: Selection | null;
+  /** Every selected scene (the selection plus Shift/Ctrl-clicked and marquee-selected ones). */
+  group: ReadonlySet<string>;
   highlight: Highlight;
   faces(speakers: readonly string[]): {faces: CharacterFace[]; extra: number};
   uiEntries: ReadonlySet<string>;
@@ -133,7 +135,7 @@ export function chapterFrames(
     }
     frames.push({
       id, type: "chapter", position: {x: frame.x, y: frame.y}, width: frame.width, height: frame.height,
-      data, draggable: false, connectable: false, focusable: false, zIndex: -1,
+      data, draggable: false, connectable: false, focusable: false, selectable: false, zIndex: -1,
       selected: selection?.type === "chapter" && selection.id === chapter.id,
     });
   }
@@ -146,7 +148,7 @@ export function buildSceneGraph(context: SceneBuildContext): {nodes: FlowNode[];
   const nextCache = new Map<string, SceneNodeData>();
   for (const scene of graph.scenes) {
     const position = positions.get(scene.id) ?? {x: 0, y: 0};
-    const selected = selection?.type === "scene" && selection.id === scene.id;
+    const selected = context.group.has(scene.id);
     const {faces, extra} = context.faces(scene.speakers);
     const data: SceneNodeData = {
       scene, expanded: context.expanded(scene.id), emphasis: sceneEmphasis(scene.id, highlight, selected),
@@ -222,11 +224,12 @@ export function buildLabelNodes(
   positions: ReadonlyMap<string, Point>,
   selection: Selection | null,
   highlight: Set<string> | null,
+  group: ReadonlySet<string>,
 ): {nodes: FlowNode[]; edges: StoryFlowEdge[]} {
   const nodes: FlowNode[] = infos.map((info): LabelFlowNode => ({
     id: info.key, type: "label", position: positions.get(info.key) ?? {x: 0, y: 0},
     data: {info, emphasis: highlight ? (highlight.has(info.key) ? "match" : "dim") : "normal"},
-    selected: selection?.type === "label" && selection.id === info.key,
+    selected: group.has(info.key),
   }));
   const ghosts = new Map<string, GhostFlowNode>();
   const flowEdges: StoryFlowEdge[] = [];

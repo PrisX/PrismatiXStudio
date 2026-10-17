@@ -290,10 +290,19 @@ export default function FlowWorkspace() {
       : true;
     if (!exists) useFlowUi.getState().select(null);
   }, [graph, selection, index, complete]);
+  const group = useFlowUi((state) => state.group);
+  useEffect(() => {
+    if (!complete || labelScene || group.size === 0) return;
+    const kept = [...group].filter((id) => graph.byId.has(id));
+    if (kept.length !== group.size) useFlowUi.getState().selectNodes("scene", kept);
+  }, [graph, group, complete, labelScene]);
 
   // Reset view state when another project opens.
   useEffect(() => {
-    useFlowUi.setState({selection: null, search: "", character: null, variable: null, expanded: new Set(), dialog: null});
+    useFlowUi.setState({
+      selection: null, group: new Set(), renaming: null, picking: null, clipboard: [], placements: new Map(),
+      search: "", character: null, variable: null, expanded: new Set(), dialog: null,
+    });
   }, [root]);
 
   // Other workspaces can ask Flow to show a scene: useNav.show({workspace: "flow", item: sceneId}).

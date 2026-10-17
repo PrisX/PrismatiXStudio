@@ -866,16 +866,56 @@ export function openSpeakerPicker(purpose: PickerPurpose = "block", index?: numb
   useEditor.setState({picker: {purpose, index, nonce: next()}});
 }
 
-/** Inserts `@name` and starts writing its first line. */
-export function insertSpeakerBlock(speaker: string) {
+/**
+ * Writes the line being written as a speaker block: `@name` on its own line,
+ * then `text` (if any) as its first line, and keeps writing inside the block.
+ * Narration right below gets an empty line first, or the block would take it
+ * in. Inside another speaker's block the new one starts after an empty line;
+ * inside this speaker's own block nothing changes.
+ */
+export function insertSpeakerBlock(speaker: string, text = "") {
   const {draft} = useEditor.getState();
   if (!draft) return;
-  const lines = [...(draft.blankBefore ? [""] : []), `@${speaker}`];
-  const first = insertAtDraft({...draft, within: undefined}, lines);
-  useEditor.setState({draft: null, menuOpen: false, picker: null});
+  const list = blocks();
+  const host = draft.within ? list[draft.within.index] : undefined;
+  if (host?.kind === "speaker" && host.speaker === speaker) {
+    updateDraft({text});
+    return;
+  }
+  const at = draft.within ? draft.within.index + 1 : draft.at;
+  const blankBefore = draft.within ? true : draft.blankBefore;
+  const neighbour = list[at - 1] ?? list[at];
+  const indent = neighbour && neighbour.kind !== "blank" ? indentOfLine(neighbour.lines[0]) : "";
+  const body = text.trim().length > 0 ? proseToLines(text.replace(/^\s+/u, ""), indent) : [];
+  const lines = [...(blankBefore ? [""] : []), `${indent}@${speaker}`, ...body, ...(list[at]?.kind === "narration" ? [""] : [])];
+  const first = insertAtDraft({...draft, within: undefined, at, blankBefore: false}, lines);
+  useEditor.setState({draft: null, menuOpen: false, speakerMenu: null, picker: null});
   if (first === null) return;
-  const index = blockIndexAtLine(first + lines.length - 1);
-  newDraftWithin(index, -1);
+  newDraftWithin(blockIndexAtLine(first + (blankBefore ? 1 : 0)), body.length > 0 ? 0 : -1);
+}
+
+/**
+ * Shift+Enter at the end of a one-line `@name text` being edited: it becomes
+ * a speaker block (`@name`, then the text under it) and writing continues on
+ * the next line inside it. A block cannot carry `@name[options]` (they belong
+ * to one line), so such a line stays as it is and the block starts below it.
+ */
+export function dialogueToSpeakerBlock(index: number, text: string): boolean {
+  const list = blocks();
+  const block = list[index];
+  if (block?.kind !== "dialogue") return false;
+  const indent = indentOfLine(block.lines[0]);
+  const spoken = text.replace(/^\s+/u, "");
+  const keepsLine = !!block.options && block.options.length > 0 && spoken.trim().length > 0;
+  const body = !keepsLine && spoken.trim().length > 0 ? proseToLines(spoken, indent) : [];
+  const lines = [
+    ...(keepsLine ? withChanges(block, {text: spoken}).lines : []),
+    `${indent}@${block.speaker}`, ...body,
+    ...(list[index + 1]?.kind === "narration" ? [""] : []),
+  ];
+  if (!write(spliceLines(list, index, 1, lines), `speakerBlock:${index}`)) return false;
+  newDraftWithin(keepsLine ? index + 1 : index, body.length > 0 ? 0 : -1);
+  return true;
 }
 
 // Inserting from the menu ---------------------------------------------------------------

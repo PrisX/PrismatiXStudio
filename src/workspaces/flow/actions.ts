@@ -17,6 +17,7 @@ import {
   type ConnectionRequest, type EdgeChanges, type TargetSpec,
 } from "@/lib/flow/story-edit";
 import {splitStory} from "@/lib/flow/split";
+import {deleteScene} from "@/lib/project/scenes";
 import {analyzeStory} from "@/lib/story/analyze";
 import {parseStoryText} from "@/lib/story/parse";
 
@@ -63,13 +64,13 @@ function done(message: string) {
   toast(message, {action: {label: tr("toast.undo"), onClick: () => undoLatest(flowHistory, message)}});
 }
 
-function commit(changes: Change[], message: string, skipped: string[] = []) {
+function commit(changes: Change[], message: string, skipped: string[] = [], quiet = false) {
   const state = project();
   if (changes.length > 0) {
     void historyStep(flowHistory, message, () => {
       for (const change of changes) state.setText(change.path, change.after);
     });
-    done(message);
+    if (!quiet) done(message);
   }
   if (skipped.length > 0) toast.warning(tr("toast.localeSkipped", {locales: skipped.join(", ")}));
 }
@@ -81,8 +82,11 @@ function fail(error: unknown) {
 
 type TextEdit = (text: string, source: {locale: string; primary: boolean; primaryBefore: string}) => string | null;
 
-/** Runs `edit` over every language's copy of a scene; null means "cannot apply here". */
-async function editScene(sceneId: string, edit: TextEdit, message: (file: string) => string): Promise<boolean> {
+/**
+ * Runs `edit` over every language's copy of a scene; null means "cannot apply
+ * here". `quiet`: no toast (the edit is part of a larger step with its own).
+ */
+async function editScene(sceneId: string, edit: TextEdit, message: (file: string) => string, quiet = false): Promise<boolean> {
   try {
     const info = scene(sceneId);
     const sources = sourcesOf(info);
@@ -111,7 +115,7 @@ async function editScene(sceneId: string, edit: TextEdit, message: (file: string
       }
       if (after !== before) changes.push({path: source.path, before, after});
     }
-    commit(changes, message(basename(info.path)), skipped);
+    commit(changes, message(basename(info.path)), skipped, quiet);
     return true;
   } catch (error) {
     fail(error);
@@ -125,11 +129,11 @@ function hasLabel(text: string, label: string): boolean {
 
 // Story edits ---------------------------------------------------------------------
 
-export function connect(request: ConnectionRequest, names: {from: string; to: string}) {
+export function connect(request: ConnectionRequest, names: {from: string; to: string}, options: {quiet?: boolean} = {}) {
   return editScene(request.sourceScene, (text, source) => {
     if (!source.primary && typeof request.section === "string" && !hasLabel(text, request.section)) return null;
     return addConnection(text, request).text;
-  }, () => tr("connect.done", names));
+  }, () => tr("connect.done", names), options.quiet);
 }
 
 export function editEdge(edge: GraphEdge, changes: EdgeChanges) {
@@ -215,6 +219,17 @@ export function moveSceneTo(sceneId: string, chapterId: string | null, position:
   return withIndex((index) => moveScene(index, sceneId, chapterId, position), tr("toast.moved", {scene: sceneId, chapter: chapterTitle}));
 }
 
+/** Several scenes into one chapter (in reading order, at `position` or its end), as one step. */
+export function moveScenesTo(sceneIds: readonly string[], chapterId: string | null, chapterTitle: string, position?: number) {
+  if (sceneIds.length === 1) return moveSceneTo(sceneIds[0]!, chapterId, position, chapterTitle);
+  const order = project().scenes.map((item) => item.id);
+  const sorted = [...sceneIds].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return withIndex(
+    (index) => sorted.reduce((next, id, at) => moveScene(next, id, chapterId, position === undefined ? undefined : position + at), index),
+    tr("toast.movedMany", {count: sorted.length, chapter: chapterTitle}),
+  );
+}
+
 export function reorder(outline: {id: string; scenes: string[]}[]) {
   return withIndex((index) => applyOutline(index, outline), tr("toast.reordered"));
 }
@@ -223,8 +238,11 @@ export function createChapter(chapter: {id: string; title: string}, after?: stri
   return withIndex((index) => addChapter(index, chapter, after), tr("dialog.newChapter.created", {title: chapter.title}));
 }
 
-/** `add scene` through the CLI (or by hand for project.pxproject projects), then placed after `after`. */
-export async function createScene(options: {id: string; title: string; chapterId: string | null; after?: string | null}): Promise<boolean> {
+/**
+ * `add scene` through the CLI (or by hand for project.pxproject projects), then
+ * placed after `after`. `quiet`: no toast (part of a larger step).
+ */
+export async function createScene(options: {id: string; title: string; chapterId: string | null; after?: string | null; quiet?: boolean}): Promise<boolean> {
   const state = project();
   const root = state.root;
   const index = state.storyIndex;
@@ -278,7 +296,102 @@ export async function createScene(options: {id: string; title: string; chapterId
           await state.writeJson(indexPath(), moveScene(current, options.id, chapterId, at + 1));
       }
     });
-    toast(tr("dialog.newScene.created", {id: options.id}));
+    if (!options.quiet) toast(tr("dialog.newScene.created", {id: options.id}));
+    return true;
+  } catch (error) {
+    fail(error);
+    return false;
+  }
+}
+
+/**
+ * A new scene that the scene `from` jumps to (a connection dropped on the
+ * empty canvas): creating it and writing the jump are one step.
+ */
+export async function createConnectedScene(
+  options: {id: string; title: string; chapterId: string | null; after?: string | null},
+  from: {sceneId: string; section?: string | null},
+): Promise<boolean> {
+  const label = tr("dialog.newScene.created", {id: options.id});
+  const created = await historyStep(flowHistory, label, async () => {
+    if (!(await createScene({...options, quiet: true}))) return false;
+    await connect(
+      {kind: "jump", sourceScene: from.sceneId, section: from.section, target: {scene: options.id, label: null}},
+      {from: from.sceneId, to: options.id},
+      {quiet: true},
+    );
+    return true;
+  });
+  if (created) done(label);
+  return created;
+}
+
+/** The `; @prismatix-ids` line: it promises a sidecar of save ids that a copy does not have. */
+function withoutIdMarker(text: string): string {
+  return text.split(/(?<=\n)/u).filter((line) => !/^\s*;\s*@prismatix-ids\b/u.test(line)).join("");
+}
+
+/** The ids duplicateScenes gives the copies of `sceneIds`, in order (so the canvas can place them first). */
+export function copyIdsFor(sceneIds: readonly string[]): string[] {
+  const taken = project().scenes.map((item) => item.id);
+  return sceneIds.map((id) => {
+    const next = uniqueId(`${id}-copy`, taken);
+    taken.push(next);
+    return next;
+  });
+}
+
+/**
+ * Copies of scenes (title "… copy", id "…-copy"), each right after its
+ * original in the same chapter, with every language's Story text. One step.
+ * Returns the new ids in the order of `sceneIds`.
+ */
+export async function duplicateScenes(sceneIds: readonly string[]): Promise<string[]> {
+  const state = project();
+  if (!state.storyIndex) {
+    toast.error(tr("toast.indexReadOnly"));
+    return [];
+  }
+  const made: string[] = [];
+  const ids = copyIdsFor(sceneIds);
+  const label = sceneIds.length === 1 ? tr("duplicate.done", {scene: sceneIds[0]!}) : tr("duplicate.doneMany", {count: sceneIds.length});
+  try {
+    await state.saveAll();
+    await historyStep(flowHistory, label, async () => {
+      for (const [at, id] of sceneIds.entries()) {
+        const info = scene(id);
+        const texts = new Map<string, string>();
+        for (const source of sourcesOf(info)) texts.set(source.locale, await project().loadText(source.path).catch(() => ""));
+        const newId = ids[at]!;
+        if (!(await createScene({id: newId, title: tr("duplicate.title", {title: info.title}), chapterId: info.chapterId, after: id, quiet: true}))) break;
+        const fresh = project();
+        const copy = fresh.scenes.find((item) => item.id === newId);
+        if (!copy) break;
+        for (const [locale, text] of texts) {
+          const path = copy.sources[locale];
+          if (!path) continue;
+          // A copy keeps the marker only when `add scene` gave it a sidecar of its own.
+          const created = await fresh.loadText(path).catch(() => "");
+          fresh.setText(path, created.includes("@prismatix-ids") ? text : withoutIdMarker(text));
+        }
+        made.push(newId);
+      }
+    });
+  } catch (error) {
+    fail(error);
+  }
+  if (made.length > 0) done(label);
+  return made;
+}
+
+/** Deletes several scenes as one step (each as the Delete scene dialog would). */
+export async function deleteScenes(sceneIds: readonly string[]): Promise<boolean> {
+  const label = tr("toast.deletedMany", {count: sceneIds.length});
+  try {
+    await historyStep(flowHistory, label, async () => {
+      for (const id of sceneIds) await deleteScene(id, flowHistory);
+    });
+    done(label);
     return true;
   } catch (error) {
     fail(error);
@@ -379,6 +492,11 @@ export function openInStory(sceneId: string, options: {line?: number; label?: st
   const info = project().scenes.find((item) => item.id === sceneId);
   if (!info) return;
   useNav.getState().show({workspace: "story", path: info.path, line: options.line, label: options.label});
+}
+
+/** Copies text (an id) and says so. */
+export function copyText(text: string) {
+  void navigator.clipboard.writeText(text).then(() => toast(tr("toast.copied", {text})), () => toast.error(tr("toast.copyFailed")));
 }
 
 export function playFrom(sceneId: string, line?: number) {

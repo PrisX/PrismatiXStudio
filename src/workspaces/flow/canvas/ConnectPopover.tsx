@@ -22,6 +22,8 @@ export interface PendingConnection {
   /** Canvas-relative position of the drop. */
   x: number;
   y: number;
+  /** The kind to start with (Add a choice to… from the menu). */
+  kind?: ConnectionKind;
 }
 
 const kinds: {kind: ConnectionKind; icon: typeof ArrowRight}[] = [
@@ -52,7 +54,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
     }
     return result;
   }, [text, pending.section]);
-  const [kind, setKind] = useState<ConnectionKind>(() => (plans.get("jump")?.afterChoice ? "choice" : "jump"));
+  const [kind, setKind] = useState<ConnectionKind>(() => pending.kind ?? (plans.get("jump")?.afterChoice ? "choice" : "jump"));
   const [choiceText, setChoiceText] = useState("");
   const [condition, setCondition] = useState("");
   const [showRule, setShowRule] = useState(false);

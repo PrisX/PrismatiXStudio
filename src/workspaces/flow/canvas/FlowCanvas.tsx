@@ -1,23 +1,30 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {
-  Background, BackgroundVariant, MiniMap, ReactFlow, applyNodeChanges, useNodesInitialized, useReactFlow,
+  Background, BackgroundVariant, MiniMap, ReactFlow, SelectionMode, applyNodeChanges, useNodesInitialized, useReactFlow,
   type FinalConnectionState, type NodeChange, type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import "../flow.css";
 import {toast} from "sonner";
+import {X} from "lucide-react";
+import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
+import {shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {buildLabelGraph, routeThrough, topKey, type FlowGraph} from "@/lib/flow/graph";
 import {
-  chapterKey, contains, layoutLabels, layoutScenes, placeMissing, unlistedChapter, type Point, type Rect,
+  chapterKey, contains, layoutLabels, layoutScenes, placeMissing, sceneWidth, unlistedChapter, type Point, type Rect,
 } from "@/lib/flow/layout";
 import type {ConnectionKind} from "@/lib/flow/story-edit";
+import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
+import {ShortcutKeys} from "@/components/studio/primitives";
 import {useFlowUi, isExpanded} from "../ui";
 import {sessionViewport, useSavedPositions} from "../persist";
-import {connect, flowHistory, moveSceneTo, openInStory} from "../actions";
+import {
+  connect, copyIdsFor, deleteChapter, duplicateScenes, editEdge, flowHistory, moveSceneTo, moveScenesTo, openInStory,
+} from "../actions";
 import type {VariableOption} from "../panels/ConditionInput";
 import {
   buildLabelNodes, buildSceneGraph, chapterFrames, estimateSceneSize, labelKey, sceneKey, type Highlight,
@@ -25,10 +32,14 @@ import {
 import {nodeTypes, type ChapterFlowNode, type CharacterFace, type FlowNode, type SceneNodeData} from "./nodes";
 import {edgeTypes, type StoryFlowEdge} from "./edges";
 import {ConnectPopover, type PendingConnection} from "./ConnectPopover";
+import {CanvasMenu, type CanvasOps, type MenuTarget} from "./menus";
 
 // The graph canvas. Positions come from flow.json, then from the automatic
 // layout for anything not placed yet; dragging saves them back. Connecting two
-// nodes asks what to write; dropping a scene on another chapter's frame moves it.
+// nodes asks what to write; dropping a scene on another chapter's frame moves
+// it; dropping a connection on the empty canvas makes a new scene there.
+// Click, Shift/Ctrl-click and Shift-drag select; right-click opens the menu
+// of what is under the pointer; the keys are commands (see the cheatsheet).
 
 export interface CanvasProps {
   graph: FlowGraph;
@@ -43,6 +54,39 @@ export interface CanvasProps {
 }
 
 const fitOptions = {padding: 0.14, duration: 250, maxZoom: 1.1};
+const multiKeys = ["Shift", "Control", "Meta"];
+
+/** Keyboard focus is on the canvas itself (a node, an edge or the pane), not a field or a popover on it. */
+function canvasKeys(): boolean {
+  const active = document.activeElement;
+  return active instanceof HTMLElement && active.closest(".flow-canvas") !== null && active.closest("input, textarea, [role=dialog]") === null;
+}
+
+function centre(node: FlowNode): Point {
+  return {x: node.position.x + (node.measured?.width ?? 248) / 2, y: node.position.y + (node.measured?.height ?? 100) / 2};
+}
+
+/** The candidate nearest `from` in `direction`, favouring ones straight ahead. */
+function nearestToward(from: FlowNode, candidates: readonly FlowNode[], direction: Point): FlowNode | undefined {
+  const origin = centre(from);
+  let best: FlowNode | undefined;
+  let bestScore = Infinity;
+  for (const node of candidates) {
+    if (node.id === from.id) continue;
+    const point = centre(node);
+    const dx = point.x - origin.x;
+    const dy = point.y - origin.y;
+    const along = dx * direction.x + dy * direction.y;
+    if (along <= 1) continue;
+    const across = Math.abs(dx * direction.y) + Math.abs(dy * direction.x);
+    const score = along + across * 2.5;
+    if (score < bestScore) {
+      bestScore = score;
+      best = node;
+    }
+  }
+  return best;
+}
 
 export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missingFiles, variables, ready: readyNow}: CanvasProps) {
   // Once everything has been read, later additions (a new scene) never blank the canvas.
@@ -54,6 +98,9 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const root = useProject((state) => state.root);
   const index = useProject((state) => state.storyIndex);
   const selection = useFlowUi((state) => state.selection);
+  const group = useFlowUi((state) => state.group);
+  const picking = useFlowUi((state) => state.picking);
+  const placements = useFlowUi((state) => state.placements);
   const route = useFlowUi((state) => state.route);
   const showLabels = useFlowUi((state) => state.showLabels);
   const expandedSet = useFlowUi((state) => state.expanded);
@@ -63,12 +110,20 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const wrapper = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<PendingConnection | null>(null);
   const [dropChapter, setDropChapter] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  /** Set by the node, edge or pane handler of the right-click that is opening the menu. */
+  const menuTarget = useRef<MenuTarget | null>(null);
+  /** Where the pointer last was on the canvas (flow coordinates): Ctrl+V pastes there. */
+  const pointer = useRef<Point | null>(null);
+  /** The last step taken along a connection, so the opposite arrow goes back the same way. */
+  const trail = useRef<{from: string; to: string; forward: boolean} | null>(null);
   const dataCache = useRef(new Map<string, SceneNodeData>());
   const fitted = useRef(false);
   /** The view follows the whole graph until the author pans or zooms. */
   const autoFit = useRef(false);
   const dropChapterRef = useRef<string | null>(null);
   const frameRects = useRef(new Map<string, Rect>());
+  const nodeType = labelScene ? "label" : "scene";
 
   const expanded = useCallback((id: string) => isExpanded({showLabels, expanded: expandedSet}, id), [showLabels, expandedSet]);
   const chapters = useMemo(() => (index?.chapters ?? []).map((chapter) => ({id: chapter.id, title: chapter.title || chapter.id})), [index]);
@@ -93,16 +148,33 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     [structure], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // Placed by the author, then where a new, duplicated or pasted scene was asked to go.
   const savedScenes = useMemo(() => {
     const result = new Map<string, Point>();
     for (const [key, point] of saved.positions) if (key.startsWith("scene:")) result.set(key.slice(6), point);
+    for (const [id, point] of placements) result.set(id, point);
     return result;
-  }, [saved.positions]);
+  }, [saved.positions, placements]);
   const order = useMemo(() => graph.scenes.map((scene) => scene.id), [graph]);
   const scenePositions = useMemo(
     () => (labelScene ? new Map<string, Point>() : placeMissing(order, savedScenes, autoScenes, sizeOf)),
     [labelScene, order, savedScenes, autoScenes], // eslint-disable-line react-hooks/exhaustive-deps
   );
+
+  // A placement is kept in flow.json once its scene exists (part of making it, not a move of its own).
+  useEffect(() => {
+    if (labelScene || !saved.ready || placements.size === 0) return;
+    const arrived = [...placements].filter(([id]) => graph.byId.has(id));
+    if (arrived.length === 0) return;
+    const next = new Map(saved.positions);
+    for (const [id, point] of arrived) next.set(sceneKey(id), point);
+    saved.save(next, {history: false});
+    useFlowUi.setState((state) => {
+      const rest = new Map(state.placements);
+      for (const [id] of arrived) rest.delete(id);
+      return {placements: rest};
+    });
+  }, [placements, graph, saved, labelScene]);
 
   // A scene moved to another chapter from the outline or inspector forgets its
   // placed position, so it is placed again beside its new neighbours.
@@ -150,12 +222,12 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const built = useMemo(() => {
     // Wait for every scene and the saved positions, so nothing jumps into place.
     if (!saved.ready || !ready) return {nodes: [] as FlowNode[], edges: [] as StoryFlowEdge[]};
-    if (labelGraph) return buildLabelNodes(labelGraph.nodes, labelGraph.edges, labelPositions, selection, matches);
+    if (labelGraph) return buildLabelNodes(labelGraph.nodes, labelGraph.edges, labelPositions, selection, matches, group);
     return buildSceneGraph({
-      graph, chapters, unlistedTitle: t("chapter.unlisted"), positions: scenePositions, expanded, selection, highlight,
+      graph, chapters, unlistedTitle: t("chapter.unlisted"), positions: scenePositions, expanded, selection, group, highlight,
       faces, uiEntries, missingFiles, cache: dataCache.current,
     });
-  }, [saved.ready, ready, graph, labelGraph, labelPositions, chapters, scenePositions, expanded, selection, highlight, faces, uiEntries, missingFiles, matches, t]);
+  }, [saved.ready, ready, graph, labelGraph, labelPositions, chapters, scenePositions, expanded, selection, group, highlight, faces, uiEntries, missingFiles, matches, t]);
 
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const framesFor = useCallback((list: FlowNode[], drop: string | null) => {
@@ -187,10 +259,22 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   }, [built, framesFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onNodesChange = useCallback((changes: NodeChange<FlowNode>[]) => {
+    // Selection: React Flow reports clicks, Shift/Ctrl-clicks and the marquee; the store keeps it.
+    const ui = useFlowUi.getState();
+    if (!ui.picking) {
+      let next: Set<string> | null = null;
+      for (const change of changes) {
+        if (change.type !== "select" || flow.getNode(change.id)?.type !== nodeType) continue;
+        next ??= new Set(ui.group);
+        if (change.selected) next.add(change.id);
+        else next.delete(change.id);
+      }
+      if (next && (next.size !== ui.group.size || [...next].some((id) => !ui.group.has(id)))) ui.selectNodes(nodeType, next);
+    }
     const relevant = changes.filter((change) => change.type === "position" || change.type === "dimensions");
     if (relevant.length === 0) return;
     setNodes((previous) => framesFor(applyNodeChanges(relevant, previous), dropChapterRef.current));
-  }, [framesFor]);
+  }, [framesFor, flow, nodeType]);
 
   const persistPositions = useCallback((list: FlowNode[]) => {
     const next = new Map(saved.positions);
@@ -201,7 +285,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     saved.save(next);
   }, [saved, labelScene]);
 
-  // Canvas API for commands and the toolbar ------------------------------------------
+  // Canvas API for commands, menus and the toolbar ------------------------------------
   const autoLayout = useCallback(() => {
     const next = new Map([...saved.positions].filter(([key]) => (labelScene ? !key.startsWith(`label:${labelScene}#`) : !key.startsWith("scene:"))));
     saved.save(next, {immediate: true});
@@ -266,6 +350,187 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   // Interaction ------------------------------------------------------------------------
   const sceneTitle = useCallback((id: string) => graph.byId.get(id)?.title ?? id, [graph]);
 
+  /** The chapter whose frame holds `point` (null: none, or the unlisted frame). */
+  const chapterAt = useCallback((point: Point): string | null => {
+    for (const node of flow.getNodes()) {
+      if (node.type !== "chapter" || node.data.unlisted) continue;
+      if (contains({...node.position, width: node.width ?? 0, height: node.height ?? 0}, point)) return node.data.id;
+    }
+    return null;
+  }, [flow]);
+
+  /**
+   * Keeps every scene where it is now while scenes are added at chosen spots:
+   * otherwise the automatic layout of the ones never placed by hand reflows
+   * around the newcomers.
+   */
+  const pinLayout = useCallback((extra: ReadonlyMap<string, Point> = new Map()) => {
+    const placed = new Map<string, Point>();
+    for (const node of flow.getNodes()) if (node.type === "scene" && !saved.positions.has(sceneKey(node.id))) placed.set(node.id, node.position);
+    for (const [id, point] of extra) placed.set(id, point);
+    useFlowUi.getState().place(placed);
+  }, [flow, saved.positions]);
+
+  const selectedScenes = useCallback(() => [...useFlowUi.getState().group].filter((id) => graph.byId.has(id)), [graph]);
+
+  const newSceneAt = useCallback((point: Point) => {
+    if (!index) {
+      useFlowUi.getState().openDialog({kind: "createIndex"});
+      return;
+    }
+    pinLayout();
+    useFlowUi.getState().openDialog({kind: "newScene", chapterId: chapterAt(point) ?? undefined, at: {x: point.x - sceneWidth / 2, y: point.y - 24}});
+  }, [index, chapterAt, pinLayout]);
+
+  /** Copies of `ids`, placed by `offset` from the originals (or around `at`). */
+  const placeCopies = useCallback((ids: string[], where: {offset?: Point; at?: Point}) => {
+    if (!index || ids.length === 0) return;
+    const originals = ids.map((id) => flow.getNode(id)).filter((node) => node !== undefined);
+    const left = Math.min(...originals.map((node) => node.position.x));
+    const top = Math.min(...originals.map((node) => node.position.y));
+    // Below the originals unless told where (they would hide the originals' handles otherwise).
+    const bottom = Math.max(...originals.map((node) => node.position.y + (node.measured?.height ?? 104)));
+    const shift = where.at ? {x: where.at.x - left, y: where.at.y - top} : where.offset ?? {x: 0, y: bottom - top + 40};
+    const copies = copyIdsFor(ids);
+    const placed = new Map<string, Point>();
+    originals.forEach((node) => placed.set(copies[ids.indexOf(node.id)]!, {x: node.position.x + shift.x, y: node.position.y + shift.y}));
+    pinLayout(placed);
+    void duplicateScenes(ids).then((made) => {
+      if (made.length > 0) useFlowUi.getState().selectNodes("scene", made, made[0]);
+    });
+  }, [index, flow, pinLayout]);
+
+  const copyScenes = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    useFlowUi.setState({clipboard: ids});
+    void navigator.clipboard?.writeText(ids.join("\n")).catch(() => undefined);
+    toast(t("toast.copiedScenes", {count: ids.length, keys: shortcutKeys("mod+v").join("+")}));
+  }, [t]);
+
+  const paste = useCallback((point?: Point) => {
+    const ids = useFlowUi.getState().clipboard.filter((id) => graph.byId.has(id));
+    const at = point ?? pointer.current;
+    placeCopies(ids, at ? {at} : {});
+  }, [graph, placeCopies]);
+
+  /** Delete: the given scenes, or what is selected (scenes, a connection, an empty chapter). */
+  const remove = useCallback((ids: string[]) => {
+    const ui = useFlowUi.getState();
+    let scenes = ids.filter((id) => graph.byId.has(id));
+    if (ids.length === 0) {
+      const current = ui.selection;
+      if (current?.type === "edge" && graph.edgesById.has(current.id)) {
+        ui.openDialog({kind: "deleteEdge", edgeId: current.id});
+        return;
+      }
+      if (current?.type === "chapter") {
+        if (current.id === unlistedChapter || !index?.chapters.some((chapter) => chapter.id === current.id)) return;
+        if (graph.scenes.some((scene) => scene.chapterId === current.id)) toast(t("chapter.deleteBlocked"));
+        else {
+          void deleteChapter(current.id);
+          ui.select(null);
+        }
+        return;
+      }
+      scenes = selectedScenes();
+    }
+    if (labelScene || !index || scenes.length === 0) return;
+    ui.openDialog(scenes.length === 1 ? {kind: "deleteScene", sceneId: scenes[0]!} : {kind: "deleteScenes", sceneIds: scenes});
+  }, [graph, index, labelScene, selectedScenes, t]);
+
+  const selectAll = useCallback(() => {
+    const ids = flow.getNodes().filter((node) => node.type === nodeType).map((node) => node.id);
+    useFlowUi.getState().selectNodes(nodeType, ids);
+  }, [flow, nodeType]);
+
+  const ops: CanvasOps = useMemo(() => ({
+    fit: () => void flow.fitView(fitOptions),
+    fitNodes: (ids) => void flow.fitView({...fitOptions, nodes: ids.map((id) => ({id}))}),
+    autoLayout,
+    selectAll,
+    newSceneAt,
+    duplicate: (ids) => placeCopies(ids, {}),
+    copy: copyScenes,
+    paste,
+    remove,
+  }), [flow, autoLayout, selectAll, newSceneAt, placeCopies, copyScenes, paste, remove]);
+
+  const openSelection = useCallback(() => {
+    const current = useFlowUi.getState().selection;
+    if (!current) return;
+    if (current.type === "scene") openInStory(current.id);
+    else if (current.type === "label" && labelScene) openInStory(labelScene, {label: current.id === topKey ? undefined : current.id});
+    else if (current.type === "edge") {
+      const edge = graph.edgesById.get(current.id);
+      if (edge) openInStory(edge.sceneId, {line: edge.line});
+    }
+  }, [graph, labelScene]);
+
+  /** Arrow keys: ←/→ follow connections back and forth (or the nearest node that way), ↑/↓ the nearest node. */
+  const navigate = useCallback((direction: "left" | "right" | "up" | "down") => {
+    const ui = useFlowUi.getState();
+    const candidates = flow.getNodes().filter((node) => node.type === nodeType);
+    const current = ui.selection;
+    const from = current?.type === nodeType ? candidates.find((node) => node.id === current.id) : undefined;
+    const vectors = {left: {x: -1, y: 0}, right: {x: 1, y: 0}, up: {x: 0, y: -1}, down: {x: 0, y: 1}};
+    let best: FlowNode | undefined;
+    let followed = false;
+    if (!from) best = candidates.find((node) => node.type === "scene" && node.data.scene.entry) ?? candidates[0];
+    else if (direction === "left" || direction === "right") {
+      const forward = direction === "right";
+      const linked = new Set(built.edges.filter((edge) => (forward ? edge.source : edge.target) === from.id).map((edge) => (forward ? edge.target : edge.source)));
+      linked.delete(from.id);
+      const back = trail.current && trail.current.to === from.id && trail.current.forward !== forward ? trail.current.from : null;
+      const options = candidates.filter((node) => linked.has(node.id));
+      if (back && linked.has(back)) best = options.find((node) => node.id === back);
+      else if (options.length > 0) {
+        const origin = centre(from);
+        const score = (node: FlowNode) => {
+          const point = centre(node);
+          const dx = (point.x - origin.x) * (forward ? 1 : -1);
+          return (dx > 0 ? dx : 5000 - dx) + Math.abs(point.y - origin.y) * 1.5;
+        };
+        best = options.reduce((a, b) => (score(b) < score(a) ? b : a));
+      }
+      followed = best !== undefined;
+      best ??= nearestToward(from, candidates, vectors[direction]);
+      if (followed && best) trail.current = {from: from.id, to: best.id, forward};
+    } else best = nearestToward(from, candidates, vectors[direction]);
+    if (!followed) trail.current = null;
+    if (!best) return;
+    ui.select({type: nodeType, id: best.id});
+    ui.focusNode(best.id);
+  }, [flow, nodeType, built.edges]);
+
+  useRegisterCommands(() => {
+    const group_ = t("cmd.group");
+    const hasScenes = () => !labelScene && index !== null && selectedScenes().length > 0;
+    return [
+      {id: "flow.open", title: t("cmd.open"), group: group_, shortcut: "enter", enabled: () => canvasKeys() && useFlowUi.getState().selection !== null, run: openSelection},
+      {
+        id: "flow.rename", title: t("cmd.rename"), group: group_, shortcut: "f2",
+        enabled: () => {
+          const current = useFlowUi.getState().selection;
+          return canvasKeys() && index !== null && (current?.type === "scene" || (current?.type === "chapter" && current.id !== unlistedChapter));
+        },
+        run: () => {
+          const current = useFlowUi.getState().selection;
+          if (current?.type === "scene" || current?.type === "chapter") useFlowUi.getState().rename({type: current.type, id: current.id});
+        },
+      },
+      {id: "flow.delete", title: t("cmd.delete"), group: group_, shortcut: "delete", enabled: () => canvasKeys() && useFlowUi.getState().selection !== null, run: () => remove([])},
+      {id: "flow.delete.backspace", title: t("cmd.delete"), group: group_, shortcut: "backspace", hidden: true, enabled: () => canvasKeys() && useFlowUi.getState().selection !== null, run: () => remove([])},
+      {id: "flow.duplicate", title: t("cmd.duplicate"), group: group_, shortcut: "mod+d", enabled: () => canvasKeys() && hasScenes(), run: () => ops.duplicate(selectedScenes())},
+      {id: "flow.copy", title: t("cmd.copy"), group: group_, shortcut: "mod+c", enabled: () => canvasKeys() && hasScenes(), run: () => copyScenes(selectedScenes())},
+      {id: "flow.paste", title: t("cmd.paste"), group: group_, shortcut: "mod+v", enabled: () => canvasKeys() && !labelScene && index !== null && useFlowUi.getState().clipboard.length > 0, run: () => paste()},
+      {id: "flow.selectAll", title: t("cmd.selectAll"), group: group_, shortcut: "mod+a", enabled: canvasKeys, run: selectAll},
+      {id: "flow.next", title: t("cmd.follow"), group: group_, shortcut: "arrowright", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("right")},
+      {id: "flow.previous", title: t("cmd.follow"), group: group_, shortcut: "arrowleft", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("left")},
+      {id: "flow.up", title: t("cmd.move"), group: group_, shortcut: "arrowup", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("up")},
+      {id: "flow.down", title: t("cmd.move"), group: group_, shortcut: "arrowdown", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("down")},
+    ];
+  }, [t, labelScene, index, selectedScenes, openSelection, remove, ops, copyScenes, paste, selectAll, navigate]);
+
   const onConnectEnd = useCallback((event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
     const point = "changedTouches" in event ? event.changedTouches[0]! : event;
     const from = state.fromNode;
@@ -280,12 +545,27 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       const row = element?.closest<HTMLElement>("[data-flow-label]");
       toHandle = row ? `in:${row.dataset.flowLabel || topKey}` : "in";
     }
-    if (!toId) return;
-    const target = flow.getNode(toId);
-    if (!target || (target.type !== "scene" && target.type !== "label")) return;
     const box = wrapper.current.getBoundingClientRect();
     const fromHandle = state.fromHandle?.id ?? "out";
     const sourceSectionKey = fromHandle.startsWith("out:") ? fromHandle.slice(4) : null;
+    const section = sourceSectionKey === null ? undefined : sourceSectionKey === topKey ? null : sourceSectionKey;
+    if (!toId) {
+      // Dropped on the empty canvas: a new scene there, with a jump to it.
+      const drop = flow.screenToFlowPosition({x: point.clientX, y: point.clientY});
+      const start = state.from;
+      const far = start ? Math.hypot(drop.x - start.x, drop.y - start.y) > 40 : true;
+      const element = document.elementFromPoint(point.clientX, point.clientY);
+      const source = graph.byId.get(from.id);
+      if (labelScene || !index || !source || !far || !element?.closest(".react-flow__pane")) return;
+      pinLayout();
+      useFlowUi.getState().openDialog({
+        kind: "newScene", chapterId: chapterAt(drop) ?? source.chapterId ?? undefined, after: from.id,
+        at: {x: drop.x, y: drop.y - 24}, connectFrom: {sceneId: from.id, section},
+      });
+      return;
+    }
+    const target = flow.getNode(toId);
+    if (!target || (target.type !== "scene" && target.type !== "label")) return;
     const targetLabelKey = toHandle?.startsWith("in:") ? toHandle.slice(3) : null;
 
     if (labelScene) {
@@ -298,7 +578,6 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       });
       return;
     }
-    const section = sourceSectionKey === null ? undefined : sourceSectionKey === topKey ? null : sourceSectionKey;
     const targetLabel = targetLabelKey && targetLabelKey !== topKey ? targetLabelKey : null;
     setPending({
       sourceScene: from.id, section, targetScene: target.id, targetLabel,
@@ -306,7 +585,40 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       to: `${sceneTitle(target.id)}${targetLabel ? ` *${targetLabel}` : ""}`,
       x: point.clientX - box.left, y: point.clientY - box.top,
     });
-  }, [flow, labelScene, sceneTitle, t]);
+  }, [flow, graph, labelScene, index, sceneTitle, chapterAt, pinLayout, t]);
+
+  /** A click while picking: the target of a new connection, or an edge's new target. */
+  const finishPick = useCallback((event: React.MouseEvent, node: FlowNode) => {
+    const ui = useFlowUi.getState();
+    const picking_ = ui.picking;
+    if (!picking_ || !wrapper.current || node.type !== nodeType) return;
+    ui.pick(null);
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-flow-label]") : null;
+    const rowLabel = row?.dataset.flowLabel || null;
+    if (picking_.kind === "retarget") {
+      const edge = graph.edgesById.get(picking_.edgeId);
+      if (!edge) return;
+      const target = labelScene
+        ? {scene: null, label: node.id === topKey ? null : node.id}
+        : {scene: node.id === edge.sceneId ? null : node.id, label: rowLabel};
+      void editEdge(edge, {target});
+      return;
+    }
+    const box = wrapper.current.getBoundingClientRect();
+    const at = {x: event.clientX - box.left, y: event.clientY - box.top, kind: picking_.connection as ConnectionKind};
+    const source = picking_.source;
+    if (labelScene) {
+      setPending({
+        sourceScene: labelScene, section: source === topKey ? null : source, targetScene: labelScene, targetLabel: node.id === topKey ? null : node.id,
+        from: source === topKey ? t("node.top") : `*${source}`, to: node.id === topKey ? t("node.top") : `*${node.id}`, ...at,
+      });
+      return;
+    }
+    setPending({
+      sourceScene: source, targetScene: node.id, targetLabel: rowLabel,
+      from: sceneTitle(source), to: `${sceneTitle(node.id)}${rowLabel ? ` *${rowLabel}` : ""}`, ...at,
+    });
+  }, [graph, labelScene, nodeType, sceneTitle, t]);
 
   const confirmConnection = useCallback((choice: {kind: ConnectionKind; text: string; condition: string}) => {
     if (!pending) return;
@@ -347,79 +659,30 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     setDropChapter(null);
     setNodes((previous) => framesFor(previous, null));
     if (!drop || node.type !== "scene" || !index) return;
-    // Insert by horizontal position among the target chapter's scenes.
+    // Insert by horizontal position among the target chapter's scenes (every dragged scene goes).
     const targetChapter = drop === unlistedChapter ? null : drop;
+    const ids = dragged.filter((item) => item.type === "scene").map((item) => item.id);
     const members = flow.getNodes()
-      .filter((item): item is FlowNode & {type: "scene"} => item.type === "scene" && item.id !== node.id && chapterKey(item.data.scene.chapterId) === drop)
+      .filter((item): item is FlowNode & {type: "scene"} => item.type === "scene" && !moved.has(item.id) && chapterKey(item.data.scene.chapterId) === drop)
       .sort((a, b) => a.data.scene.order - b.data.scene.order);
     let position = members.findIndex((item) => item.position.x > node.position.x);
     if (position < 0) position = members.length;
     const title = drop === unlistedChapter ? t("chapter.unlisted") : chapters.find((chapter) => chapter.id === drop)?.title ?? drop;
-    droppedOnCanvas.current.add(node.id);
-    void moveSceneTo(node.id, targetChapter, targetChapter === null ? undefined : position, title);
+    for (const id of ids) droppedOnCanvas.current.add(id);
+    if (ids.length > 1) void moveScenesTo(ids, targetChapter, title, targetChapter === null ? undefined : position);
+    else void moveSceneTo(node.id, targetChapter, targetChapter === null ? undefined : position, title);
   }, [flow, persistPositions, index, chapters, framesFor, t]);
 
   const onKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, [contenteditable=true], [role=dialog]")) return;
-    const current = useFlowUi.getState().selection;
     if (event.key === "Escape") {
-      if (pending) setPending(null);
+      const ui = useFlowUi.getState();
+      if (ui.picking) ui.pick(null);
+      else if (pending) setPending(null);
       else select(null);
-      return;
     }
-    if (event.key === "Enter" && current) {
-      event.preventDefault();
-      if (current.type === "scene") openInStory(current.id);
-      else if (current.type === "label" && labelScene) openInStory(labelScene, {label: current.id === topKey ? undefined : current.id});
-      else if (current.type === "edge") {
-        const edge = graph.edgesById.get(current.id);
-        if (edge) openInStory(edge.sceneId, {line: edge.line});
-      }
-      return;
-    }
-    if ((event.key === "Delete" || event.key === "Backspace") && current?.type === "edge" && graph.edgesById.has(current.id)) {
-      event.preventDefault();
-      useFlowUi.getState().openDialog({kind: "deleteEdge", edgeId: current.id});
-      return;
-    }
-    if ((event.key === "Delete" || event.key === "Backspace") && current?.type === "scene" && graph.byId.has(current.id)) {
-      event.preventDefault();
-      useFlowUi.getState().openDialog({kind: "deleteScene", sceneId: current.id});
-      return;
-    }
-    const directions: Record<string, Point> = {ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}, ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1}};
-    const direction = directions[event.key];
-    if (!direction) return;
-    event.preventDefault();
-    const candidates = flow.getNodes().filter((node) => node.type === (labelScene ? "label" : "scene"));
-    const centre = (node: FlowNode) => ({x: node.position.x + (node.measured?.width ?? 248) / 2, y: node.position.y + (node.measured?.height ?? 100) / 2});
-    const from = current && (current.type === "scene" || current.type === "label") ? candidates.find((node) => node.id === current.id) : undefined;
-    let best: FlowNode | undefined;
-    if (!from) best = candidates[0];
-    else {
-      const origin = centre(from);
-      let bestScore = Infinity;
-      for (const node of candidates) {
-        if (node.id === from.id) continue;
-        const point = centre(node);
-        const dx = point.x - origin.x;
-        const dy = point.y - origin.y;
-        const along = dx * direction.x + dy * direction.y;
-        if (along <= 1) continue;
-        const across = Math.abs(dx * direction.y) + Math.abs(dy * direction.x);
-        const score = along + across * 2.5;
-        if (score < bestScore) {
-          bestScore = score;
-          best = node;
-        }
-      }
-    }
-    if (best) {
-      select({type: labelScene ? "label" : "scene", id: best.id});
-      useFlowUi.getState().focusNode(best.id);
-    }
-  }, [flow, graph, labelScene, pending, select]);
+  }, [pending, select]);
 
   const onMoveEnd = useCallback((_event: unknown, viewport: Viewport) => {
     if (root) sessionViewport.set(`${root}#${labelScene ?? ""}`, viewport);
@@ -439,82 +702,183 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     return "oklch(1 0 0 / 0.3)";
   }, []);
 
+  /** Right-click: what the menu is for, set before the menu opens (see the trigger's handler). */
+  const openMenu = (target: MenuTarget | null) => {
+    useFlowUi.getState().pick(null);
+    menuTarget.current = target;
+    setMenu(target);
+  };
+
+  const pickHint = picking
+    ? picking.kind === "retarget" ? t("pick.retarget") : t(`${labelScene ? "pick.label" : "pick.connect"}.${picking.connection}` as const)
+    : null;
+
   return (
-    <div ref={wrapper} tabIndex={-1} className="flow-canvas relative min-h-0 flex-1 overflow-hidden bg-black outline-none" onKeyDown={onKeyDown}>
-      <ReactFlow<FlowNode, StoryFlowEdge>
-        nodes={nodes}
-        edges={built.edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={onNodesChange}
-        onConnectEnd={onConnectEnd}
-        onNodeClick={(_event, node) => {
-          if (node.type === "scene") select({type: "scene", id: node.id});
-          else if (node.type === "label") select({type: "label", id: node.id});
-          else if (node.type === "chapter") select({type: "chapter", id: node.data.id});
-          if (node.type !== "ghost") useFlowUi.getState().setTab("inspector");
-        }}
-        onNodeDoubleClick={(_event, node) => {
-          if (node.type === "scene") openInStory(node.id);
-          else if (node.type === "label" && labelScene) openInStory(labelScene, {label: node.data.info.label ?? undefined, line: node.data.info.line});
-        }}
-        onEdgeClick={(_event, edge) => {
-          if (edge.id.startsWith("fall:")) return;
-          select({type: "edge", id: edge.id});
-          useFlowUi.getState().setTab("inspector");
-        }}
-        onEdgeDoubleClick={(_event, edge) => {
-          const graphEdge = graph.edgesById.get(edge.id);
-          if (graphEdge) openInStory(graphEdge.sceneId, {line: graphEdge.line});
-        }}
-        onPaneClick={() => {
-          select(null);
-          setPending(null);
-        }}
-        onNodeDragStart={onNodeDragStart}
-        onNodeDrag={onNodeDrag}
-        onNodeDragStop={onNodeDragStop}
-        onMoveEnd={onMoveEnd}
-        onMoveStart={(event) => {
-          if (event) autoFit.current = false;
-          if (pending) setPending(null);
-        }}
-        minZoom={0.04}
-        maxZoom={2}
-        deleteKeyCode={null}
-        selectionKeyCode={null}
-        multiSelectionKeyCode={null}
-        zoomOnDoubleClick={false}
-        connectionRadius={28}
-        connectionLineStyle={{stroke: "var(--blue)", strokeWidth: 1.5}}
-        onlyRenderVisibleElements={nodes.length > 120}
-        proOptions={{hideAttribution: true}}
-        colorMode="dark"
-        nodesFocusable
-        edgesFocusable
-      >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgb(255 255 255 / 0.13)" />
-        <MiniMap<FlowNode>
-          pannable
-          zoomable
-          nodeColor={minimapColor}
-          nodeStrokeWidth={0}
-          nodeBorderRadius={6}
-          maskColor="rgb(0 0 0 / 0.6)"
-          style={{width: 176, height: 120}}
-          ariaLabel={null}
-        />
-      </ReactFlow>
-      {pending && (
-        <ConnectPopover
-          pending={pending}
-          variables={variables}
-          bounds={{width: wrapper.current?.clientWidth ?? 800, height: wrapper.current?.clientHeight ?? 600}}
-          onCancel={() => setPending(null)}
-          onConfirm={confirmConnection}
-        />
-      )}
-    </div>
+    <ContextMenu onOpenChange={(open) => {
+      if (!open) menuTarget.current = null;
+    }}>
+      <ContextMenuTrigger asChild>
+        <div
+          ref={wrapper}
+          tabIndex={-1}
+          className={cn("flow-canvas relative min-h-0 flex-1 overflow-hidden bg-black outline-none", picking && "flow-picking")}
+          onKeyDown={onKeyDown}
+          onPointerDown={(event) => {
+            // Keep the keys working after a click anywhere on the canvas (a modifier-click does not move focus by itself).
+            const element = wrapper.current;
+            if (!element || element.contains(document.activeElement)) return;
+            if (event.target instanceof Element && event.target.closest("input, textarea, button, [role=dialog]")) return;
+            element.focus({preventScroll: true});
+          }}
+          onPointerMove={(event) => {
+            pointer.current = flow.screenToFlowPosition({x: event.clientX, y: event.clientY});
+          }}
+          onPointerLeave={() => (pointer.current = null)}
+          onContextMenu={(event) => {
+            // Only over a node, an edge or the empty canvas (not the minimap or a popover).
+            if (!menuTarget.current) event.preventDefault();
+          }}
+        >
+          <ReactFlow<FlowNode, StoryFlowEdge>
+            nodes={nodes}
+            edges={built.edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={onNodesChange}
+            onConnectEnd={onConnectEnd}
+            onNodeClick={(event, node) => {
+              const ui = useFlowUi.getState();
+              if (ui.picking) {
+                finishPick(event, node);
+                return;
+              }
+              if (node.type === "scene" || node.type === "label") {
+                if (event.shiftKey || event.ctrlKey || event.metaKey) {
+                  // React Flow has toggled it in the selection (onNodesChange); the inspector follows the click.
+                  if (ui.group.has(node.id)) ui.selectNodes(node.type, ui.group, node.id);
+                } else ui.select({type: node.type, id: node.id});
+              } else if (node.type === "chapter") ui.select({type: "chapter", id: node.data.id});
+              if (node.type !== "ghost") ui.setTab("inspector");
+              // React Flow blurs a node a modifier-click deselects (in the next frame): keep the canvas's keys.
+              requestAnimationFrame(() => {
+                if (!wrapper.current?.contains(document.activeElement)) wrapper.current?.focus({preventScroll: true});
+              });
+            }}
+            onNodeDoubleClick={(_event, node) => {
+              if (node.type === "scene") openInStory(node.id);
+              else if (node.type === "label" && labelScene) openInStory(labelScene, {label: node.data.info.label ?? undefined, line: node.data.info.line});
+              else if (node.type === "chapter" && index && !node.data.unlisted) useFlowUi.getState().rename({type: "chapter", id: node.data.id});
+            }}
+            onEdgeClick={(_event, edge) => {
+              if (edge.id.startsWith("fall:")) return;
+              useFlowUi.getState().pick(null);
+              select({type: "edge", id: edge.id});
+              useFlowUi.getState().setTab("inspector");
+            }}
+            onEdgeDoubleClick={(_event, edge) => {
+              const graphEdge = graph.edgesById.get(edge.id);
+              if (graphEdge) openInStory(graphEdge.sceneId, {line: graphEdge.line});
+            }}
+            onPaneClick={() => {
+              useFlowUi.getState().pick(null);
+              select(null);
+              setPending(null);
+            }}
+            onNodeContextMenu={(_event, node) => {
+              const ui = useFlowUi.getState();
+              if (node.type === "scene" || node.type === "label") {
+                // On a node of a multi-selection the menu acts on all of them.
+                const inGroup = ui.group.has(node.id) && ui.group.size > 1;
+                if (!inGroup) ui.select({type: node.type, id: node.id});
+                openMenu({kind: "nodes", type: node.type, ids: inGroup ? [...ui.group] : [node.id]});
+              } else if (node.type === "chapter") {
+                ui.select({type: "chapter", id: node.data.id});
+                openMenu({kind: "chapter", id: node.data.id});
+              } else openMenu(null);
+            }}
+            onSelectionContextMenu={(_event, selected) => {
+              const ids = selected.filter((node) => node.type === nodeType).map((node) => node.id);
+              openMenu(ids.length > 0 ? {kind: "nodes", type: nodeType, ids} : null);
+            }}
+            onEdgeContextMenu={(_event, edge) => {
+              if (!graph.edgesById.has(edge.id)) {
+                openMenu(null);
+                return;
+              }
+              select({type: "edge", id: edge.id});
+              openMenu({kind: "edge", id: edge.id});
+            }}
+            onPaneContextMenu={(event) => {
+              openMenu({kind: "pane", point: flow.screenToFlowPosition({x: event.clientX, y: event.clientY})});
+            }}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
+            onMoveEnd={onMoveEnd}
+            onMoveStart={(event) => {
+              if (event) autoFit.current = false;
+              if (pending) setPending(null);
+            }}
+            minZoom={0.04}
+            maxZoom={2}
+            deleteKeyCode={null}
+            selectionKeyCode="Shift"
+            multiSelectionKeyCode={multiKeys}
+            selectionMode={SelectionMode.Partial}
+            disableKeyboardA11y
+            zoomOnDoubleClick={false}
+            connectionRadius={28}
+            connectionLineStyle={{stroke: "var(--blue)", strokeWidth: 1.5}}
+            onlyRenderVisibleElements={nodes.length > 120}
+            proOptions={{hideAttribution: true}}
+            colorMode="dark"
+            nodesFocusable
+            edgesFocusable
+          >
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgb(255 255 255 / 0.13)" />
+            <MiniMap<FlowNode>
+              pannable
+              zoomable
+              nodeColor={minimapColor}
+              nodeStrokeWidth={0}
+              nodeBorderRadius={6}
+              maskColor="rgb(0 0 0 / 0.6)"
+              style={{width: 176, height: 120}}
+              ariaLabel={null}
+            />
+          </ReactFlow>
+          {pickHint && (
+            <div className="glass-strong pointer-events-auto absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs text-foreground animate-in fade-in-0 duration-150">
+              <span className="size-1.5 rounded-full bg-blue" aria-hidden />
+              {pickHint}
+              <span className="flex items-center gap-1 text-2xs text-faint-foreground"><ShortcutKeys shortcut="escape" />{t("pick.cancel")}</span>
+              <button type="button" aria-label={t("dialog.cancel")} onClick={() => useFlowUi.getState().pick(null)} className="flex size-5 items-center justify-center rounded-full text-faint-foreground hover:bg-white/10 hover:text-foreground">
+                <X className="size-3" strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
+          {!pickHint && group.size > 1 && (
+            <div className="glass-strong absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs text-muted-foreground">
+              <span className="tabular-nums text-foreground">{t(labelScene ? "selection.labels" : "selection.count", {count: group.size})}</span>
+              <button type="button" aria-label={t("selection.clear")} title={`${t("selection.clear")} (Esc)`} onClick={() => select(null)} className="flex size-5 items-center justify-center rounded-full text-faint-foreground hover:bg-white/10 hover:text-foreground">
+                <X className="size-3" strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
+          {pending && (
+            <div onContextMenu={(event) => event.stopPropagation()}>
+              <ConnectPopover
+                pending={pending}
+                variables={variables}
+                bounds={{width: wrapper.current?.clientWidth ?? 800, height: wrapper.current?.clientHeight ?? 600}}
+                onCancel={() => setPending(null)}
+                onConfirm={confirmConnection}
+              />
+            </div>
+          )}
+        </div>
+      </ContextMenuTrigger>
+      <CanvasMenu target={menu} graph={graph} labelScene={labelScene} ops={ops} />
+    </ContextMenu>
   );
 }
-

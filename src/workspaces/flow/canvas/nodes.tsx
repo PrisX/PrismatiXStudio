@@ -1,18 +1,25 @@
-import {memo} from "react";
-import {Handle, Position, type Node, type NodeProps} from "@xyflow/react";
-import {AlertTriangle, ChevronDown, CircleSlash, FileText, Flag, Folder, Hash, MonitorPlay, Play, TriangleAlert, type LucideIcon} from "lucide-react";
+import {memo, useEffect, useRef, useState} from "react";
+import {Handle, Position, useStore, type Node, type NodeProps} from "@xyflow/react";
+import {
+  AlertTriangle, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, Hash, MonitorPlay, MoreHorizontal, Play, Spline,
+  TriangleAlert, type LucideIcon,
+} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
+import {useProject} from "@/lib/project/store";
 import type {GraphScene, LabelNodeInfo} from "@/lib/flow/graph";
 import {sceneWidth, labelNodeWidth, labelHasBadges, labelHeight} from "@/lib/flow/layout";
 import {useFlowUi} from "../ui";
+import {openInStory, playFrom, renameChapterTitle, retitleScene} from "../actions";
 
 // Node faces, drawn like Geist workflow nodes: a card with a header row (icon
 // tile, title, status badge), a 1px divider, a body (stats, then one row per
 // label, each carrying its own connection handles) and a footer for chips.
 // A chapter is a hairline frame behind its scenes; a label is a compact card
 // (single-Story projects); a ghost marks a target that does not exist.
+// Hovering a scene or label shows a small toolbar above it (open, play,
+// connect, the rest of its right-click menu); F2 edits a title in place.
 
 export type Emphasis = "normal" | "dim" | "route" | "match";
 
@@ -128,10 +135,101 @@ function Faces({faces, extra}: {faces: CharacterFace[]; extra: number}) {
 /** Header centre: the collapsed in/out handles sit level with the title. */
 const headerHandleTop = 24;
 
+/** A title edited in place (F2, or Rename in the menu): Enter or leaving keeps it, Esc puts it back. */
+function TitleInput({value, onCommit, className}: {value: string; onCommit(value: string): void; className?: string}) {
+  const [text, setText] = useState(value);
+  const input = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+  useEffect(() => {
+    input.current?.focus({preventScroll: true});
+    input.current?.select();
+  }, []);
+  const finish = (keep: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    useFlowUi.getState().rename(null);
+    const next = text.trim();
+    if (keep && next && next !== value) onCommit(next);
+    // Back to the canvas, so its keys work again.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".flow-canvas")?.focus({preventScroll: true}));
+  };
+  return (
+    <input
+      ref={input}
+      value={text}
+      spellCheck={false}
+      onChange={(event) => setText(event.target.value)}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") finish(true);
+        if (event.key === "Escape") finish(false);
+      }}
+      onBlur={() => finish(true)}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onContextMenu={(event) => event.stopPropagation()}
+      className={cn("nodrag nopan -mx-1 w-[calc(100%+0.5rem)] rounded-[4px] border border-blue bg-black px-1 text-foreground outline-none selection:bg-blue/35", className)}
+    />
+  );
+}
+
+/** Opens the node's right-click menu from a button (the canvas builds the menu). */
+function openMenuAt(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  element.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, button: 2, clientX: rect.left, clientY: rect.bottom + 4}));
+}
+
+const zoomedIn = (state: {transform: [number, number, number]}) => state.transform[2] >= 0.5;
+
+function ToolButton({icon: Icon, label, onClick}: {icon: LucideIcon; label: string; onClick(event: React.MouseEvent<HTMLButtonElement>): void}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick(event);
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      className="flex size-6 items-center justify-center rounded-[5px] text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground"
+    >
+      <Icon className="size-3.5" strokeWidth={1.75} />
+    </button>
+  );
+}
+
+/**
+ * The hover toolbar above a node. Its padding bridges the gap to the card, so
+ * moving the pointer up to it keeps it open.
+ */
+function HoverTools({id, kind, onOpen, onPlay}: {id: string; kind: "scene" | "label"; onOpen(): void; onPlay(): void}) {
+  const t = useT(flowMessages);
+  const show = useStore(zoomedIn);
+  if (!show) return null;
+  return (
+    <div className="nodrag nopan pointer-events-none absolute right-0 bottom-full pb-1.5 opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100">
+      <div className="glass-strong flex items-center gap-0.5 rounded-md p-0.5">
+        <ToolButton icon={ExternalLink} label={`${t("menu.open")} (Enter)`} onClick={onOpen} />
+        <ToolButton icon={Play} label={t("menu.play")} onClick={onPlay} />
+        <ToolButton icon={Spline} label={t("menu.connectJump")} onClick={() => {
+          const ui = useFlowUi.getState();
+          ui.select({type: kind, id});
+          ui.pick({kind: "connect", connection: "jump", source: id});
+        }} />
+        <ToolButton icon={MoreHorizontal} label={t("menu.more")} onClick={(event) => openMenuAt(event.currentTarget)} />
+      </div>
+    </div>
+  );
+}
+
 export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<SceneFlowNode>) {
   const t = useT(flowMessages);
   const {scene, expanded, emphasis, rows} = data;
   const toggleExpanded = useFlowUi((state) => state.toggleExpanded);
+  const renaming = useFlowUi((state) => state.renaming?.type === "scene" && state.renaming.id === scene.id);
+  const indexed = useProject((state) => state.storyIndex !== null);
   const problem = scene.missingRequired.length > 0 || data.missingFile;
   const warning = scene.unreachable && !data.uiEntry || scene.runsOff;
   const chips = scene.requiredLabels.length > 0 || scene.unreachable || scene.runsOff || data.missingFile;
@@ -141,14 +239,19 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
     : {icon: FileText, tint: undefined};
   return (
     <div
-      className={cn(nodeFrame, selected ? nodeSelected : problem ? "border-danger/55" : "border-edge-strong hover:border-edge-hover", emphasisClass[emphasis])}
+      className={cn(nodeFrame, "group/node", selected ? nodeSelected : problem ? "border-danger/55" : "border-edge-strong hover:border-edge-hover", emphasisClass[emphasis])}
       style={{width: sceneWidth}}
     >
+      <HoverTools id={scene.id} kind="scene" onOpen={() => openInStory(scene.id)} onPlay={() => playFrom(scene.id)} />
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: headerHandleTop}} />
       <div className="flex h-12 items-center gap-2.5 rounded-t-lg border-b border-edge bg-surface-2 px-3">
         <NodeTile icon={tile.icon} tint={tile.tint} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground" title={scene.title}>{scene.title}</div>
+          {renaming && indexed ? (
+            <TitleInput value={scene.title} onCommit={(value) => void retitleScene(scene.id, value)} className="h-[18px] text-[13px] leading-[16px] font-semibold tracking-[-0.01em]" />
+          ) : (
+            <div className="truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground" title={scene.title}>{scene.title}</div>
+          )}
           <div className="truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">{scene.id}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -221,6 +324,7 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
 
 export const ChapterNode = memo(function ChapterNode({data, selected, width, height}: NodeProps<ChapterFlowNode>) {
   const t = useT(flowMessages);
+  const renaming = useFlowUi((state) => state.renaming?.type === "chapter" && state.renaming.id === data.id);
   return (
     <div
       className={cn(
@@ -235,7 +339,11 @@ export const ChapterNode = memo(function ChapterNode({data, selected, width, hei
         <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] border border-edge-strong bg-surface-3 text-muted-foreground">
           <Folder className="size-3" strokeWidth={1.75} />
         </span>
-        <span className="truncate text-xs font-semibold text-foreground">{data.title}</span>
+        {renaming && !data.unlisted ? (
+          <span className="w-48 min-w-0"><TitleInput value={data.title} onCommit={(value) => void renameChapterTitle(data.id, value)} className="h-5 text-xs font-semibold" /></span>
+        ) : (
+          <span className="truncate text-xs font-semibold text-foreground">{data.title}</span>
+        )}
         {!data.unlisted && <span className="truncate font-mono text-2xs text-faint-foreground">{data.id}</span>}
         <span className="inline-flex h-[18px] shrink-0 items-center rounded-full border border-edge-strong bg-surface-3 px-1.5 text-[10px] tabular-nums text-muted-foreground">{t("chapter.scenes", {count: data.count})}</span>
       </div>
@@ -260,12 +368,21 @@ export const LabelNode = memo(function LabelNode({data, selected}: NodeProps<Lab
   const t = useT(flowMessages);
   const {info} = data;
   const badges = labelHasBadges(info);
+  const sceneId = useProject((state) => state.scenes[0]?.id);
   return (
     <div
-      className={cn(nodeFrame, "flex flex-col", selected ? nodeSelected : "border-edge-strong hover:border-edge-hover", emphasisClass[data.emphasis])}
+      className={cn(nodeFrame, "group/node flex flex-col", selected ? nodeSelected : "border-edge-strong hover:border-edge-hover", emphasisClass[data.emphasis])}
       style={{width: labelNodeWidth, height: labelHeight(info)}}
       title={t("label.line", {line: info.line})}
     >
+      {sceneId && (
+        <HoverTools
+          id={info.key}
+          kind="label"
+          onOpen={() => openInStory(sceneId, {label: info.label ?? undefined, line: info.line})}
+          onPlay={() => playFrom(sceneId, info.line)}
+        />
+      )}
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: 19}} />
       <div className={cn("flex h-[37px] shrink-0 items-center gap-2 bg-surface-2 px-2.5", badges ? "rounded-t-lg border-b border-edge" : "rounded-lg")}>
         <NodeTile icon={info.first ? Play : Hash} tint="var(--cat-flow)" />

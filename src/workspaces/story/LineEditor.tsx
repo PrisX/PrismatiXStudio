@@ -5,11 +5,12 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {insertAt, wrapRange} from "@/lib/story/markup";
+import {parseSpeakerLine} from "@/lib/story/parse";
 import {useProject} from "@/lib/project/store";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
-  applySpeaker, commitDraft, commitText, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
+  applySpeaker, commitDraft, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
   insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, newDraftAt, newDraftWithin, newLineBelow,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
   useEditor, doc,
@@ -182,17 +183,51 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     draftInPlaceOf(index, sub, start);
   };
 
-  /** A pick from the "@" list: the "@query" goes, the speaker applies as the chip's picker would. */
-  const pickSpeaker = (value: string | null | undefined) => {
+  /**
+   * A pick from the "@" list: the "@query" goes, the speaker applies as the
+   * chip's picker would. `asBlock` (Shift+Enter) starts a speaker block instead
+   * of one line; narration has no block and is picked as usual.
+   */
+  const pickSpeaker = (value: string | null | undefined, asBlock = false) => {
     if (value === undefined) return;
     const purpose = useEditor.getState().speakerMenu;
     localRef.current = "";
     setLocal("");
     useEditor.setState({speakerMenu: null, speakerActive: 0});
     updateDraft({text: "", caret: 0});
-    if (purpose === "speakerBlock") {
+    if (purpose === "speakerBlock" || asBlock) {
       if (value !== null) insertSpeakerBlock(value);
+      else if (purpose !== "speakerBlock") applySpeaker(null);
     } else applySpeaker(value);
+  };
+
+  /**
+   * Shift+Enter at the end of a one-line `@name text`: it becomes a speaker
+   * block and writing goes on inside it. False when this line is not one
+   * (Shift+Enter then breaks the line as usual).
+   */
+  const toSpeakerBlock = (text: string): boolean => {
+    if (mode === "block") {
+      if (doc?.model.blocks[index]?.kind !== "dialogue") return false;
+      // The conversion writes this text itself: keep the pending commit from writing it again.
+      clearTimeout(timer.current);
+      const before = committed.current;
+      committed.current = text;
+      if (dialogueToSpeakerBlock(index, text)) return true;
+      committed.current = before;
+      return false;
+    }
+    const draft = useEditor.getState().draft;
+    if (!draft || text.startsWith("/")) return false;
+    if (draft.speaker) {
+      insertSpeakerBlock(draft.speaker, text);
+      return true;
+    }
+    // "@name text" typed out (the list closed with Esc, or written straight through).
+    const head = text.startsWith("@") ? parseSpeakerLine(text) : undefined;
+    if (!head || head.options !== null) return false;
+    insertSpeakerBlock(head.speaker, head.rest);
+    return true;
   };
 
   const handleKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -224,6 +259,11 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       if (plain && (event.key === "Enter" || event.key === "Tab")) {
         handled();
         pickSpeaker(speakerMenuChoice());
+        return;
+      }
+      if (event.key === "Enter" && event.shiftKey && !event.altKey) {
+        handled();
+        pickSpeaker(speakerMenuChoice(), true);
         return;
       }
       if (plain && event.key === "Escape") {
@@ -282,6 +322,14 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       }
     }
 
+    // Shift+Enter at the end of a one-line "@name text": a speaker block. Anywhere
+    // else it is the textarea's own line break inside the line.
+    if (event.key === "Enter" && event.shiftKey && !mod && !event.altKey && collapsed && element.selectionStart === text.length) {
+      if (toSpeakerBlock(text)) {
+        handled();
+        return;
+      }
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
       handled();
       const caretAt = element.selectionStart;

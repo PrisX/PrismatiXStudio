@@ -27,6 +27,7 @@ import {
 import {editFocused, openCheatsheet, togglePanel} from "./commands";
 import {FindBar} from "./FindBar";
 import {useLiveCheck} from "./live-check";
+import {useQuietBlocks} from "./problems";
 import {useFind, useHighlight, openFind} from "./find-state";
 import {BlockRow, DraftRow} from "./Rows";
 import {SourceEditor} from "./SourceEditor";
@@ -86,6 +87,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const findActive = useFind((state) => state.active);
   const highlight = useHighlight();
   const diagnostics = useProject((state) => state.diagnostics);
+  const quiet = useQuietBlocks();
   const scrollRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const history = useHistoryFlags(path);
@@ -329,7 +331,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
                       editing={editingHere}
                       draftWithin={draft?.within?.index === index ? draft : null}
                       scopeSpeaker={block.kind === "narration" ? facts?.speakerOf.get(block.id) ?? null : block.kind === "blank" ? scopeBefore[index] ?? null : null}
-                      problems={problems.get(index) ?? noProblems}
+                      problems={quiet.includes(index) ? noProblems : problems.get(index) ?? noProblems}
                       highlight={matchLines?.lines.has(index) ? highlight : null}
                       activeMatch={matchLines?.active === index}
                     />

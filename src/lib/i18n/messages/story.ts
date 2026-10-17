@@ -141,6 +141,7 @@ export const story = defineMessages({
     "speaker.custom": "使用「{name}」",
     "speaker.switchHint": "Alt+數字 切換說話者",
     "speaker.navigate": "↑↓ 選擇 · Enter/Tab 選定 · Esc 關閉",
+    "speaker.navigateLine": "↑↓ 選擇 · Enter 單句 · Shift+Enter 說話區塊 · Esc 關閉",
 
     // Markup toolbar
     "markup.bold": "粗體",
@@ -658,6 +659,7 @@ export const story = defineMessages({
     "speaker.custom": "Use “{name}”",
     "speaker.switchHint": "Alt+number switches speaker",
     "speaker.navigate": "↑↓ choose · Enter/Tab pick · Esc close",
+    "speaker.navigateLine": "↑↓ choose · Enter one line · Shift+Enter block · Esc close",
 
     "markup.bold": "Bold",
     "markup.italic": "Italic",
