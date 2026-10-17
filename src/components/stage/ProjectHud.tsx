@@ -8,7 +8,7 @@ import {defaultMock, type MockState} from "@/lib/screens/mock";
 import type {JsonValue, StudioDocument} from "@/lib/screens/model";
 import {resolveScene} from "@/lib/screens/resolve";
 import {studioPathFor} from "@/lib/screens/files";
-import {SceneLayer, type RenderContext} from "@/workspaces/screens/render";
+import {SceneLayer, useProjectFont, type RenderContext} from "@/workspaces/screens/render";
 
 // The project's own in-game HUD (uiEntryPoints.hud), drawn with the line on
 // stage, so the Studio's stage looks like the game rather than a stand-in.
@@ -65,6 +65,7 @@ export interface HudLine {
 export function ProjectHudLayer({doc, line, width, height}: {doc: StudioDocument; line: HudLine; width: number; height: number}) {
   const root = useProject((state) => state.root) ?? "";
   const settings = useProject((state) => state.manifest?.settings);
+  const fontPath = useProject((state) => state.manifest?.assets?.find((asset) => asset.kind === "font")?.source);
   const revision = useProject((state) => state.revision);
   const locale = useLocale((state) => state.locale);
 
@@ -84,7 +85,10 @@ export function ProjectHudLayer({doc, line, width, height}: {doc: StudioDocument
   }, [locale, settings, line]);
 
   const scene = useMemo(() => resolveScene(doc, {mock}), [doc, mock]);
-  const context: RenderContext = {root, mock, hover: null, interaction: "none", design: false, revision};
+  // The game draws text in the project's font, so the storyboard must too
+  // (the browser's fallback is thinner and wider).
+  const themeFont = useProjectFont(fontPath);
+  const context: RenderContext = {root, mock, themeFont, hover: null, interaction: "none", design: false, revision};
   const sceneWidth = doc.scene.width || width;
   const sceneHeight = doc.scene.height || height;
 
