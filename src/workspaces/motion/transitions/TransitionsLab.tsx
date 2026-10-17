@@ -1,5 +1,5 @@
 import * as React from "react";
-import {Eye, Loader2, Sparkles} from "lucide-react";
+import {Eye, Loader2, Sparkles, WandSparkles} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {fs} from "@/lib/host/bridge";
@@ -10,10 +10,12 @@ import {flashDuration, quakeDuration, restPose, sampleFlash, sampleShake, sample
 import {ease} from "@/lib/motion/easing";
 import {loadImage} from "@/lib/motion/client";
 import {compositeTransition, defaultVague, generateRule, ruleAlphaTable, ruleLevels, rulePatterns, type RulePattern} from "@/lib/motion/rule";
-import {bgLine, cameraLine, flashLine, shakeLine, toneLine, transitionLine} from "@/lib/motion/story-lines";
+import {bgLine, cameraLine, effectParameter, flashLine, shakeLine, toneLine, transitionLine} from "@/lib/motion/story-lines";
+import {parseEffect, type EffectDoc} from "@/lib/motion/effect";
 import {ColorInput, NumberInput, SwitchInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Section, Segmented} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
+import {Slider} from "@/components/ui/slider";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {useElementSize} from "@/components/stage/StageView";
 import {
@@ -55,7 +57,33 @@ function useRuleBrowser() {
   const names = useStoryAssetNames("rule");
   const manifest = useProject((state) => state.manifest);
   const hasRoot = (manifest?.storyAssets?.rule?.length ?? 0) > 0;
-  return {rules: names.map((item) => ({value: item.name, path: item.path})), hasRoot};
+  // With a rule folder, only its images are rules; every other picture of
+  // the project (backgrounds, sprites, UI) would also be listed by its path.
+  const listed = hasRoot ? names.filter((item) => item.name !== item.rel) : names;
+  return {rules: listed.map((item) => ({value: item.name, path: item.path})), hasRoot};
+}
+
+/** The project's transition shaders (.pxeffect with targetLayer transition) that are registered in prismatix.json. */
+function useTransitionEffects(): EffectDoc[] {
+  const manifest = useProject((state) => state.manifest);
+  const root = useProject((state) => state.root);
+  const files = useProject((state) => state.files);
+  const [effects, setEffects] = React.useState<EffectDoc[]>([]);
+  const sources = (manifest?.effects ?? []).map((item) => item.source).join("|");
+  const stamp = files.filter((file) => file.path.endsWith(".pxeffect")).map((file) => `${file.path}:${file.mtime ?? ""}`).join("|");
+  React.useEffect(() => {
+    let alive = true;
+    if (!root || !sources) {
+      setEffects([]);
+      return;
+    }
+    void Promise.all(sources.split("|").map((source) => fs.read(join(root, source)).then((text) => parseEffect(text).doc, () => null)))
+      .then((docs) => alive && setEffects(docs.filter((doc): doc is EffectDoc => doc !== null && doc.targetLayer === "transition")));
+    return () => {
+      alive = false;
+    };
+  }, [root, sources, stamp]);
+  return effects;
 }
 
 function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(open: boolean): void}) {
@@ -166,11 +194,15 @@ function TransitionTab() {
   const [wait, setWait] = React.useState(true);
   const [showMask, setShowMask] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
+  // A project transition shader instead of a rule image ([transition effect=]).
+  const [shader, setShader] = React.useState<string | undefined>();
+  const shaders = useTransitionEffects();
+  const shaderDoc = shaders.find((item) => item.id === shader);
   const fromName = from ?? backgrounds[0]?.value;
   const toName = to ?? backgrounds[1]?.value ?? backgrounds[0]?.value;
   const fromPath = backgrounds.find((item) => item.value === fromName)?.path;
   const toPath = backgrounds.find((item) => item.value === toName)?.path;
-  const rulePath = rules.find((item) => item.value === rule)?.path;
+  const rulePath = shaderDoc ? undefined : rules.find((item) => item.value === rule)?.path;
   const span = durationMs / 1000;
   const clock = useClock(span + 0.5, {autoplay: true});
   const restart = clock.restart;
@@ -226,9 +258,12 @@ function TransitionTab() {
     context.putImageData(frame, 0, 0);
   }, [buffers, progress, vague, showMask]);
 
-  const line = mode === "transition"
-    ? transitionLine({durationMs, rule, vague: rule ? vague : undefined, wait})
-    : bgLine(toName ?? "bg", {durationMs, rule, vague: rule ? vague : undefined});
+  const line = shaderDoc
+    ? transitionLine({durationMs, wait, effect: shaderDoc.id,
+      parameters: Object.fromEntries(shaderDoc.uniforms.map((uniform) => [uniform.name, effectParameter(uniform.type, uniform.default)]))})
+    : mode === "transition"
+      ? transitionLine({durationMs, rule, vague: rule ? vague : undefined, wait})
+      : bgLine(toName ?? "bg", {durationMs, rule, vague: rule ? vague : undefined});
 
   return (
     <>
@@ -240,17 +275,20 @@ function TransitionTab() {
           </button>
         </PanelHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-          <div ref={ref} className="well flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md">
+          <div ref={ref} className="well relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md">
             <canvas ref={canvasRef} className="max-h-full max-w-full shadow-[0_0_0_1px_oklch(1_0_0/0.08)]" style={{aspectRatio: `${resolution.width} / ${resolution.height}`}} />
+            {shaderDoc && (
+              <p className="absolute top-2 left-2 rounded-md bg-black/70 px-2 py-1 text-2xs text-muted-foreground ring-1 ring-white/10">{t("transitions.shaderPreview")}</p>
+            )}
           </div>
           <PreviewTransport clock={clock} duration={span} />
-          {rule && (
+          {rule && !shaderDoc && (
             <div className="well rounded-md px-3 py-2">
               <p className="mb-1 text-2xs text-faint-foreground">{t("transitions.ruleCurve", {vague})}</p>
               <CurvePlot fn={(level) => ruleAlphaTable(progress, vague)[Math.round(level * 255)]! / 255} className="h-10 w-full" samples={128} />
             </div>
           )}
-          <StoryLine line={line} hint={mode === "transition" ? t("transitions.transition.hint") : undefined} />
+          <StoryLine line={line} hint={mode === "transition" || shaderDoc ? t("transitions.transition.hint") : undefined} />
         </div>
       </Panel>
       <Panel className="w-[340px] shrink-0">
@@ -260,14 +298,18 @@ function TransitionTab() {
             <ControlRow label={t("transitions.from")}><ImagePicker value={fromName} options={backgrounds} onCommit={setFrom} /></ControlRow>
             <ControlRow label={t("transitions.to")}><ImagePicker value={toName} options={backgrounds} onCommit={setTo} /></ControlRow>
             <ControlRow label={t("transitions.write")}>
-              <Segmented value={mode} className="w-full" options={[{value: "transition", label: "[transition]"}, {value: "bg", label: "[bg … rule=]"}]} onChange={(value) => setMode(value as "transition" | "bg")} />
+              <Segmented value={shaderDoc ? "transition" : mode} className="w-full" options={[{value: "transition", label: "[transition]"}, {value: "bg", label: "[bg … rule=]"}]} onChange={(value) => {
+                setMode(value as "transition" | "bg");
+                // [bg] takes only rule images; a shader is a [transition].
+                if (value === "bg") setShader(undefined);
+              }} />
             </ControlRow>
           </Section>
           <Section title={t("transitions.timing")}>
             <ControlRow label={t("actions.duration")}>
               <NumberInput value={durationMs} min={0} step={50} unit="ms" onCommit={(value) => setDuration(value ?? 500)} />
             </ControlRow>
-            {mode === "transition" && <ControlRow label={t("actions.wait")}><SwitchInput value={wait} onCommit={setWait} /></ControlRow>}
+            {(mode === "transition" || shaderDoc) && <ControlRow label={t("actions.wait")}><SwitchInput value={wait} onCommit={setWait} /></ControlRow>}
             <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.timingHint")}</p>
           </Section>
           <Section title={t("transitions.rule")} actions={
@@ -276,25 +318,44 @@ function TransitionTab() {
             </button>
           }>
             <div className="grid grid-cols-3 gap-1.5">
-              <button type="button" onClick={() => setRule(undefined)}
-                className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && "bg-blue/12 ring-blue/50")}>
+              <button type="button" onClick={() => {
+                setRule(undefined);
+                setShader(undefined);
+              }}
+                className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && !shaderDoc && "bg-blue/12 ring-blue/50")}>
                 <span className="flex aspect-video w-full overflow-hidden rounded-[4px] ring-1 ring-white/10"><span className="flex-1 bg-black" /><span className="flex-1 bg-white/60" /></span>
                 <span className="truncate text-[10px] text-muted-foreground">{t("transitions.crossfade")}</span>
               </button>
               {rules.map((item) => (
-                <button key={item.value} type="button" title={item.value} onClick={() => setRule(item.value)}
-                  className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", rule === item.value && "bg-blue/12 ring-blue/50")}>
+                <button key={item.value} type="button" title={item.value} onClick={() => {
+                  setRule(item.value);
+                  setShader(undefined);
+                }}
+                  className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", rule === item.value && !shaderDoc && "bg-blue/12 ring-blue/50")}>
                   <Thumb path={item.path} className="aspect-video w-full" />
                   <span className="truncate font-mono text-[10px] text-muted-foreground">{item.value}</span>
+                </button>
+              ))}
+              {shaders.map((item) => (
+                <button key={`effect:${item.id}`} type="button" title={t("transitions.shaderTitle", {id: item.id})} onClick={() => {
+                  setShader(item.id);
+                  setMode("transition");
+                }}
+                  className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", shaderDoc?.id === item.id && "bg-blue/12 ring-blue/50")}>
+                  <span className="flex aspect-video w-full items-center justify-center rounded-[4px] bg-white/[0.04] ring-1 ring-white/10">
+                    <WandSparkles className="size-4 text-faint-foreground" strokeWidth={1.75} />
+                  </span>
+                  <span className="truncate font-mono text-[10px] text-muted-foreground">{item.id}</span>
                 </button>
               ))}
             </div>
             {rules.length === 0 && <p className="text-2xs leading-snug text-faint-foreground">{t("rules.none")}</p>}
             {rules.length > 0 && !hasRoot && <p className="text-2xs leading-snug text-faint-foreground">{t("rules.noRoot")}</p>}
-            {rule && (
+            {shaderDoc && <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.shaderHint")}</p>}
+            {rule && !shaderDoc && (
               <ControlRow label="vague" hint={t("transitions.vagueHint")}>
                 <div className="flex items-center gap-2">
-                  <input type="range" min={0} max={255} value={vague} onChange={(event) => setVague(Number(event.target.value))} className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--blue)]" />
+                  <Slider min={0} max={255} step={1} value={[vague]} onValueChange={([value]) => value !== undefined && setVague(value)} className="min-w-0 flex-1" aria-label="vague" />
                   <NumberInput value={vague} min={0} max={255} step={1} onCommit={(value) => setVague(Math.round(value ?? defaultVague))} className="w-20" />
                 </div>
               </ControlRow>

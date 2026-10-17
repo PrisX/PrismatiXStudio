@@ -8,6 +8,7 @@ import {motionBridge, type SdkDiagnostic} from "@/lib/motion/client";
 import {timelineCurve, timelineCurves, type TimelineCurve} from "@/lib/motion/easing";
 import {identifierPattern} from "@/lib/motion/model";
 import {timelineLine} from "@/lib/motion/story-lines";
+import {bindingProperties, bindingTargets} from "@/lib/motion/timeline-bindings";
 import {
   bindingKinds, newTimeline, parseTimeline, sampleTimelineTrack, serializeTimeline, trackLabel, uuid,
   type BindingKind, type JsonValue, type TimelineDoc, type TimelineTrack,
@@ -166,6 +167,7 @@ function TimelineEditor({path}: {path: string}) {
   const t = useMotionT();
   const root = useProject((state) => state.root) ?? "";
   const rel = useProject((state) => state.rel);
+  const manifest = useProject((state) => state.manifest);
   const entry = useDocument(path);
   const history = useMotionHistory();
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -207,6 +209,8 @@ function TimelineEditor({path}: {path: string}) {
   if (!doc) return <Panel className="flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></Panel>;
 
   const commit = (next: TimelineDoc) => useProject.getState().setText(path, serializeTimeline(next));
+  const characters = (manifest?.characters ?? []).map((item) => item.alias).filter((alias): alias is string => typeof alias === "string");
+  const stageEffects = (manifest?.effects ?? []).map((item) => item.id);
   const track = selectedTrack !== null ? doc.tracks[selectedTrack] : undefined;
   const key = track && selectedKey !== null ? track.keys[selectedKey] : undefined;
   const updateTrack = (index: number, next: TimelineTrack) => commit({...doc, tracks: doc.tracks.map((item, position) => (position === index ? next : item))});
@@ -308,8 +312,16 @@ function TimelineEditor({path}: {path: string}) {
                   <Picker value={track.binding.kind} options={bindingKinds.map((kind) => ({value: kind, label: kind, detail: t(`timelines.kind.${kind}` as "timelines.kind.stage")}))}
                     onCommit={(kind) => kind && updateTrack(selectedTrack, {...track, binding: {...track.binding, kind: kind as BindingKind}})} />
                 </Field>
-                <Field label={t("timelines.target")}><TextInput value={track.binding.target} mono onCommit={(target) => updateTrack(selectedTrack, {...track, binding: {...track.binding, target}})} /></Field>
-                <Field label={t("timelines.property")}><TextInput value={track.binding.property} mono onCommit={(property) => updateTrack(selectedTrack, {...track, binding: {...track.binding, property}})} /></Field>
+                <Field label={t("timelines.target")}>
+                  <Picker value={track.binding.target} allowCustom
+                    options={bindingTargets(track.binding.kind, characters).map((item) => ({value: item.value, label: item.value, detail: item.hint}))}
+                    onCommit={(target) => target !== undefined && updateTrack(selectedTrack, {...track, binding: {...track.binding, target}})} />
+                </Field>
+                <Field label={t("timelines.property")} hint={track.binding.kind === "ui" || track.binding.kind === "text" ? t("timelines.uiBindingHint") : undefined}>
+                  <Picker value={track.binding.property} allowCustom
+                    options={bindingProperties(track.binding.kind, track.binding.target, characters, stageEffects).map((item) => ({value: item.value, label: item.value, detail: item.hint}))}
+                    onCommit={(property) => property !== undefined && updateTrack(selectedTrack, {...track, binding: {...track.binding, property}})} />
+                </Field>
                 <div className="space-y-1">
                   {track.keys.map((item, index) => (
                     <div key={index} className={cn("grid grid-cols-[60px_minmax(0,1fr)_86px_20px] items-center gap-1 rounded-md p-0.5", selectedKey === index && "bg-blue/10")}>

@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState, type ReactNode} from "react";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowDownToLine, ArrowUpToLine,
-  CircleCheck, CircleDashed, FoldVertical, Link2, Play, Scan, ShieldCheck, TriangleAlert, Unlink2,
+  CircleCheck, CircleDashed, FoldVertical, Link2, Scan, ShieldCheck, TriangleAlert, Unlink2,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -22,6 +22,7 @@ import {Button} from "@/components/ui/button";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {arrangeCommands, nodeIcons} from "./icons";
+import {AnimationSection} from "./AnimationSection";
 import {
   ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, itemFieldsFor, type ActionValue,
 } from "./fields";
@@ -162,7 +163,10 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
       {type === "Modal" && <ModalSection edit={edit} routes={routes} />}
       <BehaviourSection edit={edit} type={type} routes={routes} inTemplate={inTemplate} itemFields={itemFields} />
       <DataSection edit={edit} itemFields={itemFields} type={type} />
-      <TransitionSection edit={edit} boxes={boxes} />
+      <AnimationSection nodes={nodes} scene={scene} edit={{
+        ids: edit.ids, set: edit.set, patch: (change, key) => edit.patch((props) => change(props), key),
+        get: (key) => (edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue | undefined),
+      }} />
       <AccessibilitySection edit={edit} />
       {single && <AdvancedSection edit={edit} node={single.node} />}
     </fieldset>
@@ -902,72 +906,6 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
           onCommit={(key) => key && setBind(key, itemFields.length > 0 ? `item.${itemFields[0]}` : "")} />
       </Field>
       <Hint>{t("data.hint")}</Hint>
-    </Section>
-  );
-}
-
-// Transitions ------------------------------------------------------------------------
-
-const easing: Record<string, [string, string]> = {
-  quad: ["cubic-bezier(0.25, 0.46, 0.45, 0.94)", "cubic-bezier(0.55, 0.085, 0.68, 0.53)"],
-  linear: ["linear", "linear"],
-  cubic: ["cubic-bezier(0.215, 0.61, 0.355, 1)", "cubic-bezier(0.55, 0.055, 0.675, 0.19)"],
-  back: ["cubic-bezier(0.175, 0.885, 0.32, 1.275)", "cubic-bezier(0.6, -0.28, 0.735, 0.045)"],
-};
-
-function previewTransition(ids: string[], phase: "show" | "hide", value: Record<string, JsonValue>, linear: boolean) {
-  const seconds = typeof value.seconds === "number" ? value.seconds : 0.3;
-  const offset = pair(value.offset) ?? [0, 0];
-  const ease = linear ? "linear" : typeof value.ease === "string" ? value.ease : "quad";
-  for (const id of ids) {
-    const element = document.querySelector<HTMLElement>(`[data-screen-canvas] [data-node="${CSS.escape(id)}"]`);
-    if (!element) continue;
-    const away = {opacity: 0, transform: `translate(${offset[0]}px, ${offset[1]}px)`};
-    const here = {opacity: element.style.opacity || "1", transform: "translate(0, 0)"};
-    const animation = element.animate(phase === "show" ? [away, here] : [here, away], {duration: seconds * 1000, easing: easing[ease]?.[phase === "show" ? 0 : 1] ?? "ease"});
-    if (phase === "hide") animation.onfinish = () => element.animate([away, here], {duration: 250, delay: 300, fill: "backwards"});
-  }
-}
-
-function TransitionSection({edit, boxes}: {edit: EditApi; boxes: Box[]}) {
-  const t = useT(screens);
-  const any = edit.props.showTransition !== undefined || edit.props.hideTransition !== undefined;
-  const linear = edit.props.linearTransition === true;
-  const phase = (key: "showTransition" | "hideTransition", label: string) => {
-    const value = record(edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue);
-    const set = (patch: Record<string, JsonValue | undefined>) => edit.patch((props) => {
-      const next = {...(record(props[key]) ?? {seconds: 0.3}), ...patch} as Record<string, JsonValue | undefined>;
-      for (const entry of Object.keys(next)) if (next[entry] === undefined) delete next[entry];
-      return {...props, [key]: next as JsonValue};
-    }, key);
-    return (
-      <div className="space-y-1.5 rounded-md bg-white/[0.025] p-2">
-        <div className="flex items-center gap-2">
-          <SwitchInput value={!!value} onCommit={(on) => edit.set(key, on ? {seconds: 0.3, offset: [0, key === "showTransition" ? 24 : 24]} : undefined)} />
-          <span className="flex-1 text-xs text-muted-foreground">{label}</span>
-          {value && <IconButton icon={Play} label={t("transition.preview")} onClick={() => previewTransition(boxes.map((box) => box.id), key === "showTransition" ? "show" : "hide", value, linear)} />}
-        </div>
-        {value && (
-          <>
-            <div className="grid grid-cols-3 gap-1.5">
-              <NumberInput value={typeof value.seconds === "number" ? value.seconds : undefined} unit="s" min={0} step={0.05} onCommit={(next) => set({seconds: next ?? 0.3})} />
-              <NumberInput value={pair(value.offset)?.[0]} unit="x" onCommit={(next) => set({offset: [next ?? 0, pair(value.offset)?.[1] ?? 0]})} />
-              <NumberInput value={pair(value.offset)?.[1]} unit="y" onCommit={(next) => set({offset: [pair(value.offset)?.[0] ?? 0, next ?? 0]})} />
-            </div>
-            <Segmented size="xs" className="w-full" value={typeof value.ease === "string" ? value.ease as "quad" : "quad"}
-              options={(["quad", "linear", "cubic", "back"] as const).map((ease) => ({value: ease, label: t(`transition.ease.${ease}`)}))}
-              onChange={(ease) => set({ease: ease === "quad" ? undefined : ease})} />
-          </>
-        )}
-      </div>
-    );
-  };
-  return (
-    <Section title={t("section.transitions")} defaultOpen={any}>
-      {phase("showTransition", t("transition.show"))}
-      {phase("hideTransition", t("transition.hide"))}
-      <Field label={t("transition.linear")}><SwitchInput value={linear} onCommit={(value) => edit.set("linearTransition", value || undefined)} /></Field>
-      <Hint>{t("transition.hint")}</Hint>
     </Section>
   );
 }

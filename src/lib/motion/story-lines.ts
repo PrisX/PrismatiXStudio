@@ -42,8 +42,29 @@ export function showLine(alias: string, expression: string | undefined, position
   return `[show ${alias}${expression ? ` ${expression}` : ""} ${position}${transition ? "" : " transition=false"}]`;
 }
 
-export function transitionLine(options: {durationMs: number; rule?: string; vague?: number; wait?: boolean}): string {
+/** A project effect uniform as Story writes it: `0.5`, `0.5,0.5` or `#RRGGBBAA`. */
+export function effectParameter(type: "number" | "vec2" | "color", value: number | number[]): string {
+  const values = Array.isArray(value) ? value : [value];
+  const round = (number: number) => Number(number.toFixed(4));
+  if (type === "color") {
+    const hex = values.slice(0, 4).map((channel) => Math.round(Math.min(1, Math.max(0, channel)) * 255).toString(16).padStart(2, "0").toUpperCase()).join("");
+    return `#${hex.endsWith("FF") && hex.length === 8 ? hex.slice(0, 6) : hex}`;
+  }
+  return values.map(round).join(",");
+}
+
+function effectParameters(parameters: Record<string, string> | undefined): string {
+  return Object.entries(parameters ?? {}).map(([name, value]) => ` ${name}=${value}`).join("");
+}
+
+export function transitionLine(options: {durationMs: number; rule?: string; vague?: number; wait?: boolean; effect?: string; parameters?: Record<string, string>}): string {
+  if (options.effect) return `[transition ${formatMs(options.durationMs)} effect=${options.effect}${effectParameters(options.parameters)}${options.wait === false ? " wait=false" : ""}]`;
   return `[transition ${formatMs(options.durationMs)}${option("rule", options.rule)}${options.rule && options.vague !== undefined && options.vague !== 64 ? option("vague", options.vague) : ""}${options.wait === false ? " wait=false" : ""}]`;
+}
+
+/** [effect id duration uniforms…] for a project Stage effect; 500ms is the engine default. */
+export function effectLine(id: string, options: {durationMs?: number; parameters?: Record<string, string>} = {}): string {
+  return `[effect ${id}${options.durationMs !== undefined && options.durationMs !== 500 ? ` ${formatMs(options.durationMs)}` : ""}${effectParameters(options.parameters)}]`;
 }
 
 export function bgLine(asset: string, options: {durationMs?: number; rule?: string; vague?: number}): string {

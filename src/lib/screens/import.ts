@@ -91,23 +91,43 @@ const statePathLifts = {
 };
 
 function liftTransitions(rp: Record<string, JsonValue>, props: Props) {
-  for (const phase of ["show", "hide"] as const) {
-    const seconds = rp[`${phase}TransitionSeconds`];
+  // showTransition / hideTransition, and a list's itemShowTransition, from
+  // their lowered runtime properties (jsx-ui.ts).
+  const forms = [
+    {prop: "showTransition", seconds: "showTransitionSeconds", x: "showOffsetX", y: "showOffsetY", ease: "showTransitionEase",
+      delay: "showDelaySeconds", wipe: "showWipe", scale: "showScale", fade: "showFade"},
+    {prop: "hideTransition", seconds: "hideTransitionSeconds", x: "hideOffsetX", y: "hideOffsetY", ease: "hideTransitionEase",
+      delay: undefined, wipe: "hideWipe", scale: "hideScale", fade: "hideFade"},
+    {prop: "itemShowTransition", seconds: "itemShowTransitionSeconds", x: "itemShowOffsetX", y: "itemShowOffsetY", ease: "itemShowTransitionEase",
+      delay: "itemShowDelaySeconds", wipe: "itemShowWipe", scale: "itemShowScale", fade: "itemShowFade"},
+  ];
+  for (const form of forms) {
+    const seconds = rp[form.seconds];
     if (typeof seconds !== "number") continue;
-    const x = rp[`${phase}OffsetX`];
-    const y = rp[`${phase}OffsetY`];
-    const ease = rp[`${phase}TransitionEase`];
+    const x = rp[form.x];
+    const y = rp[form.y];
+    const ease = rp[form.ease];
+    const delay = form.delay ? rp[form.delay] : undefined;
+    const wipe = rp[form.wipe];
+    const scale = rp[form.scale];
+    const fade = rp[form.fade];
     if ((x !== undefined && typeof x !== "number") || (y !== undefined && typeof y !== "number")) continue;
     if (ease !== undefined && !["quad", "linear", "cubic", "back"].includes(ease as string)) continue;
-    props[`${phase}Transition`] = compact({
+    if ((delay !== undefined && typeof delay !== "number") || (scale !== undefined && typeof scale !== "number") ||
+        (fade !== undefined && typeof fade !== "boolean") ||
+        (wipe !== undefined && !["none", "left", "right", "up", "down"].includes(wipe as string))) continue;
+    props[form.prop] = compact({
       seconds,
       offset: x !== undefined || y !== undefined ? [x ?? 0, y ?? 0] as JsonValue : undefined,
-      ease,
+      ease, delay, wipe, scale, fade,
     }) as JsonValue;
-    delete rp[`${phase}TransitionSeconds`];
-    delete rp[`${phase}OffsetX`];
-    delete rp[`${phase}OffsetY`];
-    delete rp[`${phase}TransitionEase`];
+    for (const name of [form.seconds, form.x, form.y, form.ease, form.delay, form.wipe, form.scale, form.fade])
+      if (name) delete rp[name];
+  }
+  for (const [name, prop] of [["staggerSeconds", "stagger"], ["hoverScale", "hoverScale"], ["itemHoverScale", "itemHoverScale"]] as const) {
+    if (typeof rp[name] !== "number") continue;
+    props[prop] = rp[name];
+    delete rp[name];
   }
 }
 

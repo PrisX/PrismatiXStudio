@@ -316,22 +316,23 @@ function Cells({box, context}: {box: Box; context: RenderContext}) {
         const top = cell.rect.y - box.rect.y;
         const item = cell.item;
         const style: CSSProperties = {left, top, width: cell.rect.w, height: cell.rect.h, fontSize, fontFamily: context.themeFont};
+        // data-cell: the Animation preview plays list item transitions on these.
         if (cell.kind === "entries") {
           return (
-            <div key={index} className="absolute flex gap-[1em] overflow-hidden px-[0.5em]" style={style}>
+            <div key={index} data-cell className="absolute flex gap-[1em] overflow-hidden px-[0.5em]" style={style}>
               <span className="w-[7em] shrink-0 truncate" style={{color: "#F6E6BEE6"}}>{String(item.speaker ?? "")}</span>
               <span className="min-w-0 flex-1" style={{color: "#FFFFFFD9"}}>{String(item.text ?? "")}</span>
             </div>
           );
         }
         if (cell.kind === "choices") {
-          return <div key={index} className="absolute flex items-center justify-center rounded-[0.4em]" style={{...style, background: "#000000A6", color: "#FFFFFFE6", boxShadow: "inset 0 0 0 1px #FFFFFF26"}}>{String(item.text ?? "")}</div>;
+          return <div key={index} data-cell className="absolute flex items-center justify-center rounded-[0.4em]" style={{...style, background: "#000000A6", color: "#FFFFFFE6", boxShadow: "inset 0 0 0 1px #FFFFFF26"}}>{String(item.text ?? "")}</div>;
         }
         if (cell.kind === "gallery") {
-          return <div key={index} className="absolute flex items-end overflow-hidden rounded-[0.3em] p-[0.4em]" style={{...style, background: item.locked ? "#FFFFFF0A" : "#FFFFFF1A", color: "#FFFFFFB3", fontSize: fontSize * 0.8}}>{item.locked ? "🔒" : String(item.title ?? "")}</div>;
+          return <div key={index} data-cell className="absolute flex items-end overflow-hidden rounded-[0.3em] p-[0.4em]" style={{...style, background: item.locked ? "#FFFFFF0A" : "#FFFFFF1A", color: "#FFFFFFB3", fontSize: fontSize * 0.8}}>{item.locked ? "🔒" : String(item.title ?? "")}</div>;
         }
         return (
-          <div key={index} className="absolute flex flex-col justify-center gap-[0.2em] overflow-hidden rounded-[0.3em] px-[0.8em]" style={{...style, background: "#FFFFFF12", boxShadow: "inset 0 0 0 1px #FFFFFF1F", color: "#FFFFFFD9", fontSize: fontSize * 0.75}}>
+          <div key={index} data-cell className="absolute flex flex-col justify-center gap-[0.2em] overflow-hidden rounded-[0.3em] px-[0.8em]" style={{...style, background: "#FFFFFF12", boxShadow: "inset 0 0 0 1px #FFFFFF1F", color: "#FFFFFFD9", fontSize: fontSize * 0.75}}>
             <span style={{color: "#FFFFFF80"}}>No.{String(item.number ?? index + 1)}</span>
             <span className="truncate" style={{fontSize: fontSize * 0.9}}>{item.occupied ? String(item.title ?? "") : "—"}</span>
             {Boolean(item.occupied) && <span style={{color: "#FFFFFF8C"}}>{String(item.subtitle ?? "")}</span>}
@@ -354,6 +355,7 @@ const NodeBox = memo(function NodeBox({box, context, opacity}: {box: Box; contex
   return (
     <div
       data-node={box.ghost ? undefined : box.id}
+      data-box-id={box.id}
       className="pointer-events-none absolute"
       style={{
         left: box.rect.x, top: box.rect.y, width: box.rect.w, height: box.rect.h,

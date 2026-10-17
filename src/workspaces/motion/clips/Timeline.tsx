@@ -12,6 +12,7 @@ import {
 } from "@/lib/motion/model";
 import {motionCurve} from "@/lib/motion/easing";
 import {ColorInput, NumberInput} from "@/components/studio/fields";
+import {Slider} from "@/components/ui/slider";
 import {Switch} from "@/components/ui/switch";
 import {IconButton, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
@@ -528,14 +529,13 @@ export function Timeline() {
         <span className="text-2xs text-faint-foreground tabular-nums">{selectedKeys.length > 0 ? t("key.selected", {count: selectedKeys.length}) : ""}</span>
         <div className="ml-auto flex items-center gap-0.5">
           <IconButton icon={ZoomOut} label={t("zoom.out")} shortcut="-" onClick={() => useClip.getState().set({zoom: Math.max(8, zoom / 1.4)})} />
-          <input
-            type="range"
+          <Slider
             min={Math.log(8)}
             max={Math.log(4000)}
             step={0.01}
-            value={Math.log(zoom)}
-            onChange={(event) => useClip.getState().set({zoom: Math.exp(Number(event.target.value))})}
-            className="h-1 w-24 cursor-pointer accent-[var(--blue)]"
+            value={[Math.log(zoom)]}
+            onValueChange={([value]) => value !== undefined && useClip.getState().set({zoom: Math.exp(value)})}
+            className="w-24"
             aria-label={t("zoom.label")}
           />
           <IconButton icon={ZoomIn} label={t("zoom.in")} shortcut="=" onClick={() => useClip.getState().set({zoom: Math.min(4000, zoom * 1.4)})} />

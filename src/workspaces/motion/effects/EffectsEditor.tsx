@@ -11,6 +11,7 @@ import {
   type EffectDoc, type EffectUniform, type TargetLayer, type UniformType,
 } from "@/lib/motion/effect";
 import {identifierPattern} from "@/lib/motion/model";
+import {effectLine, effectParameter, transitionLine} from "@/lib/motion/story-lines";
 import {ColorInput, Field, NumberInput, Picker, TextInput, inputClass} from "@/components/studio/fields";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
@@ -229,6 +230,8 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
   const general = issues.filter((issue) => issue.uniform === undefined && !["graphicsTier", "effectUnregistered", "effectIdMismatch"].includes(issue.key));
   const usedSlots = new Set(doc.uniforms.map((uniform) => uniform.slot));
   const amountExample = doc.uniforms.map((uniform) => `${uniform.name}: ${JSON.stringify(uniform.default)}`).join(", ");
+  // The Story line names every uniform with its default, ready to tune.
+  const storyParameters = Object.fromEntries(doc.uniforms.map((uniform) => [uniform.name, effectParameter(uniform.type, uniform.default)]));
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 gap-2">
@@ -328,14 +331,32 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             </Section>
           )}
           <Section title={t("effects.use")}>
+            {doc.targetLayer === "stage" && (
+              <>
+                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useStage")}</p>
+                <StoryLine line={effectLine(doc.id, {durationMs: 1000, parameters: storyParameters})} />
+                <StoryLine line="[effect none]" />
+              </>
+            )}
+            {doc.targetLayer === "transition" && (
+              <>
+                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useTransition")}</p>
+                <StoryLine line={transitionLine({durationMs: 1000, effect: doc.id, parameters: storyParameters})} />
+              </>
+            )}
+            {doc.targetLayer === "node" && <p className="text-2xs leading-snug text-warning">{t("effects.useNode")}</p>}
             <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useScript")}</p>
             <StoryLine line={doc.targetLayer === "transition"
               ? `await ctx.effects.wait(ctx.effects.play("${doc.id}", 0.8, {${amountExample}}));`
               : doc.targetLayer === "node"
                 ? `ctx.stage.nodeEffect("portrait", "${doc.id}", 1, {${amountExample}});`
                 : `ctx.stage.customEffect("${doc.id}", 1, {${amountExample}});`} />
-            <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useTimeline")}</p>
-            <StoryLine line={`{"binding": {"kind": "shader", "target": "stage", "property": "${doc.id}"}}`} />
+            {doc.targetLayer === "stage" && (
+              <>
+                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useTimeline")}</p>
+                <StoryLine line={`{"binding": {"kind": "shader", "target": "stage", "property": "${doc.id}"}}`} />
+              </>
+            )}
             <p className="text-2xs leading-snug text-faint-foreground">{t("effects.noPreview")}</p>
           </Section>
         </PanelBody>
