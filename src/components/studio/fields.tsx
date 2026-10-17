@@ -335,7 +335,8 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setActive((index) => Math.max(0, index - 1));
-            } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            } else if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && !event.nativeEvent.isComposing) {
+              // Tab picks too, as in code editors' suggestion lists.
               event.preventDefault();
               if (rows[active]) choose(rows[active]);
             }
