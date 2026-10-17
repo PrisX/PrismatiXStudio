@@ -64,7 +64,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
       data-row={index}
       className={cn(
         "group/row relative flex items-stretch rounded-md transition-colors duration-100",
-        selected ? "bg-iris/[0.09]" : "hover:bg-white/[0.022]",
+        selected ? cn("bg-blue/[0.07] ring-1 ring-inset", focused ? "ring-blue/45" : "ring-blue/20") : "hover:bg-white/[0.025]",
         activeMatch && !selected && "bg-warning/[0.07]",
         className,
       )}
@@ -87,7 +87,6 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         startEdit(index);
       }}
     >
-      {selected && <span className={cn("absolute top-1 bottom-1 left-0 w-[2px] rounded-full", focused ? "bg-iris" : "bg-iris/50")} />}
       <div className="flex w-11 shrink-0 items-start justify-end gap-1 pt-[5px] pr-2.5">
         {severity && (
           <Tooltip>
@@ -104,7 +103,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
           </Tooltip>
         )}
         {!hideLine && (
-          <span className={cn("font-mono text-2xs leading-4 tabular-nums select-none", selected ? "text-iris/80" : "text-faint-foreground group-hover/row:text-muted-foreground")}>
+          <span className={cn("font-mono text-2xs leading-4 tabular-nums select-none", selected ? "text-blue" : "text-faint-foreground group-hover/row:text-muted-foreground")}>
             {line}
           </span>
         )}
@@ -588,7 +587,7 @@ function DraftLine({draft}: {draft: Draft}) {
   const host = useRef<HTMLDivElement>(null);
   const menuOpen = useEditor((state) => state.menuOpen);
   return (
-    <div ref={host} className="relative min-w-0 rounded-[4px] bg-white/[0.035] ring-1 ring-iris/30">
+    <div ref={host} className="relative min-w-0 rounded-[4px] bg-white/[0.035] ring-1 ring-blue/30">
       <LineEditor mode="draft" value={draft.text} caret={draft.caret} nonce={draft.nonce} placeholder={t("block.typeHere")} />
       {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host.current} query={draft.text.slice(1)} />}
     </div>
@@ -609,8 +608,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
           <span className="pl-3 text-2xs text-faint-foreground">{t("block.blank")}</span>
         </div>
       )}
-      <div className="flex items-start rounded-md bg-white/[0.035] ring-1 ring-iris/25">
-        <span className="absolute top-1 bottom-1 left-0 w-[2px] rounded-full bg-iris" />
+      <div className="flex items-start rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
         <div className="w-11 shrink-0" />
         <div className="flex min-w-0 flex-1 items-start gap-3 py-[3px] pr-3">
           <div className={cn(leftColumn, "pt-[1px]")}>

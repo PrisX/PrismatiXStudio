@@ -390,7 +390,7 @@ function ChapterInspector({graph, chapterId}: {graph: FlowGraph; chapterId: stri
             >
               <span className="w-5 shrink-0 text-right font-mono text-[10px] tabular-nums text-faint-foreground">{position + 1}</span>
               <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
-              {scene.entry && <Play className="size-3 fill-current text-iris" strokeWidth={1.75} />}
+              {scene.entry && <Play className="size-3 fill-current text-blue" strokeWidth={1.75} />}
               {scene.endsStory && <Flag className="size-3 text-cat-effect" strokeWidth={1.75} />}
             </button>
           ))}

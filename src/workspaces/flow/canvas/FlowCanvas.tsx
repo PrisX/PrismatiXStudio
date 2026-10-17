@@ -420,11 +420,11 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   }, [root, labelScene]);
 
   const minimapColor = useCallback((node: FlowNode) => {
-    if (node.type === "chapter") return "oklch(1 0 0 / 0.035)";
+    if (node.type === "chapter") return "rgb(255 255 255 / 0.04)";
     if (node.type === "ghost") return "oklch(0.68 0.19 22 / 0.8)";
-    if (node.type === "label") return node.selected ? "oklch(0.74 0.13 275)" : node.data.info.first ? "oklch(0.84 0.12 80 / 0.8)" : "oklch(1 0 0 / 0.32)";
+    if (node.type === "label") return node.selected ? "#52a8ff" : node.data.info.first ? "oklch(0.84 0.12 80 / 0.8)" : "oklch(1 0 0 / 0.32)";
     const scene = node.data.scene;
-    if (node.selected) return "oklch(0.74 0.13 275)";
+    if (node.selected) return "#52a8ff";
     if (scene.missingRequired.length > 0) return "oklch(0.68 0.19 22)";
     if (scene.entry) return "oklch(0.84 0.12 80 / 0.8)";
     if (scene.endsStory) return "oklch(0.77 0.13 350 / 0.75)";
@@ -434,7 +434,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   }, []);
 
   return (
-    <div ref={wrapper} tabIndex={-1} className="flow-canvas well relative min-h-0 flex-1 overflow-hidden rounded-md outline-none" onKeyDown={onKeyDown}>
+    <div ref={wrapper} tabIndex={-1} className="flow-canvas relative min-h-0 flex-1 overflow-hidden bg-black outline-none" onKeyDown={onKeyDown}>
       <ReactFlow<FlowNode, StoryFlowEdge>
         nodes={nodes}
         edges={built.edges}
@@ -480,21 +480,21 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
         multiSelectionKeyCode={null}
         zoomOnDoubleClick={false}
         connectionRadius={28}
-        connectionLineStyle={{stroke: "var(--iris)", strokeWidth: 1.5}}
+        connectionLineStyle={{stroke: "var(--blue)", strokeWidth: 1.5}}
         onlyRenderVisibleElements={nodes.length > 120}
         proOptions={{hideAttribution: true}}
         colorMode="dark"
         nodesFocusable
         edgesFocusable
       >
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.1} color="oklch(1 0 0 / 0.11)" />
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgb(255 255 255 / 0.13)" />
         <MiniMap<FlowNode>
           pannable
           zoomable
           nodeColor={minimapColor}
           nodeStrokeWidth={0}
           nodeBorderRadius={6}
-          maskColor="oklch(0 0 0 / 0.55)"
+          maskColor="rgb(0 0 0 / 0.6)"
           style={{width: 176, height: 120}}
           ariaLabel={null}
         />

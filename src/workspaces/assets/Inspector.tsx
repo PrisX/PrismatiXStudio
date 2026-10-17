@@ -213,7 +213,7 @@ function Usages({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
         <div className="-mx-1.5 space-y-px">
           {shown.map((usage, index) => <UsageRow key={index} usage={usage} root={model.root} />)}
           {list.length > shown.length && (
-            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-2xs text-iris hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
+            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-2xs text-blue hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
           )}
         </div>
       )}
@@ -385,7 +385,7 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
             if (event.key === "Escape") (event.target as HTMLInputElement).blur();
           }}
           placeholder={t("tags.placeholder")}
-          className="well h-7 min-w-0 flex-1 rounded-md px-2 text-xs text-foreground outline-none placeholder:text-faint-foreground focus:border-ring/60"
+          className="field h-7 min-w-0 flex-1 rounded-md px-2 text-xs text-foreground outline-none placeholder:text-faint-foreground"
         />
         <datalist id="assets-tag-list">{known.map((tag) => <option key={tag} value={tag} />)}</datalist>
       </div>

@@ -131,7 +131,7 @@ export function TextArea({value, onChange, mono, placeholder, rows = 3}: {value:
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) (event.target as HTMLTextAreaElement).blur();
       }}
-      className={cn("well w-full resize-y rounded-md px-2 py-1.5 text-xs leading-relaxed text-foreground outline-none focus:border-ring/60", mono && "font-mono")}
+      className={cn("field w-full resize-y rounded-md px-2 py-1.5 text-xs leading-relaxed text-foreground outline-none", mono && "font-mono")}
     />
   );
 }
@@ -200,7 +200,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
                     type="button"
                     title={asset.rel}
                     onClick={() => choose(asset.name)}
-                    className={cn("group/asset overflow-hidden rounded-md text-left ring-1 ring-white/10 transition hover:ring-white/30", asset.name === value && "ring-2 ring-iris")}
+                    className={cn("group/asset overflow-hidden rounded-md border text-left transition", asset.name === value ? "border-blue shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
                   >
                     {fileKind(asset.path) === "image" ? (
                       <AssetThumb category={category} name={asset.name} className="aspect-video w-full rounded-none ring-0" />
@@ -213,12 +213,12 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
               </div>
             ) : (
               filtered.map((asset) => (
-                <div key={asset.path} className={cn("flex h-8 items-center gap-2 rounded-md px-1.5 hover:bg-white/[0.06]", asset.name === value && "bg-iris/10")}>
+                <div key={asset.path} className={cn("flex h-8 items-center gap-2 rounded-md px-1.5 hover:bg-white/[0.06]", asset.name === value && "bg-blue/10")}>
                   {audio && <AudioButton path={asset.path} />}
                   <button type="button" onClick={() => choose(asset.name)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{asset.name}</span>
                     {asset.rel !== asset.name && <span className="truncate text-2xs text-faint-foreground">{asset.rel}</span>}
-                    {asset.name === value && <Check className="size-3 text-iris" />}
+                    {asset.name === value && <Check className="size-3 text-blue" />}
                   </button>
                 </div>
               ))
@@ -305,7 +305,7 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
   if (expressions.length === 0) return <TextInput value={value} mono onCommit={(next) => onChange(next || undefined)} placeholder={t("inspector.noExpressions")} />;
   const matches = (expression: (typeof expressions)[number]) => value !== undefined && (expression.name === value || expression.aliases.includes(value) || expression.id === value);
   return (
-    <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto pr-0.5">
+    <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto p-0.5">
       {expressions.map((expression) => {
         const written = expression.aliases[0] ?? expression.name;
         const selected = matches(expression);
@@ -315,10 +315,10 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
             type="button"
             title={`${expression.name}${expression.aliases.length ? ` (${expression.aliases.join(", ")})` : ""}`}
             onClick={() => onChange(selected ? undefined : written)}
-            className={cn("group/expr overflow-hidden rounded-md text-left ring-1 ring-white/10 transition hover:ring-white/30", selected && "ring-2 ring-iris")}
+            className={cn("group/expr overflow-hidden rounded-md border text-left transition", selected ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
           >
             <ExpressionThumb character={character} expression={written} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-            <span className="block truncate px-1 py-0.5 text-center font-mono text-[10px] text-muted-foreground group-hover/expr:text-foreground">{written}</span>
+            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-[10px] group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{written}</span>
           </button>
         );
       })}

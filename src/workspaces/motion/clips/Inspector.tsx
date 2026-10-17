@@ -23,7 +23,7 @@ function AnimatedDot({doc, layer, property}: {doc: MotionDoc; layer: string; pro
   const t = useMotionT();
   const track = findTrack(doc, layer, property);
   if (!track || track.keys.length === 0) return null;
-  return <span className="size-1.5 shrink-0 rounded-full bg-iris" title={t("inspector.animated")} />;
+  return <span className="size-1.5 shrink-0 rounded-full bg-blue" title={t("inspector.animated")} />;
 }
 
 function TransformField({doc, layer, property, step = 1, min, max, unit}: {
@@ -71,7 +71,7 @@ function AnchorGrid({layer, onCommit}: {layer: MotionLayer; onCommit(anchor: [nu
           onClick={() => onCommit([x, y])}
           className="flex items-center justify-center rounded-[3px] hover:bg-white/[0.08]"
         >
-          <span className={cn("size-1.5 rounded-full", Math.abs(ax - x) < 1e-6 && Math.abs(ay - y) < 1e-6 ? "bg-iris" : "bg-white/25")} />
+          <span className={cn("size-1.5 rounded-full", Math.abs(ax - x) < 1e-6 && Math.abs(ay - y) < 1e-6 ? "bg-blue" : "bg-white/25")} />
         </button>
       ))}
     </div>
@@ -103,15 +103,15 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
           <svg viewBox={`0 0 ${natural.width} ${natural.height}`} className="block w-full">
             <image href={fileUrl(join(root, layer.image))} width={natural.width} height={natural.height} />
             {frames.map((frame, index) => (
-              <rect key={index} x={frame.x} y={frame.y} width={frame.width} height={frame.height} fill={index === current ? "oklch(0.74 0.13 275 / 0.18)" : "none"}
-                stroke={index === current ? "var(--iris)" : "oklch(1 0 0 / 0.5)"} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              <rect key={index} x={frame.x} y={frame.y} width={frame.width} height={frame.height} fill={index === current ? "rgb(82 168 255 / 0.18)" : "none"}
+                stroke={index === current ? "var(--blue)" : "oklch(1 0 0 / 0.5)"} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
         </div>
       )}
       {frames.map((frame, index) => (
         <div key={index} className="flex items-center gap-1">
-          <span className={cn("w-5 shrink-0 text-right font-mono text-2xs tabular-nums", index === current ? "text-iris" : "text-faint-foreground")}>{index}</span>
+          <span className={cn("w-5 shrink-0 text-right font-mono text-2xs tabular-nums", index === current ? "text-blue" : "text-faint-foreground")}>{index}</span>
           {(["x", "y", "width", "height"] as const).map((name) => (
             <NumberInput
               key={name}
@@ -142,9 +142,9 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
         </button>
         <span className="ml-auto flex items-center gap-1 text-2xs text-faint-foreground">
           <Grid3x3 className="size-3" strokeWidth={1.75} />
-          <input type="number" min={1} max={64} value={columns} onChange={(event) => setColumns(Math.max(1, Number(event.target.value) || 1))} className="well h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.columns")} />
+          <input type="number" min={1} max={64} value={columns} onChange={(event) => setColumns(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.columns")} />
           ×
-          <input type="number" min={1} max={64} value={rows} onChange={(event) => setRows(Math.max(1, Number(event.target.value) || 1))} className="well h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.rows")} />
+          <input type="number" min={1} max={64} value={rows} onChange={(event) => setRows(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.rows")} />
           <button type="button" disabled={!natural} onClick={slice} className="inline-flex h-6 items-center rounded-md px-2 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
             {t("frames.slice")}
           </button>

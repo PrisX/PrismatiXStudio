@@ -10,7 +10,7 @@ import {useProject, join} from "@/lib/project/store";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, inputClass, TextInput} from "@/components/studio/fields";
-import {Segmented} from "@/components/studio/primitives";
+import {Card, CardFooter, CardHeader, IconTile, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 
 interface Recent {
@@ -116,7 +116,7 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
                   onClick={() => setTemplate(value)}
                   className={cn(
                     "rounded-lg border px-3 py-2.5 text-left transition-colors",
-                    template === value ? "border-iris/60 bg-iris/10" : "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]",
+                    template === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
                   )}
                 >
                   <span className="block text-xs font-medium text-foreground">{t(`create.template.${value}`)}</span>
@@ -214,23 +214,25 @@ export function Home() {
             <button
               type="button"
               onClick={() => setCreating(true)}
-              className="group flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3 text-left text-primary-foreground transition-colors hover:bg-primary/92"
+              className="group flex w-full items-center gap-3 rounded-lg bg-primary px-4 py-3 text-left text-primary-foreground transition-colors hover:bg-[#d6d6d6]"
             >
-              <Plus className="size-4.5" strokeWidth={2} />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-black/90 text-white">
+                <Plus className="size-4" strokeWidth={2} />
+              </span>
               <span className="flex-1">
-                <span className="block text-sm font-medium">{t("home.new")}</span>
-                <span className="block text-xs opacity-65">{t("home.newHint")}</span>
+                <span className="block text-sm font-semibold tracking-[-0.01em]">{t("home.new")}</span>
+                <span className="block text-xs text-black/60">{t("home.newHint")}</span>
               </span>
               <ArrowRight className="size-4 opacity-50 transition-transform group-hover:translate-x-0.5" />
             </button>
             <button
               type="button"
               onClick={() => void browse()}
-              className="glass group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors hover:bg-white/[0.07]"
+              className="card group flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:border-edge-hover hover:bg-surface-3"
             >
-              <FolderOpen className="size-4.5 text-muted-foreground" strokeWidth={1.75} />
+              <IconTile icon={FolderOpen} size="lg" />
               <span className="flex-1">
-                <span className="block text-sm font-medium text-foreground">{t("home.open")}</span>
+                <span className="block text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.open")}</span>
                 <span className="block text-xs text-muted-foreground">{t("home.openHint")}</span>
               </span>
             </button>
@@ -260,20 +262,18 @@ export function Home() {
           </p>
         </div>
 
-        <div className="glass flex min-h-[420px] flex-col rounded-2xl p-2">
-          <h2 className="flex items-center gap-2 px-3 pt-2 pb-2 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
-            <Clock className="size-3" /> {t("home.recent")}
-          </h2>
-          <div className="flex-1 space-y-0.5 overflow-y-auto">
-            {recent.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">{t("home.recentEmpty")}</p>}
+        <Card className="min-h-[420px] rounded-xl">
+          <CardHeader icon={Clock} title={t("home.recent")} meta={recent.length > 0 ? <Pill>{recent.length}</Pill> : undefined} />
+          <div className="flex-1 divide-y divide-edge overflow-y-auto">
+            {recent.length === 0 && <p className="px-4 py-5 text-xs text-muted-foreground">{t("home.recentEmpty")}</p>}
             {recent.map((item) => (
               <button
                 key={item.root}
                 type="button"
                 onClick={() => void open(item.root)}
-                className="group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-white/[0.06]"
+                className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-xs font-semibold text-muted-foreground">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3 text-xs font-semibold text-foreground">
                   {item.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -287,25 +287,25 @@ export function Home() {
             ))}
           </div>
           {samples.length > 0 && (
-            <>
-              <h2 className="flex items-center gap-2 px-3 pt-3 pb-2 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
-                <Sparkles className="size-3" /> {t("home.samples")}
-              </h2>
-              <div className="grid grid-cols-2 gap-1 px-1 pb-1">
+            <CardFooter className="flex-col items-stretch gap-2 py-2.5">
+              <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+                <Sparkles className="size-3" strokeWidth={1.75} /> {t("home.samples")}
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
                 {samples.map((sample) => (
                   <button
                     key={sample.root}
                     type="button"
                     onClick={() => void open(sample.root)}
-                    className="rounded-lg bg-white/[0.03] px-3 py-2 text-left text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
+                    className="flex h-8 items-center rounded-md border border-edge-strong bg-surface-2 px-3 text-left text-xs text-muted-foreground transition-colors hover:border-edge-hover hover:bg-surface-3 hover:text-foreground"
                   >
                     {sample.name}
                   </button>
                 ))}
               </div>
-            </>
+            </CardFooter>
           )}
-        </div>
+        </Card>
       </div>
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
     </div>

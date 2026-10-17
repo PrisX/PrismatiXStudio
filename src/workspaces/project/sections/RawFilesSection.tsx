@@ -67,7 +67,7 @@ export function RawFilesSection({path, onSelect, goto}: {
               onClick={() => onSelect(file.path)}
               className={cn(
                 "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors",
-                file.path === selected ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                file.path === selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
               )}
               title={file.rel}
             >
@@ -143,7 +143,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
   if (loadError) return <EmptyState icon={CircleAlert} title={t("raw.loadFailed")} description={loadError} />;
   return (
     <>
-      <header className="hairline-b flex h-10 shrink-0 items-center gap-2 px-3">
+      <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
         <FileJson2 className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
         <span className="min-w-0 truncate font-mono text-xs text-foreground">{path.slice(root.length + 1)}</span>
         {draft !== null ? (

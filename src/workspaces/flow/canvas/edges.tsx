@@ -24,19 +24,19 @@ export type StoryFlowEdge = Edge<StoryEdgeData, "story">;
 
 export function edgeColor(data: StoryEdgeData): string {
   if (data.broken) return "var(--danger)";
-  if (data.emphasis === "route") return "var(--iris)";
+  if (data.emphasis === "route") return "var(--blue)";
   if (data.kind === "choice") return data.emphasis === "active" ? "oklch(0.84 0.12 80)" : "oklch(0.84 0.12 80 / 0.62)";
-  if (data.kind === "fall" || data.next) return data.emphasis === "active" ? "oklch(1 0 0 / 0.5)" : "oklch(1 0 0 / 0.16)";
-  return data.emphasis === "active" ? "oklch(1 0 0 / 0.75)" : "oklch(1 0 0 / 0.34)";
+  if (data.kind === "fall" || data.next) return data.emphasis === "active" ? "#8f8f8f" : "#2e2e2e";
+  return data.emphasis === "active" ? "#a1a1a1" : "#4a4a4a";
 }
 
 /** The arrowhead colour as plain hex: React Flow builds marker ids from it. */
 export function markerColor(data: StoryEdgeData): string {
   if (data.broken) return "#e8605a";
-  if (data.emphasis === "route") return "#98a0f6";
+  if (data.emphasis === "route") return "#52a8ff";
   if (data.kind === "choice") return data.emphasis === "active" ? "#eac36a" : "#eac36a9e";
-  if (data.kind === "fall" || data.next) return data.emphasis === "active" ? "#ffffff80" : "#ffffff29";
-  return data.emphasis === "active" ? "#ffffffbf" : "#ffffff57";
+  if (data.kind === "fall" || data.next) return data.emphasis === "active" ? "#8f8f8f" : "#2e2e2e";
+  return data.emphasis === "active" ? "#a1a1a1" : "#4a4a4a";
 }
 
 function dashOf(data: StoryEdgeData): string | undefined {
@@ -70,7 +70,7 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
   const faint = data.kind === "fall" || data.next;
   const style = {
     stroke: color,
-    strokeWidth: data.emphasis === "route" || data.emphasis === "active" ? 1.75 : faint ? 1 : 1.35,
+    strokeWidth: data.emphasis === "route" || data.emphasis === "active" ? 1.5 : faint ? 1 : 1.25,
     strokeDasharray: dashOf(data),
     strokeLinecap: data.conditional ? ("round" as const) : undefined,
     opacity: data.emphasis === "dim" ? 0.14 : 1,
@@ -97,8 +97,8 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
             {data.kind === "choice" && data.text !== undefined && (
               <span
                 className={cn(
-                  "min-w-0 truncate rounded-full border px-2 py-px text-2xs leading-4 shadow-[0_4px_12px_-4px_oklch(0_0_0/0.8)]",
-                  selected ? "border-iris/60 bg-[oklch(0.22_0.03_275)] text-foreground" : "border-cat-flow/25 bg-[oklch(0.19_0.012_80)] text-cat-flow",
+                  "min-w-0 truncate rounded-md border px-1.5 py-px text-2xs leading-4 shadow-[0_2px_8px_rgb(0_0_0/0.6)]",
+                  selected ? "border-blue bg-[#0b1626] text-foreground" : "border-cat-flow/30 bg-[#0d0b07] text-cat-flow",
                 )}
                 title={data.text}
               >
@@ -106,12 +106,12 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
               </span>
             )}
             {(data.condition || (data.conditional && data.kind !== "choice")) && (
-              <span className="min-w-0 truncate rounded-full border border-white/10 bg-[oklch(0.16_0.004_285)] px-1.5 py-px font-mono text-[10px] leading-4 text-muted-foreground" title={data.condition ?? undefined}>
+              <span className="min-w-0 truncate rounded-md border border-edge-strong bg-surface px-1.5 py-px font-mono text-[10px] leading-4 text-muted-foreground" title={data.condition ?? undefined}>
                 {data.condition ? `if ${data.condition}` : "if"}
               </span>
             )}
             {data.broken && data.kind !== "choice" && (
-              <span className="rounded-full border border-danger/40 bg-[oklch(0.18_0.03_22)] px-1.5 py-px text-[10px] leading-4 text-danger">!</span>
+              <span className="rounded-md border border-danger/40 bg-[#1a0b0c] px-1.5 py-px text-[10px] leading-4 text-danger">!</span>
             )}
           </div>
         </EdgeLabelRenderer>

@@ -132,7 +132,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
           return (
             <div key={`${row.section}-${row.value ?? "none"}-${at}`}>
               {header && (
-                <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
+                <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
                   {t(row.section === "recent" ? "speaker.recent" : row.section === "cast" ? "speaker.characters" : "speaker.other")}
                 </p>
               )}
@@ -150,7 +150,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
                 <span className="min-w-0 flex-1 truncate" style={{color: row.color}}>{row.label}</span>
                 {row.detail && <span className="truncate font-mono text-2xs text-faint-foreground">{row.detail}</span>}
                 {row.hint && <span className="font-mono text-[10px] text-faint-foreground">{row.hint}</span>}
-                {current !== undefined && (row.value ?? null) === (current ?? null) && <Check className="size-3 text-iris" />}
+                {current !== undefined && (row.value ?? null) === (current ?? null) && <Check className="size-3 text-blue" />}
               </button>
             </div>
           );

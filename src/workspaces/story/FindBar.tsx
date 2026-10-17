@@ -24,7 +24,7 @@ function Toggle({active, onClick, icon: Icon, label}: {active: boolean; onClick(
       aria-label={label}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("flex size-6 items-center justify-center rounded-[5px] text-faint-foreground transition-colors hover:text-foreground", active && "bg-iris/15 text-iris hover:text-iris")}
+      className={cn("flex size-6 items-center justify-center rounded-[5px] text-faint-foreground transition-colors hover:text-foreground", active && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong hover:text-foreground")}
     >
       <Icon className="size-3.5" strokeWidth={1.75} />
     </button>
@@ -152,7 +152,7 @@ export function FindBar({text}: {text: string}) {
         >
           <ChevronRight className={cn("size-3.5 transition-transform duration-150", find.showReplace && "rotate-90")} strokeWidth={1.75} />
         </button>
-        <div className="well flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md pr-1 pl-2 focus-within:border-ring/60">
+        <div className="field flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md pr-1 pl-2">
           <input
             ref={input}
             value={find.query}
@@ -199,7 +199,7 @@ export function FindBar({text}: {text: string}) {
       </div>
       {find.showReplace && (
         <div className="mt-1.5 flex items-center gap-2 pl-8">
-          <div className="well flex h-7 min-w-0 flex-1 items-center rounded-md px-2 focus-within:border-ring/60">
+          <div className="field flex h-7 min-w-0 flex-1 items-center rounded-md px-2">
             <input
               value={find.replacement}
               placeholder={t("find.replacePlaceholder")}

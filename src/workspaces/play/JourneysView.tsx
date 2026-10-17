@@ -135,8 +135,8 @@ export function JourneysView() {
                 const result = results.find((item) => item.name === name);
                 const open = expanded === name;
                 return (
-                  <div key={file.path} className={cn("well rounded-md", result && !result.passed && "border-danger/25")}>
-                    <div className="flex items-center gap-2 px-2.5 py-2">
+                  <div key={file.path} className={cn("card overflow-hidden rounded-lg", result && !result.passed && "border-danger/40")}>
+                    <div className="flex h-10 items-center gap-2 px-2.5">
                       <button type="button" onClick={() => setExpanded(open ? null : name)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                         <ChevronRight className={cn("size-3 shrink-0 text-faint-foreground transition-transform duration-150", open && "rotate-90")} />
                         {running && !result ? <TaskStatusIcon status="running" />
@@ -161,7 +161,7 @@ export function JourneysView() {
 
           {testTask && (
             <div className="space-y-2">
-              <button type="button" onClick={() => setShowLog((value) => !value)} className="flex items-center gap-1.5 text-2xs font-medium tracking-wide text-faint-foreground uppercase hover:text-foreground">
+              <button type="button" onClick={() => setShowLog((value) => !value)} className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
                 <ChevronRight className={cn("size-3 transition-transform", showLog && "rotate-90")} />
                 {t("journeys.log")}
                 <TaskStatusIcon status={testTask.status} className="size-3" />
@@ -243,7 +243,7 @@ function JourneyDetail({root, name, result}: {root: string; name: string; result
     void fs.list(directory, {hidden: true}).then((entries) => setShots(entries.filter((entry) => /\.(png|jpe?g|webp)$/iu.test(entry.name)).map((entry) => `${entry.path}?${entry.mtime}`))).catch(() => setShots([]));
   }, [directory, result]);
   return (
-    <div className="hairline-t space-y-2.5 px-3 py-2.5">
+    <div className="space-y-2.5 border-t border-edge bg-surface px-3 py-2.5">
       {!result && <p className="text-2xs text-faint-foreground">{t("journeys.notRun")}</p>}
       {result?.error && <pre className="selectable max-h-48 overflow-auto rounded-md bg-danger/10 p-2 font-mono text-[11px] leading-[17px] whitespace-pre-wrap text-danger">{result.error}</pre>}
       {result?.logTail && (

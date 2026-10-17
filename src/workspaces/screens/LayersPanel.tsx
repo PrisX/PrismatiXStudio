@@ -143,14 +143,14 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
               onPointerLeave={() => useScreenEditor.getState().setHover(null)}
               className={cn(
                 "group/layer relative flex h-7 items-center gap-1 rounded-md pr-1 text-xs transition-colors",
-                selected ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                 (box?.editorHidden || node.props.visible === false) && "opacity-55",
-                indicator === "inside" && "ring-1 ring-iris ring-inset",
+                indicator === "inside" && "ring-1 ring-blue ring-inset",
               )}
               style={{paddingLeft: 4 + depth * 14}}
             >
-              {indicator === "before" && <span className="absolute inset-x-1 top-0 h-0.5 rounded-full bg-iris" />}
-              {indicator === "after" && <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-iris" />}
+              {indicator === "before" && <span className="absolute inset-x-1 top-0 h-0.5 rounded-full bg-blue" />}
+              {indicator === "after" && <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-blue" />}
               <button
                 type="button"
                 aria-label={collapsed.has(node.id) ? t("layers.expand") : t("layers.collapse")}
@@ -167,7 +167,7 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
               >
                 <ChevronRight className={cn("size-3 transition-transform duration-150", !collapsed.has(node.id) && "rotate-90")} strokeWidth={2} />
               </button>
-              <Icon className={cn("size-3.5 shrink-0", selected ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+              <Icon className={cn("size-3.5 shrink-0", selected ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
               {renaming === node.id ? (
                 <input
                   autoFocus
@@ -183,7 +183,7 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
                     if (event.key === "Escape") setRenaming(null);
                     event.stopPropagation();
                   }}
-                  className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-xs text-foreground outline-1 outline-iris"
+                  className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-xs text-foreground outline-1 outline-blue"
                 />
               ) : (
                 <span className="min-w-0 flex-1 truncate">{name}</span>

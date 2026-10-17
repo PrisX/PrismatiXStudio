@@ -43,14 +43,14 @@ export function PageHeader({title, description, children, icon: Icon}: {
   icon?: LucideIcon;
 }) {
   return (
-    <div className="flex items-start gap-3 px-6 pt-6 pb-4">
+    <div className="flex items-start gap-3 px-6 pt-6 pb-5">
       {Icon && (
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
           <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
         </div>
       )}
       <div className="min-w-0 flex-1 space-y-1">
-        <h1 className="text-base font-medium text-foreground">{title}</h1>
+        <h1 className="text-lg leading-6 font-semibold tracking-[-0.02em] text-foreground">{title}</h1>
         {description && <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
@@ -58,26 +58,39 @@ export function PageHeader({title, description, children, icon: Icon}: {
   );
 }
 
-/** A titled group of settings rows. */
-export function Group({title, description, actions, children, className}: {
+/**
+ * A titled group of settings rows, drawn as a Vercel settings card: a header
+ * (title, description, actions), the rows, and a footer bar. The footer says
+ * changes save automatically unless `footer` replaces it (or is `false`).
+ */
+export function Group({title, description, actions, children, className, footer}: {
   title?: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
+  footer?: React.ReactNode | false;
 }) {
+  const t = useT(messages);
   return (
-    <section className={cn("px-6 pb-6", className)}>
-      {(title || actions) && (
-        <div className="mb-2 flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            {title && <h2 className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h2>}
-            {description && <p className="mt-0.5 text-2xs leading-snug text-faint-foreground">{description}</p>}
+    <section className={cn("px-6 pb-5", className)}>
+      <div className="card overflow-hidden rounded-lg">
+        {(title || actions) && (
+          <div className="flex items-start gap-3 border-b border-edge px-4 pt-3 pb-3">
+            <div className="min-w-0 flex-1">
+              {title && <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">{title}</h2>}
+              {description && <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{description}</p>}
+            </div>
+            {actions && <div className="-mr-1 flex items-center gap-1">{actions}</div>}
           </div>
-          {actions && <div className="flex items-center gap-1">{actions}</div>}
-        </div>
-      )}
-      <div className="well divide-y divide-white/[0.05] rounded-lg">{children}</div>
+        )}
+        <div className="divide-y divide-edge">{children}</div>
+        {footer !== false && (
+          <div className="flex min-h-10 items-center gap-2 border-t border-edge bg-surface px-4 py-2 text-xs text-faint-foreground">
+            {footer ?? <><Check className="size-3.5 text-muted-foreground" strokeWidth={1.75} />{t("ui.autosaved")}</>}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -95,10 +108,10 @@ export function Row({label, settingKey, hint, children, warning, className, wide
   wide?: boolean;
 }) {
   return (
-    <div className={cn(wide ? "space-y-2 px-3 py-3" : "grid grid-cols-[minmax(150px,220px)_minmax(0,1fr)] items-start gap-4 px-3 py-2.5", className)}>
+    <div className={cn(wide ? "space-y-2 px-4 py-3" : "grid grid-cols-[minmax(150px,220px)_minmax(0,1fr)] items-start gap-4 px-4 py-3", className)}>
       <div className="min-w-0 pt-1">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-xs text-foreground">{label}</span>
+          <span className="text-xs font-medium text-foreground">{label}</span>
           {settingKey && <code className="truncate font-mono text-2xs text-faint-foreground">{settingKey}</code>}
         </div>
         {wide && hint && <p className="mt-0.5 text-2xs leading-snug text-faint-foreground">{hint}</p>}
@@ -126,7 +139,7 @@ export function Callout({tone = "info", children, className, icon}: {
   return (
     <div className={cn(
       "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed",
-      tone === "info" && "border-white/[0.07] bg-white/[0.03] text-muted-foreground",
+      tone === "info" && "border-edge-strong bg-surface-2 text-muted-foreground",
       tone === "warning" && "border-warning/20 bg-warning/[0.06] text-warning",
       tone === "danger" && "border-danger/25 bg-danger/[0.07] text-danger",
       tone === "success" && "border-success/20 bg-success/[0.06] text-success",
@@ -230,7 +243,7 @@ export function ListEditor({items, onChange, addOptions, addPlaceholder, validat
       {items.map((item, index) => {
         const problem = validate?.(item);
         return (
-          <div key={`${item}-${index}`} className="group/item flex h-7 items-center gap-1 rounded-md bg-white/[0.03] pr-1 pl-2">
+          <div key={`${item}-${index}`} className="group/item flex h-7 items-center gap-1 rounded-md border border-edge bg-surface pr-1 pl-2">
             <span className="w-4 shrink-0 text-right font-mono text-2xs text-faint-foreground tabular-nums">{index + 1}</span>
             <span className={cn("min-w-0 flex-1 truncate text-xs", mono && "font-mono", problem && "text-danger")} title={problem ?? item}>{item}</span>
             {problem && <CircleAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
@@ -308,9 +321,9 @@ export function Chips({items, onChange, placeholder, validate, options, render}:
   };
   const listId = React.useId();
   return (
-    <div className="well flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 py-0.5 focus-within:border-ring/60">
+    <div className="field flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 py-0.5">
       {items.map((item) => (
-        <span key={item} className={cn("inline-flex h-5 items-center gap-1 rounded bg-white/[0.08] pr-0.5 pl-1.5 font-mono text-2xs text-foreground", validate && !validate(item) && "bg-danger/15 text-danger")}>
+        <span key={item} className={cn("inline-flex h-5 items-center gap-1 rounded border border-edge-strong bg-surface-3 pr-0.5 pl-1.5 font-mono text-2xs text-foreground", validate && !validate(item) && "border-danger/30 bg-danger/15 text-danger")}>
           {render ? render(item) : item}
           <button type="button" aria-label={t("ui.remove")} onClick={() => onChange(items.filter((other) => other !== item))} className="rounded p-0.5 text-faint-foreground hover:text-foreground">
             <X className="size-2.5" />

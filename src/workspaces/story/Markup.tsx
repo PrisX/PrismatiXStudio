@@ -109,7 +109,7 @@ export function MarkupOverlay({text}: {text: string}) {
         if (token.type === "var") return <span key={index} className="text-cat-system">{token.raw}</span>;
         if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
         const timing = token.name === "w" || token.name === "speed" || token.name === "nowait";
-        return <span key={index} className={timing ? "text-cat-flow/80" : "text-iris/85"}>{token.raw}</span>;
+        return <span key={index} className={timing ? "text-cat-flow/80" : "text-blue/85"}>{token.raw}</span>;
       })}
       {"​"}
     </>

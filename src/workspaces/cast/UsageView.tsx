@@ -70,7 +70,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
           <div className="min-w-0 flex-1 overflow-y-auto py-1">
             {order.map((id) => (
               <div key={id} className="pb-2">
-                <div className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--glass-strong)] px-3 py-1.5 backdrop-blur">
+                <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-edge bg-surface-2 px-3 py-1.5">
                   <span className="text-xs font-medium text-foreground">{titleOf(id)}</span>
                   <span className="font-mono text-2xs text-faint-foreground">{id}</span>
                   <Pill className="ml-auto">{groups.get(id)!.length}</Pill>
@@ -105,7 +105,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
             {order.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("usage.noneForFilter")}</p>}
           </div>
           <div className="w-56 shrink-0 overflow-y-auto border-l border-white/[0.06] p-3">
-            <p className="mb-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("usage.byExpression")}</p>
+            <p className="mb-2 text-xs font-semibold text-foreground">{t("usage.byExpression")}</p>
             <ul className="space-y-1.5">
               {ranked.map(([key, count]) => {
                 const index = findExpression(doc, key);
@@ -132,7 +132,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
             {unknown.length > 0 && <p className="mt-3 text-2xs leading-relaxed text-danger">{t("usage.unknownHint", {count: unknown.length})}</p>}
             {usage.scenes.size > 0 && (
               <>
-                <p className="mt-4 mb-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("usage.byScene")}</p>
+                <p className="mt-4 mb-2 text-xs font-semibold text-foreground">{t("usage.byScene")}</p>
                 <ul className="space-y-1">
                   {[...usage.scenes.entries()].map(([id, count]) => (
                     <li key={id} className="flex items-baseline gap-2 text-2xs">

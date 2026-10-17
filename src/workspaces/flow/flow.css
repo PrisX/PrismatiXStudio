@@ -1,14 +1,15 @@
-/* React Flow, restyled for the Studio: no default chrome, glass nodes on the
-   recessed canvas well, hairline handles that appear on hover. */
+/* React Flow, restyled for the Studio in Geist's manner: black canvas with a
+   dot grid, card nodes with header rows, thin grey edges, hairline handles
+   that appear on hover. */
 
 .flow-canvas .react-flow {
-  --xy-background-color: transparent;
-  --xy-edge-stroke: oklch(1 0 0 / 0.28);
-  --xy-edge-stroke-selected: var(--iris);
-  --xy-connectionline-stroke: var(--iris);
+  --xy-background-color: #000;
+  --xy-edge-stroke: #4a4a4a;
+  --xy-edge-stroke-selected: var(--blue);
+  --xy-connectionline-stroke: var(--blue);
   --xy-connectionline-stroke-width: 1.5;
-  --xy-selection-background-color: oklch(0.74 0.13 275 / 0.08);
-  --xy-selection-border: 1px solid oklch(0.74 0.13 275 / 0.5);
+  --xy-selection-background-color: rgb(82 168 255 / 0.08);
+  --xy-selection-border: 1px solid rgb(82 168 255 / 0.5);
   background: transparent;
   font-family: var(--font-sans);
 }
@@ -21,7 +22,7 @@
 }
 
 .flow-canvas .react-flow__node {
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .flow-canvas .react-flow__node:focus-visible {
   outline: none;
@@ -40,8 +41,8 @@
   min-width: 0;
   min-height: 0;
   border-radius: 999px;
-  border: 1.5px solid oklch(1 0 0 / 0.45);
-  background: var(--background);
+  border: 1.5px solid #8f8f8f;
+  background: #0a0a0a;
   opacity: 0;
   transition: opacity 150ms var(--ease-out), border-color 150ms, transform 150ms var(--ease-out);
 }
@@ -53,7 +54,7 @@
 }
 .flow-canvas .react-flow__handle.source:hover,
 .flow-canvas .react-flow__handle.connectingfrom {
-  border-color: var(--iris);
+  border-color: var(--blue);
   transform: translate(50%, -50%) scale(1.25);
 }
 .flow-canvas .react-flow__handle-left.source:hover {
@@ -64,8 +65,8 @@
 }
 .flow-canvas .react-flow__handle.valid,
 .flow-canvas .react-flow__handle.connectingto {
-  border-color: var(--iris);
-  background: var(--iris);
+  border-color: var(--blue);
+  background: var(--blue);
   opacity: 1;
 }
 .flow-canvas .react-flow__handle.flow-handle-hidden {
@@ -78,7 +79,7 @@
 }
 .flow-canvas .react-flow__edge.selected .react-flow__edge-path,
 .flow-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
-  stroke: var(--iris) !important;
+  stroke: var(--blue) !important;
   stroke-width: 2 !important;
 }
 .flow-canvas .react-flow__edge:hover .react-flow__edge-path {
@@ -89,12 +90,13 @@
 }
 
 .flow-canvas .react-flow__minimap {
-  background: oklch(0.13 0.004 285 / 0.85);
+  background: var(--glass-strong);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
   overflow: hidden;
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-float);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
 }
 .flow-canvas .react-flow__minimap-mask {
   fill: oklch(0 0 0 / 0.55);

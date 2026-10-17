@@ -126,16 +126,16 @@ function SelectionOverlay({doc, time, layerId, scale}: {doc: MotionDoc; time: nu
         <polygon
           points={corners.map(([x, y]) => `${x},${y}`).join(" ")}
           fill="none"
-          stroke="var(--iris)"
+          stroke="var(--blue)"
           strokeWidth={1.25}
           vectorEffect="non-scaling-stroke"
           strokeDasharray={pose.visible ? undefined : "4 3"}
         />
       )}
-      {corners.map(([x, y], index) => width > 0 && <rect key={index} x={x - r / 2} y={y - r / 2} width={r} height={r} fill="var(--background)" stroke="var(--iris)" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
-      <circle cx={ax} cy={ay} r={r * 0.8} fill="none" stroke="var(--iris)" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
-      <line x1={ax - r * 1.6} x2={ax + r * 1.6} y1={ay} y2={ay} stroke="var(--iris)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-      <line x1={ax} x2={ax} y1={ay - r * 1.6} y2={ay + r * 1.6} stroke="var(--iris)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      {corners.map(([x, y], index) => width > 0 && <rect key={index} x={x - r / 2} y={y - r / 2} width={r} height={r} fill="var(--background)" stroke="var(--blue)" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+      <circle cx={ax} cy={ay} r={r * 0.8} fill="none" stroke="var(--blue)" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+      <line x1={ax - r * 1.6} x2={ax + r * 1.6} y1={ay} y2={ay} stroke="var(--blue)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+      <line x1={ax} x2={ax} y1={ay - r * 1.6} y2={ay + r * 1.6} stroke="var(--blue)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }
@@ -245,9 +245,9 @@ export function MotionCanvas() {
                 <rect x={0} y={0} width={width} height={height} />
               </clipPath>
               <pattern id={`${uid}-checker`} width={32 / scale} height={32 / scale} patternUnits="userSpaceOnUse">
-                <rect width={32 / scale} height={32 / scale} fill="oklch(0.2 0.004 285)" />
-                <rect width={16 / scale} height={16 / scale} fill="oklch(0.24 0.004 285)" />
-                <rect x={16 / scale} y={16 / scale} width={16 / scale} height={16 / scale} fill="oklch(0.24 0.004 285)" />
+                <rect width={32 / scale} height={32 / scale} fill="oklch(0.2 0 0)" />
+                <rect width={16 / scale} height={16 / scale} fill="oklch(0.24 0 0)" />
+                <rect x={16 / scale} y={16 / scale} width={16 / scale} height={16 / scale} fill="oklch(0.24 0 0)" />
               </pattern>
             </defs>
             {overflow && <Layers doc={doc} time={time} root={root} uid={uid} faint />}

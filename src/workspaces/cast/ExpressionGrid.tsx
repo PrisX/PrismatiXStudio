@@ -221,10 +221,10 @@ function ExpressionCard({index, expression, portraits, selected, primary, isDefa
             else document.querySelector<HTMLInputElement>("[data-cast-focus='expression-name']")?.focus();
           }}
           className={cn(
-            "group relative flex cursor-default flex-col overflow-hidden rounded-lg bg-white/[0.025] ring-1 ring-white/[0.06] transition-[box-shadow,background-color] duration-150",
+            "group relative flex cursor-default flex-col overflow-hidden card rounded-lg transition-[box-shadow,background-color] duration-150",
             "hover:bg-white/[0.045]",
-            selected && "bg-iris/10 ring-iris/50",
-            primary && "ring-2 ring-iris",
+            selected && "bg-blue/10 ring-blue/50",
+            primary && "ring-2 ring-blue",
             sortable.isDragging && "opacity-80 shadow-[var(--shadow-float)]",
           )}
         >

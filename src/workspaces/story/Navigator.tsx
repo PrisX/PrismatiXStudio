@@ -126,7 +126,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
                 <button
                   type="button"
                   onClick={() => toggle(group.id)}
-                  className="flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-2xs font-medium tracking-wide text-muted-foreground uppercase hover:text-foreground"
+                  className="flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs font-semibold text-foreground hover:text-foreground"
                 >
                   <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !closed && "rotate-90")} strokeWidth={2} />
                   <span className="truncate">{group.title}</span>
@@ -145,10 +145,10 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
                     title={scene.id}
                     className={cn(
                       "group/scene flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors",
-                      active ? "bg-iris/12 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                      active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                     )}
                   >
-                    <FileText className={cn("size-3.5 shrink-0", active ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+                    <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
                     {scene.title !== scene.id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{scene.id}</span>}
                     {count > 0 && <Pill tone="warning">{count}</Pill>}
@@ -160,7 +160,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
         })}
         {others.length > 0 && (
           <div className="mt-2">
-            <p className="flex h-7 items-center px-1.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("nav.otherFiles")}</p>
+            <p className="flex h-7 items-center px-1.5 text-xs font-semibold text-foreground">{t("nav.otherFiles")}</p>
             {others.map((file) => {
               const active = currentPath?.toLowerCase() === file.path.toLowerCase();
               return (
@@ -169,7 +169,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
                   type="button"
                   onClick={() => onOpen(file.path)}
                   title={file.rel}
-                  className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left", active ? "bg-iris/12 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+                  className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left", active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
                 >
                   <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.rel}</span>
@@ -181,7 +181,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
       </div>
       {currentPath && (
         <div className="hairline-t flex max-h-[42%] min-h-0 shrink-0 flex-col">
-          <p className="flex h-8 shrink-0 items-center gap-2 px-3 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs font-semibold text-foreground">
             {t("nav.outline")}
             <ShortcutKeys shortcut="mod+l" className="ml-auto normal-case" />
           </p>

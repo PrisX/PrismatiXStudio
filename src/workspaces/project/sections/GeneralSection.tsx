@@ -92,7 +92,7 @@ export function GeneralSection() {
                   onClick={() => setResolution(item.width, item.height)}
                   className={cn(
                     "flex h-12 min-w-24 flex-col items-start justify-center rounded-md border px-2.5 text-left transition-colors",
-                    preset?.id === item.id ? "border-iris/50 bg-iris/12 text-foreground" : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
+                    preset?.id === item.id ? "border-blue/50 bg-blue/12 text-foreground" : "border-white/[0.06] bg-white/[0.02] text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
                   )}
                 >
                   <span className="font-mono text-xs tabular-nums">{item.width}×{item.height}</span>

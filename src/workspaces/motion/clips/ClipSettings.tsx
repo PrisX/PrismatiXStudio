@@ -54,7 +54,7 @@ export function ClipSettings() {
           <TextInput value={doc.id} mono onCommit={(value) => identifierPattern.test(value.trim()) && commit({id: value.trim()})} />
         </Field>
         <Field label={t("clip.canvas")} hint={doc.canvas.width !== resolution.width || doc.canvas.height !== resolution.height ? (
-          <button type="button" className="text-iris hover:underline" onClick={() => commit({canvas: {...resolution}})}>
+          <button type="button" className="text-blue hover:underline" onClick={() => commit({canvas: {...resolution}})}>
             {t("clip.useResolution", {width: resolution.width, height: resolution.height})}
           </button>
         ) : undefined}>

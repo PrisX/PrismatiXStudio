@@ -324,7 +324,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         onBlur={handleBlur}
         onSelect={rememberSelection}
         onPaste={handlePaste}
-        className={cn(proseClass, "absolute inset-0 resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-iris/35")}
+        className={cn(proseClass, "absolute inset-0 resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-blue/35")}
       />
       {showToolbar && (
         <MarkupToolbar
@@ -491,7 +491,7 @@ function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
             value={reading}
             onChange={(event) => setReading(event.target.value)}
             placeholder={t("markup.rubyReading")}
-            className="well h-7 min-w-0 flex-1 rounded-md px-2 text-xs outline-none focus:border-ring/60"
+            className="field h-7 min-w-0 flex-1 rounded-md px-2 text-xs outline-none"
           />
           <button type="submit" className="h-7 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground">{t("markup.apply")}</button>
         </form>,

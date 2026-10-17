@@ -239,13 +239,13 @@ export function ImportDialog({request}: {request: ImportRequest}) {
           <div className="flex min-h-0 flex-1">
             <aside className="hairline-b flex w-72 shrink-0 flex-col gap-3 overflow-y-auto border-r border-white/[0.06] p-4">
               <div className="space-y-1">
-                <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("import.sorted")}</p>
-                <button type="button" onClick={() => setFilter("all")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "all" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05]")}>
+                <p className="text-xs font-medium text-muted-foreground">{t("import.sorted")}</p>
+                <button type="button" onClick={() => setFilter("all")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "all" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05]")}>
                   <span className="flex-1">{t("import.allFiles")}</span>
                   <span className="font-mono text-2xs text-faint-foreground">{items.length}</span>
                 </button>
                 {counts.map(({category, count}) => (
-                  <div key={category} className={cn("rounded-md", filter === category && "bg-iris/15")}>
+                  <div key={category} className={cn("rounded-md", filter === category && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}>
                     <button type="button" onClick={() => setFilter(category)} className={cn("flex w-full items-center gap-2 rounded-md px-2 pt-1.5 text-left text-xs", filter === category ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
                       <CategoryGlyph category={category} />
                       <span className="flex-1">{t(`category.${category}`)}</span>
@@ -266,7 +266,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                   </div>
                 ))}
                 {duplicates > 0 && (
-                  <button type="button" onClick={() => setFilter("duplicates")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "duplicates" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05]")}>
+                  <button type="button" onClick={() => setFilter("duplicates")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "duplicates" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05]")}>
                     <Copy className="size-3.5 text-warning" strokeWidth={1.75} />
                     <span className="flex-1">{t("import.duplicates")}</span>
                     <span className="font-mono text-2xs text-faint-foreground">{duplicates}</span>

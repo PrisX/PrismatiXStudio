@@ -136,7 +136,7 @@ function RenameDialog({model, keyValue, onClose}: {model: AssetsModel; keyValue:
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) void apply();
               }}
-              className={cn("well h-8 min-w-0 flex-1 rounded-md px-2.5 text-sm text-foreground outline-none focus:border-ring/60", extension && "rounded-r-none")}
+              className={cn("field h-8 min-w-0 flex-1 rounded-md px-2.5 text-sm text-foreground outline-none", extension && "rounded-r-none")}
               aria-invalid={Boolean(error)}
             />
             {extension && <span className="well flex h-8 items-center rounded-r-md border-l-0 px-2 font-mono text-xs text-faint-foreground">{extension}</span>}
@@ -292,7 +292,7 @@ function NewFolderDialog({model, parent, onClose}: {model: AssetsModel; parent: 
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) void create();
             }}
-            className="well h-8 w-full rounded-md px-2.5 text-sm text-foreground outline-none placeholder:text-faint-foreground focus:border-ring/60"
+            className="field h-8 w-full rounded-md px-2.5 text-sm text-foreground outline-none placeholder:text-faint-foreground"
           />
           {error && <p className="text-2xs text-danger">{error}</p>}
           {name.trim() && !error && <p className="truncate font-mono text-2xs text-faint-foreground">{target}</p>}

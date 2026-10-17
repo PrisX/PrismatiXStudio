@@ -207,7 +207,7 @@ export function VariantMatrix({info, handle, portraits}: {
                     className="group flex w-14 flex-col items-center gap-1 text-muted-foreground hover:text-foreground"
                     title={t("variants.toggleColumn")}
                   >
-                    <span className={cn("checker size-12 overflow-hidden rounded-md ring-1 ring-white/10", face.added && "ring-iris/60")}>{facePreview(face)}</span>
+                    <span className={cn("checker size-12 overflow-hidden rounded-md ring-1 ring-white/10", face.added && "ring-blue/60")}>{facePreview(face)}</span>
                     <span className="w-14 truncate font-mono" title={face.label}>{face.label}</span>
                   </button>
                   {face.added && (
@@ -230,7 +230,7 @@ export function VariantMatrix({info, handle, portraits}: {
                     className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
                     title={t("variants.toggleRow")}
                   >
-                    <span className={cn("checker h-14 w-10 shrink-0 overflow-hidden rounded-md ring-1 ring-white/10", body.added && "ring-iris/60")}>{bodyPreview(body)}</span>
+                    <span className={cn("checker h-14 w-10 shrink-0 overflow-hidden rounded-md ring-1 ring-white/10", body.added && "ring-blue/60")}>{bodyPreview(body)}</span>
                     <span className="w-24 truncate text-left font-mono" title={body.label}>{body.label}</span>
                   </button>
                 </th>
@@ -262,7 +262,7 @@ export function VariantMatrix({info, handle, portraits}: {
                         title={aliasFor(body, face)}
                         className={cn(
                           "flex size-14 items-center justify-center rounded-md ring-1 transition-colors",
-                          on ? "bg-iris/18 text-iris ring-iris/50" : "bg-white/[0.025] text-faint-foreground ring-white/[0.07] hover:bg-white/[0.06]",
+                          on ? "bg-surface-3 text-foreground ring-edge-hover" : "bg-white/[0.025] text-faint-foreground ring-white/[0.07] hover:bg-white/[0.06]",
                         )}
                       >
                         {on ? <Plus className="size-4" strokeWidth={2} /> : <span className="size-1 rounded-full bg-current" />}
@@ -276,10 +276,10 @@ export function VariantMatrix({info, handle, portraits}: {
         </table>
         {selected.length > 0 && (
           <div className="mt-4">
-            <p className="mb-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("variants.preview", {count: selected.length})}</p>
+            <p className="mb-2 text-xs font-semibold text-foreground">{t("variants.preview", {count: selected.length})}</p>
             <div className="grid gap-2" style={{gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))"}}>
               {selected.slice(0, 60).map(({body, face, key}) => (
-                <div key={key} className="overflow-hidden rounded-lg bg-white/[0.025] ring-1 ring-white/[0.06]">
+                <div key={key} className="overflow-hidden card rounded-lg">
                   <div className="checker relative aspect-[3/4]">
                     <PortraitSvg doc={combine(body, face)} className="size-full" version={versions} />
                     <button type="button" onClick={() => toggle([key], false)} className="absolute top-1 right-1 rounded bg-black/55 p-0.5 text-muted-foreground hover:text-foreground" aria-label={t("action.remove")}>
@@ -302,7 +302,7 @@ export function VariantMatrix({info, handle, portraits}: {
         <span className="ml-3 text-2xs text-faint-foreground">{t("variants.folder")}</span>
         <input value={folder} onChange={(event) => setFolder(event.target.value)} className={cn(inputClass, "w-64 font-mono")} spellCheck={false} />
         <div className="ml-auto flex items-center gap-2">
-          {selected.length > 0 && <Pill tone="iris">{selected.length}</Pill>}
+          {selected.length > 0 && <Pill tone="blue">{selected.length}</Pill>}
           {chosen.size > 0 && <IconButton icon={X} label={t("variants.clear")} onClick={() => setChosen(new Set())} />}
           <Button size="sm" onClick={() => void generate()} disabled={busy || selected.length === 0}>
             {busy ? <Loader2 className="animate-spin" strokeWidth={1.75} /> : <Sparkles strokeWidth={1.75} />}

@@ -136,7 +136,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
             finish("escape", initial);
           }
         }}
-        className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-iris/50 placeholder:text-faint-foreground", mono && "font-mono")}
+        className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
       />
       {showList && (
         <FloatingPanel anchor={input.current} width={300} className="p-1">
@@ -281,7 +281,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
       {chain.length > 1 && (
         <span className="flex shrink-0 items-center gap-1">
           {chain.map((item) => (
-            <span key={item.name} className={cn("size-1 rounded-full", item.name === editing.target.param ? "bg-iris" : "bg-white/20")} />
+            <span key={item.name} className={cn("size-1 rounded-full", item.name === editing.target.param ? "bg-blue" : "bg-white/20")} />
           ))}
         </span>
       )}
@@ -446,7 +446,7 @@ export function CodeInline({initial, caret, nonce, onFinish, multiline}: {
 export function RawInline({block, index, editing}: {block: StoryBlock; index: number; editing: Editing}) {
   const initial = block.lines.join("\n");
   return (
-    <div className="well flex min-w-0 flex-1 rounded-md px-2 py-1 ring-1 ring-iris/40">
+    <div className="well flex min-w-0 flex-1 rounded-md px-2 py-1 ring-1 ring-blue/40">
       <CodeInline
         initial={initial}
         caret={editing.caret}

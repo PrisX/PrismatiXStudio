@@ -23,18 +23,18 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           onClick={() => go(entry.id)}
           className={cn(
             "group relative flex w-full flex-col items-center gap-1 rounded-lg py-[7px] transition-colors duration-150",
-            active ? "text-foreground" : "text-faint-foreground hover:text-muted-foreground",
+            active ? "text-foreground" : "text-faint-foreground hover:text-foreground",
           )}
         >
           <span
             className={cn(
-              "flex size-8 items-center justify-center rounded-lg transition-colors duration-150",
-              active ? "bg-white/[0.1] shadow-[inset_0_1px_0_oklch(1_0_0/0.08)]" : "group-hover:bg-white/[0.05]",
+              "flex size-8 items-center justify-center rounded-md border transition-colors duration-150",
+              active ? "border-edge-strong bg-surface-3 shadow-[0_1px_2px_rgb(0_0_0/0.6)]" : "border-transparent group-hover:bg-white/[0.06]",
             )}
           >
-            <Icon className="size-[17px]" strokeWidth={active ? 1.9 : 1.6} />
+            <Icon className="size-4" strokeWidth={active ? 1.9 : 1.6} />
           </span>
-          <span className="text-[11px] leading-none whitespace-nowrap">{t(`ws.${entry.id}`)}</span>
+          <span className={cn("text-[11px] leading-none whitespace-nowrap", active && "font-medium")}>{t(`ws.${entry.id}`)}</span>
           {entry.id === "play" && playing && <span className="absolute top-2 right-3 size-1.5 rounded-full bg-success" />}
         </button>
       </TooltipTrigger>
@@ -43,7 +43,7 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           <span className="font-medium">{t(`ws.${entry.id}`)}</span>
           <ShortcutKeys shortcut={entry.shortcut} />
         </span>
-        <span className="text-[11px] opacity-70">{t(`ws.${entry.id}.hint`)}</span>
+        <span className="text-[11px] text-muted-foreground">{t(`ws.${entry.id}.hint`)}</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -56,7 +56,7 @@ export function ActivityRail() {
     <nav aria-label="Workspaces" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 px-1 pb-2">
       {primary.map((entry) => <RailButton key={entry.id} entry={entry} />)}
       <div className="mt-auto flex flex-col gap-0.5 pt-2">
-        <span className="mx-auto mb-1 h-px w-6 bg-white/10" aria-hidden />
+        <span className="mx-auto mb-1 h-px w-6 bg-edge-strong" aria-hidden />
         {secondary.map((entry) => <RailButton key={entry.id} entry={entry} />)}
       </div>
     </nav>

@@ -80,7 +80,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
   const crumbs = collection.type === "folder" && collection.rel ? collection.rel.split("/") : null;
 
   return (
-    <header className="hairline-b flex h-10 shrink-0 items-center gap-1.5 pr-2 pl-3">
+    <header className="hairline-b flex h-11 shrink-0 items-center gap-1.5 pr-2 pl-3">
       <div className="flex min-w-0 flex-1 items-center gap-1 text-xs">
         {crumbs ? (
           <nav className="flex min-w-0 items-center gap-0.5 overflow-hidden" aria-label={t("toolbar.path")}>
@@ -488,14 +488,14 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
       onPointerDown={(event) => onPointerDown(event, item)}
       onDoubleClick={() => onDoubleClick(item)}
       className={cn(
-        "group flex flex-col overflow-hidden rounded-lg border transition-colors duration-150",
-        selected ? "border-iris/60 bg-iris/12" : "border-transparent hover:bg-white/[0.04]",
-        focused && !selected && "border-white/15",
-        dropOver && "border-iris bg-iris/20",
+        "group flex flex-col overflow-hidden rounded-lg border bg-surface-2 shadow-[var(--shadow-card)] transition-[border-color,background-color,box-shadow] duration-150",
+        selected ? "border-blue bg-[#0d1520] shadow-[0_0_0_1px_var(--blue)]" : "border-edge hover:border-edge-hover",
+        focused && !selected && "border-edge-hover",
+        dropOver && "border-blue bg-blue/15",
       )}
       style={{width: size}}
     >
-      <div className={cn("well relative flex items-center justify-center overflow-hidden rounded-[7px]", item.type === "file" && item.entry.kind === "image" && meta?.alpha && "checker")} style={{height: thumbHeight}}>
+      <div className={cn("relative flex items-center justify-center overflow-hidden border-b border-edge bg-black", item.type === "file" && item.entry.kind === "image" && meta?.alpha && "checker")} style={{height: thumbHeight}}>
         {item.type === "folder" ? (
           <div className="flex flex-col items-center gap-1">
             <FolderGlyph className="size-8 text-muted-foreground/80" />
@@ -513,8 +513,8 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
           </>
         )}
       </div>
-      <div className="flex min-h-0 flex-col justify-center px-1.5" style={{height: LABEL}}>
-        <span className={cn("truncate text-xs", selected ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")} title={item.type === "file" ? item.entry.rel : item.node.rel}>
+      <div className="flex min-h-0 flex-col justify-center px-2" style={{height: LABEL - 2}}>
+        <span className={cn("truncate text-xs font-medium", selected ? "text-foreground" : "text-foreground/90 group-hover:text-foreground")} title={item.type === "file" ? item.entry.rel : item.node.rel}>
           {item.type === "folder" ? item.node.name : item.entry.name}
         </span>
         {item.type === "file" && (
@@ -608,7 +608,7 @@ function GridView({items}: {items: BrowserItem[]}) {
               </div>
             ))}
           </div>
-          {marquee.rect && <div className="pointer-events-none absolute rounded-sm border border-iris/70 bg-iris/10" style={marquee.rect} />}
+          {marquee.rect && <div className="pointer-events-none absolute rounded-sm border border-blue/70 bg-blue/10" style={marquee.rect} />}
         </div>
       </ContextMenuTrigger>
       <ItemMenu />
@@ -659,9 +659,9 @@ const ListRow = memo(function ListRow({item, selected, focused, onPointerDown, o
       onDoubleClick={() => onDoubleClick(item)}
       className={cn(
         "absolute left-0 grid w-full items-center gap-3 px-3 text-xs",
-        selected ? "bg-iris/14 text-foreground" : "text-muted-foreground hover:bg-white/[0.04]",
-        focused && "shadow-[inset_2px_0_0_var(--iris)]",
-        dropOver && "bg-iris/25",
+        selected ? "bg-blue/14 text-foreground" : "text-muted-foreground hover:bg-white/[0.04]",
+        focused && "shadow-[inset_2px_0_0_var(--blue)]",
+        dropOver && "bg-blue/25",
       )}
       style={{top, height: ROW, gridTemplateColumns: template}}
     >
@@ -758,7 +758,7 @@ function ListView({items}: {items: BrowserItem[]}) {
                 );
               })}
             </div>
-            {marquee.rect && <div className="pointer-events-none absolute rounded-sm border border-iris/70 bg-iris/10" style={marquee.rect} />}
+            {marquee.rect && <div className="pointer-events-none absolute rounded-sm border border-blue/70 bg-blue/10" style={marquee.rect} />}
           </div>
         </ContextMenuTrigger>
         <ItemMenu />
@@ -827,7 +827,7 @@ export function Browser() {
         <HealthBanner>
           <span className="flex-1">{t("health.unused.explain")}</span>
           {includedCount > 0 && (
-            <button type="button" className="shrink-0 text-iris hover:underline" onClick={() => setShowIncluded(!showIncluded)}>
+            <button type="button" className="shrink-0 text-blue hover:underline" onClick={() => setShowIncluded(!showIncluded)}>
               {showIncluded ? t("health.unused.hideIncluded") : t("health.unused.showIncluded", {count: includedCount})}
             </button>
           )}

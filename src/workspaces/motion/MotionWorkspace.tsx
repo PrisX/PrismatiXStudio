@@ -74,7 +74,7 @@ function FileRow({path, active, onOpen, onDuplicate, onDelete, meta}: {
   const rel = useProject((state) => state.rel);
   const folder = dirname(rel(path));
   return (
-    <div className={cn("group/file flex items-center rounded-md transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}>
+    <div className={cn("group/file flex items-center rounded-md transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left">
         <span className={cn("w-full truncate text-xs", active ? "text-foreground" : "text-muted-foreground group-hover/file:text-foreground")}>
           {basename(path).replace(/\.[^.]+$/u, "")}
@@ -123,9 +123,9 @@ function SubNav<T extends string>({items, value, onChange, label}: {items: {id: 
           type="button"
           onClick={() => onChange(id)}
           className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors",
-            value === id ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            value === id ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
         >
-          <Icon className={cn("size-3.5", value === id ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+          <Icon className={cn("size-3.5", value === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
           {label(id)}
         </button>
       ))}
@@ -163,9 +163,9 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
             type="button"
             onClick={() => ui.setSection(id)}
             className={cn("flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors",
-              ui.section === id ? "bg-white/[0.09] text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              ui.section === id ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
-            <Icon className={cn("size-4", ui.section === id ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+            <Icon className={cn("size-4", ui.section === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs">{t(`section.${id}`)}</span>
               <span className="block truncate text-2xs text-faint-foreground">{t(`section.${id}.hint`)}</span>

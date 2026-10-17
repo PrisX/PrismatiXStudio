@@ -247,7 +247,7 @@ function Declarations({manifest, issues, stories, scriptText, selected, onSelect
         key={`${kind}-${index}`}
         type="button"
         onClick={() => onSelect({kind, index})}
-        className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+        className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-xs text-foreground">{item.id}</span>
@@ -306,7 +306,7 @@ function Declarations({manifest, issues, stories, scriptText, selected, onSelect
 function ListHeading({label, hint, onAdd, addLabel}: {label: string; hint: string; onAdd(): void; addLabel: string}) {
   return (
     <div className="flex items-center gap-1 px-2 pt-2 pb-1" title={hint}>
-      <span className="flex-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{label}</span>
+      <span className="flex-1 text-xs font-medium text-muted-foreground">{label}</span>
       <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
         <Plus className="size-3" />
       </button>
@@ -441,9 +441,9 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
                   type="button"
                   aria-pressed={on}
                   onClick={() => set({capabilities: on ? capabilities.filter((item) => item !== capability) : [...capabilities, capability]})}
-                  className={cn("flex items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-colors", on ? "border-iris/35 bg-iris/10" : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]")}
+                  className={cn("flex items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-colors", on ? "border-blue/35 bg-blue/10" : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]")}
                 >
-                  <span className={cn("mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-iris bg-iris text-primary-foreground" : "border-white/20")}>
+                  <span className={cn("mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-blue bg-blue text-primary-foreground" : "border-white/20")}>
                     {on && <Check className="size-2.5" strokeWidth={3} />}
                   </span>
                   <span className="min-w-0">

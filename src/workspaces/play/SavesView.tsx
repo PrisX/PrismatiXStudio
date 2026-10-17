@@ -101,7 +101,7 @@ export function SavesView() {
                 key={item.path}
                 type="button"
                 onClick={() => void inspect(item.path)}
-                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]", save === item.path && "bg-iris/12")}
+                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]", save === item.path && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}
               >
                 <Save className={cn("size-3.5 shrink-0", isSave ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                 <span className="min-w-0 flex-1">
@@ -212,7 +212,7 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
       {anchor && typeof anchor === "object" && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("saves.anchor")}</p>
+            <p className="text-xs font-medium text-muted-foreground">{t("saves.anchor")}</p>
             {typeof sourceId === "string" && (
               <Button size="xs" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => void findSource()}>{t("saves.findSource")}</Button>
             )}
@@ -222,12 +222,12 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
       )}
       {variables && typeof variables === "object" && !Array.isArray(variables) && (
         <div className="space-y-1.5">
-          <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("saves.variables")}</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("saves.variables")}</p>
           <Facts className="font-mono" rows={Object.entries(variables).map(([key, item]) => [key, JSON.stringify(item)])} />
         </div>
       )}
       <div className="space-y-1.5">
-        <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("saves.raw")}</p>
+        <p className="text-xs font-medium text-muted-foreground">{t("saves.raw")}</p>
         <div className="well overflow-x-auto rounded-md p-2 font-mono text-[11px] leading-[18px]">
           <JsonNode name={null} value={value} depth={0} />
         </div>

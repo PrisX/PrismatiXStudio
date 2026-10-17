@@ -148,7 +148,7 @@ export default function ExtensionsWorkspace() {
                   key={entry.path}
                   type="button"
                   onClick={() => selectExtension(entry.path)}
-                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                  className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
                 >
                   <Zap className={cn("size-3.5 shrink-0", active ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
@@ -169,7 +169,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "macros"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "macros" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "macros" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <Sparkles className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{t("list.macros.overview")}</span>
@@ -189,7 +189,7 @@ export default function ExtensionsWorkspace() {
                       key={`${macro.path}-${macro.name}-${macro.line}`}
                       type="button"
                       onClick={() => setSelection({kind: "macro", path: macro.path, name: macro.name})}
-                      className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                      className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
                     >
                       <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{macro.name}</span>
                       <span className="text-2xs text-faint-foreground tabular-nums">{macro.params.length}</span>
@@ -204,7 +204,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "host"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "host" ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "host" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <Server className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{t("list.host.contract")}</span>
@@ -305,7 +305,7 @@ function ListGroup({title, hint, onAdd, addLabel, children}: {title: string; hin
   return (
     <div className="pt-3">
       <div className="flex items-center gap-1 px-2 pb-1" title={hint}>
-        <span className="flex-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{title}</span>
+        <span className="flex-1 text-xs font-medium text-muted-foreground">{title}</span>
         {onAdd && (
           <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
             <Plus className="size-3" />

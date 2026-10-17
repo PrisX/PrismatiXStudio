@@ -97,8 +97,8 @@ function Playhead({zoom, height, scroller}: {zoom: number; height: number; scrol
     if (left > visibleRight - 40 || left < element.scrollLeft + labelWidth) element.scrollLeft = Math.max(0, left - labelWidth - 60);
   }, [left, playing, scroller]);
   return (
-    <div className="pointer-events-none absolute top-0 z-20 w-px bg-iris" style={{left, height}}>
-      <span className="absolute -top-px -left-[5px] h-3 w-[11px] rounded-b-[3px] bg-iris" />
+    <div className="pointer-events-none absolute top-0 z-20 w-px bg-blue" style={{left, height}}>
+      <span className="absolute -top-px -left-[5px] h-3 w-[11px] rounded-b-[3px] bg-blue" />
     </div>
   );
 }
@@ -119,7 +119,7 @@ function KeyDiamond({x, selected, tone, step, kind, data, title}: {
       title={title}
       className={cn(
         "absolute top-1/2 z-[1] flex size-3 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center",
-        selected ? "text-iris" : tone,
+        selected ? "text-blue" : tone,
       )}
       style={{left: x}}
     >
@@ -128,7 +128,7 @@ function KeyDiamond({x, selected, tone, step, kind, data, title}: {
           "pointer-events-none block rotate-45 rounded-[2px] border transition-colors duration-150",
           kind === "summary" ? "size-[7px]" : "size-[9px]",
           step ? "rounded-none" : "",
-          selected ? "border-iris bg-iris shadow-[0_0_0_3px_var(--iris-soft)]" : "border-current bg-current/35",
+          selected ? "border-blue bg-blue shadow-[0_0_0_3px_var(--blue-soft)]" : "border-current bg-current/35",
         )}
       />
     </span>
@@ -500,7 +500,7 @@ export function Timeline() {
         <IconButton icon={SkipBack} label={t("transport.start")} shortcut="home" onClick={() => goTo("start")} />
         <IconButton icon={ChevronLeft} label={t("transport.prevKey")} shortcut="shift+arrowleft" onClick={() => jumpKey(-1)} />
         <IconButton icon={playing ? Pause : Play} label={playing ? t("transport.pause") : t("transport.play")} shortcut="space" onClick={togglePlay} size="md"
-          className={cn(playing && "text-iris")} />
+          className={cn(playing && "text-blue")} />
         <IconButton icon={ChevronRight} label={t("transport.nextKey")} shortcut="shift+arrowright" onClick={() => jumpKey(1)} />
         <IconButton icon={SkipForward} label={t("transport.end")} shortcut="end" onClick={() => goTo("end")} />
         <div className="ml-1 flex items-baseline gap-1 font-mono text-xs tabular-nums">
@@ -523,7 +523,7 @@ export function Timeline() {
         <IconButton icon={Repeat} label={t("transport.loopPreview")} active={loopPreview} onClick={() => useClip.getState().set({loopPreview: !loopPreview})} />
         <IconButton icon={Magnet} label={t("transport.snap")} active={snap} onClick={() => useClip.getState().set({snap: !snap})} />
         <ToolbarDivider />
-        <IconButton icon={Diamond} label={t("key.add")} shortcut="k" onClick={addKeyAtPlayhead} className={cn(keyCountAtPlayhead > 0 && "text-iris")} />
+        <IconButton icon={Diamond} label={t("key.add")} shortcut="k" onClick={addKeyAtPlayhead} className={cn(keyCountAtPlayhead > 0 && "text-blue")} />
         <IconButton icon={Trash2} label={t("key.delete")} shortcut="delete" tone="danger" disabled={selectedKeys.length === 0 && !selectedMarker} onClick={deleteSelection} />
         <span className="text-2xs text-faint-foreground tabular-nums">{selectedKeys.length > 0 ? t("key.selected", {count: selectedKeys.length}) : ""}</span>
         <div className="ml-auto flex items-center gap-0.5">
@@ -535,7 +535,7 @@ export function Timeline() {
             step={0.01}
             value={Math.log(zoom)}
             onChange={(event) => useClip.getState().set({zoom: Math.exp(Number(event.target.value))})}
-            className="h-1 w-24 cursor-pointer accent-[var(--iris)]"
+            className="h-1 w-24 cursor-pointer accent-[var(--blue)]"
             aria-label={t("zoom.label")}
           />
           <IconButton icon={ZoomIn} label={t("zoom.in")} shortcut="=" onClick={() => useClip.getState().set({zoom: Math.min(4000, zoom * 1.4)})} />
@@ -548,9 +548,9 @@ export function Timeline() {
           <div ref={content} className="relative" style={{width: labelWidth + laneWidth, minHeight: totalHeight}}>
             {/* Ruler row */}
             <div className="sticky top-0 z-30 flex" style={{height: rulerHeight}}>
-              <div className="glass-strong hairline-b sticky left-0 z-10 flex shrink-0 items-center gap-1 border-r border-white/[0.06] px-2" style={{width: labelWidth}}>
+              <div className="hairline-b sticky left-0 z-10 bg-surface flex shrink-0 items-center gap-1 border-r border-white/[0.06] px-2" style={{width: labelWidth}}>
                 <Layers className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
-                <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("timeline.layers")}</span>
+                <span className="text-xs font-semibold text-foreground">{t("timeline.layers")}</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <IconButton icon={Plus} label={t("layer.add")} className="ml-auto size-6" />
@@ -561,7 +561,7 @@ export function Timeline() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <div className="hairline-b bg-[var(--glass-strong)] backdrop-blur-xl" style={{width: laneWidth}}>
+              <div className="hairline-b bg-surface" style={{width: laneWidth}}>
                 <Ruler doc={doc} zoom={zoom} width={laneWidth} onScrub={scrub} />
               </div>
             </div>
@@ -569,7 +569,7 @@ export function Timeline() {
             <div onPointerDown={onLanesPointerDown} onDoubleClick={onLanesDoubleClick} className="relative">
               {/* Audio markers */}
               <div className="flex" style={{height: markerRow}}>
-                <div className="hairline-b sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-white/[0.06] bg-[oklch(0.17_0.005_285)] px-2" style={{width: labelWidth}}>
+                <div className="hairline-b sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-white/[0.06] bg-[oklch(0.17_0_0)] px-2" style={{width: labelWidth}}>
                   <AudioLines className="size-3.5 text-cat-audio" strokeWidth={1.75} />
                   <span className="text-xs text-muted-foreground">{t("timeline.audio")}</span>
                   <IconButton icon={Plus} label={t("marker.add")} className="ml-auto size-6" onClick={addMarker} onPointerDown={(event) => event.stopPropagation()} />
@@ -583,7 +583,7 @@ export function Timeline() {
                       title={`${marker.id} · ${marker.audio || "—"} (${marker.bus})`}
                       className={cn(
                         "absolute top-1 bottom-1 flex max-w-40 cursor-grab items-center gap-1 rounded-r-[4px] border-l-2 pr-1.5 pl-1 text-[10px] whitespace-nowrap",
-                        selectedMarker === marker.id ? "border-iris bg-iris/20 text-iris" : "border-cat-audio bg-cat-audio/10 text-cat-audio",
+                        selectedMarker === marker.id ? "border-blue bg-blue/20 text-blue" : "border-cat-audio bg-cat-audio/10 text-cat-audio",
                         !marker.audio && "border-dashed",
                       )}
                       style={{left: xOf(marker.time / rate(doc), zoom)}}
@@ -621,7 +621,7 @@ export function Timeline() {
                         }}
                         className={cn(
                           "hairline-b sticky left-0 z-10 flex shrink-0 cursor-default items-center gap-1 border-r border-white/[0.06] pr-1 transition-colors",
-                          isSelected ? "bg-[oklch(0.24_0.03_275)]" : "bg-[oklch(0.17_0.005_285)] hover:bg-[oklch(0.19_0.005_285)]",
+                          isSelected ? "bg-[oklch(0.24_0.03_255)]" : "bg-[oklch(0.17_0_0)] hover:bg-[oklch(0.19_0_0)]",
                         )}
                         style={{width: labelWidth, paddingLeft: 6 + row.depth * 14}}
                       >
@@ -668,7 +668,7 @@ export function Timeline() {
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
-                      <div data-kind="lane" data-layer={layer.id} className={cn("hairline-b relative", isSelected && "bg-iris/[0.04]")} style={{width: laneWidth}}>
+                      <div data-kind="lane" data-layer={layer.id} className={cn("hairline-b relative", isSelected && "bg-blue/[0.04]")} style={{width: laneWidth}}>
                         {[...summary.entries()].map(([seconds, selected]) => (
                           <KeyDiamond key={seconds} kind="summary" x={xOf(seconds, zoom)} selected={selected} tone="text-white/45"
                             data={{layer: layer.id, seconds: String(seconds)}} />
@@ -692,7 +692,7 @@ export function Timeline() {
                       }}
                       className={cn(
                         "hairline-b sticky left-0 z-10 flex shrink-0 items-center gap-1 border-r border-white/[0.06] pr-1",
-                        active ? "bg-[oklch(0.2_0.012_275)]" : "bg-[oklch(0.155_0.005_285)]",
+                        active ? "bg-[oklch(0.2_0.012_255)]" : "bg-[oklch(0.155_0_0)]",
                       )}
                       style={{width: labelWidth, paddingLeft: 30 + row.depth * 14}}
                     >
@@ -706,7 +706,7 @@ export function Timeline() {
                           store.commit(result.doc);
                           store.setSelectedKeys(result.added ? [result.added] : []);
                         }}
-                        className={cn("flex size-5 items-center justify-center rounded hover:bg-white/[0.07]", atPlayhead ? "text-iris" : animated ? propertyTone[property] : "text-faint-foreground")}
+                        className={cn("flex size-5 items-center justify-center rounded hover:bg-white/[0.07]", atPlayhead ? "text-blue" : animated ? propertyTone[property] : "text-faint-foreground")}
                       >
                         <Diamond className={cn("size-3", atPlayhead && "fill-current")} strokeWidth={1.75} />
                       </button>
@@ -745,7 +745,7 @@ export function Timeline() {
                 <div className="sticky left-0 px-4 py-6 text-xs text-faint-foreground" style={{width: labelWidth + 240}}>{t("timeline.empty")}</div>
               )}
               {marquee && (
-                <div className="pointer-events-none absolute z-40 rounded-[3px] border border-iris/70 bg-iris/10"
+                <div className="pointer-events-none absolute z-40 rounded-[3px] border border-blue/70 bg-blue/10"
                   style={{left: marquee.x, top: marquee.y - rulerHeight, width: marquee.w, height: marquee.h}} />
               )}
             </div>

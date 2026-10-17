@@ -116,7 +116,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
             onClick={() => setKind(option)}
             className={cn(
               "flex flex-col items-start gap-0.5 rounded-lg border px-2 py-1.5 text-left transition-colors duration-150",
-              kind === option ? "border-iris/50 bg-iris/12" : "border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]",
+              kind === option ? "border-blue/50 bg-blue/12" : "border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]",
             )}
           >
             <span className={cn("flex items-center gap-1 text-xs font-medium", kind === option ? "text-foreground" : "text-muted-foreground")}>

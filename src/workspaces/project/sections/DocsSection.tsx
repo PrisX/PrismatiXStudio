@@ -236,7 +236,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="hairline-b flex h-10 shrink-0 items-center gap-2 px-3">
+        <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
           <IconButton icon={ArrowLeft} label={t("docs.back")} disabled={history.length === 0} onClick={back} />
           <span className="min-w-0 truncate text-xs text-foreground">{current?.title ?? t("docs.title")}</span>
           {current && <span className="hidden truncate font-mono text-2xs text-faint-foreground lg:inline">{current.path.startsWith(`${root}/`) ? current.path.slice(root.length + 1) : current.path.split("/").slice(-2).join("/")}</span>}
@@ -282,7 +282,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
 function DocGroup({title, icon: Icon, children}: {title: string; icon: typeof Library; children: React.ReactNode}) {
   return (
     <div className="pt-3">
-      <p className="flex items-center gap-1.5 px-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
+      <p className="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground">
         <Icon className="size-3" strokeWidth={1.75} /> {title}
       </p>
       <div className="space-y-px">{children}</div>
@@ -297,7 +297,7 @@ function DocLink({doc, active, onClick}: {doc: DocEntry; active: boolean; onClic
       onClick={onClick}
       className={cn(
         "flex h-7 w-full items-center rounded-md px-2 text-left text-xs transition-colors",
-        active ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+        active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
       )}
       title={doc.path}
     >

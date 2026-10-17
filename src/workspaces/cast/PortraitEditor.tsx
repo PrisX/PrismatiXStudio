@@ -72,7 +72,7 @@ export function LayersView({info, handle, portraits}: {
     <div className="flex min-h-0 flex-1">
       <div className="flex w-56 shrink-0 flex-col border-r border-white/[0.06]">
         <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-3">
-          <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("layers.portraits")}</span>
+          <span className="text-xs font-semibold text-foreground">{t("layers.portraits")}</span>
           <IconButton icon={Plus} label={t("layers.newPortrait")} className="ml-auto" onClick={() => setCreating(true)} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
@@ -124,7 +124,7 @@ function PortraitRow({path, label, active, doc, action}: {path: string; label: s
       tabIndex={0}
       onClick={() => useCastUi.getState().set({portrait: path, layer: null, hiddenLayers: []})}
       onKeyDown={(event) => event.key === "Enter" && useCastUi.getState().set({portrait: path, layer: null, hiddenLayers: []})}
-      className={cn("group flex items-center gap-2 rounded-md px-1.5 py-1 text-left", active ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+      className={cn("group flex items-center gap-2 rounded-md px-1.5 py-1 text-left", active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
     >
       <span className="checker h-10 w-8 shrink-0 overflow-hidden rounded-[4px]">
         {doc && <PortraitSvg doc={doc} className="size-full" version={versions} />}
@@ -337,7 +337,7 @@ function PortraitCanvas({path}: {path: string}) {
                   width={Math.max(0, selectedLayer.width)}
                   height={Math.max(0, selectedLayer.height)}
                   fill="none"
-                  stroke="var(--iris)"
+                  stroke="var(--blue)"
                   strokeWidth={1.5}
                   vectorEffect="non-scaling-stroke"
                   pointerEvents="none"
@@ -564,7 +564,7 @@ function LayerRow({index, layer, selected, hidden, issue, onSelect, onToggle, on
       ref={sortable.setNodeRef}
       style={{transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition}}
       onClick={onSelect}
-      className={cn("group flex h-9 items-center gap-1.5 rounded-md pr-1 pl-0.5", selected ? "bg-iris/15" : "hover:bg-white/[0.05]", sortable.isDragging && "z-10 bg-white/[0.08]")}
+      className={cn("group flex h-9 items-center gap-1.5 rounded-md pr-1 pl-0.5", selected ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]", sortable.isDragging && "z-10 bg-white/[0.08]")}
     >
       <span {...sortable.attributes} {...sortable.listeners} className="flex h-full w-4 cursor-grab items-center justify-center text-faint-foreground" aria-label={t("layers.drag")}>
         <GripVertical className="size-3" strokeWidth={1.75} />

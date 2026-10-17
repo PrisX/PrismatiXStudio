@@ -67,8 +67,8 @@ export function OutputView() {
               const verifyTask = tasks[`ship.verify:${item.path}`];
               const relative = item.path.startsWith(`${root}/`) ? item.path.slice(root.length + 1) : item.path;
               return (
-                <div key={item.path} className="flex items-center gap-3 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+                <div key={item.path} className="flex items-center gap-3 card rounded-lg px-3 py-2.5">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
                     <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
                   </div>
                   <div className="min-w-0 flex-1">

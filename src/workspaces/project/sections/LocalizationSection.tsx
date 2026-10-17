@@ -218,7 +218,7 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
             onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && addKey()}
             placeholder={field === "strings" ? "ui.start" : "title.logo"}
             spellCheck={false}
-            className={cn("well h-7 w-52 rounded-md px-2 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground focus:border-ring/60", newKey && (!keyValid || keys.includes(newKey.trim())) && "text-danger")}
+            className={cn("field h-7 w-52 rounded-md px-2 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground", newKey && (!keyValid || keys.includes(newKey.trim())) && "text-danger")}
           />
           <TextButton icon={Plus} tone="primary" disabled={!keyValid || keys.includes(newKey.trim()) || usable.length === 0} onClick={addKey}>{t("l10n.addKey")}</TextButton>
         </div>
@@ -226,7 +226,7 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
       <p className="pb-2 text-2xs text-faint-foreground">{field === "strings" ? t("l10n.strings.hint") : t("l10n.resources.hint")}</p>
       <div className="well flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
-          <div className="sticky top-0 z-10 grid min-w-max gap-0 border-b border-white/[0.07] bg-[oklch(0.15_0.005_285)] text-2xs text-faint-foreground" style={{gridTemplateColumns: columns}}>
+          <div className="sticky top-0 z-10 grid min-w-max gap-0 border-b border-white/[0.07] bg-[oklch(0.15_0_0)] text-2xs text-faint-foreground" style={{gridTemplateColumns: columns}}>
             <div className="px-3 py-2 font-medium">{t("l10n.key")}</div>
             {usable.map((state) => <div key={state.locale} className="px-3 py-2 font-mono font-medium">{state.locale}</div>)}
             <div />

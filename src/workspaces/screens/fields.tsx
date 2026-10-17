@@ -92,7 +92,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
                 type="button"
                 title={path}
                 onClick={() => pick(path)}
-                className={cn("checker group relative aspect-square overflow-hidden rounded-md ring-1 ring-white/[0.06] hover:ring-white/30", (path === value || path === preview) && "ring-2 ring-iris")}
+                className={cn("checker group relative aspect-square overflow-hidden rounded-md ring-1 ring-white/[0.06] hover:ring-white/30", (path === value || path === preview) && "ring-2 ring-blue")}
               >
                 <img src={fileUrl(`${root}/${path}`, revision)} alt="" loading="lazy" className="size-full object-contain" />
                 <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-[9px] text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
@@ -138,7 +138,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
           title={t("field.negate")}
           aria-pressed={negated}
           onClick={() => path && onCommit(negated ? path : `!${path}`)}
-          className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-mono text-xs transition-colors", negated ? "bg-iris/15 text-iris" : "text-faint-foreground hover:bg-white/[0.06] hover:text-foreground")}
+          className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-mono text-xs transition-colors", negated ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-faint-foreground hover:bg-white/[0.06] hover:text-foreground")}
         >
           !
         </button>

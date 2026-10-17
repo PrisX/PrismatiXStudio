@@ -127,7 +127,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
                 }}
                 className={cn(
                   "h-6 rounded-full border px-2.5 font-mono text-2xs transition-colors",
-                  on ? "border-iris/40 bg-iris/15 text-iris" : "border-white/[0.08] text-muted-foreground hover:text-foreground",
+                  on ? "border-edge-hover bg-surface-3 text-foreground" : "border-white/[0.08] text-muted-foreground hover:text-foreground",
                   missing && "border-danger/40 bg-danger/12 text-danger",
                 )}
                 title={t(`capability.${capability}`)}
@@ -246,7 +246,7 @@ export function Block({title, description, children}: {title: React.ReactNode; d
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+        <h3 className="text-xs font-semibold text-foreground">{title}</h3>
         {description && <p className="mt-0.5 text-2xs leading-snug text-faint-foreground">{description}</p>}
       </div>
       {children}

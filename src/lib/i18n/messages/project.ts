@@ -37,6 +37,7 @@ export const project = defineMessages({
     "ui.jsonError": "JSON 格式錯誤（第 {line} 行第 {column} 欄），修正前不會寫入檔案",
     "ui.jsonPending": "有尚未套用的修改",
     "ui.jsonSynced": "與檔案一致",
+    "ui.autosaved": "變更會自動儲存到專案檔案",
 
     "general.title": "一般",
     "general.description": "遊戲的名稱、版本、畫面大小與語言。這些設定寫在 prismatix.json，未填的欄位使用引擎預設值。",
@@ -498,6 +499,7 @@ export const project = defineMessages({
     "ui.jsonError": "Invalid JSON (line {line}, column {column}); nothing is written until it parses",
     "ui.jsonPending": "Changes not applied yet",
     "ui.jsonSynced": "Matches the file",
+    "ui.autosaved": "Changes save to the project files automatically",
 
     "general.title": "General",
     "general.description": "The game's name, versions, screen size and languages. Stored in prismatix.json; anything left empty uses the engine default.",

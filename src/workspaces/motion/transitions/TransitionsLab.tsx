@@ -116,7 +116,7 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
             const active = chosen.includes(pattern);
             return (
               <button key={pattern} type="button" onClick={() => setChosen((list) => (active ? list.filter((item) => item !== pattern) : [...list, pattern]))}
-                className={cn("flex flex-col gap-1 rounded-md p-1 ring-1 ring-white/10 hover:bg-white/[0.05]", active && "bg-iris/10 ring-iris/60")}>
+                className={cn("flex flex-col gap-1 rounded-md p-1 ring-1 ring-white/10 hover:bg-white/[0.05]", active && "bg-blue/10 ring-blue/60")}>
                 <img src={thumbs[pattern]} alt="" className="aspect-video w-full rounded-[4px]" />
                 <span className="truncate font-mono text-[10px] text-muted-foreground">{pattern}</span>
               </button>
@@ -261,13 +261,13 @@ function TransitionTab() {
           }>
             <div className="grid grid-cols-3 gap-1.5">
               <button type="button" onClick={() => setRule(undefined)}
-                className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && "bg-iris/12 ring-iris/50")}>
+                className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && "bg-blue/12 ring-blue/50")}>
                 <span className="flex aspect-video w-full overflow-hidden rounded-[4px] ring-1 ring-white/10"><span className="flex-1 bg-black" /><span className="flex-1 bg-white/60" /></span>
                 <span className="truncate text-[10px] text-muted-foreground">{t("transitions.crossfade")}</span>
               </button>
               {rules.map((item) => (
                 <button key={item.value} type="button" title={item.value} onClick={() => setRule(item.value)}
-                  className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", rule === item.value && "bg-iris/12 ring-iris/50")}>
+                  className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", rule === item.value && "bg-blue/12 ring-blue/50")}>
                   <Thumb path={item.path} className="aspect-video w-full" />
                   <span className="truncate font-mono text-[10px] text-muted-foreground">{item.value}</span>
                 </button>
@@ -278,7 +278,7 @@ function TransitionTab() {
             {rule && (
               <ControlRow label="vague" hint={t("transitions.vagueHint")}>
                 <div className="flex items-center gap-2">
-                  <input type="range" min={0} max={255} value={vague} onChange={(event) => setVague(Number(event.target.value))} className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--iris)]" />
+                  <input type="range" min={0} max={255} value={vague} onChange={(event) => setVague(Number(event.target.value))} className="h-1 min-w-0 flex-1 cursor-pointer accent-[var(--blue)]" />
                   <NumberInput value={vague} min={0} max={255} step={1} onCommit={(value) => setVague(Math.round(value ?? defaultVague))} className="w-20" />
                 </div>
               </ControlRow>

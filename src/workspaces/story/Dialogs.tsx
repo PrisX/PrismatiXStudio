@@ -57,7 +57,7 @@ export function Cheatsheet() {
         <div className="grid grid-cols-1 gap-x-8 gap-y-5 px-5 py-4 sm:grid-cols-2">
           {sections.map((section) => (
             <section key={section.title}>
-              <h3 className="mb-2 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{section.title}</h3>
+              <h3 className="mb-2 text-xs font-semibold text-foreground">{section.title}</h3>
               <ul className="space-y-1">
                 {section.rows.map(([keys, label], index) => (
                   <li key={index} className="flex items-center justify-between gap-3 text-xs">
@@ -73,7 +73,7 @@ export function Cheatsheet() {
             </section>
           ))}
           <section className="sm:col-span-2">
-            <h3 className="mb-1.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("cheat.syntax")}</h3>
+            <h3 className="mb-1.5 text-xs font-semibold text-foreground">{t("cheat.syntax")}</h3>
             <p className="text-xs leading-relaxed text-muted-foreground">{t("cheat.syntaxHint")}</p>
           </section>
         </div>

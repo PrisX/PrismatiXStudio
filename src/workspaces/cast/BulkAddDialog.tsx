@@ -134,7 +134,7 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
   const included = rows.filter((row) => row.include);
   const nameCounts = new Map<string, number>();
   for (const row of included) if (!row.faceFor) nameCounts.set(row.name, (nameCounts.get(row.name) ?? 0) + 1);
-  const status = (row: Row): {tone: "neutral" | "iris" | "warning" | "danger" | "success"; text: string} => {
+  const status = (row: Row): {tone: "neutral" | "blue" | "warning" | "danger" | "success"; text: string} => {
     if (!row.include) return {tone: "neutral", text: t("bulk.status.skipped")};
     if (row.faceFor) return {tone: "neutral", text: t("bulk.status.face", {name: row.faceFor})};
     if (!row.name.trim()) return {tone: "danger", text: t("issue.nameMissing")};

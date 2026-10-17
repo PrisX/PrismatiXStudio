@@ -163,7 +163,7 @@ export function AliasChips({value, onCommit, placeholder, invalid, locked}: {
     setDraft("");
   };
   return (
-    <div className="well flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 py-1 focus-within:border-ring/60">
+    <div className="field flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 py-1">
       {value.map((alias, index) => {
         const bad = invalid?.has(alias) || !isIdentifier(alias);
         return (
@@ -295,7 +295,7 @@ export function useFileInput(onFiles: (files: IncomingFile[]) => void, accept = 
 export function DropHint({active, label}: {active: boolean; label: string}) {
   if (!active) return null;
   return (
-    <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border border-dashed border-iris/60 bg-iris/10 text-xs font-medium text-iris backdrop-blur-[2px]">
+    <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border border-dashed border-blue/60 bg-blue/10 text-xs font-medium text-blue backdrop-blur-[2px]">
       {label}
     </div>
   );

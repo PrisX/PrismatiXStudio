@@ -401,9 +401,9 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
   const errors = all.filter((problem) => problem.severity === "error").length;
   const fileName = path.split("/").pop() ?? path;
   return (
-    <header className="hairline-b flex h-10 shrink-0 items-center gap-1.5 px-2.5">
+    <header className="hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
       <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
-        <h2 className="truncate text-xs font-medium text-foreground">{scene?.title ?? fileName}</h2>
+        <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
         <span className="truncate font-mono text-2xs text-faint-foreground">{scene ? scene.id : path}</span>
         {stats && <span className="hidden truncate text-2xs text-faint-foreground tabular-nums xl:inline">{t("toolbar.stats", {lines: stats.lines, chars: stats.chars})}</span>}
       </div>

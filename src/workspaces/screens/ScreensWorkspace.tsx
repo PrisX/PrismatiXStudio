@@ -3,7 +3,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, BringToFront, CircleAlert, ClipboardPaste, Code2, Copy,
   Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus, Redo2,
-  RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Undo2, Ungroup, ZoomIn, ZoomOut,
+  Puzzle, RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Undo2, Ungroup, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -28,7 +28,7 @@ import {
 } from "@/lib/screens/ops";
 import {convertScreen, regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
-import {EmptyState, IconButton, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
 import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
 import {Button} from "@/components/ui/button";
@@ -46,8 +46,8 @@ import {useProjectFont, type RenderContext} from "./render";
 
 type LeftTab = "layers" | "insert" | "screens";
 
-const statusTone: Record<ScreenStatus, "iris" | "neutral" | "warning" | "danger"> = {
-  studio: "iris", detached: "warning", code: "neutral", canonical: "neutral", missing: "danger",
+const statusTone: Record<ScreenStatus, "blue" | "neutral" | "warning" | "danger"> = {
+  studio: "blue", detached: "warning", code: "neutral", canonical: "neutral", missing: "danger",
 };
 
 function useScreenEntries() {
@@ -218,22 +218,25 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
         key={entry.key}
         type="button"
         onClick={() => onOpen(entry.key)}
-        className="group overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02] text-left transition-[border-color,background-color] duration-150 hover:border-white/20 hover:bg-white/[0.04] focus-visible:border-iris"
+        className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
       >
-        <div className="overflow-hidden border-b border-white/[0.06]">
+        <div className="flex h-12 w-full items-center gap-2.5 border-b border-edge px-3">
+          <IconTile icon={entry.component ? Puzzle : LayoutTemplate} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{entry.route ? t(`stock.${entry.route}` as "stock.title") === `stock.${entry.route}` ? entry.label : t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
+            <span className="block truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">{entry.route ?? entry.source}</span>
+          </span>
+          <StatusPill status={state} />
+        </div>
+        <div className="w-full overflow-hidden bg-black">
           {entry.exists ? <EntryThumbnail entry={entry} status={state} layout={layouts[entry.studioPath]} /> : <div className="checker aspect-video" />}
         </div>
-        <div className="space-y-1.5 px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{entry.route ? t(`stock.${entry.route}` as "stock.title") === `stock.${entry.route}` ? entry.label : t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
-            <StatusPill status={state} />
-          </div>
-          <div className="flex items-center gap-2 text-2xs text-faint-foreground">
-            <span className="min-w-0 flex-1 truncate font-mono">{entry.route ?? entry.source}</span>
+        {problems.length > 0 && (
+          <div className="flex h-9 w-full items-center gap-2 border-t border-edge bg-surface px-3 text-2xs text-faint-foreground">
             {errors > 0 && <Pill tone="danger"><CircleAlert className="size-3" />{errors}</Pill>}
             {errors === 0 && problems.length > 0 && <Pill tone="warning"><TriangleAlert className="size-3" />{problems.length}</Pill>}
           </div>
-        </div>
+        )}
       </button>
     );
   };
@@ -252,20 +255,20 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
             <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{t("home.intro")}</p>
             {routes.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.routes")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{routes.map(card)}</div>
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.routes")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{routes.map(card)}</div>
               </section>
             )}
             {components.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.components")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{components.map(card)}</div>
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.components")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{components.map(card)}</div>
               </section>
             )}
             {others.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("home.unregistered")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">{others.map(card)}</div>
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.unregistered")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{others.map(card)}</div>
               </section>
             )}
           </div>
@@ -285,7 +288,7 @@ function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEn
             key={entry.key}
             type="button"
             onClick={() => onOpen(entry.key)}
-            className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", entry.key === active ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", entry.key === active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
             <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 truncate">{entry.route ?? entry.label}</span>
@@ -687,9 +690,9 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
 
       {/* Centre: toolbar, canvas, problems. */}
       <Panel className="min-w-0 flex-1">
-        <header className="hairline-b flex h-10 shrink-0 items-center gap-1 px-2">
+        <header className="hairline-b flex h-11 shrink-0 items-center gap-1 px-2">
           <div className="flex min-w-0 items-center gap-2 pr-1">
-            <span className="truncate text-xs font-medium text-foreground">{entry.route ?? entry.label}</span>
+            <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{entry.route ?? entry.label}</span>
             <StatusPill status={status} />
           </div>
           <ToolbarDivider />
@@ -918,12 +921,12 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
             <input
               defaultValue={String(value(path) ?? "")}
               onBlur={(event) => setMock(path, event.target.value)}
-              className="well h-7 w-full rounded-md px-2 text-xs text-foreground outline-none focus:border-ring/60"
+              className="field h-7 w-full rounded-md px-2 text-xs text-foreground outline-none"
             />
           </label>
         ))}
         {Object.keys(overrides).length > 0 && (
-          <button type="button" className="text-2xs text-iris hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
+          <button type="button" className="text-2xs text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
         )}
       </PopoverContent>
     </Popover>

@@ -127,7 +127,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <span className="text-2xs text-faint-foreground">{t("macro.name")}</span>
-            <CellInput mono value={macro.name} invalid={nameProblems.length > 0} onCommit={rename} className="well h-8 text-sm" />
+            <CellInput mono value={macro.name} invalid={nameProblems.length > 0} onCommit={rename} className="field h-8 text-sm" />
           </div>
           <div className="flex items-center gap-1 pt-5">
             <Pill tone="neutral">{macro.shared ? t("macro.shared") : t("macro.local")}</Pill>
@@ -149,7 +149,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
               <button
                 type="button"
                 onClick={() => writeParams(macro.params.map((item, at) => (at === index ? (item.defaultRaw === undefined ? {...item, defaultRaw: "\"\""} : {name: item.name}) : item)))}
-                className={cn("h-6 rounded-full border px-2 text-2xs transition-colors", param.defaultRaw === undefined ? "border-iris/40 bg-iris/12 text-iris" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
+                className={cn("h-6 rounded-full border px-2 text-2xs transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
               >
                 {param.defaultRaw === undefined ? t("macro.required") : t("macro.optional")}
               </button>

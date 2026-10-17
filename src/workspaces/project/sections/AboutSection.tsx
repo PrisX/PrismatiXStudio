@@ -92,11 +92,11 @@ export function AboutSection() {
           </div>
         </div>
       </div>
-      <Group title={t("about.runtime")}>
+      <Group title={t("about.runtime")} footer={false}>
         <Row label={t("about.node")}><code className="font-mono text-xs text-foreground">{info?.node ?? "…"}</code></Row>
         <Row label={t("about.platform")}><code className="font-mono text-xs text-foreground">{info?.platform ?? "…"}</code></Row>
       </Group>
-      <Group title={t("about.toolchain")} description={t("about.toolchain.description")}>
+      <Group title={t("about.toolchain")} description={t("about.toolchain.description")} footer={false}>
         <Row label={t("about.cliSource")} hint={t("about.cliSource.hint")}>
           {info?.cliSource ? (
             <span className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function AboutSection() {
         {pathRow(t("about.sdkPath"), info?.sdk ?? null)}
         {pathRow(t("about.engineRoot"), info?.engineRoot ?? null, t("about.engineRoot.hint"))}
       </Group>
-      <Group title={t("about.locations")}>
+      <Group title={t("about.locations")} footer={false}>
         {pathRow(t("about.studioRoot"), info?.studioRoot ?? null)}
         {pathRow(t("about.settingsFile"), info ? join(info.home, ".prismatix-studio", "settings.json") : null, t("about.settingsFile.hint"))}
         {pathRow(t("about.projectRoot"), root)}

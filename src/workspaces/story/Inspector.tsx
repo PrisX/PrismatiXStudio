@@ -37,11 +37,11 @@ import {isPosition, useSpeakerLook} from "./media";
 function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon; tone: string; title: ReactNode; subtitle?: ReactNode; children?: ReactNode}) {
   return (
     <div className="hairline-b flex items-start gap-2.5 px-3 py-3">
-      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tone)}>
+      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md border border-current/20", tone)}>
         <Icon className="size-3.5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">{title}</p>
+        <p className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{title}</p>
         {subtitle && <p className="truncate text-2xs text-faint-foreground">{subtitle}</p>}
       </div>
       <div className="flex shrink-0 items-center">{children}</div>
@@ -133,12 +133,12 @@ function StageThumbnail({blocks, index, line}: {blocks: StoryBlock[]; index: num
   return (
     <div className="hairline-t shrink-0 p-3">
       <div className="mb-2 flex items-baseline justify-between">
-        <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">{t("inspector.stage")}</span>
+        <span className="text-xs font-semibold text-foreground">{t("inspector.stage")}</span>
         <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
       {empty ? (
         <div className="well flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-md px-4 text-center">
-          <span className="flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+          <span className="flex size-8 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
             <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
           </span>
           <div className="space-y-0.5">
@@ -159,7 +159,7 @@ function MultiInspector() {
   const lines = (doc?.starts[last + 1] ?? 0) - (doc?.starts[first] ?? 0);
   return (
     <>
-      <Header icon={MessagesSquare} tone="bg-iris/15 text-iris" title={t("inspector.multi", {count: last - first + 1})} subtitle={t("inspector.blockLines", {from: (doc?.starts[first] ?? 0) + 1, to: (doc?.starts[first] ?? 0) + lines})}>
+      <Header icon={MessagesSquare} tone="bg-blue/15 text-blue" title={t("inspector.multi", {count: last - first + 1})} subtitle={t("inspector.blockLines", {from: (doc?.starts[first] ?? 0) + 1, to: (doc?.starts[first] ?? 0) + lines})}>
         <BlockActions />
       </Header>
     </>

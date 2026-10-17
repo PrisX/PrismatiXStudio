@@ -7,7 +7,7 @@ import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
 import {Button} from "@/components/ui/button";
 import {Picker} from "@/components/studio/fields";
-import {EmptyState, IconButton, NewButton, Panel, PanelHeader, Pill, SearchInput, Segmented} from "@/components/studio/primitives";
+import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {defaultIndex, isPortrait} from "@/lib/cast/character";
 import {manifestEntry} from "@/lib/cast/edit";
 import {emptyUsage, type CharacterUsage} from "@/lib/cast/usage";
@@ -114,23 +114,26 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
     <button
       type="button"
       onClick={() => useCastUi.getState().open(character.path)}
-      className="group flex flex-col overflow-hidden rounded-xl bg-white/[0.025] text-left ring-1 ring-white/[0.07] transition-[background-color,box-shadow] duration-200 hover:bg-white/[0.05] hover:ring-white/15 focus-visible:ring-iris"
+      className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
     >
-      <div className="checker relative aspect-[4/5] overflow-hidden">
-        <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={doc?.nameColor} />} />
+      <div className="flex h-11 w-full shrink-0 items-center gap-2.5 border-b border-edge px-3">
+        <IconTile tint={doc?.nameColor ?? undefined} className="text-[11px] font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{character.displayName}</span>
+          <span className="block truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">@{character.alias}</span>
+        </span>
         {(character.error || unregistered) && (
-          <span className="absolute top-2 right-2 rounded-md bg-black/60 p-1 backdrop-blur-sm" title={character.error ? t("overview.unreadable") : t("overview.unregistered")}>
+          <span title={character.error ? t("overview.unreadable") : t("overview.unregistered")}>
             <TriangleAlert className="size-3.5 text-warning" strokeWidth={1.75} />
           </span>
         )}
       </div>
-      <div className="space-y-1 px-3 py-2.5">
-        <p className="truncate text-sm font-semibold" style={{color: doc?.nameColor ?? undefined}}>{character.displayName}</p>
-        <div className="flex items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground">@{character.alias}</span>
-          <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
-        </div>
-        <p className="text-2xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</p>
+      <div className="checker relative aspect-[4/5] w-full overflow-hidden">
+        <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={doc?.nameColor} />} />
+      </div>
+      <div className="flex h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3">
+        <span className="min-w-0 flex-1 truncate text-2xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
+        <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
       </div>
     </button>
   );
@@ -141,7 +144,7 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
   const rel = useProject((state) => state.rel);
   return (
     <table className="w-full text-xs">
-      <thead className="sticky top-0 z-10 bg-[var(--glass-strong)] text-2xs text-faint-foreground backdrop-blur">
+      <thead className="sticky top-0 z-10 bg-surface text-2xs text-faint-foreground">
         <tr className="hairline-b">
           <th className="w-14 py-2" />
           <th className="px-2 text-left font-normal">{t("field.displayName")}</th>
@@ -184,7 +187,7 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
 
 function Monogram({name, color, small}: {name: string; color?: string; small?: boolean}) {
   return (
-    <div className="flex size-full items-center justify-center bg-[oklch(0.16_0.004_285)]">
+    <div className="flex size-full items-center justify-center bg-surface-2">
       <span className={cn("font-semibold", small ? "text-sm" : "text-4xl")} style={{color: color ?? "var(--muted-foreground)"}}>{Array.from(name)[0] ?? "?"}</span>
     </div>
   );
@@ -203,9 +206,9 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
   const portraits = useDefaultPortraits(characters);
   return (
     <Panel className="w-[280px] shrink-0">
-      <header className="hairline-b flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-1">
+      <header className="hairline-b flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-1">
         <IconButton icon={ArrowLeft} label={t("action.backToCast")} shortcut="escape" onClick={() => ui.open(null)} />
-        <span className="text-xs font-medium text-foreground">{t("title")}</span>
+        <span className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t("title")}</span>
         <span className="ml-0.5 text-2xs text-faint-foreground tabular-nums">{characters.length}</span>
         <IconButton icon={UserRoundPlus} label={t("action.newCharacter")} shortcut="mod+n" className="ml-auto" onClick={onNew} />
       </header>
@@ -220,7 +223,7 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
             onClick={() => ui.open(character.path)}
             className={cn(
               "flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors",
-              character.path === selected ? "bg-iris/15" : "hover:bg-white/[0.05]",
+              character.path === selected ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]",
             )}
           >
             <span className="checker h-9 w-7 shrink-0 overflow-hidden rounded-[4px]">

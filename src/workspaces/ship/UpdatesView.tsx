@@ -63,12 +63,12 @@ function ToolCard({title, description, children, taskKey, args, runLabel, ready,
   const task = useTasks((state) => state.tasks[taskKey]);
   const running = task?.status === "running";
   return (
-    <section className="rounded-lg border border-white/[0.07] bg-white/[0.02]">
+    <section className="card overflow-hidden rounded-lg">
       <header className="px-4 pt-3.5 pb-3">
-        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h3>
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
       </header>
-      <div className="hairline-t space-y-3 px-4 py-3.5">
+      <div className="space-y-3 border-t border-edge bg-surface px-4 py-3.5">
         {children}
         <div className="flex items-center gap-2">
           {args && <span className="min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground">$ prismatix {args.join(" ")}</span>}

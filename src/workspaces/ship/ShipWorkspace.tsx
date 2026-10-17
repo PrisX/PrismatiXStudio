@@ -129,9 +129,9 @@ export default function ShipWorkspace() {
                   type="button"
                   onClick={() => setView(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={cn("group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150", active ? "bg-iris/15" : "hover:bg-white/[0.05]")}
+                  className={cn("group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
                 >
-                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-iris" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-blue" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-xs font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
                     <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{item.hint}</span>

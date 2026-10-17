@@ -559,30 +559,30 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             })}
             {scopeBox && (() => {
               const r = screenRect(scopeBox.rect);
-              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--iris)" strokeOpacity={0.45} strokeDasharray="6 4" />;
+              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--blue)" strokeOpacity={0.45} strokeDasharray="6 4" />;
             })()}
             {flowParents.map((box) => {
               const r = screenRect(box.rect);
-              return <rect key={box.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--iris)" strokeOpacity={0.5} strokeDasharray="4 3" />;
+              return <rect key={box.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--blue)" strokeOpacity={0.5} strokeDasharray="4 3" />;
             })}
             {hoverBox && !gesture.current && (() => {
               const r = screenRect(hoverBox.rect);
-              return <rect x={r.x + 0.5} y={r.y + 0.5} width={Math.max(0, r.w - 1)} height={Math.max(0, r.h - 1)} fill="none" stroke="var(--iris)" strokeWidth={1.5} />;
+              return <rect x={r.x + 0.5} y={r.y + 0.5} width={Math.max(0, r.w - 1)} height={Math.max(0, r.h - 1)} fill="none" stroke="var(--blue)" strokeWidth={1.5} />;
             })()}
             {selectedBoxes.map((box) => {
               const r = screenRect(box.rect);
-              return <rect key={box.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--iris)" strokeWidth={selectedBoxes.length > 1 ? 1 : 1.5} />;
+              return <rect key={box.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--blue)" strokeWidth={selectedBoxes.length > 1 ? 1 : 1.5} />;
             })}
             {gestureView.drop && (() => {
               const r = screenRect(gestureView.drop.rect);
-              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="oklch(0.74 0.13 275 / 0.08)" stroke="var(--iris)" strokeWidth={2} strokeDasharray="6 4" />;
+              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="rgb(82 168 255 / 0.08)" stroke="var(--blue)" strokeWidth={2} strokeDasharray="6 4" />;
             })()}
             {gestureView.ghost && (() => {
               const r = screenRect(gestureView.ghost);
-              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="oklch(0.74 0.13 275 / 0.12)" stroke="var(--iris)" strokeDasharray="3 3" />;
+              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="rgb(82 168 255 / 0.12)" stroke="var(--blue)" strokeDasharray="3 3" />;
             })()}
             {gestureView.insertion && (
-              <line x1={sx(gestureView.insertion.x1)} y1={sy(gestureView.insertion.y1)} x2={sx(gestureView.insertion.x2)} y2={sy(gestureView.insertion.y2)} stroke="var(--iris)" strokeWidth={2.5} strokeLinecap="round" />
+              <line x1={sx(gestureView.insertion.x1)} y1={sy(gestureView.insertion.y1)} x2={sx(gestureView.insertion.x2)} y2={sy(gestureView.insertion.y2)} stroke="var(--blue)" strokeWidth={2.5} strokeLinecap="round" />
             )}
             {gestureView.guides.map((guide, index) => guide.axis === "x"
               ? <line key={index} x1={sx(guide.at)} x2={sx(guide.at)} y1={sy(guide.from)} y2={sy(guide.to)} stroke="var(--guide)" strokeWidth={1} />
@@ -612,7 +612,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             ))}
             {gestureView.marquee && (() => {
               const r = screenRect(gestureView.marquee);
-              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="oklch(0.74 0.13 275 / 0.1)" stroke="var(--iris)" strokeWidth={1} />;
+              return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="rgb(82 168 255 / 0.1)" stroke="var(--blue)" strokeWidth={1} />;
             })()}
           </svg>
 
@@ -630,12 +630,12 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
                   <div
                     key={handle}
                     onPointerDown={(event) => startResize(handle, event)}
-                    className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-iris bg-white shadow-sm"
+                    className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border border-blue bg-white shadow-sm"
                     style={{left: points[handle][0], top: points[handle][1], cursor: handleCursor[handle]}}
                   />
                 ))}
                 <div
-                  className="pointer-events-none absolute -translate-x-1/2 rounded bg-iris px-1.5 py-px font-mono text-[10px] text-black tabular-nums"
+                  className="pointer-events-none absolute -translate-x-1/2 rounded bg-blue px-1.5 py-px font-mono text-[10px] text-black tabular-nums"
                   style={{left: r.x + r.w / 2, top: r.y + r.h + 8}}
                 >
                   {Math.round(bounds.w)} × {Math.round(bounds.h)}
@@ -703,7 +703,7 @@ function InlineText({box, rect, zoom, onDone}: {box: Box; rect: Rect; zoom: numb
           onDone(value);
         }
       }}
-      className="absolute z-10 resize-none rounded-[2px] bg-black/70 p-0 text-white outline-2 outline-iris"
+      className="absolute z-10 resize-none rounded-[2px] bg-black/70 p-0 text-white outline-2 outline-blue"
       style={{left: rect.x, top: rect.y, width: Math.max(rect.w, 60), height: Math.max(rect.h, fontSize * 1.5), fontSize, lineHeight: 1.35}}
     />
   );
@@ -733,7 +733,7 @@ function Rulers({scene, bounds}: {scene: ResolvedScene; bounds: Rect | null}) {
       if (bounds) {
         const start = offset + (horizontal ? bounds.x : bounds.y) * zoom;
         const size = (horizontal ? bounds.w : bounds.h) * zoom;
-        context.fillStyle = "oklch(0.74 0.13 275 / 0.22)";
+        context.fillStyle = "rgb(82 168 255 / 0.22)";
         rect(start, 0, size, rulerSize);
       }
       const extent = horizontal ? scene.width : scene.height;
@@ -774,9 +774,9 @@ function Rulers({scene, bounds}: {scene: ResolvedScene; bounds: Rect | null}) {
   }, [zoom, x, y, viewport.w, viewport.h, scene.width, scene.height, bounds]);
   return (
     <>
-      <canvas ref={top} className="pointer-events-none absolute top-0 left-0 border-b border-white/[0.06] bg-[oklch(0.15_0.004_285/0.92)]" style={{width: viewport.w, height: rulerSize}} />
-      <canvas ref={left} className="pointer-events-none absolute top-0 left-0 border-r border-white/[0.06] bg-[oklch(0.15_0.004_285/0.92)]" style={{width: rulerSize, height: viewport.h}} />
-      <div className="pointer-events-none absolute top-0 left-0 size-5 border-r border-b border-white/[0.06] bg-[oklch(0.15_0.004_285)]" />
+      <canvas ref={top} className="pointer-events-none absolute top-0 left-0 border-b border-white/[0.06] bg-[oklch(0.15_0_0/0.92)]" style={{width: viewport.w, height: rulerSize}} />
+      <canvas ref={left} className="pointer-events-none absolute top-0 left-0 border-r border-white/[0.06] bg-[oklch(0.15_0_0/0.92)]" style={{width: rulerSize, height: viewport.h}} />
+      <div className="pointer-events-none absolute top-0 left-0 size-5 border-r border-b border-white/[0.06] bg-[oklch(0.15_0_0)]" />
     </>
   );
 }

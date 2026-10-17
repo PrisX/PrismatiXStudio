@@ -99,7 +99,7 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             <span className="font-mono text-2xs opacity-55">F5</span>
           </Button>
           <div className="space-y-1.5">
-            <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("preview.fromScene")}</p>
+            <p className="text-xs font-medium text-muted-foreground">{t("preview.fromScene")}</p>
             <Picker
               value={scene?.id}
               options={scenes.map((item) => ({value: item.id, label: item.title, detail: item.title !== item.id ? item.id : undefined}))}

@@ -12,7 +12,7 @@ import {tags} from "@lezer/highlight";
 import {cn} from "@/lib/utils";
 
 // A CodeMirror 6 editor dressed for the Studio's dark glass: recessed well,
-// Geist Mono, iris selection. Shared by the Extensions and Project
+// Geist Mono, blue selection. Shared by the Extensions and Project
 // workspaces for manifests, scripts, macro bodies, JSON and Markdown.
 
 export type CodeLanguage = "json" | "javascript" | "markdown" | "story" | "text";
@@ -28,11 +28,11 @@ const theme = EditorView.theme({
     fontFamily: "\"Geist Mono Variable\", \"Cascadia Mono\", \"SF Mono\", Consolas, \"Microsoft JhengHei UI\", monospace",
     lineHeight: "1.6",
   },
-  ".cm-content": {caretColor: "var(--iris)", padding: "8px 0"},
+  ".cm-content": {caretColor: "var(--blue)", padding: "8px 0"},
   "&.cm-focused": {outline: "none"},
-  ".cm-cursor, .cm-dropCursor": {borderLeftColor: "var(--iris)", borderLeftWidth: "2px"},
+  ".cm-cursor, .cm-dropCursor": {borderLeftColor: "var(--blue)", borderLeftWidth: "2px"},
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection": {
-    backgroundColor: "oklch(0.74 0.13 275 / 0.28) !important",
+    backgroundColor: "rgb(82 168 255 / 0.28) !important",
   },
   ".cm-gutters": {
     backgroundColor: "transparent",
@@ -50,19 +50,19 @@ const theme = EditorView.theme({
     borderRadius: "8px",
     backdropFilter: "blur(24px)",
   },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {backgroundColor: "oklch(0.74 0.13 275 / 0.2)", color: "var(--foreground)"},
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {backgroundColor: "rgb(82 168 255 / 0.2)", color: "var(--foreground)"},
   ".cm-panels": {backgroundColor: "var(--glass-strong)", color: "var(--foreground)"},
   ".cm-panels.cm-panels-top": {borderBottom: "1px solid var(--border)"},
   ".cm-search input, .cm-search button": {fontSize: "11px"},
   ".cm-textfield": {backgroundColor: "var(--well)", border: "1px solid oklch(1 0 0 / 0.08)", borderRadius: "4px", color: "var(--foreground)"},
   ".cm-button": {backgroundImage: "none", backgroundColor: "oklch(1 0 0 / 0.07)", border: "none", borderRadius: "4px", color: "var(--foreground)"},
   ".cm-searchMatch": {backgroundColor: "oklch(0.83 0.13 80 / 0.25)"},
-  ".cm-searchMatch.cm-searchMatch-selected": {backgroundColor: "oklch(0.74 0.13 275 / 0.4)"},
+  ".cm-searchMatch.cm-searchMatch-selected": {backgroundColor: "rgb(82 168 255 / 0.4)"},
   ".cm-matchingBracket": {backgroundColor: "oklch(1 0 0 / 0.1) !important", outline: "none"},
   ".cm-lintRange-error": {backgroundImage: "none", textDecoration: "underline wavy var(--danger)"},
   ".cm-diagnostic-error": {borderLeftColor: "var(--danger)"},
   ".cm-placeholder": {color: "var(--faint-foreground)"},
-  ".cm-flash-line": {backgroundColor: "oklch(0.74 0.13 275 / 0.18)"},
+  ".cm-flash-line": {backgroundColor: "rgb(82 168 255 / 0.18)"},
 }, {dark: true});
 
 const highlight = HighlightStyle.define([
@@ -73,7 +73,7 @@ const highlight = HighlightStyle.define([
   {tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "oklch(0.86 0.08 250)"},
   {tag: [tags.comment, tags.lineComment, tags.blockComment], color: "var(--faint-foreground)", fontStyle: "italic"},
   {tag: [tags.heading], color: "var(--foreground)", fontWeight: "600"},
-  {tag: [tags.link, tags.url], color: "var(--iris)"},
+  {tag: [tags.link, tags.url], color: "var(--blue)"},
   {tag: [tags.emphasis], fontStyle: "italic"},
   {tag: [tags.strong], fontWeight: "600"},
   {tag: [tags.monospace], color: "oklch(0.8 0.12 165)"},

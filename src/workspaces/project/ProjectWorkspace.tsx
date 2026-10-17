@@ -123,10 +123,10 @@ export default function ProjectWorkspace() {
                     aria-current={selected ? "page" : undefined}
                     className={cn(
                       "group/nav flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-150",
-                      selected ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                      selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                     )}
                   >
-                    <Icon className={cn("size-3.5 shrink-0", selected ? "text-iris" : "text-faint-foreground")} strokeWidth={1.75} />
+                    <Icon className={cn("size-3.5 shrink-0", selected ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate">{t(`section.${section.id}`)}</span>
                     <ShortcutKeys shortcut={`alt+${index + 1}`} className="opacity-0 transition-opacity group-hover/nav:opacity-100" />
                   </button>

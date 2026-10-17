@@ -56,9 +56,9 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
       key={key}
       type="button"
       onClick={onSelect}
-      className={cn("flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors", selected ? "border-iris/60 bg-iris/10" : "border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]")}
+      className={cn("flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors", selected ? "border-blue/60 bg-blue/10" : "border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.05]")}
     >
-      <span className={cn("mt-0.5", selected ? "text-iris" : "text-muted-foreground")}>{icon}</span>
+      <span className={cn("mt-0.5", selected ? "text-blue" : "text-muted-foreground")}>{icon}</span>
       <span className="min-w-0 space-y-0.5">
         <span className="block text-xs text-foreground">{title}</span>
         <span className="block text-2xs leading-snug text-faint-foreground">{hint}</span>
@@ -75,7 +75,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
         </DialogHeader>
         <div className="space-y-4">
           <section className="space-y-2">
-            <h3 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("new.starters")}</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">{t("new.starters")}</h3>
             <div className="grid grid-cols-3 gap-2">
               {option("menu", choice.kind === "starter" && choice.starter === "menu", () => setChoice({kind: "starter", starter: "menu"}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t("new.menu"), t("new.menuHint"))}
               {option("overlay", choice.kind === "starter" && choice.starter === "overlay", () => setChoice({kind: "starter", starter: "overlay"}), <SquareStack className="size-4" strokeWidth={1.75} />, t("new.overlay"), t("new.overlayHint"))}
@@ -84,7 +84,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
           </section>
           {freeStock.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("new.stock")}</h3>
+              <h3 className="text-xs font-medium text-muted-foreground">{t("new.stock")}</h3>
               <div className="grid grid-cols-4 gap-2">
                 {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}`), stock))}
               </div>
@@ -100,7 +100,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
                   value={route}
                   onChange={(event) => setRoute(event.target.value)}
                   onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && void create()}
-                  className="well h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none focus:border-ring/60"
+                  className="field h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
                   aria-invalid={Boolean(error)}
                 />
                 <span className="font-mono text-2xs text-faint-foreground">Content/UI/{routeFileName(effectiveRoute)}.tsx</span>

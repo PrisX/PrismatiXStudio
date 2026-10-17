@@ -40,7 +40,7 @@ export function Field({label, children, hint, onReset, className, stacked}: {
 }
 
 export const inputClass =
-  "well h-7 w-full min-w-0 rounded-md px-2 text-xs text-foreground outline-none transition-colors placeholder:text-faint-foreground focus:border-ring/60 disabled:opacity-50";
+  "field h-7 w-full min-w-0 rounded-md px-2 text-xs text-foreground outline-none placeholder:text-faint-foreground disabled:opacity-50";
 
 export const TextInput = React.forwardRef<HTMLInputElement, Omit<React.ComponentProps<"input">, "onChange" | "value"> & {
   value: string | undefined;
@@ -127,7 +127,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
   };
 
   return (
-    <div className={cn("well flex h-7 items-center rounded-md focus-within:border-ring/60", className)}>
+    <div className={cn("field flex h-7 min-w-0 items-center rounded-md", className)}>
       <span
         onPointerDown={scrub}
         className="flex h-full w-4 shrink-0 cursor-ew-resize touch-none items-center justify-center text-faint-foreground hover:text-foreground"
@@ -151,7 +151,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
             onCommit(next);
           }
         }}
-        className="h-full min-w-0 flex-1 bg-transparent pr-1 font-mono text-xs tabular-nums text-foreground outline-none placeholder:text-faint-foreground"
+        className="h-full min-w-0 flex-1 bg-transparent pr-1 font-mono text-xs tabular-nums text-foreground outline-none focus-visible:outline-none placeholder:text-faint-foreground"
       />
       {unit && <span className="pr-2 text-2xs text-faint-foreground">{unit}</span>}
     </div>
@@ -199,8 +199,8 @@ export function DurationInput({value, onCommit, presets = [], placeholder, maxMs
               type="button"
               onClick={() => onCommit(formatDuration(preset))}
               className={cn(
-                "h-5 rounded px-1.5 font-mono text-2xs tabular-nums text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground",
-                ms === preset && "bg-iris/15 text-iris",
+                "h-5 rounded border border-edge-strong bg-surface px-1.5 font-mono text-2xs tabular-nums text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground",
+                ms === preset && "border-edge-hover bg-surface-3 text-foreground",
               )}
             >
               {formatDuration(preset)}
@@ -320,7 +320,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               if (rows[active]) choose(rows[active]);
             }
           }}
-          className="mb-1 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+          className="field mb-1 h-7 w-full rounded-md px-2 text-xs outline-none placeholder:text-faint-foreground"
         />
         <div className="max-h-72 overflow-y-auto">
           {emptyLabel && (
@@ -336,13 +336,13 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               onClick={() => choose(option)}
               className={cn(
                 "flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs",
-                index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground",
+                index === active ? "bg-white/[0.07] text-foreground" : "text-muted-foreground",
               )}
             >
               {option.icon}
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
               {option.detail && <span className="shrink-0 text-2xs text-faint-foreground">{option.detail}</span>}
-              {option.value === value && <Check className="size-3 shrink-0 text-iris" />}
+              {option.value === value && <Check className="size-3 shrink-0 text-blue" />}
             </button>
           ))}
           {rows.length === 0 && <p className="px-2 py-3 text-center text-xs text-faint-foreground">—</p>}

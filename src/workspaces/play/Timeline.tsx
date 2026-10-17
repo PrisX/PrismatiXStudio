@@ -18,11 +18,11 @@ export const timelineHeight = trackTop + trackHeight + 8;
 
 const families: CommandCategory[] = ["text", "stage", "audio", "flow", "effect", "system"];
 
-function readColors(): Record<CommandCategory | "iris" | "line" | "faint", string> {
+function readColors(): Record<CommandCategory | "blue" | "line" | "faint", string> {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   const result = Object.fromEntries(families.map((family) => [family, read(`--cat-${family}`, "#999")])) as Record<CommandCategory, string>;
-  return {...result, iris: read("--iris", "#a99cff"), line: "rgba(255,255,255,0.1)", faint: read("--faint-foreground", "#888")};
+  return {...result, blue: read("--blue", "#52a8ff"), line: "rgba(255,255,255,0.1)", faint: read("--faint-foreground", "#888")};
 }
 
 function rulerStep(pxPerSecond: number): number {
@@ -250,8 +250,8 @@ export function Timeline({trace, layout, time, playing, current, zoom, onZoom, o
       <div className="relative cursor-pointer touch-none select-none" style={{width: contentWidth, height: timelineHeight}} onPointerDown={onPointerDown}>
         <canvas ref={canvasRef} className="pointer-events-none sticky left-0 block" style={{width: view.width, height: timelineHeight}} />
         {markers.map((marker) => <MarkerChip key={marker.key} marker={marker} onChoice={onChoice} />)}
-        <div className="pointer-events-none absolute top-0 bottom-0 w-px bg-iris" style={{left: headX}}>
-          <div className="absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px] bg-iris" />
+        <div className="pointer-events-none absolute top-0 bottom-0 w-px bg-blue" style={{left: headX}}>
+          <div className="absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px] bg-blue" />
         </div>
       </div>
     </div>

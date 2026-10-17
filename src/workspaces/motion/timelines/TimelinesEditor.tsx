@@ -90,13 +90,13 @@ function TrackLane({track, duration, width, playhead, selected, onSelectKey}: {
           type="button"
           title={`${key.time}s · ${JSON.stringify(key.value)} · ${key.curve}`}
           onClick={() => onSelectKey(index)}
-          className={cn("absolute top-1/2 flex size-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center", selected === index ? "text-iris" : "text-cat-stage")}
+          className={cn("absolute top-1/2 flex size-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center", selected === index ? "text-blue" : "text-cat-stage")}
           style={{left: laneLeft + key.time * scale}}
         >
-          <span className={cn("block size-[9px] rotate-45 rounded-[2px] border border-current", selected === index ? "bg-iris" : "bg-current/35")} />
+          <span className={cn("block size-[9px] rotate-45 rounded-[2px] border border-current", selected === index ? "bg-blue" : "bg-current/35")} />
         </button>
       ))}
-      <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-iris/70" style={{left: laneLeft + Math.min(playhead, duration) * scale}} />
+      <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-blue/70" style={{left: laneLeft + Math.min(playhead, duration) * scale}} />
     </div>
   );
 }
@@ -245,11 +245,11 @@ function TimelineEditor({path}: {path: string}) {
                     <button type="button" onClick={() => {
                       setSelectedTrack(index);
                       setSelectedKey(null);
-                    }} className={cn("hairline-b flex h-8 min-w-0 flex-col items-start justify-center px-2 text-left", selectedTrack === index ? "bg-iris/10" : "hover:bg-white/[0.04]")}>
+                    }} className={cn("hairline-b flex h-8 min-w-0 flex-col items-start justify-center px-2 text-left", selectedTrack === index ? "bg-blue/10" : "hover:bg-white/[0.04]")}>
                       <span className="w-full truncate font-mono text-[11px] text-foreground">{trackLabel(item)}</span>
                       <span className="w-full truncate font-mono text-[10px] text-faint-foreground">{current === undefined ? "—" : typeof current === "number" ? current.toFixed(3) : JSON.stringify(current)}</span>
                     </button>
-                    <div className={cn("hairline-b", selectedTrack === index && "bg-iris/[0.04]")}>
+                    <div className={cn("hairline-b", selectedTrack === index && "bg-blue/[0.04]")}>
                       <TrackLane track={item} duration={duration} width={laneWidth} playhead={playhead} selected={selectedTrack === index ? selectedKey : null}
                         onSelectKey={(keyIndex) => {
                           setSelectedTrack(index);
@@ -303,7 +303,7 @@ function TimelineEditor({path}: {path: string}) {
                 <Field label={t("timelines.property")}><TextInput value={track.binding.property} mono onCommit={(property) => updateTrack(selectedTrack, {...track, binding: {...track.binding, property}})} /></Field>
                 <div className="space-y-1">
                   {track.keys.map((item, index) => (
-                    <div key={index} className={cn("grid grid-cols-[60px_minmax(0,1fr)_86px_20px] items-center gap-1 rounded-md p-0.5", selectedKey === index && "bg-iris/10")}>
+                    <div key={index} className={cn("grid grid-cols-[60px_minmax(0,1fr)_86px_20px] items-center gap-1 rounded-md p-0.5", selectedKey === index && "bg-blue/10")}>
                       <NumberInput value={item.time} min={0} step={0.05} className="h-6" onCommit={(time) => {
                         if (time === undefined) return;
                         const keys = track.keys.map((existing, position) => (position === index ? {...existing, time} : existing)).sort((a, b) => a.time - b.time);

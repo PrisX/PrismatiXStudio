@@ -95,7 +95,7 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
               key={item}
               type="button"
               onClick={() => setTemplate(item)}
-              className={cn("flex flex-col gap-1.5 rounded-lg p-1.5 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.05]", template === item && "bg-iris/10 ring-iris/60")}
+              className={cn("flex flex-col gap-1.5 rounded-lg p-1.5 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.05]", template === item && "bg-blue/10 ring-blue/60")}
             >
               <TemplatePreview template={item} />
               <span className="px-0.5 text-xs text-foreground">{t(`template.${item}`)}</span>

@@ -6,59 +6,74 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * PrismatiX Studio is a single dark world: a near-black ground, an optional
- * faint spectral light behind it (the prism field), and frosted glass layers
- * that float over it. Colour is functional: one iris accent for selection and
- * focus, and one hue per family of Story command.
+ * PrismatiX Studio is a single dark world built on Vercel's Geist system: a
+ * pure black ground, opaque near-black panels framed by crisp 1px borders,
+ * and frosted glass reserved for layers that float (menus, popovers, dialogs,
+ * toasts, the command palette). Colour is functional: one blue for selection
+ * and focus, and one hue per family of Story command.
  */
 :root {
   color-scheme: dark;
-  --radius: 0.625rem;
+  /* Cards and panels 8px (rounded-lg), controls and inputs 6px (rounded-md). */
+  --radius: 0.5rem;
 
-  /* ground and layers */
-  --background: oklch(0.118 0.004 285);
-  --foreground: oklch(0.965 0.003 285);
-  --glass: oklch(0.2 0.006 285 / 0.52);
-  --glass-strong: oklch(0.19 0.006 285 / 0.82);
-  --glass-border: oklch(1 0 0 / 0.075);
-  --glass-highlight: oklch(1 0 0 / 0.075);
-  /* The lit top edge of a frosted layer: a touch brighter than its other sides. */
-  --glass-border-top: oklch(1 0 0 / 0.11);
-  --well: oklch(0.08 0.003 285 / 0.6);
+  /* ground and surfaces (Geist background-100 / -200, gray-100..) */
+  --background: #000000;
+  --foreground: #ededed;
+  /* Docked panels. */
+  --surface: #0a0a0a;
+  /* Cards inside a panel, header strips, raised rows. */
+  --surface-2: #111111;
+  /* Selected/pressed fills (gray-100). */
+  --surface-3: #1a1a1a;
+  /* Hover fill on any surface. */
+  --hover: rgb(255 255 255 / 0.05);
+  /* Panel edges, separators (gray-200). */
+  --edge: #1f1f1f;
+  /* Control borders (gray-400) and their hover (gray-500-ish). */
+  --edge-strong: #2e2e2e;
+  --edge-hover: #3e3e3e;
+  /* A recessed area inside a panel: canvases, previews, lists. */
+  --well: #000000;
+  /* Floating material: translucent so the blur shows. */
+  --glass: rgb(10 10 10 / 0.72);
+  --glass-strong: rgb(14 14 14 / 0.86);
+  --glass-border: rgb(255 255 255 / 0.08);
 
-  --card: oklch(0.17 0.005 285 / 0.7);
+  --card: var(--surface-2);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.185 0.006 285 / 0.86);
+  --popover: rgb(14 14 14 / 0.86);
   --popover-foreground: var(--foreground);
 
-  /* primary actions are white on black; selection is iris */
-  --primary: oklch(0.965 0.003 285);
-  --primary-foreground: oklch(0.16 0.004 285);
-  --secondary: oklch(1 0 0 / 0.07);
+  /* primary actions are white on black; selection and focus are blue */
+  --primary: #ededed;
+  --primary-foreground: #0a0a0a;
+  --secondary: #0a0a0a;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(1 0 0 / 0.05);
-  /* Contrast floor on the glass panels: muted ≥ 8:1, faint ≥ 4.5:1. Faint is
-     for non-essential meta; anything that carries information uses it at full
-     strength (no extra opacity). */
-  --muted-foreground: oklch(0.75 0.01 285);
-  --faint-foreground: oklch(0.62 0.01 285);
-  --accent: oklch(1 0 0 / 0.07);
+  --muted: rgb(255 255 255 / 0.05);
+  /* Text on #0a0a0a: secondary ≈ 7.6:1, tertiary ≈ 5:1 (≥ 4.5:1 on #111 too).
+     Tertiary is for meta; nothing lowers it further with opacity. */
+  --muted-foreground: #a1a1a1;
+  --faint-foreground: #808080;
+  --accent: rgb(255 255 255 / 0.06);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.66 0.19 22);
-  --border: oklch(1 0 0 / 0.08);
-  --input: oklch(1 0 0 / 0.1);
-  --ring: oklch(0.74 0.13 275);
+  --destructive: #e5484d;
+  --border: #1f1f1f;
+  --input: #2e2e2e;
+  --ring: #52a8ff;
 
-  --iris: oklch(0.74 0.13 275);
-  --iris-soft: oklch(0.74 0.13 275 / 0.16);
-  --success: oklch(0.78 0.14 155);
-  --warning: oklch(0.83 0.13 80);
-  --danger: oklch(0.68 0.19 22);
+  /* Selection and focus (Geist blue-900 for lines and text, blue-700 for fills). */
+  --blue: #52a8ff;
+  --blue-soft: rgb(82 168 255 / 0.14);
+  --blue-solid: #0070f3;
+  --success: #45c47a;
+  --warning: #f5b544;
+  --danger: #ff6166;
   /* Smart guides and measurements on design canvases. */
-  --guide: oklch(0.68 0.21 15);
+  --guide: #ff4d8d;
 
   /* Story command families */
-  --cat-text: oklch(0.86 0.01 285);
+  --cat-text: oklch(0.86 0 0);
   --cat-stage: oklch(0.79 0.1 230);
   --cat-audio: oklch(0.8 0.12 165);
   --cat-flow: oklch(0.84 0.12 80);
@@ -71,7 +86,7 @@
   --chart-4: var(--cat-effect);
   --chart-5: var(--cat-system);
 
-  --sidebar: var(--glass);
+  --sidebar: var(--surface);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -80,7 +95,9 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --shadow-float: 0 18px 50px -12px oklch(0 0 0 / 0.7), 0 2px 8px -2px oklch(0 0 0 / 0.5);
+  /* Floating layers only (Geist menu material). */
+  --shadow-float: 0 8px 30px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(0 0 0 / 0.4);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.5);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -103,6 +120,13 @@
   --color-glass-strong: var(--glass-strong);
   --color-glass-border: var(--glass-border);
   --color-well: var(--well);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-hover: var(--hover);
+  --color-edge: var(--edge);
+  --color-edge-strong: var(--edge-strong);
+  --color-edge-hover: var(--edge-hover);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -120,8 +144,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-iris: var(--iris);
-  --color-iris-soft: var(--iris-soft);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-solid: var(--blue-solid);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -152,6 +177,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 
   --shadow-float: var(--shadow-float);
+  --shadow-card: var(--shadow-card);
   --ease-out-expo: var(--ease-out);
 }
 
@@ -174,7 +200,7 @@
   }
   /* A translucent native window (Mica / vibrancy) shows through a thinner ground. */
   html[data-window-effects="on"] body {
-    background: oklch(0.1 0.004 285 / 0.78);
+    background: rgb(0 0 0 / 0.82);
   }
   input,
   textarea,
@@ -185,16 +211,24 @@
     cursor: auto;
   }
   ::selection {
-    background: oklch(0.74 0.13 275 / 0.35);
+    background: rgb(82 168 255 / 0.32);
     color: var(--foreground);
   }
+  /* Geist focus: a 2px blue ring with a 2px gap in the ground colour. */
   :focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
   button:focus-visible,
-  [role="button"]:focus-visible {
-    outline-offset: 0;
+  [role="button"]:focus-visible,
+  [role="radio"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline-offset: 1px;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
   }
   ::-webkit-scrollbar {
     width: 10px;
@@ -204,13 +238,13 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: oklch(1 0 0 / 0.09);
+    background: rgb(255 255 255 / 0.1);
     border-radius: 999px;
     border: 3px solid transparent;
     background-clip: content-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: oklch(1 0 0 / 0.18);
+    background: rgb(255 255 255 / 0.2);
     background-clip: content-box;
   }
   ::-webkit-scrollbar-corner {
@@ -224,33 +258,70 @@
 }
 
 @layer components {
-  /* A frosted layer floating over the black ground. */
+  /* A docked panel: opaque near-black, crisp 1px edge. No blur, no shadow. */
+  .surface {
+    background: var(--surface);
+    border: 1px solid var(--edge);
+  }
+  /* A card inside a panel (or on the ground): header row, divider, body. */
+  .card {
+    background: var(--surface-2);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow-card);
+  }
+  /* Light frost for chrome that sits over the workspace (floating toolbars). */
   .glass {
     background: var(--glass);
-    -webkit-backdrop-filter: blur(28px) saturate(150%);
-    backdrop-filter: blur(28px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
     border: 1px solid var(--glass-border);
-    border-top-color: var(--glass-border-top);
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
   }
+  /* Floating material: menus, popovers, dialogs, toasts, the palette. */
   .glass-strong {
     background: var(--glass-strong);
-    -webkit-backdrop-filter: blur(36px) saturate(160%);
-    backdrop-filter: blur(36px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
     border: 1px solid var(--glass-border);
-    border-top-color: var(--glass-border-top);
-    box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-float);
+    box-shadow: var(--shadow-float);
   }
-  /* A recessed area inside a glass layer: canvases, lists, inputs. */
+  /* A recessed area inside a panel: canvases, previews, lists. */
   .well {
     background: var(--well);
-    border: 1px solid oklch(1 0 0 / 0.05);
+    border: 1px solid var(--edge);
+  }
+  /* The input look: #0a0a0a fill, gray-400 border, gray-500 on hover, blue on focus. */
+  .field {
+    background: var(--surface);
+    border: 1px solid var(--edge-strong);
+    transition: border-color 150ms, box-shadow 150ms;
+  }
+  .field:hover {
+    border-color: var(--edge-hover);
+  }
+  .field:focus,
+  .field:focus-within {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgb(82 168 255 / 0.18);
+    outline: none;
   }
   .hairline-b {
-    box-shadow: inset 0 -1px 0 var(--border);
+    box-shadow: inset 0 -1px 0 var(--edge);
   }
   .hairline-t {
-    box-shadow: inset 0 1px 0 var(--border);
+    box-shadow: inset 0 1px 0 var(--edge);
+  }
+  /* Small square icon tile at the start of a card header. */
+  .icon-tile {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--surface-3);
+    border: 1px solid var(--edge-strong);
+    color: var(--muted-foreground);
   }
   .drag-region {
     -webkit-app-region: drag;
@@ -261,18 +332,25 @@
     app-region: no-drag;
   }
   .checker {
-    background-color: oklch(0.2 0 0);
+    background-color: #161616;
     background-image:
-      linear-gradient(45deg, oklch(0.25 0 0) 25%, transparent 25%),
-      linear-gradient(-45deg, oklch(0.25 0 0) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, oklch(0.25 0 0) 75%),
-      linear-gradient(-45deg, transparent 75%, oklch(0.25 0 0) 75%);
+      linear-gradient(45deg, #1f1f1f 25%, transparent 25%),
+      linear-gradient(-45deg, #1f1f1f 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1f1f1f 75%),
+      linear-gradient(-45deg, transparent 75%, #1f1f1f 75%);
     background-size: 16px 16px;
     background-position: 0 0, 0 8px, 8px -8px, -8px 0;
   }
+  /* Canvas ground: black with a faint dot grid. */
+  .dot-grid {
+    background-color: #000;
+    background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
 }
 
-/* The prism field: dim spectral light refracted behind the glass.
+/* The prism field: dim spectral light on the ground, seen in the gutters and
+   through the floating glass; docked panels are opaque and stay crisp over it.
    Optional: html[data-ambient="off"] hides it (Studio appearance setting). */
 .prism-field {
   position: fixed;
@@ -290,7 +368,7 @@ html[data-ambient="off"] .prism-field {
   position: absolute;
   border-radius: 50%;
   filter: blur(90px);
-  opacity: 0.2;
+  opacity: 0.16;
   will-change: transform;
 }
 .prism-field::before {

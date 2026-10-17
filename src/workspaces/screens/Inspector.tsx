@@ -247,7 +247,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
                     onClick={() => update((doc) => setAnchor(doc, scene, single.id, preset))}
                     className={cn("flex size-5 items-center justify-center rounded-[3px] transition-colors hover:bg-white/10")}
                   >
-                    <span className={cn("size-1.5 rounded-full", active ? "bg-iris" : "bg-white/25")} />
+                    <span className={cn("size-1.5 rounded-full", active ? "bg-blue" : "bg-white/25")} />
                   </button>
                 );
               })}
@@ -255,7 +255,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
             <button
               type="button"
               onClick={() => update((doc) => setAnchor(doc, scene, single.id, anchorOf(edit.props) === "fill" ? null : "fill"))}
-              className={cn("h-7 rounded-md px-2 text-2xs transition-colors", anchorOf(edit.props) === "fill" ? "bg-iris/15 text-iris" : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground")}
+              className={cn("h-7 rounded-md px-2 text-2xs transition-colors", anchorOf(edit.props) === "fill" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground")}
             >
               {t("anchor.fill")}
             </button>
@@ -548,7 +548,7 @@ function MediaSection({edit, type}: {edit: EditApi; type: string}) {
         {(["normalPath", "hoverPath", "pressedPath", "disabledPath"] as const).map((key) => (
           <Field key={key} label={t(`media.${key}`)}><ImagePathField value={path(key)} onCommit={(value) => edit.set(key, value)} /></Field>
         ))}
-        {stem && <button type="button" onClick={fillStates} className="text-2xs text-iris hover:underline">{t("media.fillStates", {stem: stem[1]!.split("/").pop() ?? ""})}</button>}
+        {stem && <button type="button" onClick={fillStates} className="text-2xs text-blue hover:underline">{t("media.fillStates", {stem: stem[1]!.split("/").pop() ?? ""})}</button>}
         <Hint>{t("media.skinHint")}</Hint>
         {scale}
         {type !== "TextureButton" && (
@@ -984,7 +984,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath}: {do
         <Field label={t("canvas.grid")}>
           <div className="flex items-center gap-2">
             <SwitchInput value={settings.showGrid} onCommit={(value) => setSettings({showGrid: value})} />
-            <NumberInput value={settings.grid} min={2} max={200} unit="px" onCommit={(value) => setSettings({grid: Math.max(2, Math.round(value ?? 8))})} />
+            <NumberInput className="flex-1" value={settings.grid} min={2} max={200} unit="px" onCommit={(value) => setSettings({grid: Math.max(2, Math.round(value ?? 8))})} />
           </div>
         </Field>
         <Field label={t("canvas.snapGrid")}><SwitchInput value={settings.snapGrid} onCommit={(value) => setSettings({snapGrid: value})} /></Field>

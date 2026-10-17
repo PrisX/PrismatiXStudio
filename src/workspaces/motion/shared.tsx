@@ -169,7 +169,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
                 setOpen(false);
               }}
               className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md text-2xs text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.06]",
-                !value && "ring-iris")}
+                !value && "ring-blue")}
             >
               {t("image.none")}
             </button>
@@ -183,9 +183,9 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
                 onCommit(option.value);
                 setOpen(false);
               }}
-              className={cn("group flex min-w-0 flex-col gap-1 rounded-md p-1 text-left hover:bg-white/[0.06]", option.value === value && "bg-iris/15")}
+              className={cn("group flex min-w-0 flex-col gap-1 rounded-md p-1 text-left hover:bg-white/[0.06]", option.value === value && "bg-blue/15")}
             >
-              <Thumb path={option.path} contain className={cn("aspect-[4/3] w-full", option.value === value && "ring-iris/70")} />
+              <Thumb path={option.path} contain className={cn("aspect-[4/3] w-full", option.value === value && "ring-blue/70")} />
               <span className="truncate text-2xs text-muted-foreground group-hover:text-foreground">{option.label ?? basename(option.value)}</span>
             </button>
           ))}
@@ -313,8 +313,8 @@ export function PreviewTransport({clock, duration, marks, children, className}: 
         {(marks ?? []).map((mark, index) => (
           <span key={index} className="absolute top-1 bottom-1 w-px bg-white/15" style={{left: `${(mark / span) * 100}%`}} />
         ))}
-        <span className="absolute inset-y-0 left-0 rounded-l-md bg-iris/15" style={{width: `${(shown / span) * 100}%`}} />
-        <span className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full bg-iris" style={{left: `calc(${(shown / span) * 100}% - 1px)`}} />
+        <span className="absolute inset-y-0 left-0 rounded-l-md bg-blue/15" style={{width: `${(shown / span) * 100}%`}} />
+        <span className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full bg-blue" style={{left: `calc(${(shown / span) * 100}% - 1px)`}} />
       </div>
       <span className="w-24 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground">
         {shown.toFixed(2)}s / {Number.isFinite(duration) ? `${duration.toFixed(2)}s` : "∞"}
@@ -325,7 +325,7 @@ export function PreviewTransport({clock, duration, marks, children, className}: 
 }
 
 /** A small plot of `fn` over [0, 1] (or the given range). */
-export function CurvePlot({fn, from = 0, to = 1, className, playhead, samples = 64, stroke = "var(--iris)"}: {
+export function CurvePlot({fn, from = 0, to = 1, className, playhead, samples = 64, stroke = "var(--blue)"}: {
   fn: (t: number) => number;
   from?: number;
   to?: number;

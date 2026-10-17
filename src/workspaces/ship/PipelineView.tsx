@@ -13,7 +13,7 @@ import {deriveStages, desktopOutput, runStage, runSteps, stages, taskKey, useShi
 import {Button} from "@/components/ui/button";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput, SwitchInput} from "@/components/studio/fields";
-import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
+import {IconTile, Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
 import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
@@ -66,9 +66,10 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
         <OptionsButton />
       </PanelHeader>
       <PanelBody className="flex flex-col gap-3 p-3">
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.025] p-3">
+        <div className="card flex flex-wrap items-center gap-3 rounded-lg p-3">
+          <IconTile icon={Rocket} size="lg" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">{t("pipeline.hero")}</p>
+            <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("pipeline.hero")}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("pipeline.heroHint")}</p>
           </div>
           {running ? (
@@ -118,7 +119,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
               <p className="flex basis-full items-center gap-1.5 text-2xs text-muted-foreground">
                 <GitCommitHorizontal className="size-3 text-muted-foreground" strokeWidth={1.75} />
                 {t("pipeline.commitLineage")}
-                <button type="button" className="text-iris hover:underline" onClick={() => onShow("identities")}>{t("pipeline.aboutLineage")}</button>
+                <button type="button" className="text-blue hover:underline" onClick={() => onShow("identities")}>{t("pipeline.aboutLineage")}</button>
               </p>
             )}
           </div>
@@ -166,45 +167,45 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
         onClick={onSelect}
         onKeyDown={(event) => (event.key === "Enter" ? onSelect() : undefined)}
         className={cn(
-          "group flex h-full cursor-pointer flex-col gap-2 rounded-lg border p-2.5 transition-colors duration-150",
-          selected ? "border-iris/45 bg-iris/[0.07]" : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.12]",
-          view.status === "failed" && !selected && "border-danger/30",
+          "group flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-surface-2 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-150",
+          selected ? "border-blue shadow-[0_0_0_1px_var(--blue)]" : "border-edge hover:border-edge-hover",
+          view.status === "failed" && !selected && "border-danger/40",
         )}
       >
-        <div className="flex items-center gap-1.5">
-          <Icon className={cn("size-3.5", view.status === "success" ? "text-success" : "text-muted-foreground")} strokeWidth={1.75} />
-          <span className="text-xs font-medium text-foreground">{t(`stage.${view.stage}`)}</span>
-          <span className="ml-auto"><TaskStatusIcon status={view.status} /></span>
+        <div className="flex h-10 items-center gap-2 border-b border-edge px-2.5">
+          <IconTile icon={Icon} tint={view.status === "success" ? "var(--success)" : view.status === "failed" ? "var(--danger)" : undefined} />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t(`stage.${view.stage}`)}</span>
+          <TaskStatusIcon status={view.status} />
         </div>
-        <p className="line-clamp-2 min-h-[2lh] text-2xs leading-snug text-faint-foreground">{t(`stage.${view.stage}.detail`)}</p>
-        <div className="mt-auto space-y-1.5">
+        <div className="flex flex-1 flex-col gap-1.5 px-2.5 py-2">
+          <p className="line-clamp-2 min-h-[2lh] text-2xs leading-snug text-muted-foreground">{t(`stage.${view.stage}.detail`)}</p>
           {view.status === "running" ? <ProgressLine progress={view.progress} running /> : (
-            <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+            <p className="flex items-center gap-1.5 text-2xs text-faint-foreground">
               {view.status === "idle" ? t("stage.notRun") : t(`status.${view.status}`)}
               {errors > 0 && <span className="text-danger">· {t("stage.errors", {count: errors})}</span>}
               {warnings > 0 && <span className="text-warning">· {t("stage.warnings", {count: warnings})}</span>}
             </p>
           )}
-          <div className="flex items-center gap-1">
-            <span className="font-mono text-2xs text-faint-foreground tabular-nums">{elapsed !== null ? formatElapsed(elapsed) : ""}</span>
-            {view.source === "release" && view.stage !== "release" && <span className="text-2xs text-faint-foreground">· {t("stage.viaRelease")}</span>}
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={(event) => {
-                event.stopPropagation();
-                onRun();
-              }}
-              className="ml-auto flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:opacity-40"
-              title={t(`stage.${view.stage}.run`)}
-            >
-              {view.status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" strokeWidth={1.75} />}
-              {t("stage.run")}
-            </button>
-          </div>
+        </div>
+        <div className="flex h-9 items-center gap-1 border-t border-edge bg-surface px-2.5">
+          <span className="font-mono text-2xs text-faint-foreground tabular-nums">{elapsed !== null ? formatElapsed(elapsed) : "—"}</span>
+          {view.source === "release" && view.stage !== "release" && <span className="truncate text-2xs text-faint-foreground">· {t("stage.viaRelease")}</span>}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={(event) => {
+              event.stopPropagation();
+              onRun();
+            }}
+            className="-mr-1 ml-auto flex h-6 items-center gap-1 rounded-md border border-edge-strong bg-surface-2 px-1.5 text-2xs text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground disabled:opacity-40"
+            title={t(`stage.${view.stage}.run`)}
+          >
+            {view.status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" strokeWidth={1.75} />}
+            {t("stage.run")}
+          </button>
         </div>
       </div>
-      {!last && <ArrowRight className="absolute top-1/2 -right-[11px] z-10 size-3 -translate-y-1/2 text-faint-foreground/60" strokeWidth={2} />}
+      {!last && <span className="absolute top-1/2 -right-[9px] z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full border border-edge-strong bg-background"><ArrowRight className="size-2.5 text-muted-foreground" strokeWidth={2} /></span>}
     </div>
   );
 }

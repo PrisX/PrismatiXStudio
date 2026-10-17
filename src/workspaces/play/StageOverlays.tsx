@@ -27,7 +27,7 @@ export function ChoiceOverlay({step, waiting, onChoose}: {step: Step; waiting: b
               onClick={() => onChoose(index)}
               className={cn(
                 "group glass-strong flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left transition-all duration-150",
-                chosen && choice.decided ? "ring-1 ring-iris/70" : "hover:-translate-y-px hover:ring-1 hover:ring-white/25",
+                chosen && choice.decided ? "ring-1 ring-blue/70" : "hover:-translate-y-px hover:ring-1 hover:ring-white/25",
                 !option.available && "opacity-55",
               )}
             >
@@ -46,7 +46,7 @@ export function ChoiceOverlay({step, waiting, onChoose}: {step: Step; waiting: b
                 </span>
               </span>
               {chosen && !choice.decided && <span className="shrink-0 text-2xs text-white/45">{t("choice.assumed")}</span>}
-              {chosen && choice.decided && <span className="shrink-0 text-2xs text-iris">{t("choice.chosen")}</span>}
+              {chosen && choice.decided && <span className="shrink-0 text-2xs text-blue">{t("choice.chosen")}</span>}
             </button>
           );
         })}

@@ -124,7 +124,7 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
           return (
             <div key={item.id}>
               {showGroup && (
-                <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{groupTitle(t, item.group)}</p>
+                <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">{groupTitle(t, item.group)}</p>
               )}
               <button
                 type="button"

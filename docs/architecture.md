@@ -91,18 +91,31 @@ src-tauri/icons/app-icon.png`.
 
 ## Visual system
 
-Black ground (`--background`), frosted glass layers (`.glass`, `.glass-strong`)
-on an 8px gutter, recessed wells (`.well`) for inputs and canvases, hairlines
-(`.hairline-b/t`). White primary buttons; iris (`text-iris`, `bg-iris/15`) only
-for selection and focus. Story command families have their own hue
-(`categoryTone` in `lib/story/catalog.ts`). Geist for UI, Geist Mono for numbers
-and source; base text 13px (`text-sm`), labels 12px (`text-xs`), meta 11px
-(`text-2xs`). Lucide icons at `strokeWidth={1.75}`, 14–16px. Motion 150–250 ms,
-state changes only. A faint prism light sits behind everything (toggle in the
-project menu); do not add other background gradients.
+Vercel's Geist system on a black ground (`--background` `#000`): docked panels
+are opaque `.surface` (`#0a0a0a`, 1px `--edge` `#1f1f1f`) on an 8px gutter,
+cards are `.card` (`#111`), recessed areas (canvases, previews, code) are
+`.well` (black), and every input uses `.field` (`#0a0a0a`, 1px `#2e2e2e`, blue
+border and halo on focus). Glass (`.glass-strong`, `bg-popover`) is only for
+floating layers: menus, popovers, dialogs, toasts, the palette, floating canvas
+toolbars. Text uses three greys (`text-foreground` `#ededed`,
+`text-muted-foreground` `#a1a1a1`, `text-faint-foreground` `#808080`). White
+primary buttons; blue (`text-blue`, `border-blue`, `bg-blue/10`) only for the
+selected object and keyboard focus; the current item in navigation uses
+`bg-surface-3` with an inset `ring-edge-strong`. Story command families have
+their own hue (`categoryTone` in `lib/story/catalog.ts`). Geist for UI, Geist
+Mono for numbers and source; base text 13px (`text-sm`), labels 12px
+(`text-xs`), meta 11px (`text-2xs`); titles 600 with slight negative tracking.
+Lucide icons at `strokeWidth={1.75}`, 14–16px. Motion 150–250 ms, state changes
+only. A faint prism light sits on the ground (toggle in the project menu); do
+not add other background gradients. Tokens live in `src/styles/globals.css`;
+rules in `DESIGN.md`.
 
-Use `Panel`/`PanelHeader`/`PanelBody`, `IconButton` (tooltip + shortcut),
-`Section`, `Field`, `TextInput`, `NumberInput` (drag to scrub), `DurationInput`,
+Use `Panel`/`PanelHeader`/`PanelBody`, `Card`/`CardHeader`/`CardFooter` and
+`IconTile` (every card opens with a header row: icon tile, 600 title, meta on
+the right, a 1px divider), `IconButton` (tooltip + shortcut), `Section`,
+`Field`, `TextInput`, `NumberInput` (drag to scrub), `DurationInput`,
 `ColorInput`, `Picker` (searchable select), `Segmented`, `SearchInput`, `Pill`,
-`EmptyState` from `components/studio`. Every state is designed: empty (teaches
-the next action), loading (skeletons), error (names the problem and the fix).
+`EmptyState` from `components/studio`, and `Group`/`Row` (settings cards with a
+footer bar) from `components/studio/form-bits`. Every state is designed: empty
+(teaches the next action), loading (skeletons), error (names the problem and
+the fix).

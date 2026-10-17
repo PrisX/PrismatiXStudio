@@ -142,9 +142,9 @@ function DragGhost() {
 function DropOverlay({folder}: {folder: string | null}) {
   const t = useT(messages);
   return (
-    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-lg border-2 border-dashed border-iris/60 bg-iris/[0.06]">
+    <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-lg border-2 border-dashed border-blue/60 bg-blue/[0.06]">
       <div className="glass-strong flex flex-col items-center gap-1.5 rounded-xl px-6 py-4 text-center">
-        <Download className="size-5 text-iris" strokeWidth={1.75} />
+        <Download className="size-5 text-blue" strokeWidth={1.75} />
         <p className="text-sm text-foreground">{folder ? t("drop.into", {folder}) : t("drop.title")}</p>
         <p className="text-2xs text-muted-foreground">{t("drop.hint")}</p>
       </div>

@@ -18,7 +18,7 @@ import {IconButton} from "@/components/studio/primitives";
 // logs with readable records, clickable diagnostics and path fields.
 
 export function TaskStatusIcon({status, className}: {status: TaskStatus | "idle" | undefined; className?: string}) {
-  if (status === "running") return <Loader2 className={cn("size-3.5 animate-spin text-iris", className)} strokeWidth={2} />;
+  if (status === "running") return <Loader2 className={cn("size-3.5 animate-spin text-blue", className)} strokeWidth={2} />;
   if (status === "success") return <CheckCircle2 className={cn("size-3.5 text-success", className)} strokeWidth={1.75} />;
   if (status === "failed") return <CircleX className={cn("size-3.5 text-danger", className)} strokeWidth={1.75} />;
   if (status === "cancelled") return <CircleSlash className={cn("size-3.5 text-faint-foreground", className)} strokeWidth={1.75} />;
@@ -86,7 +86,7 @@ function LogRow({line}: {line: TaskLine}) {
         <span className="min-w-0 flex-1">
           <span className={record.severity === "error" ? "text-danger" : "text-warning"}>{record.code}</span>{" "}
           <span className="selectable text-foreground">{record.message}</span>{" "}
-          {location && <button type="button" onClick={() => revealRecord(record)} className="text-iris/90 hover:underline">{location}</button>}
+          {location && <button type="button" onClick={() => revealRecord(record)} className="text-blue/90 hover:underline">{location}</button>}
           {typeof (record.hint ?? record.details) === "string" && <span className="selectable block text-faint-foreground">{String(record.hint ?? record.details)}</span>}
         </span>
       </div>
@@ -152,14 +152,14 @@ export function TaskLog({lines, className, showProgress = true}: {lines: TaskLin
 }
 
 export function ProgressLine({progress, running}: {progress: TaskProgress | null; running: boolean}) {
-  if (!progress) return running ? <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full w-1/3 animate-pulse rounded-full bg-iris/60" /></div> : null;
+  if (!progress) return running ? <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]"><div className="h-full w-1/3 animate-pulse rounded-full bg-blue/60" /></div> : null;
   const ratio = progress.total ? Math.min(1, (progress.current ?? 0) / progress.total) : progress.done ? 1 : null;
   return (
     <div className="space-y-1">
       <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
         {ratio === null
-          ? <div className="h-full w-1/3 animate-pulse rounded-full bg-iris/60" />
-          : <div className={cn("h-full rounded-full transition-[width] duration-200", running ? "bg-iris" : "bg-success/70")} style={{width: `${Math.max(2, ratio * 100)}%`}} />}
+          ? <div className="h-full w-1/3 animate-pulse rounded-full bg-blue/60" />
+          : <div className={cn("h-full rounded-full transition-[width] duration-200", running ? "bg-blue" : "bg-success/70")} style={{width: `${Math.max(2, ratio * 100)}%`}} />}
       </div>
       <p className="truncate text-2xs text-faint-foreground" title={progress.message}>{progress.message}</p>
     </div>

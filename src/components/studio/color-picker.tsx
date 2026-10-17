@@ -177,7 +177,7 @@ export function ColorPicker({value, onChange, alpha = false, swatches = []}: {
           onKeyDown={(event) => {
             if (event.key === "Enter") (event.target as HTMLInputElement).blur();
           }}
-          className="well h-7 min-w-0 flex-1 rounded-md px-2 font-mono text-xs uppercase outline-none focus:border-ring/60"
+          className="field h-7 min-w-0 flex-1 rounded-md px-2 font-mono text-xs uppercase outline-none"
         />
         {eyeDropper && (
           <button
@@ -221,7 +221,7 @@ export function ColorPicker({value, onChange, alpha = false, swatches = []}: {
                 setDraft(swatch);
                 onChange(swatch);
               }}
-              className={cn("checker size-5 overflow-hidden rounded-[4px] ring-1 ring-white/10", swatch === value && "ring-2 ring-iris")}
+              className={cn("checker size-5 overflow-hidden rounded-[4px] ring-1 ring-white/10", swatch === value && "ring-2 ring-blue")}
             >
               <span className="block size-full" style={{background: swatch}} />
             </button>

@@ -99,14 +99,14 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
       onClick={onClick}
       className={cn(
         "group flex flex-col gap-1 rounded-md p-1.5 text-left ring-1 ring-white/[0.06] transition-colors hover:bg-white/[0.05]",
-        active && "bg-iris/12 ring-iris/50",
+        active && "bg-blue/12 ring-blue/50",
       )}
     >
       <span className="flex items-center gap-1">
-        <Icon className={cn("size-3.5 shrink-0", active ? "text-iris" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden />
+        <Icon className={cn("size-3.5 shrink-0", active ? "text-blue" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden />
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">{t(`act.${name}` as "act.hop")}</span>
       </span>
-      <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--iris)" : "oklch(1 0 0 / 0.4)"} />
+      <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--blue)" : "oklch(1 0 0 / 0.4)"} />
       <span className="font-mono text-[10px] text-faint-foreground">{name}</span>
     </button>
   );
@@ -243,7 +243,7 @@ function ActTab() {
                 </ControlRow>
                 <ControlRow label={t("actions.layerName")} hint={t("actions.layerNameHint")}>
                   <input value={layerName} onChange={(event) => setLayerName(event.target.value.replace(/\s+/gu, ""))}
-                    className="well h-7 w-full rounded-md px-2 font-mono text-xs outline-none focus:border-ring/60" />
+                    className="field h-7 w-full rounded-md px-2 font-mono text-xs outline-none" />
                 </ControlRow>
               </>
             )}

@@ -223,7 +223,7 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
   const errors = graph.problems.filter((problem) => problem.severity === "error").length;
   return (
     <Panel className="w-[320px] shrink-0">
-      <div role="tablist" className="hairline-b flex h-10 shrink-0 items-center gap-0.5 px-1.5">
+      <div role="tablist" className="hairline-b flex h-11 shrink-0 items-stretch gap-1 px-2">
         {tabs.map((item) => {
           const count = item.id === "variables" ? graph.variables.length : item.id === "endings" ? graph.endings.length : item.id === "problems" ? graph.problems.length : 0;
           return (
@@ -234,8 +234,8 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
               aria-selected={tab === item.id}
               onClick={() => useFlowUi.getState().setTab(item.id)}
               className={cn(
-                "flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-150",
-                tab === item.id ? "bg-white/[0.09] text-foreground" : "text-muted-foreground hover:text-foreground",
+                "relative flex items-center gap-1.5 px-2 text-xs transition-colors duration-150 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full",
+                tab === item.id ? "font-medium text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {t(item.key)}
@@ -415,13 +415,13 @@ export default function FlowWorkspace() {
               <button
                 type="button"
                 onClick={() => useFlowUi.getState().openDialog({kind: "createIndex"})}
-                className="h-7 shrink-0 rounded-md bg-white/[0.08] px-2.5 text-xs text-foreground hover:bg-white/[0.12]"
+                className="h-7 shrink-0 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-foreground hover:border-edge-hover hover:bg-surface-3"
               >
                 {t("noIndex.create")}
               </button>
             </div>
           )}
-          <div className="relative flex min-h-0 flex-1 p-1.5">
+          <div className="relative flex min-h-0 flex-1">
             <FlowCanvas
               key={`${root ?? ""}#${labelScene ?? ""}`}
               graph={graph}
@@ -435,7 +435,7 @@ export default function FlowWorkspace() {
             />
             <ZoomControls />
             {!complete && firstLoad && (
-              <div className="pointer-events-none absolute inset-x-1.5 top-1.5 z-20 overflow-hidden rounded-t-md">
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 overflow-hidden">
                 <div className="h-0.5 bg-white/[0.06]">
                   <div className="h-full bg-foreground/60 transition-[width] duration-200" style={{width: `${Math.round((done / Math.max(1, total)) * 100)}%`}} />
                 </div>

@@ -54,7 +54,7 @@ export function TitleBar() {
         <PrismMark className="size-[18px]" />
         {root ? (
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-foreground hover:bg-white/[0.06]">
+            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[13px] font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
               <span className="max-w-56 truncate">{manifest?.name ?? t("common.untitled")}</span>
               <ChevronDown className="size-3 text-faint-foreground" />
             </DropdownMenuTrigger>
@@ -91,7 +91,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="no-drag absolute left-1/2 flex h-7 w-[min(420px,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-white/[0.07] bg-white/[0.04] px-2.5 text-xs text-faint-foreground transition-colors hover:border-white/[0.12] hover:bg-white/[0.06] hover:text-muted-foreground"
+          className="no-drag absolute left-1/2 flex h-7 w-[min(420px,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-faint-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
         >
           <CommandIcon className="size-3.5" strokeWidth={1.75} />
           <span className="truncate">{t("palette.placeholder")}</span>
@@ -108,7 +108,7 @@ export function TitleBar() {
             title={running ? t("action.stop") : cursor ? `${t("action.playHere")} · ${cursor}` : t("action.play")}
             className={cn(
               "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150",
-              running ? "bg-white/[0.08] text-foreground hover:bg-white/[0.12]" : "bg-primary text-primary-foreground hover:bg-primary/90",
+              running ? "border border-edge-strong bg-surface text-foreground hover:bg-surface-3" : "bg-primary text-primary-foreground hover:bg-[#cfcfcf]",
             )}
           >
             {play.status === "starting" ? <Loader2 className="size-3.5 animate-spin" /> : running ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 fill-current" />}

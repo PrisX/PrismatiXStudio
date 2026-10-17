@@ -2,7 +2,7 @@ import {MarkerType} from "@xyflow/react";
 import type {FlowGraph, GraphEdge, GraphScene, LabelEdgeInfo, LabelNodeInfo} from "@/lib/flow/graph";
 import {sectionKey, topKey} from "@/lib/flow/graph";
 import {
-  chapterKey, frameAround, labelNodeHeight, labelNodeWidth, sceneHeight, sceneWidth, unlistedChapter,
+  chapterKey, frameAround, labelHeight, labelNodeHeight, labelNodeWidth, sceneHeight, sceneWidth, unlistedChapter,
   type Point, type Rect, type Size,
 } from "@/lib/flow/layout";
 import type {Selection} from "../ui";
@@ -237,8 +237,10 @@ export function buildLabelNodes(
       const ghostId = `ghost:${name}`;
       if (!ghosts.has(ghostId)) {
         const origin = positions.get(edge.source) ?? {x: 0, y: 0};
+        const sourceInfo = infos.find((info) => info.key === edge.source);
+        const sourceHeight = sourceInfo ? labelHeight(sourceInfo) : labelNodeHeight;
         ghosts.set(ghostId, {
-          id: ghostId, type: "ghost", position: {x: origin.x + labelNodeWidth + 90, y: origin.y + labelNodeHeight / 2 - 18 + ghosts.size * 44},
+          id: ghostId, type: "ghost", position: {x: origin.x + labelNodeWidth + 90, y: origin.y + sourceHeight / 2 - 18 + ghosts.size * 44},
           data: {name, reason: edge.edge?.broken === "after-last" ? "after-last" : "scene"}, draggable: false, connectable: false, selectable: false,
         });
       }

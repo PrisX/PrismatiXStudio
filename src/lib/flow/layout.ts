@@ -20,15 +20,31 @@ export interface Rect extends Point, Size {}
 export const sceneWidth = 248;
 export const labelNodeWidth = 208;
 export const labelNodeHeight = 64;
+/** A label node without badges is its header alone (37px plus borders). */
+export const labelHeaderHeight = 39;
+
+/** Whether a label node shows its badge row (entry, ending, unreachable). */
+export function labelHasBadges(info: Pick<LabelNodeInfo, "first" | "endings" | "unreachable">): boolean {
+  return info.first || info.endings.length > 0 || info.unreachable;
+}
+
+/** The height of a label node: header, plus the badge row when it has badges. */
+export function labelHeight(info: Pick<LabelNodeInfo, "first" | "endings" | "unreachable">): number {
+  return labelHasBadges(info) ? labelNodeHeight : labelHeaderHeight;
+}
 export const framePadding = {top: 46, side: 22, bottom: 22};
 const chapterGap = 64;
 /** Horizontal gap between layers: room for a choice label between two nodes, with clearance. */
 export const rankGap = 150;
-const rowHeight = 24;
+const rowHeight = 26;
 
-/** The node height the layout plans for (the canvas measures the real one). */
+/**
+ * The node height the layout plans for (the canvas measures the real one):
+ * 48px header, 34px stats row, a 30px footer when there are chips, and one
+ * 26px row per section (plus 8px padding and a divider) when expanded.
+ */
 export function sceneHeight(sections: number, expanded: boolean, extras: {chips: boolean}): number {
-  const base = 104 + (extras.chips ? 22 : 0);
+  const base = 2 + 48 + 34 + (extras.chips ? 30 : 0);
   return expanded ? base + 9 + Math.max(1, sections) * rowHeight : base;
 }
 
@@ -184,7 +200,11 @@ export function frameAround(rects: readonly Rect[]): Rect | null {
 export function layoutLabels(nodes: readonly LabelNodeInfo[], edges: readonly LabelEdgeInfo[]): Map<string, Point> {
   const pairs: [string, string][] = [];
   for (const edge of edges) if (edge.target && edge.target !== edge.source) pairs.push([edge.source, edge.target]);
-  return layeredLayout(nodes.map((node) => node.key), pairs, () => ({width: labelNodeWidth, height: labelNodeHeight}));
+  const byKey = new Map(nodes.map((node) => [node.key, node]));
+  return layeredLayout(nodes.map((node) => node.key), pairs, (id) => {
+    const node = byKey.get(id);
+    return {width: labelNodeWidth, height: node ? labelHeight(node) : labelNodeHeight};
+  });
 }
 
 export function contains(rect: Rect, point: Point): boolean {

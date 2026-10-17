@@ -35,7 +35,7 @@ const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable
       data-outline-scene={scene.id}
       className={cn(
         "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-2 pl-5 text-left",
-        selected ? "bg-iris/15 text-foreground" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+        selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
         dim && !selected && "opacity-45",
         isDragging && "z-10 bg-white/[0.09] shadow-[var(--shadow-float)]",
       )}
@@ -52,7 +52,7 @@ const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable
           <GripVertical className="size-3" strokeWidth={1.75} />
         </span>
       )}
-      {scene.entry ? <Play className="size-3 shrink-0 fill-current text-iris" strokeWidth={1.75} /> : <span className="size-3 shrink-0" />}
+      {scene.entry ? <Play className="size-3 shrink-0 fill-current text-blue" strokeWidth={1.75} /> : <span className="size-3 shrink-0" />}
       <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
       {scene.endsStory && <Flag className="size-3 shrink-0 text-cat-effect" strokeWidth={1.75} />}
       {problem === "error" && <OctagonAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
@@ -94,7 +94,7 @@ function ChapterRow({id, title, count, collapsed, unlisted, selected, onToggle, 
           ui.select({type: "chapter", id});
           ui.setTab("inspector");
         }}
-        className={cn("min-w-0 flex-1 truncate text-left text-2xs font-medium tracking-wide uppercase", unlisted ? "text-faint-foreground" : "text-muted-foreground")}
+        className={cn("min-w-0 flex-1 truncate text-left text-xs font-semibold", unlisted ? "text-faint-foreground" : "text-muted-foreground")}
       >
         {title}
       </button>

@@ -535,7 +535,7 @@ function KeyCapture({value, onCapture, compact}: {value?: string; onCapture(key:
       }}
       className={cn(
         "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 font-mono text-2xs transition-colors",
-        listening ? "border-iris/60 bg-iris/15 text-iris" : "border-white/[0.07] bg-white/[0.03] text-muted-foreground hover:text-foreground",
+        listening ? "border-blue/60 bg-blue/15 text-blue" : "border-white/[0.07] bg-white/[0.03] text-muted-foreground hover:text-foreground",
         !compact && "w-full",
       )}
     >

@@ -23,7 +23,7 @@ export function StatusBar() {
   const unsaved = docs.filter((doc) => doc.text !== doc.saved).length;
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-2xs text-faint-foreground">
+    <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-2xs text-faint-foreground tabular-nums">
       <span className="flex items-center gap-1">
         {saving ? <Loader2 className="size-3 animate-spin" /> : unsaved > 0 ? <CircleDot className="size-3 text-warning" /> : <Check className="size-3" />}
         {saving ? t("status.saving") : unsaved > 0 ? t("status.unsaved", {count: unsaved}) : t("status.saved")}

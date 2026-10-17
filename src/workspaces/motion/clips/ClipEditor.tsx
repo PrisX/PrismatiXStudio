@@ -5,7 +5,7 @@ import {basename, join, useDocument, useProject} from "@/lib/project/store";
 import {durationSeconds, rate} from "@/lib/motion/model";
 import {motionLine} from "@/lib/motion/story-lines";
 import {templateIds, type TemplateId} from "@/lib/motion/templates";
-import {EmptyState, IconButton, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconButton, IconTile, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {StoryLine, useMotionT, useSplit} from "../shared";
 import {useMotionUi} from "../state";
@@ -177,11 +177,11 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
               key={id}
               type="button"
               onClick={() => setTemplate(id)}
-              className="glass flex items-start gap-3 rounded-lg p-3 text-left transition-colors hover:bg-white/[0.06]"
+              className="card flex items-start gap-3 rounded-lg p-3 text-left transition-colors hover:border-edge-hover hover:bg-surface-3"
             >
-              <Plus className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+              <IconTile icon={Plus} />
               <span>
-                <span className="block text-xs text-foreground">{t(`template.${id}`)}</span>
+                <span className="block text-xs font-semibold text-foreground">{t(`template.${id}`)}</span>
                 <span className="block text-2xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>
               </span>
             </button>

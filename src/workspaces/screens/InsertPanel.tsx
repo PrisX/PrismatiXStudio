@@ -49,7 +49,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
       onDragStart={(event) => startDrag(event, payload)}
       onClick={() => onInsert(payload)}
       title={hint}
-      className="group flex flex-col items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-1 pt-2.5 pb-2 text-center transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
+      className="group flex flex-col items-center gap-1.5 card rounded-lg px-1 pt-2.5 pb-2 text-center transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
     >
       {icon}
       <span className="w-full truncate text-2xs text-muted-foreground group-hover:text-foreground">{label}</span>
@@ -65,7 +65,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
         {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-2xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
         {patternIds.some(patternMatches) && (
           <section>
-            <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">
+            <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
               <Sparkles className="size-3" strokeWidth={1.75} /> {t("insert.patterns")}
             </h3>
             <div className="space-y-1">
@@ -77,7 +77,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
                   draggable={editable}
                   onDragStart={(event) => startDrag(event, {kind: "pattern", id})}
                               onClick={() => onInsert({kind: "pattern", id})}
-                  className="flex w-full flex-col items-start gap-0.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
+                  className="flex w-full flex-col items-start gap-0.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <span className="text-xs text-foreground">{t(`pattern.${id}`)}</span>
                   <span className="text-2xs leading-snug text-faint-foreground">{t(`pattern.${id}.hint`)}</span>
@@ -91,7 +91,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
           if (types.length === 0) return null;
           return (
             <section key={category}>
-              <h3 className="mb-1.5 px-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t(`category.${category}`)}</h3>
+              <h3 className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">{t(`category.${category}`)}</h3>
               <div className="grid grid-cols-3 gap-1">
                 {types.map((type) => {
                   const Icon = nodeIcons[type];
@@ -103,7 +103,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
         })}
         {shownImages.length > 0 && (
           <section>
-            <h3 className="mb-1.5 px-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("insert.images")}</h3>
+            <h3 className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">{t("insert.images")}</h3>
             <div className="grid grid-cols-3 gap-1">
               {shownImages.map((file) => (
                 <button

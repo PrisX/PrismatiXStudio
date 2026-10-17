@@ -60,21 +60,21 @@ function Card({icon: Icon, title, badge, description, children, actions}: {
   actions?: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-white/[0.07] bg-white/[0.02]">
+    <section className="card overflow-hidden rounded-lg">
       <header className="flex items-start gap-3 px-4 pt-3.5 pb-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
           <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-medium text-foreground">{title}</h3>
+            <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h3>
             {badge}
           </div>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
       </header>
-      {children && <div className="hairline-t space-y-3 px-4 py-3.5">{children}</div>}
+      {children && <div className="space-y-3 border-t border-edge bg-surface px-4 py-3.5">{children}</div>}
     </section>
   );
 }
@@ -222,7 +222,7 @@ function TranscodeCard() {
     >
       {transcode && (
         <>
-          <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.transcode.images")}</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("targets.transcode.images")}</p>
           <Field label={t("targets.transcode.quality")} hint={t("targets.transcode.qualityHint")}>
             <div className="flex items-center gap-2">
               <NumberInput className="flex-1" value={lossless ? undefined : (images.quality as number | undefined)} min={1} max={100} placeholder="90" onCommit={(value) => setPart("images", "quality", value)} />
@@ -232,7 +232,7 @@ function TranscodeCard() {
           <Field label={t("targets.transcode.effort")} hint={t("targets.transcode.effortHint")}>
             <NumberInput value={images.effort as number | undefined} min={0} max={6} placeholder="4" onCommit={(value) => setPart("images", "effort", value)} />
           </Field>
-          <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.transcode.audio")}</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("targets.transcode.audio")}</p>
           <Field label={t("targets.transcode.format")}>
             <Segmented<string> size="xs" value={vorbis ? "vorbis" : "opus"} onChange={(value) => setTranscode((current) => ({...current, audio: value === "vorbis" ? {format: "vorbis", quality: 5} : {format: "opus", bitrate: 96}}))}
               options={[{value: "opus", label: "Opus"}, {value: "vorbis", label: "Vorbis"}]} />
@@ -253,7 +253,7 @@ function TranscodeCard() {
               onChange={(event) => setExcludeDraft(event.target.value)}
               onBlur={() => setTranscode((current) => ({...current, exclude: excludeDraft.split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)}))}
               placeholder="Assets/Music/**"
-              className="well min-h-16 font-mono text-xs"
+              className="field min-h-16 font-mono text-xs"
             />
           </Field>
         </>
@@ -425,7 +425,7 @@ function AndroidCard() {
       <Field label={t("targets.desktop.icon")} hint={t("targets.android.iconHint")}>
         <PathField mode="file" extensions={["png"]} value={(android.icon as string | undefined) ?? ""} placeholder="Assets/Branding/icon-512.png" onChange={(value) => setAndroid("icon", value ? relative(value) : undefined)} />
       </Field>
-      <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("targets.android.signing")}</p>
+      <p className="pt-1 text-xs font-medium text-muted-foreground">{t("targets.android.signing")}</p>
       <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.android.signingHint")}</p>
       <Field label={t("targets.android.keystore")}>
         <PathField mode="file" value={(keystore.path as string | undefined) ?? ""} placeholder="../keys/upload.jks" onChange={(value) => setKeystore("path", value ? relative(value) : undefined)} />

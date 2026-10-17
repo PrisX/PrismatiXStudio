@@ -59,8 +59,8 @@ export function IdentitiesView() {
         <PanelBody className="space-y-4 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("ids.explain")}</p>
 
-          <div className="flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
-            {ids.status === "ok" ? <CheckCircle2 className="size-4 text-success" strokeWidth={1.75} /> : ids.status === "checking" ? <Loader2 className="size-4 animate-spin text-iris" /> : <CircleAlert className={cn("size-4", statusTone === "danger" ? "text-danger" : "text-warning")} strokeWidth={1.75} />}
+          <div className="flex items-center gap-2 card rounded-lg px-3 py-2.5">
+            {ids.status === "ok" ? <CheckCircle2 className="size-4 text-success" strokeWidth={1.75} /> : ids.status === "checking" ? <Loader2 className="size-4 animate-spin text-blue" /> : <CircleAlert className={cn("size-4", statusTone === "danger" ? "text-danger" : "text-warning")} strokeWidth={1.75} />}
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-foreground">{t(`ids.status.${ids.status}`)}</p>
               <p className="text-2xs text-faint-foreground">{t(`ids.status.${ids.status}.hint`)}</p>
@@ -105,7 +105,7 @@ export function IdentitiesView() {
 
               {additions > 0 && (
                 <section className="space-y-1">
-                  <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("ids.addedTitle")}</p>
+                  <p className="text-xs font-medium text-muted-foreground">{t("ids.addedTitle")}</p>
                   {sync.addedOperations.map((operation) => (
                     <button key={`${operation.path}-${operation.sourceId}`} type="button" onClick={() => openStory(operation.path, operation.line)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
@@ -119,7 +119,7 @@ export function IdentitiesView() {
               )}
               {removals > 0 && (
                 <section className="space-y-1">
-                  <p className="text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("ids.removedTitle")}</p>
+                  <p className="text-xs font-medium text-muted-foreground">{t("ids.removedTitle")}</p>
                   <p className="text-2xs leading-relaxed text-warning">{t("ids.removedHint")}</p>
                   {sync.removedOperations.map((operation) => (
                     <button key={`${operation.path}-${operation.identity}`} type="button" onClick={() => openStory(operation.path)}
