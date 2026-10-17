@@ -26,15 +26,23 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
             active ? "text-foreground" : "text-faint-foreground hover:text-foreground",
           )}
         >
+          {/* The current workspace: a light marker on the window edge and a soft fill, no box. */}
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-[23px] -left-1 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-foreground transition-[opacity,scale] duration-200 ease-out",
+              active ? "opacity-100" : "scale-y-0 opacity-0",
+            )}
+          />
           <span
             className={cn(
-              "flex size-8 items-center justify-center rounded-md border transition-colors duration-150",
-              active ? "border-edge-strong bg-surface-3 shadow-[0_1px_2px_rgb(0_0_0/0.6)]" : "border-transparent group-hover:bg-white/[0.06]",
+              "flex h-8 w-10 items-center justify-center rounded-lg transition-colors duration-150",
+              active ? "bg-white/[0.09]" : "group-hover:bg-white/[0.05]",
             )}
           >
-            <Icon className="size-4" strokeWidth={active ? 1.9 : 1.6} />
+            <Icon className="size-[18px]" strokeWidth={active ? 2 : 1.6} />
           </span>
-          <span className={cn("text-[11px] leading-none whitespace-nowrap", active && "font-medium")}>{t(`ws.${entry.id}`)}</span>
+          <span className={cn("text-[11px] leading-none whitespace-nowrap", active ? "font-medium text-foreground" : "")}>{t(`ws.${entry.id}`)}</span>
           {entry.id === "play" && playing && <span className="absolute top-2 right-3 size-1.5 rounded-full bg-success" />}
         </button>
       </TooltipTrigger>
@@ -53,7 +61,7 @@ export function ActivityRail() {
   const primary = workspaces.filter((entry) => !entry.secondary);
   const secondary = workspaces.filter((entry) => entry.secondary);
   return (
-    <nav aria-label="Workspaces" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 px-1 pb-2">
+    <nav aria-label="Workspaces" data-tour="rail" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 px-1 pb-2">
       {primary.map((entry) => <RailButton key={entry.id} entry={entry} />)}
       <div className="mt-auto flex flex-col gap-0.5 pt-2">
         <span className="mx-auto mb-1 h-px w-6 bg-edge-strong" aria-hidden />

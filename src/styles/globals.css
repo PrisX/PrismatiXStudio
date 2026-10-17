@@ -349,8 +349,8 @@
   }
 }
 
-/* The prism field: dim spectral light on the ground, seen in the gutters and
-   through the floating glass; docked panels are opaque and stay crisp over it.
+/* The prism field: dim spectral light on the ground, seen in the gutters,
+   through the floating glass and, faintly, through the docked panels.
    Optional: html[data-ambient="off"] hides it (Studio appearance setting). */
 .prism-field {
   position: fixed;
@@ -361,6 +361,35 @@
 }
 html[data-ambient="off"] .prism-field {
   display: none;
+}
+/* With the light on, docked panels turn to black glass and let it through.
+   The light is already a soft blur, so plain translucency reads as frosted
+   glass without a costly backdrop-filter over a moving background. Wells
+   (stage, canvases, previews) stay opaque so colours there stay true. */
+html[data-ambient="on"] {
+  --surface: rgb(0 0 0 / 0.38);
+  --surface-2: rgb(255 255 255 / 0.028);
+  --surface-3: rgb(255 255 255 / 0.07);
+  --edge: rgb(255 255 255 / 0.075);
+}
+/* Canvases draw nodes and frames over their own ground: keep those solid. */
+html[data-ambient="on"] :is(.well, .dot-grid, .react-flow) {
+  --surface: #0a0a0a;
+  --surface-2: #111111;
+  --surface-3: #1a1a1a;
+  --edge: #1f1f1f;
+}
+html[data-ambient="on"] .surface {
+  background: rgb(0 0 0 / 0.5);
+  border-color: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
+}
+html[data-ambient="on"] .card {
+  box-shadow: none;
+}
+/* Sticky headers scroll content beneath them; keep those solid enough to read. */
+html[data-ambient="on"] [class~="sticky"][class*="bg-surface"] {
+  background: rgb(5 5 5 / 0.92);
 }
 .prism-field::before,
 .prism-field::after {
