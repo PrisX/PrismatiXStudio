@@ -835,9 +835,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
             nodesFocusable
             edgesFocusable
           >
-            {/* A fine dot grid and a brighter dot every 5 cells, so the grid still reads zoomed out. */}
-            <Background id="minor" variant={BackgroundVariant.Dots} gap={20} size={1.5} color="rgb(255 255 255 / 0.2)" />
-            <Background id="major" variant={BackgroundVariant.Dots} gap={100} size={2.4} color="rgb(255 255 255 / 0.32)" bgColor="transparent" />
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} color="rgb(255 255 255 / 0.2)" />
             <MiniMap<FlowNode>
               pannable
               zoomable
