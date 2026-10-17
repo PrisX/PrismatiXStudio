@@ -1,15 +1,16 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
-  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, BringToFront, CircleAlert, ClipboardPaste, Code2, Copy,
+  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, CircleAlert, ClipboardPaste, Code2, Copy,
   Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
-  Puzzle, RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
+  Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fs} from "@/lib/host/bridge";
+import {imageSize} from "@/lib/cast/host";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
@@ -25,8 +26,8 @@ import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
 import {cloneWithNewIds, isStudioDocument, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {
-  addNodes, align, arrange, distribute, duplicate, group, insertionParent, moveBy, remove, setEditorFlags, topLevel, ungroup,
-  type AlignEdge,
+  addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, topLevel, ungroup,
+  type AlignEdge, type Arrange,
 } from "@/lib/screens/ops";
 import {regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
@@ -38,6 +39,7 @@ import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSh
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
+import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
@@ -549,26 +551,51 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     if (selected) store.select(selected);
   };
 
-  const insert = useCallback((payload: InsertPayload, at?: {x: number; y: number}, parentId?: string | null) => {
+  const insert = useCallback(async (payload: InsertPayload, at?: {x: number; y: number}, parentId?: string | null) => {
     if (!doc || !scene || !editable) return;
     const scale = Math.min(doc.scene.width / 1920, doc.scene.height / 1080);
+    const target = parentId !== undefined && parentId !== null ? parentId : insertionParent(doc, scene, selection);
+    const parentBox = target ? scene.byId.get(target) : undefined;
+    // Where the node may sit: its parent's content area (a dialog's panel), else the screen.
+    const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
     let node: StudioNode;
     if (payload.kind === "node") node = createNode(payload.type, locale, scale);
     else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, locale, scale);
     else {
+      // An image comes in at its own pixel size (smaller only when it would not
+      // fit its parent), filling its box: no letterbox bars, no stretching.
       node = createNode("Image", locale, scale);
-      node.props = {...node.props, name: payload.path.split("/").pop()!.replace(/\.[^.]+$/u, "").replace(/[^A-Za-z0-9_]/gu, "") || "Image", path: payload.path, scaleMode: "Fit"};
-      const image = new Image();
-      image.src = `${root}/${payload.path}`;
+      const natural = await imageSize(`${root}/${payload.path}`).catch(() => null);
+      const fit = natural ? Math.min(1, frame.w / natural.width, frame.h / natural.height) : 1;
+      node.props = {
+        ...node.props,
+        name: payload.path.split("/").pop()!.replace(/\.[^.]+$/u, "").replace(/[^A-Za-z0-9_]/gu, "") || "Image",
+        path: payload.path, scaleMode: "Fill",
+        ...(natural ? {size: [Math.max(1, Math.round(natural.width * fit)), Math.max(1, Math.round(natural.height * fit))]} : {}),
+      };
     }
-    const target = parentId !== undefined && parentId !== null ? parentId : insertionParent(doc, scene, selection);
     const size = (node.props.size as number[] | undefined) ?? [200, 100];
+    const [w, h] = [size[0] ?? 0, size[1] ?? 0];
     const view = useCanvasView.getState();
     const point = at ?? {x: (view.viewport.w / 2 - view.x) / view.zoom, y: (view.viewport.h / 2 - view.y) / view.zoom};
-    const placeAt = node.props.fill === true ? undefined : {x: Math.round(point.x - (size[0] ?? 0) / 2), y: Math.round(point.y - (size[1] ?? 0) / 2)};
-    run((current, resolved) => addNodes(current, resolved, target, [node], placeAt));
+    // Centred on the drop point (or the view), kept inside its parent when it fits.
+    const clamp = (value: number, start: number, span: number, extent: number) => (extent <= span ? Math.min(Math.max(value, start), start + span - extent) : value);
+    const placeAt = node.props.fill === true ? undefined : {
+      x: Math.round(clamp(point.x - w / 2, frame.x, frame.w, w)),
+      y: Math.round(clamp(point.y - h / 2, frame.y, frame.h, h)),
+    };
+    const store = useScreenEditor.getState();
+    if (!store.doc || !store.editable) return;
+    let created: string[] = [];
+    // The image size is read asynchronously: resolve the document as it is now.
+    store.update((current) => {
+      const result = addNodes(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), target, [node], placeAt);
+      created = result.ids;
+      return result.document;
+    });
+    if (created.length) store.select(created);
     setLeft("layers");
-  }, [doc, scene, editable, locale, selection, root]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc, scene, editable, locale, selection, root, mock, contract.strings]);
 
   const copy = () => {
     if (!doc || !scene) return;
@@ -597,8 +624,13 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   };
   const farStep = () => (useScreenEditor.getState().settings.snapGrid ? Math.max(1, useScreenEditor.getState().settings.grid) : 10);
   const alignTo = (edge: AlignEdge) => run((current, resolved) => align(current, resolved, selection, edge));
+  // Layer order: one undo step each; locked nodes and the root stay put.
+  const canArrange = (how: Arrange) => !!doc && !!scene && arrange(doc, arrangeable(scene, selection), how) !== doc;
+  const reorder = (how: Arrange) => run((current, resolved) => arrange(current, arrangeable(resolved, selection), how));
   const selectedBoxes = selection.map((id) => scene?.byId.get(id)).filter((box): box is Box => !!box);
   const has = selection.length > 0;
+  const allHidden = has && selectedBoxes.every((box) => box.node.editor?.hidden);
+  const allLocked = has && selectedBoxes.every((box) => box.node.editor?.locked);
   const canUngroup = selectedBoxes.length === 1 && selectedBoxes[0]!.node.children.length > 0 && !nodeSpecs[selectedBoxes[0]!.node.type].template;
 
   const canvasHasPointer = () => useCanvasView.getState().pointerInside || document.activeElement?.closest("[data-screen-canvas]") !== null;
@@ -642,10 +674,9 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         store.setScope(selectedBoxes[0]!.id);
         store.select(selectedBoxes[0]!.node.children.map((node) => node.id));
       }},
-      {id: "screens.front", title: t("cmd.front"), icon: BringToFront, shortcut: "mod+shift+]", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "front"))},
-      {id: "screens.back", title: t("cmd.back"), icon: SendToBack, shortcut: "mod+shift+[", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "back"))},
-      {id: "screens.forward", title: t("cmd.forward"), shortcut: "mod+]", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "forward"))},
-      {id: "screens.backward", title: t("cmd.backward"), shortcut: "mod+[", group: group_, enabled: can, run: () => run((current) => arrange(current, selection, "backward"))},
+      ...arrangeCommands.map(([how, shortcut, icon]) => ({
+        id: `screens.${how}`, title: t(`cmd.${how}`), icon, shortcut, group: group_, enabled: () => editable && canArrange(how), run: () => reorder(how),
+      })),
       {id: "screens.hide", title: t("cmd.hide"), icon: Eye, shortcut: "mod+shift+h", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {hidden: !selectedBoxes.every((box) => box.node.editor?.hidden)}))},
       {id: "screens.lock", title: t("cmd.lock"), icon: Lock, shortcut: "mod+shift+l", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {locked: !selectedBoxes.every((box) => box.node.editor?.locked)}))},
       ...([["arrowleft", -1, 0], ["arrowright", 1, 0], ["arrowup", 0, -1], ["arrowdown", 0, 1]] as const).flatMap(([key, dx, dy]) => [
@@ -678,23 +709,26 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   }, [t, editable, selection, scene, doc, insert, selectedLine, tsxPath, canUngroup]);
 
   const menu = (
-    <ContextMenuContent className="w-56">
+    <ContextMenuContent className="w-72">
       <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => duplicate(current, resolved, selection))}><Copy />{t("cmd.duplicate")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+d" /></ContextMenuShortcut></ContextMenuItem>
-      <ContextMenuItem disabled={!has} onSelect={copy}><Copy />{t("cmd.copy")}</ContextMenuItem>
-      <ContextMenuItem disabled={!editable || screenClipboard.get().length === 0} onSelect={paste}><ClipboardPaste />{t("cmd.paste")}</ContextMenuItem>
+      <ContextMenuItem disabled={!has} onSelect={copy}><Copy />{t("cmd.copy")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+c" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={!editable || screenClipboard.get().length === 0} onSelect={paste}><ClipboardPaste />{t("cmd.paste")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+v" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => {
         const result = group(current, resolved, selection);
         return {document: result.document, ids: result.id ? [result.id] : selection};
-      })}><Group />{t("cmd.groupNodes")}</ContextMenuItem>
-      <ContextMenuItem disabled={!editable || !canUngroup} onSelect={() => run((current, resolved) => ungroup(current, resolved, selection[0]!))}><Ungroup />{t("cmd.ungroup")}</ContextMenuItem>
-      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => arrange(current, selection, "front"))}><BringToFront />{t("cmd.front")}</ContextMenuItem>
-      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => arrange(current, selection, "back"))}><SendToBack />{t("cmd.back")}</ContextMenuItem>
+      })}><Group />{t("cmd.groupNodes")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+g" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !canUngroup} onSelect={() => run((current, resolved) => ungroup(current, resolved, selection[0]!))}><Ungroup />{t("cmd.ungroup")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+shift+g" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => setEditorFlags(current, selection, {locked: true}))}><Lock />{t("layers.lock")}</ContextMenuItem>
+      {arrangeCommands.map(([how, shortcut, Icon]) => (
+        <ContextMenuItem key={how} disabled={!editable || !canArrange(how)} onSelect={() => reorder(how)}><Icon />{t(`cmd.${how}`)}<ContextMenuShortcut><ShortcutKeys shortcut={shortcut} /></ContextMenuShortcut></ContextMenuItem>
+      ))}
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => setEditorFlags(current, selection, {hidden: !allHidden}))}><Eye />{allHidden ? t("layers.show") : t("cmd.hide")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+shift+h" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current) => setEditorFlags(current, selection, {locked: !allLocked}))}><Lock />{allLocked ? t("layers.unlock") : t("layers.lock")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+shift+l" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuItem disabled={selectedLine === undefined} onSelect={() => void openExternally(tsxPath, selectedLine)}><Code2 />{t("cmd.openAtLine")}</ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem variant="destructive" disabled={!editable || !has} onSelect={() => run((current, resolved) => remove(current, resolved, selection))}><Trash2 />{t("cmd.delete")}</ContextMenuItem>
+      <ContextMenuItem variant="destructive" disabled={!editable || !has} onSelect={() => run((current, resolved) => remove(current, resolved, selection))}><Trash2 />{t("cmd.delete")}<ContextMenuShortcut><ShortcutKeys shortcut="delete" /></ContextMenuShortcut></ContextMenuItem>
     </ContextMenuContent>
   );
 

@@ -1,8 +1,8 @@
-import {useMemo, type ReactNode} from "react";
+import {useEffect, useMemo, useState, type ReactNode} from "react";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowDownToLine, ArrowUpToLine,
-  CircleCheck, CircleDashed, FoldVertical, Play, ShieldCheck, TriangleAlert,
+  CircleCheck, CircleDashed, FoldVertical, Link2, Play, Scan, ShieldCheck, TriangleAlert, Unlink2,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -11,14 +11,17 @@ import {useProject} from "@/lib/project/store";
 import {useScreenContract, uiDataOf} from "@/lib/screens/client";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {union, type Rect} from "@/lib/screens/layout";
-import {nodeName, nodeSpecs, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
-import {align, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
+import {imageSize, imageSizes} from "@/lib/cast/host";
+import {keepsAspect, nodeName, nodeSpecs, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {align, arrange, arrangeable, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
 import {playerName, playerNameRoles, playerNamesByRoute, runtimeTypeOf} from "@/lib/screens/player-names";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
-import {IconButton, Pill, Section, Segmented} from "@/components/studio/primitives";
+import {IconButton, Pill, Section, Segmented, ShortcutKeys} from "@/components/studio/primitives";
+import {Button} from "@/components/ui/button";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {OpenExternalButton} from "@/components/studio/open-external";
-import {nodeIcons} from "./icons";
+import {arrangeCommands, nodeIcons} from "./icons";
 import {
   ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, itemFieldsFor, type ActionValue,
 } from "./fields";
@@ -150,10 +153,11 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
       </div>
 
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
+      <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
       {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
       {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} />}
       <AppearanceSection edit={edit} type={type} theme={doc.scene.extra?.theme} />
-      {type && ["Image", "TextureButton", "KeyBindingButton", "WheelBindingButton", "Toggle", "Radio", "Slider", "Motion", "SpriteText"].includes(type) && <MediaSection edit={edit} type={type} />}
+      {type && ["Image", "TextureButton", "KeyBindingButton", "WheelBindingButton", "Toggle", "Radio", "Slider", "Motion", "SpriteText"].includes(type) && <MediaSection edit={edit} type={type} boxes={boxes} scene={scene} />}
       {type && ["ItemsGrid", "ItemsList", "ItemsPlaced"].includes(type) && <ItemsSection edit={edit} type={type} />}
       {type === "Modal" && <ModalSection edit={edit} routes={routes} />}
       <BehaviourSection edit={edit} type={type} routes={routes} inTemplate={inTemplate} itemFields={itemFields} />
@@ -195,6 +199,15 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
     update((doc) => setRects(doc, scene, rects), {coalesce: `${edit.ids.join(",")}:rect`});
   };
   const alignTo = (edge: AlignEdge) => update((doc) => align(doc, scene, edit.ids, edge));
+  // Pictures keep their proportions (W follows H) unless unlinked.
+  const images = boxes.every((box) => box.node.type === "Image" && (str(box.node.props.path) || Array.isArray(box.node.props.region)));
+  const keepRatio = images && boxes.every((box) => keepsAspect(box.node));
+  const setSize = (axis: "w" | "h", value: number) => {
+    const next = Math.max(1, value);
+    if (!keepRatio || bounds.w <= 0 || bounds.h <= 0) return setBounds({[axis]: next});
+    setBounds(axis === "w" ? {w: next, h: Math.max(1, Math.round(next * bounds.h / bounds.w))} : {h: next, w: Math.max(1, Math.round(next * bounds.w / bounds.h))});
+  };
+  const originals = useOriginalSizes(images ? boxes : []);
 
   return (
     <Section title={t("section.layout")}>
@@ -217,10 +230,44 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
           <NumberInput value={round(bounds.y - origin.y)} unit="Y" onCommit={(value) => value !== undefined && setBounds({y: origin.y + value})} />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-1.5">
-        <NumberInput value={round(bounds.w)} unit="W" min={1} onCommit={(value) => value !== undefined && setBounds({w: Math.max(1, value)})} />
-        <NumberInput value={round(bounds.h)} unit="H" min={1} onCommit={(value) => value !== undefined && setBounds({h: Math.max(1, value)})} />
-      </div>
+      {images ? (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
+          <NumberInput value={round(bounds.w)} unit="W" min={1} onCommit={(value) => value !== undefined && setSize("w", value)} />
+          <IconButton
+            icon={keepRatio ? Link2 : Unlink2}
+            label={keepRatio ? t("layout.ratioLocked") : t("layout.ratioFree")}
+            active={keepRatio}
+            onClick={() => edit.set("lockAspectRatio", keepRatio ? false : undefined)}
+          />
+          <NumberInput value={round(bounds.h)} unit="H" min={1} onCommit={(value) => value !== undefined && setSize("h", value)} />
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5">
+          <NumberInput value={round(bounds.w)} unit="W" min={1} onCommit={(value) => value !== undefined && setBounds({w: Math.max(1, value)})} />
+          <NumberInput value={round(bounds.h)} unit="H" min={1} onCommit={(value) => value !== undefined && setBounds({h: Math.max(1, value)})} />
+        </div>
+      )}
+      {images && !root && (
+        <div className="flex items-center gap-2">
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={originals.size === 0 || boxes.every((box) => {
+              const size = originals.get(box.id);
+              return !size || (Math.round(box.rect.w) === size.width && Math.round(box.rect.h) === size.height);
+            })}
+            onClick={() => update((doc) => setRects(doc, scene, new Map(boxes.flatMap((box) => {
+              const size = originals.get(box.id);
+              return size ? [[box.id, {...box.rect, w: size.width, h: size.height}] as const] : [];
+            }))))}
+          >
+            <Scan />{t("layout.originalSize")}
+          </Button>
+          {single && originals.get(single.id) && (
+            <span className="ml-auto font-mono text-2xs text-faint-foreground tabular-nums">{originals.get(single.id)!.width} × {originals.get(single.id)!.height}</span>
+          )}
+        </div>
+      )}
       {flow && single && parent && <Hint>{t("layout.flowHint", {parent: nodeName(parent.node)})}</Hint>}
       {root && <Hint>{t("layout.rootHint")}</Hint>}
       {flow && (
@@ -285,6 +332,75 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
+
+/** Pixel size of each image's picture (its atlas cell when it shows one). */
+function useOriginalSizes(boxes: Box[]): Map<string, {width: number; height: number}> {
+  const root = useProject((state) => state.root) ?? "";
+  const revision = useProject((state) => state.revision);
+  const wanted = boxes.map((box) => {
+    const region = Array.isArray(box.node.props.region) ? box.node.props.region as number[] : undefined;
+    const path = str(box.node.props.path);
+    return {id: box.id, region, absolute: path ? (/^[A-Za-z]:|^\//u.test(path) ? path : `${root}/${path}`) : undefined};
+  });
+  const key = JSON.stringify(wanted);
+  const [sizes, setSizes] = useState<Map<string, {width: number; height: number}>>(new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const paths = wanted.filter((item) => !item.region && item.absolute).map((item) => item.absolute!);
+    void imageSizes(paths).then((found) => {
+      if (cancelled) return;
+      const next = new Map<string, {width: number; height: number}>();
+      for (const item of wanted) {
+        if (item.region && (item.region[2] ?? 0) > 0 && (item.region[3] ?? 0) > 0) next.set(item.id, {width: item.region[2]!, height: item.region[3]!});
+        else if (item.absolute && found[item.absolute]) next.set(item.id, found[item.absolute]!);
+      }
+      setSizes(next);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [key, revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  return sizes;
+}
+
+// Arrange ---------------------------------------------------------------------------
+
+/** Layer order: the same commands as the menu and shortcuts, one undo step each. */
+function ArrangeSection({boxes, doc, scene}: {boxes: Box[]; doc: StudioDocument; scene: ResolvedScene}) {
+  const t = useT(screens);
+  const update = useScreenEditor((state) => state.update);
+  if (boxes.every((box) => box.placement === "root")) return null;
+  const ids = arrangeable(scene, boxes.map((box) => box.id));
+  const locked = boxes.some((box) => box.locked);
+  return (
+    <Section title={t("section.arrange")}>
+      <div className="grid grid-cols-2 gap-1">
+        {arrangeCommands.map(([how, shortcut, Icon]) => {
+          const disabled = ids.length === 0 || arrange(doc, ids, how) === doc;
+          return (
+            <Tooltip key={how}>
+              <TooltipTrigger asChild>
+                {/* The wrapper keeps the tooltip working on a disabled button. */}
+                <span className="flex">
+                  <Button size="xs" variant="outline" disabled={disabled} className="h-7 flex-1 justify-start gap-1.5 font-normal has-[>svg]:px-2"
+                    onClick={() => update((current) => arrange(current, ids, how))}>
+                    <Icon className="size-3.5" strokeWidth={1.75} />
+                    <span className="truncate">{t(`cmd.${how}`)}</span>
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="flex items-center gap-2">
+                <span>{t(`cmd.${how}`)}</span>
+                <ShortcutKeys shortcut={shortcut} />
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
+      {locked && <Hint>{ids.length === 0 ? t("arrange.locked") : t("arrange.someLocked")}</Hint>}
+    </Section>
+  );
+}
 
 function ContainerSection({edit, type}: {edit: EditApi; type: string}) {
   const t = useT(screens);
@@ -501,7 +617,7 @@ function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | n
 
 // Images and controls ------------------------------------------------------------
 
-function MediaSection({edit, type}: {edit: EditApi; type: string}) {
+function MediaSection({edit, type, boxes, scene}: {edit: EditApi; type: string; boxes: Box[]; scene: ResolvedScene}) {
   const t = useT(screens);
   const contract = useScreenContract((state) => state.contract);
   const files = useProject((state) => state.files);
@@ -514,11 +630,23 @@ function MediaSection({edit, type}: {edit: EditApi; type: string}) {
         onChange={(value) => edit.set("scaleMode", value)} />
     </Field>
   );
+  // An empty image frame takes its first picture at the picture's size (as inserting one does).
+  const choosePicture = async (value: string | undefined) => {
+    const box = boxes.length === 1 ? boxes[0]! : null;
+    if (!value || !box || str(box.node.props.path) || Array.isArray(box.node.props.region) || box.placement === "root") return edit.set("path", value);
+    const natural = await imageSize(/^[A-Za-z]:|^\//u.test(value) ? value : `${root}/${value}`).catch(() => null);
+    if (!natural) return edit.set("path", value);
+    const frame = box.parentRect;
+    const fit = Math.min(1, frame.w / natural.width, frame.h / natural.height);
+    const rect = {...box.rect, w: Math.max(1, Math.round(natural.width * fit)), h: Math.max(1, Math.round(natural.height * fit))};
+    // Size first: placing the box rewrites its props from the scene's copy.
+    useScreenEditor.getState().update((doc) => setProps(setRects(doc, scene, new Map([[box.id, rect]])), [box.id], {path: value}));
+  };
   if (type === "Image") {
     const region = Array.isArray(edit.props.region) ? edit.props.region as number[] : undefined;
     return (
       <Section title={t("section.image")}>
-        <Field label={t("media.image")}><ImagePathField value={path("path")} onCommit={(value) => edit.set("path", value)} /></Field>
+        <Field label={t("media.image")}><ImagePathField value={path("path")} onCommit={(value) => void choosePicture(value)} /></Field>
         {scale}
         <Field label={t("media.region")} hint={t("media.regionHint")}>
           <div className="space-y-1.5">

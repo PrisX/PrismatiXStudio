@@ -138,19 +138,20 @@ export function matchSize(document: StudioDocument, scene: ResolvedScene, ids: r
 
 export type Arrange = "forward" | "backward" | "front" | "back";
 
-/** Paint order is child order: later siblings draw on top. */
+/** Paint order is child order: later siblings draw on top. Unchanged order returns the same document. */
 export function arrange(document: StudioDocument, ids: readonly string[], how: Arrange): StudioDocument {
   const selected = new Set(ids);
+  const same = (next: StudioNode[], list: StudioNode[]) => (next.length === list.length && next.every((node, index) => node === list[index]) ? list : next);
   const reorder = (list: StudioNode[]): StudioNode[] => {
-    const inside = list.map((node) => {
+    const inside = same(list.map((node) => {
       const children = reorder(node.children);
       return children === node.children ? node : {...node, children};
-    });
-    if (!inside.some((node) => selected.has(node.id))) return inside.some((node, index) => node !== list[index]) ? inside : list;
+    }), list);
+    if (!inside.some((node) => selected.has(node.id))) return inside;
     const picked = inside.filter((node) => selected.has(node.id));
     const rest = inside.filter((node) => !selected.has(node.id));
-    if (how === "front") return [...rest, ...picked];
-    if (how === "back") return [...picked, ...rest];
+    if (how === "front") return same([...rest, ...picked], list);
+    if (how === "back") return same([...picked, ...rest], list);
     const result = [...inside];
     if (how === "forward") {
       for (let index = result.length - 2; index >= 0; index -= 1) {
@@ -161,9 +162,17 @@ export function arrange(document: StudioDocument, ids: readonly string[], how: A
         if (selected.has(result[index]!.id) && !selected.has(result[index - 1]!.id)) [result[index], result[index - 1]] = [result[index - 1]!, result[index]!];
       }
     }
-    return result;
+    return same(result, list);
   };
   return withNodes(document, reorder(document.nodes));
+}
+
+/** Selected nodes that can change paint order: not locked, not the screen root, not item copies. */
+export function arrangeable(scene: ResolvedScene, ids: readonly string[]): string[] {
+  return topLevel(scene, ids).filter((id) => {
+    const box = scene.byId.get(id);
+    return !!box && !box.locked && !box.ghost && box.placement !== "root";
+  });
 }
 
 function siblingNames(document: StudioDocument, parentId: string | null): string[] {

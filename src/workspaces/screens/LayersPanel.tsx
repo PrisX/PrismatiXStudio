@@ -5,16 +5,29 @@ import {useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {acceptsChildren, nodeName, nodeSpecs, record, type StudioDocument, type StudioNode} from "@/lib/screens/model";
-import {reparent, setEditorFlags, setProps} from "@/lib/screens/ops";
-import type {ResolvedScene} from "@/lib/screens/resolve";
+import {reparent, setEditorFlags, setProps, topLevel} from "@/lib/screens/ops";
+import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {playerName} from "@/lib/screens/player-names";
 import {SearchInput} from "@/components/studio/primitives";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {nodeIcons} from "./icons";
 
-type DropPlace = "before" | "after" | "inside";
+// Reordering by dragging rows. Pointer events, not HTML drag and drop: the
+// desktop window takes OS file drops, which on Windows turns HTML drag and
+// drop off inside the page (see drag.ts).
 
-const layerMime = "application/x-prismatix-screen-layer";
+/** Where dragged layers land: under `parentId` at paint `index` (undefined: on top). */
+interface LayerDrop {
+  parentId: string | null;
+  index?: number;
+  /** A group that would take them, highlighted. */
+  into: string | null;
+  /** The insertion line, in list-content pixels. */
+  line: {y: number; indent: number} | null;
+}
+
+const rowIndent = 14;
+const dragThreshold = 4;
 
 function matches(node: StudioNode, query: string): boolean {
   const text = `${nodeName(node)} ${node.type} ${typeof node.props.text === "string" ? node.props.text : ""}`.toLowerCase();
@@ -38,10 +51,14 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
   const [query, setQuery] = useState("");
   const selection = useScreenEditor((state) => state.selection);
   const filter = useMemo(() => visibleIds(doc.nodes, query.trim().toLowerCase()), [doc.nodes, query]);
-  const [drop, setDrop] = useState<{id: string; place: DropPlace} | null>(null);
+  const [drop, setDrop] = useState<LayerDrop | null>(null);
+  const [dragging, setDragging] = useState<string[] | null>(null);
+  const suppressClick = useRef(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   // Collapsing is a view preference, not an edit (no undo step, nothing saved).
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const collapsedRef = useRef(collapsed);
+  collapsedRef.current = collapsed;
   const listRef = useRef<HTMLDivElement>(null);
   const flat = useMemo(() => {
     const rows: {node: StudioNode; depth: number}[] = [];
@@ -63,21 +80,176 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
 
   const update = useScreenEditor((state) => state.update);
 
-  const onDrop = (target: StudioNode, place: DropPlace, ids: string[]) => {
-    if (!editable) return;
-    const located = scene.byId.get(target.id);
-    if (!located) return;
-    if (place === "inside") {
-      if (!acceptsChildren(target)) return;
-      // Inside goes on top (end of the child list).
-      update((current) => reparent(current, scene, ids, target.id));
-      return;
+  const isInside = (id: string, ancestors: readonly string[]) => {
+    let cursor: string | null = id;
+    while (cursor) {
+      if (ancestors.includes(cursor)) return true;
+      cursor = scene.byId.get(cursor)?.parentId ?? null;
     }
-    const parentId = located.parentId;
-    const siblings = parentId ? scene.byId.get(parentId)!.node.children : doc.nodes;
-    const index = siblings.findIndex((node) => node.id === target.id);
-    // The list is drawn top-first, so "before" in the list is after in paint order.
-    update((current) => reparent(current, scene, ids, parentId, place === "before" ? index + 1 : index));
+    return false;
+  };
+
+  /** The drop for a pointer position, or null where the layers cannot go. */
+  const dropAt = (clientX: number, clientY: number, ids: readonly string[]): LayerDrop | null => {
+    const list = listRef.current;
+    if (!list || flat.length === 0) return null;
+    const listBounds = list.getBoundingClientRect();
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-layer]")];
+    let index = rows.findIndex((row) => clientY < row.getBoundingClientRect().bottom);
+    if (index < 0) index = rows.length - 1;
+    const row = rows[index]!;
+    const entry = flat.find((item) => item.node.id === row.dataset.layer);
+    if (!entry) return null;
+    const bounds = row.getBoundingClientRect();
+    const top = bounds.top - listBounds.top + list.scrollTop;
+    const ratio = Math.max(0, Math.min(1, (clientY - bounds.top) / bounds.height));
+    const box = scene.byId.get(entry.node.id);
+    if (!box) return null;
+    const takes = (target: Box) => acceptsChildren(target.node) && !target.locked && !isInside(target.id, ids);
+    const next = flat[flat.indexOf(entry) + 1];
+    const expanded = !!next && next.depth > entry.depth;
+    let place: "before" | "after" | "inside" = takes(box) && ratio > 0.28 && ratio < 0.72 ? "inside" : ratio < 0.5 ? "before" : "after";
+    if (box.placement === "root") place = "inside";
+    // Below an open group's row is the top of its children.
+    if (place === "after" && expanded && takes(box)) {
+      return {parentId: box.id, into: box.id, line: {y: top + bounds.height, indent: 4 + (entry.depth + 1) * rowIndent + 18}};
+    }
+    if (place === "inside") return takes(box) ? {parentId: box.id, into: box.id, line: null} : null;
+    let target = box;
+    let depth = entry.depth;
+    if (place === "after" && !expanded) {
+      // Below the last row of a group: the pointer's x picks how far out it goes.
+      const floor = next ? next.depth : 1;
+      const wanted = Math.max(floor, Math.min(entry.depth, Math.floor((clientX - listBounds.left - 4) / rowIndent)));
+      while (depth > wanted && target.parentId) {
+        const parent = scene.byId.get(target.parentId);
+        if (!parent || parent.placement === "root") break;
+        target = parent;
+        depth -= 1;
+      }
+    }
+    if (target.placement === "root" || target.parentId === null) return null;
+    if (isInside(target.id, ids) && !ids.includes(target.id)) return null;
+    const parent = scene.byId.get(target.parentId)!;
+    if (!takesSiblings(parent, ids) || isInside(parent.id, ids)) return null;
+    const siblings = parent.node.children;
+    const at = siblings.findIndex((node) => node.id === target.id);
+    // The list draws the top of the paint order first: "before" in the list is after in paint order.
+    return {parentId: parent.id, index: place === "before" ? at + 1 : at, into: null, line: {y: place === "before" ? top : top + bounds.height, indent: 4 + depth * rowIndent + 18}};
+  };
+
+  /** A parent the layers may be placed in among its children (a list template takes one child). */
+  const takesSiblings = (parent: Box, ids: readonly string[]) => {
+    if (parent.locked || !nodeSpecs[parent.node.type].container) return false;
+    if (nodeSpecs[parent.node.type].template) return ids.every((id) => parent.node.children.some((child) => child.id === id)) && ids.length === parent.node.children.length;
+    return true;
+  };
+
+  // A drag outlives the render it started in: always use the current list.
+  const dropAtRef = useRef(dropAt);
+  dropAtRef.current = dropAt;
+
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>, node: StudioNode) => {
+    if (event.button !== 0 || !editable || filter) return;
+    if ((event.target as HTMLElement).closest("button, input")) return;
+    const box = scene.byId.get(node.id);
+    if (!box || box.placement === "root" || box.locked) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let ids: string[] | null = null;
+    let current: LayerDrop | null = null;
+    let pointer = {x: startX, y: startY};
+    let frame = 0;
+    let expandTimer: ReturnType<typeof setTimeout> | undefined;
+    let expandFor: string | null = null;
+    const show = (next: LayerDrop | null) => {
+      current = next;
+      setDrop(next);
+      // Hovering a closed group opens it.
+      const into = next?.into ?? null;
+      if (into !== expandFor) {
+        clearTimeout(expandTimer);
+        expandFor = into;
+        if (into && collapsedRef.current.has(into)) {
+          expandTimer = setTimeout(() => setCollapsed((set) => {
+            const copy = new Set(set);
+            copy.delete(into);
+            return copy;
+          }), 600);
+        }
+      }
+    };
+    const scroll = () => {
+      frame = 0;
+      const list = listRef.current;
+      if (!list || !ids) return;
+      const bounds = list.getBoundingClientRect();
+      const edge = 28;
+      const speed = pointer.y < bounds.top + edge ? -Math.ceil((bounds.top + edge - pointer.y) / 3) : pointer.y > bounds.bottom - edge ? Math.ceil((pointer.y - bounds.bottom + edge) / 3) : 0;
+      if (speed === 0) return;
+      const before = list.scrollTop;
+      list.scrollTop += Math.max(-16, Math.min(16, speed));
+      if (list.scrollTop !== before) show(dropAtRef.current(pointer.x, pointer.y, ids));
+      frame = requestAnimationFrame(scroll);
+    };
+    const move = (moved: PointerEvent) => {
+      pointer = {x: moved.clientX, y: moved.clientY};
+      if (!ids) {
+        if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < dragThreshold) return;
+        const editor = useScreenEditor.getState();
+        const picked = editor.selection.includes(node.id) ? editor.selection : [node.id];
+        if (!editor.selection.includes(node.id)) editor.select([node.id]);
+        ids = topLevel(scene, picked).filter((id) => {
+          const item = scene.byId.get(id);
+          return item && item.placement !== "root" && !item.locked;
+        });
+        if (ids.length === 0) return stop();
+        setDragging(ids);
+        document.body.style.cursor = "grabbing";
+      }
+      moved.preventDefault();
+      show(dropAtRef.current(moved.clientX, moved.clientY, ids));
+      if (!frame) frame = requestAnimationFrame(scroll);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("blur", stop);
+      cancelAnimationFrame(frame);
+      clearTimeout(expandTimer);
+      document.body.style.cursor = "";
+      if (ids) {
+        // The click that ends a drag is not a selection.
+        suppressClick.current = true;
+        setTimeout(() => (suppressClick.current = false), 0);
+      }
+      setDrop(null);
+      setDragging(null);
+    };
+    const up = () => {
+      const target = current;
+      const moving = ids;
+      stop();
+      if (!moving || !target) return;
+      // One undo step; free layers keep where they are drawn.
+      update((doc) => {
+        const next = reparent(doc, scene, moving, target.parentId, target.index);
+        return JSON.stringify(next.nodes) === JSON.stringify(doc.nodes) ? doc : next;
+      }, {select: moving});
+    };
+    const key = (pressed: KeyboardEvent) => {
+      if (pressed.key !== "Escape" || !ids) return;
+      pressed.preventDefault();
+      pressed.stopPropagation();
+      stop();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("blur", stop);
   };
 
   return (
@@ -85,7 +257,8 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
       <div className="px-2 pt-2 pb-1.5">
         <SearchInput value={query} onChange={setQuery} placeholder={t("layers.search")} />
       </div>
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 pb-2" role="tree" aria-label={t("layers.title")}>
+      <div ref={listRef} className={cn("relative min-h-0 flex-1 overflow-y-auto px-1 pb-2", dragging && "select-none")} role="tree" aria-label={t("layers.title")}>
+        {drop?.line && <span className="pointer-events-none absolute right-1 z-10 h-0.5 -translate-y-1/2 rounded-full bg-blue before:absolute before:-top-[3px] before:-left-1 before:size-2 before:rounded-full before:border-2 before:border-blue before:bg-background" style={{top: drop.line.y, left: drop.line.indent}} />}
         {flat.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{query ? t("layers.noMatch") : t("layers.empty")}</p>}
         {flat.map(({node, depth}) => {
           const Icon = nodeIcons[node.type];
@@ -94,7 +267,7 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
           const name = nodeName(node);
           const required = playerName(route, name);
           const bound = record(node.props.bind) !== undefined || typeof node.props.visibleWhen === "string" || typeof node.props.enabledWhen === "string" || typeof node.props.textKey === "string";
-          const indicator = drop?.id === node.id ? drop.place : null;
+          const into = drop?.into === node.id;
           return (
             <div
               key={node.id}
@@ -102,32 +275,9 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
               role="treeitem"
               aria-selected={selected}
               aria-expanded={node.children.length > 0 ? !collapsed.has(node.id) : undefined}
-              draggable={editable && renaming !== node.id && box?.placement !== "root"}
-              onDragStart={(event) => {
-                const ids = selected ? selection : [node.id];
-                event.dataTransfer.setData(layerMime, JSON.stringify(ids));
-                event.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(event) => {
-                if (!event.dataTransfer.types.includes(layerMime)) return;
-                event.preventDefault();
-                const bounds = event.currentTarget.getBoundingClientRect();
-                const ratio = (event.clientY - bounds.top) / bounds.height;
-                const container = acceptsChildren(node);
-                const place: DropPlace = container && ratio > 0.28 && ratio < 0.72 ? "inside" : ratio < 0.5 ? "before" : "after";
-                if (box?.placement === "root" && place !== "inside") return;
-                setDrop({id: node.id, place});
-              }}
-              onDragLeave={() => setDrop((current) => (current?.id === node.id ? null : current))}
-              onDrop={(event) => {
-                event.preventDefault();
-                const raw = event.dataTransfer.getData(layerMime);
-                const place = drop?.place;
-                setDrop(null);
-                if (!raw || !place) return;
-                onDrop(node, place, JSON.parse(raw) as string[]);
-              }}
+              onPointerDown={(event) => renaming !== node.id && startDrag(event, node)}
               onClick={(event) => {
+                if (suppressClick.current) return;
                 const editor = useScreenEditor.getState();
                 if (event.shiftKey && editor.selection.length > 0) {
                   const last = editor.selection[editor.selection.length - 1]!;
@@ -145,12 +295,11 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
                 "group/layer relative flex h-7 items-center gap-1 rounded-md pr-1 text-xs transition-colors",
                 selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                 (box?.editorHidden || node.props.visible === false) && "opacity-55",
-                indicator === "inside" && "ring-1 ring-blue ring-inset",
+                into && "bg-blue-soft ring-1 ring-blue ring-inset",
+                dragging?.includes(node.id) && "opacity-40",
               )}
               style={{paddingLeft: 4 + depth * 14}}
             >
-              {indicator === "before" && <span className="absolute inset-x-1 top-0 h-0.5 rounded-full bg-blue" />}
-              {indicator === "after" && <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-blue" />}
               <button
                 type="button"
                 aria-label={collapsed.has(node.id) ? t("layers.expand") : t("layers.collapse")}

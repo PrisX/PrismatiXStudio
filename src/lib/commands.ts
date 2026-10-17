@@ -51,6 +51,10 @@ export function useRegisterCommands(factory: () => Command[], deps: unknown[]) {
   useEffect(() => useCommands.getState().register(factoryRef.current()), deps); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+const shiftedPunctuation: Record<string, string> = {
+  BracketLeft: "[", BracketRight: "]", Equal: "=", Minus: "-", Quote: "'", Semicolon: ";", Comma: ",", Period: ".", Backslash: "\\", Backquote: "`",
+};
+
 export function normalizeEvent(event: KeyboardEvent): string {
   const parts: string[] = [];
   const mod = platform === "macos" ? event.metaKey : event.ctrlKey;
@@ -62,6 +66,9 @@ export function normalizeEvent(event: KeyboardEvent): string {
   if (key === " ") key = "space";
   if (event.code.startsWith("Digit")) key = event.code.slice(5);
   else if (event.code.startsWith("Key")) key = event.code.slice(3).toLowerCase();
+  // Shift turns "]" into "}" (and "=" into "+"): name the key, not the character,
+  // so "mod+shift+]" matches. (Slash is left alone: "shift+?" is the help key.)
+  else if (event.shiftKey && shiftedPunctuation[event.code]) key = shiftedPunctuation[event.code]!;
   parts.push(key);
   return parts.join("+");
 }

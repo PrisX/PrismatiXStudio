@@ -5,15 +5,14 @@ import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {contains, intersects, union, type Rect} from "@/lib/screens/layout";
-import {acceptsChildren, nodeSpecs, str, type StudioDocument} from "@/lib/screens/model";
+import {acceptsChildren, keepsAspect, nodeSpecs, str, type StudioDocument} from "@/lib/screens/model";
 import {duplicate, movable, reparent, setProps, setRects, topLevel} from "@/lib/screens/ops";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {measure, snapMove, snapResize, type Guide, type Handle, type Measurement, type Spacing} from "@/lib/screens/snap";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
+import {registerInsertDrop, useInsertDrag} from "./drag";
 import {SceneLayer, type RenderContext} from "./render";
 import {rulerSize, useCanvasView} from "./view";
-
-export const insertMime = "application/x-prismatix-screen-insert";
 
 export type InsertPayload =
   | {kind: "node"; type: keyof typeof nodeSpecs}
@@ -25,7 +24,7 @@ type Gesture =
   | {kind: "pan"; startX: number; startY: number; viewX: number; viewY: number}
   | {kind: "marquee"; start: {x: number; y: number}; additive: boolean; initial: string[]}
   | {kind: "move"; start: {x: number; y: number}; ids: string[]; rects: Map<string, Rect>; bounds: Rect; base: StudioDocument; baseScene: ResolvedScene; flow: Box | null; moved: boolean; parentId: string | null}
-  | {kind: "resize"; handle: Handle; start: {x: number; y: number}; rects: Map<string, Rect>; bounds: Rect; base: StudioDocument; baseScene: ResolvedScene}
+  | {kind: "resize"; handle: Handle; start: {x: number; y: number}; rects: Map<string, Rect>; bounds: Rect; base: StudioDocument; baseScene: ResolvedScene; keepRatio: boolean}
   | {kind: "press"; start: {x: number; y: number}; box: Box; shift: boolean; alt: boolean; clientX: number; clientY: number};
 
 const handles: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -120,6 +119,23 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", blur);
     };
+  }, []);
+
+  // Escape during a drag puts things back (before the shortcut that deselects).
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      const current = gesture.current;
+      if (event.key !== "Escape" || !current || current.kind === "pan" || current.kind === "press") return;
+      event.preventDefault();
+      event.stopPropagation();
+      gesture.current = null;
+      const editor = useScreenEditor.getState();
+      if (current.kind === "marquee") editor.select(current.initial);
+      else editor.cancel();
+      setGestureView({guides: [], spacing: [], marquee: null, drop: null, insertion: null, ghost: null});
+    };
+    window.addEventListener("keydown", cancel, true);
+    return () => window.removeEventListener("keydown", cancel, true);
   }, []);
 
   // Ctrl/⌘+wheel zooms at the pointer; the wheel pans.
@@ -338,8 +354,9 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
       }
       const moved = {...active.bounds, x: active.bounds.x + dx, y: active.bounds.y + dy};
       const snap = snapMove(moved, snapTargets(active.ids, active.baseScene), canvasRect, {threshold, grid: settings.snapGrid ? settings.grid : null, objects: settings.snapObjects && !event.ctrlKey});
-      dx += snap.dx;
-      dy += snap.dy;
+      // Whole game pixels, as design tools place things.
+      dx = Math.round(dx + snap.dx);
+      dy = Math.round(dy + snap.dy);
       const rects = new Map([...active.rects].map(([id, rect]) => [id, {...rect, x: rect.x + dx, y: rect.y + dy}]));
       editor.live(() => setRects(active.base, active.baseScene, rects));
       // Dropping into another container keeps the node where it is drawn.
@@ -375,7 +392,8 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
       }
       let rect = {x: Math.min(left, right), y: Math.min(top, bottom), w: Math.max(1, Math.abs(right - left)), h: Math.max(1, Math.abs(bottom - top))};
       let guides: Guide[] = [];
-      if (event.shiftKey && b.w > 0 && b.h > 0) {
+      // Shift flips the default: images keep their proportions, everything else resizes freely.
+      if (event.shiftKey !== active.keepRatio && b.w > 0 && b.h > 0) {
         const ratio = b.w / b.h;
         const corner = active.handle.length === 2;
         if (corner || active.handle === "e" || active.handle === "w") rect.h = rect.w / ratio;
@@ -391,7 +409,9 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
       }
       const sx = rect.w / Math.max(1, b.w);
       const sy = rect.h / Math.max(1, b.h);
-      const rects = new Map([...active.rects].map(([id, r]) => [id, {x: rect.x + (r.x - b.x) * sx, y: rect.y + (r.y - b.y) * sy, w: Math.max(1, r.w * sx), h: Math.max(1, r.h * sy)}]));
+      const rects = new Map([...active.rects].map(([id, r]) => [id, {
+        x: Math.round(rect.x + (r.x - b.x) * sx), y: Math.round(rect.y + (r.y - b.y) * sy), w: Math.max(1, Math.round(r.w * sx)), h: Math.max(1, Math.round(r.h * sy)),
+      }]));
       useScreenEditor.getState().live(() => setRects(active.base, active.baseScene, rects));
       setGestureView({guides, spacing: [], marquee: null, drop: null, insertion: null, ghost: null});
     }
@@ -454,32 +474,35 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
     editor.begin();
     gesture.current = {
       kind: "resize", handle, start: toScene(event.clientX, event.clientY), rects: new Map(boxes.map((box) => [box.id, box.rect])),
-      bounds: union(boxes.map((box) => box.rect))!, base: editor.doc, baseScene: sceneRef.current,
+      bounds: union(boxes.map((box) => box.rect))!, base: editor.doc, baseScene: sceneRef.current, keepRatio: boxes.every((box) => keepsAspect(box.node)),
     };
   };
 
-  // Drops from the Insert panel.
-  const onDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-    if (!editable || !event.dataTransfer.types.includes(insertMime)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "copy";
-    const point = toScene(event.clientX, event.clientY);
-    const target = dropTarget(point, []);
-    setGestureView((state) => (state.drop?.id === target?.id ? state : {...state, drop: target}));
-  };
-  const onDrop = (event: React.DragEvent<HTMLDivElement>) => {
-    const raw = event.dataTransfer.getData(insertMime);
-    setGestureView((state) => ({...state, drop: null}));
-    if (!editable || !raw) return;
-    event.preventDefault();
-    const point = toScene(event.clientX, event.clientY);
-    const target = dropTarget(point, []);
-    try {
-      onInsert(JSON.parse(raw) as InsertPayload, point, target?.id ?? null);
-    } catch {
-      // Not ours.
+  // Drags from the Insert panel (pointer-driven; see drag.ts): highlight the
+  // container under the pointer, and insert there on release.
+  const insertDrag = useInsertDrag((state) => state.drag);
+  const insideViewport = useCallback((clientX: number, clientY: number) => {
+    const bounds = viewportRef.current?.getBoundingClientRect();
+    return !!bounds && clientX >= bounds.left && clientX < bounds.right && clientY >= bounds.top && clientY < bounds.bottom;
+  }, []);
+  useEffect(() => {
+    if (!editable) return;
+    if (!insertDrag || !insideViewport(insertDrag.x, insertDrag.y)) {
+      setGestureView((state) => (state.drop ? {...state, drop: null} : state));
+      return;
     }
-  };
+    const target = dropTarget(toScene(insertDrag.x, insertDrag.y), []);
+    setGestureView((state) => (state.drop?.id === target?.id ? state : {...state, drop: target}));
+  }, [insertDrag, editable, insideViewport, dropTarget, toScene]);
+  const onInsertRef = useRef(onInsert);
+  onInsertRef.current = onInsert;
+  useEffect(() => registerInsertDrop((payload, clientX, clientY) => {
+    if (!editable || !insideViewport(clientX, clientY)) return false;
+    const point = toScene(clientX, clientY);
+    onInsertRef.current(payload, point, dropTarget(point, [])?.id ?? null);
+    viewportRef.current?.focus();
+    return true;
+  }), [editable, insideViewport, dropTarget, toScene]);
 
   // Screen-space helpers for overlays.
   const sx = (value: number) => panX + value * zoom;
@@ -514,8 +537,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           ref={viewportRef}
           tabIndex={0}
           data-screen-canvas
-          className={cn("relative min-h-0 flex-1 overflow-hidden outline-none select-none", space || panning ? (panning ? "cursor-grabbing" : "cursor-grab") : "cursor-default")}
-         
+          className={cn("relative min-h-0 flex-1 overflow-hidden outline-none select-none", space || panning ? (panning ? "cursor-grabbing" : "cursor-grab") : insertDrag ? "cursor-copy" : "cursor-default")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={finish}
@@ -526,9 +548,6 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             if (!gesture.current) useScreenEditor.getState().setHover(null);
           }}
           onDoubleClick={onDoubleClick}
-          onDragOver={onDragOver}
-          onDragLeave={() => setGestureView((state) => ({...state, drop: null}))}
-          onDrop={onDrop}
           onAuxClick={(event) => event.button === 1 && event.preventDefault()}
         >
           {/* The screen at game resolution. */}

@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {createPortal} from "react-dom";
 import {Sparkles} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -10,7 +11,8 @@ import {nodeSpecs, type NodeCategory, type NodeType} from "@/lib/screens/model";
 import {patternIds, type PatternId} from "@/lib/screens/library";
 import {SearchInput} from "@/components/studio/primitives";
 import {nodeIcons} from "./icons";
-import {insertMime, type InsertPayload} from "./ScreenCanvas";
+import {insertDragJustEnded, startInsertDrag, useInsertDrag} from "./drag";
+import type {InsertPayload} from "./ScreenCanvas";
 
 const categories: NodeCategory[] = ["layout", "text", "button", "media", "input", "data", "advanced"];
 const order: NodeType[] = [
@@ -23,9 +25,17 @@ const order: NodeType[] = [
   "Control",
 ];
 
-function startDrag(event: React.DragEvent, payload: InsertPayload) {
-  event.dataTransfer.setData(insertMime, JSON.stringify(payload));
-  event.dataTransfer.effectAllowed = "copy";
+/** What follows the pointer while dragging from the panel. */
+function DragChip() {
+  const drag = useInsertDrag((state) => state.drag);
+  if (!drag) return null;
+  return createPortal(
+    <div className="pointer-events-none fixed top-0 left-0 z-[100] flex items-center gap-1.5 rounded-md border border-glass-border bg-popover px-2 py-1 text-2xs text-foreground shadow-lg backdrop-blur" style={{transform: `translate(${drag.x + 12}px, ${drag.y + 14}px)`}}>
+      {drag.preview && <img src={drag.preview} alt="" className="checker size-8 rounded-[3px] object-contain" />}
+      <span className="max-w-40 truncate">{drag.label}</span>
+    </div>,
+    document.body,
+  );
 }
 
 export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPayload): void; editable: boolean}) {
@@ -38,6 +48,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
   const images = useMemo(() => files.filter((file) => file.kind === "file" && fileKind(file.path) === "image" && !file.path.includes("/.prismatix")), [files]);
   const shownImages = images.filter((file) => !lowered || file.path.toLowerCase().includes(lowered)).slice(0, 120);
   const typeMatches = (type: NodeType) => !lowered || `${type} ${t(`type.${type}`)} ${t(`type.${type}.hint`)}`.toLowerCase().includes(lowered);
+  const relative = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
   const patternMatches = (id: PatternId) => !lowered || `${t(`pattern.${id}`)} ${t(`pattern.${id}.hint`)}`.toLowerCase().includes(lowered);
 
   const tile = (payload: InsertPayload, key: string, icon: React.ReactNode, label: string, hint?: string) => (
@@ -45,9 +56,8 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
       key={key}
       type="button"
       disabled={!editable}
-      draggable={editable}
-      onDragStart={(event) => startDrag(event, payload)}
-      onClick={() => onInsert(payload)}
+      onPointerDown={(event) => editable && startInsertDrag(event, payload, {label})}
+      onClick={() => !insertDragJustEnded() && onInsert(payload)}
       title={hint}
       className="group flex flex-col items-center gap-1.5 card rounded-lg px-1 pt-2.5 pb-2 text-center transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
     >
@@ -58,6 +68,7 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <DragChip />
       <div className="px-2 pt-2 pb-1.5">
         <SearchInput value={query} onChange={setQuery} placeholder={t("insert.search")} />
       </div>
@@ -74,9 +85,8 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
                   key={id}
                   type="button"
                   disabled={!editable}
-                  draggable={editable}
-                  onDragStart={(event) => startDrag(event, {kind: "pattern", id})}
-                              onClick={() => onInsert({kind: "pattern", id})}
+                  onPointerDown={(event) => editable && startInsertDrag(event, {kind: "pattern", id}, {label: t(`pattern.${id}`)})}
+                  onClick={() => !insertDragJustEnded() && onInsert({kind: "pattern", id})}
                   className="flex w-full flex-col items-start gap-0.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <span className="text-xs text-foreground">{t(`pattern.${id}`)}</span>
@@ -110,9 +120,8 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
                   key={file.path}
                   type="button"
                   disabled={!editable}
-                  draggable={editable}
-                  onDragStart={(event) => startDrag(event, {kind: "image", path: file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path})}
-                              onClick={() => onInsert({kind: "image", path: file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path})}
+                  onPointerDown={(event) => editable && startInsertDrag(event, {kind: "image", path: relative(file.path)}, {label: file.name, preview: fileUrl(file.path, revision)})}
+                  onClick={() => !insertDragJustEnded() && onInsert({kind: "image", path: relative(file.path)})}
                   title={file.path.slice(root.length + 1)}
                   className={cn("checker group relative aspect-square overflow-hidden rounded-md border border-white/[0.06] transition-colors hover:border-white/25 disabled:pointer-events-none disabled:opacity-40")}
                 >

@@ -1,5 +1,5 @@
 import {
-  AppWindow, Box, CaseSensitive, CircleDot, Clapperboard, Columns3, Frame, Grid3x3, Image, Images, Keyboard, LayoutGrid,
+  AppWindow, ArrowDown, ArrowUp, Box, BringToFront, SendToBack, CaseSensitive, CircleDot, Clapperboard, Columns3, Frame, Grid3x3, Image, Images, Keyboard, LayoutGrid,
   List, ListOrdered, Mouse, PaintBucket, RectangleHorizontal, Rows3, SlidersHorizontal, TextCursorInput, TextQuote, ToggleRight,
   Type, type LucideIcon,
 } from "lucide-react";
@@ -13,3 +13,8 @@ export const nodeIcons: Record<NodeType, LucideIcon> = {
   Slider: SlidersHorizontal, Toggle: ToggleRight, Radio: CircleDot, TextField: TextCursorInput,
   ItemsGrid: Grid3x3, ItemsList: List, ItemsPlaced: ListOrdered, Modal: AppWindow,
 };
+
+/** Layer order commands (top to bottom as menus list them), with their shortcuts. */
+export const arrangeCommands = [
+  ["front", "mod+shift+]", BringToFront], ["forward", "mod+]", ArrowUp], ["backward", "mod+[", ArrowDown], ["back", "mod+shift+[", SendToBack],
+] as const;

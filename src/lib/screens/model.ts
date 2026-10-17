@@ -138,6 +138,16 @@ export function acceptsChildren(node: StudioNode): boolean {
   return true;
 }
 
+/**
+ * Resizing keeps this node's proportions unless asked otherwise: an image
+ * with a picture, as in design tools (its `lockAspectRatio`, on by default
+ * in the engine, turns it off).
+ */
+export function keepsAspect(node: StudioNode): boolean {
+  if (node.type !== "Image" || node.props.lockAspectRatio === false) return false;
+  return (typeof node.props.path === "string" && node.props.path !== "") || Array.isArray(node.props.region);
+}
+
 // Tree helpers ---------------------------------------------------------------------
 
 export interface Located {
