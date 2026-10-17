@@ -264,6 +264,10 @@ async function which(command: string) {
 // Watchers ------------------------------------------------------------------
 
 const watchers = new Map<string, FSWatcher>();
+// A reloaded window never says goodbye, so watchers of projects opened earlier
+// would pile up (each one a recursive watch over thousands of files). Only the
+// most recently opened projects keep theirs.
+const maxWatchers = 2;
 
 // Settings --------------------------------------------------------------------
 
@@ -387,7 +391,18 @@ export const methods: Record<string, Handler> = {
   "fs.watch": async (params: {root: string}, context) => {
     const root = requireAbsolute(params.root, "root");
     const id = toPosix(root);
-    if (watchers.has(id)) return {id};
+    if (watchers.has(id)) {
+      // Re-opened: move it to the newest position.
+      const existing = watchers.get(id)!;
+      watchers.delete(id);
+      watchers.set(id, existing);
+      return {id};
+    }
+    while (watchers.size >= maxWatchers) {
+      const [oldest, watcher] = watchers.entries().next().value!;
+      watcher.close();
+      watchers.delete(oldest);
+    }
     const pending = new Map<string, NodeJS.Timeout>();
     const watcher = watch(root, {recursive: true}, (_event, filename) => {
       if (!filename) return;
