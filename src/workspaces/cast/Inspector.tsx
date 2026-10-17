@@ -21,6 +21,7 @@ import {applyRename, characterFolder, deleteCharacter, duplicateCharacter, syncM
 import {countRenames, type CharacterUsage} from "@/lib/cast/usage";
 import type {PortraitDocument} from "@/lib/cast/portrait";
 import {CastStage} from "./CastStage";
+import {StageSizeSection} from "./StageSize";
 import {ImagePicker, ImportButton} from "./pickers";
 import {AliasChips, ColorDot} from "./shared";
 import {deleteExpressions, duplicateSelected, makeDefault} from "./actions";
@@ -28,7 +29,8 @@ import type {RenameRequest} from "./RenameDialog";
 import {selectedIndexes, useCastUi} from "./state";
 
 // The right-hand inspector: a mini Stage of the selected expression, the
-// expression's fields, and the character's identity.
+// character's size on stage, the expression's fields, and the character's
+// identity.
 
 const nameSwatches = ["#F2E6C9", "#F4BFD0", "#F6C7A8", "#F3E3A1", "#BFE6C9", "#B8DDF2", "#C9C4F4", "#E3C2F0", "#FFFFFF", "#A9B4C8"];
 
@@ -62,6 +64,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
     <Panel className="w-80 shrink-0">
       <div className="hairline-b shrink-0 p-2">
         <CastStage
+          path={path}
           doc={doc}
           expression={doc.expressions[shown]}
           portraits={portraits}
@@ -88,6 +91,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <StageSizeSection info={info} handle={handle} expression={doc.expressions[shown]} portraits={portraits} />
         {selection.length > 1 ? (
           <MultiSection count={selection.length} path={path} handle={handle} />
         ) : index !== null ? (

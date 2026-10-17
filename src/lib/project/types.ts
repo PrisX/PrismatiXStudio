@@ -61,6 +61,8 @@ export interface CharacterDocument {
   displayNames?: Record<string, string>;
   aliases: string[];
   nameColor?: string;
+  /** On-stage size every [show] without scale= / y= uses (1 and 0 when absent). */
+  stage?: {scale?: number; y?: number};
   expressions: CharacterExpression[];
   [key: string]: unknown;
 }

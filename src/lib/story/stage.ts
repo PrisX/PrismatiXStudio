@@ -14,6 +14,7 @@ export interface StageCharacter {
   /** 1 left, 2 center, 3 right. */
   slot: 1 | 2 | 3;
   x?: number;
+  /** y and scale left out are the character's own size (`.pxcharacter` stage), as in the Player. */
   y?: number;
   scale?: number;
   rotate?: number;

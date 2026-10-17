@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type CSSProperties} from "react";
+import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from "react";
 import {cn} from "@/lib/utils";
 import {fileUrl, fs} from "@/lib/host/bridge";
 import {useResolveStoryAsset} from "@/lib/project/assets";
@@ -61,16 +61,21 @@ function revealed(text: string, count: number | undefined): string {
   return [...plain].slice(0, Math.max(0, Math.floor(count))).join("");
 }
 
-export function StageView({state, className, showWindow = true, reveal}: {
+export function StageView({state, className, showWindow = true, reveal, cast, children}: {
   state: StageState;
   className?: string;
   showWindow?: boolean;
   /** Characters of the current line shown so far (a typewriter); all when omitted. */
   reveal?: number;
+  /** The characters to draw from, when an editor has unsaved ones; the project's otherwise. */
+  cast?: readonly CharacterInfo[];
+  /** Drawn in stage pixels above the characters and below the message window. */
+  children?: ReactNode;
 }) {
   const root = useProject((store) => store.root) ?? "";
   const manifest = useProject((store) => store.manifest);
-  const characters = useProject((store) => store.characters);
+  const projectCharacters = useProject((store) => store.characters);
+  const characters = cast ?? projectCharacters;
   const resolve = useResolveStoryAsset();
   const width = manifest?.resolution?.width ?? 1920;
   const height = manifest?.resolution?.height ?? 1080;
@@ -118,10 +123,12 @@ export function StageView({state, className, showWindow = true, reveal}: {
                 : expressionPath(root, info, character.expression);
               // As the Player's Stage: native size × scale, centred on the slot
               // (25% / 50% / 75% of the width) and standing on the bottom edge.
+              // A scale or y the Story leaves out is the character's own size.
+              const stage = info?.doc?.stage;
               const style = {
                 left: width * slotX[character.slot]! + (character.x ?? 0),
-                bottom: -(character.y ?? 0),
-                transform: `translateX(-50%) scale(${character.scale ?? 1}) rotate(${character.rotate ?? 0}deg)`,
+                bottom: -(character.y ?? stage?.y ?? 0),
+                transform: `translateX(-50%) scale(${character.scale ?? stage?.scale ?? 1}) rotate(${character.rotate ?? 0}deg)`,
                 transformOrigin: "50% 100%",
                 transition: "left 320ms var(--ease-out), transform 320ms var(--ease-out)",
                 animation: fade,
@@ -140,6 +147,7 @@ export function StageView({state, className, showWindow = true, reveal}: {
               }
               return <img key={character.alias} src={fileUrl(src)} alt={character.alias} draggable={false} className="absolute max-w-none" style={style} />;
             })}
+            {children}
             {state.images.filter((image) => image.z >= 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
           </div>
           {showWindow && state.hudVisible && (state.nvl || state.dialogue) && (
