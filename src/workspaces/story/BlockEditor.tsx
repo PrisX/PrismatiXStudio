@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  AlertTriangle, Code, CopyPlus, FileCode2, Keyboard, LayoutList, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
+  AlertTriangle, Code, CopyPlus, FileCode2, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
   Redo2, Search, Trash2, Undo2,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -13,6 +13,7 @@ import type {SceneInfo} from "@/lib/project/types";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
+import {checkMerge, type MergeCheck} from "@/lib/story/line-options";
 import type {StoryBlock} from "@/lib/story/model";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
@@ -20,9 +21,9 @@ import {
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
 import {
-  bindDoc, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, pasteFromClipboard,
+  bindDoc, characterResolver, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, pasteFromClipboard,
   pasteText, redo, revealLine, scopeSpeakerAt, selectionText, setMode, setSurface, startEdit, surfaceFocused,
-  toggleCommentSelection, undo, useEditor,
+  tidyLineOptions, toggleCommentSelection, undo, useEditor,
 } from "./controller";
 import {editFocused, openCheatsheet, togglePanel} from "./commands";
 import {FindBar} from "./FindBar";
@@ -87,6 +88,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const findActive = useFind((state) => state.active);
   const highlight = useHighlight();
   const diagnostics = useProject((state) => state.diagnostics);
+  const characters = useProject((state) => state.characters);
   const quiet = useQuietBlocks();
   const scrollRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -114,6 +116,22 @@ export function BlockEditor({path, text, scene, loading, error}: {
     }
     return result;
   }, [blocks]);
+
+  // [show]/[act] lines that could be the options of the dialogue below them:
+  // each such dialogue's check, and each command's check through its dialogue.
+  const merges = useMemo(() => {
+    const map = new Map<number, MergeCheck>();
+    const resolve = characterResolver();
+    blocks.forEach((block, index) => {
+      if (block.kind !== "dialogue") return;
+      const check = checkMerge(blocks, index, resolve);
+      if (!check) return;
+      map.set(index, check);
+      for (const source of check.ok ? check.plan.sources : check.sources) map.set(source, check);
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocks, characters]);
 
   const problems = useMemo(() => {
     const map = new Map<number, Diagnostic[]>();
@@ -334,6 +352,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
                       problems={quiet.includes(index) ? noProblems : problems.get(index) ?? noProblems}
                       highlight={matchLines?.lines.has(index) ? highlight : null}
                       activeMatch={matchLines?.active === index}
+                      merge={merges.get(index) ?? null}
                     />
                   </div>
                 );
@@ -389,6 +408,8 @@ function BlockContextMenu() {
       {item(t("action.paste"), "mod+v", () => void pasteFromClipboard())}
       {item(t("action.duplicate"), "mod+d", duplicateSelection, CopyPlus)}
       {item(t("action.toggleComment"), "mod+/", toggleCommentSelection, MessageSquareQuote)}
+      <ContextMenuSeparator />
+      {item(t("merge.tidy"), undefined, tidyLineOptions, Merge)}
       <ContextMenuSeparator />
       {item(t("action.playHere"), "f5", () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined}), Play)}
       <ContextMenuSeparator />

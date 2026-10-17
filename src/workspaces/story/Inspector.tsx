@@ -9,10 +9,11 @@ import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i1
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useResolveStoryAsset} from "@/lib/project/assets";
 import {parseFlowTarget} from "@/lib/story/analyze";
-import {decodeValue, encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
+import {encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
 import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
 import {assignment, readParam, unknownArgs, writeParam} from "@/lib/story/edit";
 import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
+import {checkMerge, mergeTargetOf, optionIndex, readOption} from "@/lib/story/line-options";
 import type {
   BodyBlock, ChoiceBlock, ChoiceItem, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
 } from "@/lib/story/model";
@@ -23,14 +24,16 @@ import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
-  applySpeaker, bindDoc, commitBlock, commitText, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
-  setParam, toggleCommentSelection, useEditor, writeText,
+  applySpeaker, bindDoc, characterResolver, commitBlock, commitText, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
+  setLineOption, setParam, toggleCommentSelection, useEditor, writeText,
 } from "./controller";
 import {
   AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
 } from "./ParamFields";
 import {quickFixes, useQuietBlocks} from "./problems";
-import {isPosition, useSpeakerLook} from "./media";
+import {useSpeakerLook} from "./media";
+import {MergeCallout} from "./MergeHint";
+import {TextStyleSection} from "./TextStyle";
 
 // The right panel: every setting of the selected block as a control, its
 // source, its problems and the Stage as it looks at this line.
@@ -98,7 +101,7 @@ export function Inspector({path}: {path: string | null}) {
         ) : multi ? (
           <MultiInspector />
         ) : (
-          <div key={`${path}:${index}:${block.kind}:${block.lines[0]?.slice(0, 1)}`}>
+          <div key={`${path}:${index}:${block.kind}:${isMalformed(block) ? "!" : ""}`}>
             <BlockInspector block={block} index={index} />
             {problems.length > 0 && (
               <Section title={t("inspector.problems")}>
@@ -218,37 +221,19 @@ function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
 
 // Text -----------------------------------------------------------------------------------------
 
-function optionIndex(options: StoryArg[], kind: "expression" | "position" | string): number {
-  if (kind === "expression") return options.findIndex((option) => !option.name && !isPosition(option.raw));
-  if (kind === "position") return options.findIndex((option) => !option.name && isPosition(option.raw));
-  return options.findIndex((option) => option.name === kind);
-}
-
-function withOption(options: StoryArg[] | null, kind: string, value: string | undefined): StoryArg[] | null {
-  const next = (options ?? []).map((option) => ({...option}));
-  const at = optionIndex(next, kind);
-  if (value === undefined || value === "") {
-    if (at >= 0) next.splice(at, 1);
-  } else {
-    const option: StoryArg = kind === "expression" || kind === "position" ? {raw: value} : {name: kind, raw: encodeValue(value)};
-    if (at >= 0) next[at] = option;
-    else if (kind === "expression") next.unshift(option);
-    else if (kind === "position") next.splice(next.findIndex((item) => item.name !== undefined) < 0 ? next.length : next.findIndex((item) => item.name !== undefined), 0, option);
-    else next.push(option);
-  }
-  return next.length > 0 ? next : null;
-}
+const optionKinds = ["expression", "position", "voice", "face", "act"] as const;
+type OptionKind = (typeof optionKinds)[number];
 
 function DialogueInspector({block, index, where}: {block: DialogueBlock; index: number; where: string}) {
   const t = useT(story);
   const look = useSpeakerLook(block.speaker);
   const options = block.options ?? [];
-  const read = (kind: string) => {
-    const at = optionIndex(options, kind);
-    return at >= 0 ? decodeValue(options[at]!.raw) : undefined;
-  };
-  const write = (kind: string, value: string | undefined) => commitBlock(index, withChanges(block, {options: withOption(block.options, kind, value)}), `option:${index}:${kind}`);
-  const extra = options.filter((option) => option.name && !["voice", "face", "act"].includes(option.name));
+  const read = (kind: OptionKind) => readOption(block.options, kind);
+  // One undo step per change, like the chips on the row.
+  const write = (kind: OptionKind, value: string | undefined) => setLineOption(index, undefined, kind, value);
+  const claimed = new Set(optionKinds.map((kind) => optionIndex(options, kind)));
+  const extra = options.filter((_, at) => !claimed.has(at));
+  const merge = doc ? checkMerge(doc.model.blocks, index, characterResolver()) : null;
   return (
     <>
       <Header icon={MessageSquare} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={<span style={{color: look.color}}>{look.label}</span>} subtitle={`${t("block.dialogue")} · ${where}`}>
@@ -261,7 +246,9 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
         <Field label={t("inspector.text")} stacked>
           <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={3} />
         </Field>
+        {merge && <MergeCallout check={merge} from="line" />}
       </div>
+      <TextStyleSection index={index} text={block.text} />
       <Section title={t("inspector.lineOptions")}>
         {!look.character && <p className="text-2xs text-faint-foreground">{t("inspector.optionsNeedCharacter")}</p>}
         <Field label={t("inspector.expression")} stacked onReset={read("expression") ? () => write("expression", undefined) : undefined}>
@@ -322,7 +309,9 @@ function NarrationInspector({block, index, where}: {block: NarrationBlock; index
         <Field label={t("inspector.convertDialogue")}>
           <CharacterField value={undefined} onChange={(value) => value && applySpeaker(value, index)} />
         </Field>
+        {scope && <p className="text-2xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>}
       </div>
+      <TextStyleSection index={index} text={block.text} />
     </>
   );
 }
@@ -330,6 +319,10 @@ function NarrationInspector({block, index, where}: {block: NarrationBlock; index
 function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: number; where: string}) {
   const t = useT(story);
   const look = useSpeakerLook(block.speaker);
+  // Text style follows the line being edited; otherwise the line picked below it.
+  const editingSub = useEditor((state) => (state.editing?.index === index && state.editing.target.kind === "text" ? state.editing.target.sub ?? 0 : null));
+  const [chosen, setChosen] = useState(0);
+  const styled = Math.min(editingSub ?? chosen, Math.max(0, block.texts.length - 1));
   return (
     <>
       <Header icon={MessagesSquare} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={<span style={{color: look.color}}>{look.label}</span>} subtitle={`${t("block.speaker")} · ${where}`}>
@@ -344,7 +337,18 @@ function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: nu
             <TextArea value={text} onChange={(value) => commitText(index, sub, value ?? "", true)} rows={2} />
           </Field>
         ))}
+        <p className="text-2xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>
       </div>
+      {block.texts.length > 0 && (
+        <TextStyleSection
+          key={styled}
+          index={index}
+          sub={styled}
+          text={block.texts[styled] ?? ""}
+          title={block.texts.length > 1 ? `${t("style.title")} · ${t("style.lineOf", {n: styled + 1})}` : undefined}
+          lines={block.texts.length > 1 && editingSub === null ? {count: block.texts.length, current: styled, choose: setChosen} : undefined}
+        />
+      )}
     </>
   );
 }
@@ -403,6 +407,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   if (block.name === "set" || block.name === "var") return <>{header}<AssignmentInspector block={block} index={index} /></>;
 
   const set = (param: string) => (value: string | undefined) => setParam(index, param, value);
+  const merge = (block.name === "show" || block.name === "act") && doc ? mergeTargetOf(doc.model.blocks, index, characterResolver()) : null;
   const main = spec.params.filter((param) => !param.advanced);
   const advanced = spec.params.filter((param) => param.advanced);
   const extra = unknownArgs(block);
@@ -426,6 +431,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "chapter" && (
           <p className="text-2xs text-faint-foreground">{t("inspector.none")}</p>
         )}
+        {merge && <MergeCallout check={merge} from="command" />}
       </div>
       {advanced.length > 0 && (
         <Section title={t("inspector.advanced")} defaultOpen={advanced.some((param) => read(param.name) !== undefined)}>

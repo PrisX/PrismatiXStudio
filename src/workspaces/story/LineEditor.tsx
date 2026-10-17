@@ -4,18 +4,21 @@ import {Bold, Gauge, Hourglass, Italic, Palette, Type, Zap} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
+import {breakGroup} from "@/lib/story/history";
 import {insertAt, wrapRange} from "@/lib/story/markup";
+import {applySelectionStyle, selectionStyle, type StyleKey, type TextStyle} from "@/lib/story/text-style";
 import {parseSpeakerLine} from "@/lib/story/parse";
 import {useProject} from "@/lib/project/store";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
   applySpeaker, commitDraft, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
-  insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, newDraftAt, newDraftWithin, newLineBelow,
+  insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
   useEditor, doc,
 } from "./controller";
 import {keepsFocus} from "./floating";
+import {setActiveLineHandle, useActiveLine, type ActiveLineHandle} from "./active-line";
 import {menuKey} from "./InsertMenu";
 import {MarkupOverlay, TriggerOverlay} from "./Markup";
 import {SpeakerMenu, speakerMenuChoice, speakerMenuMove, speakerMenuNumber} from "./SpeakerPicker";
@@ -79,14 +82,22 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   const [focused, setFocused] = useState(false);
   const [toolbarHold, setToolbarHold] = useState(false);
 
+  // Other panels (the Inspector's text style) see this line and its selection;
+  // a line being written is published as index -1.
+  const publish = useCallback((text: string, start: number, end: number) => {
+    useActiveLine.setState({line: {index: mode === "draft" ? -1 : index, sub, text, start, end}});
+  }, [mode, index, sub]);
+
   // Follow outside changes (undo, another view) unless they are our own commits.
   useEffect(() => {
     if (value !== localRef.current && value !== committed.current) {
       localRef.current = value;
       committed.current = value;
       setLocal(value);
+      const [start, end] = lastSelection.current ?? [value.length, value.length];
+      publish(value, Math.min(start, value.length), Math.min(end, value.length));
     }
-  }, [value]);
+  }, [value, publish]);
 
   const commit = useCallback((final: boolean) => {
     clearTimeout(timer.current);
@@ -112,8 +123,47 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     if (!mounted.current || !lastSelection.current) placeCaret(element, caret);
     else element.setSelectionRange(lastSelection.current[0], lastSelection.current[1]);
     mounted.current = true;
+    lastSelection.current = [element.selectionStart, element.selectionEnd];
+    publish(element.value, element.selectionStart, element.selectionEnd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce]);
+
+  // A rewrite from outside (the Inspector styling the line or its selection):
+  // pending typing is written first, then the change as its own undo step, and
+  // the selection follows the text without taking focus from the panel.
+  useEffect(() => {
+    const handle: ActiveLineHandle = {
+      index: mode === "draft" ? -1 : index,
+      sub,
+      apply(transform, group) {
+        const element = area.current;
+        const [start, end] = lastSelection.current ?? [element?.selectionStart ?? 0, element?.selectionEnd ?? 0];
+        const result = transform({text: localRef.current, start, end});
+        if (result.text === localRef.current) return;
+        if (mode === "block") {
+          commit(false);
+          if (doc) breakGroup(doc.path);
+        }
+        localRef.current = result.text;
+        setLocal(result.text);
+        if (mode === "draft") updateDraft({text: result.text});
+        else {
+          committed.current = result.text;
+          commitText(index, sub, result.text, true, group);
+        }
+        lastSelection.current = [result.start, result.end];
+        setSelection([result.start, result.end]);
+        requestAnimationFrame(() => area.current?.setSelectionRange(result.start, result.end));
+        publish(result.text, result.start, result.end);
+      },
+    };
+    setActiveLineHandle(handle);
+    return () => {
+      setActiveLineHandle(null, handle);
+      const line = useActiveLine.getState().line;
+      if (line && line.index === handle.index && (line.sub ?? 0) === (sub ?? 0)) useActiveLine.setState({line: null});
+    };
+  }, [mode, index, sub, commit, publish]);
 
   const setText = (text: string, select?: [number, number]) => {
     localRef.current = text;
@@ -124,6 +174,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       timer.current = setTimeout(() => commit(false), 450);
     }
     if (select) {
+      lastSelection.current = select;
       requestAnimationFrame(() => {
         const element = area.current;
         if (!element) return;
@@ -132,6 +183,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         setSelection(select);
       });
     }
+    publish(text, select?.[0] ?? area.current?.selectionStart ?? text.length, select?.[1] ?? area.current?.selectionEnd ?? text.length);
   };
 
   const rememberSelection = () => {
@@ -139,6 +191,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     if (!element) return;
     lastSelection.current = [element.selectionStart, element.selectionEnd];
     setSelection([element.selectionStart, element.selectionEnd]);
+    publish(element.value, element.selectionStart, element.selectionEnd);
   };
 
   const wrap = (open: string, close: string) => {
@@ -147,6 +200,21 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
     const result = wrapRange(localRef.current, start, end, open, close);
     setText(result.text, [result.start, result.end]);
+  };
+
+  /** A style on the selected text, as the Inspector sets it: an existing tag is changed or removed, not nested. */
+  const style = (key: StyleKey, value: string | boolean | undefined) => {
+    const element = area.current;
+    if (!element) return;
+    const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
+    const result = applySelectionStyle(localRef.current, start, end, key, value);
+    setText(result.text, [result.start, result.end]);
+  };
+  const toggle = (key: "b" | "i" | "nowait") => {
+    const element = area.current;
+    if (!element) return;
+    const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
+    style(key, !selectionStyle(localRef.current, start, end)[key]);
   };
 
   const insert = (text: string) => {
@@ -293,7 +361,9 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     if (mod && !event.altKey && (event.key.toLowerCase() === "b" || event.key.toLowerCase() === "i") && !event.shiftKey) {
       handled();
       lastSelection.current = [element.selectionStart, element.selectionEnd];
-      wrap(event.key.toLowerCase() === "b" ? "[b]" : "[i]", event.key.toLowerCase() === "b" ? "[/b]" : "[/i]");
+      // A collapsed caret gets an empty pair to type into; a selection toggles the style.
+      if (element.selectionStart === element.selectionEnd) wrap(event.key.toLowerCase() === "b" ? "[b]" : "[i]", event.key.toLowerCase() === "b" ? "[/b]" : "[/i]");
+      else toggle(event.key.toLowerCase() === "b" ? "b" : "i");
       return;
     }
     if (mod && event.code === "Space") {
@@ -478,7 +548,9 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         value={local}
         rows={1}
         spellCheck={false}
+        data-line-editor=""
         onChange={(event) => {
+          lastSelection.current = [event.target.selectionStart, event.target.selectionEnd];
           setText(event.target.value);
           setSelection([event.target.selectionStart, event.target.selectionEnd]);
         }}
@@ -492,6 +564,9 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       {showToolbar && (
         <MarkupToolbar
           anchor={area.current}
+          current={selectionStyle(local, selection[0], selection[1])}
+          onStyle={style}
+          onToggle={toggle}
           onWrap={wrap}
           onInsert={insert}
           onHold={setToolbarHold}
@@ -510,6 +585,9 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
             <span key={name}>Alt+{at + 1} <span className="font-sans">{unquote(name)}</span></span>
           ))}
           <span>Alt+0 {t("block.narration")}</span>
+          {(mode === "block" ? lineSpeaker(index, sub) !== null : draftSpeaker !== null) && (
+            <span>Alt+E <span className="font-sans">{t("inspector.expression")}</span> Alt+A <span className="font-sans">{t("inspector.act")}</span></span>
+          )}
         </p>
       )}
     </div>
@@ -537,8 +615,12 @@ function ToolbarButton({icon: Icon, label, onClick, active}: {icon: typeof Bold;
   );
 }
 
-function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
+function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, onHold, onDone}: {
   anchor: HTMLElement | null;
+  /** The selection's style (tags wrapping exactly it), shown as pressed buttons. */
+  current: TextStyle;
+  onStyle(key: StyleKey, value: string | boolean | undefined): void;
+  onToggle(key: "b" | "i" | "nowait"): void;
   onWrap(open: string, close: string): void;
   onInsert(text: string): void;
   onHold(hold: boolean): void;
@@ -547,7 +629,7 @@ function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
   const t = useT(story);
   const characters = useProject((state) => state.characters);
   const swatches = useMemo(() => [...new Set(characters.map((character) => character.doc?.nameColor).filter((color): color is string => !!color))], [characters]);
-  const [color, setColor] = useState("#E8B4C8");
+  const [color, setColor] = useState(current.color ?? "#E8B4C8");
   const [reading, setReading] = useState("");
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const act = (action: () => void) => () => {
@@ -614,13 +696,13 @@ function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
         if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
       }}
     >
-      <ToolbarButton icon={Bold} label={`${t("markup.bold")} (Ctrl+B)`} onClick={() => onWrap("[b]", "[/b]")} />
-      <ToolbarButton icon={Italic} label={`${t("markup.italic")} (Ctrl+I)`} onClick={() => onWrap("[i]", "[/i]")} />
+      <ToolbarButton icon={Bold} label={`${t("markup.bold")} (Ctrl+B)`} active={!!current.b} onClick={() => onToggle("b")} />
+      <ToolbarButton icon={Italic} label={`${t("markup.italic")} (Ctrl+I)`} active={!!current.i} onClick={() => onToggle("i")} />
       {popover("size",
         <button type="button" title={t("markup.size")} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
           <Type className="size-3.5" strokeWidth={1.75} />
         </button>,
-        <div className="w-24">{sizes.map((size) => option(size, () => onWrap(`[size=${size}]`, "[/size]")))}</div>,
+        <div className="w-24">{sizes.map((size) => option(size, () => onStyle("size", size)))}</div>,
       )}
       {popover("color",
         <button type="button" title={t("markup.color")} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
@@ -630,7 +712,7 @@ function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
           <ColorPicker value={color} onChange={setColor} swatches={swatches} />
           <button
             type="button"
-            onClick={act(() => onWrap(`[color=${color}]`, "[/color]"))}
+            onClick={act(() => onStyle("color", color))}
             className="h-7 w-full rounded-md bg-primary text-xs font-medium text-primary-foreground"
           >
             {t("markup.apply")}
@@ -673,9 +755,9 @@ function MarkupToolbar({anchor, onWrap, onInsert, onHold, onDone}: {
         <button type="button" title={t("markup.speed")} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
           <Gauge className="size-3.5" strokeWidth={1.75} />
         </button>,
-        <div className="w-24">{speeds.map((speed) => option(speed, () => onWrap(`[speed ${speed}]`, "[/speed]")))}</div>,
+        <div className="w-24">{speeds.map((speed) => option(speed, () => onStyle("speed", speed)))}</div>,
       )}
-      <ToolbarButton icon={Zap} label={t("markup.nowait")} onClick={() => onWrap("[nowait]", "[/nowait]")} />
+      <ToolbarButton icon={Zap} label={t("markup.nowait")} active={!!current.nowait} onClick={() => onToggle("nowait")} />
     </div>,
     document.body,
   );

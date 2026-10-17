@@ -1,14 +1,15 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
-import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Mic, Split, TriangleAlert} from "lucide-react";
+import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Split, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandLabel, story} from "@/lib/i18n/messages/story";
 import type {Diagnostic} from "@/lib/project/store";
 import {categoryTone, commandSpec, labelIcon} from "@/lib/story/catalog";
 import {parseFlowTarget} from "@/lib/story/analyze";
-import {decodeValue, formatArgs} from "@/lib/story/args";
+import {formatArgs} from "@/lib/story/args";
+import type {MergeCheck} from "@/lib/story/line-options";
 import type {
-  BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
+  BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryBlock,
 } from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
@@ -22,7 +23,9 @@ import {MarkupText, rawOffsetFromPoint} from "./Markup";
 import {InsertMenu} from "./InsertMenu";
 import {SpeakerPicker} from "./SpeakerPicker";
 import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
-import {AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, isPosition, useCharacter, useSpeakerLook} from "./media";
+import {Avatar, Chip, useSpeakerLook} from "./media";
+import {LineExtras} from "./LineExtras";
+import {MergeChip} from "./MergeHint";
 
 // Every block kind drawn in two columns: who or what (speaker, command) on
 // the left, the content on the right, so prose reads as one column and
@@ -41,6 +44,8 @@ export interface RowProps {
   problems: Diagnostic[];
   highlight: RegExp | null;
   activeMatch: boolean;
+  /** A [show]/[act] above a dialogue line that could be its options: the dialogue's check, or for the command, its target's. */
+  merge: MergeCheck | null;
 }
 
 const leftColumn = "w-[120px] shrink-0";
@@ -181,32 +186,8 @@ function startTextEdit(index: number, sub: number | undefined, event: React.Mous
   startEdit(index, {kind: "text", sub}, offset ?? "end");
 }
 
-function OptionChips({options, speaker}: {options: StoryArg[] | null; speaker: string}) {
-  const t = useT(story);
-  return (
-    <span className="flex shrink-0 items-center gap-1 pt-[3px]">
-      {(options ?? []).map((option, at) => {
-        if (!option.name) {
-          if (isPosition(option.raw)) return <Chip key={at}><PositionGlyph value={option.raw} />{option.raw}</Chip>;
-          return <ExpressionChip key={at} value={option.raw} speaker={speaker} />;
-        }
-        const value = decodeValue(option.raw);
-        if (option.name === "voice") return <Chip key={at} className="pl-0.5"><AudioButton category="voice" name={value} className="size-4" /><Mic className="size-3" strokeWidth={1.75} />{value}</Chip>;
-        if (option.name === "face") return <Chip key={at}>{t("inspector.face")} {value}</Chip>;
-        if (option.name === "act") return <Chip key={at} className="text-cat-stage">{value}</Chip>;
-        return <Chip key={at} mono>{option.name}={option.raw}</Chip>;
-      })}
-    </span>
-  );
-}
-
-function ExpressionChip({value, speaker}: {value: string; speaker: string}) {
-  const character = useCharacter(speaker);
-  return <Chip className="pl-0.5"><ExpressionThumb character={character} expression={value} size={16} className="rounded-[3px]" />{value}</Chip>;
-}
-
 const DialogueRow = memo(function DialogueRow(props: RowProps & {block: DialogueBlock}) {
-  const {block, index, editing, highlight} = props;
+  const {block, index, editing, highlight, selected, merge} = props;
   const t = useT(story);
   const editingText = editing?.target.kind === "text";
   return (
@@ -220,7 +201,8 @@ const DialogueRow = memo(function DialogueRow(props: RowProps & {block: Dialogue
         ) : (
           <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
         )}
-        {block.options && block.options.length > 0 && <OptionChips options={block.options} speaker={block.speaker} />}
+        {merge && <span className="shrink-0 pt-[3px]"><MergeChip check={merge} from="line" selected={selected} /></span>}
+        <LineExtras index={index} speaker={block.speaker} options={block.options} form="dialogue" active={selected || editingText} />
       </div>
     </RowFrame>
   );
@@ -252,6 +234,9 @@ const NarrationRow = memo(function NarrationRow(props: RowProps & {block: Narrat
         ) : (
           <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
         )}
+        {scopeSpeaker && editing?.target.kind !== "raw" && (
+          <LineExtras index={index} speaker={scopeSpeaker} options={null} form="scoped" active={props.selected || editing?.target.kind === "text"} />
+        )}
       </div>
     </RowFrame>
   );
@@ -276,12 +261,13 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
   block.texts.forEach((text, sub) => {
     const editingThis = editing?.target.kind === "text" && (editing.target.sub ?? 0) === sub;
     lines.push(
-      <div key={sub} className="min-w-0">
+      <div key={sub} className="group/line flex min-w-0 items-start gap-3">
         {editingThis ? (
-          <LineEditor mode="block" value={text} index={index} sub={sub} caret={editing!.caret} nonce={editing!.nonce} placeholder={t("block.typeHere")} />
+          <LineEditor mode="block" value={text} index={index} sub={sub} caret={editing!.caret} nonce={editing!.nonce} placeholder={t("block.typeHere")} className="flex-1" />
         ) : (
-          <DisplayText text={text} sub={sub} highlight={highlight} />
+          <div className="min-w-0 flex-1"><DisplayText text={text} sub={sub} highlight={highlight} /></div>
         )}
+        <LineExtras index={index} sub={sub} speaker={block.speaker} options={null} form="block" active={editingThis} lineHover />
       </div>,
     );
     if (draftWithin && draftWithin.within?.sub === sub) lines.push(draftRow(`draft-${sub}`));
@@ -336,6 +322,7 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
           <>
             <CommandSummary block={block} />
             {!spec && <Chip className="shrink-0 text-faint-foreground">{t("block.unknownCommand")}</Chip>}
+            {props.merge && <MergeChip check={props.merge} from="command" selected={props.selected} />}
           </>
         )}
       </div>

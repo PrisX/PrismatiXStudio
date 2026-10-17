@@ -44,6 +44,19 @@ export const storyKeymap: KeyGroup[] = [
     ],
   },
   {
+    title: {zh: "這一行的表情、動作、位置與語音", en: "A line's expression, action, position and voice"},
+    items: [
+      {keys: ["alt+e"], label: {zh: "表情（寫作中、編輯中或選取台詞時）", en: "Expression (while writing, editing or with a line selected)"}},
+      {keys: ["alt+a"], label: {zh: "動作（點頭、小跳…）", en: "Action (nod, hop…)"}},
+      {keys: ["alt+p"], label: {zh: "位置（左／中／右）", en: "Position (left / center / right)"}},
+      {keys: ["alt+v"], label: {zh: "語音", en: "Voice"}},
+      {keys: ["arrowdown", "arrowup"], label: {zh: "在選單中移動（表情格狀排列時，左右鍵也可以）", en: "Move through the picker (Left/Right too in the expression grid)"}},
+      {keys: ["enter", "tab"], label: {zh: "選定；位置選單中也可以直接按 1／2／3", en: "Pick; in the position picker 1 / 2 / 3 pick directly"}},
+      {keys: ["delete"], label: {zh: "移除這一行的這個選項", en: "Remove this option from the line"}},
+      {keys: ["escape"], label: {zh: "關閉選單，回到這一行", en: "Close the picker and return to the line"}},
+    ],
+  },
+  {
     title: {zh: "指令與邏輯", en: "Commands and logic"},
     items: [
       {keys: ["/"], label: {zh: "在行首輸入：插入指令、標籤、選項、條件、跳轉、變數", en: "At the start of a line: insert a command, label, choice, condition, jump or variable"}},

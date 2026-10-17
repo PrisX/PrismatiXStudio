@@ -12,8 +12,13 @@ import {
 } from "@/lib/story/editor-ops";
 import {breakGroup, canRedo, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
 import {canRedoEdit, canUndoEdit, redoEdit, textUndoAt, undoEdit, undoStepAt} from "@/lib/project/history";
+import {
+  applyMerges, checkMerge, mergeTargetOf, scanMerges, scopeContinues, splitOutLine, withOption, type CharacterResolver, type LineOptionKind,
+} from "@/lib/story/line-options";
 import type {CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {formatChoiceOption, withChanges} from "@/lib/story/parse";
+import {findCharacter} from "@/components/stage/StageView";
+import {useActiveLine} from "./active-line";
 
 // The Story editor's state (selection, what is being edited, the line being
 // written) and every action on the document. Actions read the latest document
@@ -57,6 +62,9 @@ export interface Draft {
 
 export type PickerPurpose = "draft" | "block" | "speakerBlock";
 
+/** The line extras a dialogue row offers as chips (Alt+E / Alt+A / Alt+P / Alt+V). */
+export type ExtraKind = Extract<LineOptionKind, "expression" | "act" | "position" | "voice">;
+
 interface EditorState {
   path: string | null;
   anchor: number;
@@ -69,6 +77,8 @@ interface EditorState {
   speakerMenu: "draft" | "speakerBlock" | null;
   speakerActive: number;
   picker: {purpose: PickerPurpose; index?: number; nonce: number} | null;
+  /** The open line-extras picker: which line (block, and line of a speaker block) and which option. */
+  extras: {index: number; sub?: number; kind: ExtraKind; nonce: number} | null;
   mode: "blocks" | "source";
   find: {open: boolean; replace: boolean; scope: "scene" | "all"; nonce: number};
   jumpOpen: boolean;
@@ -99,6 +109,7 @@ export const useEditor = create<EditorState>(() => ({
   speakerMenu: null,
   speakerActive: 0,
   picker: null,
+  extras: null,
   mode: "blocks",
   find: {open: false, replace: false, scope: "scene", nonce: 0},
   jumpOpen: false,
@@ -278,6 +289,7 @@ export function select(index: number, options: {extend?: boolean; scroll?: boole
     anchor: options.extend ? state.anchor : clamped,
     editing: null,
     picker: null,
+    extras: null,
   }));
   if (options.scroll !== false) requestScroll(clamped, options.align);
 }
@@ -339,14 +351,14 @@ export function startEdit(at: number, target?: EditTarget | null, caret?: Editin
     newDraftWithin(index, -1);
     return;
   }
-  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, nonce: next()}, picker: null});
+  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, nonce: next()}, picker: null, extras: null});
   requestScroll(index);
 }
 
 export function stopEdit(options: {focus?: boolean} = {}) {
   flushEdits();
   if (doc) breakGroup(doc.path);
-  useEditor.setState({editing: null, picker: null});
+  useEditor.setState({editing: null, picker: null, extras: null});
   if (options.focus !== false) focusSurface();
 }
 
@@ -388,11 +400,11 @@ export function unitText(block: StoryBlock, sub?: number): string {
  * typing) are skipped when they would change what the line is; the final
  * commit writes whatever was typed, and an emptied line is removed.
  */
-export function commitText(index: number, sub: number | undefined, value: string, final: boolean): boolean {
+export function commitText(index: number, sub: number | undefined, value: string, final: boolean, undoGroup?: string): boolean {
   const list = blocks();
   const block = list[index];
   if (!block || !doc) return false;
-  const group = `text:${index}:${sub ?? 0}`;
+  const group = undoGroup ?? `text:${index}:${sub ?? 0}`;
   if (unitText(block, sub) === value) return false;
   const empty = value.trim().length === 0;
   if (empty && !final) return false;
@@ -918,6 +930,180 @@ export function dialogueToSpeakerBlock(index: number, text: string): boolean {
   return true;
 }
 
+// Line extras: a dialogue line's expression, action, position and voice ------------------
+
+/** Registered characters by any of their names, for comparing a speaker with a `[show]`/`[act]` alias. */
+export function characterResolver(): CharacterResolver {
+  const characters = useProject.getState().characters;
+  return (name) => findCharacter(characters, name.replace(/^"(.*)"$/u, "$1"))?.alias;
+}
+
+export type LineForm = "dialogue" | "block" | "scoped";
+
+/**
+ * Who speaks line `index`/`sub` and how it is written: one-line dialogue
+ * (options go on it), a line of a speaker block, or narration inside a
+ * block's scope (both are split out as `@name[...] text` to take options).
+ */
+export function lineSpeaker(index: number, sub?: number): {speaker: string; form: LineForm} | null {
+  const block = blocks()[index];
+  if (!block) return null;
+  if (block.kind === "dialogue") return {speaker: block.speaker, form: "dialogue"};
+  if (block.kind === "speaker") return (sub ?? 0) < block.texts.length ? {speaker: block.speaker, form: "block"} : null;
+  if (block.kind === "narration" && !isMalformed(block)) {
+    const speaker = doc?.facts.speakerOf.get(block.id);
+    return speaker ? {speaker, form: "scoped"} : null;
+  }
+  return null;
+}
+
+/** Whether `speaker` is a registered character (expression, position and action need one; voice does not). */
+export function isCharacterSpeaker(speaker: string): boolean {
+  return !speaker.startsWith("\"") && characterResolver()(speaker) !== undefined;
+}
+
+/**
+ * Opens the picker for one extra of a line: the given one, else the line
+ * being edited, else the focused block. A line still being written is
+ * written first (options belong to a line in the file), then edited in place;
+ * narration nobody speaks is left alone with a note.
+ */
+export function openLineExtras(kind: ExtraKind, at?: {index: number; sub?: number}): boolean {
+  const state = useEditor.getState();
+  let target = at;
+  if (!target && state.draft) {
+    const draft = state.draft;
+    if (draft.text.trim().length === 0 || draft.text.startsWith("/") || /^@\S*$/u.test(draft.text)) return false;
+    const spoken = draft.speaker !== null || draft.within !== undefined || draft.text.startsWith("@") ||
+      (!draft.blankBefore && scopeSpeakerAt(draft.at) !== null);
+    if (!spoken) {
+      toast(translate(story, "extras.noSpeaker"));
+      return false;
+    }
+    const active = useActiveLine.getState().line;
+    const caret = active && active.index < 0 ? active.start : draft.text.length;
+    const {lines} = draftLines(draft, draft.text);
+    const first = insertAtDraft(draft, lines);
+    useEditor.setState({draft: null, menuOpen: false, speakerMenu: null, picker: null});
+    if (first === null) return false;
+    const lastLine = first + lines.length - 1;
+    const index = blockIndexAtLine(lastLine);
+    const block = blocks()[index];
+    let sub: number | undefined;
+    if (block?.kind === "speaker") {
+      const offset = lastLine - lineOfBlock(index);
+      sub = Math.max(0, speakerTextRanges(block).findIndex((range) => offset >= range.start && offset <= range.end));
+    }
+    startEdit(index, {kind: "text", sub}, caret);
+    target = {index, sub};
+  }
+  if (!target) {
+    const {editing, focus} = useEditor.getState();
+    target = editing?.target.kind === "text" ? {index: editing.index, sub: editing.target.sub} : {index: focus, sub: blocks()[focus]?.kind === "speaker" ? 0 : undefined};
+  }
+  const who = lineSpeaker(target.index, target.sub);
+  if (!who) {
+    toast(translate(story, "extras.noSpeaker"));
+    return false;
+  }
+  flushEdits();
+  if (useEditor.getState().editing?.index !== target.index) useEditor.setState({anchor: target.index, focus: target.index, editing: null});
+  useEditor.setState({extras: {index: target.index, sub: target.sub, kind, nonce: next()}});
+  requestScroll(target.index);
+  return true;
+}
+
+/** Closes the extras picker and gives the keyboard back to the line or the block list. */
+export function closeLineExtras(refocus = true) {
+  if (useEditor.getState().extras) useEditor.setState({extras: null});
+  if (refocus) refocusEditor();
+}
+
+/**
+ * Sets one option of line `index`/`sub` (undefined removes it) as one undo
+ * step. A line of a speaker block, or narration in a block's scope, cannot
+ * carry options: it is written as its own `@name[option] text` line and the
+ * block re-opens below it when more of it follows. Editing follows the line.
+ */
+export function setLineOption(index: number, sub: number | undefined, kind: LineOptionKind, value: string | undefined): boolean {
+  flushEdits();
+  const list = blocks();
+  const block = list[index];
+  if (!block || !doc) return false;
+  breakGroup(doc.path);
+  if (block.kind === "dialogue") {
+    const nextBlock = withChanges(block, {options: withOption(block.options, kind, value)});
+    const written = commitLines(index, nextBlock.lines);
+    breakGroup(doc.path);
+    return written;
+  }
+  if (value === undefined || value === "") return false;
+  const who = lineSpeaker(index, sub);
+  if (!who) return false;
+  const {editing} = useEditor.getState();
+  const wasEditing = editing?.index === index && editing.target.kind === "text" && (editing.target.sub ?? 0) === (sub ?? 0);
+  const active = useActiveLine.getState().line;
+  const caret = active && active.index === index && (active.sub ?? 0) === (sub ?? 0) ? active.start : undefined;
+  const last = block.kind === "speaker" ? (sub ?? 0) >= block.texts.length - 1 : true;
+  const reopen = last && scopeContinues(list, index, doc.facts.speakerOf, who.speaker);
+  const split = splitOutLine(block, sub, who.speaker, withOption(null, kind, value), reopen);
+  if (!split) return false;
+  const line = lineOfBlock(index) + split.offset;
+  if (!write(spliceLines(list, index, 1, split.lines))) return false;
+  breakGroup(doc.path);
+  const moved = blockIndexAtLine(line);
+  if (wasEditing) {
+    useEditor.setState({anchor: moved, focus: moved, editing: {index: moved, target: {kind: "text"}, caret: caret ?? "end", nonce: next()}, extras: null});
+  } else useEditor.setState({anchor: moved, focus: moved, editing: null, extras: null});
+  requestScroll(moved);
+  return true;
+}
+
+/** Folds the `[show]`/`[act]` lines right above dialogue `index` into its options (when equivalent), as one undo step. */
+export function mergeIntoLine(index: number): boolean {
+  settle();
+  const list = blocks();
+  const check = checkMerge(list, index, characterResolver());
+  if (!check?.ok || !doc) return false;
+  breakGroup(doc.path);
+  if (!write(applyMerges(list, [check.plan]))) return false;
+  const moved = index - check.plan.sources.length;
+  useEditor.setState({anchor: moved, focus: moved, editing: null, extras: null});
+  requestScroll(moved);
+  focusSurface();
+  return true;
+}
+
+/** The same, started from the `[show]`/`[act]` line itself. */
+export function mergeFrom(commandIndex: number): boolean {
+  const check = mergeTargetOf(blocks(), commandIndex, characterResolver());
+  return check?.ok ? mergeIntoLine(check.plan.index) : false;
+}
+
+/** Folds every equivalent `[show]`/`[act]` in the scene into the dialogue below it, as one undo step. */
+export function tidyLineOptions() {
+  settle();
+  const list = blocks();
+  if (!doc) return;
+  const {plans, blocked} = scanMerges(list, characterResolver());
+  if (plans.length === 0) {
+    toast(translate(story, blocked.length > 0 ? "merge.tidyNoneBlocked" : "merge.tidyNone", {blocked: blocked.length}));
+    return;
+  }
+  breakGroup(doc.path);
+  if (!write(applyMerges(list, plans))) return;
+  // The selection stays on the same line (a removed [show]/[act] hands it to its dialogue).
+  const {focus} = useEditor.getState();
+  const removed = plans.flatMap((plan) => plan.sources);
+  const owner = plans.find((plan) => plan.sources.includes(focus))?.index ?? focus;
+  const moved = Math.max(0, Math.min(owner - removed.filter((at) => at < owner).length, blocks().length - 1));
+  useEditor.setState({anchor: moved, focus: moved, editing: null, extras: null});
+  requestScroll(moved);
+  const message = translate(story, "merge.tidyDone", {count: plans.length}) +
+    (blocked.length > 0 ? translate(story, "merge.tidySkipped", {blocked: blocked.length}) : "");
+  toast(message, {action: {label: translate(story, "action.undo"), onClick: () => undo()}});
+}
+
 // Inserting from the menu ---------------------------------------------------------------
 
 export type InsertEntry =
@@ -1327,7 +1513,7 @@ export function resetForPath(path: string | null) {
   const state = useEditor.getState();
   if (state.path === path) return;
   unfinished = null;
-  useEditor.setState({path, anchor: 0, focus: 0, editing: null, draft: null, menuOpen: false, picker: null, scroll: null});
+  useEditor.setState({path, anchor: 0, focus: 0, editing: null, draft: null, menuOpen: false, picker: null, extras: null, scroll: null});
 }
 
 /** Gives keyboard focus back to the line being written or edited. */

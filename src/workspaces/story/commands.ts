@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2,
-  Hash, Keyboard, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search,
+  Hash, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search,
   SquareSlash, TextSelect, Trash2, Undo2, UserRound, Wrench,
 } from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
@@ -11,11 +11,18 @@ import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {
   canRedoStory, canUndoStory, copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
-  newLineBelow, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
-  startEdit, surfaceFocused, toggleCommentSelection, undo, useEditor,
+  newLineBelow, openLineExtras, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
+  startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, undo, useEditor,
 } from "./controller";
+import {extraKinds, extrasPanelFocused} from "./LineExtras";
 import {openFind} from "./find-state";
 import {runQuickFix} from "./problems";
+
+/** Keyboard focus is on the block list, in a line being written or edited, or in an extras picker. */
+function extrasKeysApply(): boolean {
+  if (useEditor.getState().mode !== "blocks" || doc === null) return false;
+  return surfaceFocused() || document.activeElement?.hasAttribute("data-line-editor") === true || extrasPanelFocused();
+}
 
 /** Enter on the focused block: edit what it holds, or start a line below it. */
 export function editFocused() {
@@ -107,6 +114,14 @@ export function useStoryCommands(active: boolean) {
         void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
       }}),
     ];
+    list.push(base({id: "story.tidyOptions", title: t("merge.tidy"), icon: Merge, enabled: inBlocks, run: tidyLineOptions}));
+    // Alt+E / Alt+A / Alt+P / Alt+V: the line's expression, action, position and voice (keymap.ts lists them).
+    for (const extra of extraKinds) {
+      list.push(base({
+        id: `story.extra.${extra.kind}`, title: t("extras.add", {what: t(extra.label)}), icon: extra.icon, shortcut: extra.shortcut,
+        hidden: true, allowInInput: true, enabled: extrasKeysApply, run: () => openLineExtras(extra.kind),
+      }));
+    }
     for (let number = 1; number <= 9; number += 1) {
       list.push(base({
         id: `story.speaker${number}`, title: t("action.speaker", {index: number}), shortcut: `alt+${number}`, hidden: number > 1,

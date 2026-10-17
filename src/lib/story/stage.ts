@@ -1,6 +1,7 @@
 import {decodeValue} from "./args";
 import {readParam} from "./edit";
 import type {StoryBlock} from "./model";
+import {isIdentifier} from "./parse";
 
 // What the Stage shows after a run of Story blocks, replayed in reading order
 // (jumps and conditions are not followed: this is the author's linear view).
@@ -86,8 +87,15 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       const options = block.options ?? [];
       const expression = options.find((arg) => !arg.name && !slots[arg.raw.toLowerCase()])?.raw;
       const position = options.find((arg) => !arg.name && slots[arg.raw.toLowerCase()])?.raw;
-      if ((expression || position) && state.characters.some((character) => character.alias === block.speaker))
-        showOptions(state, block.speaker, {expression, position});
+      // Like [show]: the line's expression or position brings the character on stage if it is not there yet
+      // (by alias; a display name only reaches a character already shown under it).
+      const onStage = state.characters.some((character) => character.alias === block.speaker);
+      if ((expression || position) && (onStage || isIdentifier(block.speaker))) {
+        showOptions(state, block.speaker, {expression: expression && decodeValue(expression), position});
+        const character = state.characters.find((item) => item.alias === block.speaker)!;
+        if (expression) character.asset = undefined;
+        if (position) character.x = character.y = character.scale = character.rotate = undefined;
+      }
       const voice = options.find((arg) => arg.name === "voice")?.raw;
       const face = options.find((arg) => arg.name === "face")?.raw;
       say(state, block.speaker, block.text, voice ? decodeValue(voice) : undefined);
