@@ -51,10 +51,13 @@ const context: BridgeContext = {
 
 function cors(request: IncomingMessage, response: ServerResponse) {
   const origin = request.headers.origin;
+  // Always vary: a plain <img> (no Origin) and a crossOrigin one ask for the
+  // same immutable file URL, and the cached copy without CORS headers must not
+  // answer the second.
+  response.setHeader("Vary", "Origin");
   // Tauri serves the UI from tauri://localhost (macOS) or http://tauri.localhost (Windows).
   if (origin && /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost|http:\/\/(localhost|127\.0\.0\.1):\d+)$/u.test(origin)) {
     response.setHeader("Access-Control-Allow-Origin", origin);
-    response.setHeader("Vary", "Origin");
     response.setHeader("Access-Control-Allow-Headers", "content-type, x-bridge-token");
     response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   }
