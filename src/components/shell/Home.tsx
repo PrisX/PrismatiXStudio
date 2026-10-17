@@ -9,7 +9,7 @@ import {isTauri, pickFolder} from "@/lib/host/native";
 import {useProject, join} from "@/lib/project/store";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {Field, inputClass, TextInput} from "@/components/studio/fields";
+import {Field, inputClass, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Card, CardFooter, CardHeader, IconTile, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 
@@ -40,6 +40,8 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
   const [idTouched, setIdTouched] = useState(false);
   const [location, setLocation] = useState(defaultLocation);
   const [template, setTemplate] = useState<"minimal" | "adv">("adv");
+  // New projects start empty; the sample story with its character and art is opt-in.
+  const [sample, setSample] = useState(false);
   const [resolution, setResolution] = useState("1920x1080");
   const [locale, setLocale] = useState("zh-TW");
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,7 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
       await fs.mkdir(location);
       const [width, height] = resolution.split("x");
       const result = await cli.exec(
-        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!, "--template", template],
+        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!, "--template", template, ...(sample ? [] : ["--empty"])],
         {cwd: location, timeoutMs: 600_000},
       );
       if (result.code !== 0) {
@@ -124,6 +126,9 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
                 </button>
               ))}
             </div>
+          </Field>
+          <Field label={t("create.sample")} hint={t("create.sampleHint")}>
+            <SwitchInput value={sample} onCommit={setSample} />
           </Field>
           <Field label={t("create.resolution")}>
             <Segmented
