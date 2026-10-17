@@ -93,27 +93,49 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
   const decimals = step < 1 ? Math.min(4, String(step).split(".")[1]?.length ?? 2) : 0;
   const round = (input: number) => Number(clamp(input).toFixed(decimals));
 
-  const scrub = (event: React.PointerEvent<HTMLSpanElement>) => {
-    const startX = event.clientX;
-    const start = value ?? Number(placeholder) ?? 0;
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    let moved = false;
+  const [scrubbing, setScrubbing] = React.useState(false);
+
+  // Adobe-style scrubbing: press on the number and drag (up/right raises it,
+  // down/left lowers it; Shift ×10, Alt ×0.1). A press that doesn't move
+  // focuses the field for typing instead.
+  const scrub = (event: React.PointerEvent<HTMLInputElement>) => {
+    const element = event.currentTarget;
+    if (event.button !== 0 || document.activeElement === element) return;
+    event.preventDefault();
+    const start = value ?? Number(placeholder);
+    let travel = 0;
+    let last = {x: event.clientX, y: event.clientY};
+    let active = false;
     const move = (moveEvent: PointerEvent) => {
-      const delta = moveEvent.clientX - startX;
-      if (Math.abs(delta) > 2) moved = true;
+      // Under pointer lock the pointer doesn't move; movementX/Y still do.
+      const locked = document.pointerLockElement === element;
+      const dx = locked ? moveEvent.movementX : moveEvent.clientX - last.x;
+      const dy = locked ? moveEvent.movementY : moveEvent.clientY - last.y;
+      last = {x: moveEvent.clientX, y: moveEvent.clientY};
+      travel += dx - dy;
+      if (!active) {
+        if (Math.abs(travel) < 3) return;
+        active = true;
+        setScrubbing(true);
+        element.requestPointerLock?.()?.catch?.(() => undefined);
+      }
       const factor = moveEvent.shiftKey ? 10 : moveEvent.altKey ? 0.1 : 1;
-      const next = round((Number.isFinite(start) ? start : 0) + Math.round(delta / 2) * step * factor);
+      const next = round((Number.isFinite(start) ? start : 0) + Math.round(travel / 3) * step * factor);
       setDraft(String(next));
-      onCommit(next);
+      if (next !== value) onCommit(next);
     };
     const up = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-      if (!moved) target.parentElement?.querySelector("input")?.focus();
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (document.pointerLockElement === element) document.exitPointerLock();
+      setScrubbing(false);
+      if (!active) {
+        element.focus();
+        element.select();
+      }
     };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   };
 
   const commit = () => {
@@ -127,15 +149,9 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
   };
 
   return (
-    <div className={cn("field flex h-7 min-w-0 items-center rounded-md", className)}>
-      <span
-        onPointerDown={scrub}
-        className="flex h-full w-4 shrink-0 cursor-ew-resize touch-none items-center justify-center text-faint-foreground hover:text-foreground"
-        aria-hidden
-      >
-        <span className="h-3 w-px bg-current opacity-60" />
-      </span>
+    <div className={cn("field flex h-7 min-w-0 items-center rounded-md", scrubbing && "border-blue", className)}>
       <input
+        onPointerDown={scrub}
         value={draft}
         inputMode="decimal"
         placeholder={placeholder}
@@ -151,7 +167,11 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
             onCommit(next);
           }
         }}
-        className="h-full min-w-0 flex-1 bg-transparent pr-1 font-mono text-xs tabular-nums text-foreground outline-none focus-visible:outline-none placeholder:text-faint-foreground"
+        className={cn(
+          "h-full min-w-0 flex-1 touch-none bg-transparent pr-1 pl-2 font-mono text-xs tabular-nums text-foreground outline-none focus-visible:outline-none placeholder:text-faint-foreground",
+          // Not focused: the field is a scrubber, so say so with the cursor.
+          "cursor-ns-resize focus:cursor-text",
+        )}
       />
       {unit && <span className="pr-2 text-2xs text-faint-foreground">{unit}</span>}
     </div>
