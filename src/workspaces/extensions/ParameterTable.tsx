@@ -70,13 +70,40 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
     onChange(parameters.filter((_, other) => other !== index));
     setOpen(null);
   };
-  const drop = (target: number) => {
-    if (dragging === null || dragging === target) return;
+  const move = (from: number, target: number) => {
+    if (from === target) return;
     const next = [...parameters];
-    const [item] = next.splice(dragging, 1);
+    const [item] = next.splice(from, 1);
     next.splice(target, 0, item!);
     onChange(next);
-    setDragging(null);
+  };
+  // Pointer events, not HTML5 drag-and-drop: the desktop window takes over
+  // native drag-and-drop for file drops, so `draggable` never starts there.
+  const startDrag = (event: React.PointerEvent<HTMLSpanElement>, from: number) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    setDragging(from);
+    let target = from;
+    const over = (moveEvent: PointerEvent) => {
+      const row = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest<HTMLElement>("[data-param-row]");
+      if (row) target = Number(row.dataset.paramRow);
+    };
+    const end = (endEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", over);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("keydown", cancel, true);
+      setDragging(null);
+      if (endEvent.type === "pointerup") move(from, target);
+    };
+    const cancel = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== "Escape") return;
+      keyEvent.stopPropagation();
+      target = from;
+      end(new PointerEvent("pointercancel"));
+    };
+    window.addEventListener("pointermove", over);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("keydown", cancel, true);
   };
 
   return (
@@ -99,16 +126,13 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
         return (
           <div
             key={index}
-            onDragOver={(event) => dragging !== null && event.preventDefault()}
-            onDrop={() => drop(index)}
+            data-param-row={index}
             className={cn("rounded-md border transition-colors", expanded ? "border-white/[0.08] bg-white/[0.03]" : "border-transparent", dragging === index && "opacity-40")}
           >
             <div className="group/param grid grid-cols-[16px_minmax(0,1.2fr)_120px_64px_minmax(0,1fr)_56px] items-center gap-1.5 px-1 py-0.5">
               <span
-                draggable
-                onDragStart={() => setDragging(index)}
-                onDragEnd={() => setDragging(null)}
-                className="flex cursor-grab justify-center text-faint-foreground opacity-0 group-hover/param:opacity-100"
+                onPointerDown={(event) => startDrag(event, index)}
+                className="flex cursor-grab touch-none justify-center text-faint-foreground opacity-0 group-hover/param:opacity-100"
                 aria-hidden
               >
                 <GripVertical className="size-3" />
