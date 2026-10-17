@@ -367,7 +367,7 @@ html[data-ambient="off"] .prism-field {
    glass without a costly backdrop-filter over a moving background. Wells
    (stage, canvases, previews) stay opaque so colours there stay true. */
 html[data-ambient="on"] {
-  --surface: rgb(0 0 0 / 0.38);
+  --surface: rgb(0 0 0 / 0.3);
   --surface-2: rgb(255 255 255 / 0.028);
   --surface-3: rgb(255 255 255 / 0.07);
   --edge: rgb(255 255 255 / 0.075);
@@ -380,7 +380,7 @@ html[data-ambient="on"] :is(.well, .dot-grid, .react-flow) {
   --edge: #1f1f1f;
 }
 html[data-ambient="on"] .surface {
-  background: rgb(0 0 0 / 0.5);
+  background: rgb(0 0 0 / 0.32);
   border-color: rgb(255 255 255 / 0.08);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
 }
