@@ -393,8 +393,7 @@ html[data-ambient="on"] [class~="sticky"][class*="bg-surface"] {
 }
 /* The light itself, after the restrained hero lighting of Resend and Linear:
    one cool, nearly colourless spotlight from the upper left, a wide soft beam
-   falling from it, a soft arc of light low on the right with only a hint of
-   prism colour, and fixed film grain so it all reads as
+   falling from it, and fixed film grain so it all reads as
    physical light rather than a CSS gradient. Nothing saturated. */
 .prism-field::before {
   content: "";
@@ -414,19 +413,6 @@ html[data-ambient="on"] [class~="sticky"][class*="bg-surface"] {
   filter: blur(28px);
   transform-origin: 30% 30%;
   animation: prism-sway 40s ease-in-out infinite alternate;
-}
-/* No hard edge: seen through a translucent panel, a crisp line reads as a
-   glitch in the UI, so the arc is only its glow. */
-.prism-arc {
-  position: absolute;
-  left: 18%;
-  top: 74%;
-  width: 130%;
-  height: 90%;
-  border-radius: 50%;
-  box-shadow: 0 -18px 60px rgb(175 192 255 / 0.09), 0 -4px 18px rgb(205 215 255 / 0.07), inset 0 16px 40px rgb(255 190 220 / 0.035);
-  -webkit-mask: linear-gradient(90deg, transparent 0%, #000 35%, #000 60%, transparent 92%);
-  mask: linear-gradient(90deg, transparent 0%, #000 35%, #000 60%, transparent 92%);
 }
 .prism-grain {
   position: absolute;
