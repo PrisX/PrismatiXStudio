@@ -2,6 +2,10 @@ import {create} from "zustand";
 import {cli, on} from "@/lib/host/bridge";
 import {syncStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
+import {toast} from "sonner";
+import {translate, useLocale, type MessageTable, type Translate} from "@/lib/i18n";
+import {play as playMessages} from "@/lib/i18n/messages/play";
+import {useNav} from "@/lib/nav";
 
 // Playing the game from anywhere in the Studio. Two kinds:
 // - "game": the real Player (`prismatix run`), exactly what players get: every
@@ -42,6 +46,9 @@ const maxLines = 4000;
 const previewLabel = "studio-preview";
 const splitter = new LineSplitter();
 const ended = new Set<string>();
+type PlayKey = typeof playMessages extends MessageTable<infer K> ? K : never;
+/** The run the author stopped on purpose; its exit is not a failure. */
+let stopping: string | null = null;
 
 function studioLine(text: string): PlayLine[] {
   return appendEntries([], [text], "studio", 1);
@@ -100,6 +107,7 @@ export const usePlay = create<PlayState>((set, get) => ({
 
   async stop() {
     const id = get().processId;
+    stopping = id;
     if (id) await cli.kill(id).catch(() => undefined);
   },
 
@@ -136,4 +144,26 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
     exitedAt: Date.now(),
     log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`${usePlay.getState().mode === "game" ? "Game" : "Preview"} exited (${event.code ?? "signal"})`)].slice(-maxLines),
   }));
+  if (stopping === event.id || event.code === 0 || event.code === null) return;
+  reportFailure();
 });
+
+/** A run that ended on its own with errors: say what went wrong and where. */
+function reportFailure() {
+  const {log, startedAt} = usePlay.getState();
+  const errors = log.filter((entry) => entry.level === "error" && entry.at >= (startedAt ?? 0) &&
+    // The CLI's closing "Run failed" line repeats the cause; show the cause.
+    entry.code !== "PXCLI1301");
+  const started = log.some((entry) => entry.at >= (startedAt ?? 0) && /run\.player|PXCLI1313/u.test(entry.text));
+  const t: Translate<PlayKey> = (key, values) => translate(playMessages, useLocale.getState().locale, key, values);
+  const first = errors[0];
+  const root = useProject.getState().root;
+  const where = first?.file && root ? `${first.file}${first.line ? `:${first.line}` : ""}` : null;
+  toast.error(started ? t("fail.crash") : t("fail.build"), {
+    description: [first?.message, where, errors.length > 1 ? t("fail.more", {count: errors.length - 1}) : null].filter(Boolean).join(" · ") || undefined,
+    duration: 15_000,
+    action: first?.file?.endsWith(".pxstory") && root
+      ? {label: t("fail.open"), onClick: () => useNav.getState().show({workspace: "story", path: `${root}/${first.file}`, line: first.line})}
+      : {label: t("fail.console"), onClick: () => useNav.getState().go("play")},
+  });
+}

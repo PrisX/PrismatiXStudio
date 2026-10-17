@@ -14,6 +14,11 @@ export const play = defineMessages({
     "nav.saves.hint": "讀出玩家存檔的內容",
 
     "preview.title": "試玩",
+    "fail.build": "試玩無法開始",
+    "fail.crash": "遊戲意外結束",
+    "fail.more": "還有 {count} 個問題",
+    "fail.open": "前往",
+    "fail.console": "查看輸出",
     "preview.idle": "未啟動",
     "preview.starting": "啟動中…",
     "preview.running": "執行中",
@@ -202,6 +207,11 @@ export const play = defineMessages({
     "nav.saves.hint": "Read what a player's save contains",
 
     "preview.title": "Play",
+    "fail.build": "Couldn't start the game",
+    "fail.crash": "The game stopped unexpectedly",
+    "fail.more": "{count} more problems",
+    "fail.open": "Go to",
+    "fail.console": "Show output",
     "preview.idle": "Not running",
     "preview.starting": "Starting…",
     "preview.running": "Running",
