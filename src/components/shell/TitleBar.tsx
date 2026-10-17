@@ -1,4 +1,5 @@
 import {Check, ChevronDown, Command as CommandIcon, Languages, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -15,18 +16,23 @@ import {
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useAppearance} from "@/lib/appearance";
 
+/** The PrismatiX mark: a faceted prism, lit from the upper left. */
 export function PrismMark({className}: {className?: string}) {
+  const id = useId();
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <defs>
-        <linearGradient id="prism-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#b9a7ff" />
-          <stop offset=".5" stopColor="#7fd1e8" />
-          <stop offset="1" stopColor="#ffb3c8" />
+        <linearGradient id={id} x1=".1" y1="0" x2=".9" y2="1">
+          <stop offset="0" stopColor="#c3b2ff" />
+          <stop offset=".5" stopColor="#7fd6ee" />
+          <stop offset="1" stopColor="#ffb0c6" />
         </linearGradient>
       </defs>
-      <path d="M32 10 52 48H12Z" fill="none" stroke="url(#prism-mark)" strokeWidth="5" strokeLinejoin="round" />
-      <path d="M32 10v38" stroke="#fff" strokeOpacity=".55" strokeWidth="2.5" />
+      <path d="M32 8 56 52 32 40Z" fill={`url(#${id})`} />
+      <path d="M32 8 32 40 8 52Z" fill={`url(#${id})`} />
+      <path d="M32 8 32 40 8 52Z" fill="#fff" fillOpacity=".35" />
+      <path d="M8 52 32 40 56 52Z" fill={`url(#${id})`} />
+      <path d="M8 52 32 40 56 52Z" fill="#000" fillOpacity=".45" />
     </svg>
   );
 }
