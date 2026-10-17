@@ -44,8 +44,6 @@ function AppCommands() {
   useRegisterCommands(() => [
     {id: "help.shortcuts", title: th("shortcuts"), icon: Keyboard, shortcut: "f1", allowInInput: true, group: t("palette.group.general"),
       run: () => useHelp.getState().setCheatsheetOpen(true)},
-    {id: "help.shortcuts.slash", title: th("shortcuts"), shortcut: "mod+/", allowInInput: true, hidden: true, group: t("palette.group.general"),
-      run: () => useHelp.getState().setCheatsheetOpen(true)},
     {id: "help.shortcuts.question", title: th("shortcuts"), shortcut: "shift+?", hidden: true, group: t("palette.group.general"),
       run: () => useHelp.getState().setCheatsheetOpen(true)},
     {id: "help.tour", title: th("tour"), icon: Compass, group: t("palette.group.general"),

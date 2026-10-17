@@ -7,9 +7,8 @@ import {shortcutKeys, useCommands} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {workspaces} from "@/workspaces/registry";
+import {storyKeymap, type KeyGroup} from "@/workspaces/story/keymap";
 
-interface KeyHint {keys: string[]; label: {zh: string; en: string}}
-interface KeyGroup {title: {zh: string; en: string}; items: KeyHint[]}
 type HelpKey = typeof help extends MessageTable<infer K> ? K : never;
 import {Dialog, DialogContent, DialogDescription, DialogTitle} from "@/components/ui/dialog";
 
@@ -31,6 +30,7 @@ interface Section {
 function inPlaceKeys(workspace: WorkspaceId, t: Translate<HelpKey>): KeyGroup[] {
   // Already translated by `t`; KeyGroup carries both languages for keymaps defined elsewhere.
   const both = (key: HelpKey) => ({zh: t(key), en: t(key)});
+  if (workspace === "story") return storyKeymap;
   if (workspace === "screens") return [{
     title: both("canvas.screens"),
     items: [

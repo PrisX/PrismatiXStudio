@@ -72,7 +72,7 @@ export const help = defineMessages({
     "tour.validation.title": "問題檢查",
     "tour.validation.body": "Ctrl+Shift+B 檢查整個專案；點一下問題就會跳到出錯的地方。",
     "tour.help.title": "隨時查快捷鍵",
-    "tour.help.body": "按 ? 或 Ctrl+/ 打開目前工作區的快捷鍵一覽；想再看一次導覽也在這裡。",
+    "tour.help.body": "按 F1 或 ? 打開目前工作區的快捷鍵一覽；想再看一次導覽也在這裡。",
   },
   en: {
     "menu": "Help",
@@ -145,6 +145,6 @@ export const help = defineMessages({
     "tour.validation.title": "Problems",
     "tour.validation.body": "Ctrl+Shift+B checks the whole project; click a problem to jump to where it is.",
     "tour.help.title": "Shortcuts whenever you need them",
-    "tour.help.body": "Press ? or Ctrl+/ for the current workspace's shortcuts. The tour lives here too.",
+    "tour.help.body": "Press F1 or ? for the current workspace's shortcuts. The tour lives here too.",
   },
 });
