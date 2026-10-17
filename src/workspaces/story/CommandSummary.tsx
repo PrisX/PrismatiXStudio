@@ -13,9 +13,12 @@ import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {revealLabel} from "./controller";
+import {Flagged} from "./problems";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
+// A value a problem points at (an unknown asset, label or variable) is
+// underlined where it is shown (Flagged).
 
 function Name({children, mono = true, className}: {children: ReactNode; mono?: boolean; className?: string}) {
   return <span className={cn("min-w-0 truncate text-xs text-foreground/90", mono && "font-mono", className)}>{children}</span>;
@@ -29,11 +32,11 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Avatar name={alias} size={18} />
-      <span className="truncate text-xs text-foreground/90" style={{color: character?.doc?.nameColor}}>{character?.displayName ?? unquote(alias)}</span>
+      <Flagged value={alias}><span className="truncate text-xs text-foreground/90" style={{color: character?.doc?.nameColor}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
       {expression && (
         <span className="inline-flex items-center gap-1">
           <ExpressionThumb character={character} expression={expression} size={20} />
-          <span className="font-mono text-2xs text-muted-foreground">{expression}</span>
+          <Flagged value={expression}><span className="font-mono text-2xs text-muted-foreground">{expression}</span></Flagged>
         </span>
       )}
       {position && (
@@ -91,7 +94,7 @@ export function ConditionText({value}: {value: string | undefined}) {
         ) : /^-?\d+(\.\d+)?$|^(true|false)$|^".*"$/u.test(part.trim()) ? (
           <span key={index} className="text-cat-audio">{part}</span>
         ) : (
-          <span key={index} className="text-foreground/90">{part}</span>
+          <Flagged key={index} value={part.trim()}><span className="text-foreground/90">{part}</span></Flagged>
         ))}
     </span>
   );
@@ -103,7 +106,7 @@ function ExtraArgs({block}: {block: CommandBlock}) {
   return (
     <>
       {extra.slice(0, 4).map((arg, index) => (
-        <Chip key={index} mono className="text-faint-foreground">{arg.name ? `${arg.name}=${arg.raw}` : arg.raw}</Chip>
+        <Flagged key={index} value={arg.raw} also={arg.name}><Chip mono className="text-faint-foreground">{arg.name ? `${arg.name}=${arg.raw}` : arg.raw}</Chip></Flagged>
       ))}
       {extra.length > 4 && <Chip>+{extra.length - 4}</Chip>}
     </>
@@ -117,7 +120,7 @@ function AudioLine({block, category}: {block: CommandBlock; category: "bgm" | "s
   return (
     <>
       <AudioButton category={category} name={asset} />
-      <Name>{asset ?? "—"}</Name>
+      <Flagged value={asset}><Name>{asset ?? "—"}</Name></Flagged>
       {read("fade") && <TimingBar value={read("fade")} tone="bg-cat-audio" />}
       {volume && <Chip><Volume2 className="size-3" strokeWidth={1.75} />{volume}%</Chip>}
       {read("loop") === "true" && category !== "bgm" && <Repeat className="size-3 text-muted-foreground" strokeWidth={1.75} />}
@@ -139,9 +142,9 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = (
         <>
           <AssetThumb category="bg" name={read("asset")} className="h-6 w-10" />
-          <Name>{read("asset") ?? "—"}</Name>
-          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
-          {read("rule") && <Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip>}
+          <Flagged value={read("asset")}><Name>{read("asset") ?? "—"}</Name></Flagged>
+          {read("duration") && <Flagged value={read("duration")}><TimingBar value={read("duration")} tone="bg-cat-stage" /></Flagged>}
+          {read("rule") && <Flagged value={read("rule")}><Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip></Flagged>}
           {read("transition") === "false" && <Chip>{t("block.noWait")}</Chip>}
         </>
       );
@@ -151,7 +154,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
         <>
           <Chip mono>{read("name")}</Chip>
           <AssetThumb category="bg" name={read("asset")} className="h-6 w-10" />
-          <Name>{read("asset") ?? "—"}</Name>
+          <Flagged value={read("asset")}><Name>{read("asset") ?? "—"}</Name></Flagged>
           {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
           {read("z") && <Chip mono>z {read("z")}</Chip>}
         </>
@@ -229,7 +232,11 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "jump":
     case "call": {
       const scene = block.args.find((arg) => arg.name === "scene");
-      body = <TargetChip label={read("target")} scene={scene ? decodeValue(scene.raw) : undefined} />;
+      body = (
+        <Flagged value={read("target")} also={scene ? decodeValue(scene.raw) : undefined}>
+          <TargetChip label={read("target")} scene={scene ? decodeValue(scene.raw) : undefined} />
+        </Flagged>
+      );
       break;
     }
     case "if":
@@ -291,7 +298,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       const value = read(block.name === "timeline" ? "timeline" : block.name === "effect" ? "value" : "asset");
       body = (
         <>
-          <Name>{value ?? "—"}</Name>
+          <Flagged value={value}><Name>{value ?? "—"}</Name></Flagged>
           {read("await") === "true" && <Chip>{t("block.wait")}</Chip>}
           {read("speed") && <Chip mono>×{read("speed")}</Chip>}
         </>
@@ -303,9 +310,9 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       const pair = assignment(block);
       body = pair ? (
         <>
-          <span className="font-mono text-xs text-cat-system">{pair.name}</span>
+          <Flagged value={pair.name}><span className="font-mono text-xs text-cat-system">{pair.name}</span></Flagged>
           <span className="font-mono text-xs text-faint-foreground">=</span>
-          <span className="truncate font-mono text-xs text-foreground/90">{pair.value}</span>
+          <Flagged value={pair.value}><span className="truncate font-mono text-xs text-foreground/90">{pair.value}</span></Flagged>
           {block.name === "var" && read("type") && <Chip>{valueLabel(t, read("type")!)}</Chip>}
           {block.name === "var" && read("scope") === "profile" && <Chip>{valueLabel(t, "profile")}</Chip>}
         </>
@@ -315,7 +322,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "add":
       body = (
         <>
-          <span className="font-mono text-xs text-cat-system">{read("name")}</span>
+          <Flagged value={read("name")}><span className="font-mono text-xs text-cat-system">{read("name")}</span></Flagged>
           <span className="font-mono text-xs text-faint-foreground">+=</span>
           <span className="font-mono text-xs text-foreground/90">{read("amount")}</span>
         </>
@@ -324,7 +331,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "input":
       body = (
         <>
-          <span className="font-mono text-xs text-cat-system">{read("var")}</span>
+          <Flagged value={read("var")}><span className="font-mono text-xs text-cat-system">{read("var")}</span></Flagged>
           {read("prompt") && <span className="truncate text-xs text-muted-foreground">“{read("prompt")}”</span>}
         </>
       );
@@ -369,7 +376,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
         body = block.args.length > 0 ? (
           <>
             {block.args.slice(0, 6).map((arg, index) => (
-              <Chip key={index} mono>{arg.name ? <><span className="text-faint-foreground">{arg.name}=</span>{arg.raw}</> : arg.raw}</Chip>
+              <Flagged key={index} value={arg.raw} also={arg.name}><Chip mono>{arg.name ? <><span className="text-faint-foreground">{arg.name}=</span>{arg.raw}</> : arg.raw}</Chip></Flagged>
             ))}
             {block.args.length > 6 && <Chip>+{block.args.length - 6}</Chip>}
           </>

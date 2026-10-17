@@ -57,13 +57,27 @@ function leaveField(how: Finish, index: number, fresh?: boolean) {
     editAdjacent(how === "up" ? -1 : 1, {index});
     return;
   }
-  stopEdit();
-  // A block just inserted from the "/" menu: finishing it goes on writing below.
-  if (fresh && (how === "enter" || how === "tab")) newDraftAt(index + 1);
+  // A block just inserted from the "/" menu: finishing it goes on writing below
+  // (the new line takes the focus; handing it to the block list would close it).
+  const goOn = fresh && (how === "enter" || how === "tab");
+  stopEdit({focus: !goOn});
+  if (goOn) newDraftAt(index + 1);
 }
 
-/** A one-line input with an optional suggestion list (arrows choose, Enter takes). */
-export function InlineInput({initial, caret, nonce, suggestions = [], placeholder, mono, onFinish, className, prefix}: {
+/** The identifier being typed at the end of a condition, which suggestions complete. */
+function trailingWord(value: string): string {
+  return /([A-Za-z_][A-Za-z0-9_.]*)$/u.exec(value)?.[1] ?? "";
+}
+
+/**
+ * A one-line input with an optional suggestion list. While the list is open
+ * Up/Down move the highlight and Enter or Tab take the highlighted value into
+ * the field (the field stays open; Enter again goes on), Escape closes the
+ * list first, and nothing leaves the field. With nothing typed the list only
+ * offers values: no row is highlighted until an arrow key picks one, so Enter
+ * on an empty optional field still skips it. Ctrl+Space opens the full list.
+ */
+export function InlineInput({initial, caret, nonce, suggestions = [], placeholder, mono, onFinish, onAccept, completeWord, className, prefix}: {
   initial: string;
   caret?: Editing["caret"];
   nonce: number;
@@ -73,15 +87,25 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
   className?: string;
   prefix?: ReactNode;
   onFinish(value: string, how: Finish): void;
+  /** A suggestion was taken (the field stays open); apply it at once. */
+  onAccept?(value: string): void;
+  /** Suggestions complete the word being typed (conditions) instead of replacing the value. */
+  completeWord?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(initial);
   const valueRef = useRef(initial);
   const done = useRef(false);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(-1);
   const [typed, setTyped] = useState(false);
   // Escape hides the list first; typing shows it again.
   const [dismissed, setDismissed] = useState(false);
+  // Ctrl+Space: every suggestion, whatever is in the field.
+  const [browsing, setBrowsing] = useState(false);
+  // The list is pinned to the input, which exists only after the first render.
+  const [anchor, setAnchor] = useState<HTMLInputElement | null>(null);
+  useLayoutEffect(() => setAnchor(input.current), []);
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -92,8 +116,8 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce]);
 
+  const query = browsing || !typed ? "" : completeWord ? trailingWord(value) : value.trim();
   const filtered = useMemo(() => {
-    const query = typed ? value.trim() : "";
     if (!query) return suggestions.slice(0, 80);
     return suggestions
       .map((item) => ({item, score: Math.max(fuzzyScore(query, item.value), fuzzyScore(query, item.keywords ?? ""))}))
@@ -101,9 +125,14 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
       .sort((a, b) => b.score - a.score)
       .slice(0, 80)
       .map((entry) => entry.item);
-  }, [suggestions, value, typed]);
+  }, [suggestions, query]);
 
-  useEffect(() => setActive(0), [value]);
+  // Typing highlights the best match; an untouched list highlights nothing.
+  useEffect(() => setActive(query ? 0 : -1), [query]);
+
+  useEffect(() => {
+    list.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"});
+  }, [active]);
 
   // Other actions flush the value as if the field were left.
   useEffect(() => registerFlush(() => {
@@ -113,13 +142,29 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     }
   }), [initial, onFinish]);
 
-  const finish = (how: Finish, chosen?: string) => {
+  const finish = (how: Finish) => {
     if (done.current) return;
     done.current = true;
-    onFinish(chosen ?? valueRef.current, how);
+    onFinish(valueRef.current, how);
   };
 
-  const showList = filtered.length > 0 && (typed || value.length === 0) && !dismissed;
+  const accept = (picked: string) => {
+    const word = completeWord ? trailingWord(valueRef.current) : "";
+    const next = completeWord ? `${valueRef.current.slice(0, valueRef.current.length - word.length)}${picked}` : picked;
+    valueRef.current = next;
+    setValue(next);
+    setTyped(false);
+    setBrowsing(false);
+    // A completed word closes the list until the next one is typed.
+    setDismissed(completeWord === true);
+    setActive(-1);
+    onAccept?.(next);
+    requestAnimationFrame(() => {
+      if (input.current) placeInput(input.current, "end");
+    });
+  };
+
+  const showList = filtered.length > 0 && !dismissed && (browsing || typed || value.length === 0);
 
   return (
     <span className={cn("relative inline-flex min-w-0 flex-1 items-center gap-1", className)}>
@@ -129,10 +174,13 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
         value={value}
         spellCheck={false}
         placeholder={placeholder}
+        role="combobox"
+        aria-expanded={showList}
         onChange={(event) => {
           valueRef.current = event.target.value;
           setValue(event.target.value);
           setTyped(true);
+          setBrowsing(false);
           setDismissed(false);
         }}
         onBlur={(event) => {
@@ -143,41 +191,57 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"].includes(event.key) && !event.altKey) event.stopPropagation();
           const mod = event.ctrlKey || event.metaKey;
-          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && !event.shiftKey) {
+          if (event.key === " " && mod) {
             event.preventDefault();
-            if (showList) setActive((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length);
-            else finish(event.key === "ArrowDown" ? "down" : "up");
+            event.stopPropagation();
+            if (suggestions.length > 0) {
+              setBrowsing(true);
+              setDismissed(false);
+              setActive(0);
+            }
+          } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && !event.shiftKey) {
+            event.preventDefault();
+            if (showList) {
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              setActive((index) => (index < 0 ? (step > 0 ? 0 : filtered.length - 1) : (index + step + filtered.length) % filtered.length));
+            } else finish(event.key === "ArrowDown" ? "down" : "up");
+          } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && showList && filtered[active]) {
+            // The list is open with a row highlighted: take it and stay in the field.
+            event.preventDefault();
+            accept(filtered[active]!.value);
           } else if (event.key === "Tab" && event.shiftKey) {
             event.preventDefault();
             finish("backtab");
           } else if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
-            const exact = filtered.some((item) => item.value === valueRef.current.trim());
-            const pick = showList && !exact && valueRef.current.trim() !== "" ? filtered[active]?.value : undefined;
-            const chosen = showList && valueRef.current.trim() === "" && event.key === "Enter" ? undefined : pick;
-            finish(event.key === "Tab" ? "tab" : "enter", chosen);
+            finish(event.key === "Tab" ? "tab" : "enter");
           } else if (event.key === "Escape") {
             event.preventDefault();
-            if (showList && typed) setDismissed(true);
-            else finish("escape");
+            if (showList) {
+              setDismissed(true);
+              setBrowsing(false);
+            } else finish("escape");
           }
         }}
         className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
       />
       {showList && (
-        <FloatingPanel anchor={input.current} width={300} className="p-1">
-          <div className="max-h-64 overflow-y-auto overscroll-contain">
+        <FloatingPanel anchor={anchor} width={300} className="p-1">
+          <div ref={list} role="listbox" className="max-h-64 overflow-y-auto overscroll-contain">
             {filtered.map((item, index) => (
               <button
                 key={`${item.value}-${index}`}
                 type="button"
+                role="option"
+                aria-selected={index === active}
+                data-active={index === active}
                 onMouseEnter={() => setActive(index)}
-                onClick={() => finish("enter", item.value)}
+                onClick={() => accept(item.value)}
                 className={cn("flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
               >
                 {item.icon}
                 <span className="min-w-0 flex-1 truncate">{item.label ?? item.value}</span>
-                {item.detail && <span className="shrink-0 truncate font-mono text-2xs text-faint-foreground">{item.detail}</span>}
+                {item.detail && <span className="max-w-[50%] min-w-0 truncate font-mono text-2xs text-faint-foreground">{item.detail}</span>}
               </button>
             ))}
           </div>
@@ -303,6 +367,8 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
         suggestions={suggestions}
         mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
         placeholder={param?.defaultValue}
+        completeWord={param?.kind.type === "condition"}
+        onAccept={(value) => setParam(index, editing.target.param, value.trim() === "" ? undefined : value.trim())}
         onFinish={onFinish}
       />
       {chain.length > 1 && (
@@ -430,6 +496,7 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       caret={editing.caret}
       nonce={editing.nonce}
       suggestions={suggestions}
+      completeWord={field === "condition"}
       mono={field !== "text"}
       placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : undefined}
       prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-2xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}

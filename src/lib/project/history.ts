@@ -95,6 +95,14 @@ export function canRedo(path: string | null | undefined): boolean {
   return !!path && (stacks.get(path)?.redo.length ?? 0) > 0;
 }
 
+/**
+ * When the text Undo would restore was recorded (0: nothing to undo), so an
+ * editor with both kinds of history can undo whichever came last.
+ */
+export function textUndoAt(path: string | null | undefined): number {
+  return path ? stacks.get(path)?.undo.at(-1)?.at ?? 0 : 0;
+}
+
 /** Steps back; returns the entry that was restored (its text is now the document's). */
 export function undo<S>(path: string, current: string, state?: S): HistoryEntry<S> | null {
   const value = stack(path);
@@ -406,6 +414,11 @@ export function canUndoEdit(scope: string): boolean {
 
 export function canRedoEdit(scope: string): boolean {
   return (scopes.get(scope)?.redo.length ?? 0) > 0;
+}
+
+/** When the step Undo would undo next was recorded (0: none). */
+export function undoStepAt(scope: string): number {
+  return scopes.get(scope)?.undo.at(-1)?.at ?? 0;
 }
 
 export function nextUndoLabel(scope: string): string | null {

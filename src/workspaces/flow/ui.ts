@@ -18,6 +18,7 @@ export type FlowDialog =
   | {kind: "newChapter"}
   | {kind: "split"; sceneId: string; label: string}
   | {kind: "deleteEdge"; edgeId: string}
+  | {kind: "deleteScene"; sceneId: string}
   | {kind: "createIndex"};
 
 interface FlowUiState {

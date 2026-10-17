@@ -1,7 +1,7 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {
   AlignLeft, ArrowDown, ArrowUp, Braces, Clapperboard, CopyPlus, Hash, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus,
-  ScrollText, Split, SquareMousePointer, Trash2, X, type LucideIcon,
+  ScrollText, Split, SquareMousePointer, Trash2, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -27,8 +27,9 @@ import {
   setParam, toggleCommentSelection, useEditor, writeText,
 } from "./controller";
 import {
-  AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TextArea,
+  AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
 } from "./ParamFields";
+import {quickFixes} from "./problems";
 import {isPosition, useSpeakerLook} from "./media";
 
 // The right panel: every setting of the selected block as a control, its
@@ -84,6 +85,7 @@ export function Inspector({path}: {path: string | null}) {
   if (!path || !doc) return <PanelHeader title={t("inspector.title")} />;
 
   return (
+    <TabPicks>
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!block || draft ? (
@@ -99,9 +101,21 @@ export function Inspector({path}: {path: string | null}) {
             {problems.length > 0 && (
               <Section title={t("inspector.problems")}>
                 {problems.map((problem, at) => (
-                  <p key={at} className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
-                    <span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}
-                  </p>
+                  <div key={at} className="space-y-1">
+                    <p className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
+                      <span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}
+                    </p>
+                    {quickFixes(problem, block, index).map((fix) => (
+                      <button
+                        key={fix.label}
+                        type="button"
+                        onClick={fix.run}
+                        className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white/[0.07] px-2 text-xs text-foreground hover:bg-white/[0.11]"
+                      >
+                        <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </Section>
             )}
@@ -118,6 +132,7 @@ export function Inspector({path}: {path: string | null}) {
       </div>
       <StageThumbnail blocks={blocks} index={index} line={lineStart + 1} />
     </div>
+    </TabPicks>
   );
 }
 

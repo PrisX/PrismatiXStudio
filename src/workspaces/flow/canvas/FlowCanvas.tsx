@@ -383,6 +383,11 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       useFlowUi.getState().openDialog({kind: "deleteEdge", edgeId: current.id});
       return;
     }
+    if ((event.key === "Delete" || event.key === "Backspace") && current?.type === "scene" && graph.byId.has(current.id)) {
+      event.preventDefault();
+      useFlowUi.getState().openDialog({kind: "deleteScene", sceneId: current.id});
+      return;
+    }
     const directions: Record<string, Point> = {ArrowLeft: {x: -1, y: 0}, ArrowRight: {x: 1, y: 0}, ArrowUp: {x: 0, y: -1}, ArrowDown: {x: 0, y: 1}};
     const direction = directions[event.key];
     if (!direction) return;

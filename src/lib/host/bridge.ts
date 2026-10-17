@@ -141,9 +141,26 @@ export type StoryIdsSync =
   | {status: "updated"; added: number; removed: number}
   | {status: "failed"; diagnostics: {code?: string; message?: string}[]};
 
+/** A problem in a Story being written; 1-based, columns in UTF-16 units (endColumn 0: the whole line). */
+export interface StoryCheckDiagnostic {
+  severity: "error" | "warning" | "information";
+  code: string;
+  message: string;
+  details?: string;
+  hint?: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+}
+
 export const story = {
   /** Bring a Story's save-identity sidecar in line with its saved text. */
   syncIds: (projectRoot: string, path: string) => call<StoryIdsSync>("story.syncIds", {projectRoot, path}),
+  /** Compile one scene's unsaved text with the project's SDK (live diagnostics). */
+  check: (projectRoot: string, path: string, text: string, revision: number) =>
+    call<{status: "project" | "standalone" | "no-sdk"; diagnostics: StoryCheckDiagnostic[]; variables: string[]; ms: number}>(
+      "story.check", {projectRoot, path, text, revision}),
 };
 
 export const cli = {

@@ -1,4 +1,4 @@
-import {useMemo, useState, type ReactNode} from "react";
+import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -143,8 +143,11 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
   const assets = useStoryAssetNames(category);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
   const images = category === "bg" || category === "rule" || category === "sprite";
   const audio = category === "bgm" || category === "se" || category === "voice" || category === "ambience";
+  const columns = images ? 3 : 1;
   const filtered = useMemo(() => {
     const trimmed = query.trim();
     if (!trimmed) return assets.slice(0, 240);
@@ -156,11 +159,31 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
       .map((entry) => entry.asset);
   }, [assets, query]);
   const known = value === undefined || assets.some((asset) => asset.name === value) || value === "black" || value === "white";
+  // The typed name as a choice of its own, after the matches.
+  const custom = query.trim() && !assets.some((asset) => asset.name === query.trim()) ? query.trim() : null;
+  const count = filtered.length + (custom ? 1 : 0);
+
+  // Opening highlights the current asset; typing highlights the best match.
+  useEffect(() => {
+    if (!open) return;
+    const current = query.trim() ? -1 : filtered.findIndex((asset) => asset.name === value);
+    setActive(Math.max(0, current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, query]);
+
+  useEffect(() => {
+    list.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"});
+  }, [active, open]);
 
   const choose = (next: string | undefined) => {
     onChange(next);
     setOpen(false);
     setQuery("");
+  };
+
+  const chooseAt = (index: number) => {
+    if (index < filtered.length) choose(filtered[index]!.name);
+    else if (custom) choose(custom);
   };
 
   return (
@@ -179,41 +202,64 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
           <input
             autoFocus
             value={query}
+            role="combobox"
+            aria-expanded
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              if (event.nativeEvent.isComposing) return;
+              // Up/Down move by a row (three thumbnails in the grid); Left/Right
+              // step through the grid while nothing is typed.
+              const step = event.key === "ArrowDown" ? columns : event.key === "ArrowUp" ? -columns
+                : images && !query && event.key === "ArrowRight" ? 1 : images && !query && event.key === "ArrowLeft" ? -1 : 0;
+              if (step !== 0 && count > 0) {
                 event.preventDefault();
-                const exact = filtered.find((asset) => asset.name === query.trim());
-                choose(exact?.name ?? filtered[0]?.name ?? (query.trim() || undefined));
+                setActive((index) => Math.max(0, Math.min(count - 1, index + step)));
+              } else if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && count > 0) {
+                event.preventDefault();
+                chooseAt(Math.min(active, count - 1));
               }
             }}
             placeholder={t("inspector.searchAssets")}
             className="mb-1.5 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
           />
-          <div className="max-h-80 overflow-y-auto overscroll-contain">
+          <div ref={list} role="listbox" className="max-h-80 overflow-y-auto overscroll-contain">
             {filtered.length === 0 && !query.trim() && <p className="py-6 text-center text-xs text-faint-foreground">{t("inspector.noAssets")}</p>}
             {images ? (
-              <div className="grid grid-cols-3 gap-1.5">
-                {filtered.map((asset) => (
+              <div className="grid grid-cols-3 gap-1.5 p-px">
+                {filtered.map((asset, index) => (
                   <button
                     key={asset.path}
                     type="button"
+                    role="option"
+                    aria-selected={index === active}
+                    data-active={index === active}
                     title={asset.rel}
+                    onMouseEnter={() => setActive(index)}
                     onClick={() => choose(asset.name)}
-                    className={cn("group/asset overflow-hidden rounded-md border text-left transition", asset.name === value ? "border-blue shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
+                    className={cn(
+                      "group/asset overflow-hidden rounded-md border text-left transition",
+                      asset.name === value ? "border-blue shadow-[0_0_0_1px_var(--blue)]" : index === active ? "border-edge-hover bg-white/[0.04]" : "border-edge-strong hover:border-edge-hover",
+                    )}
                   >
                     {fileKind(asset.path) === "image" ? (
                       <AssetThumb category={category} name={asset.name} className="aspect-video w-full rounded-none ring-0" />
                     ) : (
                       <span className="flex aspect-video items-center justify-center bg-white/[0.04]"><ImageIcon className="size-4 text-faint-foreground" /></span>
                     )}
-                    <span className="block truncate px-1.5 py-1 font-mono text-[10px] text-muted-foreground group-hover/asset:text-foreground">{asset.name}</span>
+                    <span className={cn("block truncate px-1.5 py-1 font-mono text-[10px] group-hover/asset:text-foreground", index === active ? "text-foreground" : "text-muted-foreground")}>{asset.name}</span>
                   </button>
                 ))}
               </div>
             ) : (
-              filtered.map((asset) => (
-                <div key={asset.path} className={cn("flex h-8 items-center gap-2 rounded-md px-1.5 hover:bg-white/[0.06]", asset.name === value && "bg-blue/10")}>
+              filtered.map((asset, index) => (
+                <div
+                  key={asset.path}
+                  role="option"
+                  aria-selected={index === active}
+                  data-active={index === active}
+                  onMouseEnter={() => setActive(index)}
+                  className={cn("flex h-8 items-center gap-2 rounded-md px-1.5", index === active ? "bg-white/[0.08]" : asset.name === value && "bg-blue/10")}
+                >
                   {audio && <AudioButton path={asset.path} />}
                   <button type="button" onClick={() => choose(asset.name)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{asset.name}</span>
@@ -223,9 +269,15 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
                 </div>
               ))
             )}
-            {query.trim() && !assets.some((asset) => asset.name === query.trim()) && (
-              <button type="button" onClick={() => choose(query.trim())} className="mt-1 flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-white/[0.06]">
-                {t("inspector.custom", {value: query.trim()})}
+            {custom && (
+              <button
+                type="button"
+                data-active={active === filtered.length}
+                onMouseEnter={() => setActive(filtered.length)}
+                onClick={() => choose(custom)}
+                className={cn("mt-1 flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground", active === filtered.length ? "bg-white/[0.08] text-foreground" : "hover:bg-white/[0.06]")}
+              >
+                {t("inspector.custom", {value: custom})}
               </button>
             )}
           </div>
@@ -384,14 +436,21 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
   const [draft, setDraft] = useState(value ?? "");
   const [last, setLast] = useState(value);
   const [focused, setFocused] = useState(false);
+  // Up/Down highlight a variable; Escape hides the list until the next keystroke.
+  const [active, setActive] = useState(-1);
+  const [dismissed, setDismissed] = useState(false);
   if (last !== value) {
     setLast(value);
     setDraft(value ?? "");
   }
   const word = /([A-Za-z_][A-Za-z0-9_.]*)$/u.exec(draft)?.[1] ?? "";
-  const suggestions = focused ? scan.variables.filter((variable) => !word || (variable.name.toLowerCase().startsWith(word.toLowerCase()) && variable.name !== word)).slice(0, 8) : [];
+  const suggestions = focused && !dismissed ? scan.variables.filter((variable) => !word || (variable.name.toLowerCase().startsWith(word.toLowerCase()) && variable.name !== word)).slice(0, 8) : [];
   const commit = (next: string) => {
     if (next.trim() !== (value ?? "")) onChange(next.trim() === "" ? undefined : next.trim());
+  };
+  const complete = (name: string) => {
+    setDraft(`${draft.slice(0, draft.length - word.length)}${name}`);
+    setActive(-1);
   };
   return (
     <div className="space-y-1">
@@ -400,29 +459,51 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
         spellCheck={false}
         placeholder={placeholder ?? t("inspector.conditionPlaceholder")}
         onFocus={() => setFocused(true)}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setActive(-1);
+          setDismissed(false);
+        }}
         onBlur={() => {
           setFocused(false);
+          setActive(-1);
           commit(draft);
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) (event.target as HTMLInputElement).blur();
-          if (event.key === "Tab" && suggestions[0] && word) {
+          if (event.nativeEvent.isComposing) return;
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length > 0) {
             event.preventDefault();
-            setDraft(draft.slice(0, draft.length - word.length) + suggestions[0].name);
-          }
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            setActive((index) => (index < 0 ? (step > 0 ? 0 : suggestions.length - 1) : (index + step + suggestions.length) % suggestions.length));
+          } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && suggestions[active]) {
+            event.preventDefault();
+            complete(suggestions[active]!.name);
+          } else if (event.key === "Tab" && !event.shiftKey && suggestions[0] && word) {
+            event.preventDefault();
+            complete(suggestions[0].name);
+          } else if (event.key === "Escape" && suggestions.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            setDismissed(true);
+            setActive(-1);
+          } else if (event.key === "Enter") (event.target as HTMLInputElement).blur();
         }}
         className={cn(inputClass, "font-mono")}
       />
       {suggestions.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {suggestions.map((variable) => (
+        <div role="listbox" className="flex flex-wrap gap-1">
+          {suggestions.map((variable, index) => (
             <button
               key={variable.name}
               type="button"
+              role="option"
+              aria-selected={index === active}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setDraft(`${draft.slice(0, draft.length - word.length)}${variable.name}`)}
-              className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-cat-system/10 px-1.5 font-mono text-2xs text-cat-system hover:bg-cat-system/20"
+              onClick={() => complete(variable.name)}
+              className={cn(
+                "inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-mono text-2xs text-cat-system",
+                index === active ? "bg-cat-system/25 ring-1 ring-cat-system/50" : "bg-cat-system/10 hover:bg-cat-system/20",
+              )}
             >
               {variable.name}
               <span className="text-faint-foreground">{variable.type}</span>
@@ -539,6 +620,29 @@ function EaseField({value, onChange, placeholder}: {value: string | undefined; o
         </span>
       )}
     />
+  );
+}
+
+/**
+ * Tab takes the highlighted row of a Picker's list, as Enter does (the shared
+ * Picker answers Enter only). Its list is portaled, but its key events still
+ * pass through this element in React's tree; the Tab becomes that Enter.
+ */
+export function TabPicks({children}: {children: ReactNode}) {
+  return (
+    <div
+      className="contents"
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement) || !target.closest("[data-slot=popover-content]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", code: "Enter", bubbles: true, cancelable: true}));
+      }}
+    >
+      {children}
+    </div>
   );
 }
 

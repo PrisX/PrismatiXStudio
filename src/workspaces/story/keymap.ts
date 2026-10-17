@@ -53,6 +53,9 @@ export const storyKeymap: KeyGroup[] = [
       {keys: ["enter"], label: {zh: "參數有值：到下一個；留空：完成並繼續寫下一句", en: "Parameter with a value: go on; left empty: finish and keep writing"}},
       {keys: ["enter"], label: {zh: "選項：到下一個選項（最後一個會新增）；清空文字再按：結束選項", en: "Choice option: next option (adds one after the last); on an emptied option: end the choice"}},
       {keys: ["arrowdown", "arrowup"], label: {zh: "欄位中（沒有建議清單時）：移到下一個／上一個選項或區塊", en: "In a field (no suggestions open): next or previous option or block"}},
+      {keys: ["arrowdown", "arrowup"], label: {zh: "建議清單（背景、BGM、角色、標籤…）開著時：移動選取", en: "With suggestions open (backgrounds, BGM, characters, labels…): move the highlight"}},
+      {keys: ["enter", "tab"], label: {zh: "建議清單開著時：填入選到的值，留在欄位；再按一次才繼續", en: "With suggestions open: take the highlighted value and stay; press again to go on"}},
+      {keys: ["mod+space"], label: {zh: "在參數欄位中：列出所有建議", en: "In a parameter field: list every suggestion"}},
       {keys: ["escape"], label: {zh: "先關閉建議清單，再結束編輯（輸入的內容會保留）", en: "Close the suggestions, then stop editing (what you typed is kept)"}},
       {keys: ["*"], label: {zh: "新的一行輸入 *名稱 再按 Enter：成為標籤（跳轉與選項的目的地）", en: "Type *name on a new line and press Enter: a label (where jumps and choices land)"}},
       {keys: [";"], label: {zh: "以 ; 開頭：只給作者看的註解", en: "Start with ;: a comment for authors only"}},
@@ -72,6 +75,7 @@ export const storyKeymap: KeyGroup[] = [
     items: [
       {keys: ["/"], label: {zh: "選取區塊時：在下方新增一句並開啟插入選單", en: "With a block selected: add a line below and open the insert menu"}},
       {keys: ["@"], label: {zh: "選取區塊時：在下方新增一句並選說話者", en: "With a block selected: add a line below and pick its speaker"}},
+      {keys: ["delete"], label: {zh: "場景列表中：刪除選到的場景（會先確認，可復原）", en: "In the scene list: delete the focused scene (asks first; undoable)"}},
     ],
   },
 ];

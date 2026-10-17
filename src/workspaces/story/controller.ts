@@ -10,7 +10,8 @@ import {
   blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, moveBlocks, proseToLines, recentSpeakers,
   replaceInnerLines, serializeBlocks, speakerTextRanges, spliceLines, staysProse, textToLines, toggleCommentLines,
 } from "@/lib/story/editor-ops";
-import {breakGroup, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
+import {breakGroup, canRedo, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
+import {canRedoEdit, canUndoEdit, redoEdit, textUndoAt, undoEdit, undoStepAt} from "@/lib/project/history";
 import type {CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {formatChoiceOption, withChanges} from "@/lib/story/parse";
 
@@ -966,12 +967,108 @@ export function insertEntry(entry: InsertEntry) {
   if (first === null) return;
   const line = first + (!insertWithin && target.blankBefore ? 1 : 0);
   const index = blockIndexAtLine(line);
+  // A command that cannot run without its parameters is taken back out if
+  // the author leaves it untouched (see dropUnfinished).
+  const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : null;
+  unfinished = name !== null && edit !== null && needsParams(name) ? {index, lines} : null;
   if (edit) startEdit(index, edit, caret, true);
   else {
     useEditor.setState({anchor: index, focus: index, editing: null});
     requestScroll(index);
     newDraftAt(index + 1);
   }
+}
+
+// Unfinished inserts ------------------------------------------------------------------
+
+/** The lines of a command just inserted from the menu, while it is still being filled in. */
+let unfinished: {index: number; lines: string[]} | null = null;
+
+function needsParams(name: string): boolean {
+  if (name === "var" || name === "set" || name === "if") return true;
+  return commandSpec(name)?.params.some((param) => param.required) ?? false;
+}
+
+/**
+ * Leaving a command inserted from the "/" menu without writing anything into
+ * it (`[var ]`, `[bg]`, `[if]`...[endif]) removes it again: an empty command
+ * is not a line to keep, and it would only fail the build.
+ */
+function dropUnfinished() {
+  const pending = unfinished;
+  unfinished = null;
+  if (!pending || !doc) return;
+  const list = blocks();
+  const start = pending.index;
+  const lines = blockLines(list, start, Math.min(list.length - 1, start + pending.lines.length - 1));
+  if (lines.length !== pending.lines.length || lines.some((line, at) => line !== pending.lines[at])) return;
+  const count = blockIndexAtLine(lineOfBlock(start) + lines.length - 1) - start + 1;
+  if (!write(spliceLines(list, start, count, null))) return;
+  // Everything after the removed lines moves up.
+  const shift = (index: number) => (index > start ? Math.max(start, index - count) : index);
+  useEditor.setState((state) => ({
+    anchor: Math.max(0, Math.min(shift(state.anchor), blocks().length - 1)),
+    focus: Math.max(0, Math.min(shift(state.focus), blocks().length - 1)),
+    editing: state.editing && state.editing.index > start ? {...state.editing, index: shift(state.editing.index), nonce: next()} : state.editing,
+    draft: state.draft ? {
+      ...state.draft,
+      at: state.draft.at > start ? state.draft.at - count : state.draft.at,
+      within: state.draft.within && state.draft.within.index > start ? {...state.draft.within, index: state.draft.within.index - count} : state.draft.within,
+      nonce: next(),
+    } : null,
+  }));
+}
+
+// Editing moved off the inserted command (Enter, Escape, a click elsewhere):
+// drop it if nothing was written into it. Checked after the action finishes.
+useEditor.subscribe((state, previous) => {
+  if (!unfinished || state.editing === previous.editing) return;
+  if (state.editing?.index === unfinished.index && state.editing.fresh) return;
+  queueMicrotask(dropUnfinished);
+});
+
+// Quick fixes ----------------------------------------------------------------------------
+
+/**
+ * Declares a variable for a line that uses it: after the scene's other
+ * `[var]` lines above that line, else at the top of the scene (after its
+ * opening comments), where declarations are easy to find.
+ */
+export function declareVariable(name: string, value: string, usedAt: number): boolean {
+  settle();
+  const list = blocks();
+  let at = -1;
+  for (let index = 0; index < Math.min(usedAt, list.length); index += 1) {
+    const block = list[index]!;
+    if (block.kind === "command" && block.name === "var" && (doc?.facts.depthOf.get(block.id) ?? 0) === 0) at = index + 1;
+  }
+  if (at < 0) {
+    at = 0;
+    while (at < list.length && (list[at]!.kind === "comment" || list[at]!.kind === "blank")) at += 1;
+    // Keep the blank line that separates the opening comments from the story.
+    while (at > 0 && list[at - 1]!.kind === "blank") at -= 1;
+  }
+  const nextBlocks = list.slice();
+  nextBlocks.splice(at, 0, ...spliceLines([], 0, 0, [`[var ${name}=${value}]`]));
+  if (!write(nextBlocks, `declare:${name}`)) return false;
+  const {focus, anchor} = useEditor.getState();
+  useEditor.setState({focus: focus >= at ? focus + 1 : focus, anchor: anchor >= at ? anchor + 1 : anchor, editing: null});
+  return true;
+}
+
+/** Removes one block (a quick fix for a line that cannot be repaired). */
+export function removeBlock(index: number): boolean {
+  settle();
+  const list = blocks();
+  if (!list[index]) return false;
+  if (!write(spliceLines(list, index, 1, null))) return false;
+  const count = blocks().length;
+  useEditor.setState((state) => ({
+    focus: Math.max(0, Math.min(state.focus > index ? state.focus - 1 : state.focus, count - 1)),
+    anchor: Math.max(0, Math.min(state.anchor > index ? state.anchor - 1 : state.anchor, count - 1)),
+    editing: null,
+  }));
+  return true;
 }
 
 // Block operations --------------------------------------------------------------------
@@ -1093,11 +1190,23 @@ function restore(state: {anchor: number; focus: number} | undefined) {
   requestScroll(focus);
 }
 
+/** Scene deletions from the navigator: their own history, undone by the same keys. */
+export const storySceneHistory = "story";
+let sceneUndoneAt = 0;
+let lastTextUndo = 0;
+
 export function undo() {
-  if (!doc) return;
   flushEdits();
   closeDraft();
+  // Whichever came last: an edit of this scene, or deleting a scene.
+  if (canUndoEdit(storySceneHistory) && undoStepAt(storySceneHistory) > textUndoAt(doc?.path)) {
+    sceneUndoneAt = Date.now();
+    void undoEdit(storySceneHistory);
+    return;
+  }
+  if (!doc) return;
   const entry = historyUndo<{anchor: number; focus: number}>(doc.path, doc.text, selectionState());
+  lastTextUndo = Date.now();
   if (!entry) {
     toast(translate(story, "action.nothingToUndo"));
     return;
@@ -1107,12 +1216,26 @@ export function undo() {
 }
 
 export function redo() {
-  if (!doc) return;
   flushEdits();
   closeDraft();
+  if (canRedoEdit(storySceneHistory) && (!doc || !canRedo(doc.path) || sceneUndoneAt > lastTextUndo)) {
+    sceneUndoneAt = 0;
+    void redoEdit(storySceneHistory);
+    return;
+  }
+  if (!doc) return;
   const entry = historyRedo<{anchor: number; focus: number}>(doc.path, doc.text, selectionState());
   if (entry) restore(entry.state);
   focusSurface();
+}
+
+/** Undo and Redo apply: a scene is open, or a scene deletion can be undone without one. */
+export function canUndoStory(): boolean {
+  return doc !== null || canUndoEdit(storySceneHistory);
+}
+
+export function canRedoStory(): boolean {
+  return doc !== null || canRedoEdit(storySceneHistory);
 }
 
 // Navigation helpers ------------------------------------------------------------------
@@ -1163,6 +1286,7 @@ export function setMode(mode: "blocks" | "source") {
 export function resetForPath(path: string | null) {
   const state = useEditor.getState();
   if (state.path === path) return;
+  unfinished = null;
   useEditor.setState({path, anchor: 0, focus: 0, editing: null, draft: null, menuOpen: false, picker: null, scroll: null});
 }
 

@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
+import {sceneMessages} from "@/lib/i18n/messages/scenes";
 import {flowMessages, type FlowKey} from "@/lib/i18n/messages/flow";
 import {basename, useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
@@ -73,6 +74,7 @@ function Stat({label, value}: {label: string; value: string | number}) {
 
 function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene: GraphScene; faces: (speakers: readonly string[]) => {faces: CharacterFace[]; extra: number}; uiEntry: boolean}) {
   const t = useT(flowMessages);
+  const ts = useT(sceneMessages);
   const index = useProject((state) => state.storyIndex);
   const openDialog = useFlowUi((state) => state.openDialog);
   const outgoing = graph.outgoing.get(scene.id) ?? [];
@@ -133,6 +135,16 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
           {index && !scene.entry && (
             <button type="button" onClick={() => void setEntry(scene.id)} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-white/[0.07] px-2.5 text-xs text-foreground hover:bg-white/[0.11]">
               {t("scene.setEntry")}
+            </button>
+          )}
+          {index && (
+            <button
+              type="button"
+              onClick={() => openDialog({kind: "deleteScene", sceneId: scene.id})}
+              title={`${ts("delete.action")} (Delete)`}
+              className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-danger/15 hover:text-danger"
+            >
+              <Trash2 className="size-3.5" strokeWidth={1.75} />{ts("delete.action")}
             </button>
           )}
         </div>

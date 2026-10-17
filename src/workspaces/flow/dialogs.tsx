@@ -13,10 +13,12 @@ import {basename, useProject} from "@/lib/project/store";
 import {isValidId, slugify, uniqueId} from "@/lib/flow/index-edit";
 import type {FlowGraph} from "@/lib/flow/graph";
 import {useFlowUi} from "./ui";
-import {createChapter, createScene, createStoryIndexFromMain, deleteEdge, splitScene, splitSceneId} from "./actions";
+import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
+import {createChapter, createScene, createStoryIndexFromMain, deleteEdge, flowHistory, splitScene, splitSceneId} from "./actions";
 
 // The few questions Flow asks: a new scene's id and title, a new chapter's
-// name, and confirmations for splitting a scene and deleting a connection.
+// name, and confirmations for splitting a scene and deleting a connection or
+// a scene.
 
 const contentClass = "glass-strong max-w-md border-white/10 bg-popover";
 
@@ -267,6 +269,18 @@ export function FlowDialogs({graph}: {graph: FlowGraph}) {
       return <SplitDialog sceneId={dialog.sceneId} label={dialog.label} onClose={close} />;
     case "deleteEdge":
       return <DeleteEdgeDialog graph={graph} edgeId={dialog.edgeId} onClose={close} />;
+    case "deleteScene":
+      return (
+        <DeleteSceneDialog
+          sceneId={dialog.sceneId}
+          scope={flowHistory}
+          onClose={close}
+          onDeleted={(id) => {
+            const selection = useFlowUi.getState().selection;
+            if (selection?.type === "scene" && selection.id === id) useFlowUi.getState().select(null);
+          }}
+        />
+      );
     case "createIndex":
       return <CreateIndexDialog onClose={close} />;
   }

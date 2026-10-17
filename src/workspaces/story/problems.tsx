@@ -1,0 +1,226 @@
+import {createContext, useContext, type CSSProperties, type ReactNode} from "react";
+import {toast} from "sonner";
+import {Wrench} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {t as translate, useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
+import {useProject, type Diagnostic} from "@/lib/project/store";
+import {decodeValue} from "@/lib/story/args";
+import {blockAtLine} from "@/lib/story/editor-ops";
+import type {StoryBlock} from "@/lib/story/model";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {declareVariable, doc, removeBlock, useEditor} from "./controller";
+
+// Problems drawn where they are, like a code editor's squiggles: a problem
+// whose span is one word or value (a variable, an asset, a label) underlines
+// that word in the row; one that covers the whole line runs a wavy line under
+// the row. Each carries its message on hover, and the obvious ones a quick
+// fix (Ctrl+.): declare a missing variable, remove an empty command.
+
+/** A problem of one row: `text` is the exact source it points at, null for the whole line. */
+export interface ProblemMark {
+  diagnostic: Diagnostic;
+  text: string | null;
+}
+
+export function problemMarks(problems: readonly Diagnostic[], block: StoryBlock, line: number): ProblemMark[] {
+  return problems.map((diagnostic) => {
+    const span = diagnostic.span;
+    if (!span || span.start.line !== span.end.line || span.end.column <= span.start.column) return {diagnostic, text: null};
+    const source = block.lines[span.start.line - line];
+    if (source === undefined) return {diagnostic, text: null};
+    const text = source.slice(span.start.column - 1, span.end.column - 1).trim();
+    return {diagnostic, text: text === "" || text === source.trim() ? null : text};
+  });
+}
+
+export const ProblemContext = createContext<ProblemMark[]>([]);
+export const ProblemProvider = ProblemContext.Provider;
+
+function unquoted(text: string): string {
+  return text.length >= 2 && text.startsWith("\"") && text.endsWith("\"") ? decodeValue(text) : text;
+}
+
+/** The row's problem that points exactly at one of `values` (as written, or unquoted). */
+export function useProblemAt(...values: (string | undefined)[]): ProblemMark | undefined {
+  const marks = useContext(ProblemContext);
+  if (marks.length === 0) return undefined;
+  return marks.find((mark) => mark.text !== null && values.some((value) => value !== undefined && value !== "" && (mark.text === value || unquoted(mark.text!) === value)));
+}
+
+export function useWholeLineProblems(): ProblemMark[] {
+  return useContext(ProblemContext).filter((mark) => mark.text === null);
+}
+
+export function squiggleClass(severity: Diagnostic["severity"]): string {
+  return cn(
+    "underline decoration-wavy decoration-1 underline-offset-[3px] [text-decoration-skip-ink:none]",
+    severity === "error" ? "decoration-danger" : "decoration-warning",
+  );
+}
+
+function ProblemTip({diagnostics}: {diagnostics: Diagnostic[]}) {
+  return (
+    <>
+      {diagnostics.map((diagnostic, at) => (
+        <p key={at} className="text-xs">
+          <span className="font-mono text-2xs opacity-70">{diagnostic.code}</span> {diagnostic.message}
+          {diagnostic.details && <span className="block text-2xs opacity-70">{diagnostic.details}</span>}
+        </p>
+      ))}
+    </>
+  );
+}
+
+// A seamless wave, painted with the problem's colour through a mask. Drawn
+// over the bottom edge of what it marks rather than as a text underline:
+// chips are flex boxes and truncated text clips its underline.
+const wave = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='3' viewBox='0 0 6 3'%3E%3Cpath d='M0 1.5 Q1.5 0 3 1.5 T6 1.5' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E")`;
+const waveStyle: CSSProperties = {
+  maskImage: wave, WebkitMaskImage: wave, maskRepeat: "repeat-x", WebkitMaskRepeat: "repeat-x",
+  maskSize: "6px 3px", WebkitMaskSize: "6px 3px",
+};
+
+function Wave({severity, className}: {severity: Diagnostic["severity"]; className?: string}) {
+  return (
+    <span
+      aria-hidden
+      className={cn("pointer-events-none absolute h-[3px]", severity === "error" ? "bg-danger" : "bg-warning", className)}
+      style={waveStyle}
+    />
+  );
+}
+
+/** Marks `children` with a wave when a problem points at `value` (or `also`), with its message on hover. */
+export function Flagged({value, also, children, className}: {value: string | undefined; also?: string; children: ReactNode; className?: string}) {
+  const mark = useProblemAt(value, also);
+  if (!mark) return <>{children}</>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span data-problem={mark.diagnostic.code} className={cn("relative inline-flex min-w-0 max-w-full items-center", className)}>
+          {children}
+          <Wave severity={mark.diagnostic.severity} className="inset-x-0 bottom-0" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-sm space-y-1"><ProblemTip diagnostics={[mark.diagnostic]} /></TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A wavy line under a whole row, for problems that cover the line. */
+export function RowSquiggle({left}: {left: number}) {
+  const whole = useWholeLineProblems();
+  if (whole.length === 0) return null;
+  const error = whole.some((mark) => mark.diagnostic.severity === "error");
+  return (
+    <span data-problem-line="" className="pointer-events-none absolute right-3 bottom-0 h-[3px]" style={{left}}>
+      <Wave severity={error ? "error" : "warning"} className="inset-0" />
+    </span>
+  );
+}
+
+// Quick fixes -------------------------------------------------------------------------------
+
+export interface QuickFix {
+  label: string;
+  run(): void;
+}
+
+/** The variable a problem says is missing, if it is that kind of problem. */
+export function missingVariable(diagnostic: Diagnostic): string | null {
+  const message = diagnostic.message ?? "";
+  return /^Unknown game variable: (\S+)$/u.exec(message)?.[1]
+    ?? /Unknown game variable '([^']+)'/u.exec(message)?.[1]
+    ?? (diagnostic.code === "PXSTORY1253" ? /^Text shows \{([A-Za-z0-9_]+)\}/u.exec(message)?.[1] : undefined)
+    ?? null;
+}
+
+/** A default for a new `[var]` that suits how the line uses the name. */
+function defaultFor(name: string, block: StoryBlock, diagnostic: Diagnostic): string {
+  if (diagnostic.code === "PXSTORY1253" || block.kind !== "command" && block.kind !== "choice") return "\"\"";
+  if (block.kind === "command" && block.name === "input") return "\"\"";
+  if (block.kind === "command" && block.name === "add") return "0";
+  if (block.kind === "command" && block.name === "set") {
+    const arg = block.args.find((item) => item.name === name) ?? block.args.find((item) => item.name === "value");
+    const value = arg ? decodeValue(arg.raw) : "";
+    if (/^-?\d+$/u.test(value)) return "0";
+    if (/^-?\d*\.\d+$/u.test(value)) return "0 type=number";
+    if (value === "true" || value === "false") return "false";
+    return "\"\"";
+  }
+  // Conditions: compared with text, with a number, or used as a flag.
+  const line = block.lines.join(" ");
+  const word = name.replace(/[.*+?^${}()|[\]\\-]/gu, "\\$&");
+  if (new RegExp(`${word}\\s*(?:==|!=)\\s*["']`, "u").test(line) || new RegExp(`["']\\s*(?:==|!=)\\s*${word}`, "u").test(line)) return "\"\"";
+  const number = new RegExp(`${word}\\s*(?:[<>]=?|==|!=)\\s*(-?[\\d.]+)`, "u").exec(line)?.[1]
+    ?? new RegExp(`(-?[\\d.]+)\\s*(?:[<>]=?|==|!=)\\s*${word}`, "u").exec(line)?.[1];
+  if (number !== undefined) return number.includes(".") ? "0 type=number" : "0";
+  return "false";
+}
+
+export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: number): QuickFix[] {
+  const name = missingVariable(diagnostic);
+  if (name && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name)) {
+    return [{
+      label: translate(story, "problem.declare", {name}),
+      run: () => {
+        if (declareVariable(name, defaultFor(name, block, diagnostic), index)) toast(translate(story, "problem.declared", {name}));
+      },
+    }];
+  }
+  // An empty [var] / [set] (or any command left without its parameters) cannot be repaired by guessing.
+  if (block.kind === "command" && block.args.length === 0 && (diagnostic.code === "PXSTORY1250" || diagnostic.code === "PXSTORY1121")) {
+    return [{label: translate(story, "problem.removeLine"), run: () => void removeBlock(index)}];
+  }
+  return [];
+}
+
+/** The focused row's first quick fix (Ctrl+.). */
+export function runQuickFix() {
+  if (!doc) return;
+  const {focus} = useEditor.getState();
+  const block = doc.model.blocks[focus];
+  if (!block) return;
+  const lower = doc.path.toLowerCase();
+  for (const diagnostic of useProject.getState().diagnostics) {
+    if (diagnostic.file?.toLowerCase() !== lower || !diagnostic.line) continue;
+    if (blockAtLine(doc.starts, diagnostic.line - 1) !== focus) continue;
+    const fix = quickFixes(diagnostic, block, focus)[0];
+    if (fix) {
+      fix.run();
+      return;
+    }
+  }
+  toast(translate(story, "problem.noFix"));
+}
+
+/** The selected row's problems, spelled out under it, with their quick fixes. */
+export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; block: StoryBlock; index: number}) {
+  const t = useT(story);
+  return (
+    <div className="flex flex-col gap-0.5 pb-1.5 pl-[120px]" data-no-select="">
+      {problems.slice(0, 3).map((problem, at) => {
+        const fixes = quickFixes(problem, block, index);
+        return (
+          <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
+            <span className="min-w-0"><span className="font-mono opacity-70">{problem.code}</span> {problem.message ?? t("toolbar.problems")}</span>
+            {fixes.map((fix) => (
+              <button
+                key={fix.label}
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  fix.run();
+                }}
+                className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-foreground/90 transition-colors hover:bg-white/[0.11]"
+              >
+                <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
+              </button>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import {memo, useRef, useState, type ReactNode} from "react";
+import {memo, useMemo, useRef, useState, type ReactNode} from "react";
 import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Mic, Split, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -11,6 +11,7 @@ import type {
   BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
 } from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {ShortcutKeys} from "@/components/studio/primitives";
 import {
   isMalformed, openSpeakerPicker, select, startEdit, useEditor, type Draft, type Editing,
 } from "./controller";
@@ -20,6 +21,7 @@ import {LineEditor, proseClass} from "./LineEditor";
 import {MarkupText, rawOffsetFromPoint} from "./Markup";
 import {InsertMenu} from "./InsertMenu";
 import {SpeakerPicker} from "./SpeakerPicker";
+import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
 import {AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, isPosition, useCharacter, useSpeakerLook} from "./media";
 
 // Every block kind drawn in two columns: who or what (speaker, command) on
@@ -56,10 +58,12 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
   /** A collapsed row too short for its number (a blank line): the number would spill onto the next row's. */
   hideLine?: boolean;
 }) {
-  const {index, line, depth, selected, focused, problems, activeMatch} = props;
+  const {index, line, depth, selected, focused, problems, activeMatch, block} = props;
   const t = useT(story);
   const severity = problems.some((problem) => problem.severity === "error") ? "error" : problems.length > 0 ? "warning" : null;
+  const marks = useMemo(() => problemMarks(problems, block, line), [problems, block, line]);
   return (
+    <ProblemProvider value={marks}>
     <div
       data-row={index}
       className={cn(
@@ -99,6 +103,9 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
               {problems.map((problem, at) => (
                 <p key={at} className="text-xs"><span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}</p>
               ))}
+              {problems.some((problem) => quickFixes(problem, block, index).length > 0) && (
+                <p className="flex items-center gap-1 pt-0.5 text-2xs opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>
+              )}
             </TooltipContent>
           </Tooltip>
         )}
@@ -112,19 +119,14 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         {Array.from({length: depth}, (_, level) => (
           <span key={level} aria-hidden className="absolute top-0 bottom-0 w-px bg-cat-flow/15" style={{left: level * 14 + 4}} />
         ))}
-        {children}
-        {selected && problems.length > 0 && (
-          <div className="flex flex-col gap-0.5 pb-1.5 pl-[120px]">
-            {problems.slice(0, 3).map((problem, at) => (
-              <p key={at} className={cn("flex items-start gap-1.5 text-2xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
-                <AlertTriangle className="mt-[2px] size-3 shrink-0" strokeWidth={1.75} />
-                <span><span className="font-mono opacity-70">{problem.code}</span> {problem.message ?? t("toolbar.problems")}</span>
-              </p>
-            ))}
-          </div>
-        )}
+        <div className="relative min-w-0">
+          {children}
+          <RowSquiggle left={depth * 14 + 132} />
+        </div>
+        {selected && problems.length > 0 && <ProblemNotes problems={problems} block={block} index={index} />}
       </div>
     </div>
+    </ProblemProvider>
   );
 }
 
@@ -435,7 +437,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
                 {field === "target" ? (
                   <OptionInline block={block} index={index} editing={editing!} sub={sub} />
                 ) : (
-                  <TargetChip label={target.label} scene={target.scene} />
+                  <Flagged value={target.label} also={target.scene}><TargetChip label={target.label} scene={target.scene} /></Flagged>
                 )}
                 {field === "condition" ? (
                   <OptionInline block={block} index={index} editing={editing!} sub={sub} />

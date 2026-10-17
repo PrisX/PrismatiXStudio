@@ -26,6 +26,7 @@ import {
 } from "./controller";
 import {editFocused, openCheatsheet, togglePanel} from "./commands";
 import {FindBar} from "./FindBar";
+import {useLiveCheck} from "./live-check";
 import {useFind, useHighlight, openFind} from "./find-state";
 import {BlockRow, DraftRow} from "./Rows";
 import {SourceEditor} from "./SourceEditor";
@@ -70,6 +71,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
 }) {
   const t = useT(story);
   bindDoc(path, text);
+  useLiveCheck(path, text);
   const model = doc?.path === path ? doc.model : null;
   const facts = doc?.path === path ? doc.facts : null;
   const blocks = useMemo(() => model?.blocks ?? [], [model]);

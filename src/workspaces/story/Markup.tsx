@@ -1,7 +1,8 @@
-import {memo, type ReactNode} from "react";
+import {memo, useContext, type ReactNode} from "react";
 import {CornerDownLeft, Gauge, Hourglass, Zap} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {styledRuns, tokenizeMarkup} from "@/lib/story/markup";
+import {ProblemContext, squiggleClass} from "./problems";
 
 // Dialogue text two ways: read (tags rendered as styles and small tokens) and
 // edit (the raw text with its tags tinted, drawn under a transparent textarea).
@@ -48,6 +49,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
   unknownTitle?: string;
 }) {
   const runs = styledRuns(text);
+  const marks = useContext(ProblemContext);
   return (
     <>
       {runs.map((run, index) => {
@@ -69,12 +71,21 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
             }
             return <span key={index}>{splitHighlight(run.text, run.start, highlight, className, style)}</span>;
           }
-          case "var":
+          case "var": {
+            // A name no variable has is underlined, with the problem as its title.
+            const problem = marks.find((mark) => mark.text === `{${run.text}}`)?.diagnostic;
             return (
-              <span key={index} data-e={run.end} title={varTitle?.(run.text)} className="rounded-[3px] bg-cat-system/12 px-0.5 font-mono text-[0.92em] text-cat-system">
+              <span
+                key={index}
+                data-e={run.end}
+                data-problem={problem?.code}
+                title={problem?.message ?? varTitle?.(run.text)}
+                className={cn("rounded-[3px] bg-cat-system/12 px-0.5 font-mono text-[0.92em] text-cat-system", problem && squiggleClass(problem.severity))}
+              >
                 {run.text}
               </span>
             );
+          }
           case "pause":
             return <Token key={index} end={run.end}><Hourglass className="size-2.5" strokeWidth={2} />{run.value}</Token>;
           case "speed":
@@ -102,11 +113,15 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
 
 /** The raw text with tags tinted, for drawing under a transparent textarea. */
 export function MarkupOverlay({text}: {text: string}) {
+  const marks = useContext(ProblemContext);
   return (
     <>
       {tokenizeMarkup(text).map((token, index) => {
         if (token.type === "text") return <span key={index}>{token.raw}</span>;
-        if (token.type === "var") return <span key={index} className="text-cat-system">{token.raw}</span>;
+        if (token.type === "var") {
+          const problem = marks.find((mark) => mark.text === token.raw)?.diagnostic;
+          return <span key={index} className={cn("text-cat-system", problem && squiggleClass(problem.severity))}>{token.raw}</span>;
+        }
         if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
         const timing = token.name === "w" || token.name === "speed" || token.name === "nowait";
         return <span key={index} className={timing ? "text-cat-flow/80" : "text-blue/85"}>{token.raw}</span>;

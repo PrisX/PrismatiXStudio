@@ -1,18 +1,24 @@
 import {useMemo, useState} from "react";
-import {BookOpen, ChevronRight, FileText, Hash, PanelLeftClose, Plus, Split} from "lucide-react";
+import {BookOpen, ChevronRight, FileText, Hash, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
+import {sceneMessages} from "@/lib/i18n/messages/scenes";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import type {SceneInfo} from "@/lib/project/types";
 import {readParam} from "@/lib/story/edit";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
 import {doc, revealLine, useEditor} from "./controller";
 import {togglePanel} from "./commands";
 
 // The left panel: chapters and their scenes (per locale), other Story files,
 // and the open scene's outline (labels, chapter titles, choices) to jump to.
+// A scene row deletes its scene from the hover trash, its context menu or
+// the Delete key.
 
 export function scenePath(scene: SceneInfo, locale: string | null): string {
   return (locale && scene.sources[locale]) || scene.path;
@@ -39,15 +45,18 @@ export function outlineOf(): OutlineItem[] {
   return items;
 }
 
-export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene}: {
+export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene, onDeleteScene}: {
   currentPath: string | null;
   locale: string | null;
   locales: string[];
   onLocale(locale: string): void;
   onOpen(path: string): void;
   onNewScene(): void;
+  /** Asks to delete a scene (hover trash, context menu, Delete on a focused row). */
+  onDeleteScene(sceneId: string): void;
 }) {
   const t = useT(story);
+  const ts = useT(sceneMessages);
   const scenes = useProject((state) => state.scenes);
   const index = useProject((state) => state.storyIndex);
   const files = useProject((state) => state.files);
@@ -138,21 +147,51 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
                 const active = currentPath?.toLowerCase() === path.toLowerCase();
                 const count = problemCount.get(path.toLowerCase()) ?? 0;
                 return (
-                  <button
-                    key={scene.id}
-                    type="button"
-                    onClick={() => onOpen(path)}
-                    title={scene.id}
-                    className={cn(
-                      "group/scene flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors",
-                      active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
-                    )}
-                  >
-                    <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
-                    <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
-                    {scene.title !== scene.id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{scene.id}</span>}
-                    {count > 0 && <Pill tone="warning">{count}</Pill>}
-                  </button>
+                  <ContextMenu key={scene.id}>
+                    <ContextMenuTrigger asChild>
+                      <div className="group/scene relative">
+                        <button
+                          type="button"
+                          onClick={() => onOpen(path)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Delete" && event.key !== "Backspace") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onDeleteScene(scene.id);
+                          }}
+                          title={scene.id}
+                          className={cn(
+                            "flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors group-focus-within/scene:pr-8 group-hover/scene:pr-8",
+                            active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                          )}
+                        >
+                          <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
+                          <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
+                          {scene.title !== scene.id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{scene.id}</span>}
+                          {count > 0 && <Pill tone="warning">{count}</Pill>}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={ts("delete.action")}
+                          title={ts("delete.action")}
+                          onClick={() => onDeleteScene(scene.id)}
+                          className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-faint-foreground opacity-0 transition-[opacity,color,background-color] duration-100 group-focus-within/scene:opacity-100 group-hover/scene:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
+                        >
+                          <Trash2 className="size-3.5" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent className="glass-strong w-52 border-white/10">
+                      <ContextMenuItem onSelect={() => onOpen(path)} className="gap-2 text-xs">
+                        <FileText className="size-3.5" strokeWidth={1.75} />{t("nav.open")}
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem onSelect={() => requestAnimationFrame(() => onDeleteScene(scene.id))} className="gap-2 text-xs text-danger focus:text-danger">
+                        <Trash2 className="size-3.5" strokeWidth={1.75} />{ts("delete.action")}
+                        <ContextMenuShortcut><ShortcutKeys shortcut="delete" /></ContextMenuShortcut>
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
                 );
               })}
             </div>

@@ -7,7 +7,8 @@ import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {useStoryDocument} from "@/lib/story/document";
 import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
-import {bindDoc, doc, resetForPath, revealLabel, revealLine, useEditor} from "./controller";
+import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
+import {bindDoc, doc, resetForPath, revealLabel, revealLine, storySceneHistory, useEditor} from "./controller";
 import {togglePanel, useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
@@ -79,6 +80,7 @@ export default function StoryWorkspace() {
   const inspectorOpen = useEditor((state) => state.inspectorOpen);
   const [path, setPath] = useState<string | null>(null);
   const [newScene, setNewScene] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 280));
   const [inspectorWidth, setInspectorWidth] = useState(() => readNumber("prismatix.story.inspectorWidth", 300));
   const pendingReveal = useRef<{line?: number; label?: string} | null>(null);
@@ -179,6 +181,7 @@ export default function StoryWorkspace() {
               onLocale={onLocale}
               onOpen={open}
               onNewScene={() => setNewScene(true)}
+              onDeleteScene={setDeleting}
             />
           </Panel>
           <Gutter onDrag={(delta) => setNavWidth((width) => {
@@ -228,6 +231,21 @@ export default function StoryWorkspace() {
       )}
 
       <JumpDialog onOpenScene={open} />
+      <DeleteSceneDialog
+        sceneId={deleting}
+        scope={storySceneHistory}
+        onClose={() => setDeleting(null)}
+        onDeleted={(id) => {
+          if (scene?.id !== id) return;
+          // The open scene is gone: show the one after it (or the entry scene).
+          const order = scenes.map((item) => item.id);
+          const remaining = useProject.getState().scenes;
+          const next = remaining.find((item) => item.id === order[order.indexOf(id) + 1])
+            ?? remaining.find((item) => item.id === useProject.getState().storyIndex?.entryScene) ?? remaining[0];
+          if (next) open(scenePath(next, locale));
+          else setPath(null);
+        }}
+      />
       <NewSceneDialog
         open={newScene}
         onOpenChange={setNewScene}

@@ -2,10 +2,11 @@ import {memo, useEffect, useMemo, useRef, useState} from "react";
 import {DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent} from "@dnd-kit/core";
 import {SortableContext, useSortable, verticalListSortingStrategy} from "@dnd-kit/sortable";
 import {CSS} from "@dnd-kit/utilities";
-import {ChevronRight, CircleSlash, Flag, GripVertical, OctagonAlert, Play, Plus} from "lucide-react";
+import {ChevronRight, CircleSlash, Flag, GripVertical, OctagonAlert, Play, Plus, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
+import {sceneMessages} from "@/lib/i18n/messages/scenes";
 import {useProject} from "@/lib/project/store";
 import {IconButton, SearchInput} from "@/components/studio/primitives";
 import type {FlowGraph, GraphScene} from "@/lib/flow/graph";
@@ -16,17 +17,20 @@ import {openInStory, reorder} from "../actions";
 
 // Chapters and scenes in reading order. Dragging a row changes the order in
 // story.pxindex (and so where [jump scene=next] goes); clicking centres the
-// scene on the canvas.
+// scene on the canvas; a scene row's hover trash asks to delete it.
 
 const rowKey = (row: OutlineRow) => `${row.kind === "chapter" ? "c" : "s"}:${row.id}`;
 
-const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable}: {
+const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable, deletable}: {
   scene: GraphScene;
   selected: boolean;
   dim: boolean;
   problem: "error" | "warning" | null;
   sortable: boolean;
+  /** Shows a trash button on hover (only scenes of a story index can be deleted). */
+  deletable: boolean;
 }) {
+  const ts = useT(sceneMessages);
   const {attributes, listeners, setNodeRef, transform, transition, isDragging} = useSortable({id: `s:${scene.id}`, disabled: !sortable});
   return (
     <div
@@ -57,6 +61,18 @@ const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable
       {scene.endsStory && <Flag className="size-3 shrink-0 text-cat-effect" strokeWidth={1.75} />}
       {problem === "error" && <OctagonAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
       {problem === "warning" && <CircleSlash className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}
+      {deletable && (
+        <IconButton
+          icon={Trash2}
+          label={ts("delete.action")}
+          className="hidden size-5 hover:bg-danger/15 hover:text-danger group-hover/row:inline-flex"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            useFlowUi.getState().openDialog({kind: "deleteScene", sceneId: scene.id});
+          }}
+        />
+      )}
     </div>
   );
 });
@@ -210,6 +226,7 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
                   dim={matches !== null && !matches.has(row.id)}
                   problem={problems.get(row.id) ?? (scene.unreachable ? "warning" : null)}
                   sortable={sortable}
+                  deletable={!!index}
                 />
               );
             })}
