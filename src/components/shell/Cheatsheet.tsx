@@ -53,6 +53,9 @@ function inPlaceKeys(workspace: WorkspaceId, t: Translate<HelpKey>): KeyGroup[] 
       {keys: ["drag"], label: both("canvas.flow.pan")},
       {keys: ["wheel"], label: both("canvas.flow.zoom")},
       {keys: ["doubleclick"], label: both("canvas.flow.open")},
+      {keys: ["shift+click", "mod+click"], label: both("canvas.flow.add")},
+      {keys: ["shift+drag"], label: both("canvas.flow.marquee")},
+      {keys: ["rightclick"], label: both("canvas.flow.menu")},
     ],
   }];
   return [];
@@ -60,7 +63,7 @@ function inPlaceKeys(workspace: WorkspaceId, t: Translate<HelpKey>): KeyGroup[] 
 
 function KeyCombo({shortcut}: {shortcut: string}) {
   const t = useT(help);
-  const gestures: Record<string, string> = {drag: t("key.drag"), click: t("key.click"), wheel: t("key.wheel"), doubleclick: t("key.doubleclick")};
+  const gestures: Record<string, string> = {drag: t("key.drag"), click: t("key.click"), wheel: t("key.wheel"), doubleclick: t("key.doubleclick"), rightclick: t("key.rightclick")};
   // "?" is already a shifted key; showing Shift in front of it misleads.
   const parts = shortcut.replace(/^shift\+\?$/u, "?").split("+");
   const keys = parts.flatMap((part) => (part in gestures ? [gestures[part]!] : shortcutKeys(part)));

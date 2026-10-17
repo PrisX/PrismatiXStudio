@@ -21,6 +21,7 @@ export const help = defineMessages({
     "key.click": "點擊",
     "key.wheel": "滾輪",
     "key.doubleclick": "雙擊",
+    "key.rightclick": "右鍵",
 
     "canvas.screens": "介面畫布",
     "canvas.screens.pan": "平移畫布",
@@ -37,6 +38,9 @@ export const help = defineMessages({
     "canvas.flow.pan": "平移",
     "canvas.flow.zoom": "縮放",
     "canvas.flow.open": "打開場景的劇本",
+    "canvas.flow.add": "加選 / 取消選取",
+    "canvas.flow.marquee": "框選多個場景",
+    "canvas.flow.menu": "場景、連線或畫布的選單",
 
     "tour.next": "下一步",
     "tour.back": "上一步",
@@ -94,6 +98,7 @@ export const help = defineMessages({
     "key.click": "Click",
     "key.wheel": "Wheel",
     "key.doubleclick": "Double-click",
+    "key.rightclick": "Right-click",
 
     "canvas.screens": "Screen canvas",
     "canvas.screens.pan": "Pan the canvas",
@@ -110,6 +115,9 @@ export const help = defineMessages({
     "canvas.flow.pan": "Pan",
     "canvas.flow.zoom": "Zoom",
     "canvas.flow.open": "Open the scene's Story",
+    "canvas.flow.add": "Add to or remove from selection",
+    "canvas.flow.marquee": "Box-select scenes",
+    "canvas.flow.menu": "Menu for a scene, connection or the canvas",
 
     "tour.next": "Next",
     "tour.back": "Back",
