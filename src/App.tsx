@@ -162,7 +162,11 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={350} skipDelayDuration={150}>
-      <div className="prism-field" aria-hidden />
+      <div className="prism-field" aria-hidden>
+        <div className="prism-beam" />
+        <div className="prism-arc" />
+        <div className="prism-grain" />
+      </div>
       <div className="relative flex h-full flex-col">
         <TitleBar />
         {root && !loading ? (
