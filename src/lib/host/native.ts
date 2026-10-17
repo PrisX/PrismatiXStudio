@@ -34,6 +34,13 @@ export async function pickFiles(options: {title?: string; extensions?: string[];
   return (Array.isArray(result) ? result : [result]).map((item) => String(item).replaceAll("\\", "/"));
 }
 
+/** The desktop app's own version; installed builds have no package.json. */
+export async function appVersion(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const {getVersion} = await import("@tauri-apps/api/app");
+  return getVersion().catch(() => null);
+}
+
 export async function windowAction(action: "minimize" | "toggleMaximize" | "close") {
   if (!isTauri()) return;
   const {getCurrentWindow} = await import("@tauri-apps/api/window");

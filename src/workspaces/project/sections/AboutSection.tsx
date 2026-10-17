@@ -4,6 +4,7 @@ import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {app, cli, fs, shell} from "@/lib/host/bridge";
+import {appVersion} from "@/lib/host/native";
 import {dirname, join, useProject} from "@/lib/project/store";
 import {PrismMark} from "@/components/shell/TitleBar";
 import {Pill} from "@/components/studio/primitives";
@@ -43,7 +44,7 @@ export function AboutSection() {
       const located = await cli.locate(root ?? undefined).catch(() => ({cli: null, source: null, sdk: null}));
       const packageOf = (entry: string | null) => (entry ? join(dirname(dirname(dirname(entry))), "package.json") : null);
       setInfo({
-        studioVersion: await versionAt(join(base.studioRoot, "package.json")),
+        studioVersion: (await versionAt(join(base.studioRoot, "package.json"))) ?? (await appVersion()),
         engineVersion: await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null),
         cliVersion: await versionAt(packageOf(located.cli)),
         node: base.node,
