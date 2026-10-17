@@ -7,8 +7,8 @@ import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console
 // - "game": the real Player (`prismatix run`), exactly what players get: every
 //   button, the project's own Save/Load/Settings screens, real saves.
 // - "live": the engine's safe Preview (`prismatix dev`), which reloads on every
-//   edit and can start at a line or show one screen, but only handles start,
-//   choices and its own checkpoint save/load (other buttons do nothing).
+//   edit and can show one screen, but only handles start, choices and its own
+//   checkpoint save/load (other buttons do nothing).
 // One runs at a time; its output is kept, line by line and parsed, for the
 // Play console.
 
@@ -28,9 +28,8 @@ interface PlayState {
   exitedAt: number | null;
   log: PlayLine[];
   /**
-   * Plays the real game from the title by default. `at` starts at a Story line
-   * or label and `route` shows one registered screen; both use the live Preview
-   * (as does `mode: "live"`), which can jump there.
+   * Plays the real game: from the title, or from `at` (a Story line or label).
+   * `route` shows one registered screen in the live Preview, as does `mode: "live"`.
    */
   start(options?: {at?: string; route?: string; mode?: PlayMode}): Promise<void>;
   stop(): Promise<void>;
@@ -63,10 +62,12 @@ export const usePlay = create<PlayState>((set, get) => ({
     if (!root) return;
     if (get().processId) await get().stop();
     await useProject.getState().saveAll();
-    const mode: PlayMode = options.mode ?? (options.at || options.route ? "live" : "game");
+    // Only showing one screen needs the live Preview; everything else is the real game.
+    const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
     const args = mode === "game"
-      // The real Player, packed into the project's private build folder.
-      ? ["run", root, "--output", `${root}/.prismatix/run`]
+      // The real Player from a dev pack in <project>/.prismatix/run; with `at`
+      // the QA Player plays through to that line (prismatix run --at).
+      ? ["run", root, ...(options.at ? ["--at", options.at] : ["--dev"]), "--json"]
       : ["dev", root, ...(options.route ? ["--route", options.route] : options.at ? ["--at", options.at] : [])];
     set((state) => ({
       status: "starting",
