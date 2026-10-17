@@ -63,19 +63,28 @@ export function fileUrl(path: string, version?: number | string): string {
 
 type Listener = (data: never) => void;
 const listeners = new Map<string, Set<Listener>>();
-let source: EventSource | null = null;
 const knownEvents = ["proc.start", "proc.output", "proc.exit", "fs.change"];
 
-async function connect() {
-  if (source) return;
-  const {base, token} = await endpoint();
-  source = new EventSource(`${base}/events?token=${token}`);
-  for (const name of knownEvents) {
-    source.addEventListener(name, (event) => {
-      const data = JSON.parse((event as MessageEvent<string>).data) as never;
-      for (const listener of listeners.get(name) ?? []) listener(data);
-    });
-  }
+// Exactly one event stream per page. Browsers allow six connections per host:
+// every extra open stream takes one away from bridge calls, and with a few of
+// them requests queue forever. Listeners registered before the endpoint
+// resolves share the same pending connection.
+let connecting: Promise<EventSource> | null = null;
+
+function connect(): Promise<EventSource> {
+  connecting ??= endpoint().then(({base, token}) => {
+    const source = new EventSource(`${base}/events?token=${token}`);
+    for (const name of knownEvents) {
+      source.addEventListener(name, (event) => {
+        const data = JSON.parse((event as MessageEvent<string>).data) as never;
+        for (const listener of listeners.get(name) ?? []) listener(data);
+      });
+    }
+    // A module reload during development must not leave the old stream open.
+    import.meta.hot?.dispose(() => source.close());
+    return source;
+  });
+  return connecting;
 }
 
 export function on<T>(event: string, listener: (data: T) => void): () => void {

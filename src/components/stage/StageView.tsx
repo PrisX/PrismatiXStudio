@@ -6,6 +6,7 @@ import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
 import type {StageState} from "@/lib/story/stage";
 import {stripMarkup} from "./markup";
+import {ProjectHudLayer, useProjectHud} from "./ProjectHud";
 
 export {stripMarkup};
 
@@ -80,6 +81,8 @@ export function StageView({state, className, showWindow = true, reveal}: {
   const filter = state.tone === "gray" ? "grayscale(1)" : state.tone === "sepia" ? "sepia(0.85)" : undefined;
   const speaker = speakerLabel(characters, state.dialogue?.speaker);
   const face = messageFace(root, characters, state);
+  // The project's own HUD when it has one; otherwise the engine's built-in look.
+  const projectHud = useProjectHud();
 
   return (
     <div ref={ref} className={cn("relative flex items-center justify-center overflow-hidden", className)}>
@@ -139,42 +142,27 @@ export function StageView({state, className, showWindow = true, reveal}: {
             })}
             {state.images.filter((image) => image.z >= 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
           </div>
-          {showWindow && state.nvl && (
-            <div className="absolute inset-0 overflow-hidden bg-black/62 px-[7%] py-[6%] text-white" style={{fontSize: 30 * scale}}>
-              {state.nvl.map((line, index) => {
-                const last = index === state.nvl!.length - 1;
-                const label = speakerLabel(characters, line.speaker);
-                return (
-                  <p key={index} className="mb-[0.7em] leading-[1.75] whitespace-pre-wrap">
-                    {label.name && <span style={{color: label.color ?? "#F2E6C9"}}>【{label.name}】</span>}
-                    {last ? revealed(line.text, reveal) : stripMarkup(line.text)}
-                  </p>
-                );
-              })}
-            </div>
-          )}
-          {showWindow && !state.nvl && state.hudVisible && state.dialogue && (
-            <div
-              className="absolute right-[3.5%] bottom-[3.5%] left-[3.5%] rounded-[0.55em] bg-gradient-to-b from-black/55 to-black/72 text-white ring-1 ring-white/12 backdrop-blur-[6px]"
-              style={{fontSize: 30 * scale, minHeight: height * 0.22 * scale, padding: "1em 1.3em 1.1em"}}
-            >
-              {speaker.name && (
-                <p
-                  className="absolute -top-[0.75em] left-[1.1em] rounded-[0.35em] bg-black/80 px-[0.7em] py-[0.15em] font-semibold ring-1 ring-white/14"
-                  style={{color: speaker.color ?? "#F2E6C9", fontSize: "0.82em"}}
-                >
-                  {speaker.name}
-                </p>
-              )}
-              <div className="flex gap-[0.9em]">
-                {face && (
-                  face.endsWith(".pxportrait")
-                    ? <LayeredPortrait path={face} root={root} fit={height * 0.17} className="shrink-0" />
-                    : <img src={fileUrl(face)} alt="" draggable={false} className="shrink-0 object-contain" style={{height: height * 0.17, maxWidth: height * 0.17}} />
-                )}
-                <p className="min-w-0 flex-1 pt-[0.2em] leading-[1.65] whitespace-pre-wrap">{revealed(state.dialogue.text, reveal)}</p>
-              </div>
-            </div>
+          {showWindow && state.hudVisible && (state.nvl || state.dialogue) && (
+            projectHud ? (
+              <ProjectHudLayer
+                doc={projectHud}
+                width={width * scale}
+                height={height * scale}
+                line={{
+                  speaker: state.nvl ? null : speaker.name,
+                  text: state.dialogue ? revealed(state.dialogue.text, reveal) : "",
+                  nvl: !!state.nvl,
+                  nvlText: (state.nvl ?? []).map((line, index, all) => {
+                    const label = speakerLabel(characters, line.speaker).name;
+                    const text = index === all.length - 1 ? revealed(line.text, reveal) : stripMarkup(line.text);
+                    return label ? `【${label}】${text}` : text;
+                  }).join("\n\n"),
+                  waiting: reveal === undefined || (state.dialogue ? reveal >= stripMarkup(state.dialogue.text).length : true),
+                }}
+              />
+            ) : (
+              <BuiltinHud state={state} width={width} height={height} scale={scale} reveal={reveal} speaker={speaker} face={face} root={root} characters={characters} />
+            )
           )}
         </div>
       )}
@@ -271,5 +259,61 @@ function Layer({image, resolve}: {image: StageState["images"][number]; resolve: 
       className="absolute max-w-none"
       style={{left: image.x ?? 0, top: image.y ?? 0, opacity: image.alpha ?? 1, transform: `scale(${image.zoom ?? 1})`, transformOrigin: "0 0", animation: fade}}
     />
+  );
+}
+
+/**
+ * The Player's built-in HUD, measured from the engine's own rendering: a dark
+ * band over the bottom quarter, the name above the line at 13.7% from the left,
+ * the quick menu at the top right of the band and a ▼ while the line waits.
+ */
+function BuiltinHud({state, width, height, scale, reveal, speaker, face, root, characters}: {
+  state: StageState;
+  width: number;
+  height: number;
+  scale: number;
+  reveal?: number;
+  speaker: {name: string | null; color?: string};
+  face: string | undefined;
+  root: string;
+  characters: readonly CharacterInfo[];
+}) {
+  const quick = ["AUTO", "SKIP", "LOG", "Q.SAVE", "Q.LOAD", "SAVE", "LOAD", "CONFIG", "HIDE"];
+  const waiting = state.dialogue ? reveal === undefined || reveal >= stripMarkup(state.dialogue.text).length : false;
+  return (
+    <div className="pointer-events-none absolute top-0 left-0 origin-top-left text-white" style={{width, height, transform: `scale(${scale})`}}>
+      {state.nvl ? (
+        <div className="absolute inset-0 bg-black/60" style={{padding: `${height * 0.07}px ${width * 0.12}px`, fontSize: height * 0.027}}>
+          {state.nvl.map((line, index) => {
+            const last = index === state.nvl!.length - 1;
+            const label = speakerLabel(characters, line.speaker);
+            return (
+              <p key={index} className="font-semibold whitespace-pre-wrap" style={{marginBottom: "0.9em", lineHeight: 1.7}}>
+                {label.name && <span style={{color: label.color ?? "#FFFFFF"}}>【{label.name}】</span>}
+                {last ? revealed(line.text, reveal) : stripMarkup(line.text)}
+              </p>
+            );
+          })}
+        </div>
+      ) : state.dialogue && (
+        <div className="absolute right-0 bottom-0 left-0 bg-black/55" style={{height: height * 0.25}}>
+          <div className="absolute flex" style={{right: width * 0.032, top: height * 0.022, gap: width * 0.024, fontSize: height * 0.017}}>
+            {quick.map((label) => <span key={label} className="font-medium tracking-wide text-white/55">{label}</span>)}
+          </div>
+          <div className="absolute flex" style={{left: width * 0.137, right: width * 0.1, top: height * 0.035, gap: height * 0.03}}>
+            {face && (
+              face.endsWith(".pxportrait")
+                ? <LayeredPortrait path={face} root={root} fit={height * 0.17} className="shrink-0" />
+                : <img src={fileUrl(face)} alt="" draggable={false} className="shrink-0 object-contain" style={{height: height * 0.17, maxWidth: height * 0.17}} />
+            )}
+            <div className="min-w-0 flex-1">
+              {speaker.name && <p className="font-semibold" style={{color: speaker.color ?? "#FFFFFF", fontSize: height * 0.024, marginBottom: height * 0.012}}>{speaker.name}</p>}
+              <p className="font-semibold whitespace-pre-wrap" style={{fontSize: height * 0.027, lineHeight: 1.6}}>{revealed(state.dialogue.text, reveal)}</p>
+            </div>
+          </div>
+          {waiting && <span className="absolute text-white/80" style={{right: width * 0.125, bottom: height * 0.025, fontSize: height * 0.016}}>▼</span>}
+        </div>
+      )}
+    </div>
   );
 }
