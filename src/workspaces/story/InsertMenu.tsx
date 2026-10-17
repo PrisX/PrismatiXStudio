@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef} from "react";
 import {
   AlignLeft, Braces, GitBranch, Hash, MessageSquare, MessagesSquare, Minus, ScrollText, Split, type LucideIcon,
 } from "lucide-react";
@@ -85,7 +85,8 @@ export function menuKey(key: string): boolean {
   }
   if (key === "Enter" || key === "Tab") {
     const item = visible[menuActive] ?? visible[0];
-    if (!item) return false;
+    // Nothing matches: stay (the menu says so) rather than writing "/query" as a line.
+    if (!item) return true;
     insertEntry(item.entry);
     return true;
   }
@@ -102,14 +103,18 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
   const catalogVersion = useCommandCatalogVersion();
   const all = useMemo(() => menuItems(t), [t, catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => filterItems(all, query), [all, query]);
-  visible = items;
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({block: "nearest"});
   }, [active, items]);
-  useEffect(() => () => {
-    visible = [];
-  }, []);
+  // Published from an effect, not during render: StrictMode's mount-unmount-mount would
+  // otherwise leave the list empty until the next render, and the keys would find nothing.
+  useLayoutEffect(() => {
+    visible = items;
+    return () => {
+      if (visible === items) visible = [];
+    };
+  }, [items]);
 
   let lastGroup: string | null = null;
   return (

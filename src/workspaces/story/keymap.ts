@@ -1,0 +1,77 @@
+// The Story editor's keys that are handled in place (inside a line, a field
+// or a list) rather than registered as commands, for the Studio-wide
+// cheatsheet. Commands with a `shortcut` (commands.ts) are listed there on
+// their own, so they are not repeated here. Each `keys` entry is one
+// alternative, written the way ShortcutKeys renders it ("mod+b", "shift+tab").
+// Keep this in step with LineEditor.tsx, InlineEditors.tsx and the menus.
+
+export interface KeyHint {
+  keys: string[];
+  label: {zh: string; en: string};
+}
+
+export interface KeyGroup {
+  title: {zh: string; en: string};
+  items: KeyHint[];
+}
+
+export const storyKeymap: KeyGroup[] = [
+  {
+    title: {zh: "寫作", en: "Writing"},
+    items: [
+      {keys: ["enter"], label: {zh: "寫完這一句，接著寫下一句（沿用說話者）", en: "Finish the line and start the next (same speaker)"}},
+      {keys: ["enter"], label: {zh: "游標在句中：從這裡分成兩句；在句首：在上方插入一句", en: "Mid-line: split the line here; at the start: add a line above"}},
+      {keys: ["shift+enter"], label: {zh: "同一句內換行", en: "Line break inside the line"}},
+      {keys: ["enter"], label: {zh: "空白的一句：先結束說話者，再按一次插入空行", en: "On an empty line: end the speaker first, then add a blank line"}},
+      {keys: ["backspace"], label: {zh: "在句首：與上一句合併（同一位說話者時）", en: "At the start of a line: join it to the line above (same speaker)"}},
+      {keys: ["backspace"], label: {zh: "空白的一句：先移除說話者，再回到上一句", en: "On an empty line: drop the speaker, then go back to the line above"}},
+      {keys: ["mod+b"], label: {zh: "選取的文字加粗", en: "Bold the selected text"}},
+      {keys: ["mod+i"], label: {zh: "選取的文字斜體", en: "Italicize the selected text"}},
+      {keys: ["escape"], label: {zh: "結束編輯（內容會保留），回到區塊選取", en: "Stop editing (the text is kept) and select the block"}},
+    ],
+  },
+  {
+    title: {zh: "說話者", en: "Speakers"},
+    items: [
+      {keys: ["@"], label: {zh: "在行首輸入：列出說話者，繼續輸入可篩選", en: "At the start of a line: list speakers; keep typing to filter"}},
+      {keys: ["arrowdown", "arrowup"], label: {zh: "在說話者清單中移動", en: "Move through the speaker list"}},
+      {keys: ["enter", "tab"], label: {zh: "選定說話者", en: "Pick the speaker"}},
+      {keys: ["escape"], label: {zh: "關閉清單，保留 @名字（@名字 台詞 會照語法寫成對話）", en: "Close the list and keep @name (@name text is written as dialogue)"}},
+      {keys: ["backspace"], label: {zh: "刪掉 @ 也會關閉清單", en: "Deleting the @ closes the list too"}},
+      {keys: ["alt+1"], label: {zh: "Alt+1…9：最近的說話者；Alt+0：旁白（清單開著時直接選定）", en: "Alt+1…9: a recent speaker; Alt+0: narration (picks while the list is open)"}},
+    ],
+  },
+  {
+    title: {zh: "指令與邏輯", en: "Commands and logic"},
+    items: [
+      {keys: ["/"], label: {zh: "在行首輸入：插入指令、標籤、選項、條件、跳轉、變數", en: "At the start of a line: insert a command, label, choice, condition, jump or variable"}},
+      {keys: ["arrowdown", "arrowup"], label: {zh: "在插入選單中移動", en: "Move through the insert menu"}},
+      {keys: ["enter", "tab"], label: {zh: "插入選到的項目", en: "Insert the highlighted item"}},
+      {keys: ["escape"], label: {zh: "關閉選單，保留 / 文字", en: "Close the menu and keep the / text"}},
+      {keys: ["tab"], label: {zh: "下一個參數；選項中：文字 → 跳到的標籤 → 條件 → 下一個選項", en: "Next parameter; in a choice: text → target label → condition → next option"}},
+      {keys: ["shift+tab"], label: {zh: "上一個參數或欄位", en: "Previous parameter or field"}},
+      {keys: ["enter"], label: {zh: "參數有值：到下一個；留空：完成並繼續寫下一句", en: "Parameter with a value: go on; left empty: finish and keep writing"}},
+      {keys: ["enter"], label: {zh: "選項：到下一個選項（最後一個會新增）；清空文字再按：結束選項", en: "Choice option: next option (adds one after the last); on an emptied option: end the choice"}},
+      {keys: ["arrowdown", "arrowup"], label: {zh: "欄位中（沒有建議清單時）：移到下一個／上一個選項或區塊", en: "In a field (no suggestions open): next or previous option or block"}},
+      {keys: ["escape"], label: {zh: "先關閉建議清單，再結束編輯（輸入的內容會保留）", en: "Close the suggestions, then stop editing (what you typed is kept)"}},
+      {keys: ["*"], label: {zh: "新的一行輸入 *名稱 再按 Enter：成為標籤（跳轉與選項的目的地）", en: "Type *name on a new line and press Enter: a label (where jumps and choices land)"}},
+      {keys: [";"], label: {zh: "以 ; 開頭：只給作者看的註解", en: "Start with ;: a comment for authors only"}},
+      {keys: ["["], label: {zh: "直接輸入 [if affection >= 3]、[jump 標籤]、[set affection=1] 等語法再按 Enter", en: "Type syntax such as [if trust >= 3], [jump label] or [set trust=1] and press Enter"}},
+    ],
+  },
+  {
+    title: {zh: "移動", en: "Moving around"},
+    items: [
+      {keys: ["arrowup", "arrowdown"], label: {zh: "在一句的第一／最後一行：移到上一句／下一句", en: "On the first or last line of a line: go to the line above or below"}},
+      {keys: ["arrowleft", "arrowright"], label: {zh: "在句首／句尾：移到上一句的結尾／下一句的開頭", en: "At the very start or end: go to the end of the line above or the start of the next"}},
+      {keys: ["escape"], label: {zh: "一次退一層：清單 → 編輯 → 區塊選取 → 單一區塊", en: "Steps out one level: list → editing → block selection → one block"}},
+    ],
+  },
+  {
+    title: {zh: "選取與區塊", en: "Selection and blocks"},
+    items: [
+      {keys: ["/"], label: {zh: "選取區塊時：在下方新增一句並開啟插入選單", en: "With a block selected: add a line below and open the insert menu"}},
+      {keys: ["@"], label: {zh: "選取區塊時：在下方新增一句並選說話者", en: "With a block selected: add a line below and pick its speaker"}},
+    ],
+  },
+];

@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef, useState, type ReactNode} from "react";
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import {createPortal} from "react-dom";
 import {cn} from "@/lib/utils";
 
@@ -44,6 +44,14 @@ export function FloatingPanel({anchor, children, className, placement = "below",
     update();
     return () => cancelAnimationFrame(frame);
   }, [anchor, placement, offset, width, align]);
+
+  // The panel stays hidden until it is placed, and a hidden field ignores
+  // focus() (so `autoFocus` silently fails): fields marked
+  // `data-autofocus` are focused once it shows.
+  const shown = position !== null;
+  useEffect(() => {
+    if (shown) panel.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus({preventScroll: true});
+  }, [shown]);
 
   if (!anchor) return null;
   return createPortal(

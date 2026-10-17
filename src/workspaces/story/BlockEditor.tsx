@@ -20,11 +20,11 @@ import {
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
 import {
-  bindDoc, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, openSpeakerPicker, pasteFromClipboard,
+  bindDoc, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, pasteFromClipboard,
   pasteText, redo, revealLine, scopeSpeakerAt, selectionText, setMode, setSurface, startEdit, surfaceFocused,
   toggleCommentSelection, undo, useEditor,
 } from "./controller";
-import {editFocused, togglePanel} from "./commands";
+import {editFocused, openCheatsheet, togglePanel} from "./commands";
 import {FindBar} from "./FindBar";
 import {useFind, useHighlight, openFind} from "./find-state";
 import {BlockRow, DraftRow} from "./Rows";
@@ -207,8 +207,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
     }
     if (!mod && !event.altKey && event.key === "@") {
       event.preventDefault();
-      newLineBelow();
-      openSpeakerPicker("draft");
+      newLineBelow({text: "@"});
     }
   };
 
@@ -291,6 +290,15 @@ export function BlockEditor({path, text, scene, loading, error}: {
                     >
                       {t("empty.startWriting")} <ShortcutKeys shortcut="enter" className="opacity-70" />
                     </button>
+                    {/* The few keys that get a first scene written; the cheatsheet has the rest. */}
+                    <dl className="mt-3 grid basis-full grid-cols-[auto_auto] justify-center gap-x-3 gap-y-1.5 text-left text-2xs text-muted-foreground">
+                      {([["@", "empty.key.speaker"], ["/", "empty.key.insert"], ["f1", "empty.key.all"]] as const).map(([keys, label]) => (
+                        <div key={keys} className="contents">
+                          <dt className="flex justify-end"><ShortcutKeys shortcut={keys} /></dt>
+                          <dd className="self-center">{t(label)}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   </EmptyState>
                 </div>
               )}
@@ -452,7 +460,7 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
       <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
       <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
       <IconButton icon={Plus} label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
-      <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={() => useEditor.setState({cheatsheet: true})} />
+      <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={openCheatsheet} />
       <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="f5" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
       <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
     </header>

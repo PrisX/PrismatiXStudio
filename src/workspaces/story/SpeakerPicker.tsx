@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {Check, MessageSquareOff} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -9,10 +9,13 @@ import {applySpeaker, doc, insertSpeakerBlock, refocusEditor, speakersNear, useE
 import {FloatingPanel} from "./floating";
 import {Avatar, unquote} from "./media";
 
-// "@" or a click on a speaker chip: choose who speaks. Recent speakers come
-// first with their Alt+number, then the cast, then other names the scene uses.
+// Who speaks. Two ways in, one list: typing "@" at the start of a line lists
+// speakers under it, filtered by what follows the "@" while the line keeps
+// the keys (SpeakerMenu); a click on a speaker chip opens the same list with
+// its own search field (SpeakerPicker). Recent speakers come first with their
+// Alt+number, then the cast, then other names the scene uses.
 
-interface Row {
+export interface SpeakerRow {
   value: string | null;
   label: string;
   detail?: string;
@@ -25,20 +28,12 @@ function quoteIfNeeded(name: string): string {
   return /[\s[\]「『（(“]/u.test(name) && !name.startsWith("\"") ? JSON.stringify(name) : name;
 }
 
-export function SpeakerPicker({anchor, purpose, index, current}: {
-  anchor: HTMLElement | null;
-  purpose: PickerPurpose;
-  index?: number;
-  current?: string | null;
-}) {
+function useSpeakerRows(query: string, purpose: PickerPurpose): SpeakerRow[] {
   const t = useT(story);
   const characters = useProject((state) => state.characters);
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-
-  const rows = useMemo(() => {
+  return useMemo(() => {
     const recent = speakersNear();
-    const result: Row[] = [];
+    const result: SpeakerRow[] = [];
     if (purpose !== "speakerBlock") result.push({value: null, label: t("speaker.narration"), section: "none", hint: "Alt+0"});
     const used = new Set<string>();
     recent.forEach((name, at) => {
@@ -72,8 +67,136 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
     }
     return filtered;
   }, [characters, purpose, query, t]);
+}
 
-  const choose = (row: Row | undefined) => {
+/** Alt+0 is narration, Alt+1…9 the recent speakers, as everywhere in the editor. */
+function rowByNumber(rows: SpeakerRow[], number: number): SpeakerRow | undefined {
+  return number === 0 ? rows.find((row) => row.section === "none") : rows.filter((row) => row.section === "recent")[number - 1];
+}
+
+function SpeakerRows({rows, active, query, current, onHover, onChoose}: {
+  rows: SpeakerRow[];
+  active: number;
+  query: string;
+  current?: string | null;
+  onHover(index: number): void;
+  onChoose(row: SpeakerRow): void;
+}) {
+  const t = useT(story);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({block: "nearest"});
+  }, [active, rows]);
+  let lastSection: string | null = null;
+  return (
+    <div ref={list} role="listbox" className="max-h-72 overflow-y-auto overscroll-contain">
+      {rows.map((row, at) => {
+        const header = row.section !== lastSection && (row.section === "recent" || row.section === "cast" || row.section === "other") && !query.trim();
+        lastSection = row.section;
+        return (
+          <div key={`${row.section}-${row.value ?? "none"}-${at}`}>
+            {header && (
+              <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                {t(row.section === "recent" ? "speaker.recent" : row.section === "cast" ? "speaker.characters" : "speaker.other")}
+              </p>
+            )}
+            <button
+              type="button"
+              role="option"
+              aria-selected={at === active}
+              data-index={at}
+              tabIndex={-1}
+              onMouseEnter={() => onHover(at)}
+              onClick={() => onChoose(row)}
+              className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs", at === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
+            >
+              {row.section === "none" ? (
+                <span className="flex size-5 items-center justify-center rounded-full bg-white/[0.06]"><MessageSquareOff className="size-3" strokeWidth={1.75} /></span>
+              ) : (
+                <Avatar name={row.value} size={20} />
+              )}
+              <span className="min-w-0 flex-1 truncate" style={{color: row.color}}>{row.label}</span>
+              {row.detail && <span className="truncate font-mono text-2xs text-faint-foreground">{row.detail}</span>}
+              {row.hint && <span className="font-mono text-[10px] text-faint-foreground">{row.hint}</span>}
+              {current !== undefined && (row.value ?? null) === (current ?? null) && <Check className="size-3 text-blue" />}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// The "@" list under a line ----------------------------------------------------------------
+
+// The line's key handler drives the open list through these (like the "/" menu).
+let visible: SpeakerRow[] = [];
+
+/** Arrow keys: moves the highlight, wrapping at the ends. */
+export function speakerMenuMove(delta: 1 | -1) {
+  if (visible.length === 0) return;
+  const {speakerActive} = useEditor.getState();
+  useEditor.setState({speakerActive: (speakerActive + delta + visible.length) % visible.length});
+}
+
+/** Enter/Tab: the highlighted speaker (null: narration), or undefined when the list is empty. */
+export function speakerMenuChoice(): string | null | undefined {
+  const row = visible[useEditor.getState().speakerActive] ?? visible[0];
+  return row ? row.value : undefined;
+}
+
+/** Alt+digit while the list is open. */
+export function speakerMenuNumber(number: number): string | null | undefined {
+  return rowByNumber(visible, number)?.value;
+}
+
+export function SpeakerMenu({anchor, query, purpose, current, onChoose}: {
+  anchor: HTMLElement | null;
+  query: string;
+  purpose: PickerPurpose;
+  current?: string | null;
+  onChoose(value: string | null): void;
+}) {
+  const t = useT(story);
+  const rows = useSpeakerRows(query, purpose);
+  const active = useEditor((state) => state.speakerActive);
+  // Published from an effect, not during render: StrictMode's mount-unmount-mount would
+  // otherwise leave the list empty until the next render, and the keys would find nothing.
+  useLayoutEffect(() => {
+    visible = rows;
+    return () => {
+      if (visible === rows) visible = [];
+    };
+  }, [rows]);
+  return (
+    <FloatingPanel anchor={anchor} width={280} className="overflow-hidden p-1">
+      <SpeakerRows
+        rows={rows}
+        active={Math.min(active, rows.length - 1)}
+        query={query}
+        current={current}
+        onHover={(index) => useEditor.setState({speakerActive: index})}
+        onChoose={(row) => onChoose(row.value)}
+      />
+      <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("speaker.navigate")}</p>
+    </FloatingPanel>
+  );
+}
+
+// The picker a speaker chip opens ----------------------------------------------------------
+
+export function SpeakerPicker({anchor, purpose, index, current}: {
+  anchor: HTMLElement | null;
+  purpose: PickerPurpose;
+  index?: number;
+  current?: string | null;
+}) {
+  const t = useT(story);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const rows = useSpeakerRows(query, purpose);
+
+  const choose = (row: SpeakerRow | undefined) => {
     if (!row) return;
     useEditor.setState({picker: null});
     if (purpose === "speakerBlock") {
@@ -88,11 +211,11 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
     if (refocus) refocusEditor();
   };
 
-  let lastSection: string | null = null;
   return (
     <FloatingPanel anchor={anchor} width={280} className="p-1">
+      {/* Focused once the panel is placed (see FloatingPanel): a hidden field cannot take focus. */}
       <input
-        autoFocus
+        data-autofocus=""
         value={query}
         placeholder={t("speaker.placeholder")}
         onChange={(event) => {
@@ -103,15 +226,14 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
           if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-story-keep]"))) close(false);
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "ArrowDown") {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
-            setActive((value) => Math.min(rows.length - 1, value + 1));
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            setActive((value) => Math.max(0, value - 1));
+            event.stopPropagation();
+            if (rows.length > 0) setActive((value) => (value + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
           } else if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
+            event.stopPropagation();
             choose(rows[active]);
           } else if (event.key === "Escape") {
             event.preventDefault();
@@ -119,43 +241,13 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
             close();
           } else if (event.altKey && /^Digit\d$/u.test(event.code)) {
             event.preventDefault();
-            const number = Number(event.code.slice(5));
-            choose(number === 0 ? rows.find((row) => row.section === "none") : rows.filter((row) => row.section === "recent")[number - 1]);
+            event.stopPropagation();
+            choose(rowByNumber(rows, Number(event.code.slice(5))));
           }
         }}
         className="mb-1 h-8 w-full rounded-md bg-white/[0.05] px-2.5 text-sm outline-none placeholder:text-faint-foreground"
       />
-      <div className="max-h-72 overflow-y-auto overscroll-contain">
-        {rows.map((row, at) => {
-          const header = row.section !== lastSection && (row.section === "recent" || row.section === "cast" || row.section === "other") && !query.trim();
-          lastSection = row.section;
-          return (
-            <div key={`${row.section}-${row.value ?? "none"}-${at}`}>
-              {header && (
-                <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-                  {t(row.section === "recent" ? "speaker.recent" : row.section === "cast" ? "speaker.characters" : "speaker.other")}
-                </p>
-              )}
-              <button
-                type="button"
-                onMouseEnter={() => setActive(at)}
-                onClick={() => choose(row)}
-                className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs", at === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
-              >
-                {row.section === "none" ? (
-                  <span className="flex size-5 items-center justify-center rounded-full bg-white/[0.06]"><MessageSquareOff className="size-3" strokeWidth={1.75} /></span>
-                ) : (
-                  <Avatar name={row.value} size={20} />
-                )}
-                <span className="min-w-0 flex-1 truncate" style={{color: row.color}}>{row.label}</span>
-                {row.detail && <span className="truncate font-mono text-2xs text-faint-foreground">{row.detail}</span>}
-                {row.hint && <span className="font-mono text-[10px] text-faint-foreground">{row.hint}</span>}
-                {current !== undefined && (row.value ?? null) === (current ?? null) && <Check className="size-3 text-blue" />}
-              </button>
-            </div>
-          );
-        })}
-      </div>
+      <SpeakerRows rows={rows} active={active} query={query} current={current} onHover={setActive} onChoose={choose} />
     </FloatingPanel>
   );
 }

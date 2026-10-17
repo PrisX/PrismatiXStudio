@@ -25,8 +25,11 @@ export type EditTarget =
   | {kind: "param"; param: string}
   | {kind: "label"}
   | {kind: "comment"}
-  | {kind: "option"; sub: number}
+  | {kind: "option"; sub: number; field?: OptionField}
   | {kind: "body"};
+
+/** The parts of a choice option Tab walks through. */
+export type OptionField = "text" | "target" | "condition";
 
 export interface Editing {
   index: number;
@@ -61,11 +64,13 @@ interface EditorState {
   draft: Draft | null;
   menuOpen: boolean;
   menuActive: number;
+  /** The "@" list under the line being written (its query is the text after "@"). */
+  speakerMenu: "draft" | "speakerBlock" | null;
+  speakerActive: number;
   picker: {purpose: PickerPurpose; index?: number; nonce: number} | null;
   mode: "blocks" | "source";
   find: {open: boolean; replace: boolean; scope: "scene" | "all"; nonce: number};
   jumpOpen: boolean;
-  cheatsheet: boolean;
   navOpen: boolean;
   inspectorOpen: boolean;
   scroll: {index: number; nonce: number; align: "auto" | "center" | "start"} | null;
@@ -90,11 +95,12 @@ export const useEditor = create<EditorState>(() => ({
   draft: null,
   menuOpen: false,
   menuActive: 0,
+  speakerMenu: null,
+  speakerActive: 0,
   picker: null,
   mode: "blocks",
   find: {open: false, replace: false, scope: "scene", nonce: 0},
   jumpOpen: false,
-  cheatsheet: false,
   ...readPanels(),
   scroll: null,
   sourceReveal: null,
@@ -479,6 +485,8 @@ export function newDraftAt(at: number, options: {speaker?: string | null; text?:
     },
     menuOpen: text.startsWith("/"),
     menuActive: 0,
+    speakerMenu: text === "@" ? "draft" : null,
+    speakerActive: 0,
     anchor: Math.max(0, Math.min(clamped - 1, list.length - 1)),
     focus: Math.max(0, Math.min(clamped - 1, list.length - 1)),
     picker: null,
@@ -494,6 +502,8 @@ export function newDraftWithin(index: number, sub: number, options: {text?: stri
     draft: {at: index + 1, within: {index, sub}, speaker: null, text, blankBefore: false, caret: options.caret, nonce: next()},
     menuOpen: text.startsWith("/"),
     menuActive: 0,
+    speakerMenu: text === "@" ? "draft" : null,
+    speakerActive: 0,
     anchor: index,
     focus: index,
     picker: null,
@@ -530,11 +540,21 @@ export function updateDraft(changes: Partial<Draft>) {
   const text = changes.text ?? draft.text;
   const wasMenu = draft.text.startsWith("/");
   const isMenu = text.startsWith("/");
+  const typed = changes.text !== undefined && changes.text !== draft.text;
   useEditor.setState((state) => ({
     draft: {...draft, ...changes},
     menuOpen: isMenu ? (wasMenu ? state.menuOpen : true) : false,
-    menuActive: changes.text !== undefined && changes.text !== draft.text ? 0 : state.menuActive,
+    menuActive: typed ? 0 : state.menuActive,
+    // "@name" stays a speaker query until the "@" is deleted, or a space ends the name
+    // ("@name text" is then plain Story syntax for a line of dialogue).
+    speakerMenu: speakerQuery(text) !== null ? state.speakerMenu : null,
+    speakerActive: typed ? 0 : state.speakerActive,
   }));
+}
+
+/** What follows "@" while a line is still a speaker query, or null. */
+export function speakerQuery(text: string): string | null {
+  return text.startsWith("@") && !/\s/u.test(text) ? text.slice(1) : null;
 }
 
 /** The speaker a narration line at `at` would be spoken by (an open speaker block above). */
@@ -692,6 +712,86 @@ export function leaveDraft(focus = true) {
   }
 }
 
+/**
+ * A line that was emptied while editing becomes a new line written in its
+ * place, starting with `text` ("/" or "@" open their menus). The caller has
+ * already committed the empty text, which removed the line.
+ */
+export function draftInPlaceOf(index: number, sub: number | undefined, text = "") {
+  const block = blocks()[index];
+  const caret = text.length;
+  if (block?.kind === "speaker" && sub !== undefined) newDraftWithin(index, sub - 1, {text, caret});
+  else newDraftAt(index, {text, caret});
+}
+
+function canJoin(above: StoryBlock | undefined, speaker: string | null): above is StoryBlock & {kind: "narration" | "dialogue"} {
+  if (!above) return false;
+  if (above.kind === "narration") return !isMalformed(above) && speaker === null;
+  return above.kind === "dialogue" && above.speaker === speaker;
+}
+
+/**
+ * Backspace at the start of a line: its text joins the end of the line above
+ * when both are the same kind of line (narration, the same speaker, or lines
+ * of one speaker block), and editing continues at the join. False when they
+ * cannot join.
+ */
+export function joinWithPrevious(index: number, sub: number | undefined, text: string): boolean {
+  const list = blocks();
+  const block = list[index];
+  if (!block) return false;
+  if (block.kind === "speaker") {
+    const at = sub ?? 0;
+    const ranges = speakerTextRanges(block);
+    const above = ranges[at - 1];
+    const here = ranges[at];
+    if (!above || !here) return false;
+    const before = block.texts[at - 1] ?? "";
+    if (!write(replaceInnerLines(list, index, above.start, here.end, proseToLines(before + text, indentOfLine(block.lines[above.start]))), `join:${index}`)) return false;
+    startEdit(index, {kind: "text", sub: at - 1}, before.length);
+    return true;
+  }
+  if (block.kind !== "narration" && block.kind !== "dialogue") return false;
+  if (block.kind === "dialogue" && block.options && block.options.length > 0) return false;
+  const above = list[index - 1];
+  if (!canJoin(above, block.kind === "dialogue" ? block.speaker : null)) return false;
+  const lines = above.kind === "dialogue"
+    ? withChanges(above, {text: above.text + text}).lines
+    : proseToLines(above.text + text, indentOfLine(above.lines[0]));
+  const nextBlocks = spliceLines(list, index - 1, 2, lines);
+  if (!write(nextBlocks, `join:${index - 1}`)) return false;
+  startEdit(index - 1, {kind: "text"}, above.text.length);
+  return true;
+}
+
+/** Backspace at the start of the line being written: joins it onto the line above (see joinWithPrevious). */
+export function joinDraftWithPrevious(text: string): boolean {
+  const {draft} = useEditor.getState();
+  if (!draft || text.length === 0) return false;
+  const list = blocks();
+  if (draft.within) {
+    const block = list[draft.within.index];
+    const sub = draft.within.sub;
+    if (block?.kind !== "speaker" || sub < 0) return false;
+    const range = speakerTextRanges(block)[sub];
+    if (!range) return false;
+    const before = block.texts[sub] ?? "";
+    useEditor.setState({draft: null, menuOpen: false, speakerMenu: null});
+    write(replaceInnerLines(list, draft.within.index, range.start, range.end, proseToLines(before + text, indentOfLine(block.lines[range.start]))), `join:${draft.within.index}`);
+    startEdit(draft.within.index, {kind: "text", sub}, before.length);
+    return true;
+  }
+  const above = list[draft.at - 1];
+  if (draft.blankBefore || !canJoin(above, draft.speaker)) return false;
+  const lines = above.kind === "dialogue"
+    ? withChanges(above, {text: above.text + text.replace(/^\s+/u, "")}).lines
+    : proseToLines(above.text + text, indentOfLine(above.lines[0]));
+  useEditor.setState({draft: null, menuOpen: false, speakerMenu: null});
+  write(spliceLines(list, draft.at - 1, 1, lines), `join:${draft.at - 1}`);
+  startEdit(draft.at - 1, {kind: "text"}, above.text.length);
+  return true;
+}
+
 /** Enter in the middle of a line: the rest moves to a new line below. */
 export function splitLine(index: number, sub: number | undefined, before: string, after: string) {
   const block = blocks()[index];
@@ -794,14 +894,18 @@ export function insertEntry(entry: InsertEntry) {
   const {draft} = useEditor.getState();
   const base: Draft = draft ?? {at: Math.min(useEditor.getState().focus + 1, blocks().length), speaker: null, text: "", blankBefore: false, nonce: next()};
   const keep = {...base, text: ""};
-  if (entry.type === "narration" || entry.type === "dialogue") {
-    useEditor.setState({draft: {...keep, speaker: null, nonce: next()}, menuOpen: false});
-    if (entry.type === "dialogue") openSpeakerPicker("draft");
+  if (entry.type === "narration") {
+    useEditor.setState({draft: {...keep, speaker: null, nonce: next()}, menuOpen: false, speakerMenu: null});
     return;
   }
-  if (entry.type === "speaker") {
-    useEditor.setState({draft: {...keep, within: undefined, nonce: next()}, menuOpen: false});
-    openSpeakerPicker("speakerBlock");
+  if (entry.type === "dialogue" || entry.type === "speaker") {
+    // The line starts with "@" and lists who can speak, as if "@" had been typed.
+    useEditor.setState({
+      draft: {...keep, ...(entry.type === "speaker" ? {within: undefined} : {}), speaker: null, text: "@", caret: 1, nonce: next()},
+      menuOpen: false,
+      speakerMenu: entry.type === "speaker" ? "speakerBlock" : "draft",
+      speakerActive: 0,
+    });
     return;
   }
   const target = {...keep, within: undefined, speaker: null};

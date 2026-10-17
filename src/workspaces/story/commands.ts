@@ -4,13 +4,14 @@ import {
   SquareSlash, TextSelect, Trash2, Undo2, UserRound,
 } from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
+import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {
   copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
-  newLineBelow, openSpeakerPicker, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
+  newLineBelow, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
   startEdit, surfaceFocused, toggleCommentSelection, undo, useEditor,
 } from "./controller";
 import {openFind} from "./find-state";
@@ -24,6 +25,11 @@ export function editFocused() {
     newDraftAt(blocks.length);
     return;
   }
+  // The ids marker is not something to write in: start the scene's next line instead.
+  if (block.kind === "comment" && block.text.startsWith("@prismatix-ids")) {
+    newLineBelow();
+    return;
+  }
   const target = defaultTarget(block);
   if (target === null) {
     if (block.kind === "blank") startEdit(focus);
@@ -31,6 +37,11 @@ export function editFocused() {
     return;
   }
   startEdit(focus, target);
+}
+
+/** The Studio-wide keyboard cheatsheet (it lists this editor's keymap.ts). */
+export function openCheatsheet() {
+  useHelp.getState().setCheatsheetOpen(true);
 }
 
 export function togglePanel(panel: "navOpen" | "inspectorOpen") {
@@ -61,10 +72,7 @@ export function useStoryCommands(active: boolean) {
       base({id: "story.newBelow", title: t("action.newBelow"), icon: CornerDownLeft, shortcut: "mod+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow()}),
       base({id: "story.newAbove", title: t("action.newAbove"), shortcut: "mod+shift+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow({above: true})}),
       base({id: "story.insert", title: t("action.insertMenu"), icon: SquareSlash, shortcut: "mod+space", enabled: inBlocks, run: () => newLineBelow({text: "/"})}),
-      base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, enabled: inBlocks, run: () => {
-        newLineBelow();
-        openSpeakerPicker("draft");
-      }}),
+      base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, enabled: inBlocks, run: () => newLineBelow({text: "@"})}),
       base({id: "story.moveUp", title: t("action.moveUp"), icon: ArrowUp, shortcut: "alt+arrowup", allowInInput: true, enabled: inBlocks, run: () => moveSelection(-1)}),
       base({id: "story.moveDown", title: t("action.moveDown"), icon: ArrowDown, shortcut: "alt+arrowdown", allowInInput: true, enabled: inBlocks, run: () => moveSelection(1)}),
       base({id: "story.duplicate", title: t("action.duplicate"), icon: CopyPlus, shortcut: "mod+d", allowInInput: true, enabled: inBlocks, run: duplicateSelection}),
@@ -87,8 +95,8 @@ export function useStoryCommands(active: boolean) {
         settle();
         useEditor.setState({jumpOpen: true});
       }}),
-      base({id: "story.cheatsheet", title: t("action.cheatsheet"), icon: Keyboard, shortcut: "mod+shift+?", allowInInput: true, run: () => useEditor.setState({cheatsheet: true})}),
-      base({id: "story.cheatsheetF1", title: t("action.cheatsheet"), shortcut: "f1", hidden: true, allowInInput: true, run: () => useEditor.setState({cheatsheet: true})}),
+      base({id: "story.cheatsheet", title: t("action.cheatsheet"), icon: Keyboard, shortcut: "mod+shift+?", allowInInput: true, run: openCheatsheet}),
+      base({id: "story.cheatsheetF1", title: t("action.cheatsheet"), shortcut: "f1", hidden: true, allowInInput: true, run: openCheatsheet}),
       base({id: "story.toggleNav", title: t("action.toggleNavigator"), icon: PanelLeft, shortcut: "mod+b", run: () => togglePanel("navOpen")}),
       base({id: "story.toggleInspector", title: t("action.toggleInspector"), icon: PanelRight, shortcut: "mod+alt+b", allowInInput: true, run: () => togglePanel("inspectorOpen")}),
       base({id: "story.speakerNone", title: t("action.speakerNone"), shortcut: "alt+0", enabled: inBlocks, run: () => speakerByNumber(0)}),

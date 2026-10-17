@@ -10,7 +10,7 @@ import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
 import {bindDoc, doc, resetForPath, revealLabel, revealLine, useEditor} from "./controller";
 import {togglePanel, useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
-import {Cheatsheet, JumpDialog, NewSceneDialog} from "./Dialogs";
+import {JumpDialog, NewSceneDialog} from "./Dialogs";
 import {Inspector} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
 import {stopPreview} from "./media";
@@ -227,7 +227,6 @@ export default function StoryWorkspace() {
         </>
       )}
 
-      <Cheatsheet />
       <JumpDialog onOpenScene={open} />
       <NewSceneDialog
         open={newScene}

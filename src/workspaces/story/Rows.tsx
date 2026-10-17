@@ -413,11 +413,11 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
               return <p key={sub} className="truncate px-2.5 py-0.5 font-mono text-2xs text-faint-foreground">{item.raw}</p>;
             }
             const target = parseFlowTarget(item.option.target);
-            const editingThis = editing?.target.kind === "option" && editing.target.sub === sub;
+            const field = editing?.target.kind === "option" && editing.target.sub === sub ? editing.target.field ?? "text" : null;
             return (
               <div key={sub} className="flex min-h-7 items-center gap-2 border-b border-cat-flow/10 px-2.5 py-0.5 last:border-b-0">
                 <Split className="size-3 shrink-0 text-cat-flow/70" strokeWidth={1.75} />
-                {editingThis ? (
+                {field === "text" ? (
                   <OptionInline block={block} index={index} editing={editing!} sub={sub} />
                 ) : (
                   <span
@@ -432,8 +432,14 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
                     {item.option.text}
                   </span>
                 )}
-                <TargetChip label={target.label} scene={target.scene} />
-                {item.option.condition && (
+                {field === "target" ? (
+                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
+                ) : (
+                  <TargetChip label={target.label} scene={target.scene} />
+                )}
+                {field === "condition" ? (
+                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
+                ) : item.option.condition && (
                   <span className="flex max-w-[40%] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
                     <span className="font-mono text-2xs text-cat-flow">if</span>
                     <ConditionText value={item.option.condition} />
@@ -443,6 +449,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
             );
           })}
           {!closed && <p className="px-2.5 py-1 text-2xs text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
+          {editing?.target.kind === "option" && <p className="hairline-t px-2.5 py-1 text-2xs text-faint-foreground">{t("option.fieldsHint")}</p>}
         </div>
       </div>
     </RowFrame>
@@ -584,19 +591,20 @@ function DraftSpeaker({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string
 /** A draft inside a speaker block: only the text column. */
 function DraftLine({draft}: {draft: Draft}) {
   const t = useT(story);
-  const host = useRef<HTMLDivElement>(null);
+  // State, not a ref: a menu opened together with the line needs its anchor on the first render.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const menuOpen = useEditor((state) => state.menuOpen);
   return (
-    <div ref={host} className="relative min-w-0 rounded-[4px] bg-white/[0.035] ring-1 ring-blue/30">
+    <div ref={setHost} className="relative min-w-0 rounded-[4px] bg-white/[0.035] ring-1 ring-blue/30">
       <LineEditor mode="draft" value={draft.text} caret={draft.caret} nonce={draft.nonce} placeholder={t("block.typeHere")} />
-      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host.current} query={draft.text.slice(1)} />}
+      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host} query={draft.text.slice(1)} />}
     </div>
   );
 }
 
 export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string | null}) {
   const t = useT(story);
-  const host = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const menuOpen = useEditor((state) => state.menuOpen);
   return (
     <div className="relative flex flex-col">
@@ -614,7 +622,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
           <div className={cn(leftColumn, "pt-[1px]")}>
             <DraftSpeaker draft={draft} scopeSpeaker={scopeSpeaker} />
           </div>
-          <div ref={host} className="min-w-0 flex-1">
+          <div ref={setHost} className="min-w-0 flex-1">
             <LineEditor
               mode="draft"
               value={draft.text}
@@ -625,7 +633,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
           </div>
         </div>
       </div>
-      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host.current} query={draft.text.slice(1)} />}
+      {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host} query={draft.text.slice(1)} />}
     </div>
   );
 }

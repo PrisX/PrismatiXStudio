@@ -13,8 +13,8 @@ import {withChanges} from "@/lib/story/parse";
 import {formatDuration} from "@/components/studio/fields";
 import {findCharacter} from "@/components/stage/StageView";
 import {
-  commitBlock, commitLines, doc, focusSurface, inlineParams, newDraftAt, registerFlush, setParam, startEdit, stopEdit,
-  useEditor, type Editing,
+  commitBlock, commitLines, doc, editAdjacent, focusSurface, inlineParams, newDraftAt, registerFlush, setParam, startEdit,
+  stopEdit, useEditor, type Editing, type OptionField,
 } from "./controller";
 import {FloatingPanel, keepsFocus} from "./floating";
 import {AssetThumb, Avatar, ExpressionThumb, unquote} from "./media";
@@ -40,7 +40,27 @@ function placeInput(element: HTMLInputElement | HTMLTextAreaElement, caret: Edit
   else element.setSelectionRange(length, length);
 }
 
-type Finish = "enter" | "tab" | "blur" | "escape";
+/**
+ * How a field was left. Every way keeps what was typed (Ctrl+Z undoes):
+ * Enter/Tab go on, Shift+Tab goes back, Up/Down (with no list open) cross to
+ * the line above or below, Escape steps out to the block.
+ */
+type Finish = "enter" | "tab" | "backtab" | "up" | "down" | "blur" | "escape";
+
+/** Where a finished field hands over when it does not move within its own block. */
+function leaveField(how: Finish, index: number, fresh?: boolean) {
+  if (how === "blur") {
+    if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
+    return;
+  }
+  if (how === "up" || how === "down") {
+    editAdjacent(how === "up" ? -1 : 1, {index});
+    return;
+  }
+  stopEdit();
+  // A block just inserted from the "/" menu: finishing it goes on writing below.
+  if (fresh && (how === "enter" || how === "tab")) newDraftAt(index + 1);
+}
 
 /** A one-line input with an optional suggestion list (arrows choose, Enter takes). */
 export function InlineInput({initial, caret, nonce, suggestions = [], placeholder, mono, onFinish, className, prefix}: {
@@ -60,6 +80,8 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
   const done = useRef(false);
   const [active, setActive] = useState(0);
   const [typed, setTyped] = useState(false);
+  // Escape hides the list first; typing shows it again.
+  const [dismissed, setDismissed] = useState(false);
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -97,7 +119,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     onFinish(chosen ?? valueRef.current, how);
   };
 
-  const showList = filtered.length > 0 && (typed || value.length === 0);
+  const showList = filtered.length > 0 && (typed || value.length === 0) && !dismissed;
 
   return (
     <span className={cn("relative inline-flex min-w-0 flex-1 items-center gap-1", className)}>
@@ -111,6 +133,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
           valueRef.current = event.target.value;
           setValue(event.target.value);
           setTyped(true);
+          setDismissed(false);
         }}
         onBlur={(event) => {
           if (keepsFocus(event.relatedTarget)) return;
@@ -119,12 +142,14 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"].includes(event.key) && !event.altKey) event.stopPropagation();
-          if (event.key === "ArrowDown" && showList) {
+          const mod = event.ctrlKey || event.metaKey;
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && !event.shiftKey) {
             event.preventDefault();
-            setActive((index) => Math.min(filtered.length - 1, index + 1));
-          } else if (event.key === "ArrowUp" && showList) {
+            if (showList) setActive((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length);
+            else finish(event.key === "ArrowDown" ? "down" : "up");
+          } else if (event.key === "Tab" && event.shiftKey) {
             event.preventDefault();
-            setActive((index) => Math.max(0, index - 1));
+            finish("backtab");
           } else if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
             const exact = filtered.some((item) => item.value === valueRef.current.trim());
@@ -133,7 +158,8 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
             finish(event.key === "Tab" ? "tab" : "enter", chosen);
           } else if (event.key === "Escape") {
             event.preventDefault();
-            finish("escape", initial);
+            if (showList && typed) setDismissed(true);
+            else finish("escape");
           }
         }}
         className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
@@ -244,25 +270,26 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
 
   const onFinish = (value: string, how: Finish) => {
     const trimmed = value.trim();
-    if (how !== "escape" && trimmed !== current) setParam(index, editing.target.param, trimmed === "" ? undefined : trimmed);
+    if (trimmed !== current) setParam(index, editing.target.param, trimmed === "" ? undefined : trimmed);
     const state = useEditor.getState().editing;
     const stillHere = state?.index === index && state.target.kind === "param" && state.target.param === editing.target.param;
     if (how === "blur") {
       if (stillHere) useEditor.setState({editing: null});
       return;
     }
-    if (how === "escape") {
-      stopEdit();
-      return;
-    }
+    // Tab / Shift+Tab walk the parameters; Enter goes on while there is a value (an empty Enter finishes).
     const at = chain.findIndex((item) => item.name === editing.target.param);
     const next = chain[at + 1];
-    if (next && (how === "tab" || trimmed !== "")) {
+    const previous = chain[at - 1];
+    if (how === "backtab" && previous) {
+      startEdit(index, {kind: "param", param: previous.name}, "all", editing.fresh);
+      return;
+    }
+    if (next && (how === "tab" || (how === "enter" && trimmed !== ""))) {
       startEdit(index, {kind: "param", param: next.name}, "all", editing.fresh);
       return;
     }
-    stopEdit();
-    if (editing.fresh && how === "enter") newDraftAt(index + 1);
+    leaveField(how, index, editing.fresh);
   };
 
   return (
@@ -298,13 +325,8 @@ export function LabelInline({block, index, editing}: {block: LabelBlock; index: 
       mono
       onFinish={(value, how) => {
         const name = value.trim().replace(/\s+/gu, "_");
-        if (how !== "escape" && name && name !== block.name) commitBlock(index, withChanges(block, {name}));
-        if (how === "blur") {
-          if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
-          return;
-        }
-        stopEdit();
-        if (editing.fresh && how === "enter") newDraftAt(index + 1);
+        if (name && name !== block.name) commitBlock(index, withChanges(block, {name}));
+        leaveField(how, index, editing.fresh);
       }}
     />
   );
@@ -317,57 +339,102 @@ export function CommentInline({block, index, editing}: {block: CommentBlock; ind
       caret={editing.caret}
       nonce={editing.nonce}
       onFinish={(value, how) => {
-        if (how !== "escape" && value !== block.text) commitBlock(index, withChanges(block, {text: value}));
-        if (how === "blur") {
-          if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
-          return;
-        }
-        stopEdit();
-        if (editing.fresh && how === "enter") newDraftAt(index + 1);
+        if (value !== block.text) commitBlock(index, withChanges(block, {text: value}));
+        leaveField(how, index, editing.fresh);
       }}
     />
   );
 }
 
+const optionFields: OptionField[] = ["text", "target", "condition"];
+
+/**
+ * One field of one choice option: its text, the label it jumps to, or the
+ * condition that shows it. Tab walks text -> target -> condition -> next
+ * option (Shift+Tab back); Enter on the text asks for a missing target,
+ * otherwise moves to the next option, adding one after the last; Enter on an
+ * emptied text removes that option and leaves the choice, like an empty
+ * bullet ends a list. Up/Down move between options.
+ */
 export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; index: number; editing: Editing; sub: number}) {
   const t = useT(story);
   const option = block.items[sub]?.option;
+  const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
+  const scan = useProjectScan(field === "condition");
+  const suggestions = useMemo<Suggestion[]>(() => {
+    if (field === "target") return (doc?.facts.labels ?? []).map((label) => ({value: label.name, detail: `L${label.line}`}));
+    if (field === "condition") return scan.variables.map((variable) => ({value: variable.name, detail: variable.type}));
+    return [];
+  }, [field, scan]);
   if (!option) return null;
+  const subs = block.items.flatMap((item, at) => (item.option ? [at] : []));
+  const order = subs.indexOf(sub);
+  const go = (at: number, to: OptionField) => startEdit(index, {kind: "option", sub: at, field: to}, to === "text" ? "all" : "end", editing.fresh);
+  const initial = field === "text" ? option.text : field === "target" ? option.target : option.condition ?? "";
+
+  const onFinish = (value: string, how: Finish) => {
+    const trimmed = value.trim();
+    let items = block.items;
+    const change = field === "text" ? (trimmed ? {text: trimmed} : null) : field === "target" ? {target: trimmed} : {condition: trimmed || null};
+    if (change && trimmed !== initial.trim()) {
+      items = block.items.map((item, at) => (at === sub && item.option ? {option: {...item.option, ...change}} : item));
+      commitBlock(index, withChanges(block, {items}));
+    }
+    const step = optionFields.indexOf(field);
+    if (how === "tab") {
+      if (step < optionFields.length - 1) go(sub, optionFields[step + 1]!);
+      else if (subs[order + 1] !== undefined) go(subs[order + 1]!, "text");
+      else leaveField(how, index, editing.fresh);
+      return;
+    }
+    if (how === "backtab") {
+      if (step > 0) go(sub, optionFields[step - 1]!);
+      else if (subs[order - 1] !== undefined) go(subs[order - 1]!, "condition");
+      else leaveField(how, index);
+      return;
+    }
+    if (how === "up" || how === "down") {
+      const other = subs[order + (how === "up" ? -1 : 1)];
+      if (other !== undefined) go(other, field);
+      else leaveField(how, index);
+      return;
+    }
+    if (how !== "enter") {
+      leaveField(how, index);
+      return;
+    }
+    if (field === "text" && !trimmed) {
+      // An emptied option and Enter: drop it and leave the choice.
+      if (subs.length > 1) commitBlock(index, withChanges(block, {items: block.items.filter((_, at) => at !== sub)}));
+      leaveField("enter", index, editing.fresh);
+      return;
+    }
+    if (field === "text" && !option.target) {
+      go(sub, "target");
+      return;
+    }
+    if (subs[order + 1] !== undefined) {
+      go(subs[order + 1]!, "text");
+      return;
+    }
+    // A new option after the last one; its target is asked for next.
+    const fresh = withChanges(block, {items: [...items, {option: {text: t("insert.newOption"), target: "", condition: null}}]});
+    if (doc?.model.blocks[index]?.kind === "choice") commitLines(index, fresh.lines);
+    go(items.length, "text");
+  };
+
   return (
     <InlineInput
-      initial={option.text}
+      key={`${sub}-${field}-${editing.nonce}`}
+      initial={initial}
       caret={editing.caret}
       nonce={editing.nonce}
-      onFinish={(value, how) => {
-        const text = value.trim();
-        let items = block.items;
-        if (how !== "escape" && text && text !== option.text) {
-          items = block.items.map((item, at) => (at === sub && item.option ? {option: {...item.option, text}} : item));
-          commitBlock(index, withChanges(block, {items}));
-        }
-        if (how === "blur") {
-          if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
-          return;
-        }
-        if (how === "escape") {
-          stopEdit();
-          return;
-        }
-        const next = items.findIndex((item, at) => at > sub && item.option);
-        if (next >= 0) {
-          startEdit(index, {kind: "option", sub: next}, "all");
-          return;
-        }
-        if (how === "enter" && text) {
-          // A new option after the last one.
-          const fresh = withChanges(block, {items: [...items, {option: {text: t("insert.newOption"), target: option.target, condition: null}}]});
-          const current = doc?.model.blocks[index];
-          if (current?.kind === "choice") commitLines(index, fresh.lines);
-          startEdit(index, {kind: "option", sub: items.length}, "all");
-          return;
-        }
-        stopEdit();
-      }}
+      suggestions={suggestions}
+      mono={field !== "text"}
+      placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : undefined}
+      prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-2xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
+      className={field === "text" ? undefined : "max-w-[55%]"}
+      onFinish={onFinish}
     />
   );
 }
@@ -401,7 +468,7 @@ export function CodeInline({initial, caret, nonce, onFinish, multiline}: {
   const finish = (how: Finish) => {
     if (done.current) return;
     done.current = true;
-    onFinish(how === "escape" ? initial : valueRef.current, how);
+    onFinish(valueRef.current, how);
   };
   return (
     <div className="relative min-w-0 flex-1">
@@ -453,13 +520,8 @@ export function RawInline({block, index, editing}: {block: StoryBlock; index: nu
         nonce={editing.nonce}
         multiline={block.lines.length > 1}
         onFinish={(value, how) => {
-          if (how !== "escape" && value !== initial) commitLines(index, value.split("\n"), `raw:${index}`);
-          if (how === "blur") {
-            if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
-            return;
-          }
-          stopEdit();
-          if (editing.fresh && how === "enter") newDraftAt(index + 1);
+          if (value !== initial) commitLines(index, value.split("\n"), `raw:${index}`);
+          leaveField(how, index, editing.fresh);
         }}
       />
     </div>
@@ -475,7 +537,7 @@ export function BodyInline({block, index, editing}: {block: BodyBlock; index: nu
       nonce={editing.nonce}
       multiline
       onFinish={(value, how) => {
-        if (how !== "escape" && value !== initial) commitBlock(index, withChanges(block, {body: value.split("\n")}), `body:${index}`);
+        if (value !== initial) commitBlock(index, withChanges(block, {body: value.split("\n")}), `body:${index}`);
         if (how === "blur") {
           if (useEditor.getState().editing?.index === index) useEditor.setState({editing: null});
           return;

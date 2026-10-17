@@ -9,13 +9,15 @@ import {useProject} from "@/lib/project/store";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
-  commitDraft, commitText, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits, leaveDraft, newDraftAt,
-  newDraftWithin, newLineBelow, openSpeakerPicker, pasteText, registerFlush, speakerByNumber, speakersNear,
-  splitLine, startEdit, stopEdit, updateDraft, useEditor, doc,
+  applySpeaker, commitDraft, commitText, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
+  insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, newDraftAt, newDraftWithin, newLineBelow,
+  pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
+  useEditor, doc,
 } from "./controller";
 import {keepsFocus} from "./floating";
 import {menuKey} from "./InsertMenu";
-import {MarkupOverlay} from "./Markup";
+import {MarkupOverlay, TriggerOverlay} from "./Markup";
+import {SpeakerMenu, speakerMenuChoice, speakerMenuMove, speakerMenuNumber} from "./SpeakerPicker";
 import {unquote} from "./media";
 
 // One line of prose being written: a transparent textarea over the same text
@@ -155,6 +157,44 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     setText(result.text, [result.caret, result.caret]);
   };
 
+  /** Up/Down past the first/last visual line, Left/Right past the ends: the line above or below. */
+  const cross = (up: boolean) => {
+    if (mode === "draft") {
+      const draft = useEditor.getState().draft;
+      if (!draft) return;
+      const written = draft.text.trim().length > 0 && !draft.text.startsWith("/");
+      if (draft.within) {
+        const target = up ? draft.within.sub : draft.within.sub + (written ? 2 : 1);
+        const block = doc?.model.blocks[draft.within.index];
+        if (block?.kind === "speaker" && target >= 0 && target < block.texts.length + (written ? 1 : 0)) {
+          startEdit(draft.within.index, {kind: "text", sub: target}, up ? "end" : "start");
+        } else editAdjacent(up ? -1 : 1, {index: draft.within.index}, up ? "end" : "start");
+      } else editAdjacent(up ? -1 : 1, {index: up ? draft.at : draft.at - 1}, up ? "end" : "start");
+      return;
+    }
+    commit(true);
+    editAdjacent(up ? -1 : 1, {index, sub});
+  };
+
+  /** An emptied line hands its place to a new line being written (see draftInPlaceOf). */
+  const replaceWithDraft = (start = "") => {
+    commit(true);
+    draftInPlaceOf(index, sub, start);
+  };
+
+  /** A pick from the "@" list: the "@query" goes, the speaker applies as the chip's picker would. */
+  const pickSpeaker = (value: string | null | undefined) => {
+    if (value === undefined) return;
+    const purpose = useEditor.getState().speakerMenu;
+    localRef.current = "";
+    setLocal("");
+    useEditor.setState({speakerMenu: null, speakerActive: 0});
+    updateDraft({text: "", caret: 0});
+    if (purpose === "speakerBlock") {
+      if (value !== null) insertSpeakerBlock(value);
+    } else applySpeaker(value);
+  };
+
   const handleKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     const element = event.currentTarget;
@@ -162,35 +202,62 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     const text = localRef.current;
     const empty = text.length === 0;
     const state = useEditor.getState();
+    const collapsed = element.selectionStart === element.selectionEnd;
+    const plain = !mod && !event.altKey && !event.shiftKey;
+    const handled = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
 
-    if (mode === "draft" && state.menuOpen && !mod && !event.altKey) {
-      if (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key) && !event.shiftKey) {
-        if (menuKey(event.key)) {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
+    // "@name": the speaker list under the line takes the list keys.
+    if (mode === "draft" && state.speakerMenu && speakerQuery(text) !== null && !mod) {
+      if (event.altKey && /^Digit\d$/u.test(event.code)) {
+        handled();
+        pickSpeaker(speakerMenuNumber(Number(event.code.slice(5))));
+        return;
+      }
+      if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        handled();
+        speakerMenuMove(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (plain && (event.key === "Enter" || event.key === "Tab")) {
+        handled();
+        pickSpeaker(speakerMenuChoice());
+        return;
+      }
+      if (plain && event.key === "Escape") {
+        // Closes the list; "@name" stays as typed (Enter then writes it as Story syntax).
+        handled();
+        useEditor.setState({speakerMenu: null});
+        return;
+      }
+    }
+
+    // "/query": the insert menu takes the list keys.
+    if (mode === "draft" && state.menuOpen && plain && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
+      if (menuKey(event.key)) {
+        handled();
+        return;
       }
     }
 
     // Alt+0..9: who speaks this line.
     if (event.altKey && !mod && /^Digit\d$/u.test(event.code)) {
-      event.preventDefault();
-      event.stopPropagation();
-      commit(false);
+      handled();
+      if (mode === "block" && empty) replaceWithDraft();
+      else commit(false);
       speakerByNumber(Number(event.code.slice(5)));
       return;
     }
     if (mod && !event.altKey && (event.key.toLowerCase() === "b" || event.key.toLowerCase() === "i") && !event.shiftKey) {
-      event.preventDefault();
-      event.stopPropagation();
+      handled();
       lastSelection.current = [element.selectionStart, element.selectionEnd];
       wrap(event.key.toLowerCase() === "b" ? "[b]" : "[i]", event.key.toLowerCase() === "b" ? "[/b]" : "[/i]");
       return;
     }
     if (mod && event.code === "Space") {
-      event.preventDefault();
-      event.stopPropagation();
+      handled();
       if (mode === "draft") {
         if (empty) setText("/");
         else if (commitDraft("next")) updateDraft({text: "/"});
@@ -200,32 +267,48 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       }
       return;
     }
-    if (event.key === "@" && empty && !mod) {
-      event.preventDefault();
-      event.stopPropagation();
-      openSpeakerPicker(mode === "draft" ? "draft" : "block", mode === "draft" ? undefined : index);
-      return;
+    // "@" or "/" starting an empty line opens its list; the character stays in the text.
+    if ((event.key === "@" || event.key === "/") && empty && !mod && !event.altKey) {
+      if (mode === "block") {
+        handled();
+        replaceWithDraft(event.key);
+        return;
+      }
+      if (event.key === "@") {
+        handled();
+        useEditor.setState({speakerMenu: "draft", speakerActive: 0});
+        setText("@", [1, 1]);
+        return;
+      }
     }
 
     if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      event.stopPropagation();
+      handled();
+      const caretAt = element.selectionStart;
+      const atEnd = caretAt === text.length && element.selectionEnd === text.length;
       if (mode === "draft") {
         if (text.trim().length === 0) emptyDraftEnter();
-        else commitDraft("next");
+        else if (!mod && collapsed && caretAt > 0 && !atEnd) {
+          // In the middle: what is before the caret is written, the rest starts the next line.
+          updateDraft({text: text.slice(0, caretAt)});
+          if (commitDraft("next")) updateDraft({text: text.slice(caretAt), caret: 0});
+        } else commitDraft("next");
         return;
       }
-      const atEnd = element.selectionStart === text.length && element.selectionEnd === text.length;
-      if (!mod && !atEnd && element.selectionStart === element.selectionEnd) {
-        splitLine(index, sub, text.slice(0, element.selectionStart), text.slice(element.selectionStart));
+      if (!mod && collapsed && caretAt === 0 && text.trim().length > 0) {
+        // At the very start: a new line opens above, this one stays as it is.
+        commit(true);
+        const block = doc?.model.blocks[index];
+        if (block?.kind === "speaker" && sub !== undefined) newDraftWithin(index, sub - 1);
+        else newDraftAt(index, {speaker: block?.kind === "dialogue" ? block.speaker : null});
+        return;
+      }
+      if (!mod && !atEnd && collapsed) {
+        splitLine(index, sub, text.slice(0, caretAt), text.slice(caretAt));
         return;
       }
       if (text.trim().length === 0) {
-        // An emptied line becomes a new line to write in its place.
-        commit(true);
-        const block = doc?.model.blocks[index];
-        if (block?.kind === "speaker") newDraftWithin(index, (sub ?? 0) - 1);
-        else newDraftAt(index);
+        replaceWithDraft();
         return;
       }
       commit(true);
@@ -235,8 +318,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       return;
     }
     if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
+      handled();
       if (mode === "draft") leaveDraft(true);
       else {
         commit(true);
@@ -244,36 +326,57 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       }
       return;
     }
-    if (event.key === "Backspace" && empty && !mod) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (mode === "draft") emptyDraftBackspace();
-      else {
-        commit(true);
-        editAdjacent(-1, {index, sub}, "end");
-      }
-      return;
-    }
-    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey && !mod && !event.altKey) {
-      const up = event.key === "ArrowUp";
-      if (up ? !onFirstLine(element) : !onLastLine(element)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (mode === "draft") {
-        const draft = state.draft;
-        if (!draft) return;
-        const written = draft.text.trim().length > 0 && !draft.text.startsWith("/");
-        if (draft.within) {
-          const target = up ? draft.within.sub : draft.within.sub + (written ? 2 : 1);
-          const block = doc?.model.blocks[draft.within.index];
-          if (block?.kind === "speaker" && target >= 0 && target < block.texts.length + (written ? 1 : 0)) {
-            startEdit(draft.within.index, {kind: "text", sub: target}, up ? "end" : "start");
-          } else editAdjacent(up ? -1 : 1, {index: draft.within.index}, up ? "end" : "start");
-        } else editAdjacent(up ? -1 : 1, {index: up ? draft.at : draft.at - 1}, up ? "end" : "start");
+    if (event.key === "Backspace" && !mod && !event.altKey) {
+      if (empty) {
+        handled();
+        if (mode === "draft") emptyDraftBackspace();
+        else {
+          commit(true);
+          editAdjacent(-1, {index, sub}, "end");
+        }
         return;
       }
-      commit(true);
-      editAdjacent(up ? -1 : 1, {index, sub});
+      // At the very start: join this line onto the one above (the reverse of Enter in the middle).
+      if (collapsed && element.selectionStart === 0) {
+        if (mode === "draft") {
+          handled();
+          if (joinDraftWithPrevious(text)) return;
+          const draft = state.draft;
+          if (draft?.speaker) updateDraft({speaker: null});
+          else if (draft?.blankBefore) updateDraft({blankBefore: false});
+          return;
+        }
+        // The join writes this text itself: keep the pending commit from writing it again.
+        const before = committed.current;
+        committed.current = text;
+        clearTimeout(timer.current);
+        if (joinWithPrevious(index, sub, text)) {
+          handled();
+          return;
+        }
+        committed.current = before;
+        timer.current = setTimeout(() => commit(false), 450);
+        return;
+      }
+    }
+    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && plain) {
+      const up = event.key === "ArrowUp";
+      if (up ? !onFirstLine(element) : !onLastLine(element)) return;
+      handled();
+      cross(up);
+      return;
+    }
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && plain && collapsed) {
+      const left = event.key === "ArrowLeft";
+      if (left ? element.selectionStart !== 0 : element.selectionEnd !== text.length) return;
+      handled();
+      cross(left);
+      return;
+    }
+    // Tab has no field to move to inside a line of prose: keep focus here
+    // rather than jumping to whatever control comes next on the page.
+    if (event.key === "Tab" && !mod && !event.altKey) {
+      handled();
     }
   };
 
@@ -304,11 +407,23 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
 
   const showToolbar = (focused || toolbarHold) && selection[0] !== selection[1];
   const recent = useMemo(() => (focused ? speakersNear().slice(0, 5) : []), [focused]);
+  const speakerMenu = useEditor((state) => (mode === "draft" ? state.speakerMenu : null));
+  const commandMenu = useEditor((state) => mode === "draft" && state.menuOpen);
+  const draftSpeaker = useEditor((state) => (mode === "draft" ? state.draft?.speaker ?? null : null));
+  const speakerOpen = speakerMenu !== null && speakerQuery(local) !== null;
+  const trigger = speakerOpen ? "speaker" : commandMenu && local.startsWith("/") ? "command" : null;
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
 
   return (
-    <div className={cn("relative min-w-0", className)}>
+    <div ref={setHost} className={cn("relative min-w-0", className)}>
       <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[1.7em] text-foreground")}>
-        {local.length === 0 && placeholder ? <span className="text-faint-foreground">{placeholder}</span> : <MarkupOverlay text={local} />}
+        {local.length === 0 && placeholder ? (
+          <span className="text-faint-foreground">{placeholder}</span>
+        ) : trigger ? (
+          <TriggerOverlay text={local} kind={trigger} />
+        ) : (
+          <MarkupOverlay text={local} />
+        )}
       </div>
       <textarea
         ref={area}
@@ -338,7 +453,10 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
           }}
         />
       )}
-      {focused && recent.length > 0 && !useEditor.getState().menuOpen && (
+      {speakerOpen && (
+        <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
+      )}
+      {focused && recent.length > 0 && !trigger && (
         <p className="pointer-events-none absolute top-full right-0 z-10 mt-0.5 flex items-center gap-2 font-mono text-[10px] text-faint-foreground/80">
           {recent.map((name, at) => (
             <span key={name}>Alt+{at + 1} <span className="font-sans">{unquote(name)}</span></span>

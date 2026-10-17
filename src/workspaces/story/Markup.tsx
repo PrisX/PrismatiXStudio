@@ -116,6 +116,30 @@ export function MarkupOverlay({text}: {text: string}) {
   );
 }
 
+/**
+ * A line that is still a "@speaker" or "/command" query, drawn as one chip
+ * (blue for speakers, amber for commands). The chip is only paint (fill,
+ * hairline ring, rounding): padding, margins or borders would move the
+ * glyphs away from the transparent textarea above and the caret would drift.
+ */
+export function TriggerOverlay({text, kind}: {text: string; kind: "speaker" | "command"}) {
+  return (
+    <>
+      <span
+        className={cn(
+          "rounded-[3px] [box-decoration-break:clone]",
+          // ring-* is a box-shadow, so it paints around the glyphs without taking space.
+          "ring-1",
+          kind === "speaker" ? "bg-blue/[0.14] text-blue ring-blue/35" : "bg-warning/[0.12] text-warning ring-warning/30",
+        )}
+      >
+        {text}
+      </span>
+      {"​"}
+    </>
+  );
+}
+
 /** Where in the raw text a click on rendered markup landed. */
 export function rawOffsetFromPoint(x: number, y: number): number | undefined {
   const doc = document as Document & {caretPositionFromPoint?: (x: number, y: number) => {offsetNode: Node; offset: number} | null};
