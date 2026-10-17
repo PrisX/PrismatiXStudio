@@ -126,9 +126,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="hairline-b flex shrink-0 items-center gap-3 px-4 py-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-cat-system/10">
-          <Zap className="size-4 text-cat-system" strokeWidth={1.75} />
-        </div>
+        <Zap className="size-4.5 shrink-0 text-cat-system" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate font-mono text-sm font-medium text-foreground">{manifest.id}</h2>

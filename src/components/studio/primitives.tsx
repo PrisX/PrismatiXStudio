@@ -80,7 +80,10 @@ export function CardHeader({icon, tint, tile, title, subtitle, meta, children, c
 }) {
   return (
     <div className={cn("flex min-h-10 shrink-0 items-center gap-2.5 border-b border-edge px-3 py-2", className)}>
-      {tile ?? (icon && <IconTile icon={icon} tint={tint} />)}
+      {tile ?? (icon && (() => {
+        const Icon = icon;
+        return <Icon className="size-4 shrink-0 text-muted-foreground" style={tint ? {color: tint} : undefined} strokeWidth={1.75} />;
+      })())}
       <div className="min-w-0 flex-1">
         <div className={cn("truncate text-[13px] leading-5 font-semibold tracking-[-0.01em] text-foreground", titleClassName)} style={titleStyle}>{title}</div>
         {subtitle !== undefined && <div className="truncate text-2xs text-faint-foreground">{subtitle}</div>}
@@ -219,11 +222,7 @@ export function EmptyState({icon: Icon, title, description, children, className}
 }) {
   return (
     <div className={cn("flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center", className)}>
-      {Icon && (
-        <div className="flex size-10 items-center justify-center rounded-lg border border-edge-strong bg-surface-2 shadow-[var(--shadow-card)]">
-          <Icon className="size-4.5 text-muted-foreground" strokeWidth={1.5} />
-        </div>
-      )}
+      {Icon && <Icon className="size-5 text-faint-foreground" strokeWidth={1.5} />}
       <div className="max-w-sm space-y-1">
         <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</p>
         {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}

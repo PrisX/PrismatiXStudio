@@ -44,11 +44,7 @@ export function PageHeader({title, description, children, icon: Icon}: {
 }) {
   return (
     <div className="flex items-start gap-3 px-6 pt-6 pb-5">
-      {Icon && (
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
-          <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
-        </div>
-      )}
+      {Icon && <Icon className="mt-1 size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
       <div className="min-w-0 flex-1 space-y-1">
         <h1 className="text-lg leading-6 font-semibold tracking-[-0.02em] text-foreground">{title}</h1>
         {description && <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{description}</p>}

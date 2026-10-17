@@ -62,9 +62,7 @@ function Card({icon: Icon, title, badge, description, children, actions}: {
   return (
     <section className="card overflow-hidden rounded-lg">
       <header className="flex items-start gap-3 px-4 pt-3.5 pb-3">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
-          <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />
-        </div>
+        <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h3>

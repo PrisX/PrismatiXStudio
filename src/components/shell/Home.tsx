@@ -10,7 +10,7 @@ import {useProject, join} from "@/lib/project/store";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, inputClass, SwitchInput, TextInput} from "@/components/studio/fields";
-import {Card, CardFooter, CardHeader, IconTile, Pill, Segmented} from "@/components/studio/primitives";
+import {Card, CardFooter, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 
 interface Recent {
@@ -221,9 +221,7 @@ export function Home() {
               onClick={() => setCreating(true)}
               className="group flex w-full items-center gap-3 rounded-lg bg-primary px-4 py-3 text-left text-primary-foreground transition-colors hover:bg-[#d6d6d6]"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-black/90 text-white">
-                <Plus className="size-4" strokeWidth={2} />
-              </span>
+              <Plus className="size-4.5 shrink-0" strokeWidth={2} />
               <span className="flex-1">
                 <span className="block text-sm font-semibold tracking-[-0.01em]">{t("home.new")}</span>
                 <span className="block text-xs text-black/60">{t("home.newHint")}</span>
@@ -235,7 +233,7 @@ export function Home() {
               onClick={() => void browse()}
               className="card group flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:border-edge-hover hover:bg-surface-3"
             >
-              <IconTile icon={FolderOpen} size="lg" />
+              <FolderOpen className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span className="flex-1">
                 <span className="block text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.open")}</span>
                 <span className="block text-xs text-muted-foreground">{t("home.openHint")}</span>

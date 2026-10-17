@@ -13,7 +13,7 @@ import {deriveStages, desktopOutput, runStage, runSteps, stages, taskKey, useShi
 import {Button} from "@/components/ui/button";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput, SwitchInput} from "@/components/studio/fields";
-import {IconTile, Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
+import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
 import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
@@ -67,7 +67,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
       </PanelHeader>
       <PanelBody className="flex flex-col gap-3 p-3">
         <div className="card flex flex-wrap items-center gap-3 rounded-lg p-3">
-          <IconTile icon={Rocket} size="lg" />
+          <Rocket className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("pipeline.hero")}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("pipeline.heroHint")}</p>
@@ -173,7 +173,7 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
         )}
       >
         <div className="flex h-10 items-center gap-2 border-b border-edge px-2.5">
-          <IconTile icon={Icon} tint={view.status === "success" ? "var(--success)" : view.status === "failed" ? "var(--danger)" : undefined} />
+          <Icon className={cn("size-4 shrink-0 text-muted-foreground", view.status === "success" && "text-success", view.status === "failed" && "text-danger")} strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t(`stage.${view.stage}`)}</span>
           <TaskStatusIcon status={view.status} />
         </div>

@@ -1,12 +1,12 @@
 import * as React from "react";
-import {AlertTriangle, CheckCircle2, CircleAlert, Clapperboard, Loader2, Plus} from "lucide-react";
+import {AlertTriangle, CheckCircle2, CircleAlert, Clapperboard, Loader2} from "lucide-react";
 import {fileUrl} from "@/lib/host/bridge";
 import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, join, useDocument, useProject} from "@/lib/project/store";
 import {durationSeconds, rate} from "@/lib/motion/model";
 import {motionLine} from "@/lib/motion/story-lines";
 import {templateIds, type TemplateId} from "@/lib/motion/templates";
-import {EmptyState, IconTile, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {StoryLine, useMotionT, useSplit} from "../shared";
 import {useMotionHistory} from "../history";
@@ -179,7 +179,6 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
               onClick={() => setTemplate(id)}
               className="card flex items-start gap-3 rounded-lg p-3 text-left transition-colors hover:border-edge-hover hover:bg-surface-3"
             >
-              <IconTile icon={Plus} />
               <span>
                 <span className="block text-xs font-semibold text-foreground">{t(`template.${id}`)}</span>
                 <span className="block text-2xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>
