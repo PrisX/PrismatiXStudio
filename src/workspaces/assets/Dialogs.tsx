@@ -3,6 +3,7 @@ import {AlertTriangle, ArrowDown, ArrowUp, FileJson, FolderPlus, Loader2, Plus, 
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
+import {historyStep} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {storyCategories} from "@/lib/assets/classify";
@@ -14,7 +15,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {CategoryGlyph} from "./bits";
-import {createFolder, moveKeys, performPlan, planFor, relOf, trashKeys, useAssetDialogs} from "./actions";
+import {assetsHistory, createFolder, moveKeys, performPlan, planFor, relOf, trashKeys, useAssetDialogs} from "./actions";
 import {useAssetsModel, type AssetsModel} from "./data";
 import {folderOfKey, isFolderKey} from "./state";
 
@@ -384,7 +385,7 @@ function RootsDialog({model, onClose}: {model: AssetsModel; onClose(): void}) {
   const missing = (value: string) => !model.library.folders.has(normalizeRoot(value)) && !model.library.allRel.has(normalizeRoot(value));
   const save = async () => {
     setBusy(true);
-    await useProject.getState().updateManifest((current) => {
+    await historyStep(assetsHistory, t("roots.title"), () => useProject.getState().updateManifest((current) => {
       const next: ProjectManifest = {...current};
       const cleaned = Object.fromEntries(Object.entries(roots).filter(([, list]) => list.length > 0));
       if (Object.keys(cleaned).length > 0) next.storyAssets = cleaned;
@@ -392,7 +393,7 @@ function RootsDialog({model, onClose}: {model: AssetsModel; onClose(): void}) {
       if (includes.length > 0) next.resourceIncludes = includes;
       else delete next.resourceIncludes;
       return next;
-    });
+    }));
     setBusy(false);
     onClose();
   };

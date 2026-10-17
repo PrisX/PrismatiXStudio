@@ -1,13 +1,15 @@
 import * as React from "react";
-import {AlertTriangle, CheckCircle2, CircleAlert, Clapperboard, Loader2, Plus, Redo2, Undo2} from "lucide-react";
+import {AlertTriangle, CheckCircle2, CircleAlert, Clapperboard, Loader2, Plus} from "lucide-react";
 import {fileUrl} from "@/lib/host/bridge";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, join, useDocument, useProject} from "@/lib/project/store";
 import {durationSeconds, rate} from "@/lib/motion/model";
 import {motionLine} from "@/lib/motion/story-lines";
 import {templateIds, type TemplateId} from "@/lib/motion/templates";
-import {EmptyState, IconButton, IconTile, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconTile, Panel, PanelHeader, Pill, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {StoryLine, useMotionT, useSplit} from "../shared";
+import {useMotionHistory} from "../history";
 import {useMotionUi} from "../state";
 import {Inspector} from "./Inspector";
 import {MotionCanvas} from "./MotionCanvas";
@@ -90,8 +92,7 @@ export function ClipEditor() {
   const doc = useClip((state) => state.doc);
   const loadedPath = useClip((state) => state.path);
   const parseError = useClip((state) => state.parseError);
-  const canUndo = useClip((state) => state.past.length > 0);
-  const canRedo = useClip((state) => state.future.length > 0);
+  const history = useMotionHistory();
   const rel = useProject((state) => state.rel);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const split = useSplit("timeline", 340, 180, 760);
@@ -138,8 +139,7 @@ export function ClipEditor() {
           <PanelHeader icon={Clapperboard} title={doc.id} subtitle={rel(path)}>
             <StatusPill />
             <ToolbarDivider />
-            <IconButton icon={Undo2} label={t("action.undo")} shortcut="mod+z" disabled={!canUndo} onClick={() => useClip.getState().undo()} />
-            <IconButton icon={Redo2} label={t("action.redo")} shortcut="mod+shift+z" disabled={!canRedo} onClick={() => useClip.getState().redo()} />
+            <HistoryButtons history={history} />
             <ToolbarDivider />
             <OpenExternalButton path={path} />
           </PanelHeader>

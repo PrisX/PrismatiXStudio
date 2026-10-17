@@ -9,6 +9,8 @@ import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
+import {useEditHistory} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useProject} from "@/lib/project/store";
 import {useStatusText} from "@/components/shell/status-slot";
 import {EmptyState, IconButton, Panel, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
@@ -23,6 +25,7 @@ import {Inspector} from "./panels/Inspector";
 import {EndingsTab, ProblemsTab, VariablesTab} from "./panels/Lists";
 import type {VariableOption} from "./panels/ConditionInput";
 import {FlowDialogs} from "./dialogs";
+import {flowHistory} from "./actions";
 
 // Flow: the story as a graph. Chapters are frames, scenes are cards, jumps
 // and choices are edges; everything drawn here is read from (and written
@@ -348,6 +351,11 @@ export default function FlowWorkspace() {
     ui.setRoute(ui.route === "off" ? "to" : ui.route === "to" ? "from" : "off");
   }, []);
 
+  const history = useEditHistory(flowHistory, {
+    group: t("cmd.group"),
+    describe: (path) => (path.endsWith("/.prismatix-studio/flow.json") ? t("history.positions") : undefined),
+  });
+
   useRegisterCommands(() => [
     {id: "flow.newScene", title: t("cmd.newScene"), group: t("cmd.group"), icon: FilePlus2, shortcut: "n", run: newScene, enabled: () => root !== null},
     {id: "flow.newChapter", title: t("cmd.newChapter"), group: t("cmd.group"), icon: FolderPlus, shortcut: "shift+n", run: newChapter, enabled: () => root !== null},
@@ -396,6 +404,8 @@ export default function FlowWorkspace() {
           >
             {!labelScene && <HeaderButton icon={ListTree} label={t("toolbar.outline")} onClick={() => useFlowUi.getState().setOutlineOpen(!outlineOpen)} active={outlineOpen} />}
             {!labelScene && <ToolbarDivider />}
+            <HistoryButtons history={history} />
+            <ToolbarDivider />
             <HeaderButton icon={FilePlus2} label={t("toolbar.newScene")} shortcut="n" onClick={newScene} />
             {!labelScene && <HeaderButton icon={FolderPlus} label={t("toolbar.newChapter")} shortcut="shift+n" onClick={newChapter} />}
             <ToolbarDivider />

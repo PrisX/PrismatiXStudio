@@ -6,6 +6,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {isTauri, pickFiles} from "@/lib/host/native";
+import {addFileAction, historyStep} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {categoriesForKind, libraryCategories, type ClassificationReason, type LibraryCategory} from "@/lib/assets/classify";
 import {formatBytes, formatSeconds} from "@/lib/assets/format";
@@ -23,7 +24,7 @@ import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, Di
 import {Progress} from "@/components/ui/progress";
 import {Switch} from "@/components/ui/switch";
 import {CategoryGlyph} from "./bits";
-import {useAssetDialogs, type ImportRequest} from "./actions";
+import {assetsHistory, trashedFiles, useAssetDialogs, type ImportRequest} from "./actions";
 import {useAssetsModel} from "./data";
 import {useAssetsUi} from "./state";
 
@@ -154,10 +155,15 @@ export function ImportDialog({request}: {request: ImportRequest}) {
     const root = model.root;
     setStage("importing");
     signal.current = {cancelled: false};
-    const outcome = await runImport(plan, root, setProgress, signal.current);
-    if (plan.registrations.length > 0 && outcome.imported.length > 0) {
-      await useProject.getState().updateManifest((current) => storyAssetsWith(current, plan.registrations));
-    }
+    // One undo step: the imported files go to the project trash, the search folders come off.
+    const outcome = await historyStep(assetsHistory, t("history.imported", {count: plan.items.length}), async () => {
+      const imported = await runImport(plan, root, setProgress, signal.current);
+      if (imported.imported.length > 0) addFileAction(trashedFiles(imported.imported, root));
+      if (plan.registrations.length > 0 && imported.imported.length > 0) {
+        await useProject.getState().updateManifest((current) => storyAssetsWith(current, plan.registrations));
+      }
+      return imported;
+    });
     await useProject.getState().refreshFiles();
     void useAssetScan.getState().scan();
     setResult(outcome);

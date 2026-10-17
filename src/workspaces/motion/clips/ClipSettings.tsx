@@ -120,7 +120,7 @@ export function ClipSettings() {
           <button
             type="button"
             onClick={() => {
-              useProject.getState().setText(path, sdk.canonical!, {immediate: true});
+              useProject.getState().setText(path, sdk.canonical!, {immediate: true, history: false});
               toast.success(t("sdk.normalized"));
             }}
             className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"

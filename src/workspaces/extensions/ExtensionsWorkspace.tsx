@@ -8,6 +8,8 @@ import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
+import {useEditHistory} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useProject} from "@/lib/project/store";
 import {app} from "@/lib/host/bridge";
 import {useExtensions, useEngineVersion} from "@/lib/extensions/discover";
@@ -22,6 +24,7 @@ import {ExtensionEditor, type DeclarationRef, type ExtensionTab} from "./Extensi
 import {MacroEditor} from "./MacroEditor";
 import {HostActionsEditor} from "./HostActionsEditor";
 import {NewExtensionDialog, NewMacroDialog, NewMacroFileDialog} from "./Dialogs";
+import {extensionsHistory} from "./history";
 
 // Extensions: what the game can do beyond the built-in Story commands.
 // Runtime extensions (JavaScript commands and UI Actions), Story macros
@@ -113,6 +116,8 @@ export default function ExtensionsWorkspace() {
     });
   };
 
+  const history = useEditHistory(extensionsHistory, {group: t("cmd.group")});
+
   useRegisterCommands(() => [
     {id: "extensions.new", title: t("cmd.newExtension"), icon: Puzzle, group: t("cmd.group"), shortcut: "alt+n", run: () => setDialog("extension")},
     {id: "extensions.newMacroFile", title: t("cmd.newMacroFile"), icon: FilePlus2, group: t("cmd.group"), run: () => setDialog("macroFile")},
@@ -132,6 +137,7 @@ export default function ExtensionsWorkspace() {
     <>
       <Panel className="w-[280px] shrink-0">
         <PanelHeader title={t("ws.title")}>
+          <HistoryButtons history={history} />
           <NewButton tooltip={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")}>{t("list.new")}</NewButton>
         </PanelHeader>
         <div className="px-2 pt-2">

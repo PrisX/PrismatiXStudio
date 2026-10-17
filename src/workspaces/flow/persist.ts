@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {fs} from "@/lib/host/bridge";
-import {useProject} from "@/lib/project/store";
+import {missingFiles, useProject} from "@/lib/project/store";
 import type {Point} from "@/lib/flow/layout";
 
 // Node positions the author placed, kept per project in
@@ -25,46 +24,79 @@ export const sessionViewport = {
   set: (root: string, viewport: {x: number; y: number; zoom: number}) => viewports.set(root, viewport),
 };
 
+interface SaveOptions {
+  /** Write now instead of after the drag settles. */
+  immediate?: boolean;
+  /** False for positions the canvas adjusts by itself (not an undo step). */
+  history?: boolean;
+}
+
+interface Pending {
+  path: string;
+  text: string;
+  history: boolean;
+}
+
+function parsePositions(text: string | null): {positions: Map<string, Point>; extra: Record<string, unknown>} {
+  let file: FlowFile | null = null;
+  try {
+    if (text) file = JSON.parse(text) as FlowFile;
+  } catch {
+    file = null;
+  }
+  const positions = new Map<string, Point>();
+  if (file && typeof file.positions === "object" && file.positions) {
+    for (const [key, value] of Object.entries(file.positions))
+      if (value && Number.isFinite(value.x) && Number.isFinite(value.y)) positions.set(key, {x: value.x, y: value.y});
+  }
+  const {format: _format, version: _version, positions: _positions, ...rest} = file ?? ({} as Partial<FlowFile>);
+  return {positions, extra: rest};
+}
+
 export function useSavedPositions(root: string | null): {
   ready: boolean;
   positions: Map<string, Point>;
-  save(positions: ReadonlyMap<string, Point>): void;
+  save(positions: ReadonlyMap<string, Point>, options?: SaveOptions): void;
 } {
   const [state, setState] = useState<{ready: boolean; positions: Map<string, Point>}>({ready: false, positions: new Map()});
   const extra = useRef<Record<string, unknown>>({});
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const pending = useRef<{path: string; text: string} | null>(null);
+  const pending = useRef<Pending | null>(null);
+  // The text this hook last wrote; any other text of the file (undo, an outside edit) is taken in.
+  const written = useRef<string | null>(null);
+  const path = root ? flowFilePath(root) : null;
+  const text = useProject((project) => (path ? project.documents[path]?.text : undefined));
 
   useEffect(() => {
-    if (!root) return;
+    if (!root || !path) return;
     let cancelled = false;
     setState({ready: false, positions: new Map()});
-    const path = flowFilePath(root);
     (async () => {
-      let file: FlowFile | null = null;
-      try {
-        const existing = useProject.getState().documents[path]?.text;
-        const text = existing ?? ((await fs.stat(path)).exists ? await fs.read(path) : null);
-        if (text) file = JSON.parse(text) as FlowFile;
-      } catch {
-        file = null;
-      }
+      // Through the store, so the edit history knows the text a move replaces.
+      const loaded = await useProject.getState().loadText(path).catch(() => {
+        missingFiles.add(path);
+        return null;
+      });
       if (cancelled) return;
-      const positions = new Map<string, Point>();
-      if (file && typeof file.positions === "object" && file.positions) {
-        for (const [key, value] of Object.entries(file.positions))
-          if (value && Number.isFinite(value.x) && Number.isFinite(value.y)) positions.set(key, {x: value.x, y: value.y});
-      }
-      const {format: _format, version: _version, positions: _positions, ...rest} = file ?? ({} as Partial<FlowFile>);
-      extra.current = rest;
-      setState({ready: true, positions});
+      const parsed = parsePositions(loaded);
+      extra.current = parsed.extra;
+      written.current = loaded;
+      setState({ready: true, positions: parsed.positions});
     })();
     return () => {
       cancelled = true;
     };
-  }, [root]);
+  }, [root, path]);
 
-  const save = useCallback((positions: ReadonlyMap<string, Point>) => {
+  useEffect(() => {
+    if (text === undefined || text === written.current || pending.current) return;
+    written.current = text;
+    const parsed = parsePositions(text);
+    extra.current = parsed.extra;
+    setState((current) => (current.ready ? {ready: true, positions: parsed.positions} : current));
+  }, [text]);
+
+  const save = useCallback((positions: ReadonlyMap<string, Point>, options: SaveOptions = {}) => {
     if (!root) return;
     setState((current) => ({...current, positions: new Map(positions)}));
     const file: FlowFile = {
@@ -73,9 +105,12 @@ export function useSavedPositions(root: string | null): {
       ...extra.current,
       positions: Object.fromEntries([...positions].map(([key, point]) => [key, {x: Math.round(point.x), y: Math.round(point.y)}])),
     };
-    pending.current = {path: flowFilePath(root), text: `${JSON.stringify(file, null, 2)}\n`};
+    const next = `${JSON.stringify(file, null, 2)}\n`;
+    pending.current = {path: flowFilePath(root), text: next, history: options.history !== false || pending.current?.history === true};
+    written.current = next;
     clearTimeout(timer.current);
-    timer.current = setTimeout(flushPending, 400, pending);
+    if (options.immediate) flushPending(pending);
+    else timer.current = setTimeout(flushPending, 400, pending);
   }, [root]);
 
   useEffect(() => () => {
@@ -85,9 +120,9 @@ export function useSavedPositions(root: string | null): {
   return useMemo(() => ({...state, save}), [state, save]);
 }
 
-function flushPending(pending: {current: {path: string; text: string} | null}) {
+function flushPending(pending: {current: Pending | null}) {
   const write = pending.current;
   pending.current = null;
   // Through the store so the write is not mistaken for an outside change.
-  if (write) useProject.getState().setText(write.path, write.text);
+  if (write) useProject.getState().setText(write.path, write.text, {history: write.history});
 }

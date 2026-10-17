@@ -4,6 +4,7 @@
 // hand-written or canonical screen into a Studio layout with a way back.
 
 import {cli, fs} from "@/lib/host/bridge";
+import {currentText, recordDiskChange} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
 import {generateTsx} from "./generate.ts";
@@ -17,7 +18,7 @@ export function serializeStudio(doc: StudioDocument): string {
 }
 
 /** Writes the layout and its generated TSX through the project store (autosave). */
-export function writeStudioScreen(studioPath: string, doc: StudioDocument, options: {immediate?: boolean} = {}): {studio: string; tsx: string} {
+export function writeStudioScreen(studioPath: string, doc: StudioDocument, options: {immediate?: boolean; history?: boolean} = {}): {studio: string; tsx: string} {
   const store = useProject.getState();
   const studio = serializeStudio(doc);
   const tsx = generateTsx(doc, basename(studioPath)).text;
@@ -70,9 +71,14 @@ export async function createScreen(route: string, starter: Starter, locale: "zh-
 export async function ejectStock(route: string): Promise<{path: string; error?: string}> {
   const store = useProject.getState();
   const root = store.root!;
+  await flush();
+  const manifestBefore = store.manifestPath ? await currentText(store.manifestPath) : null;
   const result = await cli.exec(["eject", "ui", route, "--project", root, "--json"], {projectRoot: root, timeoutMs: 120_000});
   const record = result.records.find((item) => Array.isArray((item as {created?: unknown}).created)) as {created?: string[]} | undefined;
   await store.reload();
+  // Inside an undo step, what the CLI made can be taken back.
+  if (store.manifestPath) await recordDiskChange(store.manifestPath, manifestBefore);
+  for (const created of record?.created ?? []) await recordDiskChange(`${root}/${created}`, null);
   if (result.code !== 0) {
     const message = result.records.find((item) => item.severity === "error")?.message ?? result.stderr.trim().split("\n").pop() ?? `exit ${result.code}`;
     return {path: "", error: message};

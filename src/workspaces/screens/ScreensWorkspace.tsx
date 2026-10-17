@@ -2,8 +2,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, BringToFront, CircleAlert, ClipboardPaste, Code2, Copy,
-  Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus, Redo2,
-  Puzzle, RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Undo2, Ungroup, ZoomIn, ZoomOut,
+  Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
+  Puzzle, RefreshCw, Ruler, Scissors, SendToBack, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -13,6 +13,8 @@ import {fs} from "@/lib/host/bridge";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
+import {useEditHistory, useHistoryHandle, type EditHistoryHandle} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, useDocument, useProject} from "@/lib/project/store";
 import {uiDataOf, useCompiledScreens, useScreenContract, type ScreenDiagnostic} from "@/lib/screens/client";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
@@ -26,7 +28,7 @@ import {
   addNodes, align, arrange, distribute, duplicate, group, insertionParent, moveBy, remove, setEditorFlags, topLevel, ungroup,
   type AlignEdge,
 } from "@/lib/screens/ops";
-import {convertScreen, regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
+import {regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
@@ -35,7 +37,7 @@ import {Button} from "@/components/ui/button";
 import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut} from "@/components/ui/context-menu";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
-import {ConvertDialog, NewScreenDialog} from "./Dialogs";
+import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
@@ -84,8 +86,42 @@ function useScreenEntries() {
   return {entries, status, layouts};
 }
 
+/**
+ * Undo in Screens: the open layout's own history first (every canvas and
+ * inspector edit), then the workspace's (new screens, conversions, routes).
+ */
+const layoutEditor = {
+  canUndo: () => useScreenEditor.getState().editable && useScreenEditor.getState().past.length > 0,
+  canRedo: () => useScreenEditor.getState().editable && useScreenEditor.getState().future.length > 0,
+  undo: () => {
+    if (!layoutEditor.canUndo()) return false;
+    useScreenEditor.getState().undo();
+    return true;
+  },
+  redo: () => {
+    if (!layoutEditor.canRedo()) return false;
+    useScreenEditor.getState().redo();
+    return true;
+  },
+};
+
+/** The Undo/Redo state for the editor toolbar (layout edits first, then the workspace's). */
+function useScreensHistory(): EditHistoryHandle {
+  const workspace = useHistoryHandle(screensHistory);
+  useScreenEditor((state) => `${state.editable}|${state.past.length}|${state.future.length}`);
+  return {
+    canUndo: layoutEditor.canUndo() || workspace.canUndo,
+    canRedo: layoutEditor.canRedo() || workspace.canRedo,
+    undoLabel: layoutEditor.canUndo() ? null : workspace.undoLabel,
+    redoLabel: layoutEditor.canRedo() ? null : workspace.redoLabel,
+    undo: () => layoutEditor.undo() || workspace.undo(),
+    redo: () => layoutEditor.redo() || workspace.redo(),
+  };
+}
+
 export default function ScreensWorkspace() {
   const t = useT(screens);
+  useEditHistory(screensHistory, {group: t("cmd.group"), editor: layoutEditor});
   const root = useProject((state) => state.root) ?? "";
   const {entries, status, layouts} = useScreenEntries();
   const [activeKey, setActiveKey] = useState<string | null>(() => {
@@ -134,7 +170,7 @@ export default function ScreensWorkspace() {
       if (!created) return;
       if (convert) {
         try {
-          await convertScreen(created);
+          await convertWithUndo(created, t("history.converted", {name: created.route ?? created.label}));
         } catch (error) {
           toast.error(t("convert.failed"), {description: (error as Error).message});
         }
@@ -335,6 +371,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   const contract = useScreenContract((state) => state.contract);
   const editor = useScreenEditor();
   const {doc, editable, selection, settings} = editor;
+  const history = useScreensHistory();
   const [left, setLeft] = useState<LeftTab>("layers");
   const tsxPath = tsxPathFor(entry.path);
   const owned = status === "studio";
@@ -411,7 +448,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   useEffect(() => {
     if (!owned || !doc || !editable || editorRevision === firstRevision.current) return;
     if (useScreenEditor.getState().gesture) return;
-    const written = writeStudioScreen(entry.studioPath, doc);
+    // The layout editor keeps its own undo for these writes.
+    const written = writeStudioScreen(entry.studioPath, doc, {history: false});
     lastWritten.current = written.studio;
     setDrift(false);
   }, [editorRevision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -550,7 +588,14 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     const target = insertionParent(doc, scene, selection);
     run((current, resolved) => addNodes(current, resolved, target, nodes.map(cloneWithNewIds)));
   };
-  const nudge = (dx: number, dy: number) => run((current, resolved) => moveBy(current, resolved, selection, dx, dy), {coalesce: "nudge"});
+  // Arrow keys repeat faster than the canvas re-renders: each nudge resolves
+  // the document as it is now, and a burst merges into one undo step.
+  const nudge = (dx: number, dy: number) => {
+    const store = useScreenEditor.getState();
+    if (!store.editable || store.selection.length === 0) return;
+    store.update((current) => moveBy(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), store.selection, dx, dy), {coalesce: "nudge"});
+  };
+  const farStep = () => (useScreenEditor.getState().settings.snapGrid ? Math.max(1, useScreenEditor.getState().settings.grid) : 10);
   const alignTo = (edge: AlignEdge) => run((current, resolved) => align(current, resolved, selection, edge));
   const selectedBoxes = selection.map((id) => scene?.byId.get(id)).filter((box): box is Box => !!box);
   const has = selection.length > 0;
@@ -567,9 +612,6 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     const group_ = t("cmd.group");
     const can = () => editable && has;
     return [
-      {id: "screens.undo", title: t("cmd.undo"), icon: Undo2, shortcut: "mod+z", group: group_, enabled: () => editable && useScreenEditor.getState().past.length > 0, run: () => useScreenEditor.getState().undo()},
-      {id: "screens.redo", title: t("cmd.redo"), icon: Redo2, shortcut: "mod+shift+z", group: group_, enabled: () => editable && useScreenEditor.getState().future.length > 0, run: () => useScreenEditor.getState().redo()},
-      {id: "screens.redo.alt", title: t("cmd.redo"), shortcut: "mod+y", hidden: true, enabled: () => editable, run: () => useScreenEditor.getState().redo()},
       {id: "screens.duplicate", title: t("cmd.duplicate"), icon: Copy, shortcut: "mod+d", group: group_, enabled: can, run: () => run((current, resolved) => duplicate(current, resolved, selection))},
       {id: "screens.copy", title: t("cmd.copy"), icon: Copy, shortcut: "mod+c", group: group_, enabled: () => has, run: copy},
       {id: "screens.cut", title: t("cmd.cut"), icon: Scissors, shortcut: "mod+x", group: group_, enabled: can, run: () => {
@@ -607,8 +649,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
       {id: "screens.hide", title: t("cmd.hide"), icon: Eye, shortcut: "mod+shift+h", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {hidden: !selectedBoxes.every((box) => box.node.editor?.hidden)}))},
       {id: "screens.lock", title: t("cmd.lock"), icon: Lock, shortcut: "mod+shift+l", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {locked: !selectedBoxes.every((box) => box.node.editor?.locked)}))},
       ...([["arrowleft", -1, 0], ["arrowright", 1, 0], ["arrowup", 0, -1], ["arrowdown", 0, 1]] as const).flatMap(([key, dx, dy]) => [
-        {id: `screens.nudge.${key}`, title: t("cmd.nudge"), shortcut: key, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx, dy)},
-        {id: `screens.nudge10.${key}`, title: t("cmd.nudge"), shortcut: `shift+${key}`, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx * 10, dy * 10)},
+        {id: `screens.nudge.${key}`, title: t(`cmd.nudge.${key}`), group: group_, shortcut: key, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx, dy)},
+        {id: `screens.nudge10.${key}`, title: t(`cmd.nudgeFar.${key}`), group: group_, shortcut: `shift+${key}`, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx * farStep(), dy * farStep())},
       ]),
       ...easeKeys.map((edge) => ({id: `screens.align.${edge}`, title: t(`align.${edge}`), group: group_, enabled: can, run: () => alignTo(edge)})),
       {id: "screens.distributeX", title: t("align.distributeX"), icon: AlignHorizontalDistributeCenter, group: group_, enabled: () => editable && selection.length >= 3, run: () => run((current, resolved) => distribute(current, resolved, selection, "x"))},
@@ -696,8 +738,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             <StatusPill status={status} />
           </div>
           <ToolbarDivider />
-          <IconButton icon={Undo2} label={t("cmd.undo")} shortcut="mod+z" disabled={!editable || editor.past.length === 0} onClick={() => editor.undo()} />
-          <IconButton icon={Redo2} label={t("cmd.redo")} shortcut="mod+shift+z" disabled={!editable || editor.future.length === 0} onClick={() => editor.redo()} />
+          <HistoryButtons history={history} />
           <ToolbarDivider />
           {selection.length > 1 && editable && (
             <>
@@ -760,7 +801,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             <span className="min-w-0 flex-1">{t("banner.drift")}</span>
             <Button size="xs" variant="ghost" onClick={onConvert}>{t("banner.keepTsx")}</Button>
             <Button size="xs" onClick={() => {
-              if (doc) writeStudioScreen(entry.studioPath, doc, {immediate: true});
+              if (doc) writeStudioScreen(entry.studioPath, doc, {immediate: true, history: false});
               setDrift(false);
             }}>{t("banner.useLayout")}</Button>
           </Banner>

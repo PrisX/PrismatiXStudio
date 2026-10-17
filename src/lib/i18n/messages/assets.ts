@@ -308,6 +308,9 @@ export const assets = defineMessages({
 
     "status.selection": "已選 {count} 項 · {size}",
 
+    "history.newFolder": "新增資料夾 {name}",
+    "history.imported": "匯入 {count} 個檔案",
+    "history.tags": "標籤",
     "toast.copied": "已複製",
     "toast.copyFailed": "無法複製到剪貼簿",
     "toast.moved": "已移動 {count} 項到 {folder}",
@@ -632,6 +635,9 @@ export const assets = defineMessages({
 
     "status.selection": "{count} selected · {size}",
 
+    "history.newFolder": "New folder {name}",
+    "history.imported": "Import {count} files",
+    "history.tags": "Tags",
     "toast.copied": "Copied",
     "toast.copyFailed": "Could not copy to the clipboard",
     "toast.moved": "Moved {count} items to {folder}",

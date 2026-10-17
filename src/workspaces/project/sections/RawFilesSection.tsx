@@ -121,11 +121,12 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
     }
   }, [text]);
 
-  const change = (next: string) => {
+  /** `typed`: from the code editor, which keeps its own undo (Format is an undo step of the workspace). */
+  const change = (next: string, typed = true) => {
     try {
       JSON.parse(next);
       setDraft(null);
-      useProject.getState().setText(path, next);
+      useProject.getState().setText(path, next, {history: !typed});
     } catch {
       setDraft(next);
     }
@@ -133,7 +134,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
   const format = () => {
     if (text === null) return;
     try {
-      change(`${JSON.stringify(JSON.parse(text), null, 2)}\n`);
+      change(`${JSON.stringify(JSON.parse(text), null, 2)}\n`, false);
     } catch {
       // Only valid JSON is formatted.
     }
@@ -176,7 +177,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
         {text === null ? (
           <div className="p-4 text-xs text-faint-foreground">{t("common.loading")}</div>
         ) : (
-          <CodeEditor value={text} onChange={change} language="json" lint goto={jump} className="h-full" ariaLabel={path} />
+          <CodeEditor value={text} onChange={(next) => change(next)} language="json" lint goto={jump} className="h-full" ariaLabel={path} />
         )}
       </div>
     </>

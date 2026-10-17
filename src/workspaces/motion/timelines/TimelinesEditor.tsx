@@ -1,6 +1,8 @@
 import * as React from "react";
 import {ChartGantt, CheckCircle2, CircleAlert, Flag, Layers, Loader2, Plus, RefreshCw, Trash2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {historyStep} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, join, useDocument, useProject} from "@/lib/project/store";
 import {motionBridge, type SdkDiagnostic} from "@/lib/motion/client";
 import {timelineCurve, timelineCurves, type TimelineCurve} from "@/lib/motion/easing";
@@ -11,11 +13,12 @@ import {
   type BindingKind, type JsonValue, type TimelineDoc, type TimelineTrack,
 } from "@/lib/motion/timeline";
 import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
-import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented} from "@/components/studio/primitives";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {CurvePlot, PreviewTransport, StoryLine, useClock, useMotionT} from "../shared";
+import {motionHistory, useMotionHistory} from "../history";
 import {useMotionUi} from "../state";
 
 // .pxtimeline and .pxanim: bound tracks of keyframes, named markers and
@@ -119,12 +122,15 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
       const doc = newTimeline(kind, kind === "timeline" ? id : uuid());
       doc.name = id;
       const project = useProject.getState();
-      project.setText(join(root, rel), serializeTimeline(doc), {immediate: true});
-      await project.saveAll();
-      await project.updateManifest((current) => ({
-        ...current,
-        assets: [...(current.assets ?? []), {id: kind === "animation" ? doc.id : uuid(), name: id, kind, source: rel}],
-      }));
+      // One undo step: the file and its catalog entry.
+      await historyStep(motionHistory, t("history.newTimeline", {name: id}), async () => {
+        project.setText(join(root, rel), serializeTimeline(doc), {immediate: true});
+        await project.saveAll();
+        await project.updateManifest((current) => ({
+          ...current,
+          assets: [...(current.assets ?? []), {id: kind === "animation" ? doc.id : uuid(), name: id, kind, source: rel}],
+        }));
+      });
       useMotionUi.getState().openTimeline(join(root, rel));
       onOpenChange(false);
     } finally {
@@ -161,6 +167,7 @@ function TimelineEditor({path}: {path: string}) {
   const root = useProject((state) => state.root) ?? "";
   const rel = useProject((state) => state.rel);
   const entry = useDocument(path);
+  const history = useMotionHistory();
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [selectedTrack, setSelectedTrack] = React.useState<number | null>(0);
   const [selectedKey, setSelectedKey] = React.useState<number | null>(null);
@@ -213,6 +220,8 @@ function TimelineEditor({path}: {path: string}) {
             : sdk.valid ? <Pill tone="success"><CheckCircle2 className="size-2.5" />{t("sdk.validShort")}</Pill>
             : sdk.state === "done" ? <Pill tone="danger">{t("sdk.problems", {count: sdk.diagnostics.length})}</Pill> : null}
           <OpenExternalButton path={path} />
+          <ToolbarDivider />
+          <HistoryButtons history={history} />
         </PanelHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
           <PreviewTransport clock={clock} duration={duration} marks={doc.markers.map((marker) => marker.time)} />

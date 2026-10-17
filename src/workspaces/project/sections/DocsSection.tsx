@@ -261,7 +261,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
         ) : mode === "edit" && editable ? (
           <div className="grid min-h-0 flex-1 grid-cols-2">
             <div className="min-h-0 border-r border-white/[0.05]">
-              <CodeEditor value={text} language="markdown" onChange={(next) => useProject.getState().setText(current.path, next)} className="h-full" ariaLabel={current.title} />
+              <CodeEditor value={text} language="markdown" onChange={(next) => useProject.getState().setText(current.path, next, {history: false})} className="h-full" ariaLabel={current.title} />
             </div>
             <div className="min-h-0 overflow-auto px-8 py-6">
               <Markdown source={text} path={current.path} onLink={onLink} />

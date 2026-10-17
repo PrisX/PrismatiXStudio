@@ -132,7 +132,8 @@ export const useClip = create<ClipState>((set, get) => ({
     const {doc, path, lastGroup, lastCommitAt} = get();
     if (!path || !doc) return;
     const now = Date.now();
-    const coalesce = group !== undefined && group === lastGroup && now - lastCommitAt < 1500;
+    // A drag (its group names the gesture) stays one step however long it is held.
+    const coalesce = group !== undefined && group === lastGroup && (now - lastCommitAt < 1500 || /drag-\d+$/u.test(group));
     const text = serializeMotion(next);
     set((state) => ({
       doc: next,
@@ -143,7 +144,7 @@ export const useClip = create<ClipState>((set, get) => ({
       lastCommitAt: now,
       time: Math.min(state.time, durationSeconds(next)),
     }));
-    useProject.getState().setText(path, text);
+    useProject.getState().setText(path, text, {history: false});
   },
 
   undo() {
@@ -152,7 +153,7 @@ export const useClip = create<ClipState>((set, get) => ({
     if (!previous || !doc || !path) return;
     const text = serializeMotion(previous);
     set((state) => ({doc: previous, text, past: state.past.slice(0, -1), future: [doc, ...state.future], lastGroup: null}));
-    useProject.getState().setText(path, text);
+    useProject.getState().setText(path, text, {history: false});
   },
 
   redo() {
@@ -161,7 +162,7 @@ export const useClip = create<ClipState>((set, get) => ({
     if (!next || !doc || !path) return;
     const text = serializeMotion(next);
     set((state) => ({doc: next, text, past: [...state.past, doc], future: state.future.slice(1), lastGroup: null}));
-    useProject.getState().setText(path, text);
+    useProject.getState().setText(path, text, {history: false});
   },
 
   setTime(seconds) {

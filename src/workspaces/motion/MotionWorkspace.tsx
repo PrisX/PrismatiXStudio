@@ -8,11 +8,15 @@ import {cn} from "@/lib/utils";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {fs} from "@/lib/host/bridge";
+import {t as translate} from "@/lib/i18n";
+import {motion} from "@/lib/i18n/messages/motion";
+import {addFileAction, historyStep, recordDiskChange, undoLatest, useEditHistory} from "@/lib/project/history";
 import {basename, dirname, useProject} from "@/lib/project/store";
 import {parseMotion, serializeMotion} from "@/lib/motion/model";
 import {NewButton, Panel, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {useMotionT} from "./shared";
+import {clipEditor, motionHistory} from "./history";
 import {useMotionUi, type ActionsTab, type MotionSection, type TransitionsTab} from "./state";
 import {ClipEditor, ClipsEmpty} from "./clips/ClipEditor";
 import {NewClipDialog} from "./clips/NewClipDialog";
@@ -99,19 +103,23 @@ function FileRow({path, active, onOpen, onDuplicate, onDelete, meta}: {
   );
 }
 
-/** Moves a file to the project trash, with Undo. */
+/** Moves a file to the project trash, as a step of the Motion history (with Undo on its toast). */
 export async function trashWithUndo(path: string, label: string, onGone?: () => void) {
   const root = useProject.getState().root;
   if (!root) return;
-  const {trashed} = await fs.trash(path, root);
+  await useProject.getState().saveAll();
+  let {trashed} = await fs.trash(path, root);
+  useProject.getState().forget(path);
   onGone?.();
   await useProject.getState().refreshFiles();
-  toast(label, {
-    action: {
-      label: "↶",
-      onClick: () => void fs.restore(trashed, path).then(() => useProject.getState().refreshFiles()),
+  addFileAction({
+    undo: () => fs.restore(trashed, path),
+    redo: async () => {
+      useProject.getState().forget(path);
+      trashed = (await fs.trash(path, root)).trashed;
     },
-  });
+  }, {scope: motionHistory, label});
+  toast(label, {action: {label: translate(motion, "action.undo"), onClick: () => undoLatest(motionHistory, label)}});
 }
 
 function SubNav<T extends string>({items, value, onChange, label}: {items: {id: T; icon: LucideIcon}[]; value: T; onChange(id: T): void; label: (id: T) => string}) {
@@ -145,12 +153,16 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
   };
 
   const duplicateClip = async (path: string) => {
-    const {path: copy} = await fs.copy(path, path);
-    const text = await fs.read(copy);
-    const parsed = parseMotion(text);
-    if (parsed.doc) await fs.write(copy, serializeMotion({...parsed.doc, id: basename(copy).replace(/\.pxmotion$/u, "").replace(/[^A-Za-z0-9._-]/gu, "-")}));
-    await useProject.getState().refreshFiles();
-    ui.openClip(copy);
+    await historyStep(motionHistory, t("file.duplicated", {name: basename(path)}), async () => {
+      const {path: copy} = await fs.copy(path, path);
+      const text = await fs.read(copy);
+      const parsed = parseMotion(text);
+      if (parsed.doc) await fs.write(copy, serializeMotion({...parsed.doc, id: basename(copy).replace(/\.pxmotion$/u, "").replace(/[^A-Za-z0-9._-]/gu, "-")}));
+      // Undo trashes the copy.
+      await recordDiskChange(copy, null);
+      await useProject.getState().refreshFiles();
+      ui.openClip(copy);
+    });
   };
 
   return (
@@ -254,9 +266,6 @@ function useClipCommands(onNewClip: () => void) {
       {...base, id: "motion.cut", title: t("cmd.cutKeys"), shortcut: "mod+x", enabled: keys, run: cutSelection},
       {...base, id: "motion.paste", title: t("cmd.pasteKeys"), shortcut: "mod+v", enabled: () => ready() && useClip.getState().clipboard.length > 0, run: paste},
       {...base, id: "motion.selectAll", title: t("cmd.selectAllKeys"), shortcut: "mod+a", run: selectAllKeys},
-      {...base, id: "motion.undo", title: t("action.undo"), shortcut: "mod+z", run: () => useClip.getState().undo()},
-      {...base, id: "motion.redo", title: t("action.redo"), shortcut: "mod+shift+z", run: () => useClip.getState().redo()},
-      {...base, id: "motion.redo.alt", title: t("action.redo"), shortcut: "mod+y", hidden: true, run: () => useClip.getState().redo()},
       {...base, id: "motion.escape", title: t("cmd.clearSelection"), shortcut: "escape", hidden: true, run: () => {
         useClip.getState().setSelectedKeys([]);
         useClip.getState().selectMarker(null);
@@ -293,6 +302,8 @@ export default function MotionWorkspace() {
   }, []);
   useClipCommands(openNew);
   useReveal();
+  const t = useMotionT();
+  useEditHistory(motionHistory, {group: t("ws.title"), editor: clipEditor});
 
   // A clip that disappeared from disk closes.
   React.useEffect(() => {

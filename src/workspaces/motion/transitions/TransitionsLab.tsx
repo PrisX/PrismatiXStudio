@@ -4,6 +4,7 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {fs} from "@/lib/host/bridge";
 import {useStoryAssetNames} from "@/lib/project/assets";
+import {addFileAction, historyStep} from "@/lib/project/history";
 import {join, useProject} from "@/lib/project/store";
 import {flashDuration, quakeDuration, restPose, sampleFlash, sampleShake, sampleTween} from "@/lib/motion/actions";
 import {ease} from "@/lib/motion/easing";
@@ -18,6 +19,7 @@ import {useElementSize} from "@/components/stage/StageView";
 import {
   ControlRow, CurvePlot, EasePicker, ImagePicker, PreviewTransport, StageFrame, StoryLine, Thumb, useClock, useMotionT, useResolution,
 } from "../shared";
+import {motionHistory} from "../history";
 import {useMotionUi} from "../state";
 import {Backdrop, Sprite, useBackground, useDefaultSprite} from "../stage-parts";
 
@@ -92,10 +94,24 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
         for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
         written.push({path: join(root, folder, `${pattern}.png`), content: btoa(binary)});
       }
-      await fs.writeBase64Many(written);
-      if (!(manifest?.storyAssets?.rule?.length)) {
-        await useProject.getState().updateManifest((current) => ({...current, storyAssets: {...(current.storyAssets ?? {}), rule: [folder]}}));
-      } else await useProject.getState().refreshFiles();
+      // One undo step: new images go to the project trash (ones written over stay), the search folder comes off.
+      const fresh = written.map((item) => item.path).filter((path) => !useProject.getState().files.some((file) => file.path === path));
+      await historyStep(motionHistory, t("rules.created", {count: written.length, folder}), async () => {
+        await fs.writeBase64Many(written);
+        let trashed: {trashed: string; original: string}[] = [];
+        if (fresh.length > 0) addFileAction({
+          undo: async () => {
+            trashed = [];
+            for (const path of fresh) trashed.push({trashed: (await fs.trash(path, root)).trashed, original: path});
+          },
+          redo: async () => {
+            for (const item of trashed) await fs.restore(item.trashed, item.original);
+          },
+        });
+        if (!(manifest?.storyAssets?.rule?.length)) {
+          await useProject.getState().updateManifest((current) => ({...current, storyAssets: {...(current.storyAssets ?? {}), rule: [folder]}}));
+        } else await useProject.getState().refreshFiles();
+      });
       toast.success(t("rules.created", {count: written.length, folder}));
       onOpenChange(false);
     } catch (error) {

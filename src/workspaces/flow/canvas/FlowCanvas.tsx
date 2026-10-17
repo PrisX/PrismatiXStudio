@@ -8,6 +8,7 @@ import "../flow.css";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
+import {undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {buildLabelGraph, routeThrough, topKey, type FlowGraph} from "@/lib/flow/graph";
 import {
@@ -16,7 +17,7 @@ import {
 import type {ConnectionKind} from "@/lib/flow/story-edit";
 import {useFlowUi, isExpanded} from "../ui";
 import {sessionViewport, useSavedPositions} from "../persist";
-import {connect, moveSceneTo, openInStory} from "../actions";
+import {connect, flowHistory, moveSceneTo, openInStory} from "../actions";
 import type {VariableOption} from "../panels/ConditionInput";
 import {
   buildLabelNodes, buildSceneGraph, chapterFrames, estimateSceneSize, labelKey, sceneKey, type Highlight,
@@ -122,7 +123,8 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     if (forget.length === 0) return;
     const next = new Map(saved.positions);
     for (const id of forget) next.delete(sceneKey(id));
-    saved.save(next);
+    // Follows the move (or its undo); not an edit of its own.
+    saved.save(next, {history: false});
   }, [graph, labelScene, saved]);
 
   const routeSets = useMemo(
@@ -201,10 +203,9 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
 
   // Canvas API for commands and the toolbar ------------------------------------------
   const autoLayout = useCallback(() => {
-    const before = new Map(saved.positions);
     const next = new Map([...saved.positions].filter(([key]) => (labelScene ? !key.startsWith(`label:${labelScene}#`) : !key.startsWith("scene:"))));
-    saved.save(next);
-    toast(t("toolbar.autoLayout.done"), {action: {label: t("toast.undo"), onClick: () => saved.save(before)}});
+    saved.save(next, {immediate: true});
+    toast(t("toolbar.autoLayout.done"), {action: {label: t("toast.undo"), onClick: () => undoLatest(flowHistory, t("history.positions"))}});
     setTimeout(() => void flow.fitView(fitOptions), 60);
   }, [saved, labelScene, flow, t]);
 

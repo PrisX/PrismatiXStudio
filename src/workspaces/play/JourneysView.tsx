@@ -8,6 +8,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {fileUrl, fs, shell} from "@/lib/host/bridge";
+import {historyStep, recordDiskChange, undoLatest} from "@/lib/project/history";
 import {basename, join, useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
 import {useTasks, formatElapsed} from "@/lib/ship/tasks";
@@ -100,9 +101,13 @@ export function JourneysView() {
       toast.message(t("journeys.sampleExists"));
       return;
     }
-    await fs.write(path, sampleJourney(target));
+    const label = t("journeys.sampleCreated");
+    await historyStep("play", label, async () => {
+      await fs.write(path, sampleJourney(target));
+      await recordDiskChange(path, null);
+    });
     await useProject.getState().refreshFiles();
-    toast.success(t("journeys.sampleCreated"));
+    toast.success(label, {action: {label: t("journeys.undo"), onClick: () => undoLatest("play", label)}});
     void openExternally(path);
   };
 

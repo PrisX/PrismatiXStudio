@@ -4,6 +4,8 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
 import {useRegisterCommands} from "@/lib/commands";
+import {useEditHistory} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {useTasks} from "@/lib/ship/tasks";
@@ -74,6 +76,9 @@ export default function ShipWorkspace() {
     if (useIds.getState().status === "unknown") void useIds.getState().check();
   }, []);
 
+  // Targets and versions are manifest edits: undoable here.
+  const history = useEditHistory("ship", {group: t("title")});
+
   useRegisterCommands(() => [
     {id: "ship.release", title: t("cmd.release"), icon: Rocket, group: t("title"), run: () => void runStage("release")},
     {id: "ship.steps", title: t("cmd.steps"), icon: Hammer, group: t("title"), run: () => void runSteps()},
@@ -102,7 +107,9 @@ export default function ShipWorkspace() {
   return (
     <>
       <Panel className="w-[280px] shrink-0">
-        <PanelHeader title={t("title")} />
+        <PanelHeader title={t("title")}>
+          <HistoryButtons history={history} />
+        </PanelHeader>
         <PanelBody className="flex flex-col">
           <div className="hairline-b space-y-2 p-3">
             <p className="truncate text-sm font-medium text-foreground">{manifest?.name ?? "—"}</p>

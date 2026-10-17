@@ -75,17 +75,31 @@ export function shortcutKeys(shortcut: string): string[] {
   return shortcut.split("+").map((part) => glyphs[part] ?? (part.length === 1 ? part.toUpperCase() : part.replace(/^f(\d+)$/u, "F$1")));
 }
 
-function typingTarget(target: EventTarget | null): boolean {
+// Inputs that hold text the author types (and undoes with the field's own undo).
+const textInputTypes = new Set(["", "text", "search", "email", "url", "tel", "password", "number", "date", "time", "datetime-local", "month", "week"]);
+
+/**
+ * Focus is in a text field: plain keys type there and mod+z is the field's
+ * own undo, so commands stand back unless they `allowInInput`. Other form
+ * controls (checkboxes, sliders, selects) and read-only fields keep only the
+ * plain keys they use themselves; shortcuts with mod still reach commands, so
+ * Undo works right after toggling a switch or dragging a slider.
+ */
+function typingTarget(target: EventTarget | null, combo: string): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" ||
-    target.closest(".cm-editor") !== null;
+  if (target.isContentEditable || target.closest(".cm-editor") !== null) return true;
+  const plainKey = !combo.startsWith("mod+");
+  if (target instanceof HTMLTextAreaElement) return !target.readOnly || plainKey;
+  if (target instanceof HTMLInputElement) return (textInputTypes.has(target.type.toLowerCase()) && !target.readOnly) || plainKey;
+  if (target instanceof HTMLSelectElement) return plainKey;
+  return false;
 }
 
 export function installGlobalShortcuts(): () => void {
   const handler = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return;
     const combo = normalizeEvent(event);
-    const typing = typingTarget(event.target);
+    const typing = typingTarget(event.target, combo);
     const commands = [...useCommands.getState().commands.values()].reverse();
     for (const command of commands) {
       if (command.shortcut !== combo) continue;

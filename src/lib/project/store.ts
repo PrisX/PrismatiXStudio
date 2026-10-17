@@ -78,13 +78,37 @@ export interface ProjectState {
   reload(): Promise<void>;
   refreshFiles(): Promise<void>;
   loadText(path: string): Promise<string>;
-  setText(path: string, text: string, options?: {immediate?: boolean}): void;
+  setText(path: string, text: string, options?: SetTextOptions): void;
+  /** Drops a document without saving it (its file was removed). */
+  forget(path: string): void;
   saveAll(): Promise<void>;
   writeJson(path: string, value: unknown): Promise<void>;
   updateManifest(update: (manifest: ProjectManifest) => ProjectManifest): Promise<void>;
   validate(): Promise<void>;
   abs(relativePath: string): string;
   rel(absolutePath: string): string;
+}
+
+export interface SetTextOptions {
+  immediate?: boolean;
+  /** False when the editor keeps its own undo for this write (CodeMirror, the clip and screen editors). */
+  history?: boolean;
+}
+
+// Edit history (history.ts) watches writes and outside reloads through these.
+type WriteListener = (path: string, before: string | undefined, after: string, options: SetTextOptions) => void;
+const writeListeners = new Set<WriteListener>();
+const reloadListeners = new Set<(path: string) => void>();
+
+export function onDocumentWrite(listener: WriteListener): () => void {
+  writeListeners.add(listener);
+  return () => void writeListeners.delete(listener);
+}
+
+/** Called when a document took in (or conflicts with) a change made outside the Studio. */
+export function onExternalChange(listener: (path: string) => void): () => void {
+  reloadListeners.add(listener);
+  return () => void reloadListeners.delete(listener);
 }
 
 const lastProjectKey = "prismatix.lastProject";
@@ -99,6 +123,9 @@ export function lastProject(): string | null {
 }
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Files known not to exist yet: a first write to one creates it (history.ts reads this). */
+export const missingFiles = new Set<string>();
 let unwatch: (() => void) | null = null;
 let watchId: string | null = null;
 
@@ -276,11 +303,22 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   setText(path, text, options) {
     const current = get().documents[path];
+    if (current?.text !== text) for (const listener of writeListeners) listener(path, current?.text, text, options ?? {});
     set((state) => ({
       documents: {...state.documents, [path]: {text, saved: current?.saved ?? "", mtime: current?.mtime ?? 0, saving: false, conflict: false}},
     }));
     clearTimeout(saveTimers.get(path));
     saveTimers.set(path, setTimeout(() => void saveDocument(path), options?.immediate ? 0 : 700));
+  },
+
+  forget(path) {
+    clearTimeout(saveTimers.get(path));
+    saveTimers.delete(path);
+    if (!(path in get().documents)) return;
+    set((state) => {
+      const {[path]: _removed, ...documents} = state.documents;
+      return {documents};
+    });
   },
 
   async saveAll() {
@@ -289,6 +327,8 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   async writeJson(path, value) {
     const text = `${JSON.stringify(value, null, 2)}\n`;
+    // Load what is on disk first, so the edit history knows the text it replaces.
+    if (!get().documents[path]) await get().loadText(path).catch(() => missingFiles.add(path));
     get().setText(path, text, {immediate: true});
     await saveDocument(path);
   },
@@ -374,6 +414,7 @@ async function handleExternalChange(path: string, exists: boolean) {
     } else {
       useProject.setState((current) => ({documents: {...current.documents, [path]: {...document, conflict: true}}}));
     }
+    for (const listener of reloadListeners) listener(path);
   }
   scheduleRefresh(path);
 }

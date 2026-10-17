@@ -5,6 +5,7 @@ import {cn} from "@/lib/utils";
 import {t as translate, useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {useNav} from "@/lib/nav";
+import {historyStep, undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import type {AssetCategory} from "@/lib/story/catalog";
 import {isStoryCategory, storyCategories} from "@/lib/assets/classify";
@@ -15,7 +16,7 @@ import {groupBroken, type BrokenRef} from "@/lib/assets/usage";
 import {Picker, type PickerOption} from "@/components/studio/fields";
 import {EmptyState, Pill} from "@/components/studio/primitives";
 import {CategoryGlyph} from "./bits";
-import {useAssetDialogs} from "./actions";
+import {assetsHistory, useAssetDialogs} from "./actions";
 import {useAssetsModel, type AssetsModel} from "./data";
 
 // Story names that lead nowhere, and names that lead to several files.
@@ -37,23 +38,16 @@ async function replaceRefs(model: AssetsModel, refs: BrokenRef[], category: Asse
     list.push({line: ref.line, start: ref.start, end: ref.end, raw: ref.raw, next, before: ref.text, after: ref.text.replace(ref.raw, next)});
     byFile.set(ref.file, list);
   }
-  const originals = new Map<string, string>();
+  // Every rewritten Story file is one undo step.
   let applied = 0;
-  for (const [file, edits] of byFile) {
-    const result = await editStoryFile(file, edits);
-    if (result.applied > 0) originals.set(file, result.original);
-    applied += result.applied;
-  }
+  const label = translate(messages, "toast.replaced", {count: refs.length, name});
+  await historyStep(assetsHistory, label, async () => {
+    for (const [file, edits] of byFile) applied += (await editStoryFile(file, edits)).applied;
+  });
   await useProject.getState().saveAll();
   void useAssetScan.getState().scan();
   toast.success(translate(messages, "toast.replaced", {count: applied, name}), {
-    action: {
-      label: translate(messages, "action.undo"),
-      onClick: () => {
-        for (const [file, text] of originals) useProject.getState().setText(file, text);
-        void useProject.getState().saveAll().then(() => useAssetScan.getState().scan());
-      },
-    },
+    action: {label: translate(messages, "action.undo"), onClick: () => undoLatest(assetsHistory, label)},
   });
 }
 

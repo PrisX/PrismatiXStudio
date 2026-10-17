@@ -3,6 +3,7 @@ import {cli, fs} from "@/lib/host/bridge";
 import {t} from "@/lib/i18n";
 import {flowMessages, type FlowKey} from "@/lib/i18n/messages/flow";
 import {useNav} from "@/lib/nav";
+import {currentText, historyStep, recordDiskChange, undoLatest} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import type {SceneInfo, StoryIndexDocument} from "@/lib/project/types";
 import {usePlay} from "@/lib/play";
@@ -21,7 +22,10 @@ import {parseStoryText} from "@/lib/story/parse";
 
 // Everything Flow writes. Story edits go through the project store (autosave)
 // and touch every language's copy of a scene; index edits rewrite
-// story.pxindex; new scenes come from the CLI. Each edit offers Undo.
+// story.pxindex; new scenes come from the CLI. Each edit is one step of the
+// Flow history (Ctrl+Z), and its toast offers Undo too.
+
+export const flowHistory = "flow";
 
 const tr = (key: FlowKey, values?: Record<string, string | number>) => t(flowMessages, key, values);
 
@@ -54,23 +58,19 @@ interface Change {
   after: string;
 }
 
-function undo(changes: Change[]) {
-  const state = project();
-  for (const change of changes) {
-    const current = state.documents[change.path]?.text;
-    if (current !== undefined && current !== change.after) {
-      toast.error(tr("toast.undoConflict", {file: basename(change.path)}));
-      return;
-    }
-  }
-  for (const change of changes) state.setText(change.path, change.before);
-  toast(tr("toast.undone"));
+/** The toast of an edit, with Undo while it is still the latest step. */
+function done(message: string) {
+  toast(message, {action: {label: tr("toast.undo"), onClick: () => undoLatest(flowHistory, message)}});
 }
 
 function commit(changes: Change[], message: string, skipped: string[] = []) {
   const state = project();
-  for (const change of changes) state.setText(change.path, change.after);
-  if (changes.length > 0) toast(message, {action: {label: tr("toast.undo"), onClick: () => undo(changes)}});
+  if (changes.length > 0) {
+    void historyStep(flowHistory, message, () => {
+      for (const change of changes) state.setText(change.path, change.after);
+    });
+    done(message);
+  }
   if (skipped.length > 0) toast.warning(tr("toast.localeSkipped", {locales: skipped.join(", ")}));
 }
 
@@ -167,25 +167,25 @@ export function indexPath(): string {
   return state.abs(state.manifest?.storyIndex ?? "Story/story.pxindex");
 }
 
-async function writeIndex(next: StoryIndexDocument, message: string | null) {
+async function writeIndex(next: StoryIndexDocument, label: string, quiet: boolean) {
   const state = project();
-  const previous = state.storyIndex;
-  if (!previous) {
+  if (!state.storyIndex) {
     toast.error(tr("toast.indexReadOnly"));
     return;
   }
-  await state.writeJson(indexPath(), next);
-  if (message) toast(message, {action: {label: tr("toast.undo"), onClick: () => void state.writeJson(indexPath(), previous).then(() => toast(tr("toast.undone")))}});
+  await historyStep(flowHistory, label, () => state.writeJson(indexPath(), next));
+  if (!quiet) done(label);
 }
 
-function withIndex(update: (index: StoryIndexDocument) => StoryIndexDocument, message: string | null): Promise<boolean> {
+/** `message` is the toast; a null message changes quietly (the label still names the undo step). */
+function withIndex(update: (index: StoryIndexDocument) => StoryIndexDocument, message: string | null, label = message ?? ""): Promise<boolean> {
   const index = project().storyIndex;
   if (!index) {
     toast.error(tr("toast.indexReadOnly"));
     return Promise.resolve(false);
   }
   try {
-    return writeIndex(update(index), message).then(() => true, (error) => {
+    return writeIndex(update(index), label, message === null).then(() => true, (error) => {
       fail(error);
       return false;
     });
@@ -204,11 +204,11 @@ export function renameChapterTitle(chapterId: string, title: string) {
 }
 
 export function deleteChapter(chapterId: string) {
-  return withIndex((index) => removeChapter(index, chapterId), null);
+  return withIndex((index) => removeChapter(index, chapterId), null, tr("history.chapterDeleted"));
 }
 
 export function retitleScene(sceneId: string, title: string) {
-  return withIndex((index) => setSceneTitle(index, sceneId, title), null);
+  return withIndex((index) => setSceneTitle(index, sceneId, title), null, tr("history.sceneRetitled", {scene: sceneId}));
 }
 
 export function moveSceneTo(sceneId: string, chapterId: string | null, position: number | undefined, chapterTitle: string) {
@@ -234,36 +234,50 @@ export async function createScene(options: {id: string; title: string; chapterId
   }
   const chapterId = options.chapterId ?? index.chapters.at(-1)?.id ?? "chapter-1";
   try {
-    if (state.manifestKind === "prismatix.json") {
-      const args = ["add", "scene", options.id, "--project", root, "--chapter", chapterId];
-      if (options.title.trim()) args.push("--title", options.title.trim());
-      const result = await cli.exec(args, {projectRoot: root, timeoutMs: 60_000});
-      if (result.code !== 0) {
-        const record = result.records.find((item) => item.severity === "error" && item.message);
-        throw new Error(record?.message ?? (result.stderr.trim() || result.stdout.trim() || `add scene exited with ${result.code}`));
+    await historyStep(flowHistory, tr("dialog.newScene.created", {id: options.id}), async () => {
+      if (state.manifestKind === "prismatix.json") {
+        // The CLI writes the files itself: note what they were, then what it made of them.
+        await state.saveAll();
+        const indexBefore = await currentText(indexPath());
+        const manifestBefore = state.manifestPath ? await currentText(state.manifestPath) : null;
+        const existing = new Set(state.files.map((file) => file.path));
+        const args = ["add", "scene", options.id, "--project", root, "--chapter", chapterId];
+        if (options.title.trim()) args.push("--title", options.title.trim());
+        const result = await cli.exec(args, {projectRoot: root, timeoutMs: 60_000});
+        if (result.code !== 0) {
+          const record = result.records.find((item) => item.severity === "error" && item.message);
+          throw new Error(record?.message ?? (result.stderr.trim() || result.stdout.trim() || `add scene exited with ${result.code}`));
+        }
+        await state.reload();
+        await recordDiskChange(indexPath(), indexBefore);
+        if (state.manifestPath) await recordDiskChange(state.manifestPath, manifestBefore);
+        for (const file of project().files)
+          if (file.kind === "file" && !existing.has(file.path) && basename(file.path).startsWith(`${options.id}.`)) await recordDiskChange(file.path, null);
+      } else {
+        // The CLI reads prismatix.json only; mirror `add scene` for project.pxproject.
+        const locales = state.locales.length > 0 ? state.locales : [defaultLocale()];
+        const sources: Record<string, string> = {};
+        for (const locale of locales) {
+          const source = `Story/${locale}/${options.id}.pxstory`;
+          if ((await fs.stat(state.abs(source))).exists) throw new Error(`${source} already exists`);
+          sources[locale] = source;
+        }
+        for (const source of Object.values(sources)) {
+          await fs.write(state.abs(source), `*top\n; ${options.title.trim() || options.id}\n[jump scene=next]\n`);
+          await recordDiskChange(state.abs(source), null);
+        }
+        await state.writeJson(indexPath(), addSceneEntry(index, {id: options.id, title: options.title.trim() || undefined, sources}, chapterId));
       }
-    } else {
-      // The CLI reads prismatix.json only; mirror `add scene` for project.pxproject.
-      const locales = state.locales.length > 0 ? state.locales : [defaultLocale()];
-      const sources: Record<string, string> = {};
-      for (const locale of locales) {
-        const source = `Story/${locale}/${options.id}.pxstory`;
-        if ((await fs.stat(state.abs(source))).exists) throw new Error(`${source} already exists`);
-        sources[locale] = source;
+      await state.reload();
+      const after = options.after;
+      const current = project().storyIndex;
+      if (after && current) {
+        const chapter = current.chapters.find((item) => item.id === chapterId);
+        const at = chapter?.scenes.indexOf(after) ?? -1;
+        if (chapter && at >= 0 && chapter.scenes.indexOf(options.id) !== at + 1)
+          await state.writeJson(indexPath(), moveScene(current, options.id, chapterId, at + 1));
       }
-      for (const source of Object.values(sources))
-        await fs.write(state.abs(source), `*top\n; ${options.title.trim() || options.id}\n[jump scene=next]\n`);
-      await state.writeJson(indexPath(), addSceneEntry(index, {id: options.id, title: options.title.trim() || undefined, sources}, chapterId));
-    }
-    await state.reload();
-    const after = options.after;
-    const current = project().storyIndex;
-    if (after && current) {
-      const chapter = current.chapters.find((item) => item.id === chapterId);
-      const at = chapter?.scenes.indexOf(after) ?? -1;
-      if (chapter && at >= 0 && chapter.scenes.indexOf(options.id) !== at + 1)
-        await state.writeJson(indexPath(), moveScene(current, options.id, chapterId, at + 1));
-    }
+    });
     toast(tr("dialog.newScene.created", {id: options.id}));
     return true;
   } catch (error) {
@@ -285,7 +299,7 @@ export async function createStoryIndexFromMain(): Promise<boolean> {
       chapterId: "chapter-1", chapterTitle: "Chapter 1",
       sources: {[defaultLocale()]: state.rel(main.path)},
     });
-    await state.writeJson(indexPath(), document);
+    await historyStep(flowHistory, tr("noIndex.created"), () => state.writeJson(indexPath(), document));
     await state.reload();
     toast(tr("noIndex.created"));
     return true;
@@ -304,52 +318,59 @@ export function splitSceneId(sceneId: string, label: string): string {
 /** Moves `*label` and everything after it into a new scene right after `sceneId`. */
 export async function splitScene(sceneId: string, label: string): Promise<boolean> {
   const state = project();
-  const info = scene(sceneId);
   const order = state.scenes.map((item) => item.id);
   const following = order[order.indexOf(sceneId) + 1];
   const newId = splitSceneId(sceneId, label);
   try {
     await state.saveAll();
-    const created = await createScene({id: newId, title: label, chapterId: info.chapterId, after: sceneId});
+    // One undo step: the new scene, the moved lines and the retargeted jumps.
+    const created = await historyStep(flowHistory, tr("dialog.split.done", {id: newId}), () => splitInto(sceneId, label, newId, following));
     if (!created) return false;
-    const fresh = project();
-    const target = fresh.scenes.find((item) => item.id === newId);
-    if (!target) throw new Error(`Scene ${newId} was not created`);
-    let movedLabels: string[] = [];
-    for (const source of sourcesOf(info)) {
-      const text = await fresh.loadText(source.path);
-      if (!hasLabel(text, label)) continue;
-      const result = splitStory(text, label, sceneId, newId, following);
-      movedLabels = result.movedLabels;
-      const destination = target.sources[source.locale];
-      if (!destination) continue;
-      await fresh.loadText(destination).catch(() => "");
-      fresh.setText(source.path, result.source);
-      fresh.setText(destination, result.moved);
-    }
-    // Other scenes that jumped to a moved label of this scene now go to the new one.
-    const moved = new Set(movedLabels);
-    for (const other of fresh.scenes) {
-      if (other.id === sceneId || other.id === newId) continue;
-      for (const source of sourcesOf(other)) {
-        const text = fresh.documents[source.path]?.text;
-        if (text === undefined || !text.includes(`scene=${sceneId}`)) continue;
-        let next = text;
-        analyzeStory(parseStoryText(text)).edges.forEach((edge, ordinal) => {
-          if (edge.scene === sceneId && edge.label && moved.has(edge.label)) {
-            const retarget: TargetSpec = {scene: newId, label: edge.label};
-            next = updateEdge(next, ordinal, other.id, {target: retarget});
-          }
-        });
-        if (next !== text) fresh.setText(source.path, next);
-      }
-    }
     toast(tr("dialog.split.done", {id: newId}));
     return true;
   } catch (error) {
     fail(error);
     return false;
   }
+}
+
+async function splitInto(sceneId: string, label: string, newId: string, following: string | undefined): Promise<boolean> {
+  const info = scene(sceneId);
+  const created = await createScene({id: newId, title: label, chapterId: info.chapterId, after: sceneId});
+  if (!created) return false;
+  const fresh = project();
+  const target = fresh.scenes.find((item) => item.id === newId);
+  if (!target) throw new Error(`Scene ${newId} was not created`);
+  let movedLabels: string[] = [];
+  for (const source of sourcesOf(info)) {
+    const text = await fresh.loadText(source.path);
+    if (!hasLabel(text, label)) continue;
+    const result = splitStory(text, label, sceneId, newId, following);
+    movedLabels = result.movedLabels;
+    const destination = target.sources[source.locale];
+    if (!destination) continue;
+    await fresh.loadText(destination).catch(() => "");
+    fresh.setText(source.path, result.source);
+    fresh.setText(destination, result.moved);
+  }
+  // Other scenes that jumped to a moved label of this scene now go to the new one.
+  const moved = new Set(movedLabels);
+  for (const other of fresh.scenes) {
+    if (other.id === sceneId || other.id === newId) continue;
+    for (const source of sourcesOf(other)) {
+      const text = fresh.documents[source.path]?.text;
+      if (text === undefined || !text.includes(`scene=${sceneId}`)) continue;
+      let next = text;
+      analyzeStory(parseStoryText(text)).edges.forEach((edge, ordinal) => {
+        if (edge.scene === sceneId && edge.label && moved.has(edge.label)) {
+          const retarget: TargetSpec = {scene: newId, label: edge.label};
+          next = updateEdge(next, ordinal, other.id, {target: retarget});
+        }
+      });
+      if (next !== text) fresh.setText(source.path, next);
+    }
+  }
+  return true;
 }
 
 // Navigation ----------------------------------------------------------------------

@@ -232,6 +232,9 @@ export const flowMessages = defineMessages({
     "toast.moved": "已把 {scene} 移到 {chapter}",
     "toast.reordered": "已更新閱讀順序",
     "toast.entry": "起始場景改為 {scene}",
+    "history.chapterDeleted": "刪除章節",
+    "history.sceneRetitled": "重新命名場景 {scene}",
+    "history.positions": "節點位置",
     "toast.indexReadOnly": "這個專案沒有故事索引",
 
     "cmd.group": "流程",
@@ -485,6 +488,9 @@ export const flowMessages = defineMessages({
     "toast.moved": "Moved {scene} to {chapter}",
     "toast.reordered": "Reading order updated",
     "toast.entry": "Entry scene is now {scene}",
+    "history.chapterDeleted": "Delete chapter",
+    "history.sceneRetitled": "Rename scene {scene}",
+    "history.positions": "Node positions",
     "toast.indexReadOnly": "This project has no story index",
 
     "cmd.group": "Flow",

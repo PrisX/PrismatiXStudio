@@ -8,6 +8,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {fs} from "@/lib/host/bridge";
+import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {basename, dirname, useProject} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {
@@ -27,6 +28,7 @@ import {Button} from "@/components/ui/button";
 import {CodeEditor} from "@/components/studio/code-editor";
 import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
+import {extensionsHistory} from "./history";
 import {issueText} from "./issues";
 
 export type ExtensionTab = "declarations" | "script" | "manifest";
@@ -78,23 +80,33 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
   };
   const trash = async () => {
     const targets = [entry.path, ...(entry.entryPath && scriptExists ? [entry.entryPath] : [])];
-    if (entry.registered) unregister();
-    const trashed: {trashed: string; original: string}[] = [];
-    for (const target of targets) {
-      const result = await fs.trash(target, root).catch(() => null);
-      if (result) trashed.push({trashed: result.trashed, original: target});
-    }
-    await useProject.getState().refreshFiles();
-    toast(t("ext.trashed", {name: manifest.id}), {
-      action: {
-        label: t("ext.undo"),
-        onClick: async () => {
+    const label = t("ext.trashed", {name: manifest.id});
+    // One undo step: the files come back from the project trash and the registration returns.
+    await historyStep(extensionsHistory, label, async () => {
+      if (entry.registered) {
+        const next = (useProject.getState().manifest?.extensions ?? []).filter((item) => item !== entry.rel);
+        await patchManifest(["extensions"], next.length === 0 ? undefined : next);
+      }
+      await useProject.getState().saveAll();
+      let trashed: {trashed: string; original: string}[] = [];
+      const trashAll = async () => {
+        trashed = [];
+        for (const target of targets) {
+          const result = await fs.trash(target, root).catch(() => null);
+          if (result) trashed.push({trashed: result.trashed, original: target});
+          useProject.getState().forget(target);
+        }
+      };
+      await trashAll();
+      addFileAction({
+        undo: async () => {
           for (const item of trashed) await fs.restore(item.trashed, item.original);
-          if (entry.registered) await patchManifest(["extensions"], [...(useProject.getState().manifest?.extensions ?? []), entry.rel]);
-          await useProject.getState().refreshFiles();
         },
-      },
+        redo: trashAll,
+      });
     });
+    await useProject.getState().refreshFiles();
+    toast(label, {action: {label: t("ext.undo"), onClick: () => undoLatest(extensionsHistory, label)}});
   };
 
   const addHandler = (kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction) => {
@@ -367,7 +379,7 @@ function ScriptView({entry, text, exists, onCreate, manifest}: {entry: Extension
             key={active ?? ""}
             value={shownText}
             language="javascript"
-            onChange={(next) => active && useProject.getState().setText(active, next)}
+            onChange={(next) => active && useProject.getState().setText(active, next, {history: false})}
             className="h-full"
             ariaLabel={active ?? "script"}
           />

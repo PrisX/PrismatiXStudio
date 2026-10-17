@@ -2,6 +2,8 @@ import * as React from "react";
 import {AlertTriangle, CheckCircle2, CircleAlert, Cpu, FilePlus2, Loader2, Plus, WandSparkles, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
+import {historyStep} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, join, useDocument, useProject} from "@/lib/project/store";
 import {motionBridge, type SdkDiagnostic} from "@/lib/motion/client";
 import {
@@ -10,12 +12,13 @@ import {
 } from "@/lib/motion/effect";
 import {identifierPattern} from "@/lib/motion/model";
 import {ColorInput, Field, NumberInput, Picker, TextInput, inputClass} from "@/components/studio/fields";
-import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented} from "@/components/studio/primitives";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {StoryLine, useMotionT} from "../shared";
+import {motionHistory, useMotionHistory} from "../history";
 import {useMotionUi} from "../state";
 import {CodeEditor} from "./CodeEditor";
 
@@ -101,14 +104,17 @@ function NewEffectDialog({open, onOpenChange}: {open: boolean; onOpenChange(open
     setBusy(true);
     try {
       const project = useProject.getState();
-      project.setText(join(root, shader), shaderTemplate(target), {immediate: true});
-      project.setText(join(root, descriptor), serializeEffect(newEffect(name, shader, target)), {immediate: true});
-      await project.saveAll();
-      await project.updateManifest((current) => ({
-        ...current,
-        ...(enableTier ? {graphicsTier: "gpu-effects" as const} : {}),
-        effects: [...(current.effects ?? []), {id: name, source: descriptor}],
-      }));
+      // One undo step: both files and the manifest entry.
+      await historyStep(motionHistory, t("history.newEffect", {name}), async () => {
+        project.setText(join(root, shader), shaderTemplate(target), {immediate: true});
+        project.setText(join(root, descriptor), serializeEffect(newEffect(name, shader, target)), {immediate: true});
+        await project.saveAll();
+        await project.updateManifest((current) => ({
+          ...current,
+          ...(enableTier ? {graphicsTier: "gpu-effects" as const} : {}),
+          effects: [...(current.effects ?? []), {id: name, source: descriptor}],
+        }));
+      });
       useMotionUi.getState().openEffect(join(root, descriptor));
       onOpenChange(false);
     } finally {
@@ -171,7 +177,8 @@ function ShaderPane({path, shaders}: {path: string; shaders: string[]}) {
   }
   if (error) return <EmptyState icon={CircleAlert} title={t("effects.shaderUnreadable")} description={error} />;
   if (!entry) return <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>;
-  return <CodeEditor value={entry.text} language="hlsl" onChange={(text) => useProject.getState().setText(path, text)} className="min-h-0 flex-1 overflow-hidden" />;
+  // The code editor keeps its own undo while typing.
+  return <CodeEditor value={entry.text} language="hlsl" onChange={(text) => useProject.getState().setText(path, text, {history: false})} className="min-h-0 flex-1 overflow-hidden" />;
 }
 
 function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
@@ -180,6 +187,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
   const manifest = useProject((state) => state.manifest);
   const rel = useProject((state) => state.rel);
   const entry = useDocument(path);
+  const history = useMotionHistory();
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [sdk, setSdk] = React.useState<{state: "idle" | "running" | "done" | "unavailable"; diagnostics: SdkDiagnostic[]}>({state: "idle", diagnostics: []});
   React.useEffect(() => {
@@ -240,6 +248,8 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             : issues.length + sdk.diagnostics.length === 0 ? <Pill tone="success"><CheckCircle2 className="size-2.5" />{t("sdk.validShort")}</Pill>
             : <Pill tone="danger">{t("sdk.problems", {count: issues.length + sdk.diagnostics.length})}</Pill>}
           <OpenExternalButton path={path} />
+          <ToolbarDivider />
+          <HistoryButtons history={history} />
         </PanelHeader>
         <PanelBody>
           {manifest?.graphicsTier !== "gpu-effects" && (

@@ -6,6 +6,8 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useRegisterCommands} from "@/lib/commands";
+import {useEditHistory} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {Panel, PanelBody, PanelHeader, ShortcutKeys} from "@/components/studio/primitives";
@@ -95,6 +97,9 @@ export default function ProjectWorkspace() {
     run: () => open(section.id),
   })), [t, open]);
 
+  // Undo covers every project file written here; the JSON and Markdown editors keep their own while typing.
+  const history = useEditHistory("project", {group: t("command.group")});
+
   const current = sections.find((section) => section.id === active) ?? sections[0]!;
   const groups: {id: "project" | "reference" | "studio"; label: string}[] = [
     {id: "project", label: t("nav.project")},
@@ -106,7 +111,9 @@ export default function ProjectWorkspace() {
   return (
     <>
       <Panel className="w-[280px] shrink-0">
-        <PanelHeader title={t("workspace.title")} />
+        <PanelHeader title={t("workspace.title")}>
+          <HistoryButtons history={history} />
+        </PanelHeader>
         <PanelBody className="px-1.5 py-1">
           {groups.map((group) => (
             <div key={group.id} className="pb-2">

@@ -4,6 +4,7 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
+import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {stockRoutes, validRoute, routeFileName, type ScreenEntry, type StockRoute} from "@/lib/screens/files";
 import {convertScreen, createScreen, ejectStock, type Starter} from "@/lib/screens/project";
@@ -34,12 +35,13 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
     if (error) return;
     setBusy(true);
     try {
+      // Creating a screen is one undo step of the workspace: the files go to the trash, the route comes off.
       if (choice.kind === "stock") {
-        const result = await ejectStock(choice.route);
+        const result = await historyStep(screensHistory, t("history.created", {route: choice.route}), () => ejectStock(choice.route));
         if (result.error) throw new Error(result.error);
         onCreated(result.path, visual);
       } else {
-        const path = await createScreen(effectiveRoute, choice.starter, locale);
+        const path = await historyStep(screensHistory, t("history.created", {route: effectiveRoute}), () => createScreen(effectiveRoute, choice.starter, locale));
         onCreated(path, false);
       }
       onClose();
@@ -129,6 +131,22 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
   );
 }
 
+export const screensHistory = "screens";
+
+/** Converts as one undo step: undo puts the original back, redo converts again. */
+export async function convertWithUndo(entry: ScreenEntry, label: string): Promise<string[]> {
+  return historyStep(screensHistory, label, async () => {
+    let conversion = await untracked(() => convertScreen(entry));
+    addFileAction({
+      undo: () => conversion.undo.restore(),
+      redo: async () => {
+        conversion = await convertScreen(entry);
+      },
+    });
+    return conversion.notes;
+  });
+}
+
 export function ConvertDialog({entry, onClose, onConverted}: {entry: ScreenEntry; onClose(): void; onConverted(): void}) {
   const t = useT(screens);
   const [busy, setBusy] = useState(false);
@@ -136,13 +154,14 @@ export function ConvertDialog({entry, onClose, onConverted}: {entry: ScreenEntry
   const convert = async () => {
     setBusy(true);
     try {
-      const {undo, notes} = await convertScreen(entry);
+      const label = t("history.converted", {name: entry.route ?? entry.label});
+      const notes = await convertWithUndo(entry, label);
       onConverted();
       onClose();
       toast.success(t("convert.done"), {
         description: notes.length > 0 ? t("convert.notes", {count: notes.length}) : t("convert.backup"),
         duration: 12_000,
-        action: {label: t("convert.undo"), onClick: () => void undo.restore().then(() => toast(t("convert.restored")))},
+        action: {label: t("convert.undo"), onClick: () => undoLatest(screensHistory, label)},
       });
       void useProject.getState().validate();
     } catch (failure) {

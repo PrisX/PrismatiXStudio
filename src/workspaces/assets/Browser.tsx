@@ -17,6 +17,8 @@ import {includedBy, type LibraryEntry} from "@/lib/assets/library";
 import {useAssetMeta} from "@/lib/assets/meta";
 import {useAssetScan} from "@/lib/assets/scan";
 import {openExternally} from "@/components/studio/open-external";
+import {useHistoryHandle} from "@/lib/project/history";
+import {HistoryButtons} from "@/lib/project/history-buttons";
 import {EmptyState, IconButton, NewButton, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
 import {Slider} from "@/components/ui/slider";
@@ -29,6 +31,7 @@ import {
 import {CategoryGlyph, FolderGlyph, Thumb} from "./bits";
 import {
   addToCatalog, copyText, duplicateKeys, moveKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
+  assetsHistory,
 } from "./actions";
 import {useAssetsModel, useBrowserItems, type AssetsModel, type BrowserItem} from "./data";
 import {beginPointerDrag, useDrag} from "./drag";
@@ -57,6 +60,7 @@ const kindOptions: MediaKind[] = ["image", "portrait", "audio", "video", "font",
 
 function Toolbar({total, shown}: {total: number; shown: number}) {
   const t = useT(messages);
+  const history = useHistoryHandle(assetsHistory);
   const model = useAssetsModel();
   const characters = useProject((state) => state.characters);
   const collection = useAssetsUi((state) => state.collection);
@@ -184,6 +188,8 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           {value: "list", label: "", icon: Rows3, title: t("view.list")},
         ]}
       />
+      <ToolbarDivider />
+      <HistoryButtons history={history} />
       <ToolbarDivider />
       <IconButton icon={FolderPlus} label={t("action.newFolder")} shortcut="mod+shift+n" onClick={() => setDialogs({newFolder: {parent: collection.type === "folder" ? collection.rel : "Assets"}})} />
       <NewButton icon={Download} onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>

@@ -3,6 +3,7 @@ import {create} from "zustand";
 import {t} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {fs, shell} from "@/lib/host/bridge";
+import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import type {AssetCategory} from "@/lib/story/catalog";
@@ -17,8 +18,14 @@ import {useAssetTags} from "@/lib/assets/tags";
 import type {AssetsModel} from "./data";
 import {folderKey, folderOfKey, isFolderKey, useAssetsUi} from "./state";
 
-// What the workspace does to files. Every change can be undone from its
-// toast; moves and renames keep the game's references working.
+// What the workspace does to files. Every change is a step of the Assets
+// history (Ctrl+Z, or Undo on its toast); moves and renames keep the game's
+// references working. Deleted files go to the project trash, so undo brings
+// them back.
+
+export const assetsHistory = "assets";
+
+const undoAction = (label: string) => ({label: t(messages, "action.undo"), onClick: () => undoLatest(assetsHistory, label)});
 
 export interface ImportRequest {
   files: {rel: string; size: number; source: ImportSource}[];
@@ -90,7 +97,19 @@ export function planNeedsReview(plan: MovePlan): boolean {
 export async function performPlan(model: AssetsModel, plan: MovePlan, label: string) {
   const root = model.root;
   try {
-    const {undo, skipped, failed} = await applyMovePlan(plan, root);
+    const {undo, skipped, failed} = await historyStep(assetsHistory, label, async () => {
+      // The move plan undoes itself (files, references, manifest, tags) as one action.
+      const outcome = await untracked(() => applyMovePlan(plan, root));
+      let record = outcome.undo;
+      if (record.moves.length > 0) addFileAction({
+        undo: () => undoMovePlan(record, root).then(() => void useAssetScan.getState().scan()),
+        redo: async () => {
+          record = (await applyMovePlan(plan, root)).undo;
+          void useAssetScan.getState().scan();
+        },
+      });
+      return outcome;
+    });
     if (failed.length > 0) toast.error(t(messages, "toast.moveFailed", {count: failed.length}), {description: failed.slice(0, 3).join("\n")});
     if (undo.moves.length === 0) return;
     const ui = useAssetsUi.getState();
@@ -106,7 +125,7 @@ export async function performPlan(model: AssetsModel, plan: MovePlan, label: str
     const references = plan.editCount + plan.jsonEdits.length;
     toast.success(label, {
       description: references > 0 ? t(messages, "toast.referencesUpdated", {count: references}) + (skipped > 0 ? ` · ${t(messages, "toast.referencesSkipped", {count: skipped})}` : "") : undefined,
-      action: {label: t(messages, "action.undo"), onClick: () => void undoMovePlan(undo, root).then(() => toast(t(messages, "toast.undone")))},
+      action: undoAction(label),
       duration: 8000,
     });
     void useAssetScan.getState().scan();
@@ -137,24 +156,28 @@ export async function trashKeys(model: AssetsModel, keys: string[]) {
   const root = model.root;
   const paths = keys.map((key) => absOf(model, key));
   const results = await trashMany(paths, root);
-  const trashed = results.filter((result) => result.trashed).map((result) => ({trashed: result.trashed!, original: result.path}));
+  let trashed = results.filter((result) => result.trashed).map((result) => ({trashed: result.trashed!, original: result.path}));
   const failed = results.filter((result) => result.error);
   useAssetsUi.getState().select([]);
   await useProject.getState().refreshFiles();
   if (failed.length > 0) toast.error(t(messages, "toast.deleteFailed", {count: failed.length}), {description: failed[0]?.error});
   if (trashed.length === 0) return;
-  toast(t(messages, "toast.deleted", {count: trashed.length}), {
-    description: t(messages, "toast.deletedHint"),
-    action: {
-      label: t(messages, "action.undo"),
-      onClick: () => void restoreMany(trashed).then(async (count) => {
-        await useProject.getState().refreshFiles();
-        useAssetsUi.getState().select(trashed.map((item) => (isFolderKey(keys[0] ?? "") && keys.length === 1 ? folderKey(item.original.slice(root.length + 1)) : item.original)));
-        toast(t(messages, "toast.restored", {count}));
-      }),
+  const label = t(messages, "toast.deleted", {count: trashed.length});
+  addFileAction({
+    undo: async () => {
+      await restoreMany(trashed);
+      await useProject.getState().refreshFiles();
+      useAssetsUi.getState().select(trashed.map((item) => (isFolderKey(keys[0] ?? "") && keys.length === 1 ? folderKey(item.original.slice(root.length + 1)) : item.original)));
+      void useAssetScan.getState().scan();
     },
-    duration: 10000,
-  });
+    redo: async () => {
+      const again = await trashMany(trashed.map((item) => item.original), root);
+      trashed = again.filter((result) => result.trashed).map((result) => ({trashed: result.trashed!, original: result.path}));
+      useAssetsUi.getState().select([]);
+      void useAssetScan.getState().scan();
+    },
+  }, {scope: assetsHistory, label});
+  toast(label, {description: t(messages, "toast.deletedHint"), action: undoAction(label), duration: 10000});
   void useAssetScan.getState().scan();
 }
 
@@ -172,7 +195,7 @@ export function requestDelete(model: AssetsModel, keys: string[]) {
   else void trashKeys(model, keys);
 }
 
-export async function duplicateKeys(_model: AssetsModel, keys: string[]) {
+export async function duplicateKeys(model: AssetsModel, keys: string[]) {
   const created: string[] = [];
   for (const key of keys.filter((item) => !isFolderKey(item))) {
     const extension = /\.[^./]+$/u.exec(key)?.[0] ?? "";
@@ -186,12 +209,42 @@ export async function duplicateKeys(_model: AssetsModel, keys: string[]) {
   if (created.length === 0) return;
   await useProject.getState().refreshFiles();
   useAssetsUi.getState().select(created, {scroll: true});
-  toast.success(t(messages, "toast.duplicated", {count: created.length}));
+  const label = t(messages, "toast.duplicated", {count: created.length});
+  addFileAction(trashedFiles(created, model.root), {scope: assetsHistory, label});
+  toast.success(label, {action: undoAction(label)});
+}
+
+/** Undo for files an action created: they go to the project trash, and come back on redo. */
+export function trashedFiles(paths: string[], root: string) {
+  let trashed: {trashed: string; original: string}[] = [];
+  return {
+    undo: async () => {
+      const results = await trashMany(paths, root);
+      trashed = results.filter((result) => result.trashed).map((result) => ({trashed: result.trashed!, original: result.path}));
+      useAssetsUi.getState().select([]);
+      void useAssetScan.getState().scan();
+    },
+    redo: async () => {
+      await restoreMany(trashed);
+      void useAssetScan.getState().scan();
+    },
+  };
 }
 
 export async function createFolder(model: AssetsModel, parent: string, name: string) {
   const rel = [parent, name.trim()].filter(Boolean).join("/");
-  await fs.mkdir(`${model.root}/${rel}`);
+  const path = `${model.root}/${rel}`;
+  await fs.mkdir(path);
+  let trashed: string | null = null;
+  addFileAction({
+    undo: async () => {
+      trashed = (await fs.trash(path, model.root)).trashed;
+    },
+    redo: async () => {
+      if (trashed) await fs.restore(trashed, path);
+      else await fs.mkdir(path);
+    },
+  }, {scope: assetsHistory, label: t(messages, "history.newFolder", {name: rel})});
   await useProject.getState().refreshFiles();
   const ui = useAssetsUi.getState();
   ui.expandTo(rel);
@@ -206,7 +259,8 @@ export function revealKey(model: AssetsModel, key: string) {
 export async function addToCatalog(model: AssetsModel, entries: LibraryEntry[], kind?: string) {
   const fresh = entries.filter((entry) => !model.catalog.has(entry.rel));
   if (fresh.length === 0) return;
-  await useProject.getState().updateManifest((manifest) => ({
+  const label = t(messages, "toast.cataloged", {count: fresh.length});
+  await historyStep(assetsHistory, label, () => useProject.getState().updateManifest((manifest) => ({
     ...manifest,
     assets: [
       ...(manifest.assets ?? []),
@@ -217,48 +271,49 @@ export async function addToCatalog(model: AssetsModel, entries: LibraryEntry[], 
         source: entry.rel,
       })),
     ],
-  }));
-  toast.success(t(messages, "toast.cataloged", {count: fresh.length}));
+  })));
+  toast.success(label, {action: undoAction(label)});
 }
 
 export async function removeFromCatalog(rels: string[]) {
   const set = new Set(rels);
-  await useProject.getState().updateManifest((manifest) => ({
+  await historyStep(assetsHistory, t(messages, "catalog.remove"), () => useProject.getState().updateManifest((manifest) => ({
     ...manifest,
     assets: (manifest.assets ?? []).filter((entry) => !set.has(entry.source.replaceAll("\\", "/").replace(/^\.\//u, ""))),
-  }));
+  })));
 }
 
 export async function updateCatalogEntry(index: number, fields: {name?: string; kind?: string}) {
-  await useProject.getState().updateManifest((manifest) => {
+  await historyStep(assetsHistory, t(messages, "inspector.catalog"), () => useProject.getState().updateManifest((manifest) => {
     const assets = [...(manifest.assets ?? [])];
     const current = assets[index];
     if (!current) return manifest;
     assets[index] = {...current, ...fields};
     return {...manifest, assets};
-  });
+  }));
 }
 
 /** Adds a folder as a Story search root for a category (appended: earlier roots keep winning). */
 export async function addStoryRoot(category: AssetCategory, folder: string) {
-  await useProject.getState().updateManifest((manifest) => {
+  const label = t(messages, "toast.rootAdded", {folder, category});
+  await historyStep(assetsHistory, label, () => useProject.getState().updateManifest((manifest) => {
     const storyAssets = {...(manifest.storyAssets ?? {})} as Record<string, string[]>;
     const list = [...(storyAssets[category] ?? [])];
     if (!list.includes(folder)) list.push(folder);
     storyAssets[category] = list;
     return {...manifest, storyAssets};
-  });
-  toast.success(t(messages, "toast.rootAdded", {folder, category}));
+  }));
+  toast.success(label, {action: undoAction(label)});
 }
 
 export async function toggleInclude(folder: string, include: boolean) {
-  await useProject.getState().updateManifest((manifest) => {
+  await historyStep(assetsHistory, t(messages, "folder.include"), () => useProject.getState().updateManifest((manifest) => {
     const list = (manifest.resourceIncludes ?? []).filter((item) => item.replace(/\/+$/u, "") !== folder);
     if (include) list.push(folder);
     const next: ProjectManifest = {...manifest, resourceIncludes: list};
     if (list.length === 0) delete next.resourceIncludes;
     return next;
-  });
+  }));
 }
 
 export function addTag(model: AssetsModel, keys: string[], tag: string) {

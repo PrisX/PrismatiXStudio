@@ -7,6 +7,7 @@ import {assets as messages} from "@/lib/i18n/messages/assets";
 import {useRegisterCommands} from "@/lib/commands";
 import {isTauri, onFileDrop} from "@/lib/host/native";
 import {useNav} from "@/lib/nav";
+import {useEditHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {libraryCategories, type LibraryCategory} from "@/lib/assets/classify";
 import {formatBytes} from "@/lib/assets/format";
@@ -17,7 +18,7 @@ import {useAssetTags} from "@/lib/assets/tags";
 import {useStatusText} from "@/components/shell/status-slot";
 import {Panel} from "@/components/studio/primitives";
 import {
-  addToCatalog, copyText, duplicateKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
+  addToCatalog, assetsHistory, copyText, duplicateKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
 } from "./actions";
 import {Browser} from "./Browser";
 import {AssetsProvider, useBuildModel, type AssetsModel} from "./data";
@@ -171,6 +172,10 @@ export default function AssetsWorkspace() {
   useScanTriggers();
   useReveal(model);
   useCommands(model, searchRef);
+  useEditHistory(assetsHistory, {
+    group: t("ws.title"),
+    describe: (path) => (path.endsWith("/.prismatix-studio/assets.json") ? t("history.tags") : undefined),
+  });
 
   // Stop previews when leaving the workspace.
   useEffect(() => () => usePreviewPlayer.getState().stop(), []);

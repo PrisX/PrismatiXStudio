@@ -37,6 +37,9 @@ export const motion = defineMessages({
     "file.duplicate": "製作副本",
     "file.delete": "移到垃圾桶",
     "file.trashed": "已將 {name} 移到垃圾桶",
+    "file.duplicated": "複製 {name}",
+    "history.newEffect": "新增效果 {name}",
+    "history.newTimeline": "新增時間軸 {name}",
 
     "copy.line": "複製",
     "copy.insert": "插入到劇本游標處",
@@ -561,6 +564,9 @@ export const motion = defineMessages({
     "file.duplicate": "Duplicate",
     "file.delete": "Move to trash",
     "file.trashed": "Moved {name} to the trash",
+    "file.duplicated": "Duplicate {name}",
+    "history.newEffect": "New effect {name}",
+    "history.newTimeline": "New timeline {name}",
 
     "copy.line": "Copy",
     "copy.insert": "Insert at the Story cursor",

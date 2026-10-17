@@ -5,6 +5,7 @@ import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
+import {useEditHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
 import {PreviewControl} from "./PreviewControl";
@@ -33,6 +34,8 @@ function initialView(): PlayView {
 
 export default function PlayWorkspace() {
   const t = useT(messages);
+  // Play writes little (a sample journey); its undo has keys but no toolbar.
+  useEditHistory("play", {group: t("title")});
   const [view, setViewState] = useState<PlayView>(initialView);
   const reveal = useNav((state) => state.reveal);
   const log = usePlay((state) => state.log);

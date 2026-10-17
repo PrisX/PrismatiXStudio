@@ -4,7 +4,8 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
-import {useProject} from "@/lib/project/store";
+import {historyStep, undoLatest} from "@/lib/project/history";
+import {useProject, type SetTextOptions} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {storyFacts} from "@/lib/story/analyze";
 import {serializeStory, withChanges} from "@/lib/story/parse";
@@ -19,12 +20,13 @@ import {openExternally} from "@/components/studio/open-external";
 import {CodeEditor} from "@/components/studio/code-editor";
 import {CellInput, IssueLine, MiniButton, Snippet, TextButton} from "@/components/studio/form-bits";
 import {Block, UsageList} from "./DeclarationEditor";
+import {extensionsHistory} from "./history";
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const forbiddenInBody = /^\s*(?:\*|\[(?:macro|endmacro|id|var)(?:\s|\]))/u;
 
 /** Rewrites one macro block of a Story file; returns false when the macro is gone. */
-export function rewriteMacro(path: string, name: string, change: (block: BodyBlock) => BodyBlock | null): boolean {
+export function rewriteMacro(path: string, name: string, change: (block: BodyBlock) => BodyBlock | null, options: SetTextOptions = {}): boolean {
   const state = useProject.getState();
   const text = state.documents[path]?.text;
   if (text === undefined) return false;
@@ -38,7 +40,7 @@ export function rewriteMacro(path: string, name: string, change: (block: BodyBlo
     // Drop one blank line the block leaves behind.
     if (blocks[index]?.kind === "blank" && (index === 0 || blocks[index - 1]?.kind === "blank")) blocks.splice(index, 1);
   } else blocks[index] = next;
-  state.setText(path, serializeStory({...model, blocks}));
+  state.setText(path, serializeStory({...model, blocks}), options);
   return true;
 }
 
@@ -99,14 +101,13 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
       return;
     }
     setBodyDraft(null);
-    rewriteMacro(macro.path, macro.name, (block) => withChanges(block, {body: lines}));
+    // Typed in the code editor, which keeps its own undo.
+    rewriteMacro(macro.path, macro.name, (block) => withChanges(block, {body: lines}), {history: false});
   };
   const remove = () => {
-    const before = useProject.getState().documents[macro.path]?.text;
-    if (!rewriteMacro(macro.path, macro.name, () => null) || before === undefined) return;
-    toast(t("macro.deleted", {name: macro.name}), {
-      action: {label: t("macro.undo"), onClick: () => useProject.getState().setText(macro.path, before)},
-    });
+    const label = t("macro.deleted", {name: macro.name});
+    if (!rewriteMacro(macro.path, macro.name, () => null)) return;
+    toast(label, {action: {label: t("macro.undo"), onClick: () => undoLatest(extensionsHistory, label)}});
   };
   const moveTo = (target: string) => {
     const state = useProject.getState();
@@ -115,8 +116,10 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
     const block = storyFacts(macro.path, text).model.blocks.find((item) => item.kind === "macro" && macroName(item) === macro.name);
     if (!block) return;
     const lines = block.lines.map((line) => line.replace(/^[ \t]+(?=\[(?:end)?macro)/u, ""));
-    appendToStory(target, lines);
-    rewriteMacro(macro.path, macro.name, () => null);
+    void historyStep(extensionsHistory, t("macro.moved", {name: macro.name}), () => {
+      appendToStory(target, lines);
+      rewriteMacro(macro.path, macro.name, () => null);
+    });
     onMoved(target);
     toast.success(t("macro.moved", {name: macro.name}));
   };

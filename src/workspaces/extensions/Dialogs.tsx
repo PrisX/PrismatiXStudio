@@ -4,6 +4,7 @@ import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {fs} from "@/lib/host/bridge";
+import {historyStep} from "@/lib/project/history";
 import {join, useProject} from "@/lib/project/store";
 import {manifestTemplate, namespaceFor, scriptTemplate} from "@/lib/extensions/manifest";
 import {reservedStoryNames, type MacroDefinition, type ProjectStory} from "@/lib/extensions/stories";
@@ -12,6 +13,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {IssueLine, Snippet} from "@/components/studio/form-bits";
+import {extensionsHistory} from "./history";
 import {appendToStory} from "./MacroEditor";
 
 // A stable empty list: a selector returning a fresh `[]` re-renders forever.
@@ -56,12 +58,15 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
           return;
         }
       }
-      await fs.mkdir(join(root, folder));
-      await useProject.getState().writeJson(manifestPath, preview);
-      useProject.getState().setText(scriptPath, scriptTemplate(preview, `${id}.pxextension`), {immediate: true});
-      await useProject.getState().saveAll();
-      const registered = useProject.getState().manifest?.extensions ?? [];
-      await patchManifest(["extensions"], [...registered.filter((item) => item !== manifestRel), manifestRel]);
+      // One undo step: both files go to the project trash and the registration comes off.
+      await historyStep(extensionsHistory, t("new.created", {id}), async () => {
+        await fs.mkdir(join(root, folder));
+        await useProject.getState().writeJson(manifestPath, preview);
+        useProject.getState().setText(scriptPath, scriptTemplate(preview, `${id}.pxextension`), {immediate: true});
+        await useProject.getState().saveAll();
+        const registered = useProject.getState().manifest?.extensions ?? [];
+        await patchManifest(["extensions"], [...registered.filter((item) => item !== manifestRel), manifestRel]);
+      });
       toast.success(t("new.created", {id}));
       onOpenChange(false);
       onCreated(manifestPath);
@@ -134,13 +139,15 @@ export function NewMacroFileDialog({open, onOpenChange, onCreated}: {open: boole
     setBusy(true);
     try {
       const absolute = join(root, path);
-      const exists = (await fs.stat(absolute)).exists;
-      if (!exists) {
-        const lines = [...sharedHeader(t), "", "[macro pause_beat time=500ms]", "[wait %time]", "[endmacro]", ""];
-        useProject.getState().setText(absolute, lines.join("\n"), {immediate: true});
-        await useProject.getState().saveAll();
-      }
-      await patchManifest(["storyMacros"], [...existing, path]);
+      await historyStep(extensionsHistory, t("macroFile.created", {path}), async () => {
+        const exists = (await fs.stat(absolute)).exists;
+        if (!exists) {
+          const lines = [...sharedHeader(t), "", "[macro pause_beat time=500ms]", "[wait %time]", "[endmacro]", ""];
+          useProject.getState().setText(absolute, lines.join("\n"), {immediate: true});
+          await useProject.getState().saveAll();
+        }
+        await patchManifest(["storyMacros"], [...existing, path]);
+      });
       toast.success(t("macroFile.created", {path}));
       onOpenChange(false);
       onCreated(absolute);

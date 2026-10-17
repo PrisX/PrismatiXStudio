@@ -117,3 +117,22 @@ export function allTags(tags: Record<string, string[]>): {tag: string; count: nu
   for (const list of Object.values(tags)) for (const tag of list) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   return [...counts.entries()].map(([tag, count]) => ({tag, count})).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
+
+// Follow the file when it changes under the store (undo, an outside editor).
+useProject.subscribe((state, previous) => {
+  const root = useAssetTags.getState().root;
+  if (!root || !useAssetTags.getState().loaded || state.root !== root) return;
+  const path = filePath(root);
+  const text = state.documents[path]?.text;
+  if (text === undefined || text === previous.documents[path]?.text) return;
+  try {
+    const parsed = JSON.parse(text) as Partial<StudioAssetsFile>;
+    const {tags, format: _format, version: _version, ...rest} = parsed;
+    const next = tags && typeof tags === "object" ? tags : {};
+    if (JSON.stringify(next) === JSON.stringify(useAssetTags.getState().tags)) return;
+    extra = rest;
+    useAssetTags.setState({tags: next});
+  } catch {
+    // Half-written JSON: wait for the next change.
+  }
+});
