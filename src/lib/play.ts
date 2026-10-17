@@ -3,9 +3,16 @@ import {cli, on} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
 
-// The native Preview (`prismatix dev`), started from anywhere in the Studio.
-// One Preview runs at a time; its terminal output is kept, line by line and
-// parsed (diagnostics, host log, progress), for the Play console.
+// Playing the game from anywhere in the Studio. Two kinds:
+// - "game": the real Player (`prismatix run`), exactly what players get: every
+//   button, the project's own Save/Load/Settings screens, real saves.
+// - "live": the engine's safe Preview (`prismatix dev`), which reloads on every
+//   edit and can start at a line or show one screen, but only handles start,
+//   choices and its own checkpoint save/load (other buttons do nothing).
+// One runs at a time; its output is kept, line by line and parsed, for the
+// Play console.
+
+export type PlayMode = "game" | "live";
 
 /** One console line; `stream`, `text` and `at` are the raw output. */
 export type PlayLine = ConsoleEntry;
@@ -15,12 +22,17 @@ interface PlayState {
   status: "idle" | "starting" | "running" | "exited";
   /** `scene:line` or `scene:label` the Preview started at (null: the title). */
   at: string | null;
+  mode: PlayMode;
   exitCode: number | null;
   startedAt: number | null;
   exitedAt: number | null;
   log: PlayLine[];
-  /** `at` starts at a Story line or label; `route` previews one registered UI screen (`dev --route`). */
-  start(options?: {at?: string; route?: string}): Promise<void>;
+  /**
+   * Plays the real game from the title by default. `at` starts at a Story line
+   * or label and `route` shows one registered screen; both use the live Preview
+   * (as does `mode: "live"`), which can jump there.
+   */
+  start(options?: {at?: string; route?: string; mode?: PlayMode}): Promise<void>;
   stop(): Promise<void>;
   /** Stops and starts again at the same place. */
   restart(): Promise<void>;
@@ -40,6 +52,7 @@ export const usePlay = create<PlayState>((set, get) => ({
   processId: null,
   status: "idle",
   at: null,
+  mode: "game",
   exitCode: null,
   startedAt: null,
   exitedAt: null,
@@ -50,12 +63,17 @@ export const usePlay = create<PlayState>((set, get) => ({
     if (!root) return;
     if (get().processId) await get().stop();
     await useProject.getState().saveAll();
-    const args = ["dev", root, ...(options.route ? ["--route", options.route] : options.at ? ["--at", options.at] : [])];
+    const mode: PlayMode = options.mode ?? (options.at || options.route ? "live" : "game");
+    const args = mode === "game"
+      // The real Player, packed into the project's private build folder.
+      ? ["run", root, "--output", `${root}/.prismatix/run`]
+      : ["dev", root, ...(options.route ? ["--route", options.route] : options.at ? ["--at", options.at] : [])];
     set((state) => ({
       status: "starting",
       // The previous Preview's exit (if any) no longer concerns this one.
       processId: null,
       at: options.at ?? null,
+      mode,
       exitCode: null,
       startedAt: Date.now(),
       exitedAt: null,
@@ -82,8 +100,8 @@ export const usePlay = create<PlayState>((set, get) => ({
   },
 
   async restart() {
-    const at = get().at;
-    await get().start(at ? {at} : {});
+    const {at, mode} = get();
+    await get().start(at ? {at, mode} : {mode});
   },
 
   clear: () => set({log: []}),
@@ -112,6 +130,6 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
     status: "exited",
     exitCode: event.code,
     exitedAt: Date.now(),
-    log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`Preview exited (${event.code ?? "signal"})`)].slice(-maxLines),
+    log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`${usePlay.getState().mode === "game" ? "Game" : "Preview"} exited (${event.code ?? "signal"})`)].slice(-maxLines),
   }));
 });

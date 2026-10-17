@@ -104,8 +104,8 @@ export function TitleBar() {
         {root && (
           <button
             type="button"
-            onClick={() => (running ? void play.stop() : void play.start(cursor ? {at: cursor} : {}))}
-            title={running ? t("action.stop") : cursor ? `${t("action.playHere")} · ${cursor}` : t("action.play")}
+            onClick={() => (running ? void play.stop() : void play.start())}
+            title={running ? t("action.stop") : cursor ? `${t("action.play")} · ${t("action.playHere")}: Shift+F5 (${cursor})` : t("action.play")}
             className={cn(
               "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150",
               running ? "border border-edge-strong bg-surface text-foreground hover:bg-surface-3" : "bg-primary text-primary-foreground hover:bg-[#cfcfcf]",

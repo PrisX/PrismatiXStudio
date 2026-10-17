@@ -45,8 +45,9 @@ function AppCommands() {
     {id: "play.toggle", title: t("action.play"), icon: Play, shortcut: "f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null, run: () => {
         const play = usePlay.getState();
+        // F5 plays the real game from its title, exactly as players get it.
         if (play.status === "running") void play.stop();
-        else void play.start({at: useStoryCursor.getState().at ?? undefined});
+        else void play.start();
       }},
     ...([
       ["docs", t("action.openDocs"), BookOpen],
@@ -57,8 +58,9 @@ function AppCommands() {
       id: `project.open.${item}`, title, icon, group: t("palette.group.general"),
       enabled: () => root !== null, run: () => useNav.getState().show({workspace: "project", item}),
     })),
-    {id: "play.fromStart", title: `${t("action.play")} (title)`, icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
-      enabled: () => root !== null, run: () => void usePlay.getState().start()},
+    {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
+      enabled: () => root !== null && useStoryCursor.getState().at !== null,
+      run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
   ], [t, root]);
   return null;
 }
