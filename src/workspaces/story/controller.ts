@@ -705,7 +705,9 @@ export function emptyDraftBackspace() {
 export function leaveDraft(focus = true) {
   const {draft} = useEditor.getState();
   if (!draft) return;
-  if (draft.text.trim().length > 0 && !draft.text.startsWith("/")) commitDraft(focus ? "select" : "none");
+  // An unfinished "/" command or "@" speaker pick is not a line to keep.
+  const unfinished = draft.text.startsWith("/") || /^@\S*$/u.test(draft.text);
+  if (draft.text.trim().length > 0 && !unfinished) commitDraft(focus ? "select" : "none");
   else {
     useEditor.setState({draft: null, menuOpen: false, picker: null});
     if (focus) focusSurface();

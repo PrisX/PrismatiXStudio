@@ -416,6 +416,8 @@ async function handleExternalChange(path: string, exists: boolean) {
     }
     for (const listener of reloadListeners) listener(path);
   }
+  // A Story edited in another editor (or by git) keeps its save-identity map in step too.
+  if (exists && path.endsWith(".pxstory") && state.root) await syncStoryIds(state.root, path);
   scheduleRefresh(path);
 }
 
