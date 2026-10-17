@@ -1,6 +1,6 @@
 import {create} from "zustand";
 import {cli, on} from "@/lib/host/bridge";
-import {useProject} from "@/lib/project/store";
+import {syncStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
 
 // Playing the game from anywhere in the Studio. Two kinds:
@@ -62,6 +62,9 @@ export const usePlay = create<PlayState>((set, get) => ({
     if (!root) return;
     if (get().processId) await get().stop();
     await useProject.getState().saveAll();
+    // Stories edited outside the Studio may have stale save-identity maps.
+    await Promise.all(useProject.getState().scenes.flatMap((scene) =>
+      Object.values(scene.sources).map((path) => syncStoryIds(root, path))));
     // Only showing one screen needs the live Preview; everything else is the real game.
     const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
     const args = mode === "game"

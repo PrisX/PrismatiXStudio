@@ -136,6 +136,16 @@ export interface CliRecord {
   [key: string]: unknown;
 }
 
+export type StoryIdsSync =
+  | {status: "none" | "no-sdk" | "unchanged"}
+  | {status: "updated"; added: number; removed: number}
+  | {status: "failed"; diagnostics: {code?: string; message?: string}[]};
+
+export const story = {
+  /** Bring a Story's save-identity sidecar in line with its saved text. */
+  syncIds: (projectRoot: string, path: string) => call<StoryIdsSync>("story.syncIds", {projectRoot, path}),
+};
+
 export const cli = {
   locate: (projectRoot?: string) =>
     call<{cli: string | null; source: "project" | "engine" | null; sdk: string | null}>("cli.locate", {projectRoot}),

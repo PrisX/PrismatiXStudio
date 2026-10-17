@@ -36,7 +36,7 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
   }
 }
 
-async function writeAtomic(file: string, data: string | Buffer) {
+export async function writeAtomic(file: string, data: string | Buffer) {
   await mkdir(path.dirname(file), {recursive: true});
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(temporary, data);

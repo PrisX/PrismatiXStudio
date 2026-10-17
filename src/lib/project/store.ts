@@ -1,5 +1,5 @@
 import {create} from "zustand";
-import {app, call, cli, fs, on, type CliRecord, type FileEntry} from "@/lib/host/bridge";
+import {app, call, cli, fs, on, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
 import type {
   CharacterDocument,
   CharacterInfo,
@@ -337,9 +337,24 @@ async function saveDocument(path: string) {
     });
     selfWrites.set(path, Date.now());
     const root = state.root;
+    if (root && path.endsWith(".pxstory")) await syncStoryIds(root, path);
     if (root && (path === state.manifestPath || path.endsWith(".pxcharacter") || path.endsWith(".pxindex"))) await useProject.getState().reload();
   } catch {
     useProject.setState((current) => ({documents: {...current.documents, [path]: {...current.documents[path]!, saving: false}}}));
+  }
+}
+
+/**
+ * A Story with `; @prismatix-ids` keeps save identities in a sidecar that
+ * must list exactly its operations. Every save updates it: unchanged lines
+ * keep their identity, new or rewritten ones get a fresh one.
+ */
+export async function syncStoryIds(root: string, path: string) {
+  selfWrites.set(`${path}.pxids.json`, Date.now());
+  try {
+    await story.syncIds(root, path);
+  } catch {
+    // An unparsable Story is reported by validation; the next save retries.
   }
 }
 
