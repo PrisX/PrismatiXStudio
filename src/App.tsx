@@ -1,9 +1,12 @@
 import {Suspense, useEffect} from "react";
-import {BookOpen, Database, Languages, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, Compass, Database, Keyboard, Languages, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
+import {help} from "@/lib/i18n/messages/help";
+import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
@@ -17,14 +20,36 @@ import {StatusBar} from "@/components/shell/StatusBar";
 import {CommandPalette} from "@/components/shell/CommandPalette";
 import {Home} from "@/components/shell/Home";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
+import {Cheatsheet} from "@/components/shell/Cheatsheet";
+import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 
 let launchOpened = false;
 
 function AppCommands() {
   const t = useT(common);
+  const th = useT(help);
   const root = useProject((state) => state.root);
+  // First project ever opened: offer the tour once, without getting in the way.
+  useEffect(() => {
+    if (!root || tourOffered()) return;
+    markTourOffered();
+    const timer = setTimeout(() => toast(th("tour.offer"), {
+      description: th("tour.offer.body"),
+      duration: 12_000,
+      action: {label: th("tour.offer.start"), onClick: () => useHelp.getState().startTour()},
+    }), 1200);
+    return () => clearTimeout(timer);
+  }, [root, th]);
   useRegisterCommands(() => [
+    {id: "help.shortcuts", title: th("shortcuts"), icon: Keyboard, shortcut: "f1", allowInInput: true, group: t("palette.group.general"),
+      run: () => useHelp.getState().setCheatsheetOpen(true)},
+    {id: "help.shortcuts.slash", title: th("shortcuts"), shortcut: "mod+/", allowInInput: true, hidden: true, group: t("palette.group.general"),
+      run: () => useHelp.getState().setCheatsheetOpen(true)},
+    {id: "help.shortcuts.question", title: th("shortcuts"), shortcut: "shift+?", hidden: true, group: t("palette.group.general"),
+      run: () => useHelp.getState().setCheatsheetOpen(true)},
+    {id: "help.tour", title: th("tour"), icon: Compass, group: t("palette.group.general"),
+      enabled: () => root !== null, run: () => useHelp.getState().startTour()},
     {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
       run: () => useNav.getState().setPaletteOpen(true)},
     {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,
@@ -61,7 +86,7 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, root]);
+  ], [t, th, root]);
   return null;
 }
 
@@ -70,7 +95,7 @@ function Workspace() {
   const entry = workspaces.find((item) => item.id === active) ?? workspaces[0]!;
   const Component = entry.component;
   return (
-    <main className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
+    <main data-tour="workspace" className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
       <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
         <WorkspaceBoundary key={entry.id} name={entry.id}>
           <Component />
@@ -157,6 +182,8 @@ export default function App() {
       <AppCommands />
       {root && <ExtensionCatalogSync key={root} />}
       <CommandPalette />
+      <Cheatsheet />
+      {root && <Tour />}
       <Toaster position="bottom-right" toastOptions={{className: "glass-strong !bg-popover !border-white/10"}} />
     </TooltipProvider>
   );

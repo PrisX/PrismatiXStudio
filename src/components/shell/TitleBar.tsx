@@ -1,4 +1,4 @@
-import {Check, ChevronDown, Command as CommandIcon, Languages, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, Keyboard, Languages, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useAppearance} from "@/lib/appearance";
+import {useHelp} from "@/lib/help";
+import {help} from "@/lib/i18n/messages/help";
 
 /** The PrismatiX mark: a faceted prism, lit from the upper left. */
 export function PrismMark({className}: {className?: string}) {
@@ -97,6 +99,7 @@ export function TitleBar() {
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
+          data-tour="palette"
           className="no-drag absolute left-1/2 flex h-7 w-[min(420px,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-faint-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
         >
           <CommandIcon className="size-3.5" strokeWidth={1.75} />
@@ -107,10 +110,12 @@ export function TitleBar() {
 
       <div className="no-drag ml-auto flex items-center gap-1.5">
         {root && <ValidationPill />}
+        <HelpMenu />
         {root && (
           <button
             type="button"
             onClick={() => (running ? void play.stop() : void play.start())}
+            data-tour="play"
             title={running ? t("action.stop") : cursor ? `${t("action.play")} · ${t("action.playHere")}: Shift+F5 (${cursor})` : t("action.play")}
             className={cn(
               "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150",
@@ -137,5 +142,36 @@ export function TitleBar() {
         )}
       </div>
     </header>
+  );
+}
+
+function HelpMenu() {
+  const t = useT(help);
+  const root = useProject((state) => state.root);
+  const setCheatsheetOpen = useHelp((state) => state.setCheatsheetOpen);
+  const startTour = useHelp((state) => state.startTour);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={t("menu")}
+        data-tour="help"
+        className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+      >
+        <CircleHelp className="size-4" strokeWidth={1.75} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onSelect={() => setCheatsheetOpen(true)}>
+          <Keyboard /> {t("shortcuts")}
+          <ShortcutKeys shortcut="f1" className="ml-auto" />
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!root} onSelect={() => startTour()}>
+          <Compass /> {t("tour")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => useNav.getState().show({workspace: "project", item: "docs"})} disabled={!root}>
+          <BookOpen /> {t("docs")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
