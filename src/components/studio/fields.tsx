@@ -102,27 +102,50 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
     const element = event.currentTarget;
     if (event.button !== 0 || document.activeElement === element) return;
     event.preventDefault();
-    const start = value ?? Number(placeholder);
+    const initial = value ?? Number(placeholder);
+    let current = Number.isFinite(initial) ? initial : 0;
+    // Value moved but not yet a whole step; the clamp absorbs any overshoot,
+    // so turning back at a limit responds at once instead of feeling stuck.
+    let pending = 0;
     let travel = 0;
     let last = {x: event.clientX, y: event.clientY};
     let active = false;
+    // A step per pixel. Fine-step fields with a small range (0–1 opacity,
+    // 0–2 scale) cross it in about 300px instead, or they barely move.
+    const range = min !== undefined && max !== undefined ? max - min : Infinity;
+    const perPixel = step < 1 && range <= 10 ? Math.max(step, range / 300) : step;
     const move = (moveEvent: PointerEvent) => {
       // Under pointer lock the pointer doesn't move; movementX/Y still do.
       const locked = document.pointerLockElement === element;
       const dx = locked ? moveEvent.movementX : moveEvent.clientX - last.x;
       const dy = locked ? moveEvent.movementY : moveEvent.clientY - last.y;
       last = {x: moveEvent.clientX, y: moveEvent.clientY};
-      travel += dx - dy;
+      const pixels = dx - dy;
       if (!active) {
+        travel += pixels;
         if (Math.abs(travel) < 3) return;
         active = true;
         setScrubbing(true);
         element.requestPointerLock?.()?.catch?.(() => undefined);
       }
+      // Fast flicks cover more ground; slow drags stay precise.
+      const speed = Math.abs(pixels);
+      const accel = speed > 6 ? Math.min(8, speed / 6) : 1;
       const factor = moveEvent.shiftKey ? 10 : moveEvent.altKey ? 0.1 : 1;
-      const next = round((Number.isFinite(start) ? start : 0) + Math.round(travel / 3) * step * factor);
+      const quantum = step * factor;
+      pending += pixels * accel * perPixel * factor;
+      const steps = Math.trunc(pending / quantum);
+      if (steps === 0) return;
+      pending -= steps * quantum;
+      const places = Math.min(6, Math.max(decimals, (String(quantum).split(".")[1] ?? "").length));
+      const next = Number(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, current + steps * quantum)).toFixed(places));
+      if (next === current) {
+        pending = 0;
+        return;
+      }
+      current = next;
       setDraft(String(next));
-      if (next !== value) onCommit(next);
+      onCommit(next);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);

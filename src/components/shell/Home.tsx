@@ -9,7 +9,7 @@ import {isTauri, pickFolder} from "@/lib/host/native";
 import {useProject, join} from "@/lib/project/store";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
-import {Field, inputClass, SwitchInput, TextInput} from "@/components/studio/fields";
+import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Card, CardFooter, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 
@@ -138,13 +138,17 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
             />
           </Field>
           <Field label={t("create.locale")}>
-            <select value={locale} onChange={(event) => setLocale(event.target.value)} className={inputClass}>
-              <option value="zh-TW">繁體中文 (zh-TW)</option>
-              <option value="ja-JP">日本語 (ja-JP)</option>
-              <option value="en-US">English (en-US)</option>
-              <option value="zh-CN">简体中文 (zh-CN)</option>
-              <option value="ko-KR">한국어 (ko-KR)</option>
-            </select>
+            <Picker
+              value={locale}
+              onCommit={(value) => value && setLocale(value)}
+              options={[
+                {value: "zh-TW", label: "繁體中文", detail: "zh-TW"},
+                {value: "ja-JP", label: "日本語", detail: "ja-JP"},
+                {value: "en-US", label: "English", detail: "en-US"},
+                {value: "zh-CN", label: "简体中文", detail: "zh-CN"},
+                {value: "ko-KR", label: "한국어", detail: "ko-KR"},
+              ]}
+            />
           </Field>
           {error && <p className="rounded-md bg-danger/10 px-3 py-2 font-mono text-2xs whitespace-pre-wrap text-danger">{error}</p>}
         </div>

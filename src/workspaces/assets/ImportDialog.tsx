@@ -16,7 +16,7 @@ import {
   storyAssetsWith, type ImportItem, type ImportOptions, type ImportProgress, type ImportResult,
 } from "@/lib/assets/importer";
 import {useAssetScan} from "@/lib/assets/scan";
-import {inputClass, Picker} from "@/components/studio/fields";
+import {Picker} from "@/components/studio/fields";
 import {Pill} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -330,13 +330,12 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                         </span>
                         <span className="flex min-w-0 items-center gap-1" title={describe(item.auto.reason)}>
                           <CategoryGlyph category={item.category} />
-                          <select
+                          <Picker
                             value={item.category}
-                            onChange={(event) => setCategory([item.id], event.target.value as LibraryCategory)}
-                            className={cn(inputClass, "h-6 min-w-0 flex-1 px-1 text-2xs")}
-                          >
-                            {categoriesForKind(item.kind).map((category) => <option key={category} value={category}>{t(`category.${category}`)}</option>)}
-                          </select>
+                            onCommit={(value) => value && setCategory([item.id], value as LibraryCategory)}
+                            options={categoriesForKind(item.kind).map((category) => ({value: category, label: t(`category.${category}`)}))}
+                            className="h-6 min-w-0 flex-1 text-2xs"
+                          />
                           {item.category === item.auto.category && item.auto.reason.kind !== "type" && <Sparkles className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
                         </span>
                         <span className="flex min-w-0 items-center gap-1.5">
@@ -351,14 +350,13 @@ export function ImportDialog({request}: {request: ImportRequest}) {
               {filter !== "all" && filter !== "duplicates" && shown.length > 1 && (
                 <div className="hairline-t flex items-center gap-2 px-3 py-1.5 text-2xs text-muted-foreground">
                   <span>{t("import.moveShown", {count: shown.length})}</span>
-                  <select
-                    value=""
-                    onChange={(event) => event.target.value && setCategory(shown.map((item) => item.id), event.target.value as LibraryCategory)}
-                    className={cn(inputClass, "h-6 w-40 px-1 text-2xs")}
-                  >
-                    <option value="">{t("import.chooseCategory")}</option>
-                    {libraryCategories.map((category) => <option key={category} value={category}>{t(`category.${category}`)}</option>)}
-                  </select>
+                  <Picker
+                    value={undefined}
+                    placeholder={t("import.chooseCategory")}
+                    onCommit={(value) => value && setCategory(shown.map((item) => item.id), value as LibraryCategory)}
+                    options={libraryCategories.map((category) => ({value: category, label: t(`category.${category}`)}))}
+                    className="h-6 w-40 text-2xs"
+                  />
                 </div>
               )}
             </div>
