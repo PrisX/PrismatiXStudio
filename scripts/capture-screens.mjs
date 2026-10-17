@@ -23,7 +23,7 @@ if (!project) {
 const out = path.resolve(positional[1] ?? ".impeccable/review");
 const width = Number(option("width", 1440));
 const height = Number(option("height", 900));
-const all = ["story", "flow", "cast", "assets", "screens", "motion", "play", "ship", "extensions", "project"];
+const all = ["story", "flow", "cast", "assets", "screens", "gameflow", "motion", "play", "ship", "extensions", "project"];
 const wanted = (option("ws", "") || all.join(",")).split(",");
 const base = option("url", "http://localhost:1420");
 

@@ -4,6 +4,7 @@ import type {Point} from "@/lib/flow/layout";
 
 // Node positions the author placed, kept per project in
 // <project>/.prismatix-studio/flow.json (Studio metadata, safe to delete).
+// Game flow keeps its own in gameflow.json the same way.
 
 interface FlowFile {
   format: "PrismatiXStudioFlow";
@@ -12,8 +13,8 @@ interface FlowFile {
   [key: string]: unknown;
 }
 
-export function flowFilePath(root: string): string {
-  return `${root}/.prismatix-studio/flow.json`;
+export function flowFilePath(root: string, file = "flow.json"): string {
+  return `${root}/.prismatix-studio/${file}`;
 }
 
 const viewports = new Map<string, {x: number; y: number; zoom: number}>();
@@ -53,7 +54,7 @@ function parsePositions(text: string | null): {positions: Map<string, Point>; ex
   return {positions, extra: rest};
 }
 
-export function useSavedPositions(root: string | null): {
+export function useSavedPositions(root: string | null, file = "flow.json"): {
   ready: boolean;
   positions: Map<string, Point>;
   save(positions: ReadonlyMap<string, Point>, options?: SaveOptions): void;
@@ -64,7 +65,7 @@ export function useSavedPositions(root: string | null): {
   const pending = useRef<Pending | null>(null);
   // The text this hook last wrote; any other text of the file (undo, an outside edit) is taken in.
   const written = useRef<string | null>(null);
-  const path = root ? flowFilePath(root) : null;
+  const path = root ? flowFilePath(root, file) : null;
   const text = useProject((project) => (path ? project.documents[path]?.text : undefined));
 
   useEffect(() => {
@@ -99,19 +100,19 @@ export function useSavedPositions(root: string | null): {
   const save = useCallback((positions: ReadonlyMap<string, Point>, options: SaveOptions = {}) => {
     if (!root) return;
     setState((current) => ({...current, positions: new Map(positions)}));
-    const file: FlowFile = {
+    const contents: FlowFile = {
       format: "PrismatiXStudioFlow",
       version: 1,
       ...extra.current,
       positions: Object.fromEntries([...positions].map(([key, point]) => [key, {x: Math.round(point.x), y: Math.round(point.y)}])),
     };
-    const next = `${JSON.stringify(file, null, 2)}\n`;
-    pending.current = {path: flowFilePath(root), text: next, history: options.history !== false || pending.current?.history === true};
+    const next = `${JSON.stringify(contents, null, 2)}\n`;
+    pending.current = {path: flowFilePath(root, file), text: next, history: options.history !== false || pending.current?.history === true};
     written.current = next;
     clearTimeout(timer.current);
     if (options.immediate) flushPending(pending);
     else timer.current = setTimeout(flushPending, 400, pending);
-  }, [root]);
+  }, [root, file]);
 
   useEffect(() => () => {
     clearTimeout(timer.current);

@@ -35,7 +35,7 @@ async function flush() {
   await useProject.getState().saveAll();
 }
 
-export type Starter = "blank" | "menu" | "overlay";
+export type Starter = "blank" | "menu" | "overlay" | "splash";
 
 export async function createScreen(route: string, starter: Starter, locale: "zh-TW" | "en"): Promise<string> {
   const store = useProject.getState();
@@ -55,6 +55,17 @@ export async function createScreen(route: string, starter: Starter, locale: "zh-
     const heading = createNode("Text", locale, scale);
     heading.props = {...heading.props, name: "Heading", position: [Math.round(144 * scale), Math.round(300 * scale)], size: [Math.round(1200 * scale), Math.round(110 * scale)], text: file, fontSize: Math.round(80 * scale)};
     rootNode.children = [backdrop, heading, createPattern("titleMenu", locale, scale)];
+  } else if (starter === "splash") {
+    // A startup (logo) screen: the game's name centred on black.
+    const backdrop = createNode("ColorRect", locale, scale);
+    backdrop.props = {name: "Backdrop", fill: true, color: "#000000FF"};
+    const logo = createNode("Text", locale, scale);
+    const name = store.manifest?.name ?? file;
+    logo.props = {
+      ...logo.props, name: "Logo", text: name, fontSize: Math.round(72 * scale), horizontalAlignment: "Center", verticalAlignment: "Center",
+      position: [0, Math.round(height / 2 - 80 * scale)], size: [width, Math.round(160 * scale)],
+    };
+    rootNode.children = [backdrop, logo];
   } else if (starter === "overlay") {
     const scrim = createNode("ColorRect", locale, scale);
     scrim.props = {name: "Scrim", fill: true, color: "#000000B3"};

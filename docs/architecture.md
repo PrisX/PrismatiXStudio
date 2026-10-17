@@ -76,7 +76,7 @@ src-tauri/icons/app-icon.png`.
   columns, identical keys). Never hard-code UI text in components.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
-  Global keys already taken: mod+1…9, mod+, (workspaces), mod+k, mod+shift+p,
+  Global keys already taken: mod+1…9, mod+shift+5, mod+, (workspaces), mod+k, mod+shift+p,
   mod+s, mod+shift+b (validate), F5 / shift+F5 (play). A workspace may reuse a
   global key only while focus is inside its own canvas (Screens uses mod+1 for
   100% zoom on its canvas); plain-letter shortcuts likewise act only when the

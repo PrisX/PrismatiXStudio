@@ -7,7 +7,7 @@ import {useNav, type WorkspaceId} from "@/lib/nav";
 
 export interface TourStep {
   /** Message keys are `tour.<id>.title` and `tour.<id>.body`. */
-  id: "welcome" | "rail" | "story" | "flow" | "cast" | "assets" | "screens" | "motion" | "play" | "ship" | "palette" | "validation" | "help";
+  id: "welcome" | "rail" | "story" | "flow" | "cast" | "assets" | "screens" | "gameflow" | "motion" | "play" | "ship" | "palette" | "validation" | "help";
   /** `[data-tour="…"]` to spotlight; none centres the card. */
   target?: string;
   /** Workspace to show first. */
@@ -24,6 +24,7 @@ export const tourSteps: TourStep[] = [
   {id: "cast", workspace: "cast", target: "workspace", placement: "inside"},
   {id: "assets", workspace: "assets", target: "workspace", placement: "inside"},
   {id: "screens", workspace: "screens", target: "workspace", placement: "inside"},
+  {id: "gameflow", workspace: "gameflow", target: "workspace", placement: "inside"},
   {id: "motion", workspace: "motion", target: "workspace", placement: "inside"},
   {id: "play", target: "play", placement: "bottom"},
   {id: "ship", workspace: "ship", target: "workspace", placement: "inside"},

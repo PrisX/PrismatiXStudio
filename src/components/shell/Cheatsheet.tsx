@@ -58,6 +58,17 @@ function inPlaceKeys(workspace: WorkspaceId, t: Translate<HelpKey>): KeyGroup[] 
       {keys: ["rightclick"], label: both("canvas.flow.menu")},
     ],
   }];
+  if (workspace === "gameflow") return [{
+    title: both("canvas.gameflow"),
+    items: [
+      {keys: ["drag"], label: both("canvas.flow.pan")},
+      {keys: ["wheel"], label: both("canvas.flow.zoom")},
+      {keys: ["doubleclick"], label: both("canvas.gameflow.open")},
+      {keys: ["drag"], label: both("canvas.gameflow.connect")},
+      {keys: ["drag"], label: both("canvas.gameflow.newScreen")},
+      {keys: ["rightclick"], label: both("canvas.gameflow.menu")},
+    ],
+  }];
   return [];
 }
 

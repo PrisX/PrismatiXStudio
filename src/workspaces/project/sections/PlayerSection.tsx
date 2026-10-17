@@ -626,7 +626,7 @@ function OtherSettingsGroup() {
   const settings = (manifest?.settings ?? {}) as Record<string, unknown>;
   const others = Object.keys(settings).filter((key) => !coveredKeys.has(key));
   const [newKey, setNewKey] = React.useState("");
-  const known = ["player.uiData", "player.musicTracks", "player.dockArea", "player.choiceLayout", "player.textureBudgetMiB", "player.presentationTransitions", "authoring.uiContract"];
+  const known = ["player.uiData", "player.musicTracks", "player.dockArea", "player.choiceLayout", "player.textureBudgetMiB", "player.presentationTransitions", "player.navigation", "authoring.uiContract"];
   return (
     <SettingGroup title={t("player.other")} description={t("player.other.description")} keys={[]}>
       {others.map((key) => (

@@ -6,6 +6,7 @@ export type WorkspaceId =
   | "cast"
   | "assets"
   | "screens"
+  | "gameflow"
   | "motion"
   | "play"
   | "ship"
