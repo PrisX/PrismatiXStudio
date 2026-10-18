@@ -1,5 +1,5 @@
-import {lazy, Suspense, useEffect} from "react";
-import {BookOpen, Compass, Database, Keyboard, Languages, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {lazy, Suspense, useEffect, useState} from "react";
+import {BookOpen, Compass, Database, Keyboard, Languages, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
@@ -23,15 +23,20 @@ import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
+import {library} from "@/lib/i18n/messages/library";
+import {openLibrary, useLibrary} from "@/components/library/store";
 
 let launchOpened = false;
 
 // The import dialog for drops outside the Assets workspace, loaded with the first project.
 const GlobalImport = lazy(() => import("@/workspaces/assets/GlobalImport"));
+// The preset library (範本庫), loaded the first time it opens.
+const LibraryDialog = lazy(() => import("@/components/library/LibraryDialog"));
 
 function AppCommands() {
   const t = useT(common);
   const th = useT(help);
+  const tl = useT(library);
   const root = useProject((state) => state.root);
   // First project ever opened: offer the tour once, without getting in the way.
   useEffect(() => {
@@ -64,6 +69,8 @@ function AppCommands() {
       icon: entry.icon,
       run: () => useNav.getState().go(entry.id),
     })),
+    {id: "library.open", title: tl("open"), icon: Library, keywords: tl("open.keywords"), group: t("palette.group.project"),
+      enabled: () => root !== null, run: () => openLibrary()},
     {id: "project.save", title: t("action.saveAll"), icon: Save, shortcut: "mod+s", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null, run: () => void useProject.getState().saveAll()},
     {id: "project.validate", title: t("action.validate"), icon: RefreshCw, shortcut: "mod+shift+b", allowInInput: true, group: t("palette.group.project"),
@@ -87,8 +94,20 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, root]);
+  ], [t, th, tl, root]);
   return null;
+}
+
+/** Mounts the library once it has been opened (and keeps it, so it reopens at once). */
+function LibraryHost() {
+  const open = useLibrary((state) => state.open);
+  const root = useProject((state) => state.root);
+  const [used, setUsed] = useState(false);
+  useEffect(() => {
+    if (open) setUsed(true);
+  }, [open]);
+  if (!root || (!open && !used)) return null;
+  return <Suspense fallback={null}><LibraryDialog /></Suspense>;
 }
 
 function Workspace() {
@@ -186,6 +205,7 @@ export default function App() {
       <AppCommands />
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
+      <LibraryHost />
       <CommandPalette />
       <Cheatsheet />
       {root && <Tour />}

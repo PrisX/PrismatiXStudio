@@ -7,11 +7,15 @@ import "@xyflow/react/dist/base.css";
 import "../../flow/flow.css";
 import {toast} from "sonner";
 import {
-  ArrowRight, BookOpen, FilePlus2, Flag, House, LayoutTemplate, LogOut, Play, Power, Sparkles, Square, SquareStack, X, type LucideIcon,
+  ArrowRight, BookOpen, FilePlus2, Flag, House, LayoutTemplate, Library, LogOut, Play, Power, Sparkles, Square, SquareStack, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {gameflowMessages} from "@/lib/i18n/messages/gameflow";
+import {library as libraryMessages} from "@/lib/i18n/messages/library";
+import {libraryItems} from "@/lib/library/catalog";
+import {openLibrary} from "@/components/library/store";
+import {addLibraryItem} from "@/components/library/apply";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useRegisterCommands} from "@/lib/commands";
 import {undoLatest} from "@/lib/project/history";
@@ -92,6 +96,8 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
   const ready = everReady.current;
   const t = useT(gameflowMessages);
   const ts = useT(screens);
+  const tl = useT(libraryMessages);
+  const locale = useLocale((state) => state.locale);
   const reactFlow = useReactFlow<CardFlowNode, NavFlowEdge>();
   const root = useProject((state) => state.root);
   const selection = useGameflowUi((state) => state.selection);
@@ -359,8 +365,9 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
     {id: "create", title: t("search.group.create")},
     {id: "startup", title: t("search.group.startup")},
     {id: "stock", title: t("search.group.stock")},
+    {id: "library", title: tl("gameflow.group")},
     {id: "nodes", title: t(search?.from ? "search.group.connect" : "search.group.nodes")},
-  ], [t, search?.from]);
+  ], [t, tl, search?.from]);
 
   const searchEntries = useMemo((): NodeSearchEntry[] => {
     if (!search) return [];
@@ -416,6 +423,23 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
               else useGameflowUi.getState().forget(id);
             });
           },
+        });
+      }
+    }
+    // Ready-made screens from the preset library (範本庫), added as one undo step here.
+    if (!from) {
+      entries.push({
+        id: "library.browse", group: "library", icon: Library, tint: "var(--cat-system)", label: tl("gameflow.browse"), hint: tl("gameflow.browse.hint"),
+        keywords: `${bothLanguages(libraryMessages, "title")} ${tl("open.keywords")}`,
+        run: () => openLibrary({scope: gameflowHistory}),
+      });
+      for (const item of libraryItems) {
+        if (item.kind !== "screens") continue;
+        entries.push({
+          id: `library:${item.id}`, group: "library", icon: item.category === "splash" ? Sparkles : LayoutTemplate, tint: "var(--cat-system)",
+          label: locale === "en" ? item.name.en : item.name.zh, detail: item.style, hint: locale === "en" ? item.description.en : item.description.zh,
+          keywords: `${item.name.zh} ${item.name.en} ${item.tags.join(" ")} library preset 範本`, remember: true,
+          run: () => void addLibraryItem(item, {scope: gameflowHistory}),
         });
       }
     }
@@ -477,7 +501,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
         case "quit": return {icon: LogOut, tint: "var(--cat-effect)", label: t("node.quit"), keywords: `${bothLanguages(gameflowMessages, "node.quit")} quit exit`};
       }
     }
-  }, [search, flow, newScreenFromSearch, selectWhenShown, t, ts]);
+  }, [search, flow, newScreenFromSearch, selectWhenShown, t, ts, tl, locale]);
 
   /** "New screen “…”" when what is typed is a free route name. */
   const searchExtra = useCallback((query: string): NodeSearchEntry[] => {

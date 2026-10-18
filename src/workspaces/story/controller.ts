@@ -1205,6 +1205,31 @@ export function insertEntry(entry: InsertEntry) {
   }
 }
 
+/**
+ * Inserts finished lines (a library snippet) after the focused line, or at
+ * the open draft, as one undo step, and selects them. Returns the scene's
+ * path, or null when no scene is open in the Story editor.
+ */
+export function insertSnippet(lines: string[]): string | null {
+  if (!doc || lines.length === 0) return null;
+  flushEdits();
+  const {draft} = useEditor.getState();
+  const base: Draft = draft && !draft.within ? draft : {at: Math.min(useEditor.getState().focus + 1, blocks().length), speaker: null, text: "", blankBefore: false, nonce: next()};
+  const first = insertAtDraft({...base, within: undefined, speaker: null, text: ""}, lines);
+  useEditor.setState({draft: null, menuOpen: false});
+  if (first === null) return null;
+  const start = blockIndexAtLine(first);
+  const end = blockIndexAtLine(first + lines.length - 1);
+  useEditor.setState({anchor: start, focus: end, editing: null});
+  requestScroll(start);
+  return doc.path;
+}
+
+/** The scene the Story editor has open (its path and text as the editor knows it), or null. */
+export function boundStory(): {path: string; text: string} | null {
+  return doc ? {path: doc.path, text: doc.text} : null;
+}
+
 // Unfinished inserts ------------------------------------------------------------------
 
 /** The lines of a command just inserted from the menu, while it is still being filled in. */

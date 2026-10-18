@@ -2,7 +2,7 @@ import {useEffect, useState} from "react";
 import {ArrowRight, Clock, FolderOpen, Loader2, Plus, Sparkles} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {app, cli, fs} from "@/lib/host/bridge";
 import {isTauri, pickFolder} from "@/lib/host/native";
@@ -12,6 +12,9 @@ import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, Di
 import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Card, CardFooter, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
+import {library} from "@/lib/i18n/messages/library";
+import {findItem} from "@/lib/library/catalog";
+import type {StyleId} from "@/lib/library/styles";
 
 interface Recent {
   root: string;
@@ -44,6 +47,10 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
   const [sample, setSample] = useState(false);
   const [resolution, setResolution] = useState("1920x1080");
   const [locale, setLocale] = useState("zh-TW");
+  // A complete screen set from the preset library, applied once the project opens.
+  const [look, setLook] = useState<StyleId | "builtin">("builtin");
+  const tl = useT(library);
+  const english = useLocale((state) => state.locale) === "en";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +70,9 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
       await fs.mkdir(location);
       const [width, height] = resolution.split("x");
       const result = await cli.exec(
-        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!, "--template", template, ...(sample ? [] : ["--empty"])],
+        // A library look brings its own HUD and menus, so the stock copies are not made.
+        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!,
+          "--template", look === "builtin" ? template : "minimal", ...(sample ? [] : ["--empty"])],
         {cwd: location, timeoutMs: 600_000},
       );
       if (result.code !== 0) {
@@ -72,6 +81,11 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
       }
       onOpenChange(false);
       await openProject(folder);
+      const set = look === "builtin" ? undefined : findItem(`set-${look}`);
+      if (set) {
+        const {addLibraryItem} = await import("@/components/library/apply");
+        await addLibraryItem(set);
+      }
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -109,7 +123,19 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
               )}
             </div>
           </Field>
-          <Field label={t("create.template")} stacked>
+          <Field label={tl("home.look")} hint={tl("home.look.hint")} stacked>
+            <Segmented<StyleId | "builtin">
+              value={look}
+              onChange={setLook}
+              options={[
+                {value: "builtin", label: tl("home.look.default")},
+                {value: "noir", label: <><span className="size-2 rounded-full border border-white/25 bg-[#111113]" />{english ? "Noir" : "墨夜"}</>},
+                {value: "paper", label: <><span className="size-2 rounded-full border border-white/25 bg-[#F4EFE7]" />{english ? "Paper" : "紙箋"}</>},
+                {value: "glass", label: <><span className="size-2 rounded-full border border-white/25 bg-[linear-gradient(135deg,#C3B2FF,#7FD6EE)]" />{english ? "Glass" : "琉璃"}</>},
+              ]}
+            />
+          </Field>
+          <Field label={t("create.template")} stacked className={cn(look !== "builtin" && "pointer-events-none opacity-40")}>
             <div className="grid grid-cols-2 gap-2">
               {(["minimal", "adv"] as const).map((value) => (
                 <button

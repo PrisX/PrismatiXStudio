@@ -1,0 +1,169 @@
+// Building blocks for the preset library's screens: a layout context that
+// scales a 1920x1080 design to the project's resolution, and terse node
+// constructors that write the same props the Screens editor writes.
+//
+// No React or app imports: node runs the presets to check them in the Player.
+
+import {newId, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode} from "../screens/model.ts";
+
+export type Lang = "zh" | "en" | "ja";
+
+export interface Ctx {
+  /** Project resolution. */
+  w: number;
+  h: number;
+  /** Design scale: 1 at 1920x1080. */
+  k: number;
+  lang: Lang;
+  /** The game's name, for title screens and splashes. */
+  game: string;
+}
+
+export function makeCtx(width: number, height: number, locale: string, game: string): Ctx {
+  const language = locale.toLowerCase();
+  const lang: Lang = language.startsWith("ja") ? "ja" : language.startsWith("zh") ? "zh" : "en";
+  return {w: width, h: height, k: Math.min(width / 1920, height / 1080), lang, game};
+}
+
+/** A design length (1920x1080 pixels) at the project's scale. */
+export const px = (ctx: Ctx, value: number) => Math.round(value * ctx.k);
+/** A design font size, never below 10. */
+export const fs = (ctx: Ctx, value: number) => Math.max(10, Math.round(value * ctx.k));
+
+/** Picks the text for the project's language. */
+export function say(ctx: Ctx, text: {zh: string; en: string; ja?: string}): string {
+  return ctx.lang === "ja" ? text.ja ?? text.zh : ctx.lang === "zh" ? text.zh : text.en;
+}
+
+export const node = (type: NodeType, props: Props, children: StudioNode[] = []): StudioNode => ({id: newId(), type, props, children});
+export const act = (id: string, args: Record<string, JsonValue> = {}): JsonValue => ({id, arguments: args});
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** position/size props from a rectangle already in project pixels. */
+export const at = (rect: Rect): Props => ({position: [Math.round(rect.x), Math.round(rect.y)], size: [Math.round(rect.w), Math.round(rect.h)]});
+
+/** A rectangle given in design pixels, scaled. */
+export const box = (ctx: Ctx, x: number, y: number, w: number, h: number): Rect => ({x: px(ctx, x), y: px(ctx, y), w: px(ctx, w), h: px(ctx, h)});
+
+export interface Surface {
+  backgroundColor?: string;
+  gradientColor?: string;
+  gradientDirection?: "vertical" | "horizontal";
+  cornerRadius?: number;
+  borderWidth?: number;
+  borderColor?: string;
+  shadowColor?: string;
+  shadowBlur?: number;
+  shadowOffsetY?: number;
+  hoverBackgroundColor?: string;
+  hoverBorderColor?: string;
+  hoverTextColor?: string;
+  textColor?: string;
+}
+
+/** A surface with its lengths scaled (radius, border, shadow). */
+export function surface(ctx: Ctx, value: Surface): Record<string, JsonValue> {
+  const out: Record<string, JsonValue> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined) continue;
+    if (key === "cornerRadius" || key === "shadowBlur" || key === "shadowOffsetY") out[key] = px(ctx, item as number);
+    else if (key === "borderWidth") out[key] = Math.max(1, px(ctx, item as number));
+    else out[key] = item as JsonValue;
+  }
+  if (out.shadowColor !== undefined && out.shadowOffsetX === undefined) out.shadowOffsetX = 0;
+  return out;
+}
+
+export function group(name: string, rect: Rect | "fill", style?: Record<string, JsonValue>, children: StudioNode[] = [], extra: Props = {}): StudioNode {
+  return node("Group", {name, ...(rect === "fill" ? {fill: true} : at(rect)), ...(style ? {style} : {}), ...extra}, children);
+}
+
+/**
+ * A group whose children sit one after another (down for "v", across for
+ * "h") at fixed positions. Unlike VBox/HBox the Player keeps every child at
+ * exactly its authored size, so a menu looks the same at every resolution.
+ */
+export function stack(name: string, position: [number, number], size: [number, number], axis: "v" | "h", gap: number, children: StudioNode[], extra: Props = {}): StudioNode {
+  let offset = 0;
+  const placed = children.map((child) => {
+    const childSize = (child.props.size as [number, number] | undefined) ?? [0, 0];
+    const at: [number, number] = axis === "v" ? [0, offset] : [offset, 0];
+    offset += (axis === "v" ? childSize[1] : childSize[0]) + gap;
+    return {...child, props: {...child.props, position: at}};
+  });
+  return node("Group", {name, position: [Math.round(position[0]), Math.round(position[1])], size: [Math.round(size[0]), Math.round(size[1])], ...extra}, placed);
+}
+
+export function fillColor(name: string, color: string): StudioNode {
+  return node("ColorRect", {name, fill: true, color});
+}
+
+export interface TextOptions {
+  size: number;
+  color: string;
+  align?: "Left" | "Center" | "Right";
+  valign?: "Top" | "Center" | "Bottom";
+  wrap?: boolean;
+  bind?: Record<string, string>;
+  visibleWhen?: string;
+  extra?: Props;
+}
+
+export function text(ctx: Ctx, name: string, rect: Rect, value: string, options: TextOptions): StudioNode {
+  return node("Text", {
+    name, ...at(rect), ...(value ? {text: value} : {}), fontSize: fs(ctx, options.size), style: {textColor: options.color},
+    ...(options.align && options.align !== "Left" ? {horizontalAlignment: options.align} : {}),
+    ...(options.valign && options.valign !== "Top" ? {verticalAlignment: options.valign} : {}),
+    ...(options.wrap ? {wrap: true} : {}),
+    ...(options.bind ? {bind: options.bind} : {}),
+    ...(options.visibleWhen ? {visibleWhen: options.visibleWhen} : {}),
+    ...options.extra,
+  });
+}
+
+export interface ButtonLook {
+  surface: Surface;
+  size: number;
+  align?: "Left" | "Center";
+}
+
+export function button(ctx: Ctx, name: string, rect: Rect, label: string, action: JsonValue, look: ButtonLook, extra: Props = {}): StudioNode {
+  return node("Button", {
+    name, ...at(rect), text: label, fontSize: fs(ctx, look.size), style: surface(ctx, look.surface), action, focusMode: "All",
+    ...(look.align === "Left" ? {horizontalAlignment: "Left"} : {}),
+    ...extra,
+  });
+}
+
+/** A show transition with its slide offset scaled. */
+export function show(ctx: Ctx, seconds: number, options: {x?: number; y?: number; delay?: number; scale?: number; ease?: "quad" | "linear" | "cubic" | "back"; wipe?: string} = {}): JsonValue {
+  return {
+    seconds,
+    offset: [px(ctx, options.x ?? 0), px(ctx, options.y ?? 0)],
+    ...(options.ease ? {ease: options.ease} : {}),
+    ...(options.delay ? {delay: options.delay} : {}),
+    ...(options.scale !== undefined ? {scale: options.scale} : {}),
+    ...(options.wipe ? {wipe: options.wipe} : {}),
+  };
+}
+
+export function screenDocument(name: string, ctx: Ctx, rootName: string, children: StudioNode[], extra?: Record<string, JsonValue>): StudioDocument {
+  return {
+    format: "PrismatiXStudioLayout",
+    schemaRevision: 1,
+    scene: {kind: "scene", name, width: ctx.w, height: ctx.h, ...(extra ? {extra} : {})},
+    nodes: [node("Group", {name: rootName, fill: true}, children)],
+  };
+}
+
+/** Colour with its alpha replaced (`#RRGGBB` or `#RRGGBBAA` in, `#RRGGBBAA` out). */
+export function alpha(color: string, value: number): string {
+  const hex = color.replace("#", "").slice(0, 6);
+  return `#${hex}${Math.round(Math.min(1, Math.max(0, value)) * 255).toString(16).padStart(2, "0").toUpperCase()}`;
+}

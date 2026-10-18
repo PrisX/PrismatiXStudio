@@ -1,8 +1,10 @@
 import {useEffect} from "react";
 import {ReactFlowProvider} from "@xyflow/react";
-import {FilePlus2, LayoutGrid, Maximize, Minus, PanelRight, Play, Plus, Sparkles, Waypoints} from "lucide-react";
+import {FilePlus2, LayoutGrid, Library, Maximize, Minus, PanelRight, Play, Plus, Sparkles, Waypoints} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {gameflowMessages} from "@/lib/i18n/messages/gameflow";
+import {library} from "@/lib/i18n/messages/library";
+import {openLibrary} from "@/components/library/store";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {useEditHistory} from "@/lib/project/history";
@@ -61,6 +63,7 @@ function ZoomControls() {
 
 export default function GameFlowWorkspace() {
   const t = useT(gameflowMessages);
+  const tl = useT(library);
   const root = useProject((state) => state.root);
   const panelOpen = useGameflowUi((state) => state.panelOpen);
   const {flow, loading} = useGameFlowData();
@@ -132,6 +135,7 @@ export default function GameFlowWorkspace() {
             <ToolbarDivider />
             <IconButton icon={FilePlus2} label={t("toolbar.newScreen")} shortcut="n" onClick={newScreen} />
             <IconButton icon={Sparkles} label={t("toolbar.addSplash")} onClick={addSplash} />
+            <IconButton icon={Library} label={tl("title")} onClick={() => openLibrary({category: "sets", scope: gameflowHistory})} />
             <ToolbarDivider />
             <IconButton icon={LayoutGrid} label={t("toolbar.autoLayout")} shortcut="shift+l" onClick={() => useGameflowUi.getState().canvas?.autoLayout()} />
             <IconButton icon={Maximize} label={t("toolbar.fit")} shortcut="f" onClick={() => useGameflowUi.getState().canvas?.fit()} />

@@ -41,6 +41,7 @@ const noArgument: Record<string, string> = {
   "hud.toolbar.pin": "actions.hud.pinToolbar",
   "voice.replay": "actions.voice.replay",
   "input.accept": "actions.input.accept",
+  "input.cancel": "actions.input.cancel",
   "dialog.accept": "actions.dialog.accept",
   "dialog.cancel": "actions.dialog.cancel",
   "dialog.toggleSkip": "actions.dialog.toggleDontAsk",
@@ -131,7 +132,7 @@ export interface PlayerActionSpec {
 
 export const fallbackPlayerActions: Record<string, PlayerActionSpec> = {
   "game.start": {category: "Game"}, "game.continue": {category: "Game"}, "app.quit": {category: "Game"},
-  "hud.hide": {category: "Game"}, "input.accept": {category: "Game"}, "mode.auto": {category: "Game"}, "mode.skip": {category: "Game"},
+  "hud.hide": {category: "Game"}, "input.accept": {category: "Game"}, "input.cancel": {category: "Game"}, "mode.auto": {category: "Game"}, "mode.skip": {category: "Game"},
   "choice.select": {argument: {key: "index", type: "integer"}, category: "Game"},
   "choice.previous": {category: "Game"}, "choice.next": {category: "Game"}, "voice.replay": {category: "Game"},
   "backlog.voice": {argument: {key: "index", type: "integer"}, category: "Backlog"},

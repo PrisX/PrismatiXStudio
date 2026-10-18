@@ -1,4 +1,4 @@
-import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, Keyboard, Languages, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
@@ -17,6 +17,9 @@ import {useStoryCursor} from "@/lib/story/cursor";
 import {useAppearance} from "@/lib/appearance";
 import {useHelp} from "@/lib/help";
 import {help} from "@/lib/i18n/messages/help";
+import {library} from "@/lib/i18n/messages/library";
+import {openLibrary} from "@/components/library/store";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
 /** The PrismatiX mark: a faceted prism, lit from the upper left. */
 export function PrismMark({className}: {className?: string}) {
@@ -110,6 +113,7 @@ export function TitleBar() {
 
       <div className="no-drag ml-auto flex items-center gap-1.5">
         {root && <ValidationPill />}
+        {root && <LibraryButton />}
         <HelpMenu />
         {root && (
           <button
@@ -145,8 +149,31 @@ export function TitleBar() {
   );
 }
 
+/** Opens the preset library (範本庫). */
+function LibraryButton() {
+  const t = useT(library);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={t("title")}
+          onClick={() => openLibrary()}
+          data-tour="library"
+          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+        >
+          <Library className="size-4" strokeWidth={1.75} />
+          <span className="hidden lg:inline">{t("title")}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{t("open")}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function HelpMenu() {
   const t = useT(help);
+  const tl = useT(library);
   const root = useProject((state) => state.root);
   const setCheatsheetOpen = useHelp((state) => state.setCheatsheetOpen);
   const startTour = useHelp((state) => state.startTour);
@@ -168,6 +195,9 @@ function HelpMenu() {
           <Compass /> {t("tour")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openLibrary()} disabled={!root}>
+          <Library /> {tl("title")}
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => useNav.getState().show({workspace: "project", item: "docs"})} disabled={!root}>
           <BookOpen /> {t("docs")}
         </DropdownMenuItem>
