@@ -326,6 +326,55 @@ export async function createConnectedScene(
   return created;
 }
 
+/**
+ * A new chapter with its first scene (so it has a frame where it was asked
+ * for), optionally reached by a jump from `from`: one step.
+ */
+export async function createChapterWithScene(
+  chapter: {id: string; title: string},
+  first: {id: string; title: string},
+  from?: {sceneId: string; section?: string | null},
+): Promise<boolean> {
+  const label = tr("dialog.newChapter.created", {title: chapter.title});
+  try {
+    const created = await historyStep(flowHistory, label, async () => {
+      const index = project().storyIndex;
+      if (!index) throw new Error(tr("toast.indexReadOnly"));
+      await project().writeJson(indexPath(), addChapter(index, chapter));
+      // createScene reads the index from the store (and the CLI from disk).
+      await project().reload();
+      if (!(await createScene({...first, chapterId: chapter.id, quiet: true}))) return false;
+      if (from) {
+        await connect(
+          {kind: "jump", sourceScene: from.sceneId, section: from.section, target: {scene: first.id, label: null}},
+          {from: from.sceneId, to: first.id},
+          {quiet: true},
+        );
+      }
+      return true;
+    });
+    if (created) done(label);
+    return created;
+  } catch (error) {
+    fail(error);
+    return false;
+  }
+}
+
+/**
+ * `*label` at the end of a Story (every language's copy), optionally reached
+ * by a jump from the section `from` of the same Story: one step.
+ */
+export function createLabel(sceneId: string, label: string, from?: {section: string | null}) {
+  return editScene(sceneId, (text, source) => {
+    if (hasLabel(text, label)) return source.primary ? null : text;
+    let next = addLabel(text, label).text;
+    if (from && (source.primary || from.section === null || hasLabel(text, from.section)))
+      next = addConnection(next, {kind: "jump", sourceScene: sceneId, section: from.section, target: {scene: null, label}}).text;
+    return next;
+  }, () => tr("search.labelCreated", {label}));
+}
+
 /** The `; @prismatix-ids` line: it promises a sidecar of save ids that a copy does not have. */
 function withoutIdMarker(text: string): string {
   return text.split(/(?<=\n)/u).filter((line) => !/^\s*;\s*@prismatix-ids\b/u.test(line)).join("");

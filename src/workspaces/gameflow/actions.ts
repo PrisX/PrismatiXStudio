@@ -132,8 +132,14 @@ export function convertToStudio(route: string) {
   });
 }
 
-/** Copies a stock screen into the project (eject) and makes it a Studio layout, as one step. */
-export function copyStockScreen(route: string) {
+/** `base`, or `base2`, `base3`… whichever no route has yet. */
+export function freeRoute(base: string, taken: readonly string[]): string {
+  if (!taken.includes(base)) return base;
+  for (let index = 2; ; index += 1) if (!taken.includes(`${base}${index}`)) return `${base}${index}`;
+}
+
+/** Copies a stock screen into the project (eject) and makes it a Studio layout, then runs `connect`, as one step. */
+export function copyStockScreen(route: string, connect?: (route: string) => Promise<unknown>) {
   return edit(tr("history.converted", {route}), async () => {
     const result = await ejectStock(route);
     if (result.error) throw new Error(result.error);
@@ -147,6 +153,7 @@ export function copyStockScreen(route: string) {
         conversion = await convertScreen(entry);
       },
     });
+    await connect?.(route);
   });
 }
 

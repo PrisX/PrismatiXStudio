@@ -11,7 +11,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Segmented} from "@/components/studio/primitives";
 import {useGameflowUi} from "./ui";
-import {createFlowScreen} from "./actions";
+import {createFlowScreen, freeRoute} from "./actions";
 import {rowOf, setRowTarget} from "./connect";
 
 // A new screen from Game flow: the same Studio screen the Screens workspace
@@ -19,11 +19,6 @@ import {rowOf, setRowTarget} from "./connect";
 // startup screen or reached from the row it was dragged from, all as one step.
 
 type Starter = "menu" | "overlay" | "splash" | "blank";
-
-function freeRoute(base: string, taken: readonly string[]): string {
-  if (!taken.includes(base)) return base;
-  for (let index = 2; ; index += 1) if (!taken.includes(`${base}${index}`)) return `${base}${index}`;
-}
 
 export function NewScreenDialog({flow}: {flow: GameFlow}) {
   const t = useT(gameflowMessages);

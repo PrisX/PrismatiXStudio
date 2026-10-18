@@ -6,7 +6,7 @@ import {
 import "@xyflow/react/dist/base.css";
 import "../flow.css";
 import {toast} from "sonner";
-import {X} from "lucide-react";
+import {ArrowRight, ClipboardPaste, FilePlus2, FileText, Flag, FolderPlus, Hash, Play, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
@@ -20,10 +20,13 @@ import {
 import type {ConnectionKind} from "@/lib/flow/story-edit";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {ShortcutKeys} from "@/components/studio/primitives";
+import {NodeSearch, bothLanguages, type NodeSearchEntry, type NodeSearchGroup} from "@/components/studio/node-search";
+import {slugify, uniqueId} from "@/lib/flow/index-edit";
 import {useFlowUi, isExpanded} from "../ui";
 import {sessionViewport, useSavedPositions} from "../persist";
 import {
-  connect, copyIdsFor, deleteChapter, duplicateScenes, editEdge, flowHistory, moveSceneTo, moveScenesTo, openInStory,
+  connect, copyIdsFor, createChapterWithScene, createConnectedScene, createLabel, createScene, deleteChapter, duplicateScenes, editEdge,
+  flowHistory, moveSceneTo, moveScenesTo, openInStory,
 } from "../actions";
 import type {VariableOption} from "../panels/ConditionInput";
 import {
@@ -37,9 +40,11 @@ import {CanvasMenu, type CanvasOps, type MenuTarget} from "./menus";
 // The graph canvas. Positions come from flow.json, then from the automatic
 // layout for anything not placed yet; dragging saves them back. Connecting two
 // nodes asks what to write; dropping a scene on another chapter's frame moves
-// it; dropping a connection on the empty canvas makes a new scene there.
-// Click, Shift/Ctrl-click and Shift-drag select; right-click opens the menu
-// of what is under the pointer; the keys are commands (see the cheatsheet).
+// it; dropping a connection on the empty canvas, a double-click there or
+// Tab opens the node search (new scenes, chapters or labels, and the ones
+// that exist). Click, Shift/Ctrl-click and Shift-drag select; right-click
+// opens the menu of what is under the pointer; the keys are commands (see
+// the cheatsheet).
 
 export interface CanvasProps {
   graph: FlowGraph;
@@ -55,6 +60,24 @@ export interface CanvasProps {
 
 const fitOptions = {padding: 0.14, duration: 250, maxZoom: 1.1};
 const multiKeys = ["Shift", "Control", "Meta"];
+
+/** The node search: where it opened, and the connection it continues (one dropped on the empty canvas). */
+interface SearchRequest {
+  /** Canvas-relative position of the popup. */
+  x: number;
+  y: number;
+  /** Where a new node goes (flow coordinates). */
+  point: Point;
+  from?: {node: string; section?: string | null; label: string};
+}
+
+/** A label name a jump can name (`*name`). */
+const labelName = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u;
+
+/** Where a new node's top-left goes: centred under the pointer, or just right of a dropped connection's end. */
+function placeFor(request: SearchRequest, width: number, header: number): Point {
+  return request.from ? {x: request.point.x, y: request.point.y - header} : {x: request.point.x - width / 2, y: request.point.y - header};
+}
 
 /** Keyboard focus is on the canvas itself (a node, an edge or the pane), not a field or a popover on it. */
 function canvasKeys(): boolean {
@@ -111,10 +134,14 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const [pending, setPending] = useState<PendingConnection | null>(null);
   const [dropChapter, setDropChapter] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [search, setSearch] = useState<SearchRequest | null>(null);
+  const clipboard = useFlowUi((state) => state.clipboard);
   /** Set by the node, edge or pane handler of the right-click that is opening the menu. */
   const menuTarget = useRef<MenuTarget | null>(null);
   /** Where the pointer last was on the canvas (flow coordinates): Ctrl+V pastes there. */
   const pointer = useRef<Point | null>(null);
+  /** The same in screen coordinates: Tab opens the node search there. */
+  const pointerClient = useRef<Point | null>(null);
   /** The last step taken along a connection, so the opposite arrow goes back the same way. */
   const trail = useRef<{from: string; to: string; forward: boolean} | null>(null);
   const dataCache = useRef(new Map<string, SceneNodeData>());
@@ -502,6 +529,224 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     ui.focusNode(best.id);
   }, [flow, nodeType, built.edges]);
 
+  // Node search ------------------------------------------------------------------------
+
+  const openSearch = useCallback((client: Point, from?: SearchRequest["from"]) => {
+    const box = wrapper.current?.getBoundingClientRect();
+    if (!box) return;
+    useFlowUi.getState().pick(null);
+    setPending(null);
+    setSearch({x: client.x - box.left, y: client.y - box.top, point: flow.screenToFlowPosition(client), from});
+  }, [flow]);
+
+  const closeSearch = useCallback(() => {
+    setSearch(null);
+    // Keep the canvas's keys unless the press that closed it went to a field elsewhere.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) wrapper.current?.focus({preventScroll: true});
+    });
+  }, []);
+
+  /**
+   * Selects a node once it is on the canvas (a new one appears after the
+   * project reloads), bringing it into view when it is partly off screen.
+   */
+  const selectWhenShown = useCallback((type: "scene" | "label", id: string, then?: () => void) => {
+    let tries = 0;
+    const attempt = () => {
+      const node = flow.getNode(id);
+      const box = wrapper.current?.getBoundingClientRect();
+      if (node && box) {
+        useFlowUi.getState().select({type, id});
+        const start = flow.flowToScreenPosition(node.position);
+        const end = flow.flowToScreenPosition({x: node.position.x + (node.measured?.width ?? 248), y: node.position.y + (node.measured?.height ?? 100)});
+        if (start.x < box.left || start.y < box.top || end.x > box.right || end.y > box.bottom) useFlowUi.getState().focusNode(id);
+        then?.();
+      } else if (tries++ < 30) setTimeout(attempt, 100);
+    };
+    attempt();
+  }, [flow]);
+
+  /** The chapter a new scene at `point` joins: the frame it is in, else the nearest one. */
+  const chapterNear = useCallback((point: Point): string | null => {
+    const inside = chapterAt(point);
+    if (inside) return inside;
+    let best: string | null = null;
+    let distance = Infinity;
+    for (const node of flow.getNodes()) {
+      if (node.type !== "chapter" || node.data.unlisted) continue;
+      const right = node.position.x + (node.width ?? 0);
+      const bottom = node.position.y + (node.height ?? 0);
+      const away = Math.hypot(Math.max(node.position.x - point.x, 0, point.x - right), Math.max(node.position.y - point.y, 0, point.y - bottom));
+      if (away < distance) {
+        distance = away;
+        best = node.data.id;
+      }
+    }
+    return best ?? index?.chapters.at(-1)?.id ?? null;
+  }, [chapterAt, flow, index]);
+
+  /** The scene of `chapter` a new one at `point` follows in reading order: the last one to its left. */
+  const sceneBefore = useCallback((chapter: string | null, point: Point): string | undefined => {
+    if (!chapter) return undefined;
+    let best: {id: string; order: number} | undefined;
+    for (const node of flow.getNodes()) {
+      if (node.type !== "scene" || node.data.scene.chapterId !== chapter || node.position.x > point.x) continue;
+      if (!best || node.data.scene.order > best.order) best = {id: node.id, order: node.data.scene.order};
+    }
+    return best?.id;
+  }, [flow]);
+
+  /** A new scene where the search was opened; without a title it gets a default one and is renamed in place. */
+  const newSceneFromSearch = useCallback((request: SearchRequest, title: string | null) => {
+    const state = useProject.getState();
+    if (!state.storyIndex) return;
+    const taken = new Set(state.scenes.map((scene) => scene.id));
+    const id = uniqueId(slugify(title ?? "", uniqueId(`scene-${state.scenes.length + 1}`, taken)), taken);
+    const source = request.from ? graph.byId.get(request.from.node) : undefined;
+    const chapter = source ? chapterAt(request.point) ?? source.chapterId ?? chapterNear(request.point) : chapterNear(request.point);
+    const after = source && source.chapterId === chapter ? source.id : sceneBefore(chapter, request.point);
+    pinLayout(new Map([[id, placeFor(request, sceneWidth, 24)]]));
+    const options = {id, title: title ?? t("search.newScene"), chapterId: chapter, after};
+    const made = request.from ? createConnectedScene(options, {sceneId: request.from.node, section: request.from.section}) : createScene(options);
+    void made.then((ok) => {
+      if (ok) selectWhenShown("scene", id, () => title === null && useFlowUi.getState().rename({type: "scene", id}));
+    });
+  }, [graph, chapterAt, chapterNear, sceneBefore, pinLayout, selectWhenShown, t]);
+
+  /** A new chapter whose first scene sits where the search was opened; its title is edited next. */
+  const newChapterFromSearch = useCallback((request: SearchRequest) => {
+    const state = useProject.getState();
+    if (!state.storyIndex) return;
+    const chapterId = uniqueId(`chapter-${state.storyIndex.chapters.length + 1}`, state.storyIndex.chapters.map((chapter) => chapter.id));
+    const sceneId = uniqueId(`scene-${state.scenes.length + 1}`, state.scenes.map((scene) => scene.id));
+    pinLayout(new Map([[sceneId, placeFor(request, sceneWidth, 24)]]));
+    const from = request.from ? {sceneId: request.from.node, section: request.from.section} : undefined;
+    void createChapterWithScene({id: chapterId, title: t("search.newChapter")}, {id: sceneId, title: t("search.newScene")}, from).then((ok) => {
+      if (ok) selectWhenShown("scene", sceneId, () => useFlowUi.getState().rename({type: "chapter", id: chapterId}));
+    });
+  }, [pinLayout, selectWhenShown, t]);
+
+  /** A new label of the single Story (no story index), placed where the search was opened. */
+  const newLabelFromSearch = useCallback((request: SearchRequest, name: string | null) => {
+    const scene = labelScene ? graph.byId.get(labelScene) : undefined;
+    if (!labelScene || !scene) return;
+    const taken = scene.sections.flatMap((section) => (section.label ? [section.label] : []));
+    const label = name ?? uniqueId(`label-${taken.length + 1}`, taken);
+    // Every label keeps its place, so the automatic layout does not reflow around the newcomer.
+    const next = new Map(saved.positions);
+    for (const node of flow.getNodes()) if (node.type === "label" && !next.has(labelKey(labelScene, node.id))) next.set(labelKey(labelScene, node.id), node.position);
+    next.set(labelKey(labelScene, label), placeFor(request, 208, 19));
+    saved.save(next, {history: false});
+    void createLabel(labelScene, label, request.from ? {section: request.from.section ?? null} : undefined).then((ok) => {
+      if (ok) selectWhenShown("label", label);
+    });
+  }, [labelScene, graph, saved, flow, selectWhenShown]);
+
+  const searchGroups: NodeSearchGroup[] = useMemo(() => [
+    {id: "create", title: t("search.group.create")},
+    {id: "nodes", title: t(search?.from ? (labelScene ? "search.group.connectLabels" : "search.group.connectScenes") : (labelScene ? "search.group.labels" : "search.group.scenes"))},
+  ], [t, search?.from, labelScene]);
+
+  const searchEntries = useMemo((): NodeSearchEntry[] => {
+    if (!search) return [];
+    const request = search;
+    const from = request.from;
+    const tint = "var(--cat-flow)";
+    const jumpHint = from ? t("search.jump.hint", {from: from.label}) : undefined;
+    const entries: NodeSearchEntry[] = [];
+    const goTo = (type: "scene" | "label", id: string) => {
+      const ui = useFlowUi.getState();
+      ui.select({type, id});
+      ui.focusNode(id);
+      ui.setTab("inspector");
+    };
+    if (labelScene) {
+      entries.push({
+        id: "label.new", group: "create", icon: Hash, tint, label: t("search.newLabel"), hint: jumpHint ?? t("search.newLabel.hint"),
+        keywords: `${bothLanguages(flowMessages, "search.newLabel")} label anchor`, remember: true,
+        run: () => newLabelFromSearch(request, null),
+      });
+      if (!from) {
+        entries.push({
+          id: "index.create", group: "create", icon: FolderPlus, label: t("noIndex.create"), hint: t("search.createIndex.hint"),
+          keywords: `${bothLanguages(flowMessages, "noIndex.create")} index chapter scene 章節 場景`, remember: true,
+          run: () => useFlowUi.getState().openDialog({kind: "createIndex"}),
+        });
+      }
+      for (const node of labelGraph?.nodes ?? []) {
+        const name = node.label ? `*${node.label}` : t("node.top");
+        entries.push({
+          id: `label:${node.key}`, group: "nodes", icon: node.first ? Play : Hash, label: name, detail: `L${node.line}`,
+          hint: node.first ? t("search.entry") : undefined, keywords: node.label ?? "top",
+          run: () => {
+            if (!from) goTo("label", node.key);
+            else setPending({
+              sourceScene: labelScene, section: from.section ?? null, targetScene: labelScene, targetLabel: node.label,
+              from: from.label, to: name, x: request.x, y: request.y,
+            });
+          },
+        });
+      }
+      return entries;
+    }
+    if (!index) {
+      // Several Stories and no index: only going to them.
+      if (!from) for (const scene of graph.scenes) entries.push({id: `scene:${scene.id}`, group: "nodes", icon: FileText, label: scene.title, detail: scene.id, run: () => goTo("scene", scene.id)});
+      return entries;
+    }
+    const chapterId = from ? chapterAt(request.point) ?? graph.byId.get(from.node)?.chapterId ?? chapterNear(request.point) : chapterNear(request.point);
+    const chapterTitle = index.chapters.find((chapter) => chapter.id === chapterId)?.title || chapterId;
+    entries.push({
+      id: "scene.new", group: "create", icon: FilePlus2, tint, label: t("search.newScene"), shortcut: from ? undefined : "n",
+      hint: [chapterTitle ? t("search.newScene.in", {chapter: chapterTitle}) : null, jumpHint].filter(Boolean).join(" · "),
+      keywords: `${bothLanguages(flowMessages, "search.newScene")} scene add 新增`, remember: true,
+      run: () => newSceneFromSearch(request, null),
+    });
+    entries.push({
+      id: "chapter.new", group: "create", icon: FolderPlus, tint, label: t("search.newChapter"), shortcut: from ? undefined : "shift+n",
+      hint: jumpHint ?? t("search.newChapter.hint"),
+      keywords: `${bothLanguages(flowMessages, "search.newChapter")} chapter add 新增`, remember: true,
+      run: () => newChapterFromSearch(request),
+    });
+    const copies = clipboard.filter((id) => graph.byId.has(id));
+    if (!from && copies.length > 0) {
+      entries.push({
+        id: "scene.paste", group: "create", icon: ClipboardPaste, label: t("menu.paste"), hint: t("search.paste.hint", {count: copies.length}),
+        shortcut: "mod+v", keywords: `${bothLanguages(flowMessages, "menu.paste")} paste copy duplicate 副本`, remember: true,
+        run: () => paste(request.point),
+      });
+    }
+    const chapterTitles = new Map(index.chapters.map((chapter) => [chapter.id, chapter.title || chapter.id]));
+    for (const scene of graph.scenes) {
+      entries.push({
+        id: `scene:${scene.id}`, group: "nodes", icon: scene.entry ? Flag : FileText, label: scene.title, detail: scene.id,
+        hint: [scene.entry ? t("search.entry") : null, scene.chapterId ? chapterTitles.get(scene.chapterId) : t("chapter.unlisted")].filter(Boolean).join(" · "),
+        run: () => {
+          if (!from) goTo("scene", scene.id);
+          else setPending({
+            sourceScene: from.node, section: from.section, targetScene: scene.id, targetLabel: null,
+            from: from.label, to: scene.title, x: request.x, y: request.y,
+          });
+        },
+      });
+    }
+    return entries;
+  }, [search, labelScene, labelGraph, index, graph, clipboard, chapterAt, chapterNear, newSceneFromSearch, newChapterFromSearch, newLabelFromSearch, paste, t]);
+
+  /** "New scene “…”" (or a label of that name) from what is typed. */
+  const searchExtra = useCallback((query: string): NodeSearchEntry[] => {
+    if (!search) return [];
+    const request = search;
+    if (labelScene) {
+      const taken = graph.byId.get(labelScene)?.sections.some((section) => section.label === query);
+      if (!labelName.test(query) || taken) return [];
+      return [{id: "label.named", group: "create", icon: Hash, tint: "var(--cat-flow)", label: t("search.newLabelNamed", {label: query}), run: () => newLabelFromSearch(request, query)}];
+    }
+    if (!index) return [];
+    return [{id: "scene.named", group: "create", icon: FilePlus2, tint: "var(--cat-flow)", label: t("search.newSceneNamed", {title: query}), run: () => newSceneFromSearch(request, query)}];
+  }, [search, labelScene, graph, index, newLabelFromSearch, newSceneFromSearch, t]);
+
   useRegisterCommands(() => {
     const group_ = t("cmd.group");
     const hasScenes = () => !labelScene && index !== null && selectedScenes().length > 0;
@@ -528,8 +773,15 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       {id: "flow.previous", title: t("cmd.follow"), group: group_, shortcut: "arrowleft", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("left")},
       {id: "flow.up", title: t("cmd.move"), group: group_, shortcut: "arrowup", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("up")},
       {id: "flow.down", title: t("cmd.move"), group: group_, shortcut: "arrowdown", hidden: true, enabled: () => canvasKeys() && !useFlowUi.getState().picking, run: () => navigate("down")},
+      {
+        id: "flow.addNode", title: t("cmd.addNode"), group: group_, shortcut: "tab", enabled: () => canvasKeys() && !useFlowUi.getState().picking,
+        run: () => {
+          const box = wrapper.current?.getBoundingClientRect();
+          if (box) openSearch(pointerClient.current ?? {x: box.left + box.width / 2, y: box.top + box.height / 2});
+        },
+      },
     ];
-  }, [t, labelScene, index, selectedScenes, openSelection, remove, ops, copyScenes, paste, selectAll, navigate]);
+  }, [t, labelScene, index, selectedScenes, openSelection, remove, ops, copyScenes, paste, selectAll, navigate, openSearch]);
 
   const onConnectEnd = useCallback((event: MouseEvent | TouchEvent, state: FinalConnectionState) => {
     const point = "changedTouches" in event ? event.changedTouches[0]! : event;
@@ -550,18 +802,19 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     const sourceSectionKey = fromHandle.startsWith("out:") ? fromHandle.slice(4) : null;
     const section = sourceSectionKey === null ? undefined : sourceSectionKey === topKey ? null : sourceSectionKey;
     if (!toId) {
-      // Dropped on the empty canvas: a new scene there, with a jump to it.
+      // Dropped on the empty canvas: the node search, for a new scene (or label) there with a jump to it, or one that exists.
       const drop = flow.screenToFlowPosition({x: point.clientX, y: point.clientY});
       const start = state.from;
       const far = start ? Math.hypot(drop.x - start.x, drop.y - start.y) > 40 : true;
       const element = document.elementFromPoint(point.clientX, point.clientY);
-      const source = graph.byId.get(from.id);
-      if (labelScene || !index || !source || !far || !element?.closest(".react-flow__pane")) return;
-      pinLayout();
-      useFlowUi.getState().openDialog({
-        kind: "newScene", chapterId: chapterAt(drop) ?? source.chapterId ?? undefined, after: from.id,
-        at: {x: drop.x, y: drop.y - 24}, connectFrom: {sceneId: from.id, section},
-      });
+      if (!far || !element?.closest(".react-flow__pane")) return;
+      const client = {x: point.clientX, y: point.clientY};
+      if (labelScene) {
+        openSearch(client, {node: from.id, section: from.id === topKey ? null : from.id, label: from.id === topKey ? t("node.top") : `*${from.id}`});
+        return;
+      }
+      if (!index || !graph.byId.has(from.id)) return;
+      openSearch(client, {node: from.id, section, label: `${sceneTitle(from.id)}${section ? ` *${section}` : ""}`});
       return;
     }
     const target = flow.getNode(toId);
@@ -585,7 +838,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       to: `${sceneTitle(target.id)}${targetLabel ? ` *${targetLabel}` : ""}`,
       x: point.clientX - box.left, y: point.clientY - box.top,
     });
-  }, [flow, graph, labelScene, index, sceneTitle, chapterAt, pinLayout, t]);
+  }, [flow, graph, labelScene, index, sceneTitle, openSearch, t]);
 
   /** A click while picking: the target of a new connection, or an edge's new target. */
   const finishPick = useCallback((event: React.MouseEvent, node: FlowNode) => {
@@ -732,8 +985,16 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
           }}
           onPointerMove={(event) => {
             pointer.current = flow.screenToFlowPosition({x: event.clientX, y: event.clientY});
+            pointerClient.current = {x: event.clientX, y: event.clientY};
           }}
-          onPointerLeave={() => (pointer.current = null)}
+          onPointerLeave={() => {
+            pointer.current = null;
+            pointerClient.current = null;
+          }}
+          onDoubleClick={(event) => {
+            // On the empty canvas only (the pane itself): a node, an edge or a chapter's title keeps its own double-click.
+            if (event.target instanceof Element && event.target.classList.contains("react-flow__pane")) openSearch({x: event.clientX, y: event.clientY});
+          }}
           onContextMenu={(event) => {
             // Only over a node, an edge or the empty canvas (not the minimap or a popover).
             if (!menuTarget.current) event.preventDefault();
@@ -818,6 +1079,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
             onMoveStart={(event) => {
               if (event) autoFit.current = false;
               if (pending) setPending(null);
+              if (event && search) setSearch(null);
             }}
             minZoom={0.04}
             maxZoom={2}
@@ -864,6 +1126,23 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
                 <X className="size-3" strokeWidth={1.75} />
               </button>
             </div>
+          )}
+          {search && (
+            <NodeSearch
+              at={{x: search.x, y: search.y}}
+              bounds={{width: wrapper.current?.clientWidth ?? 800, height: wrapper.current?.clientHeight ?? 600}}
+              scope={labelScene ? "flow.labels" : "flow"}
+              groups={searchGroups}
+              entries={searchEntries}
+              extra={searchExtra}
+              context={search.from && (
+                <>
+                  <ArrowRight className="size-3 shrink-0 text-blue" strokeWidth={1.75} />
+                  <span className="truncate">{t("search.connect", {from: search.from.label})}</span>
+                </>
+              )}
+              onClose={closeSearch}
+            />
           )}
           {pending && (
             <div onContextMenu={(event) => event.stopPropagation()}>
