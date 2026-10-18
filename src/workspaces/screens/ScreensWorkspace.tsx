@@ -3,7 +3,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, CircleAlert, ClipboardPaste, Code2, Copy,
   Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
-  Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
+  Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -13,6 +13,7 @@ import {fs} from "@/lib/host/bridge";
 import {imageSize} from "@/lib/cast/host";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
+import {openLibrary} from "@/components/library/store";
 import {onFileDrop} from "@/lib/host/native";
 import {useAssetDialogs} from "@/workspaces/assets/actions";
 import {usePlay} from "@/lib/play";
@@ -324,12 +325,16 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
   return (
     <Panel className="flex-1">
       <PanelHeader title={t("home.title")} icon={LayoutTemplate} subtitle={t("home.count", {count: entries.length})}>
+        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => openLibrary({category: "sets"})}>
+          <Library className="size-3.5" strokeWidth={1.75} />{t("library.screens")}
+        </Button>
         <NewButton onClick={onNew}>{t("home.new")}</NewButton>
       </PanelHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {entries.length === 0 ? (
           <EmptyState icon={LayoutTemplate} title={t("home.emptyTitle")} description={t("home.emptyBody")}>
             <Button size="sm" onClick={onNew}><Plus />{t("home.new")}</Button>
+            <Button size="sm" variant="secondary" onClick={() => openLibrary({category: "sets"})}><Library />{t("library.screens")}</Button>
           </EmptyState>
         ) : (
           <div className="mx-auto max-w-6xl space-y-8 px-6 py-6">

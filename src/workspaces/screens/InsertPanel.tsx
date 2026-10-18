@@ -1,8 +1,9 @@
 import {useMemo, useState} from "react";
 import {createPortal} from "react-dom";
-import {Sparkles} from "lucide-react";
+import {Sparkles, Library} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
+import {openLibrary} from "@/components/library/store";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
@@ -69,8 +70,17 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DragChip />
-      <div className="px-2 pt-2 pb-1.5">
+      <div className="space-y-1.5 px-2 pt-2 pb-1.5">
         <SearchInput value={query} onChange={setQuery} placeholder={t("insert.search")} />
+        {/* Ready-made buttons, panels, name plates and dialogs in the library's styles. */}
+        <button
+          type="button"
+          onClick={() => openLibrary({category: "pieces"})}
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+        >
+          <Library className="size-3.5" strokeWidth={1.75} />
+          <span className="flex-1 text-left">{t("library.pieces")}</span>
+        </button>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3">
         {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-2xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
