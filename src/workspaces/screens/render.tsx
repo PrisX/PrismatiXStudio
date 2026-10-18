@@ -1,4 +1,4 @@
-import {memo, useEffect, useMemo, useState, type CSSProperties} from "react";
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject} from "react";
 import {Clapperboard, ImageIcon, ToggleLeft} from "lucide-react";
 import {fileUrl} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
@@ -31,10 +31,96 @@ export function useProjectFont(path: string | undefined, url?: string): string |
     const load = face.load().then((loaded) => {
       document.fonts.add(loaded);
       setLoaded((value) => value + 1);
+      fontsChanged();
     }).catch(() => undefined);
     fontLoads.set(absolute, load);
   }, [absolute]);
   return absolute ? fontFamilies.get(absolute) : undefined;
+}
+
+// Optical vertical centring, as the Player draws it ---------------------------------
+//
+// The Player centres a vertically centred caption on its letters rather than on
+// the font's line box (Renderer2D::OpticalCenterOffset): the ink of 中 when the
+// text has CJK, kana or Hangul, else of H, sits on the box's middle. Here each
+// line is moved by the same rule: a hidden probe line in the caption's font
+// shows where the browser puts the baseline (a zero-size inline-block sits on
+// it), a canvas measures the reference glyph's ink, and the lift moves that
+// ink's middle onto the middle of the line. Per font and line height; cached.
+
+let fontVersion = 0;
+const fontListeners = new Set<() => void>();
+const lifts = new Map<string, number>();
+let inkCanvas: CanvasRenderingContext2D | null | undefined;
+
+/** A project font finished loading: measurements in the fallback font are stale. */
+function fontsChanged() {
+  fontVersion += 1;
+  lifts.clear();
+  for (const listener of fontListeners) listener();
+}
+function subscribeFonts(listener: () => void) {
+  fontListeners.add(listener);
+  return () => fontListeners.delete(listener);
+}
+
+/** CJK ideographs, kana, Hangul and fullwidth forms (U+2E80 and up, not variation selectors), as the Player decides. */
+function hasIdeographs(text: string): boolean {
+  for (const character of text) {
+    const code = character.codePointAt(0)!;
+    if (code >= 0x2e80 && !(code >= 0xfe00 && code <= 0xfe0f)) return true;
+  }
+  return false;
+}
+
+/**
+ * Pixels (negative is up) that put the letters of a line of `text` on the
+ * middle of the line, in the CSS `font` with the CSS `lineHeight` ("1.35",
+ * "normal").
+ */
+export function opticalLift(text: string, font: string, fontSize: number, lineHeight: string): number {
+  const reference = hasIdeographs(text) ? "中" : "H";
+  const key = `${font}|${lineHeight}|${reference}`;
+  const known = lifts.get(key);
+  if (known !== undefined) return known;
+  inkCanvas ??= document.createElement("canvas").getContext("2d");
+  if (!inkCanvas) return 0;
+  // Canvas ink bounds are whole pixels: measure at 1000px and scale down.
+  inkCanvas.font = font.replace(`${fontSize}px`, "1000px");
+  const metrics = inkCanvas.measureText(reference);
+  const inkMiddle = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2 * fontSize / 1000;
+  const probe = document.createElement("span");
+  probe.style.cssText = `position:fixed;left:-10000px;top:0;display:block;visibility:hidden;white-space:pre;font:${font};line-height:${lineHeight}`;
+  const marker = document.createElement("i");
+  marker.style.cssText = "display:inline-block;width:0;height:0";
+  probe.append(marker, reference);
+  document.body.append(probe);
+  const top = probe.getBoundingClientRect().top;
+  const baseline = marker.getBoundingClientRect().bottom - top;
+  const height = probe.offsetHeight;
+  probe.remove();
+  const limit = fontSize * 0.25;
+  const value = height / 2 - (baseline - inkMiddle);
+  const lift = Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value)) * 100) / 100 : 0;
+  lifts.set(key, lift);
+  return lift;
+}
+
+/** The optical lift for a centred caption drawn by `ref` (its font is read from it); re-measured when fonts load. */
+function useOpticalLift(ref: RefObject<HTMLElement | null>, text: string, fontSize: number, lineHeight: string, enabled: boolean): number {
+  const version = useSyncExternalStore(subscribeFonts, () => fontVersion);
+  const [lift, setLift] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element) {
+      setLift(0);
+      return;
+    }
+    const style = getComputedStyle(element);
+    setLift(opticalLift(text, `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`, fontSize, lineHeight));
+  });
+  void version;
+  return lift;
 }
 
 const imageSizes = new Map<string, {w: number; h: number}>();
@@ -115,14 +201,16 @@ function alignment(value: JsonValue | undefined, fallback: "start" | "center" | 
 function TextContent({box, context, center}: {box: Box; context: RenderContext; center?: boolean}) {
   const props = box.node.props;
   const family = useProjectFont(str(props.font), str(props.font) ? context.resolveAsset?.(str(props.font)!) : undefined);
-  if (box.text === undefined || box.text === "") return null;
+  const span = useRef<HTMLSpanElement>(null);
   const fontSize = num(props.fontSize, defaultFontSize);
+  const vertical = alignment(props.verticalAlignment, center ? "center" : "start");
+  const vertical90 = props.vertical === true;
+  const text = box.text === undefined ? "" : props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
+  const lift = useOpticalLift(span, text, fontSize, "1.35", vertical === "center" && !vertical90 && text !== "");
+  if (box.text === undefined || box.text === "") return null;
   const outline = num(props.outlineSize, 0);
   const outlineColor = cssColor(props.outlineColor) ?? "#000000";
   const horizontal = alignment(props.horizontalAlignment, center ? "center" : "start");
-  const vertical = alignment(props.verticalAlignment, center ? "center" : "start");
-  const vertical90 = props.vertical === true;
-  const text = props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
   return (
     <div
       className="absolute inset-0 flex"
@@ -133,7 +221,9 @@ function TextContent({box, context, center}: {box: Box; context: RenderContext; 
       }}
     >
       <span
+        ref={span}
         style={{
+          position: lift ? "relative" : undefined, top: lift || undefined,
           fontSize, lineHeight: 1.35, fontFamily: family ?? context.themeFont ?? undefined,
           letterSpacing: typeof props.letterSpacing === "number" ? props.letterSpacing : undefined,
           whiteSpace: props.wrap === true ? "pre-wrap" : "pre",
@@ -148,6 +238,20 @@ function TextContent({box, context, center}: {box: Box; context: RenderContext; 
       >
         {text}
       </span>
+    </div>
+  );
+}
+
+/** A text field's text or hint, centred on its letters like the Player's (hint and text share the reference). */
+function FieldText({box}: {box: Box}) {
+  const props = box.node.props;
+  const span = useRef<HTMLSpanElement>(null);
+  const text = box.text ?? "";
+  const fontSize = num(props.fontSize, defaultFontSize);
+  const lift = useOpticalLift(span, `${str(props.placeholder) ?? ""}${str(props.text) ?? ""}${text}`, fontSize, "normal", text !== "");
+  return (
+    <div className="absolute inset-0 flex items-center overflow-hidden" style={{paddingInline: Math.max(6, box.rect.h * 0.25)}}>
+      <span ref={span} style={{position: lift ? "relative" : undefined, top: lift || undefined, fontSize, opacity: props.placeholder !== undefined && !props.text ? 0.45 : 1, whiteSpace: "pre"}}>{text}</span>
     </div>
   );
 }
@@ -306,14 +410,8 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       const url = assetUrl(context, skinNormal(skin));
       return url ? <ImageFill url={url} scaleMode="Stretch" rect={box.rect} /> : <Placeholder icon={ToggleLeft} />;
     }
-    case "TextField": {
-      const text = box.text ?? "";
-      return (
-        <div className="absolute inset-0 flex items-center overflow-hidden" style={{paddingInline: Math.max(6, box.rect.h * 0.25)}}>
-          <span style={{fontSize: num(props.fontSize, defaultFontSize), opacity: props.placeholder !== undefined && !props.text ? 0.45 : 1, whiteSpace: "pre"}}>{text}</span>
-        </div>
-      );
-    }
+    case "TextField":
+      return <FieldText box={box} />;
     case "Modal": {
       const backdrop = assetUrl(context, str(props.backdropPath));
       const panel = modalPanel(box);
