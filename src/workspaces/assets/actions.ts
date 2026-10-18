@@ -32,6 +32,11 @@ export interface ImportRequest {
   /** Dropped paths still to expand (desktop). */
   paths?: string[];
   targetFolder?: string;
+  /**
+   * Called with the absolute paths written once the import finishes; the
+   * dialog then closes itself (a workspace that asked for the import uses them).
+   */
+  onImported?: (paths: string[]) => void;
 }
 
 interface DialogState {

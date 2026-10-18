@@ -29,6 +29,12 @@ export function registerInsertDrop(handler: DropHandler): () => void {
   };
 }
 
+/** Offers a drop to the registered zones, as a finished insert drag does. */
+export function dropInsert(payload: InsertPayload, clientX: number, clientY: number): boolean {
+  for (const handler of dropHandlers) if (handler(payload, clientX, clientY)) return true;
+  return false;
+}
+
 let clickSuppressedUntil = 0;
 /** The click that follows a drag's pointerup is not an insert. */
 export const insertDragJustEnded = () => performance.now() < clickSuppressedUntil;

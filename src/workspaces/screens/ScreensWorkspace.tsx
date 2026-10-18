@@ -13,6 +13,8 @@ import {fs} from "@/lib/host/bridge";
 import {imageSize} from "@/lib/cast/host";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
+import {onFileDrop} from "@/lib/host/native";
+import {useAssetDialogs} from "@/workspaces/assets/actions";
 import {usePlay} from "@/lib/play";
 import {useEditHistory, useHistoryHandle, type EditHistoryHandle} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
@@ -44,6 +46,7 @@ import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
+import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
 import {useProjectFont, type RenderContext} from "./render";
@@ -121,9 +124,47 @@ function useScreensHistory(): EditHistoryHandle {
   };
 }
 
+const imageFile = /\.(png|jpe?g|webp|gif|bmp|avif|svg)$/iu;
+
+/**
+ * Files dropped from the OS onto the canvas. Images already in the project go
+ * straight onto the screen at the drop point; anything from outside goes
+ * through the import dialog first, and the images it brings in land where
+ * they were dropped, at their own size.
+ */
+function useFileDropOnCanvas() {
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    let alive = true;
+    void onFileDrop((paths, position) => {
+      if (paths.length === 0) return;
+      const ratio = window.devicePixelRatio || 1;
+      const x = position.x / ratio;
+      const y = position.y / ratio;
+      const root = useProject.getState().root ?? "";
+      const within = (path: string) => path.toLowerCase().startsWith(`${root.toLowerCase()}/`);
+      const place = (absolute: string[]) => {
+        absolute.filter((path) => imageFile.test(path) && within(path)).forEach((path, order) => {
+          dropInsert({kind: "image", path: path.slice(root.length + 1)}, x + order * 24, y + order * 24);
+        });
+      };
+      if (paths.every(within)) place(paths);
+      else useAssetDialogs.getState().set({importRequest: {files: [], paths, onImported: place}});
+    }).then((unlisten) => {
+      if (alive) dispose = unlisten;
+      else unlisten();
+    });
+    return () => {
+      alive = false;
+      dispose?.();
+    };
+  }, []);
+}
+
 export default function ScreensWorkspace() {
   const t = useT(screens);
   useEditHistory(screensHistory, {group: t("cmd.group"), editor: layoutEditor});
+  useFileDropOnCanvas();
   const root = useProject((state) => state.root) ?? "";
   const {entries, status, layouts} = useScreenEntries();
   const [activeKey, setActiveKey] = useState<string | null>(() => {

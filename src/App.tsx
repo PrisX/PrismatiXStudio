@@ -1,4 +1,4 @@
-import {Suspense, useEffect} from "react";
+import {lazy, Suspense, useEffect} from "react";
 import {BookOpen, Compass, Database, Keyboard, Languages, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
@@ -25,6 +25,9 @@ import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 
 let launchOpened = false;
+
+// The import dialog for drops outside the Assets workspace, loaded with the first project.
+const GlobalImport = lazy(() => import("@/workspaces/assets/GlobalImport"));
 
 function AppCommands() {
   const t = useT(common);
@@ -182,6 +185,7 @@ export default function App() {
       </div>
       <AppCommands />
       {root && <ExtensionCatalogSync key={root} />}
+      {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
       <CommandPalette />
       <Cheatsheet />
       {root && <Tour />}

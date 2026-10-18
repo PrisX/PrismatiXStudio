@@ -113,6 +113,13 @@ export function ImportDialog({request}: {request: ImportRequest}) {
     }, signal.current);
     current = harmonizeItems(current);
     current = await findDuplicates(current, model.library);
+    // A workspace waiting for the files (a drop on Screens) gets the project's
+    // own copies when everything dropped is already there: nothing to import.
+    if (request.onImported && current.every((item) => item.duplicate?.exact)) {
+      close();
+      request.onImported(current.map((item) => `${model.root}/${item.duplicate!.rel}`));
+      return;
+    }
     setItems((previous) => {
       // Keep choices made while facts were loading.
       const byId = new Map(previous.map((item) => [item.id, item]));
@@ -168,6 +175,12 @@ export function ImportDialog({request}: {request: ImportRequest}) {
     void useAssetScan.getState().scan();
     setResult(outcome);
     setStage("done");
+    if (request.onImported && outcome.failed.length === 0) {
+      // Skipped duplicates count as their existing copies.
+      const existing = items.filter((item) => item.include && options.skipDuplicates && item.duplicate).map((item) => `${root}/${item.duplicate!.rel}`);
+      close();
+      request.onImported([...outcome.imported, ...existing]);
+    }
   };
 
   const showImported = () => {
