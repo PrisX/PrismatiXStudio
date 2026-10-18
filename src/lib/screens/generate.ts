@@ -153,7 +153,7 @@ const order = [
   "action", "backdropPath", "backdropColor", "backdropAction", "backdropLabel",
   "bind", "visibleWhen", "enabledWhen",
   "focusMode", "mouseFilter", "modalCapture", "clipContent", "hoverSoundPath", "activateSoundPath",
-  "showTransition", "hideTransition", "linearTransition", "stagger", "hoverScale", "itemShowTransition", "itemHoverScale",
+  "showTransition", "hideTransition", "linearTransition", "stagger", "hoverScale", "itemShowTransition", "itemHoverScale", "showSound", "hideSound",
   "accessibilityLabel", "accessibilityRole", "accessibilityDescription", "accessibilityFocusOrder",
   "componentInstance", "componentSlot", "itemSource",
   "runtimeProperties",

@@ -50,6 +50,8 @@ import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
 import {useProjectFont, type RenderContext} from "./render";
+import {AnimationTimeline, MotionPlayer} from "./AnimationTimeline";
+import {buildShowTimeline} from "@/lib/screens/motion";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -775,6 +777,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
 
   const zoom = useCanvasView((state) => state.zoom);
   const play = usePlay();
+  const timeline = useMemo(() => (scene ? buildShowTimeline(scene) : null), [scene]);
 
   return (
     <>
@@ -907,6 +910,12 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             <div className="flex flex-1 items-center justify-center gap-2 text-xs text-faint-foreground"><Loader2 className="size-4 animate-spin" />{t("editor.compiling")}</div>
           )
         ) : null}
+        {doc && scene && timeline && (
+          <>
+            <AnimationTimeline scene={scene} timeline={timeline} editable={editable} />
+            <MotionPlayer scene={scene} timeline={timeline} />
+          </>
+        )}
         <ProblemsBar diagnostics={diagnostics} onPick={(item) => {
           const id = nodeAtLine(item.line);
           if (id) useScreenEditor.getState().select([id]);

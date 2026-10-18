@@ -163,7 +163,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
       {type === "Modal" && <ModalSection edit={edit} routes={routes} />}
       <BehaviourSection edit={edit} type={type} routes={routes} inTemplate={inTemplate} itemFields={itemFields} />
       <DataSection edit={edit} itemFields={itemFields} type={type} />
-      <AnimationSection nodes={nodes} scene={scene} edit={{
+      <AnimationSection nodes={nodes} scene={scene} editable={editable} edit={{
         ids: edit.ids, set: edit.set, patch: (change, key) => edit.patch((props) => change(props), key),
         get: (key) => (edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue | undefined),
       }} />

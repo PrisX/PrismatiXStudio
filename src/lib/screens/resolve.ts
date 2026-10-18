@@ -11,6 +11,10 @@ export interface Box {
   id: string;
   node: StudioNode;
   parentId: string | null;
+  /** The box this one was placed in (each copy of an item template has its own). */
+  parent: Box | null;
+  /** The copy's place in its list, for a copy of an item template. */
+  itemIndex?: number;
   depth: number;
   /** Absolute rectangle in game pixels. */
   rect: Rect;
@@ -186,7 +190,7 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
     const startsHidden = node.props.visible === false;
     const shown = inherited.shown && shownUnder(node, options.mock, item);
     const box: Box = {
-      id: node.id, node, parentId: parent?.id ?? null, depth, rect, layout, parentRect, parentSize, placement,
+      id: node.id, node, parentId: parent?.id ?? null, parent, depth, rect, layout, parentRect, parentSize, placement,
       shown, startsHidden, editorHidden: inherited.hidden || !!node.editor?.hidden, locked: inherited.locked || !!node.editor?.locked,
       clip: inherited.clip, ghost, item, order: 0, ...textInfo,
     };
@@ -231,7 +235,9 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
       const slots = itemSlots(node, items.length > 0 ? items : [{}], templateRect, rect.w);
       slots.forEach((slot, index) => {
         const placedRect = {x: rect.x + slot.rect.x + (node.type === "ItemsPlaced" ? 0 : 0), y: rect.y + slot.rect.y, w: slot.rect.w, h: slot.rect.h};
+        const copy = boxes.length;
         visit(template, box, depth + 1, placedRect, templateLayout, rect, authoredSize, "flow", nextInherited, ghost || index > 0, items.length > 0 ? slot.item : undefined);
+        boxes[copy]!.itemIndex = index;
       });
       return;
     }

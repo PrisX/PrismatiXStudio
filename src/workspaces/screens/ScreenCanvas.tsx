@@ -13,6 +13,7 @@ import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {registerInsertDrop, useInsertDrag} from "./drag";
 import {SceneLayer, type RenderContext} from "./render";
 import {rulerSize, useCanvasView} from "./view";
+import {useMotionPreview} from "./motion-preview";
 
 export type InsertPayload =
   | {kind: "node"; type: keyof typeof nodeSpecs}
@@ -231,6 +232,8 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
     if (editing) return;
     const target = event.currentTarget;
     target.focus();
+    // Working on the canvas ends an animation preview (it draws the controls elsewhere).
+    if (useMotionPreview.getState().active) useMotionPreview.getState().stop();
     const point = toScene(event.clientX, event.clientY);
     if (event.button === 1 || (event.button === 0 && space)) {
       event.preventDefault();

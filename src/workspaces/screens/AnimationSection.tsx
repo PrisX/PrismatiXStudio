@@ -1,19 +1,27 @@
-import type {ReactNode} from "react";
-import {MousePointer2, Play} from "lucide-react";
+import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {ClipboardPaste, Copy, Eraser, MousePointer2, Play, TriangleAlert} from "lucide-react";
+import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
+import {useScreenEditor} from "@/lib/screens/editor";
 import {pair, record, str, type JsonValue, type Props, type StudioNode} from "@/lib/screens/model";
+import {buildShowTimeline, isItemsView, transitionSpec, wipes, type Ease, type Wipe} from "@/lib/screens/motion";
 import type {ResolvedScene} from "@/lib/screens/resolve";
 import {Field, NumberInput, Picker, SwitchInput} from "@/components/studio/fields";
-import {IconButton, Section, Segmented} from "@/components/studio/primitives";
+import {IconButton, Section} from "@/components/studio/primitives";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {Hint} from "./fields";
-import {animationSpec, previewHover, previewItems, previewNode, previewStagger, type Wipe} from "./animation-preview";
+import {animationClipboard, applyPreset, clearAnimation, hasAnimation, pasteAnimation, presetFits, presetOf, presets, type Preset} from "./animation-presets";
+import {EasePicker, PresetThumbnail, SoundField, soundProp, soundValue} from "./animation-widgets";
+import {longEntrance} from "./AnimationTimeline";
+import {useMotionPreview} from "./motion-preview";
 
-// The Inspector's Animation section: what a control does when it appears,
-// disappears and is pointed at, how its children (or a list's items) follow
-// one another, each with a preview on the canvas. Everything is written as
-// the SDK's typed props (showTransition, hideTransition, stagger, hoverScale,
-// itemShowTransition, itemHoverScale), which the Player plays as authored.
+// The Inspector's Animation section: how a control appears, hides and
+// answers the pointer, how its children (or a list's items) follow one
+// another, and the sounds it makes. Everything is the SDK's typed props
+// (showTransition, hideTransition, stagger, hoverScale, itemShowTransition,
+// itemHoverScale, showSound, hideSound), which the Player plays as authored;
+// the previews draw it with the Player's own curves (lib/screens/motion.ts).
 
 export interface AnimationEdit {
   ids: string[];
@@ -57,20 +65,16 @@ function effectOf(value: Record<string, JsonValue>): Effect | undefined {
   return undefined;
 }
 
-/** A list the Player fills (or one with an item template): its items get `itemShowTransition`. */
-export function isItemList(node: StudioNode): boolean {
-  if (["ItemsGrid", "ItemsList", "ItemsPlaced"].includes(node.type)) return true;
-  // An empty Grid is a GridView the Player fills (save slots, gallery).
-  if (node.type === "Grid" && node.children.length === 0) return true;
-  return node.type === "Control" && ["GridView", "ListView", "PlacedItemsView"].includes(str(node.props.runtimeType) ?? "");
-}
 
-function TransitionEditor({edit, prop, label, phase, onPreview}: {
+const play = (mode: "show" | "hide" | "hover", ids: string[]) => useMotionPreview.getState().play(mode, ids);
+
+function TransitionEditor({edit, prop, label, phase, onPreview, extra}: {
   edit: AnimationEdit;
   prop: TransitionKey;
   label: ReactNode;
   phase: "show" | "hide";
   onPreview(): void;
+  extra?: ReactNode;
 }) {
   const t = useT(screens);
   const value = record(edit.get(prop));
@@ -79,8 +83,10 @@ function TransitionEditor({edit, prop, label, phase, onPreview}: {
     for (const entry of Object.keys(next)) if (next[entry] === undefined) delete next[entry];
     return {...props, [prop]: next as JsonValue};
   }, prop);
+  // Without an offset the Player slides a show up 8px and does not slide a hide.
   const offset = value ? pair(value.offset) ?? [0, phase === "show" ? 8 : 0] : [0, 0];
   const effect = value ? effectOf(value) : undefined;
+  const ease = (typeof value?.ease === "string" ? value.ease : "quad") as Ease;
   return (
     <div className="space-y-1.5 rounded-md bg-white/[0.025] p-2">
       <div className="flex items-center gap-2">
@@ -105,9 +111,7 @@ function TransitionEditor({edit, prop, label, phase, onPreview}: {
                 onCommit={(next) => set({delay: next || undefined})} />
             )}
           </div>
-          <Segmented size="xs" className="w-full" value={typeof value.ease === "string" ? value.ease as "quad" : "quad"}
-            options={(["quad", "linear", "cubic", "back"] as const).map((ease) => ({value: ease, label: t(`transition.ease.${ease}`)}))}
-            onChange={(ease) => set({ease: ease === "quad" ? undefined : ease})} />
+          <EasePicker value={ease} onChange={(next) => set({ease: next === "quad" ? undefined : next})} />
           <Field label={t("animation.offset")}>
             <div className="grid grid-cols-2 gap-1.5">
               <NumberInput value={offset[0]} unit="x" onCommit={(next) => set({offset: [next ?? 0, offset[1]]})} />
@@ -116,7 +120,7 @@ function TransitionEditor({edit, prop, label, phase, onPreview}: {
           </Field>
           <Field label={t("animation.wipe")}>
             <Picker value={str(value.wipe) ?? "none"}
-              options={(["none", "left", "right", "up", "down"] as Wipe[]).map((wipe) => ({value: wipe, label: t(`animation.wipe.${wipe}` as "animation.wipe.none")}))}
+              options={(wipes as Wipe[]).map((wipe) => ({value: wipe, label: t(`animation.wipe.${wipe}` as "animation.wipe.none")}))}
               onCommit={(next) => set({wipe: !next || next === "none" ? undefined : next})} />
           </Field>
           <div className="grid grid-cols-2 gap-1.5">
@@ -127,46 +131,145 @@ function TransitionEditor({edit, prop, label, phase, onPreview}: {
               {t("animation.fade")}
             </label>
           </div>
+          {extra}
         </>
       )}
     </div>
   );
 }
 
-export function AnimationSection({edit, scene, nodes}: {edit: AnimationEdit; scene: ResolvedScene; nodes: StudioNode[]}) {
+function PresetGallery({nodes, editable}: {nodes: StudioNode[]; editable: boolean}) {
+  const t = useT(screens);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const current = nodes.length === 1 ? presetOf(nodes[0]!) : undefined;
+  const apply = (preset: Preset) => {
+    const editor = useScreenEditor.getState();
+    editor.update((doc) => applyPreset(doc, nodes, preset));
+    window.setTimeout(() => play("show", nodes.map((node) => node.id)), 30);
+  };
+  return (
+    <div className="grid grid-cols-3 gap-1">
+      {presets.map((preset) => {
+        const fits = nodes.some((node) => presetFits(preset, node));
+        return (
+          <Tooltip key={preset.id}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                disabled={!editable || !fits}
+                onClick={() => apply(preset)}
+                onPointerEnter={() => setHovered(preset.id)}
+                onPointerLeave={() => setHovered(null)}
+                className={cn(
+                  "flex flex-col gap-1 rounded-md border p-1 text-left transition-colors disabled:opacity-35",
+                  current === preset.id ? "border-blue/60 bg-blue/10" : "border-edge hover:border-edge-strong",
+                )}
+              >
+                <PresetThumbnail preset={preset} playing={hovered === preset.id || current === preset.id} />
+                <span className={cn("truncate px-0.5 text-2xs", current === preset.id ? "text-foreground" : "text-muted-foreground")}>{t(`motion.preset.${preset.id}`)}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-56">{t(`motion.preset.${preset.id}.hint`)}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
+
+function Warning({children}: {children: ReactNode}) {
+  return (
+    <p className="flex gap-1.5 text-2xs leading-relaxed text-warning">
+      <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+function SubHeading({children}: {children: ReactNode}) {
+  return <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{children}</p>;
+}
+
+export function AnimationSection({edit, scene, nodes, editable = true}: {edit: AnimationEdit; scene: ResolvedScene; nodes: StudioNode[]; editable?: boolean}) {
   const t = useT(screens);
   const linear = edit.get("linearTransition") === true;
-  const lists = nodes.every(isItemList);
-  const parents = nodes.every((node) => node.children.length > 0 || isItemList(node));
+  const lists = nodes.every(isItemsView);
+  const parents = nodes.every((node) => node.children.length > 0 || isItemsView(node));
+  const roots = nodes.every((node) => scene.byId.get(node.id)?.placement === "root");
   const stagger = typeof edit.get("stagger") === "number" ? edit.get("stagger") as number : undefined;
   const hoverScale = typeof edit.get("hoverScale") === "number" ? edit.get("hoverScale") as number : undefined;
   const itemHoverScale = typeof edit.get("itemHoverScale") === "number" ? edit.get("itemHoverScale") as number : undefined;
-  const any = ["showTransition", "hideTransition", "stagger", "hoverScale", "itemShowTransition", "itemHoverScale"].some((key) => edit.get(key) !== undefined);
+  const any = nodes.some(hasAnimation);
+  const [clipboard, setClipboard] = useState(animationClipboard.get());
+  useEffect(() => animationClipboard.subscribe(() => setClipboard(animationClipboard.get())), []);
+  const timeline = useMemo(() => buildShowTimeline(scene), [scene]);
 
-  const previewOwn = (phase: "show" | "hide") => {
-    for (const node of nodes) {
-      const spec = animationSpec(node.props[phase === "show" ? "showTransition" : "hideTransition"] as JsonValue, phase, linear);
-      if (spec) previewNode(scene, node.id, spec, phase);
-      if (phase === "show" && typeof node.props.stagger === "number" && !isItemList(node)) previewStagger(scene, node.id, node.props.stagger, linear);
-    }
-  };
-  const previewList = () => {
-    for (const node of nodes) {
-      const spec = animationSpec(node.props.itemShowTransition as JsonValue, "show");
-      if (spec) previewItems(scene, node.id, spec, typeof node.props.stagger === "number" ? node.props.stagger : 0);
-    }
-  };
+  const showSound = soundValue(edit.get("showSound"));
+  const hideSound = soundValue(edit.get("hideSound"));
+  const setSound = (key: "showSound" | "hideSound", value: ReturnType<typeof soundValue>) => edit.set(key, soundProp(value));
+
+  // What would surprise the author in the game.
+  const warnings: string[] = [];
+  if (nodes.length === 1) {
+    const node = nodes[0]!;
+    const box = scene.byId.get(node.id);
+    const track = box ? timeline.byBox.get(box) : undefined;
+    const spec = transitionSpec(node.props.showTransition, "show");
+    if (track && track.appear > track.start + 0.005 && track.spec)
+      warnings.push(t("motion.warn.gated", {seconds: (track.appear - track.start).toFixed(2)}));
+    if (track && track.end > longEntrance) warnings.push(t("motion.warn.long", {seconds: track.end.toFixed(1)}));
+    if (box?.placement === "root" && spec && spec.delay > 0) warnings.push(t("motion.warn.rootDelay", {seconds: spec.delay}));
+    const bind = record(node.props.bind);
+    if ((node.props.hideTransition !== undefined || node.props.hideSound !== undefined) && node.props.visibleWhen === undefined && bind?.visible === undefined)
+      warnings.push(t("motion.warn.hideUnbound"));
+    if (spec && spec.seconds === 0 && spec.delay === 0 && spec.wipe === "none" && node.props.showSound === undefined && node.props.stagger === undefined)
+      warnings.push(t("motion.warn.instant"));
+  }
 
   return (
-    <Section title={t("section.animation")} defaultOpen={any}>
-      <TransitionEditor edit={edit} prop="showTransition" label={t("transition.show")} phase="show" onPreview={() => previewOwn("show")} />
-      <TransitionEditor edit={edit} prop="hideTransition" label={t("transition.hide")} phase="hide" onPreview={() => previewOwn("hide")} />
+    <Section title={t("section.animation")} defaultOpen={any} actions={(
+      <>
+        <IconButton icon={Play} label={t("motion.previewSelection")} shortcut="shift+p" onClick={() => play("show", edit.ids)} />
+        <IconButton icon={Copy} label={t("motion.cmd.copy")} shortcut="mod+alt+c" disabled={nodes.length !== 1}
+          onClick={() => nodes[0] && animationClipboard.set(nodes[0])} />
+        <IconButton icon={ClipboardPaste} label={t("motion.cmd.paste")} shortcut="mod+alt+v" disabled={!editable || !clipboard}
+          onClick={() => useScreenEditor.getState().update((doc) => pasteAnimation(doc, edit.ids))} />
+        <IconButton icon={Eraser} label={t("motion.remove")} tone="danger" disabled={!editable || !any}
+          onClick={() => useScreenEditor.getState().update((doc) => clearAnimation(doc, edit.ids))} />
+      </>
+    )}>
+      <SubHeading>{t("motion.presets")}</SubHeading>
+      <PresetGallery nodes={nodes} editable={editable} />
+
+      {roots && (
+        <div className="space-y-1.5 rounded-md bg-cat-audio/[0.05] p-2 ring-1 ring-cat-audio/15 ring-inset">
+          <p className="text-xs text-foreground">{t("motion.screenSound")}</p>
+          <SoundField value={showSound} withDelay delayLabel={t("motion.screenSoundDelay")} onCommit={(value) => setSound("showSound", value)} />
+          <Hint>{t("motion.screenSoundHint")}</Hint>
+        </div>
+      )}
+
+      <SubHeading>{t("motion.phases")}</SubHeading>
+      <TransitionEditor edit={edit} prop="showTransition" label={t("transition.show")} phase="show" onPreview={() => play("show", edit.ids)} />
+      <TransitionEditor edit={edit} prop="hideTransition" label={t("transition.hide")} phase="hide" onPreview={() => play("hide", edit.ids)}
+        extra={<Hint>{t("motion.hideHint")}</Hint>} />
+
+      <SubHeading>{t("motion.sounds")}</SubHeading>
+      {!roots && (
+        <Field label={t("motion.sound.show")}>
+          <SoundField value={showSound} withDelay onCommit={(value) => setSound("showSound", value)} />
+        </Field>
+      )}
+      <Field label={t("motion.sound.hide")}>
+        <SoundField value={hideSound} onCommit={(value) => setSound("hideSound", value)} />
+      </Field>
+
       <Field label={t("animation.hoverScale")}>
         <div className="flex items-center gap-1.5">
           <NumberInput value={hoverScale} placeholder="1" min={0.1} max={4} step={0.01} className="flex-1"
             onCommit={(next) => edit.set("hoverScale", next === undefined || next === 1 ? undefined : next)} />
           <IconButton icon={MousePointer2} label={t("animation.hoverPreview")} disabled={hoverScale === undefined}
-            onClick={() => hoverScale !== undefined && previewHover(scene, edit.ids, hoverScale, 0.12)} />
+            onClick={() => play("hover", edit.ids)} />
         </div>
       </Field>
       {parents && (
@@ -174,22 +277,26 @@ export function AnimationSection({edit, scene, nodes}: {edit: AnimationEdit; sce
           <div className="flex items-center gap-1.5">
             <NumberInput value={stagger} placeholder="0" unit={t("animation.seconds")} min={0} max={2} step={0.01} className="flex-1"
               onCommit={(next) => edit.set("stagger", next || undefined)} />
-            {!lists && <IconButton icon={Play} label={t("transition.preview")} disabled={!stagger}
-              onClick={() => nodes.forEach((node) => stagger && previewStagger(scene, node.id, stagger, linear))} />}
+            <IconButton icon={Play} label={t("transition.preview")} disabled={!stagger} onClick={() => play("show", edit.ids)} />
           </div>
         </Field>
       )}
       {lists && (
         <>
-          <TransitionEditor edit={edit} prop="itemShowTransition" label={t("animation.items")} phase="show" onPreview={previewList} />
+          <TransitionEditor edit={edit} prop="itemShowTransition" label={t("animation.items")} phase="show" onPreview={() => play("show", edit.ids)} />
           <Field label={t("animation.itemHoverScale")}>
-            <NumberInput value={itemHoverScale} placeholder="1" min={0.1} max={4} step={0.01}
-              onCommit={(next) => edit.set("itemHoverScale", next === undefined || next === 1 ? undefined : next)} />
+            <div className="flex items-center gap-1.5">
+              <NumberInput value={itemHoverScale} placeholder="1" min={0.1} max={4} step={0.01} className="flex-1"
+                onCommit={(next) => edit.set("itemHoverScale", next === undefined || next === 1 ? undefined : next)} />
+              <IconButton icon={MousePointer2} label={t("animation.hoverPreview")} disabled={itemHoverScale === undefined}
+                onClick={() => play("hover", edit.ids)} />
+            </div>
           </Field>
           <Hint>{t("animation.itemsHint")}</Hint>
         </>
       )}
       <Field label={t("transition.linear")}><SwitchInput value={linear} onCommit={(value) => edit.set("linearTransition", value || undefined)} /></Field>
+      {warnings.map((warning) => <Warning key={warning}>{warning}</Warning>)}
       <Hint>{t("animation.hint")}</Hint>
     </Section>
   );

@@ -129,6 +129,21 @@ function liftTransitions(rp: Record<string, JsonValue>, props: Props) {
     props[prop] = rp[name];
     delete rp[name];
   }
+  // showSound / hideSound from showSoundPath, -Variants, -Volume (and the show delay).
+  for (const phase of ["show", "hide"] as const) {
+    const path = rp[`${phase}SoundPath`];
+    const variants = rp[`${phase}SoundVariants`];
+    const volume = rp[`${phase}SoundVolume`];
+    const delay = phase === "show" ? rp.showSoundDelaySeconds : undefined;
+    if (path === undefined && variants === undefined) continue;
+    if ((path !== undefined && typeof path !== "string") || (volume !== undefined && typeof volume !== "number") ||
+        (delay !== undefined && typeof delay !== "number") ||
+        (variants !== undefined && !(Array.isArray(variants) && variants.every((item) => typeof item === "string")))) continue;
+    props[`${phase}Sound`] = variants === undefined && volume === undefined && delay === undefined
+      ? path as string
+      : compact({path, variants, volume, delay}) as JsonValue;
+    for (const name of [`${phase}SoundPath`, `${phase}SoundVariants`, `${phase}SoundVolume`, ...(phase === "show" ? ["showSoundDelaySeconds"] : [])]) delete rp[name];
+  }
 }
 
 function bindingProps(node: CanonicalNode, props: Props) {
