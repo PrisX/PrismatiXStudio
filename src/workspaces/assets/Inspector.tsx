@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {
-  BookMarked, ClipboardCopy, Copy, Expand, FileText, FolderSearch, Grid2x2, Hash, MessageSquareText, Minimize2, Pause, Pencil, Play,
-  Plus, Repeat, Settings2, Shrink, Trash2, UserRound, X,
+  BookMarked, ClipboardCopy, Copy, Expand, FileText, FolderInput, FolderSearch, Grid2x2, Hash, MessageSquareText, Minimize2, Pause, Pencil, Play,
+  Plus, Repeat, RotateCcw, Settings2, Shrink, Trash2, UserRound, X,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -10,7 +10,7 @@ import {fileUrl} from "@/lib/host/bridge";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import type {AssetCategory} from "@/lib/story/catalog";
-import {catalogKinds, isStoryCategory, storyCategories, type LibraryCategory} from "@/lib/assets/classify";
+import {catalogKinds, categoriesForKind, isStoryCategory, libraryCategories, storyCategories, type LibraryCategory} from "@/lib/assets/classify";
 import {cachedPeaks, loadPeaks, usePreviewPlayer} from "@/lib/assets/audio";
 import {aspectLabel, formatBytes, formatClock, formatDate, formatSeconds} from "@/lib/assets/format";
 import {includedBy, type FolderNode, type LibraryEntry} from "@/lib/assets/library";
@@ -27,8 +27,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {CategoryGlyph, FolderGlyph, PortraitPicture, specimenText, Thumb, useProjectFont, WaveBars} from "./bits";
 import {
-  addStoryRoot, addToCatalog, addTag, copyText, removeFromCatalog, requestDelete, revealKey, snippetFor, toggleInclude,
-  updateCatalogEntry, useAssetDialogs,
+  addStoryRoot, addToCatalog, addTag, categoryFolder, changeCategory, copyText, moveKeys, removeFromCatalog, requestDelete, resetCategory, revealKey,
+  snippetFor, toggleInclude, updateCatalogEntry, useAssetDialogs,
 } from "./actions";
 import {useAssetsModel, type AssetsModel} from "./data";
 import {folderKey, folderOfKey, isFolderKey, useAssetsUi} from "./state";
@@ -297,7 +297,7 @@ function SnippetRow({value}: {value: string}) {
 
 // Catalog and tags -------------------------------------------------------------
 
-const kindSuggestions = ["background", "sprite", "bgm", "se", "voice", "ambience", "video", "rule", "ui", "font", "image", "audio", "license", "provenance", "other"];
+const kindSuggestions = ["background", "cg", "sprite", "character", "bgm", "se", "voice", "ambience", "video", "rule", "uiImage", "font", "image", "audio", "license", "provenance", "other"];
 
 function Catalog({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
   const t = useT(messages);
@@ -393,6 +393,49 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
   );
 }
 
+// Category ---------------------------------------------------------------------
+
+/** The category of one file or a selection; a choice that differs from the project's own reading is kept by the Studio. */
+function CategoryField({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
+  const t = useT(messages);
+  const manifest = useProject((state) => state.manifest);
+  const first = entries[0];
+  if (!first) return null;
+  const allowed = libraryCategories.filter((category) => entries.every((entry) => categoriesForKind(entry.kind).includes(category)));
+  const current = entries.every((entry) => entry.category === first.category) ? first.category : undefined;
+  const chosen = entries.filter((entry) => entry.chosen);
+  const move = current ? categoryFolder(model, manifest, chosen, current) : undefined;
+  return (
+    <div className="space-y-1.5">
+      <Picker
+        value={current}
+        placeholder={t("category.mixed")}
+        options={allowed.map((category) => ({value: category, label: t(`category.${category}`), icon: <CategoryGlyph category={category} />}))}
+        renderValue={(option) => option ? <span className="flex min-w-0 items-center gap-1.5"><CategoryGlyph category={option.value as LibraryCategory} /><span className="truncate">{option.label}</span></span> : undefined}
+        onCommit={(value) => value && void changeCategory(entries, value as LibraryCategory)}
+        className="h-7 text-xs"
+      />
+      {chosen.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-2xs leading-relaxed text-faint-foreground">
+            {entries.length === 1 ? t("category.chosen", {category: t(`category.${first.natural}`)}) : t("category.chosenMany", {count: chosen.length})}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <Button size="xs" variant="ghost" className="h-6 text-muted-foreground" onClick={() => void resetCategory(chosen)}>
+              <RotateCcw /> {t("category.reset")}
+            </Button>
+            {move && move.movable.length > 0 && (
+              <Button size="xs" variant="secondary" className="h-6" title={t("category.moveHint")} onClick={() => void moveKeys(model, move.movable.map((entry) => entry.path), move.folder)}>
+                <FolderInput /> {t("category.move", {folder: move.folder})}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Inspectors -------------------------------------------------------------------
 
 function Details({entry}: {entry: LibraryEntry}) {
@@ -412,7 +455,6 @@ function Details({entry}: {entry: LibraryEntry}) {
   return (
     <Section title={t("inspector.details")}>
       <div className="space-y-1">
-        {row(t("details.category"), <span className="flex items-center gap-1 font-sans"><CategoryGlyph category={entry.category} className="size-3" />{t(`category.${entry.category}`)}</span>)}
         {meta?.width && meta.height ? row(t("details.dimensions"), `${meta.width} × ${meta.height} (${aspectLabel(meta.width, meta.height)})`) : null}
         {meta?.alpha !== undefined && entry.kind === "image" ? row(t("details.alpha"), meta.alpha ? t("details.yes") : t("details.no")) : null}
         {meta?.duration !== undefined ? row(t("details.duration"), formatSeconds(meta.duration)) : null}
@@ -446,6 +488,9 @@ function FileInspector({entry, model}: {entry: LibraryEntry; model: AssetsModel}
             <IconButton icon={Copy} label={t("action.copyPath")} onClick={() => void copyText(entry.rel)} />
             <IconButton icon={FolderSearch} label={t("action.reveal")} onClick={() => revealKey(model, entry.path)} />
           </div>
+          <Field label={t("details.category")} className="items-start [&>div:first-child]:h-7">
+            <CategoryField entries={[entry]} model={model} />
+          </Field>
         </div>
         <Section title={t("inspector.story")}>
           <StoryName entry={entry} model={model} />
@@ -487,6 +532,13 @@ function MultiInspector({entries, folders, model}: {entries: LibraryEntry[]; fol
             <Copy /> {t("action.copyPath")}
           </Button>
         </div>
+        {entries.length > 0 && (
+          <div className="px-3 pb-3">
+            <Field label={t("details.category")} className="items-start [&>div:first-child]:h-7">
+              <CategoryField entries={entries} model={model} />
+            </Field>
+          </div>
+        )}
         {entries.length > 0 && <Catalog entries={entries} model={model} />}
         {entries.length > 0 && <Tags entries={entries} model={model} />}
       </PanelBody>

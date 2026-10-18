@@ -37,9 +37,15 @@ export function useBuildModel(): AssetsModel | null {
   const characters = useProject((state) => state.characters);
   const scanVersion = useAssetScan((state) => state.version);
   const tags = useAssetTags((state) => state.tags);
+  const chosen = useAssetTags((state) => state.categories);
+
+  // Categories chosen by hand (and tags) live beside the project: read them wherever the library is built.
+  useEffect(() => {
+    if (root) void useAssetTags.getState().load();
+  }, [root]);
 
   const portraits = useMemo(() => collectPortraits(useAssetScan.getState()), [scanVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-  const library = useMemo(() => (root ? buildLibrary({root, files, manifest, characters, portraits}) : null), [root, files, manifest, characters, portraits]);
+  const library = useMemo(() => (root ? buildLibrary({root, files, manifest, characters, portraits, chosen}) : null), [root, files, manifest, characters, portraits, chosen]);
   const usage = useMemo(() => {
     const scan = useAssetScan.getState();
     if (!library || scan.status === "idle") return null;

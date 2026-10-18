@@ -276,13 +276,15 @@ export interface ImportProgress {
 
 export interface ImportResult {
   imported: string[];
+  /** Each written file (absolute path) with the item it came from. */
+  placed: {path: string; item: ImportItem}[];
   renamed: number;
   failed: {name: string; error: string}[];
   cancelled: boolean;
 }
 
 export async function runImport(plan: ImportPlan, root: string, onProgress: (progress: ImportProgress) => void, signal: {cancelled: boolean}): Promise<ImportResult> {
-  const result: ImportResult = {imported: [], renamed: 0, failed: [], cancelled: false};
+  const result: ImportResult = {imported: [], placed: [], renamed: 0, failed: [], cancelled: false};
   const total = plan.items.length;
   let done = 0;
   let bytes = 0;
@@ -301,6 +303,7 @@ export async function runImport(plan: ImportPlan, root: string, onProgress: (pro
       const entry = slice[position]!;
       if (outcome.path) {
         result.imported.push(outcome.path);
+        result.placed.push({path: outcome.path, item: entry.item});
         if (outcome.path !== `${root}/${entry.destination}`) result.renamed += 1;
       } else result.failed.push({name: entry.item.rel, error: outcome.error ?? "?"});
       bytes += entry.item.size;
@@ -318,6 +321,7 @@ export async function runImport(plan: ImportPlan, root: string, onProgress: (pro
       const written = await fs.writeBase64Many(batch.map((item) => ({path: `${root}/${item.entry.destination}`, content: item.content})));
       written.forEach((path, position) => {
         result.imported.push(path);
+        result.placed.push({path, item: batch[position]!.entry.item});
         if (path !== `${root}/${batch[position]!.entry.destination}`) result.renamed += 1;
       });
     } catch (error) {

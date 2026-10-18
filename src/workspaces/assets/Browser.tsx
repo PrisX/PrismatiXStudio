@@ -2,7 +2,7 @@ import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BookMarked, Check, ChevronRight, ClipboardCopy, Copy, CopyPlus,
-  Download, ExternalLink, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Tag,
+  Download, ExternalLink, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Shapes, Tag,
   Trash2, Upload, UsersRound,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -10,7 +10,7 @@ import {useLocale, useT, type Translate} from "@/lib/i18n";
 import {assets as messages, type AssetMessage} from "@/lib/i18n/messages/assets";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
-import {isStoryCategory, type MediaKind} from "@/lib/assets/classify";
+import {categoriesForKind, isStoryCategory, libraryCategories, type MediaKind} from "@/lib/assets/classify";
 import {usePreviewPlayer} from "@/lib/assets/audio";
 import {formatBytes, formatDate, formatSeconds} from "@/lib/assets/format";
 import {includedBy, type LibraryEntry} from "@/lib/assets/library";
@@ -23,14 +23,15 @@ import {EmptyState, IconButton, NewButton, Pill, SearchInput, Segmented, Toolbar
 import {Button} from "@/components/ui/button";
 import {Slider} from "@/components/ui/slider";
 import {
-  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuSub, ContextMenuSubContent,
+  ContextMenuSubTrigger, ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {CategoryGlyph, FolderGlyph, Thumb} from "./bits";
 import {
-  addToCatalog, copyText, duplicateKeys, moveKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
+  addToCatalog, changeCategory, copyText, duplicateKeys, moveKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
   assetsHistory,
 } from "./actions";
 import {useAssetsModel, useBrowserItems, type AssetsModel, type BrowserItem} from "./data";
@@ -370,6 +371,29 @@ function useMarquee(scrollRef: React.RefObject<HTMLDivElement | null>, hitTest: 
 
 // Context menu -------------------------------------------------------------------
 
+/** Files a selection under another category (the choices every selected file can take). */
+function CategoryMenu({entries}: {entries: LibraryEntry[]}) {
+  const t = useT(messages);
+  const allowed = libraryCategories.filter((category) => entries.every((entry) => categoriesForKind(entry.kind).includes(category)));
+  if (allowed.length < 2) return null;
+  const current = entries.every((entry) => entry.category === entries[0]!.category) ? entries[0]!.category : undefined;
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger className="gap-2">
+        <Shapes /> {t("category.change")}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className="glass-strong w-48 border-white/10 bg-popover">
+        {allowed.map((category) => (
+          <ContextMenuItem key={category} disabled={category === current} onSelect={() => void changeCategory(entries, category)}>
+            <CategoryGlyph category={category} /> {t(`category.${category}`)}
+            {category === current && <Check className="ml-auto" />}
+          </ContextMenuItem>
+        ))}
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  );
+}
+
 function ItemMenu() {
   const t = useT(messages);
   const model = useAssetsModel();
@@ -444,6 +468,7 @@ function ItemMenu() {
           <CopyPlus /> {t("action.duplicate")}<ContextMenuShortcut>Ctrl+D</ContextMenuShortcut>
         </ContextMenuItem>
       )}
+      {entries.length > 0 && <CategoryMenu entries={entries} />}
       {entries.some((item) => !model.catalog.has(item.rel)) && (
         <ContextMenuItem onSelect={() => void addToCatalog(model, entries)}>
           <BookMarked /> {t("action.addToCatalog")}

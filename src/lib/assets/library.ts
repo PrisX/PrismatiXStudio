@@ -2,7 +2,7 @@ import type {FileEntry} from "@/lib/host/bridge";
 import type {AssetCategory} from "@/lib/story/catalog";
 import type {CharacterInfo, ProjectManifest} from "@/lib/project/types";
 import {
-  classify, isStoryCategory, libraryCategories, mediaKind, storyCategories,
+  categoriesForKind, categoryForCatalogKind, classify, folderCategory, isStoryCategory, libraryCategories, mediaKind, storyCategories,
   type LibraryCategory, type MediaKind,
 } from "./classify";
 import {buildNameIndex, normalizeRoot, type StoryNameIndex} from "./names";
@@ -10,7 +10,8 @@ import type {PortraitInfo} from "./references";
 
 // The asset library: every media file in the project with the category an
 // author would file it under, plus the real folder tree. Derived from the
-// file list, the manifest and the characters; never stored.
+// file list, the manifest and the characters, plus the categories an author
+// chose by hand (kept by the Studio in .prismatix-studio/assets.json).
 
 export interface LibraryEntry {
   path: string;
@@ -22,6 +23,10 @@ export interface LibraryEntry {
   size: number;
   mtime: number;
   category: LibraryCategory;
+  /** The category the project implies without the author's choice. */
+  natural: LibraryCategory;
+  /** True when the author chose the category (it differs from `natural`). */
+  chosen: boolean;
   /** Every collection the file appears in (a shared root can serve two). */
   categories: LibraryCategory[];
   /** The Story category used for its short name, when Story can name it. */
@@ -78,6 +83,73 @@ export interface LibraryInput {
   manifest: ProjectManifest | null;
   characters: readonly CharacterInfo[];
   portraits?: ReadonlyMap<string, PortraitInfo>;
+  /** Categories the author chose (project-relative path -> category). */
+  chosen?: Readonly<Record<string, LibraryCategory>>;
+}
+
+/** What the project says about categories: Story search roots and catalog kinds. */
+export interface CategoryContext {
+  roots: Partial<Record<AssetCategory, string[]>>;
+  /** Cataloged file -> the category its `kind` names. */
+  catalog: Map<string, LibraryCategory>;
+}
+
+export function categoryContext(manifest: ProjectManifest | null): CategoryContext {
+  const roots: Partial<Record<AssetCategory, string[]>> = {};
+  const authored = (manifest?.storyAssets ?? {}) as Partial<Record<string, string[]>>;
+  for (const category of storyCategories) {
+    const list = authored[category];
+    if (Array.isArray(list)) roots[category] = list.map(normalizeRoot);
+  }
+  const catalog = new Map<string, LibraryCategory>();
+  for (const asset of manifest?.assets ?? []) {
+    const category = categoryForCatalogKind(asset.kind);
+    if (category && typeof asset.source === "string") catalog.set(normalizeRoot(asset.source), category);
+  }
+  return {roots, catalog};
+}
+
+export interface NaturalCategory {
+  category: LibraryCategory;
+  categories: LibraryCategory[];
+}
+
+/**
+ * The category a file has without the author's choice: a character's
+ * expression is a sprite; a cataloged kind names one; inside a Story search
+ * root the root's category, unless a folder below the root names another
+ * (`Assets/UI` under a root as wide as `Assets` holds UI images); otherwise
+ * its folders, name and type.
+ */
+export function naturalCategory(file: {rel: string; kind: MediaKind; owner?: string}, context: CategoryContext): NaturalCategory {
+  const {rel, kind} = file;
+  if (kind === "other") return {category: "other", categories: ["other"]};
+  if (file.owner || kind === "portrait") return {category: "sprite", categories: ["sprite"]};
+  const allowed = categoriesForKind(kind);
+  const cataloged = context.catalog.get(rel);
+  if (cataloged && allowed.includes(cataloged)) return {category: cataloged, categories: [cataloged]};
+  const slash = rel.lastIndexOf("/");
+  const dir = slash >= 0 ? rel.slice(0, slash) : "";
+  let best: {category: AssetCategory; root: string} | undefined;
+  const matched: LibraryCategory[] = [];
+  for (const candidate of storyCategories) {
+    if (!compatible(kind, candidate)) continue;
+    for (const rootPath of context.roots[candidate] ?? []) {
+      if (!rel.startsWith(`${rootPath}/`)) continue;
+      if (!matched.includes(candidate)) matched.push(candidate);
+      if (!best || rootPath.length > best.root.length) best = {category: candidate, root: rootPath};
+    }
+  }
+  if (best) {
+    const below = dir.length > best.root.length ? dir.slice(best.root.length + 1).split("/") : [];
+    const named = folderCategory(below, allowed);
+    if (named && named.category !== best.category) return {category: named.category, categories: [named.category]};
+    return {category: best.category, categories: [best.category, ...matched.filter((item) => item !== best!.category)]};
+  }
+  const decided = classify({name: rel.slice(slash + 1), folders: dir ? dir.split("/") : []});
+  // An image or a sound with nothing to go on is not guessed at.
+  const category = decided.reason.kind === "type" && (kind === "image" || kind === "audio") ? "other" : decided.category;
+  return {category, categories: [category]};
 }
 
 export function relativeTo(root: string, path: string): string {
@@ -107,7 +179,7 @@ function voiceGroup(manifest: ProjectManifest | null, index: StoryNameIndex, rel
 }
 
 export function buildLibrary(input: LibraryInput): Library {
-  const {root, files, manifest, characters, portraits} = input;
+  const {root, files, manifest, characters, portraits, chosen} = input;
   const allRel = new Set<string>();
   const fileEntries: {entry: FileEntry; rel: string}[] = [];
   const directories: string[] = [];
@@ -121,6 +193,7 @@ export function buildLibrary(input: LibraryInput): Library {
     if (!isExcludedRel(rel)) fileEntries.push({entry, rel});
   }
   const index = buildNameIndex(manifest, allRel);
+  const context = categoryContext(manifest);
 
   // Who uses what: expressions, faces and portrait layers belong to a character.
   const owners = new Map<string, string>();
@@ -147,42 +220,12 @@ export function buildLibrary(input: LibraryInput): Library {
     const slash = rel.lastIndexOf("/");
     const dir = slash >= 0 ? rel.slice(0, slash) : "";
     const owner = owners.get(rel);
-    let category: LibraryCategory;
-    let categories: LibraryCategory[];
-    let storyCategory: AssetCategory | null = null;
-
-    if (kind === "font") {
-      category = "font";
-      categories = ["font"];
-    } else if (kind === "other") {
-      category = "other";
-      categories = ["other"];
-    } else if (owner || kind === "portrait") {
-      category = "sprite";
-      categories = ["sprite"];
-      storyCategory = "sprite";
-    } else {
-      let best: {category: AssetCategory; length: number} | undefined;
-      const matched: LibraryCategory[] = [];
-      for (const candidate of storyCategories) {
-        if (!compatible(kind, candidate)) continue;
-        for (const rootPath of index.roots[candidate] ?? []) {
-          if (!rel.startsWith(`${rootPath}/`)) continue;
-          if (!matched.includes(candidate)) matched.push(candidate);
-          if (!best || rootPath.length > best.length) best = {category: candidate, length: rootPath.length};
-        }
-      }
-      if (best) {
-        category = best.category;
-        categories = [best.category, ...matched.filter((item) => item !== best!.category)];
-        storyCategory = best.category;
-      } else {
-        const decided = classify({name: entry.name, folders: dir ? dir.split("/") : []});
-        category = decided.reason.kind === "type" && kind !== "video" ? "other" : decided.category;
-        categories = [category];
-        storyCategory = isStoryCategory(category) ? category : null;
-      }
-    }
+    const natural = naturalCategory({rel, kind, owner}, context);
+    const choice = chosen?.[rel];
+    const isChosen = choice !== undefined && choice !== natural.category && categoriesForKind(kind).includes(choice);
+    const category = isChosen ? choice : natural.category;
+    const categories = isChosen ? [choice] : natural.categories;
+    const storyCategory: AssetCategory | null = isStoryCategory(category) ? category : null;
 
     let group: string | undefined;
     if (category === "voice") group = voiceGroup(manifest, index, rel, entry.name, dir);
@@ -192,7 +235,7 @@ export function buildLibrary(input: LibraryInput): Library {
     for (const item of categories) counts[item] += 1;
     entries.push({
       path: entry.path, rel, name: entry.name, dir, kind, size: entry.size, mtime: entry.mtime,
-      category, categories, storyCategory, owner, group,
+      category, natural: natural.category, chosen: isChosen, categories, storyCategory, owner, group,
       haystack: rel.toLowerCase(),
     });
   }

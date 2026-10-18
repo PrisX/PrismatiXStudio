@@ -24,7 +24,7 @@ import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, Di
 import {Progress} from "@/components/ui/progress";
 import {Switch} from "@/components/ui/switch";
 import {CategoryGlyph} from "./bits";
-import {assetsHistory, trashedFiles, useAssetDialogs, type ImportRequest} from "./actions";
+import {assetsHistory, recordChosenCategories, trashedFiles, useAssetDialogs, type ImportRequest} from "./actions";
 import {useAssetsModel} from "./data";
 import {useAssetsUi} from "./state";
 
@@ -78,12 +78,15 @@ export function ImportDialog({request}: {request: ImportRequest}) {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [truncated, setTruncated] = useState(false);
   const signal = useRef({cancelled: false});
+  /** Categories the author picked, by item id. */
+  const chosen = useRef(new Map<number, LibraryCategory>());
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
   const start = async (files: ImportRequest["files"], paths?: string[]) => {
     setStage("scanning");
     signal.current = {cancelled: false};
+    chosen.current = new Map();
     let all = files;
     if (paths && paths.length > 0) {
       try {
@@ -103,13 +106,22 @@ export function ImportDialog({request}: {request: ImportRequest}) {
     setStage("review");
     setFactsDone(false);
     let current = made;
+    // Categories picked while facts load win over what the facts suggest.
+    const withChoices = (list: ImportItem[], previous: ImportItem[]) => {
+      const byId = new Map(previous.map((item) => [item.id, item]));
+      return list.map((item) => {
+        const picked = chosen.current.get(item.id);
+        return {...item, category: picked ?? item.category, include: byId.get(item.id)?.include ?? item.include};
+      });
+    };
     await readFacts(made, (updated) => {
       const byId = new Map(updated.map((item) => [item.id, item]));
       current = current.map((item) => {
         const next = byId.get(item.id);
         return next ? reclassify(next, context) : item;
       });
-      setItems(current);
+      const snapshot = current;
+      setItems((previous) => withChoices(snapshot, previous));
     }, signal.current);
     current = harmonizeItems(current);
     current = await findDuplicates(current, model.library);
@@ -120,11 +132,8 @@ export function ImportDialog({request}: {request: ImportRequest}) {
       request.onImported(current.map((item) => `${model.root}/${item.duplicate!.rel}`));
       return;
     }
-    setItems((previous) => {
-      // Keep choices made while facts were loading.
-      const byId = new Map(previous.map((item) => [item.id, item]));
-      return current.map((item) => ({...item, category: byId.get(item.id)?.category ?? item.category, include: byId.get(item.id)?.include ?? item.include}));
-    });
+    const final = current;
+    setItems((previous) => withChoices(final, previous));
     setFactsDone(true);
   };
 
@@ -155,7 +164,11 @@ export function ImportDialog({request}: {request: ImportRequest}) {
 
   const setCategory = (ids: number[], category: LibraryCategory) => {
     const set = new Set(ids);
-    setItems((list) => list.map((item) => (set.has(item.id) && categoriesForKind(item.kind).includes(category) ? {...item, category} : item)));
+    setItems((list) => list.map((item) => {
+      if (!set.has(item.id) || !categoriesForKind(item.kind).includes(category)) return item;
+      chosen.current.set(item.id, category);
+      return {...item, category};
+    }));
   };
 
   const runIt = async () => {
@@ -168,6 +181,10 @@ export function ImportDialog({request}: {request: ImportRequest}) {
       if (imported.imported.length > 0) addFileAction(trashedFiles(imported.imported, root));
       if (plan.registrations.length > 0 && imported.imported.length > 0) {
         await useProject.getState().updateManifest((current) => storyAssetsWith(current, plan.registrations));
+      }
+      // The category chosen here is the one the library shows, wherever the file landed.
+      if (imported.placed.length > 0) {
+        await recordChosenCategories(imported.placed.map(({path, item}) => ({rel: path.slice(root.length + 1), kind: item.kind, category: item.category})), useProject.getState().manifest);
       }
       return imported;
     });

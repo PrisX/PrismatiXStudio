@@ -7,12 +7,12 @@ import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/h
 import {useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import type {AssetCategory} from "@/lib/story/catalog";
-import {catalogKinds, type LibraryCategory} from "@/lib/assets/classify";
+import {catalogKinds, categoriesForKind, categoryForCatalogKind, type LibraryCategory, type MediaKind} from "@/lib/assets/classify";
 import {restoreMany, trashMany} from "@/lib/assets/host";
-import type {ImportSource} from "@/lib/assets/importer";
-import type {LibraryEntry} from "@/lib/assets/library";
+import {defaultDestinations, type ImportSource} from "@/lib/assets/importer";
+import {categoryContext, naturalCategory, type LibraryEntry} from "@/lib/assets/library";
 import {applyMovePlan, planMoves, undoMovePlan, type Move, type MovePlan} from "@/lib/assets/moves";
-import {storySnippet} from "@/lib/assets/names";
+import {normalizeRoot, storySnippet} from "@/lib/assets/names";
 import {collectLiterals, collectPortraits, collectRefs, useAssetScan} from "@/lib/assets/scan";
 import {useAssetTags} from "@/lib/assets/tags";
 import type {AssetsModel} from "./data";
@@ -296,6 +296,74 @@ export async function updateCatalogEntry(index: number, fields: {name?: string; 
     assets[index] = {...current, ...fields};
     return {...manifest, assets};
   }));
+}
+
+/**
+ * Files the author filed under `category` by hand. A choice the project
+ * already implies (folder, Story root, catalog kind) is cleared rather than
+ * kept, so moving the file later lets the folder speak again.
+ */
+export async function recordChosenCategories(files: {rel: string; kind: MediaKind; owner?: string; category: LibraryCategory}[], manifest: ProjectManifest | null) {
+  const context = categoryContext(manifest);
+  const changes = new Map<string, LibraryCategory | null>();
+  for (const file of files) {
+    if (!categoriesForKind(file.kind).includes(file.category)) continue;
+    changes.set(file.rel, naturalCategory(file, context).category === file.category ? null : file.category);
+  }
+  await useAssetTags.getState().setCategories(changes);
+}
+
+// Kinds a character expression may point at (the SDK refuses others with PXBUILD1068).
+const expressionKinds: Partial<Record<LibraryCategory, string>> = {sprite: "character", bg: "cg", ui: "uiImage"};
+
+/** The catalog kind for `category`, staying a kind expressions accept when it was one. */
+function catalogKindFor(current: string | undefined, category: LibraryCategory): string {
+  if (current && ["character", "cg", "uiImage"].includes(current)) return expressionKinds[category] ?? current;
+  return catalogKinds[category];
+}
+
+/**
+ * Changes the category of files, as one undo step: the choice is kept in the
+ * Studio's assets.json, and a cataloged file's `kind` follows it in
+ * prismatix.json. Files stay where they are, so every reference keeps working.
+ */
+export async function changeCategory(entries: LibraryEntry[], category: LibraryCategory) {
+  const targets = entries.filter((entry) => entry.category !== category && categoriesForKind(entry.kind).includes(category));
+  if (targets.length === 0) return;
+  const label = t(messages, "toast.categoryChanged", {count: targets.length, category: t(messages, `category.${category}`)});
+  await historyStep(assetsHistory, label, async () => {
+    const project = useProject.getState();
+    let manifest = project.manifest;
+    // A catalog kind that names a category is updated; `license` and the like are left alone.
+    const rels = new Set(targets.map((entry) => entry.rel));
+    const assets = manifest?.assets ?? [];
+    const stale = (asset: (typeof assets)[number]) => {
+      const named = categoryForCatalogKind(asset.kind);
+      return rels.has(normalizeRoot(asset.source)) && named !== undefined && named !== category;
+    };
+    if (manifest && assets.some(stale)) {
+      manifest = {...manifest, assets: assets.map((asset) => (stale(asset) ? {...asset, kind: catalogKindFor(asset.kind, category)} : asset))};
+      const next = manifest;
+      await project.updateManifest(() => next);
+    }
+    await recordChosenCategories(targets.map((entry) => ({rel: entry.rel, kind: entry.kind, owner: entry.owner, category})), manifest);
+  });
+  toast.success(label, {action: undoAction(label)});
+}
+
+/** Lets the project decide the category again (one undo step). */
+export async function resetCategory(entries: LibraryEntry[]) {
+  const chosen = entries.filter((entry) => entry.chosen);
+  if (chosen.length === 0) return;
+  await historyStep(assetsHistory, t(messages, "category.reset"), () => useAssetTags.getState().setCategories(new Map(chosen.map((entry) => [entry.rel, null]))));
+}
+
+/** Where files of `category` go so their folder implies it, when moving there would. */
+export function categoryFolder(model: AssetsModel, manifest: ProjectManifest | null, entries: LibraryEntry[], category: LibraryCategory) {
+  const folder = normalizeRoot(defaultDestinations(manifest, model.library)[category]);
+  const context = categoryContext(manifest);
+  const movable = entries.filter((entry) => entry.dir !== folder && naturalCategory({rel: `${folder}/${entry.name}`, kind: entry.kind, owner: entry.owner}, context).category === category);
+  return {folder, movable};
 }
 
 /** Adds a folder as a Story search root for a category (appended: earlier roots keep winning). */

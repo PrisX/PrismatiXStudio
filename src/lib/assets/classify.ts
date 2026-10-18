@@ -63,11 +63,30 @@ export const defaultFolders: Record<LibraryCategory, string> = {
   other: "Assets/Other",
 };
 
-/** The manifest catalog `kind` that matches a category. */
+/**
+ * The manifest catalog `kind` that matches a category. The SDK treats `kind`
+ * as free text except for character expressions, which accept cataloged
+ * images of kind `character`, `cg` or `uiImage`; UI images use `uiImage`.
+ */
 export const catalogKinds: Record<LibraryCategory, string> = {
   bg: "background", sprite: "sprite", bgm: "bgm", se: "se", voice: "voice", ambience: "ambience",
-  video: "video", rule: "rule", ui: "ui", font: "font", other: "other",
+  video: "video", rule: "rule", ui: "uiImage", font: "font", other: "other",
 };
+
+const categoryByCatalogKind: Record<string, LibraryCategory> = {
+  background: "bg", bg: "bg", cg: "bg", still: "bg", event: "bg",
+  character: "sprite", sprite: "sprite", portrait: "sprite",
+  ui: "ui", uiimage: "ui", "ui-image": "ui", gui: "ui",
+  rule: "rule", mask: "rule",
+  bgm: "bgm", music: "bgm",
+  se: "se", sfx: "se", sound: "se", soundeffect: "se",
+  voice: "voice", ambience: "ambience", video: "video", movie: "video", font: "font",
+};
+
+/** The category a catalog `kind` names, when it names one (`license` does not). */
+export function categoryForCatalogKind(kind: unknown): LibraryCategory | undefined {
+  return typeof kind === "string" ? categoryByCatalogKind[kind.toLowerCase()] : undefined;
+}
 
 // Folder and file-name words. Folder names are matched as whole names;
 // file names by prefix. Both are lower-cased first.
@@ -82,6 +101,7 @@ const folderWords: [LibraryCategory, string[]][] = [
   ["se", ["se", "sfx", "sound", "sounds", "effect", "effects", "sysse", "効果音", "效果音", "音效", "soundeffects", "sound effects"]],
   ["video", ["movie", "movies", "video", "videos", "mov", "ムービー", "影片", "動画", "opening", "op", "ed"]],
   ["font", ["font", "fonts", "字型", "字体", "フォント"]],
+  ["other", ["other", "others", "misc", "其他", "その他"]],
 ];
 
 const namePrefixes: [LibraryCategory, RegExp][] = [
@@ -140,7 +160,8 @@ export interface ClassifyContext {
   voicePrefixes?: string[];
 }
 
-function folderCategory(folders: readonly string[], allowed: readonly LibraryCategory[]): {category: LibraryCategory; folder: string} | undefined {
+/** The innermost folder that names a category the file can belong to. */
+export function folderCategory(folders: readonly string[], allowed: readonly LibraryCategory[]): {category: LibraryCategory; folder: string} | undefined {
   for (let index = folders.length - 1; index >= 0; index -= 1) {
     const folder = folders[index]!;
     const lowered = folder.toLowerCase();
@@ -169,8 +190,12 @@ function stemOf(name: string) {
 /** Decides a category for a file being imported (or found in the project). */
 export function classify(input: ClassifyInput, context: ClassifyContext = {}): Classification {
   const kind = mediaKind(input.name);
-  if (kind === "font") return {category: "font", reason: {kind: "type"}};
-  if (kind === "video") return {category: "video", reason: {kind: "type"}};
+  if (kind === "font" || kind === "video") {
+    // Only an "Other" folder says more than the file type.
+    const other = folderCategory(input.folders, ["other"]);
+    if (other) return {category: "other", reason: {kind: "folder", folder: other.folder}};
+    return {category: kind, reason: {kind: "type"}};
+  }
   if (kind === "portrait") return {category: "sprite", reason: {kind: "type"}};
   if (kind === "other") return {category: "other", reason: {kind: "type"}};
   const allowed = categoriesForKind(kind);
