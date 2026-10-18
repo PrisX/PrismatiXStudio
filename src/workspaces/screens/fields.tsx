@@ -1,5 +1,5 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {ChevronDown, ImageIcon, Type, X} from "lucide-react";
+import {ChevronDown, ImageIcon, Link2, Type, Unlink2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {translate, useLocale, useT, type Locale} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
@@ -10,7 +10,7 @@ import {useScreenContract} from "@/lib/screens/client";
 import {actionArgument, type ArgumentType} from "@/lib/screens/actions";
 import type {JsonValue} from "@/lib/screens/model";
 import {ColorInput, NumberInput, Picker, TextInput, inputClass, type PickerOption} from "@/components/studio/fields";
-import {Segmented} from "@/components/studio/primitives";
+import {IconButton, Segmented} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 
 // Inspector controls specific to screens: project file pickers (images with
@@ -312,6 +312,51 @@ export function RectField({value, onCommit, labels = ["x", "y", "w", "h"]}: {val
   return (
     <div className="grid grid-cols-2 gap-1.5">
       {labels.map((label, index) => <NumberInput key={label} value={value?.[index]} unit={label} onCommit={(next) => set(index, next)} />)}
+    </div>
+  );
+}
+
+/**
+ * Four sides [left, top, right, bottom], linked (one value for every side)
+ * or set one by one. `onSide(index, value)` sets one side, `onAll(value)`
+ * every side; undefined clears.
+ */
+export function SidesField({value, linkedLabel, separateLabel, sideLabels, max, onSide, onAll}: {
+  value: readonly number[] | undefined;
+  linkedLabel: string;
+  separateLabel: string;
+  /** Short labels for left, top, right, bottom. */
+  sideLabels: readonly [string, string, string, string];
+  max?: number;
+  onSide(index: number, value: number | undefined): void;
+  onAll(value: number | undefined): void;
+}) {
+  const uniform = !value || value.every((side) => side === value[0]);
+  const [linkedState, setLinked] = useState(uniform);
+  // Sides that differ (set elsewhere, undone, or one-click) always show one by one.
+  const linked = linkedState && uniform;
+  const link = () => {
+    // Linking unequal sides gives every side the largest one.
+    if (!uniform) onAll(Math.max(...value!));
+    setLinked(true);
+  };
+  const toggle = <IconButton icon={linked ? Link2 : Unlink2} label={linked ? linkedLabel : separateLabel} active={linked} onClick={() => (linked ? setLinked(false) : link())} className={linked ? undefined : "row-span-2"} />;
+  if (linked)
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+        <NumberInput value={value?.[0]} placeholder="0" unit="px" min={0} max={max} onCommit={onAll} />
+        {toggle}
+      </div>
+    );
+  // Top and bottom first: evening out a shadow is the usual reason.
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1">
+      {[1, 3, 0, 2].map((index, order) => (
+        <div key={index} className="contents">
+          <NumberInput value={value?.[index]} placeholder="0" unit={sideLabels[index]} min={0} max={max} onCommit={(next) => onSide(index, next)} />
+          {order === 1 && toggle}
+        </div>
+      ))}
     </div>
   );
 }

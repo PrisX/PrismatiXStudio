@@ -286,6 +286,17 @@ export function pair(value: unknown): [number, number] | undefined {
   return undefined;
 }
 
+/** Most a button's `contentPadding` may inset its caption on one side (the engine's limit). */
+export const maxContentPadding = 2048;
+
+/** A button's `contentPadding` (one number, or [left, top, right, bottom]) as four sides, or undefined. */
+export function paddingSides(value: unknown): [number, number, number, number] | undefined {
+  const valid = (item: unknown): item is number => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= maxContentPadding;
+  if (valid(value)) return [value, value, value, value];
+  if (Array.isArray(value) && value.length === 4 && value.every(valid)) return [value[0], value[1], value[2], value[3]];
+  return undefined;
+}
+
 export function record(value: unknown): Record<string, JsonValue> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, JsonValue> : undefined;
 }

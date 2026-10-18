@@ -12,7 +12,8 @@ import {useScreenContract, uiDataOf} from "@/lib/screens/client";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {union, type Rect} from "@/lib/screens/layout";
 import {imageSize, imageSizes} from "@/lib/cast/host";
-import {keepsAspect, nodeName, nodeSpecs, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {keepsAspect, maxContentPadding, nodeName, nodeSpecs, paddingSides, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {fileUrl} from "@/lib/host/bridge";
 import {align, arrange, arrangeable, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
 import {playerName, playerNameRoles, playerNamesByRoute, runtimeTypeOf} from "@/lib/screens/player-names";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
@@ -26,8 +27,9 @@ import {AnimationSection} from "./AnimationSection";
 import {ScreenAnimationSection} from "./ScreenAnimationSection";
 import type {PlaybackContext, ScreenClips} from "@/lib/screens/screen-motion";
 import {
-  ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, itemFieldsFor, type ActionValue,
+  ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, itemFieldsFor, type ActionValue,
 } from "./fields";
+import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
 
 const mixed = Symbol("mixed");
 type Value = JsonValue | undefined | typeof mixed;
@@ -172,7 +174,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
       <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
       {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
-      {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} />}
+      {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} boxes={boxes} />}
       <AppearanceSection edit={edit} type={type} theme={doc.scene.extra?.theme} />
       {type && ["Image", "TextureButton", "KeyBindingButton", "WheelBindingButton", "Toggle", "Radio", "Slider", "Motion", "SpriteText"].includes(type) && <MediaSection edit={edit} type={type} boxes={boxes} scene={scene} />}
       {type && ["ItemsGrid", "ItemsList", "ItemsPlaced"].includes(type) && <ItemsSection edit={edit} type={type} />}
@@ -449,7 +451,59 @@ function ContainerSection({edit, type}: {edit: EditApi; type: string}) {
 
 // Text ----------------------------------------------------------------------------
 
-function TextSection({edit, type, itemFields}: {edit: EditApi; type: string | null; itemFields: string[]}) {
+const paddedButtons = ["Button", "TextureButton", "KeyBindingButton", "WheelBindingButton"];
+
+/** A button's caption inset (`contentPadding`), and a one-click fix for art whose face is not the image's middle. */
+function ContentPaddingField({edit, boxes}: {edit: EditApi; boxes: Box[]}) {
+  const t = useT(screens);
+  const root = useProject((state) => state.root);
+  const value = edit.props.contentPadding === mixed ? undefined : paddingSides(edit.props.contentPadding);
+  const write = (change: (sides: [number, number, number, number]) => [number, number, number, number]) =>
+    edit.patch((props) => {
+      const next = change(paddingSides(props.contentPadding) ?? [0, 0, 0, 0]);
+      return {...props, contentPadding: next.every((side) => side === 0) ? undefined : next};
+    }, "contentPadding");
+  // The face of a single image button: offered when its art is uneven.
+  const single = boxes.length === 1 ? boxes[0]! : null;
+  const normal = single && single.node.type !== "Button" ? str(single.node.props.normalPath) : undefined;
+  const url = normal && root ? fileUrl(/^[A-Za-z]:|^\//u.test(normal) ? normal : `${root}/${normal}`) : undefined;
+  const [rows, setRows] = useState<{url: string; rows: OpaqueRows | null} | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    void opaqueRows(url).then((result) => live && setRows({url, rows: result}));
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  const measured = rows && rows.url === url ? rows.rows : null;
+  const face = single && measured ? facePadding(measured, single.rect, single.node.props) : undefined;
+  const offered = face && ((value?.[1] ?? 0) !== face.top || (value?.[3] ?? 0) !== face.bottom) ? face : undefined;
+  return (
+    <Field label={t("text.padding")} hint={offered ? (
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span>{t("text.paddingUneven", {top: offered.top, bottom: offered.bottom})}</span>
+        <Button size="xs" variant="ghost" className="h-5 px-1.5 text-2xs" title={t("text.paddingFromImageTitle")}
+          onClick={() => write(([left, , right]) => [left, offered.top, right, offered.bottom])}>
+          {t("text.paddingFromImage")}
+        </Button>
+      </span>
+    ) : undefined}>
+      <SidesField
+        key={edit.ids.join(",")}
+        value={value}
+        max={maxContentPadding}
+        linkedLabel={t("text.paddingLinked")}
+        separateLabel={t("text.paddingSeparate")}
+        sideLabels={[t("text.padLeft"), t("text.padTop"), t("text.padRight"), t("text.padBottom")]}
+        onAll={(next) => write(() => [next ?? 0, next ?? 0, next ?? 0, next ?? 0])}
+        onSide={(index, next) => write((sides) => sides.map((side, at) => (at === index ? next ?? 0 : side)) as [number, number, number, number])}
+      />
+    </Field>
+  );
+}
+
+function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: string | null; itemFields: string[]; boxes: Box[]}) {
   const t = useT(screens);
   const contract = useScreenContract((state) => state.contract);
   const bind = record(edit.props.bind === mixed ? undefined : edit.props.bind as JsonValue);
@@ -535,6 +589,7 @@ function TextSection({edit, type, itemFields}: {edit: EditApi; type: string | nu
               />
             </div>
           )}
+          {type && paddedButtons.includes(type) && <ContentPaddingField edit={edit} boxes={boxes} />}
           {(type === "Text" || type === "RichTextLabel") && (
             <>
               <Field label={t("text.wrap")}><SwitchInput value={val(edit.props.wrap, isBool)} onCommit={(value) => edit.set("wrap", value || undefined)} /></Field>

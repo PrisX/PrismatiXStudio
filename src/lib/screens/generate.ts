@@ -4,7 +4,7 @@
 
 import {actionBuilder, type UiActionValue} from "./actions.ts";
 import {
-  generatedHeader, record, type JsonValue, type Props, type StudioDocument, type StudioNode,
+  generatedHeader, paddingSides, record, type JsonValue, type Props, type StudioDocument, type StudioNode,
 } from "./model.ts";
 
 export interface GeneratedScreen {
@@ -148,7 +148,7 @@ const order = [
   "railPath", "railHoverPath", "railPressedPath", "knobPath", "knobHoverPath", "knobPressedPath", "railHeight", "knobSize", "fillRailToValue",
   "bindingAction", "bindingPrompt", "unboundText", "bindingConflictText", "bindingConfirmText", "bindingLimitText", "wheelUpText", "wheelDownText", "wheelThreshold",
   "escapeCancelsBinding", "allowSharedBinding", "confirmSharedBinding", "deleteClearsBinding", "addCapturedBinding", "selectableBindingKeys",
-  "font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor", "horizontalAlignment", "verticalAlignment", "vertical", "verticalRows",
+  "font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor", "horizontalAlignment", "verticalAlignment", "contentPadding", "vertical", "verticalRows",
   "style",
   "action", "backdropPath", "backdropColor", "backdropAction", "backdropLabel",
   "bind", "visibleWhen", "enabledWhen",
@@ -162,7 +162,7 @@ const order = [
 const groups: string[][] = [
   ["fill", "anchor", "position", "size", "pivot", "margin", "align"],
   ["font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor"],
-  ["horizontalAlignment", "verticalAlignment"],
+  ["horizontalAlignment", "verticalAlignment", "contentPadding"],
   ["minimum", "maximum", "step", "value"],
   ["items", "columns", "itemExtent", "gap", "overscan"],
 ];
@@ -185,6 +185,9 @@ function printNode(node: StudioNode, indent: string, out: string[], lines: Map<s
     props = {...props, normalPath: undefined, hoverPath: undefined, pressedPath: undefined, disabledPath: undefined, ...paths};
     if (skin !== undefined) props.skin = skin;
   }
+  // Equal sides print as one number: contentPadding={12}.
+  const padding = paddingSides(props.contentPadding);
+  if (padding && padding.every((side) => side === padding[0])) props.contentPadding = padding[0];
   const expressions: Record<string, string> = {};
   for (const name of ["action", "backdropAction"]) {
     if (props[name] === undefined) continue;

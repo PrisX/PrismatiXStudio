@@ -8,7 +8,7 @@
 import {canonicalTree, type CanonicalDocument, type CanonicalNode, type CanonicalTree} from "./canonical.ts";
 import {canonicalLayout, geometryProps} from "./layout.ts";
 import {
-  compact, newId, record, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode,
+  compact, newId, paddingSides, record, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode,
 } from "./model.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -84,6 +84,10 @@ const textLifts = {
 };
 const buttonLifts = {
   fontSize: isNumber("fontSize"), fontPath: isString("font"), horizontalAlignment: horizontal, verticalAlignment: vertical,
+  contentPadding: (value: JsonValue): [string, JsonValue] | undefined => {
+    const sides = paddingSides(rect(value));
+    return sides ? ["contentPadding", sides] : undefined;
+  },
 };
 const statePathLifts = {
   normalPath: isString("normalPath"), hoverPath: isString("hoverPath"), pressedPath: isString("pressedPath"),

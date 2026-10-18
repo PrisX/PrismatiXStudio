@@ -5,7 +5,7 @@ import {useProject} from "@/lib/project/store";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {defaultFontSize} from "@/lib/screens/resolve";
 import {modalPanel} from "@/lib/screens/ops";
-import {num, record, str, type JsonValue} from "@/lib/screens/model";
+import {num, paddingSides, record, str, type JsonValue} from "@/lib/screens/model";
 import {lookup, type MockState} from "@/lib/screens/mock";
 
 // Draws a resolved screen as positioned DOM boxes at game resolution; the
@@ -198,7 +198,18 @@ function alignment(value: JsonValue | undefined, fallback: "start" | "center" | 
   return value === "Left" || value === "Top" ? "start" : value === "Center" ? "center" : value === "Right" || value === "Bottom" ? "end" : fallback;
 }
 
-function TextContent({box, context, center}: {box: Box; context: RenderContext; center?: boolean}) {
+/**
+ * Where a button lays out its caption, as the Player's Button::CaptionArea:
+ * the box minus `contentPadding`, then a side inset of up to 12px (8% of the
+ * padded width) so narrow buttons do not clip their text.
+ */
+export function captionInsets(props: Record<string, JsonValue | undefined>, width: number): {left: number; top: number; right: number; bottom: number} {
+  const [left, top, right, bottom] = paddingSides(props.contentPadding) ?? [0, 0, 0, 0];
+  const side = Math.min(12, Math.max(0, width - left - right) * 0.08);
+  return {left: left + side, top, right: right + side, bottom};
+}
+
+function TextContent({box, context, center, button}: {box: Box; context: RenderContext; center?: boolean; button?: boolean}) {
   const props = box.node.props;
   const family = useProjectFont(str(props.font), str(props.font) ? context.resolveAsset?.(str(props.font)!) : undefined);
   const span = useRef<HTMLSpanElement>(null);
@@ -211,10 +222,13 @@ function TextContent({box, context, center}: {box: Box; context: RenderContext; 
   const outline = num(props.outlineSize, 0);
   const outlineColor = cssColor(props.outlineColor) ?? "#000000";
   const horizontal = alignment(props.horizontalAlignment, center ? "center" : "start");
+  // A button's caption is inset like the Player's.
+  const inset = button ? captionInsets(props, box.rect.w) : undefined;
   return (
     <div
       className="absolute inset-0 flex"
       style={{
+        ...inset,
         justifyContent: horizontal === "start" ? "flex-start" : horizontal === "end" ? "flex-end" : "center",
         alignItems: vertical === "start" ? "flex-start" : vertical === "end" ? "flex-end" : "center",
         textAlign: horizontal === "start" ? "left" : horizontal === "end" ? "right" : "center",
@@ -341,7 +355,7 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
     case "RichTextLabel":
       return <TextContent box={box} context={context} />;
     case "Button":
-      return <TextContent box={box} context={context} center />;
+      return <TextContent box={box} context={context} center button />;
     case "TextureButton":
     case "KeyBindingButton":
     case "WheelBindingButton": {
@@ -352,7 +366,7 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
         <>
           {url ? (nineSlice(props) ? <SlicedFill url={url} slice={nineSlice(props)!} /> : <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Stretch"} rect={box.rect} />)
             : box.node.type === "TextureButton" && !box.text ? <Placeholder icon={ImageIcon} label={str(props.name)} /> : null}
-          <TextContent box={box} context={context} center />
+          <TextContent box={box} context={context} center button />
         </>
       );
     }
