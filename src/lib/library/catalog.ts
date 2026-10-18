@@ -9,19 +9,17 @@
 
 import type {ProjectManifest} from "../project/types.ts";
 import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
-import {makeCtx, type Ctx} from "./kit.ts";
-import {backlog, chapterCard, credits, gallery, saveLoad, settings, skinFolder, sliderSkinFiles} from "./menus.ts";
-import {hudGlass, hudNoirBand, hudNoirCard, hudPaper} from "./hud.ts";
-import {
-  buttonSheet, card, choiceList, confirmDialog, inputPanel, namePlate, quickMenu, routeConfirmations,
-} from "./pieces.ts";
+import {libraryFolder, makeCtx, usedFiles, type Ctx} from "./kit.ts";
+import {backlog, chapterCard, credits, gallery, savePages, saveLoad, settings, slotsPerPage} from "./menus.ts";
+import {hudNocturneCinema, hudNocturneFrame, hudPastelBalloon, hudPastelCard, hudWashiBand, hudWashiLetter} from "./hud.ts";
+import {buttonSheet, card, choiceList, confirmDialog, inputPanel, namePlate, quickMenu, routeConfirmations} from "./pieces.ts";
 import {
   affectionChoice, branchWithFlag, chapterOpener, endingRoll, nameEntry, reaction, reactionPresets, ruleIds, ruleTransition,
   transitionPresets, type Reaction, type RuleId, type Snippet, type Unique,
 } from "./snippets.ts";
 import {noticeSplash, prismatixLogo, prismatixSplash, splashEntry, studioSplash} from "./splash.ts";
-import {styles, type StyleId} from "./styles.ts";
-import {titleGlassCard, titleGlassDock, titleNoirCentered, titleNoirLeft, titlePaper} from "./title.ts";
+import {fontLicense, serifFont, styleIds, styleInfo, styles, type StyleId} from "./styles.ts";
+import {titleNocturneCrest, titleNocturneMoon, titlePastelRow, titlePastelSky, titleWashiBand, titleWashiScroll} from "./title.ts";
 
 export type Category =
   | "sets" | "title" | "hud" | "save" | "settings" | "backlog" | "gallery" | "credits" | "chapter" | "splash"
@@ -105,24 +103,37 @@ export function libraryContext(manifest: ProjectManifest, characters: string[]):
   return {ctx: makeCtx(width, height, manifest.defaultLocale ?? "zh-TW", manifest.name ?? "My Game"), manifest, characters};
 }
 
-const styleName: Record<StyleId, Text2> = {
-  noir: {zh: "墨夜", en: "Noir"},
-  paper: {zh: "紙箋", en: "Paper"},
-  glass: {zh: "琉璃", en: "Glass"},
-};
-const styleBlurb: Record<StyleId, Text2> = {
-  noir: {zh: "簡潔深色，白字與細線", en: "Clean and dark: white type, hairlines"},
-  paper: {zh: "柔和淺色，紙張與墨色", en: "Soft and light: paper, ink, sepia"},
-  glass: {zh: "通透玻璃，稜鏡色光", en: "Glassy and modern: frosted panels, prism light"},
-};
 const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
-const named = (style: StyleId, zh: string, en: string): Text2 => ({zh: `${zh} · ${styleName[style].zh}`, en: `${en} · ${styleName[style].en}`});
+const named = (style: StyleId, zh: string, en: string): Text2 => ({zh: `${zh} · ${styleInfo[style].name.zh}`, en: `${en} · ${styleInfo[style].name.en}`});
 
 const empty = (): Plan => ({screens: [], assets: [], texts: []});
 
-function skins(style: StyleId): Plan["assets"] {
-  return sliderSkinFiles.map((file) => ({key: `skins/${styles[style].skin}/${file}`, to: `${skinFolder(styles[style])}/${file}`}));
+/**
+ * The library key of a project file the presets use: Content/UI/Library/<Skin>/x
+ * comes from skins/<Skin>/x, Content/Fonts/x from fonts/x.
+ */
+export function libraryAssetKey(projectPath: string): AssetKey | null {
+  if (projectPath.startsWith(`${libraryFolder}/`)) return `skins/${projectPath.slice(libraryFolder.length + 1)}`;
+  if (projectPath === serifFont) return "fonts/NotoSerifTC-Bold.ttf";
+  return null;
 }
+
+/** The library files the nodes use, as plan assets (a serif brings its licence). */
+function assetsFor(nodes: readonly StudioNode[]): Plan["assets"] {
+  const files = usedFiles(nodes);
+  const assets: Plan["assets"] = [];
+  for (const file of files) {
+    const key = libraryAssetKey(file);
+    if (key) assets.push({key, to: file});
+  }
+  if (files.includes(serifFont)) assets.push({key: "fonts/OFL-1.1.txt", to: fontLicense});
+  return assets;
+}
+
+const screensAssets = (screens: ScreenWrite[]) => assetsFor(screens.flatMap((screen) => screen.doc.nodes));
+
+/** Save screens are laid out for six slots a page over six pages. */
+const saveLayout: NonNullable<Plan["settings"]>["fill"] = {"player.saveLayout": {pages: savePages, slotsPerPage, firstSlot: 1}};
 
 const shown = {dialog: {"dialog.visible": true}, input: {"input.visible": true, "input.prompt": "請輸入主角的名字"}} as const;
 
@@ -137,7 +148,6 @@ interface ScreenSpec {
   tags: string[];
   screens(context: LibraryContext): ScreenWrite[];
   settings?: Plan["settings"];
-  needsSkins?: boolean;
   preview?(context: LibraryContext): Preview;
 }
 
@@ -145,37 +155,51 @@ function screenItem(spec: ScreenSpec): LibraryItem {
   return {
     id: spec.id, category: spec.category, style: spec.style, name: spec.name, description: spec.description, tags: spec.tags, kind: "screens",
     preview: spec.preview ?? ((context) => ({doc: spec.screens(context)[0]!.doc})),
-    plan: (context) => ({...empty(), screens: spec.screens(context), assets: spec.needsSkins ? skins(spec.style) : [], settings: spec.settings}),
+    plan: (context) => {
+      const screens = spec.screens(context);
+      return {...empty(), screens, assets: screensAssets(screens), settings: spec.settings};
+    },
   };
 }
 
-const titles: {id: string; style: StyleId; build: (ctx: Ctx) => StudioDocument; name: Text2; description: Text2}[] = [
-  {id: "title-noir-left", style: "noir", build: titleNoirLeft, name: named("noir", "標題・左側選單", "Title, left menu"),
-    description: {zh: "名稱與直排選單靠左，右半留給主視覺。", en: "Name and a vertical menu on the left; the right half is left for key art."}},
-  {id: "title-noir-center", style: "noir", build: titleNoirCentered, name: named("noir", "標題・置中", "Title, centred"),
-    description: {zh: "名稱置中，選單排成一列在下方。", en: "The name centred, the menu as one row beneath it."}},
-  {id: "title-paper", style: "paper", build: titlePaper, name: named("paper", "標題・書頁", "Title, title page"),
-    description: {zh: "像書的扉頁：裝飾、名稱與一列圓角按鈕。", en: "Like a book's title page: an ornament, the name, a column of pill buttons."}},
-  {id: "title-glass-card", style: "glass", build: titleGlassCard, name: named("glass", "標題・玻璃卡片", "Title, glass card"),
-    description: {zh: "名稱在左下，選單在右側的磨砂玻璃卡片裡。", en: "The name low on the left, the menu in a frosted card on the right."}},
-  {id: "title-glass-dock", style: "glass", build: titleGlassDock, name: named("glass", "標題・底部浮動列", "Title, floating dock"),
-    description: {zh: "名稱置中於光暈，選單浮在底部的玻璃列上。", en: "The name centred in a glow, the menu on a floating glass dock."}},
+type Build = (ctx: Ctx) => StudioDocument;
+
+const titles: {id: string; style: StyleId; build: Build; name: Text2; description: Text2}[] = [
+  {id: "title-washi-scroll", style: "washi", build: titleWashiScroll, name: named("washi", "標題・直書", "Title, vertical name"),
+    description: {zh: "遊戲名以明朝體直書在右，旁有朱印與圓相；左側選單滑過時浮現墨筆。", en: "The name written down the right in serif with a seal and an ensō; the menu on the left gains a brush stroke under the pointer."}},
+  {id: "title-washi-band", style: "washi", build: titleWashiBand, name: named("washi", "標題・和紙帶", "Title, paper band"),
+    description: {zh: "名稱置中於水墨山景之上，選單排在畫面下方的和紙帶裡。", en: "The name centred over ink-wash mountains, the menu along a washi band at the foot."}},
+  {id: "title-pastel-sky", style: "pastel", build: titlePastelSky, name: named("pastel", "標題・晴空", "Title, clear sky"),
+    description: {zh: "白邊貼紙風的大標題浮在藍天，右側一列圓角卡片選單。", en: "A sticker-style logo in a blue sky, a column of rounded card buttons on the right."}},
+  {id: "title-pastel-row", style: "pastel", build: titlePastelRow, name: named("pastel", "標題・橫排", "Title, button row"),
+    description: {zh: "名稱置中，選單是畫面下方一排會彈跳的膠囊按鈕。", en: "The name centred, the menu a row of bouncy capsules along the bottom."}},
+  {id: "title-nocturne-crest", style: "nocturne", build: titleNocturneCrest, name: named("nocturne", "標題・金紋", "Title, gold crest"),
+    description: {zh: "金色卷草紋章與明朝體標題置中，選單在下方，滑過時亮起金光。", en: "A gold filigree crest over a serif name, the menu centred below lighting up in gold."}},
+  {id: "title-nocturne-moon", style: "nocturne", build: titleNocturneMoon, name: named("nocturne", "標題・月夜", "Title, moonlit"),
+    description: {zh: "月夜之下，名稱在左下方，選單沿右側排列，四角飾以金紋。", en: "Under the moon: the name low on the left, the menu down the right, gold corners."}},
 ];
 
-const huds: {id: string; style: StyleId; build: (ctx: Ctx) => StudioDocument; name: Text2; description: Text2}[] = [
-  {id: "hud-noir-band", style: "noir", build: hudNoirBand, name: named("noir", "對話框・底部漸層", "HUD, bottom band"),
-    description: {zh: "從畫面底部浮起的深色漸層，文字直接疊在上面。", en: "A dark band fades up from the bottom; the words float on it."}},
-  {id: "hud-noir-card", style: "noir", build: hudNoirCard, name: named("noir", "對話框・卡片", "HUD, card"),
-    description: {zh: "浮動的深色卡片，名字牌在左上角。", en: "A floating dark card with a light name tab at its corner."}},
-  {id: "hud-paper", style: "paper", build: hudPaper, name: named("paper", "對話框・信紙", "HUD, letter"),
-    description: {zh: "柔和的米色紙張，棕色名字牌。", en: "A soft cream sheet with a sepia name tab."}},
-  {id: "hud-glass", style: "glass", build: hudGlass, name: named("glass", "對話框・浮動玻璃", "HUD, floating glass"),
-    description: {zh: "磨砂玻璃視窗與稜鏡漸層名字牌。", en: "A frosted window and a prism-gradient name pill."}},
+const huds: {id: string; style: StyleId; build: Build; name: Text2; description: Text2}[] = [
+  {id: "hud-washi-letter", style: "washi", build: hudWashiLetter, name: named("washi", "對話框・信箋", "HUD, letter"),
+    description: {zh: "雙線框的和紙信箋，名字寫在墨筆筆觸上；快捷選單在框內右下。", en: "A double-ruled washi letter, the name on a sumi brush stroke; the quick menu inside at the lower right."}},
+  {id: "hud-washi-band", style: "washi", build: hudWashiBand, name: named("washi", "對話框・全幅", "HUD, full band"),
+    description: {zh: "橫跨畫面的和紙帶，說話者以朱色寫在台詞上方。", en: "A washi band across the screen; the speaker in vermilion above the line."}},
+  {id: "hud-pastel-card", style: "pastel", build: hudPastelCard, name: named("pastel", "對話框・縫線卡片", "HUD, stitched card"),
+    description: {zh: "白色縫線卡片、粉色名字膠囊，圓形圖示按鈕排在框的上緣。", en: "A white stitched card, a pink name capsule, round icon buttons along its top edge."}},
+  {id: "hud-pastel-balloon", style: "pastel", build: hudPastelBalloon, name: named("pastel", "對話框・緞帶", "HUD, ribbon"),
+    description: {zh: "置中的對話框，名字在上方的緞帶上；圖示按鈕在右上角。", en: "A centred window with the name on a ribbon above; icon buttons in the top-right corner."}},
+  {id: "hud-nocturne-frame", style: "nocturne", build: hudNocturneFrame, name: named("nocturne", "對話框・金框", "HUD, gold frame"),
+    description: {zh: "金色雙線框與卷草紋四角，尖角名牌；快捷選單在框底置中。", en: "A gold double frame with scrolled corners and a pointed name plaque; the quick menu centred along the foot."}},
+  {id: "hud-nocturne-cinema", style: "nocturne", build: hudNocturneCinema, name: named("nocturne", "對話框・電影", "HUD, cinematic"),
+    description: {zh: "從畫面底部升起的暗影，名字置中於金色花飾之上，台詞置中成欄。", en: "A shadow rising from the foot of the screen, the name centred over a gold flourish, the lines in a centred column."}},
 ];
 
 const hudWrite = (doc: StudioDocument, style: StyleId): ScreenWrite => ({route: "hud", stem: `HUD${cap(style)}`, doc});
 
-function menuScreens(context: LibraryContext, style: StyleId, which: "save" | "settings" | "backlog" | "gallery" | "credits" | "chapter"): ScreenWrite[] {
+type MenuKind = "save" | "settings" | "backlog" | "gallery" | "credits" | "chapter";
+const menuKinds: MenuKind[] = ["save", "settings", "backlog", "gallery", "credits", "chapter"];
+
+function menuScreens(context: LibraryContext, style: StyleId, which: MenuKind): ScreenWrite[] {
   const ctx = context.ctx;
   const suffix = cap(style);
   switch (which) {
@@ -191,17 +215,18 @@ function menuScreens(context: LibraryContext, style: StyleId, which: "save" | "s
   }
 }
 
-const menuInfo: Record<"save" | "settings" | "backlog" | "gallery" | "credits" | "chapter", {category: Category; name: [string, string]; description: Text2; tags: string[]}> = {
+const menuInfo: Record<MenuKind, {category: Category; name: [string, string]; description: Text2; tags: string[]}> = {
   save: {category: "save", name: ["存檔與讀檔", "Save & load"], tags: ["save", "load", "slots", "存檔", "讀檔"],
-    description: {zh: "兩欄存檔卡片：縮圖、章節與日期；存檔和讀檔兩個畫面。", en: "Two columns of slot cards with thumbnail, chapter and date; both the save and the load screen."}},
-  settings: {category: "settings", name: ["設定", "Settings"], tags: ["settings", "config", "volume", "設定", "音量"],
-    description: {zh: "音量、文字速度、全螢幕與快進範圍，附即時文字預覽。", en: "Volumes, text speed, full screen and skipping, with a live text preview."}},
-  backlog: {category: "backlog", name: ["對話紀錄", "History"], tags: ["backlog", "log", "history", "紀錄"],
-    description: {zh: "讀過的台詞與說話者，可重播語音、跳回該句。", en: "Lines read so far with their speakers; replay voice or jump back."}},
-  gallery: {category: "gallery", name: ["回憶相簿", "Gallery"], tags: ["gallery", "cg", "extras", "相簿"],
-    description: {zh: "解鎖的 CG 以縮圖排列，未解鎖的顯示為鎖定。", en: "Unlocked CGs as framed thumbnails; locked ones as quiet placeholders."}},
-  credits: {category: "credits", name: ["製作人員", "Credits"], tags: ["credits", "staff", "ending", "製作"],
-    description: {zh: "職位與名字左右對齊，依序浮現；可回到標題。", en: "Roles and names in two columns, rising in one after another; back to the title."}},
+    description: {zh: "每頁六格附縮圖、章節與日期的存檔卡，六個分頁標籤，可回到標題；存檔和讀檔兩個畫面。",
+      en: "Six slot cards a page with thumbnail, chapter and date, six page tabs and a way back to the title; both the save and the load screen."}},
+  settings: {category: "settings", name: ["環境設定", "Settings"], tags: ["settings", "config", "volume", "設定", "音量"],
+    description: {zh: "分組的音量與文字速度滑桿、快進與顯示方式選項、即時文字預覽與恢復預設。", en: "Grouped volume and text-speed sliders, skip and screen options, a live text preview and a reset."}},
+  backlog: {category: "backlog", name: ["對話回顧", "Backlog"], tags: ["backlog", "log", "history", "紀錄", "回顧"],
+    description: {zh: "讀過的台詞，說話者另起一行；可重播語音、回到該句。", en: "The lines read so far with the speaker set apart above each; replay the voice or jump back."}},
+  gallery: {category: "gallery", name: ["回憶鑑賞", "Gallery"], tags: ["gallery", "cg", "extras", "相簿", "鑑賞"],
+    description: {zh: "解鎖的 CG 裝在風格畫框裡，未解鎖的以鎖頭遮住。", en: "Unlocked CGs in the style's frames; locked ones veiled with a lock."}},
+  credits: {category: "credits", name: ["製作群", "Credits"], tags: ["credits", "staff", "ending", "製作"],
+    description: {zh: "職位與名字依序浮現（和箋為直書），最後致謝並可回到標題。", en: "Roles and names appearing in turn (set vertically in Washi), then thanks and the way back to the title."}},
   chapter: {category: "chapter", name: ["章節標題卡", "Chapter card"], tags: ["chapter", "title card", "章節"],
     description: {zh: "全畫面顯示 [chapter] 的標題，點擊繼續。Story 以 [ui route=chapter operation=push] 打開。",
       en: "The [chapter] title full-screen; a click continues. Open it from Story with [ui route=chapter operation=push]."}},
@@ -209,28 +234,25 @@ const menuInfo: Record<"save" | "settings" | "backlog" | "gallery" | "credits" |
 
 // Sets -----------------------------------------------------------------------------------
 
-const setTitle: Record<StyleId, (ctx: Ctx, options?: {credits?: boolean}) => StudioDocument> = {noir: titleNoirLeft, paper: titlePaper, glass: titleGlassCard};
-const setHud: Record<StyleId, (ctx: Ctx) => StudioDocument> = {noir: hudNoirBand, paper: hudPaper, glass: hudGlass};
+const setTitle: Record<StyleId, (ctx: Ctx, options?: {credits?: boolean}) => StudioDocument> = {washi: titleWashiScroll, pastel: titlePastelSky, nocturne: titleNocturneCrest};
+const setHud: Record<StyleId, Build> = {washi: hudWashiLetter, pastel: hudPastelCard, nocturne: hudNocturneFrame};
 
 function setItem(style: StyleId): LibraryItem {
   return {
     id: `set-${style}`, category: "sets", style, kind: "screens",
-    name: {zh: `完整介面組 · ${styleName[style].zh}`, en: `Complete set · ${styleName[style].en}`},
-    description: {zh: `${styleBlurb[style].zh}。標題、對話框、存讀檔、設定、紀錄、相簿、製作人員與章節卡，並開啟常用的確認對話框。`,
-      en: `${styleBlurb[style].en}. Title, HUD, save and load, settings, history, gallery, credits and a chapter card, with the usual confirmations on.`},
+    name: {zh: `完整介面組 · ${styleInfo[style].name.zh}`, en: `Complete set · ${styleInfo[style].name.en}`},
+    description: {zh: `${styleInfo[style].blurb.zh}。標題、對話框（含選項、NVL、名字輸入與確認對話框）、存讀檔、設定、回顧、鑑賞、製作群與章節卡。`,
+      en: `${styleInfo[style].blurb.en}. Title, HUD (with choices, NVL page, name prompt and confirmations), save and load, settings, backlog, gallery, credits and a chapter card.`},
     tags: ["set", "theme", "all", "全部", "主題", style],
     preview: (context) => ({doc: setTitle[style](context.ctx, {credits: true})}),
     plan: (context) => {
       const ctx = context.ctx;
-      return {
-        ...empty(),
-        screens: [
-          {route: "title", stem: `Title${cap(style)}`, doc: setTitle[style](ctx, {credits: true})},
-          hudWrite(setHud[style](ctx), style),
-          ...(["save", "settings", "backlog", "gallery", "credits", "chapter"] as const).flatMap((which) => menuScreens(context, style, which)),
-        ],
-        assets: skins(style),
-      };
+      const screens: ScreenWrite[] = [
+        {route: "title", stem: `Title${cap(style)}`, doc: setTitle[style](ctx, {credits: true})},
+        hudWrite(setHud[style](ctx), style),
+        ...menuKinds.flatMap((which) => menuScreens(context, style, which)),
+      ];
+      return {...empty(), screens, assets: screensAssets(screens), settings: {fill: saveLayout}};
     },
   };
 }
@@ -262,22 +284,31 @@ const splashItems: LibraryItem[] = [
       texts: [{path: prismatixLogo.notice, text: logoNotice}],
     }),
   },
-  {
-    id: "splash-studio", category: "splash", kind: "screens",
-    name: {zh: "團隊名稱啟動畫面", en: "Studio name splash"},
-    description: {zh: "黑底上的社團或團隊名稱與「presents」，淡入淡出。", en: "Your circle's or studio's name and \"presents\" on black, fading in and out."},
-    tags: ["splash", "studio", "brand", "presents", "啟動", "社團"],
-    preview: (context) => ({doc: studioSplash(context.ctx, context.manifest.name ?? "Studio")}),
-    plan: (context) => ({...empty(), screens: [{route: "studio_splash", stem: "StudioSplash", doc: studioSplash(context.ctx, context.manifest.name ?? "Studio"), splash: {}}]}),
-  },
-  {
-    id: "splash-notice", category: "splash", kind: "screens",
-    name: {zh: "注意事項畫面", en: "Notice splash"},
+  ...styleIds.map((style): LibraryItem => {
+    const build = (context: LibraryContext) => studioSplash(context.ctx, context.manifest.name ?? "Studio", style);
+    return {
+      id: `splash-studio-${style}`, category: "splash", style, kind: "screens",
+      name: named(style, "社團名稱啟動畫面", "Studio name splash"),
+      description: {zh: "社團或團隊名稱與「出品」，以此風格淡入淡出。", en: "Your circle's or studio's name and \"presents\", fading in and out in this style."},
+      tags: ["splash", "studio", "brand", "presents", "啟動", "社團", style],
+      preview: (context) => ({doc: build(context)}),
+      plan: (context) => {
+        const screens: ScreenWrite[] = [{route: "studio_splash", stem: `StudioSplash${cap(style)}`, doc: build(context), splash: {}}];
+        return {...empty(), screens, assets: screensAssets(screens)};
+      },
+    };
+  }),
+  ...styleIds.map((style): LibraryItem => ({
+    id: `splash-notice-${style}`, category: "splash", style, kind: "screens",
+    name: named(style, "注意事項畫面", "Notice splash"),
     description: {zh: "標題前的聲明：純屬虛構、請在明亮處遊玩。", en: "A notice before the title: a work of fiction, play in a well-lit room."},
-    tags: ["splash", "notice", "warning", "disclaimer", "注意", "聲明"],
-    preview: (context) => ({doc: noticeSplash(context.ctx)}),
-    plan: (context) => ({...empty(), screens: [{route: "notice", stem: "Notice", doc: noticeSplash(context.ctx), splash: {minimumDuration: 4}}]}),
-  },
+    tags: ["splash", "notice", "warning", "disclaimer", "注意", "聲明", style],
+    preview: (context) => ({doc: noticeSplash(context.ctx, style)}),
+    plan: (context) => {
+      const screens: ScreenWrite[] = [{route: "notice", stem: `Notice${cap(style)}`, doc: noticeSplash(context.ctx, style), splash: {minimumDuration: 4}}];
+      return {...empty(), screens, assets: screensAssets(screens)};
+    },
+  })),
 ];
 
 // Pieces -----------------------------------------------------------------------------------
@@ -292,22 +323,25 @@ function pieceItem(id: string, style: StyleId, name: [string, string], descripti
       return {doc: {format: "PrismatiXStudioLayout", schemaRevision: 1, scene: {kind: "scene", name: "Piece", width: ctx.w, height: ctx.h},
         nodes: [{id: `${id}-root`, type: "Group", props: {name: "Root", fill: true}, children: [build(ctx)]}]}, mock};
     },
-    plan: (context) => ({...empty(), piece: [build(context.ctx)], assets: []}),
+    plan: (context) => {
+      const piece = [build(context.ctx)];
+      return {...empty(), piece, assets: assetsFor(piece)};
+    },
   };
 }
 
 function pieces(style: StyleId): LibraryItem[] {
   const s = styles[style];
   return [
-    pieceItem("piece-buttons", style, ["按鈕樣式", "Button styles"], {zh: "主要、次要與純文字三種按鈕。", en: "Primary, secondary and text-only buttons."},
+    pieceItem("piece-buttons", style, ["按鈕樣式", "Button styles"], {zh: "主要與一般兩種按鈕，滑過與按下各有樣子。", en: "Primary and plain buttons, each with hover and pressed looks."},
       ["button", "按鈕"], (ctx) => buttonSheet(ctx, s)),
-    pieceItem("piece-card", style, ["面板", "Panel"], {zh: "有標題、分隔線與返回按鈕的面板。", en: "A panel with a heading, a rule and a back button."},
+    pieceItem("piece-card", style, ["面板", "Panel"], {zh: "此風格的面板，附標題與返回按鈕。", en: "A panel in this style with a heading and a back button."},
       ["panel", "card", "面板"], (ctx) => card(ctx, s)),
     pieceItem("piece-nameplate", style, ["名字牌", "Name plate"], {zh: "顯示說話者的名字牌（Speaker），旁白時隱藏。", en: "The speaker's name plate (Speaker), hidden during narration."},
       ["name", "speaker", "nameplate", "名字"], (ctx) => namePlate(ctx, s, Math.round(ctx.w * 0.15), Math.round(ctx.h * 0.62))),
     pieceItem("piece-choices", style, ["選項按鈕", "Choice buttons"], {zh: "Story 的 [choice] 選項排列在畫面中央（ChoiceList）。", en: "Story [choice] options down the middle of the screen (ChoiceList)."},
       ["choice", "options", "選項"], (ctx) => choiceList(ctx, s), {}),
-    pieceItem("piece-quickmenu", style, ["快捷選單", "Quick menu"], {zh: "自動、快進、紀錄、存讀檔、設定的文字按鈕列。", en: "Auto, skip, log, save, load and config as a row of text buttons."},
+    pieceItem("piece-quickmenu", style, ["快捷選單", "Quick menu"], {zh: "自動、快進、回顧、存讀檔、設定與隱藏。", en: "Auto, skip, log, save, load, config and hide."},
       ["quick menu", "toolbar", "快捷"], (ctx) => quickMenu(ctx, s, ctx.w - Math.round(ctx.w * 0.05), Math.round(ctx.h * 0.9))),
     pieceItem("piece-confirm", style, ["確認對話框", "Confirmation dialog"], {zh: "player.confirmations 使用的確認對話框（ConfirmDialog）。", en: "The dialog player.confirmations opens (ConfirmDialog)."},
       ["confirm", "dialog", "modal", "確認"], (ctx) => confirmDialog(ctx, s), shown.dialog),
@@ -386,7 +420,10 @@ function storyItems(): LibraryItem[] {
     item("story-chapter", {zh: "章節開場", en: "Chapter opener"},
       {zh: "設定章節名稱（存檔也會顯示），並打開章節標題卡；沒有標題卡時一併加入。", en: "Sets the chapter (save slots show it) and opens the chapter card, adding the card when the project has none."},
       ["chapter", "opener", "章節"], (context) => chapterOpener(context.ctx),
-      (context) => ({screens: [{route: "chapter", stem: "ChapterNoir", doc: chapterCard(context.ctx, "noir"), onlyIfMissing: true}]})),
+      (context) => {
+        const screens: ScreenWrite[] = [{route: "chapter", stem: "ChapterWashi", doc: chapterCard(context.ctx, "washi"), onlyIfMissing: true}];
+        return {screens, assets: screensAssets(screens)};
+      }),
     item("story-ending", {zh: "結局與製作名單", en: "Ending with a staff roll"},
       {zh: "隱藏 HUD、捲動製作名單，然後結束。", en: "Hides the HUD, rolls the credits, then ends."},
       ["ending", "credits", "staff roll", "結局", "名單"], (context) => endingRoll(context.ctx, context.manifest.name ?? "My Game")),
@@ -396,18 +433,18 @@ function storyItems(): LibraryItem[] {
 // The catalog ------------------------------------------------------------------------------
 
 export const libraryItems: LibraryItem[] = [
-  ...(["noir", "paper", "glass"] as const).map(setItem),
+  ...styleIds.map(setItem),
   ...titles.map((spec) => screenItem({id: spec.id, category: "title", style: spec.style, name: spec.name, description: spec.description,
     tags: ["title", "menu", "標題", spec.style], screens: (context) => [{route: "title", stem: `Title${cap(spec.style)}`, doc: spec.build(context.ctx)}]})),
   ...huds.map((spec) => screenItem({id: spec.id, category: "hud", style: spec.style, name: spec.name, description: spec.description,
     tags: ["hud", "message window", "dialogue", "對話框", "訊息框", spec.style], screens: (context) => [hudWrite(spec.build(context.ctx), spec.style)]})),
-  ...(["save", "settings", "backlog", "gallery", "credits", "chapter"] as const).flatMap((which) => (["noir", "paper", "glass"] as const).map((style) => {
+  ...menuKinds.flatMap((which) => styleIds.map((style) => {
     const info = menuInfo[which];
     return screenItem({id: `${which}-${style}`, category: info.category, style, name: named(style, info.name[0], info.name[1]), description: info.description,
-      tags: [...info.tags, style], screens: (context) => menuScreens(context, style, which), needsSkins: which === "settings"});
+      tags: [...info.tags, style], screens: (context) => menuScreens(context, style, which), settings: which === "save" ? {fill: saveLayout} : undefined});
   })),
   ...splashItems,
-  ...(["noir", "paper", "glass"] as const).flatMap(pieces),
+  ...styleIds.flatMap(pieces),
   ...transitionItems(),
   ...storyItems(),
 ];

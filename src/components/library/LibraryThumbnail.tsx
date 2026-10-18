@@ -3,7 +3,7 @@ import {ArrowRightLeft, FileCode2, Settings2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale} from "@/lib/i18n";
 import {useProject} from "@/lib/project/store";
-import type {LibraryContext, LibraryItem} from "@/lib/library/catalog";
+import {libraryAssetKey, type LibraryContext, type LibraryItem} from "@/lib/library/catalog";
 import {defaultMock} from "@/lib/screens/mock";
 import {resolveScene} from "@/lib/screens/resolve";
 import {SceneLayer, type RenderContext} from "@/workspaces/screens/render";
@@ -15,6 +15,12 @@ import {libraryAssetUrl} from "./assets";
 // on a stand-in scene so they read as they will in the game.
 
 const stage = "linear-gradient(168deg, #2a2236 0%, #6d4a52 38%, #c88a5e 62%, #3a2a2c 100%)";
+
+/** The preset's art and fonts come from the library until they are added to the project. */
+const bundled = (path: string) => {
+  const key = libraryAssetKey(path);
+  return key ? libraryAssetUrl(key) : undefined;
+};
 
 /** Draws only once scrolled into view: a grid of seventy live screens stays light. */
 function useVisible<T extends Element>(): [React.RefObject<T | null>, boolean] {
@@ -65,7 +71,7 @@ export const LibraryThumbnail = memo(function LibraryThumbnail({item, context, t
       {preview?.doc && scene && width > 0 && (
         <div className="pointer-events-none absolute top-0 left-0 origin-top-left"
           style={{width: preview.doc.scene.width, height: preview.doc.scene.height, transform: `scale(${width / preview.doc.scene.width})`}}>
-          <SceneLayer scene={scene} context={{root, mock, themeFont, hover: null, interaction: "none", design: false, revision} satisfies RenderContext} />
+          <SceneLayer scene={scene} context={{root, mock, themeFont, hover: null, interaction: "none", design: false, revision, resolveAsset: bundled} satisfies RenderContext} />
         </div>
       )}
       {preview && !preview.doc && (

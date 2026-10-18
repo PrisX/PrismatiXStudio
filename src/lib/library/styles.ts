@@ -1,122 +1,242 @@
-// The library's three visual styles. Every screen of a style draws from the
-// same few tokens, so a title, a HUD and a save screen of one style read as
-// one game:
+// The library's three visual styles, each a direction a commercial visual
+// novel might take, with its own shapes, ornament and type rather than a
+// change of colour:
 //
-//   noir   clean dark minimal: near-black, white at a few opacities, hairlines
-//   paper  soft light: warm paper, ink, a sepia accent, gentle shadows
-//   glass  glassy modern: deep indigo, frosted panels, the prism's colours
+//   washi     和箋  Japanese stationery: washi paper with deckled edges, sumi
+//                    ink brushwork, a vermilion seal, seigaiha waves, serif
+//                    type. For period drama, folklore, quiet romance.
+//   pastel    放課後 Slice of life: white stitched cards, sakura pink and sky
+//                    blue, polka dots, hearts and round icon buttons, rounded
+//                    sans. For school life, comedy, romance.
+//   nocturne  夜想  Dark and elegant: midnight navy, antique gold filigree,
+//                    double rules with scrolled corners, diamonds, serif.
+//                    For mystery, gothic, suspense.
+//
+// The art is drawn by assets/draw/*.mjs and copied into a project under
+// Content/UI/Library/<skin>/; `Art` records each image's size and its
+// nine-slice margins.
 
-import type {ButtonLook, Surface} from "./kit.ts";
+export type StyleId = "washi" | "pastel" | "nocturne";
+export const styleIds: StyleId[] = ["washi", "pastel", "nocturne"];
 
-export type StyleId = "noir" | "paper" | "glass";
-export const styleIds: StyleId[] = ["noir", "paper", "glass"];
+/** An image of the style: its design size, how many image pixels per design pixel, its nine-slice margins in image pixels. */
+export interface Art {
+  file: string;
+  w: number;
+  h: number;
+  /** Image pixels per design pixel (2: drawn at twice the 1920x1080 design). */
+  scale: 1 | 2;
+  /** [left, top, right, bottom] in image pixels. */
+  slice?: [number, number, number, number];
+  /** false: the middle of the slice stays empty (a frame). */
+  center?: false;
+}
+
+const art = (file: string, w: number, h: number, scale: 1 | 2, slice?: Art["slice"], center?: false): Art => ({file, w, h, scale, slice, center});
+
+/** Button skins: one Art per state (hover also shows while focused). */
+export interface Skin {
+  normal: Art;
+  hover: Art;
+  pressed?: Art;
+}
+
+const skin = (stem: string, w: number, h: number, slice?: Art["slice"], pressed?: string): Skin => ({
+  normal: art(`${stem}-normal.png`, w, h, 2, slice),
+  hover: art(`${stem}-hover.png`, w, h, 2, slice),
+  ...(pressed ? {pressed: art(pressed, w, h, 2, slice)} : {}),
+});
 
 export interface Style {
   id: StyleId;
-  /** Full-screen backdrop of menus shown without the game behind. */
-  backdrop: {color: string; gradient?: string};
-  /** Dims the game under in-game menus (save, settings, backlog). */
-  scrim: string;
-  /** Strong text, secondary text, hints. */
+  /** Folder under Content/UI/Library/. */
+  skin: string;
+  /** Serif for display and reading, or the project's theme font. */
+  font?: string;
+  dark: boolean;
+  /** Main text, secondary text, the accent, text on the accent. */
   ink: string;
   muted: string;
-  faint: string;
-  /** Hairline rules and quiet borders. */
-  line: string;
   accent: string;
-  /** Cards and dialogs. */
-  panel: Surface;
-  /** A panel's inset well: list rows, empty slots. */
-  well: Surface;
-  /** The message window. */
-  window: Surface;
-  /** The speaker's name plate (text colour is the plate's text). */
-  plate: Surface;
-  primary: Surface;
-  secondary: Surface;
-  /** Text-only buttons: menus and quick menus. */
-  quiet: Surface;
-  choice: Surface;
-  field: Surface;
-  /** Slider skin folder under Content/UI/Library/. */
-  skin: string;
-  radius: number;
+  onAccent: string;
+  /** Text on the name plate. */
+  plateText: string;
+  /** Text colours of buttons drawn on the style's surfaces. */
+  buttonText: string;
+  buttonHover: string;
+  /** Outline that keeps text readable over any scene. */
+  halo: string;
+  /** A field's look (the name prompt). */
+  field: {backgroundColor: string; borderColor: string; textColor: string; focusColor: string};
+  /** Dims the game under a dialog. */
+  dim: string;
+  art: {
+    backdrop: Art;
+    page: Art;
+    window: Art;
+    panel: Art;
+    sheet: Art;
+    plate: Art;
+    choice: Skin;
+    button: Skin;
+    primary: Skin;
+    menu: Skin;
+    tab: Skin & {on: Art};
+    slot: Skin;
+    frame: Art;
+    frameHover: Art;
+    rail: Art;
+    fill: Art;
+    knob: Art;
+    radioOff: Art;
+    radioOn: Art;
+    wait: Art;
+    icon(name: string): Skin;
+  };
 }
 
-const noir: Style = {
-  id: "noir",
-  backdrop: {color: "#0A0A0BFF", gradient: "#141417FF"},
-  scrim: "#09090BEB",
-  ink: "#EDEDEDFF",
-  muted: "#A1A1A6FF",
-  faint: "#FFFFFF5C",
-  line: "#FFFFFF1F",
-  accent: "#EDEDEDFF",
-  panel: {backgroundColor: "#111113F7", cornerRadius: 12, borderWidth: 1, borderColor: "#FFFFFF1F", shadowColor: "#000000B3", shadowBlur: 60, shadowOffsetY: 24},
-  well: {backgroundColor: "#FFFFFF08", cornerRadius: 10, borderWidth: 1, borderColor: "#FFFFFF14", hoverBackgroundColor: "#FFFFFF12", hoverBorderColor: "#FFFFFF4D"},
-  window: {backgroundColor: "#0A0A0B00", gradientColor: "#0A0A0BF2", gradientDirection: "vertical"},
-  plate: {backgroundColor: "#00000000", textColor: "#EDEDEDFF"},
-  primary: {backgroundColor: "#EDEDEDFF", hoverBackgroundColor: "#FFFFFFFF", cornerRadius: 8, textColor: "#0A0A0BFF", hoverTextColor: "#000000FF"},
-  secondary: {backgroundColor: "#00000000", hoverBackgroundColor: "#FFFFFF0F", cornerRadius: 8, borderWidth: 1, borderColor: "#FFFFFF2E",
-    hoverBorderColor: "#FFFFFF66", textColor: "#EDEDEDFF", hoverTextColor: "#FFFFFFFF"},
-  quiet: {backgroundColor: "#00000000", hoverBackgroundColor: "#FFFFFF0D", cornerRadius: 6, textColor: "#A1A1A6FF", hoverTextColor: "#FFFFFFFF"},
-  choice: {backgroundColor: "#111113E6", hoverBackgroundColor: "#1C1C20F2", cornerRadius: 10, borderWidth: 1, borderColor: "#FFFFFF24",
-    hoverBorderColor: "#FFFFFF80", textColor: "#EDEDEDFF", hoverTextColor: "#FFFFFFFF"},
-  field: {backgroundColor: "#FFFFFF0A", cornerRadius: 8, borderWidth: 1, borderColor: "#FFFFFF29", textColor: "#EDEDEDFF"},
-  skin: "Noir",
-  radius: 12,
+export const serifFont = "Content/Fonts/NotoSerifTC-Bold.ttf";
+/** The serif's licence, beside it (the starter's OFL-1.1.txt names only its own fonts). */
+export const fontLicense = "Content/Fonts/NotoSerifTC-OFL.txt";
+
+const icon = (name: string): Skin => skin(`icon-${name}`, 48, 48);
+
+const washi: Style = {
+  id: "washi",
+  skin: "Washi",
+  font: serifFont,
+  dark: false,
+  ink: "#27221EFF",
+  muted: "#6A5D52FF",
+  accent: "#BC3B26FF",
+  onAccent: "#FBF4E6FF",
+  plateText: "#F6EEDCFF",
+  buttonText: "#27221EFF",
+  buttonHover: "#F6EEDCFF",
+  halo: "#F3ECDCE6",
+  field: {backgroundColor: "#FFFDF7FF", borderColor: "#5C514780", textColor: "#27221EFF", focusColor: "#BC3B26FF"},
+  dim: "#1A140E73",
+  art: {
+    backdrop: art("title.jpg", 1920, 1080, 1),
+    page: art("paper.jpg", 1920, 1080, 1),
+    window: art("window.png", 1640, 276, 1, [70, 56, 300, 56]),
+    panel: art("panel.png", 760, 400, 1, [70, 60, 180, 120]),
+    sheet: art("sheet.png", 1480, 960, 1, [70, 70, 320, 300]),
+    plate: art("plate.png", 384, 84, 2, [140, 0, 160, 0]),
+    choice: skin("choice", 1000, 88, [170, 0, 70, 0]),
+    button: skin("button", 240, 68, [40, 40, 40, 40]),
+    primary: skin("button-primary", 240, 68, [40, 40, 40, 40]),
+    menu: {normal: art("blank.png", 2, 2, 1), hover: art("menu-hover.png", 384, 84, 2, [140, 0, 160, 0]), pressed: art("menu-pressed.png", 384, 84, 2, [140, 0, 160, 0])},
+    tab: {...skin("tab", 64, 120), on: art("tab-on.png", 64, 120, 2)},
+    slot: skin("slot", 820, 196, [50, 50, 50, 50]),
+    frame: art("frame.png", 120, 120, 2, [24, 24, 24, 24], false),
+    frameHover: art("frame-hover.png", 120, 120, 2, [24, 24, 24, 24], false),
+    rail: art("slider-rail.png", 560, 28, 2),
+    fill: art("slider-fill.png", 560, 28, 2),
+    knob: art("slider-knob.png", 44, 44, 2),
+    radioOff: art("radio-off.png", 40, 40, 2),
+    radioOn: art("radio-on.png", 40, 40, 2),
+    wait: art("wait.png", 32, 32, 2),
+    icon,
+  },
 };
 
-const paper: Style = {
-  id: "paper",
-  backdrop: {color: "#F4EFE7FF", gradient: "#E9E1D4FF"},
-  scrim: "#F2ECE3F2",
-  ink: "#2B2521FF",
-  muted: "#6F635AFF",
-  faint: "#2B252170",
-  line: "#2B25211F",
-  accent: "#A0714BFF",
-  panel: {backgroundColor: "#FBF8F3FF", cornerRadius: 16, borderWidth: 1, borderColor: "#2B25211A", shadowColor: "#5A46322E", shadowBlur: 48, shadowOffsetY: 16},
-  well: {backgroundColor: "#FFFFFFB3", cornerRadius: 12, borderWidth: 1, borderColor: "#2B25211A", hoverBackgroundColor: "#FFFFFFFF", hoverBorderColor: "#A0714B99"},
-  window: {backgroundColor: "#FBF8F3EB", cornerRadius: 18, borderWidth: 1, borderColor: "#2B25211A", shadowColor: "#3A2A1C33", shadowBlur: 40, shadowOffsetY: 12},
-  plate: {backgroundColor: "#A0714BFF", cornerRadius: 999, textColor: "#FFFBF5FF"},
-  primary: {backgroundColor: "#2B2521FF", hoverBackgroundColor: "#46392FFF", cornerRadius: 999, textColor: "#FBF8F3FF", hoverTextColor: "#FFFFFFFF"},
-  secondary: {backgroundColor: "#FFFFFF80", hoverBackgroundColor: "#FFFFFFFF", cornerRadius: 999, borderWidth: 1, borderColor: "#2B252133",
-    hoverBorderColor: "#A0714BCC", textColor: "#2B2521FF", hoverTextColor: "#2B2521FF"},
-  quiet: {backgroundColor: "#00000000", hoverBackgroundColor: "#2B25210D", cornerRadius: 999, textColor: "#6F635AFF", hoverTextColor: "#2B2521FF"},
-  choice: {backgroundColor: "#FBF8F3F2", hoverBackgroundColor: "#FFFFFFFF", cornerRadius: 999, borderWidth: 1, borderColor: "#2B252126",
-    hoverBorderColor: "#A0714BFF", textColor: "#2B2521FF", hoverTextColor: "#7A5232FF"},
-  field: {backgroundColor: "#FFFFFFFF", cornerRadius: 10, borderWidth: 1, borderColor: "#2B252133", textColor: "#2B2521FF"},
-  skin: "Paper",
-  radius: 16,
+const pastel: Style = {
+  id: "pastel",
+  skin: "Pastel",
+  dark: false,
+  ink: "#4E3A52FF",
+  muted: "#8C7891FF",
+  accent: "#E0688AFF",
+  onAccent: "#FFFFFFFF",
+  plateText: "#FFFFFFFF",
+  buttonText: "#4E3A52FF",
+  buttonHover: "#E0688AFF",
+  halo: "#FFFFFFE6",
+  field: {backgroundColor: "#FFFFFFFF", borderColor: "#F38FAA99", textColor: "#4E3A52FF", focusColor: "#E0688AFF"},
+  dim: "#5A3A5259",
+  art: {
+    backdrop: art("title.png", 1920, 1080, 1),
+    page: art("paper.png", 1920, 1080, 1),
+    window: art("window.png", 1560, 268, 2, [140, 110, 170, 140]),
+    panel: art("panel.png", 720, 380, 2, [330, 110, 170, 170]),
+    sheet: art("sheet.png", 1480, 940, 1, [90, 90, 110, 110]),
+    plate: art("plate.png", 300, 68, 2, [110, 0, 70, 0]),
+    choice: skin("choice", 960, 84, [160, 0, 90, 0]),
+    button: skin("button", 220, 64, [66, 0, 66, 0]),
+    primary: skin("button-primary", 220, 64, [66, 0, 66, 0]),
+    menu: skin("menu", 420, 76, [150, 0, 80, 0]),
+    tab: {...skin("tab", 60, 60), on: art("tab-on.png", 60, 60, 2)},
+    slot: skin("slot", 820, 196, [76, 76, 76, 76]),
+    frame: art("frame.png", 120, 120, 2, [36, 36, 36, 36], false),
+    frameHover: art("frame-hover.png", 120, 120, 2, [36, 36, 36, 36], false),
+    rail: art("slider-rail.png", 560, 28, 2),
+    fill: art("slider-fill.png", 560, 28, 2),
+    knob: art("slider-knob.png", 44, 44, 2),
+    radioOff: art("radio-off.png", 40, 40, 2),
+    radioOn: art("radio-on.png", 40, 40, 2),
+    wait: art("wait.png", 32, 32, 2),
+    icon,
+  },
 };
 
-const glass: Style = {
-  id: "glass",
-  backdrop: {color: "#0B1026FF", gradient: "#211A4DFF"},
-  scrim: "#0B1026E0",
-  ink: "#F5F7FFFF",
-  muted: "#C3CAEBFF",
-  faint: "#E6EAFF73",
-  line: "#FFFFFF24",
-  accent: "#9FD8FFFF",
-  panel: {backgroundColor: "#FFFFFF14", cornerRadius: 22, borderWidth: 1, borderColor: "#FFFFFF33", shadowColor: "#05081A99", shadowBlur: 64, shadowOffsetY: 24},
-  well: {backgroundColor: "#FFFFFF0D", cornerRadius: 16, borderWidth: 1, borderColor: "#FFFFFF1F", hoverBackgroundColor: "#FFFFFF1F", hoverBorderColor: "#9FD8FFB3"},
-  window: {backgroundColor: "#141A3DD9", gradientColor: "#0F1430E6", gradientDirection: "vertical", cornerRadius: 26, borderWidth: 1, borderColor: "#FFFFFF2E",
-    shadowColor: "#05081A99", shadowBlur: 48, shadowOffsetY: 16},
-  plate: {backgroundColor: "#C3B2FFFF", gradientColor: "#7FD6EEFF", gradientDirection: "horizontal", cornerRadius: 999, textColor: "#0B1026FF"},
-  primary: {backgroundColor: "#C3B2FFFF", gradientColor: "#7FD6EEFF", gradientDirection: "horizontal", hoverBackgroundColor: "#E3DBFFFF",
-    cornerRadius: 14, textColor: "#0B1026FF", hoverTextColor: "#05081AFF"},
-  secondary: {backgroundColor: "#FFFFFF14", hoverBackgroundColor: "#FFFFFF29", cornerRadius: 14, borderWidth: 1, borderColor: "#FFFFFF33",
-    hoverBorderColor: "#9FD8FFCC", textColor: "#F5F7FFFF", hoverTextColor: "#FFFFFFFF"},
-  quiet: {backgroundColor: "#00000000", hoverBackgroundColor: "#FFFFFF17", cornerRadius: 12, textColor: "#C3CAEBFF", hoverTextColor: "#FFFFFFFF"},
-  choice: {backgroundColor: "#151B40E6", hoverBackgroundColor: "#262E63F2", cornerRadius: 18, borderWidth: 1, borderColor: "#FFFFFF33",
-    hoverBorderColor: "#9FD8FFFF", textColor: "#F5F7FFFF", hoverTextColor: "#FFFFFFFF", shadowColor: "#05081A80", shadowBlur: 24, shadowOffsetY: 8},
-  field: {backgroundColor: "#FFFFFF12", cornerRadius: 12, borderWidth: 1, borderColor: "#FFFFFF38", textColor: "#F5F7FFFF"},
-  skin: "Glass",
-  radius: 22,
+const nocturne: Style = {
+  id: "nocturne",
+  skin: "Nocturne",
+  font: serifFont,
+  dark: true,
+  ink: "#EEE7D7FF",
+  muted: "#A9A293FF",
+  accent: "#C9A45CFF",
+  onAccent: "#0B0F1CFF",
+  plateText: "#EAD39EFF",
+  buttonText: "#E6D7B4FF",
+  buttonHover: "#FFF4D6FF",
+  halo: "#05070FE6",
+  field: {backgroundColor: "#0B0F1CF2", borderColor: "#7E6838FF", textColor: "#EEE7D7FF", focusColor: "#C9A45CFF"},
+  dim: "#03050BA6",
+  art: {
+    backdrop: art("title.jpg", 1920, 1080, 1),
+    page: art("paper.jpg", 1920, 1080, 1),
+    window: art("window.png", 1560, 276, 2, [270, 250, 270, 250]),
+    panel: art("panel.png", 760, 400, 2, [250, 240, 250, 240]),
+    sheet: art("sheet.png", 1480, 940, 1, [180, 180, 180, 180]),
+    plate: art("plate.png", 320, 64, 2, [96, 0, 96, 0]),
+    choice: skin("choice", 1000, 80, [110, 0, 110, 0]),
+    button: skin("button", 220, 64, [44, 44, 44, 44]),
+    primary: skin("button-primary", 220, 64, [44, 44, 44, 44]),
+    menu: {normal: art("blank.png", 2, 2, 1), hover: art("menu-hover.png", 440, 68, 2, [130, 0, 130, 0])},
+    tab: {...skin("tab", 60, 60), on: art("tab-on.png", 60, 60, 2)},
+    slot: skin("slot", 820, 196, [56, 56, 56, 56]),
+    frame: art("frame.png", 120, 120, 2, [30, 30, 30, 30], false),
+    frameHover: art("frame-hover.png", 120, 120, 2, [30, 30, 30, 30], false),
+    rail: art("slider-rail.png", 560, 28, 2),
+    fill: art("slider-fill.png", 560, 28, 2),
+    knob: art("slider-knob.png", 40, 40, 2),
+    radioOff: art("radio-off.png", 40, 40, 2),
+    radioOn: art("radio-on.png", 40, 40, 2),
+    wait: art("wait.png", 32, 32, 2),
+    icon,
+  },
 };
 
-export const styles: Record<StyleId, Style> = {noir, paper, glass};
+export const styles: Record<StyleId, Style> = {washi, pastel, nocturne};
 
-export const look = (surface: Surface, size: number, align?: "Left" | "Center"): ButtonLook => ({surface, size, align});
+/** Names and blurbs, for the library and the new-project picker. */
+export const styleInfo: Record<StyleId, {name: {zh: string; en: string}; blurb: {zh: string; en: string}; swatch: string}> = {
+  washi: {
+    name: {zh: "和箋", en: "Washi"},
+    blurb: {zh: "和紙、墨筆與朱印，明朝體；適合時代劇、和風奇譚與靜謐的戀愛故事", en: "Washi paper, ink brushwork and a vermilion seal in serif type; for period drama, folklore and quiet romance"},
+    swatch: "linear-gradient(135deg,#F3ECDC 0 60%,#BC3B26 60%)",
+  },
+  pastel: {
+    name: {zh: "放課後", en: "After School"},
+    blurb: {zh: "白色縫線卡片、櫻粉與天藍、圓形圖示；適合校園日常、喜劇與戀愛", en: "White stitched cards, sakura pink and sky blue, round icons; for school life, comedy and romance"},
+    swatch: "linear-gradient(135deg,#FDE4EB 0 50%,#8DCDF0 50%)",
+  },
+  nocturne: {
+    name: {zh: "夜想", en: "Nocturne"},
+    blurb: {zh: "午夜藍、古金色卷草紋與菱形，明朝體；適合懸疑、哥德與群像劇", en: "Midnight navy, antique gold filigree and diamonds in serif type; for mystery, gothic and suspense"},
+    swatch: "linear-gradient(135deg,#18213F 0 60%,#C9A45C 60%)",
+  },
+};

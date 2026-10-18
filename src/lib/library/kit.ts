@@ -5,6 +5,7 @@
 // No React or app imports: node runs the presets to check them in the Player.
 
 import {newId, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode} from "../screens/model.ts";
+import type {Art, Skin, Style} from "./styles.ts";
 
 export type Lang = "zh" | "en" | "ja";
 
@@ -112,12 +113,24 @@ export interface TextOptions {
   wrap?: boolean;
   bind?: Record<string, string>;
   visibleWhen?: string;
+  /** A project font file (the theme font otherwise). */
+  font?: string;
+  /** Extra design pixels between characters (one line only). */
+  spacing?: number;
+  /** An outline in design pixels, to keep text readable over a scene. */
+  outline?: [number, string];
+  /** RichTextLabel with vertical (top-to-bottom, right-to-left) lines. */
+  vertical?: boolean;
   extra?: Props;
 }
 
 export function text(ctx: Ctx, name: string, rect: Rect, value: string, options: TextOptions): StudioNode {
-  return node("Text", {
+  return node(options.vertical ? "RichTextLabel" : "Text", {
     name, ...at(rect), ...(value ? {text: value} : {}), fontSize: fs(ctx, options.size), style: {textColor: options.color},
+    ...(options.font ? {font: options.font} : {}),
+    ...(options.spacing ? {letterSpacing: px(ctx, options.spacing)} : {}),
+    ...(options.outline ? {outlineSize: Math.max(1, px(ctx, options.outline[0])), outlineColor: options.outline[1]} : {}),
+    ...(options.vertical ? {vertical: true} : {}),
     ...(options.align && options.align !== "Left" ? {horizontalAlignment: options.align} : {}),
     ...(options.valign && options.valign !== "Top" ? {verticalAlignment: options.valign} : {}),
     ...(options.wrap ? {wrap: true} : {}),
@@ -131,18 +144,19 @@ export interface ButtonLook {
   surface: Surface;
   size: number;
   align?: "Left" | "Center";
+  font?: string;
 }
 
 export function button(ctx: Ctx, name: string, rect: Rect, label: string, action: JsonValue, look: ButtonLook, extra: Props = {}): StudioNode {
   return node("Button", {
-    name, ...at(rect), text: label, fontSize: fs(ctx, look.size), style: surface(ctx, look.surface), action, focusMode: "All",
+    name, ...at(rect), text: label, fontSize: fs(ctx, look.size), ...(look.font ? {font: look.font} : {}), style: surface(ctx, look.surface), action, focusMode: "All",
     ...(look.align === "Left" ? {horizontalAlignment: "Left"} : {}),
     ...extra,
   });
 }
 
 /** A show transition with its slide offset scaled. */
-export function show(ctx: Ctx, seconds: number, options: {x?: number; y?: number; delay?: number; scale?: number; ease?: "quad" | "linear" | "cubic" | "back"; wipe?: string} = {}): JsonValue {
+export function show(ctx: Ctx, seconds: number, options: {x?: number; y?: number; delay?: number; scale?: number; ease?: "quad" | "linear" | "cubic" | "back"; wipe?: string; fade?: boolean} = {}): JsonValue {
   return {
     seconds,
     offset: [px(ctx, options.x ?? 0), px(ctx, options.y ?? 0)],
@@ -150,6 +164,7 @@ export function show(ctx: Ctx, seconds: number, options: {x?: number; y?: number
     ...(options.delay ? {delay: options.delay} : {}),
     ...(options.scale !== undefined ? {scale: options.scale} : {}),
     ...(options.wipe ? {wipe: options.wipe} : {}),
+    ...(options.fade === false ? {fade: false} : {}),
   };
 }
 
@@ -167,3 +182,71 @@ export function alpha(color: string, value: number): string {
   const hex = color.replace("#", "").slice(0, 6);
   return `#${hex}${Math.round(Math.min(1, Math.max(0, value)) * 255).toString(16).padStart(2, "0").toUpperCase()}`;
 }
+
+// The library's art ------------------------------------------------------------------
+
+/** Where a style's images go in a project. */
+export const libraryFolder = "Content/UI/Library";
+export const artPath = (style: Style, file: string) => `${libraryFolder}/${style.skin}/${file}`;
+
+/** Nine-slice props for an image of the style at the project's scale. */
+function sliceProps(ctx: Ctx, art: Art): Props {
+  if (!art.slice) return {};
+  return {slice: art.slice, sliceScale: Math.round((ctx.k / art.scale) * 10000) / 10000, ...(art.center === false ? {sliceCenter: false} : {})};
+}
+
+/** One of the style's images in `rect` (nine-sliced when the art says so); it ignores the pointer. */
+export function picture(ctx: Ctx, style: Style, name: string, art: Art, rect: Rect, extra: Props = {}): StudioNode {
+  return node("Image", {
+    name, ...at(rect), path: artPath(style, art.file), ...(art.slice ? sliceProps(ctx, art) : {scaleMode: "Stretch"}), mouseFilter: "Ignore", ...extra,
+  });
+}
+
+/** `art` at its own design size, scaled, with its top-left at (x, y) in project pixels. */
+export function ornament(ctx: Ctx, style: Style, name: string, art: Art, x: number, y: number, extra: Props = {}, size = 1): StudioNode {
+  return picture(ctx, style, name, art, {x, y, w: px(ctx, art.w * size), h: px(ctx, art.h * size)}, extra);
+}
+
+export interface SkinLook {
+  skin: Skin;
+  /** Caption size in design pixels. */
+  size: number;
+  color: string;
+  hover?: string;
+  font?: string;
+  align?: "Left" | "Center" | "Right";
+}
+
+/** A button drawn with the style's state images; the caption changes colour under the pointer. */
+export function skinButton(ctx: Ctx, style: Style, name: string, rect: Rect, label: string, action: JsonValue, look: SkinLook, extra: Props = {}): StudioNode {
+  const pressed = look.skin.pressed ?? look.skin.hover;
+  return node("TextureButton", {
+    name, ...at(rect), ...(label ? {text: label} : {}), fontSize: fs(ctx, look.size), ...(look.font ? {font: look.font} : {}),
+    normalPath: artPath(style, look.skin.normal.file), hoverPath: artPath(style, look.skin.hover.file), pressedPath: artPath(style, pressed.file),
+    ...sliceProps(ctx, look.skin.hover.slice ? look.skin.hover : look.skin.normal),
+    style: {textColor: look.color, hoverTextColor: look.hover ?? look.color},
+    ...(look.align && look.align !== "Center" ? {horizontalAlignment: look.align} : {}),
+    action, focusMode: "All", ...extra,
+  });
+}
+
+/** Every library file a set of nodes uses (images and fonts), by project path. */
+export function usedFiles(nodes: readonly StudioNode[]): string[] {
+  const found = new Set<string>();
+  const visit = (value: JsonValue | undefined) => {
+    if (typeof value === "string") {
+      if (value.startsWith(`${libraryFolder}/`) || value.startsWith("Content/Fonts/")) found.add(value);
+    } else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") Object.values(value).forEach(visit);
+  };
+  const walkNodes = (list: readonly StudioNode[]) => {
+    for (const item of list) {
+      Object.values(item.props).forEach(visit);
+      walkNodes(item.children);
+    }
+  };
+  walkNodes(nodes);
+  return [...found].sort();
+}
+
+export const look = (surface: Surface, size: number, align?: "Left" | "Center", font?: string): ButtonLook => ({surface, size, align, font});

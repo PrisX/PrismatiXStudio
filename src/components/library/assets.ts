@@ -1,7 +1,8 @@
-// The library's bundled files (logo, slider skins, rule images) by the key
-// a plan names them with: "PrismatiXEngine_Logo.png", "skins/Noir/slider-knob.png"...
+// The library's bundled files (logo, style art, rule images, the serif and
+// its licence) by the key a plan names them with: "PrismatiXEngine_Logo.png",
+// "skins/Washi/plate.png", "fonts/NotoSerifTC-Bold.ttf"...
 
-const urls = import.meta.glob("../../lib/library/assets/**/*.png", {eager: true, query: "?url", import: "default"}) as Record<string, string>;
+const urls = import.meta.glob("../../lib/library/assets/**/*.{png,jpg,ttf,txt}", {eager: true, query: "?url", import: "default"}) as Record<string, string>;
 const prefix = "../../lib/library/assets/";
 
 export function libraryAssetUrl(key: string): string | undefined {

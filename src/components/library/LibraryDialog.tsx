@@ -10,7 +10,7 @@ import {library as messages} from "@/lib/i18n/messages/library";
 import {useProject} from "@/lib/project/store";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {categories, libraryItems, type Category, type LibraryContext, type LibraryItem} from "@/lib/library/catalog";
-import {styleIds, type StyleId} from "@/lib/library/styles";
+import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
 import {Button} from "@/components/ui/button";
 import {Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {useProjectFont} from "@/workspaces/screens/render";
@@ -30,7 +30,7 @@ const icons: Record<Category, LucideIcon> = {
 
 const screenCategories: Category[] = ["sets", "title", "hud", "save", "settings", "backlog", "gallery", "credits", "chapter", "splash"];
 
-const swatch: Record<StyleId, string> = {noir: "#111113", paper: "#F4EFE7", glass: "linear-gradient(135deg,#C3B2FF,#7FD6EE)"};
+const swatch: Record<StyleId, string> = Object.fromEntries(styleIds.map((id) => [id, styleInfo[id].swatch])) as Record<StyleId, string>;
 
 function matches(item: LibraryItem, query: string): boolean {
   if (!query) return true;
@@ -163,7 +163,7 @@ export default function LibraryDialog() {
   );
 }
 
-const styleLabel: Record<StyleId, {zh: string; en: string}> = {noir: {zh: "墨夜", en: "Noir"}, paper: {zh: "紙箋", en: "Paper"}, glass: {zh: "琉璃", en: "Glass"}};
+const styleLabel: Record<StyleId, {zh: string; en: string}> = Object.fromEntries(styleIds.map((id) => [id, styleInfo[id].name])) as Record<StyleId, {zh: string; en: string}>;
 
 function GroupLabel({children}: {children: React.ReactNode}) {
   return <div className="mt-3 mb-1 px-2 text-2xs font-semibold text-faint-foreground">{children}</div>;

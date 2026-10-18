@@ -15,16 +15,19 @@ import {lookup, type MockState} from "@/lib/screens/mock";
 const fontFamilies = new Map<string, string>();
 const fontLoads = new Map<string, Promise<void>>();
 
-/** Registers a project font file once and returns its CSS family name. */
-export function useProjectFont(path: string | undefined): string | undefined {
+/**
+ * Registers a project font file once and returns its CSS family name.
+ * `url` loads the font from there instead (a preset's bundled font).
+ */
+export function useProjectFont(path: string | undefined, url?: string): string | undefined {
   const root = useProject((state) => state.root);
-  const absolute = path ? (/^[A-Za-z]:|^\//u.test(path) ? path : `${root}/${path}`) : undefined;
+  const absolute = url ?? (path ? (/^[A-Za-z]:|^\//u.test(path) ? path : `${root}/${path}`) : undefined);
   const [, setLoaded] = useState(0);
   useEffect(() => {
     if (!absolute || fontLoads.has(absolute)) return;
     const family = `pxfont-${fontFamilies.size + 1}`;
     fontFamilies.set(absolute, family);
-    const face = new FontFace(family, `url("${fileUrl(absolute)}")`);
+    const face = new FontFace(family, `url("${url ?? fileUrl(absolute)}")`);
     const load = face.load().then((loaded) => {
       document.fonts.add(loaded);
       setLoaded((value) => value + 1);
@@ -66,10 +69,14 @@ export interface RenderContext {
   design: boolean;
   /** Bumps file URLs when assets change on disk. */
   revision: number;
+  /** A URL for a file the project does not have yet (a library preset's art and fonts). */
+  resolveAsset?: (path: string) => string | undefined;
 }
 
 export function assetUrl(context: RenderContext, path: string | undefined): string | undefined {
   if (!path) return undefined;
+  const bundled = context.resolveAsset?.(path);
+  if (bundled) return bundled;
   const absolute = /^[A-Za-z]:|^\//u.test(path) ? path : `${context.root}/${path}`;
   return fileUrl(absolute, context.revision);
 }
@@ -107,7 +114,7 @@ function alignment(value: JsonValue | undefined, fallback: "start" | "center" | 
 
 function TextContent({box, context, center}: {box: Box; context: RenderContext; center?: boolean}) {
   const props = box.node.props;
-  const family = useProjectFont(str(props.font));
+  const family = useProjectFont(str(props.font), str(props.font) ? context.resolveAsset?.(str(props.font)!) : undefined);
   if (box.text === undefined || box.text === "") return null;
   const fontSize = num(props.fontSize, defaultFontSize);
   const outline = num(props.outlineSize, 0);
@@ -148,6 +155,28 @@ function TextContent({box, context, center}: {box: Box; context: RenderContext; 
 /** RichTextLabel markup ([ruby=よみ]漢字[/ruby], [b]...) shown as plain text. */
 function stripMarkup(text: string): string {
   return text.replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/giu, "");
+}
+
+/** Nine-slice props (`slice` in image pixels, `sliceScale`, `sliceCenter`) as CSS border-image, or null. */
+function nineSlice(props: Record<string, JsonValue | undefined>): {margins: number[]; scale: number; center: boolean} | null {
+  const slice = props.slice;
+  const margins = typeof slice === "number" ? [slice, slice, slice, slice] : Array.isArray(slice) && slice.length === 4 && slice.every((value) => typeof value === "number") ? slice as number[] : null;
+  if (!margins) return null;
+  return {margins, scale: num(props.sliceScale, 1), center: props.sliceCenter !== false};
+}
+
+function SlicedFill({url, slice, opacity}: {url: string; slice: {margins: number[]; scale: number; center: boolean}; opacity?: number}) {
+  const [left, top, right, bottom] = slice.margins as [number, number, number, number];
+  return (
+    <div
+      className="pointer-events-none absolute inset-0"
+      style={{
+        borderStyle: "solid", borderColor: "transparent", opacity,
+        borderWidth: `${top * slice.scale}px ${right * slice.scale}px ${bottom * slice.scale}px ${left * slice.scale}px`,
+        borderImage: `url("${url}") ${top} ${right} ${bottom} ${left}${slice.center ? " fill" : ""} / ${top * slice.scale}px ${right * slice.scale}px ${bottom * slice.scale}px ${left * slice.scale}px stretch`,
+      }}
+    />
+  );
 }
 
 function ImageFill({url, scaleMode, region, opacity, rect}: {url: string; scaleMode?: string; region?: number[]; opacity?: number; rect: {w: number; h: number}}) {
@@ -217,7 +246,8 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       const url = assetUrl(context, path);
       return (
         <>
-          {url ? <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Stretch"} rect={box.rect} /> : box.node.type === "TextureButton" && !box.text ? <Placeholder icon={ImageIcon} label={str(props.name)} /> : null}
+          {url ? (nineSlice(props) ? <SlicedFill url={url} slice={nineSlice(props)!} /> : <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Stretch"} rect={box.rect} />)
+            : box.node.type === "TextureButton" && !box.text ? <Placeholder icon={ImageIcon} label={str(props.name)} /> : null}
           <TextContent box={box} context={context} center />
         </>
       );
@@ -225,7 +255,9 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
     case "Image": {
       const url = assetUrl(context, str(props.path) ?? str(runtime?.path));
       const region = Array.isArray(props.region) ? props.region as number[] : undefined;
-      return url ? <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Fit"} region={region} opacity={typeof props.opacity === "number" ? props.opacity : undefined} rect={box.rect} /> : <Placeholder icon={ImageIcon} label={str(props.name)} />;
+      const opacity = typeof props.opacity === "number" ? props.opacity : undefined;
+      if (url && nineSlice(props)) return <SlicedFill url={url} slice={nineSlice(props)!} opacity={opacity} />;
+      return url ? <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Fit"} region={region} opacity={opacity} rect={box.rect} /> : <Placeholder icon={ImageIcon} label={str(props.name)} />;
     }
     case "ColorRect":
       return <div className="absolute inset-0" style={{background: cssColor(props.color), borderRadius: "inherit"}} />;

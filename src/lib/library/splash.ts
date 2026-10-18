@@ -3,8 +3,10 @@
 // layout), so the two stay in step.
 
 import type {JsonValue} from "../screens/model.ts";
-import {node, px, say, screenDocument, show, text, type Ctx} from "./kit.ts";
-import type {StudioDocument} from "../screens/model.ts";
+import {node, ornament, picture, px, say, screenDocument, show, text, type Ctx} from "./kit.ts";
+import type {StudioDocument, StudioNode} from "../screens/model.ts";
+import {styles, type Style, type StyleId} from "./styles.ts";
+import {word} from "./words.ts";
 
 /** Where the logo images go in a project. */
 export const prismatixLogo = {
@@ -78,45 +80,80 @@ export function prismatixSplash(ctx: Ctx): StudioDocument {
   return doc;
 }
 
-/** The game's own name as a quiet studio card, for a second startup screen. */
-export function studioSplash(ctx: Ctx, brand: string): StudioDocument {
-  const logo = node("Group", {name: "Logo", id: "6c2a1d4f-8b5e-4f3b-8d2c-3a7e9f0b1c21", fill: true}, [
-    text(ctx, "Brand", {x: 0, y: Math.round(ctx.h / 2 - px(ctx, 60)), w: ctx.w, h: px(ctx, 96)}, brand, {
-      size: 64, color: "#F2F2F2FF", align: "Center", valign: "Center", extra: {showTransition: show(ctx, 1, {scale: 0.96, ease: "cubic"})},
-    }),
-    node("ColorRect", {name: "Rule", position: [Math.round(ctx.w / 2 - px(ctx, 28)), Math.round(ctx.h / 2 + px(ctx, 52))], size: [px(ctx, 56), Math.max(1, px(ctx, 2))],
-      color: "#FFFFFF4D", showTransition: show(ctx, 0.8, {delay: 0.35, wipe: "left"})}),
-    text(ctx, "Presents", {x: 0, y: Math.round(ctx.h / 2 + px(ctx, 74)), w: ctx.w, h: px(ctx, 36)}, "presents", {
-      size: 24, color: "#FFFFFF73", align: "Center", valign: "Center", extra: {showTransition: show(ctx, 0.8, {delay: 0.55, ease: "cubic"})},
-    }),
-  ]);
-  return screenDocument("StudioSplash", ctx, "SplashRoot", [node("ColorRect", {name: "Backdrop", fill: true, color: "#000000FF"}), logo], {
-    animations: renameAnimation(splashAnimations("6c2a1d4f-8b5e-4f3b-8d2c-3a7e9f0b1c21"), "6c2a1d4f"),
+/** Each startup screen's own animation ids (the first block of the template ids). */
+const splashIds: Record<"studio" | "notice", Record<StyleId, string>> = {
+  studio: {washi: "6c2a1d4f", pastel: "6c2a1d50", nocturne: "6c2a1d51"},
+  notice: {washi: "7d3b2e5a", pastel: "7d3b2e5b", nocturne: "7d3b2e5c"},
+};
+
+function splashDocument(ctx: Ctx, name: string, prefix: string, _style: Style, behind: StudioNode[], logo: StudioNode[]): StudioDocument {
+  const id = `${prefix}-8b5e-4f3b-8d2c-3a7e9f0b1c21`;
+  return screenDocument(name, ctx, "SplashRoot", [...behind, node("Group", {name: "Logo", id, fill: true}, logo)], {
+    animations: renameAnimation(splashAnimations(ids.logo), prefix, id),
   });
+}
+
+/** The circle's or studio's name as the card before the title, in the style's manner. */
+export function studioSplash(ctx: Ctx, brand: string, styleId: StyleId = "washi"): StudioDocument {
+  const style = styles[styleId];
+  const cx = Math.round(ctx.w / 2);
+  const cy = Math.round(ctx.h / 2);
+  const presents = word(ctx, "presents");
+  if (style.id === "washi") {
+    return splashDocument(ctx, "StudioSplash", splashIds.studio.washi, style, [picture(ctx, style, "Page", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h})], [
+      ornament(ctx, style, "Seal", {file: "seal.png", w: 96, h: 96, scale: 2}, cx - px(ctx, 48), cy - px(ctx, 190), {showTransition: show(ctx, 0.5, {scale: 1.5, delay: 0.3, ease: "back"})}),
+      text(ctx, "Brand", {x: px(ctx, 160), y: cy - px(ctx, 64), w: ctx.w - px(ctx, 320), h: px(ctx, 100)}, brand, {
+        size: 84, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 16}),
+      ornament(ctx, style, "Rule", {file: "rule.png", w: 720, h: 20, scale: 2}, cx - px(ctx, 240), cy + px(ctx, 52), {size: [px(ctx, 480), px(ctx, 14)], showTransition: show(ctx, 0.9, {wipe: "left", fade: false, delay: 0.5})}),
+      text(ctx, "Presents", {x: 0, y: cy + px(ctx, 84), w: ctx.w, h: px(ctx, 40)}, presents, {size: 26, color: style.muted, align: "Center", valign: "Center", font: style.font, spacing: 12}),
+    ]);
+  }
+  if (style.id === "pastel") {
+    return splashDocument(ctx, "StudioSplash", splashIds.studio.pastel, style, [picture(ctx, style, "Page", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h})], [
+      ornament(ctx, style, "Heart", {file: "heart.png", w: 32, h: 32, scale: 2}, cx - px(ctx, 24), cy - px(ctx, 150), {showTransition: show(ctx, 0.5, {scale: 0.3, delay: 0.3, ease: "back"})}, 1.5),
+      text(ctx, "Brand", {x: px(ctx, 160), y: cy - px(ctx, 70), w: ctx.w - px(ctx, 320), h: px(ctx, 110)}, brand, {
+        size: 88, color: style.ink, align: "Center", valign: "Center", outline: [7, "#FFFFFFFF"], spacing: 6}),
+      text(ctx, "Presents", {x: 0, y: cy + px(ctx, 60), w: ctx.w, h: px(ctx, 40)}, presents, {size: 28, color: style.accent, align: "Center", valign: "Center", spacing: 8}),
+    ]);
+  }
+  return splashDocument(ctx, "StudioSplash", splashIds.studio.nocturne, style, [node("ColorRect", {name: "Backdrop", fill: true, color: "#05070FFF"})], [
+    text(ctx, "Brand", {x: px(ctx, 160), y: cy - px(ctx, 70), w: ctx.w - px(ctx, 320), h: px(ctx, 100)}, brand, {
+      size: 76, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 22}),
+    ornament(ctx, style, "Divider", {file: "divider.png", w: 560, h: 36, scale: 2}, cx - px(ctx, 210), cy + px(ctx, 44), {size: [px(ctx, 420), px(ctx, 27)], showTransition: show(ctx, 1, {scale: 0.4, delay: 0.4, ease: "cubic"})}),
+    text(ctx, "Presents", {x: 0, y: cy + px(ctx, 86), w: ctx.w, h: px(ctx, 40)}, presents, {size: 24, color: style.accent, align: "Center", valign: "Center", font: style.font, spacing: 14}),
+  ]);
 }
 
 /** A content notice ("this is a work of fiction..."), common before a VN's title. */
-export function noticeSplash(ctx: Ctx): StudioDocument {
-  const id = "7d3b2e5a-9c6f-4a4c-9e3d-4b8f0a1c2d31";
-  const width = Math.min(ctx.w - px(ctx, 160), px(ctx, 1100));
-  const left = Math.round((ctx.w - width) / 2);
-  const logo = node("Group", {name: "Logo", id, fill: true}, [
-    text(ctx, "Heading", {x: left, y: Math.round(ctx.h / 2 - px(ctx, 150)), w: width, h: px(ctx, 48)},
-      say(ctx, {zh: "注意事項", en: "Before you play", ja: "ご注意"}), {size: 32, color: "#F2F2F2FF", align: "Center", valign: "Center"}),
-    node("ColorRect", {name: "Rule", position: [Math.round(ctx.w / 2 - px(ctx, 24)), Math.round(ctx.h / 2 - px(ctx, 84))], size: [px(ctx, 48), Math.max(1, px(ctx, 2))], color: "#FFFFFF40"}),
-    text(ctx, "Body", {x: left, y: Math.round(ctx.h / 2 - px(ctx, 52)), w: width, h: px(ctx, 180)},
-      say(ctx, {
-        zh: "本作品純屬虛構，與真實人物、團體及事件無關。\n遊玩時請保持室內明亮，並與螢幕保持適當距離。",
-        en: "This story is a work of fiction. Any resemblance to real people,\ngroups or events is coincidental. Please play in a well-lit room.",
-        ja: "この物語はフィクションです。実在の人物・団体・事件とは関係ありません。\n部屋を明るくして、画面から離れてお楽しみください。",
-      }), {size: 26, color: "#FFFFFFB3", align: "Center", wrap: true}),
-  ]);
-  return screenDocument("Notice", ctx, "SplashRoot", [node("ColorRect", {name: "Backdrop", fill: true, color: "#000000FF"}), logo], {
-    animations: renameAnimation(splashAnimations(id), "7d3b2e5a"),
+export function noticeSplash(ctx: Ctx, styleId: StyleId = "washi"): StudioDocument {
+  const style = styles[styleId];
+  const cx = Math.round(ctx.w / 2);
+  const cy = Math.round(ctx.h / 2);
+  const width = Math.min(ctx.w - px(ctx, 200), px(ctx, 1240));
+  const heading = say(ctx, {zh: "注意事項", en: "Before you play", ja: "ご注意"});
+  const body = say(ctx, {
+    zh: "本作品純屬虛構，與真實人物、團體及事件無關。\n遊玩時請保持室內明亮，並與螢幕保持適當距離。",
+    en: "This story is a work of fiction. Any resemblance to real people,\ngroups or events is coincidental. Please play in a well-lit room.",
+    ja: "この物語はフィクションです。実在の人物・団体・事件とは関係ありません。\n部屋を明るくして、画面から離れてお楽しみください。",
   });
+  const panelH = px(ctx, 400);
+  const panel = {x: cx - Math.round((width + px(ctx, 120)) / 2), y: cy - Math.round(panelH / 2), w: width + px(ctx, 120), h: panelH};
+  const behind = style.id === "nocturne" ? [node("ColorRect", {name: "Backdrop", fill: true, color: "#05070FFF"})]
+    : [picture(ctx, style, "Page", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h})];
+  const mark = style.id === "washi" ? ornament(ctx, style, "Mark", {file: "seal-round.png", w: 40, h: 40, scale: 2}, cx - px(ctx, 20), panel.y + px(ctx, 52))
+    : style.id === "pastel" ? ornament(ctx, style, "Mark", {file: "heart.png", w: 32, h: 32, scale: 2}, cx - px(ctx, 16), panel.y + px(ctx, 56))
+      : ornament(ctx, style, "Mark", {file: "divider.png", w: 560, h: 36, scale: 2}, cx - px(ctx, 180), panel.y + px(ctx, 158), {size: [px(ctx, 360), px(ctx, 23)]});
+  return splashDocument(ctx, "Notice", splashIds.notice[style.id], style, behind, [
+    picture(ctx, style, "Panel", style.art.panel, panel),
+    mark,
+    text(ctx, "Heading", {x: panel.x, y: panel.y + px(ctx, 96), w: panel.w, h: px(ctx, 56)}, heading, {
+      size: 38, color: style.id === "nocturne" ? "#EAD39EFF" : style.ink, align: "Center", valign: "Center", font: style.font, spacing: 12}),
+    text(ctx, "Body", {x: cx - Math.round(width / 2), y: panel.y + px(ctx, 196), w: width, h: px(ctx, 130)}, body, {
+      size: 28, color: style.ink, align: "Center", wrap: true, font: style.font}),
+  ]);
 }
 
 /** The same animations with fresh ids (each document's ids are its own). */
-function renameAnimation(value: JsonValue, prefix: string): JsonValue {
-  return JSON.parse(JSON.stringify(value).replaceAll("5b1f0c3e", prefix)) as JsonValue;
+function renameAnimation(value: JsonValue, prefix: string, target: string): JsonValue {
+  return JSON.parse(JSON.stringify(value).replaceAll(ids.logo, target).replaceAll("5b1f0c3e", prefix)) as JsonValue;
 }

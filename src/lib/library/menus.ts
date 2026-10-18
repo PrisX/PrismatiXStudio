@@ -1,235 +1,363 @@
-// In-game menu screens of the library: save and load, settings, history
-// (backlog), gallery, credits and a chapter title card. Each opens over the
-// game (or the title) on a scrim of its style.
+// In-game menu screens of the library: save and load, settings, the
+// backlog, the gallery, credits and a chapter card, each in its style's own
+// manner (washi pages with a seal heading and bookmark tabs; stitched cards
+// on a dotted page with bubble tabs; gold-framed night pages with diamond
+// tabs and Roman numerals).
 
 import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
-import {act, at, button, group, node, px, say, screenDocument, show, surface, text, type Ctx} from "./kit.ts";
-import {backButton, confirmDialog, screenHeading} from "./pieces.ts";
-import {look, styles, type Style, type StyleId} from "./styles.ts";
-import {word} from "./words.ts";
+import {
+  act, at, button, group, look, node, ornament, picture, px, say, screenDocument, show, skinButton, text, type Ctx,
+} from "./kit.ts";
+import {backButton, buttonLook, confirmDialog, menuBackdrop, screenHeading} from "./pieces.ts";
+import {styles, type Style, type StyleId} from "./styles.ts";
+import {pageLabel, word} from "./words.ts";
 
-/** Slider images per style, written to Content/UI/Library/<skin>/. */
-export const sliderSkinFiles = ["slider-rail.png", "slider-fill.png", "slider-knob.png"] as const;
-export const skinFolder = (style: Style) => `Content/UI/Library/${style.skin}`;
-
-function scrim(style: Style): StudioNode {
-  return node("ColorRect", {name: "Scrim", fill: true, color: style.scrim});
-}
+/** Pages and slots per page the save screens are laid out for (`player.saveLayout`). */
+export const savePages = 6;
+export const slotsPerPage = 6;
 
 // Save and load ----------------------------------------------------------------------
 
-/** Save or load: two columns of slot cards with thumbnail, chapter and date. */
+function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, cellH: number): StudioNode {
+  const thumbH = cellH - px(ctx, 48);
+  const thumbW = Math.round(thumbH * 16 / 9);
+  const thumb = {x: px(ctx, 26), y: px(ctx, 24), w: thumbW, h: thumbH};
+  const textX = thumb.x + thumbW + px(ctx, 30);
+  const textW = cellW - textX - px(ctx, 36);
+  const ignore = {mouseFilter: "Ignore"};
+  const number: StudioNode[] = style.id === "pastel" ? [
+    group("NumberBubble", {x: textX, y: px(ctx, 26), w: px(ctx, 52), h: px(ctx, 40)}, {backgroundColor: "#F38FAAFF", cornerRadius: px(ctx, 20)}, [
+      text(ctx, "SlotNumber", {x: 0, y: 0, w: px(ctx, 52), h: px(ctx, 40)}, "", {size: 22, color: "#FFFFFFFF", align: "Center", valign: "Center", bind: {text: "item.number"}}),
+    ], ignore),
+  ] : [
+    text(ctx, "SlotNumber", {x: textX, y: px(ctx, 22), w: px(ctx, 120), h: px(ctx, 46)}, "", {
+      size: style.id === "washi" ? 38 : 30, color: style.accent, valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 6 : 2,
+      bind: {text: "item.number"}, extra: ignore,
+    }),
+  ];
+  const titleX = textX + px(ctx, style.id === "pastel" ? 68 : style.id === "washi" ? 62 : 78);
+  return node("Group", {name: "Cell", size: [cellW, cellH]}, [
+    skinButton(ctx, style, "SlotButton", {x: 0, y: 0, w: cellW, h: cellH}, "", act(mode === "save" ? "save.slot" : "load.slot", {slot: "$key"}),
+      {skin: style.art.slot, size: 20, color: style.ink}, {position: undefined, size: undefined, fill: true, enabledWhen: "item.enabled"}),
+    group("ThumbWell", thumb, {backgroundColor: style.dark ? "#FFFFFF0D" : style.id === "pastel" ? "#E3F3FCFF" : "#2B252114"}, [], ignore),
+    node("Image", {name: "Thumbnail", ...at(thumb), scaleMode: "Fill", bind: {path: "item.image"}, visibleWhen: "item.occupied", mouseFilter: "Ignore"}),
+    picture(ctx, style, "ThumbFrame", style.art.frame, {x: thumb.x - px(ctx, 5), y: thumb.y - px(ctx, 5), w: thumbW + px(ctx, 10), h: thumbH + px(ctx, 10)}),
+    ...number,
+    text(ctx, "SlotTitle", {x: titleX, y: px(ctx, 22), w: cellW - titleX - px(ctx, 36), h: px(ctx, 46)}, "", {
+      size: 28, color: style.ink, valign: "Center", font: style.font, bind: {text: "item.title"}, visibleWhen: "item.occupied", extra: ignore,
+    }),
+    text(ctx, "SlotNote", {x: textX, y: px(ctx, 78), w: textW, h: px(ctx, 36)}, "", {
+      size: 22, color: style.muted, valign: "Center", font: style.font, bind: {text: "item.comment"}, visibleWhen: "item.occupied", extra: ignore,
+    }),
+    text(ctx, "SlotDate", {x: textX, y: cellH - px(ctx, 66), w: textW, h: px(ctx, 36)}, "", {
+      size: 22, color: style.muted, valign: "Center", font: style.font, spacing: 1, bind: {text: "item.subtitle"}, visibleWhen: "item.occupied", extra: ignore,
+    }),
+    text(ctx, "SlotEmpty", {x: titleX, y: px(ctx, 22), w: cellW - titleX - px(ctx, 36), h: px(ctx, 46)}, word(ctx, "empty"), {
+      size: 26, color: style.muted, valign: "Center", font: style.font, spacing: 4, visibleWhen: "!item.occupied", extra: ignore,
+    }),
+  ]);
+}
+
+/** Page tabs: bookmark slips down the right (Washi) or a row of bubbles / diamonds under the slots. */
+function pageTabs(ctx: Ctx, style: Style, area: {x: number; y: number}, vertical: boolean): StudioNode {
+  const tab = style.art.tab;
+  const k = style.id === "washi" ? 0.86 : 1;
+  const w = px(ctx, tab.normal.w * k);
+  const h = px(ctx, tab.normal.h * k);
+  const gap = px(ctx, style.id === "washi" ? 4 : 22);
+  const tabs: StudioNode[] = [];
+  for (let page = 1; page <= savePages; page += 1) {
+    const x = vertical ? 0 : (page - 1) * (w + gap);
+    const y = vertical ? (page - 1) * (h + gap) : 0;
+    const label = pageLabel(style.id, page);
+    const textBox = {x, y: y + (style.id === "washi" ? px(ctx, 6) : 0), w, h: style.id === "washi" ? Math.round(h * 0.72) : h};
+    const size = style.id === "washi" ? 28 : style.id === "pastel" ? 26 : 22;
+    tabs.push(
+      skinButton(ctx, style, `Page${page}`, {x, y, w, h}, "", act("saveLoad.page", {argument: String(page)}), {skin: tab, size, color: style.ink},
+        {visibleWhen: `!saveLoad.page${page}`, accessibilityLabel: say(ctx, {zh: `第 ${page} 頁`, en: `Page ${page}`, ja: `${page} ページ`}), accessibilityFocusOrder: 100 + page}),
+      text(ctx, `Page${page}Label`, textBox, label, {size, color: style.ink, align: "Center", valign: "Center", font: style.font, visibleWhen: `!saveLoad.page${page}`, extra: {mouseFilter: "Ignore"}}),
+      picture(ctx, style, `Page${page}On`, tab.on, {x, y, w, h}, {visibleWhen: `saveLoad.page${page}`}),
+      text(ctx, `Page${page}OnLabel`, textBox, label, {size, color: style.id === "nocturne" ? "#0B0F1CFF" : "#FFFFFFFF", align: "Center", valign: "Center", font: style.font,
+        visibleWhen: `saveLoad.page${page}`, extra: {mouseFilter: "Ignore"}}),
+    );
+  }
+  const total = savePages;
+  const size = vertical ? [w, total * h + (total - 1) * gap] : [total * w + (total - 1) * gap, h];
+  return node("Group", {name: "PageTabs", position: [Math.round(area.x), Math.round(area.y)], size, mouseFilter: "Ignore"}, tabs);
+}
+
+/** Save or load: six slot cards a page with thumbnail, chapter and date, page tabs, back and title. */
 export function saveLoad(ctx: Ctx, styleId: StyleId, mode: "save" | "load"): StudioDocument {
   const style = styles[styleId];
-  const left = px(ctx, 160);
-  const gridW = ctx.w - left * 2;
-  const columns = 2;
-  const gap = px(ctx, 24);
-  const cellW = Math.floor((gridW - gap * (columns - 1)) / columns);
-  const cellH = px(ctx, 164);
-  const gridY = px(ctx, 248);
-  const gridH = ctx.h - gridY - px(ctx, 72);
-  const pad = px(ctx, 14);
-  const thumbH = cellH - pad * 2;
-  const thumbW = Math.round(thumbH * 16 / 9);
-  const textX = pad + thumbW + px(ctx, 28);
-  const textW = cellW - textX - px(ctx, 24);
-  const slot = act(mode === "save" ? "save.slot" : "load.slot", {slot: "$key"});
-  const cell = node("Group", {name: "Cell", size: [cellW, cellH]}, [
-    node("Button", {name: "SlotButton", fill: true, text: "", style: surface(ctx, style.well), action: slot, focusMode: "All", hoverScale: 1.01}),
-    group("ThumbWell", {x: pad, y: pad, w: thumbW, h: thumbH}, surface(ctx, {backgroundColor: style.id === "paper" ? "#2B25210F" : "#FFFFFF0A", cornerRadius: Math.max(4, style.radius - 6)}), [], {mouseFilter: "Ignore"}),
-    node("Image", {name: "Thumbnail", ...at({x: pad, y: pad, w: thumbW, h: thumbH}), scaleMode: "Fill", bind: {path: "item.image"}, visibleWhen: "item.occupied", mouseFilter: "Ignore"}),
-    text(ctx, "SlotTitle", {x: textX, y: px(ctx, 30), w: textW, h: px(ctx, 40)}, "", {size: 28, color: style.ink, bind: {text: "item.title"},
-      visibleWhen: "item.occupied", extra: {mouseFilter: "Ignore"}}),
-    text(ctx, "SlotNote", {x: textX, y: px(ctx, 74), w: textW, h: px(ctx, 32)}, "", {size: 20, color: style.muted, bind: {text: "item.comment"},
-      visibleWhen: "item.occupied", extra: {mouseFilter: "Ignore"}}),
-    text(ctx, "SlotDate", {x: textX, y: cellH - px(ctx, 52), w: textW, h: px(ctx, 28)}, "", {size: 18, color: style.faint, bind: {text: "item.subtitle"},
-      extra: {mouseFilter: "Ignore"}}),
-    text(ctx, "SlotEmpty", {x: textX, y: 0, w: textW, h: cellH}, word(ctx, "empty"), {size: 22, color: style.faint, valign: "Center", visibleWhen: "!item.occupied",
-      extra: {mouseFilter: "Ignore"}}),
-  ]);
+  const cellW = px(ctx, 820);
+  const cellH = px(ctx, 196);
+  const gapX = px(ctx, 28);
+  const gapY = px(ctx, 22);
+  const gridW = cellW * 2 + gapX;
+  const gridH = cellH * 3 + gapY * 2;
+  const gridX = style.id === "washi" ? px(ctx, 110) : Math.round((ctx.w - gridW) / 2);
+  const gridY = px(ctx, 214);
   const heading = mode === "save" ? word(ctx, "save") : word(ctx, "loadTitle");
+  const tabs = style.id === "washi"
+    ? pageTabs(ctx, style, {x: gridX + gridW + px(ctx, 30), y: gridY}, true)
+    : pageTabs(ctx, style, {x: Math.round(ctx.w / 2 - (savePages * px(ctx, 60) + (savePages - 1) * px(ctx, 22)) / 2), y: gridY + gridH + px(ctx, 30)}, false);
+  const titleW = px(ctx, 220);
   return screenDocument(mode === "save" ? "Save" : "Load", ctx, mode === "save" ? "SaveRoot" : "LoadRoot", [
-    scrim(style),
-    ...screenHeading(ctx, style, heading, mode === "save" ? "Save" : "Load"),
-    backButton(ctx, style),
+    ...menuBackdrop(ctx, style),
+    ...screenHeading(ctx, style, heading),
     node("ItemsGrid", {
-      name: "Slots", ...at({x: left, y: gridY, w: gridW, h: gridH}),
-      items: {path: "saveLoad.slots", key: "key"}, columns, itemExtent: [cellW, cellH], gap: [gap, gap],
-      itemShowTransition: show(ctx, 0.4, {y: 14, ease: "cubic"}), stagger: 0.03,
-    }, [cell]),
+      name: "Slots", ...at({x: gridX, y: gridY, w: gridW, h: gridH}),
+      items: {path: "saveLoad.slots", key: "key"}, columns: 2, itemExtent: [cellW, cellH], gap: [gapX, gapY],
+      itemShowTransition: show(ctx, 0.45, {y: 16, ease: "cubic"}), stagger: 0.04,
+    }, [slotCell(ctx, style, mode, cellW, cellH)]),
+    tabs,
+    skinButton(ctx, style, "ToTitle", {x: ctx.w - px(ctx, 110) - titleW * 2 - px(ctx, 24), y: ctx.h - px(ctx, 60) - px(ctx, style.art.button.normal.h), w: titleW,
+      h: px(ctx, style.art.button.normal.h)}, word(ctx, "title"), act("title.open"), buttonLook(style, false, 26)),
+    backButton(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
 
 // Settings ---------------------------------------------------------------------------
 
-function sliderRow(ctx: Ctx, style: Style, name: string, label: string, valuePath: string, x: number, y: number, width: number): StudioNode[] {
-  const labelW = px(ctx, 220);
-  const valueW = px(ctx, 70);
-  const sliderW = width - labelW - valueW - px(ctx, 24);
-  const rowH = px(ctx, 52);
-  const folder = skinFolder(style);
+function sectionHeader(ctx: Ctx, style: Style, name: string, label: string, iconName: string, x: number, y: number, width: number): StudioNode[] {
+  if (style.id === "washi") {
+    return [
+      ornament(ctx, style, `${name}Seal`, {file: "seal-round.png", w: 40, h: 40, scale: 2}, x, y + px(ctx, 4)),
+      text(ctx, name, {x: x + px(ctx, 54), y, w: width - px(ctx, 54), h: px(ctx, 48)}, label, {size: 32, color: style.accent, valign: "Center", font: style.font, spacing: 6}),
+      ornament(ctx, style, `${name}Rule`, {file: "rule.png", w: 720, h: 20, scale: 2}, x, y + px(ctx, 54), {size: [width, px(ctx, 14)], opacity: 0.5}),
+    ];
+  }
+  if (style.id === "pastel") {
+    return [
+      group(`${name}Badge`, {x, y, w: px(ctx, 48), h: px(ctx, 48)}, {backgroundColor: "#FDE4EBFF", cornerRadius: px(ctx, 24)}, [
+        ornament(ctx, style, `${name}Icon`, {file: `icon-${iconName}-normal.png`, w: 48, h: 48, scale: 2}, px(ctx, 6), px(ctx, 6), {}, 0.75),
+      ], {mouseFilter: "Ignore"}),
+      text(ctx, name, {x: x + px(ctx, 62), y, w: width - px(ctx, 62), h: px(ctx, 48)}, label, {size: 30, color: style.accent, valign: "Center", spacing: 2}),
+      node("ColorRect", {name: `${name}Line`, position: [x, y + px(ctx, 60)], size: [width, Math.max(2, px(ctx, 3))], color: "#F9CAD7FF"}),
+    ];
+  }
   return [
-    text(ctx, `${name}Label`, {x, y, w: labelW, h: rowH}, label, {size: 24, color: style.muted, valign: "Center"}),
-    node("Slider", {
-      name, ...at({x: x + labelW, y, w: sliderW, h: rowH}), minimum: 0, maximum: 100, value: 80,
-      railPath: `${folder}/slider-rail.png`, railPressedPath: `${folder}/slider-fill.png`, fillRailToValue: true,
-      knobPath: `${folder}/slider-knob.png`, railHeight: Math.max(4, px(ctx, 8)), knobSize: px(ctx, 30),
-    }),
-    text(ctx, `${name}Value`, {x: x + width - valueW, y, w: valueW, h: rowH}, "", {size: 22, color: style.ink, align: "Right", valign: "Center", bind: {text: valuePath}}),
+    ornament(ctx, style, `${name}Star`, {file: "star.png", w: 32, h: 32, scale: 2}, x, y + px(ctx, 8)),
+    text(ctx, name, {x: x + px(ctx, 44), y, w: width - px(ctx, 44), h: px(ctx, 48)}, label, {size: 30, color: style.accent, valign: "Center", font: style.font, spacing: 10}),
+    node("ColorRect", {name: `${name}Line`, position: [x, y + px(ctx, 58)], size: [width, Math.max(1, px(ctx, 1))], color: "#7E6838FF"}),
   ];
 }
 
-/** Two buttons that pick one setting; the chosen one is marked by its style. */
-function segmented(ctx: Ctx, style: Style, name: string, label: string, options: {key: string; text: string; action: JsonValue; on: string}[],
+function sliderRow(ctx: Ctx, style: Style, name: string, label: string, valuePath: string, x: number, y: number, width: number): StudioNode[] {
+  const labelW = px(ctx, 190);
+  const valueW = px(ctx, 76);
+  const sliderW = width - labelW - valueW - px(ctx, 30);
+  const rowH = px(ctx, 56);
+  const folder = `Content/UI/Library/${style.skin}`;
+  return [
+    text(ctx, `${name}Label`, {x, y, w: labelW, h: rowH}, label, {size: 28, color: style.ink, valign: "Center", font: style.font, spacing: 2}),
+    node("Slider", {
+      name, ...at({x: x + labelW, y, w: sliderW, h: rowH}), minimum: 0, maximum: 100, value: 80,
+      railPath: `${folder}/${style.art.rail.file}`, railPressedPath: `${folder}/${style.art.fill.file}`, fillRailToValue: true,
+      knobPath: `${folder}/${style.art.knob.file}`, railHeight: px(ctx, style.art.rail.h), knobSize: px(ctx, style.art.knob.w),
+    }),
+    text(ctx, `${name}Value`, {x: x + width - valueW, y, w: valueW, h: rowH}, "", {size: 26, color: style.accent, align: "Right", valign: "Center", font: style.font, bind: {text: valuePath}}),
+  ];
+}
+
+/** A radio pair: the chosen option shows the filled mark; the words take the accent under the pointer. */
+function radioRow(ctx: Ctx, style: Style, name: string, label: string, options: {key: string; text: string; action: JsonValue; on: string}[],
   x: number, y: number, width: number): StudioNode[] {
-  const labelW = px(ctx, 220);
-  const rowH = px(ctx, 52);
-  const segW = Math.floor((width - labelW - px(ctx, 12) * (options.length - 1)) / options.length);
-  const nodes: StudioNode[] = [text(ctx, `${name}Label`, {x, y, w: labelW, h: rowH}, label, {size: 24, color: style.muted, valign: "Center"})];
+  const labelW = px(ctx, 190);
+  const rowH = px(ctx, 56);
+  const optionW = Math.floor((width - labelW) / options.length);
+  const mark = px(ctx, 40);
+  const nodes: StudioNode[] = [text(ctx, `${name}Label`, {x, y, w: labelW, h: rowH}, label, {size: 28, color: style.ink, valign: "Center", font: style.font, spacing: 2})];
   options.forEach((option, index) => {
-    const rect = {x: x + labelW + index * (segW + px(ctx, 12)), y, w: segW, h: rowH};
-    // The chosen option shows as the primary button; the other as a plain one.
-    nodes.push(button(ctx, `${name}${option.key}On`, rect, option.text, option.action, look(style.primary, 22), {visibleWhen: option.on}));
-    nodes.push(button(ctx, `${name}${option.key}`, rect, option.text, option.action, look(style.secondary, 22), {visibleWhen: `!${option.on}`}));
+    const ox = x + labelW + index * optionW;
+    const markRect = {x: ox, y: y + Math.round((rowH - mark) / 2), w: mark, h: mark};
+    nodes.push(
+      picture(ctx, style, `${name}${option.key}Mark`, style.art.radioOn, markRect, {visibleWhen: option.on}),
+      picture(ctx, style, `${name}${option.key}Off`, style.art.radioOff, markRect, {visibleWhen: `!${option.on}`}),
+      button(ctx, `${name}${option.key}`, {x: ox + mark + px(ctx, 6), y, w: optionW - mark - px(ctx, 12), h: rowH}, option.text, option.action,
+        look({backgroundColor: "#00000000", cornerRadius: 2, textColor: style.ink, hoverTextColor: style.accent}, 27, "Left", style.font)),
+      button(ctx, `${name}${option.key}Hit`, markRect, "", option.action, look({backgroundColor: "#00000000", cornerRadius: 2}, 10), {accessibilityLabel: option.text}),
+    );
   });
   return nodes;
 }
 
-/** Settings: sound and text on the left, display and skipping on the right, a live text preview. */
+/** Settings: sound and text on the left, the screen and skipping on the right, a live text preview below. */
 export function settings(ctx: Ctx, styleId: StyleId): StudioDocument {
   const style = styles[styleId];
-  const left = px(ctx, 160);
-  const column = Math.round((ctx.w - left * 2 - px(ctx, 120)) / 2);
-  const right = left + column + px(ctx, 120);
+  const left = px(ctx, 150);
+  const column = px(ctx, 760);
+  const right = ctx.w - left - column;
   const row = px(ctx, 76);
-  const top = px(ctx, 300);
-  const section = (name: string, label: string, x: number, y: number) =>
-    text(ctx, name, {x, y, w: column, h: px(ctx, 30)}, label.toUpperCase(), {size: 18, color: style.faint});
-  const previewY = top + row * 5 + px(ctx, 40);
+  const top = px(ctx, 236);
+  const content = top + px(ctx, 84);
+  const preview = {x: left, y: px(ctx, 790), w: ctx.w - left * 2, h: px(ctx, 136)};
+  const resetW = px(ctx, 240);
   return screenDocument("Settings", ctx, "SettingsRoot", [
-    scrim(style),
-    ...screenHeading(ctx, style, word(ctx, "settings"), "Settings"),
-    backButton(ctx, style),
-    section("SoundSection", word(ctx, "sound"), left, top - px(ctx, 52)),
-    ...sliderRow(ctx, style, "BGM", word(ctx, "music"), "settings.bgmValue", left, top, column),
-    ...sliderRow(ctx, style, "SE", word(ctx, "effects"), "settings.seValue", left, top + row, column),
-    ...sliderRow(ctx, style, "Voice", word(ctx, "voice"), "settings.voiceValue", left, top + row * 2, column),
-    section("TextSection", word(ctx, "text"), left, top + row * 3 + px(ctx, 10)),
-    ...sliderRow(ctx, style, "TextSpeed", word(ctx, "textSpeed"), "settings.textSpeedValue", left, top + row * 3 + px(ctx, 52), column),
-    section("DisplaySection", word(ctx, "display"), right, top - px(ctx, 52)),
-    ...segmented(ctx, style, "Display", word(ctx, "display"), [
-      {key: "Window", text: word(ctx, "window"), action: act("set.fullscreen.value", {value: false}), on: "settings.windowed"},
-      {key: "Full", text: word(ctx, "fullscreen"), action: act("set.fullscreen.value", {value: true}), on: "settings.fullscreen"},
-    ], right, top, column),
-    ...segmented(ctx, style, "SkipMode", word(ctx, "skipMode"), [
+    ...menuBackdrop(ctx, style),
+    ...screenHeading(ctx, style, word(ctx, "settings")),
+    ...sectionHeader(ctx, style, "SoundSection", word(ctx, "sound"), "sound", left, top, column),
+    ...sliderRow(ctx, style, "BGM", word(ctx, "music"), "settings.bgmValue", left, content, column),
+    ...sliderRow(ctx, style, "SE", word(ctx, "effects"), "settings.seValue", left, content + row, column),
+    ...sliderRow(ctx, style, "Voice", word(ctx, "voice"), "settings.voiceValue", left, content + row * 2, column),
+    ...sectionHeader(ctx, style, "TextSection", word(ctx, "text"), "text", right, top, column),
+    ...sliderRow(ctx, style, "TextSpeed", word(ctx, "textSpeed"), "settings.textSpeedValue", right, content, column),
+    ...radioRow(ctx, style, "SkipMode", word(ctx, "skipMode"), [
       {key: "Read", text: word(ctx, "readOnly"), action: act("set.skipread.value", {value: true}), on: "settings.skipReadOnly"},
       {key: "All", text: word(ctx, "all"), action: act("set.skipread.value", {value: false}), on: "settings.skipAll"},
-    ], right, top + row, column),
-    button(ctx, "Reset", {x: right + px(ctx, 220), y: top + row * 2 + px(ctx, 8), w: px(ctx, 240), h: px(ctx, 52)}, word(ctx, "reset"), act("settings.reset"),
-      look(style.quiet, 22)),
-    group("PreviewCard", {x: left, y: previewY, w: ctx.w - left * 2, h: px(ctx, 120)}, surface(ctx, style.well), [
-      text(ctx, "PreviewLabel", {x: px(ctx, 32), y: px(ctx, 20), w: px(ctx, 300), h: px(ctx, 26)}, word(ctx, "preview").toUpperCase(), {size: 16, color: style.faint}),
-      text(ctx, "Preview", {x: px(ctx, 32), y: px(ctx, 52), w: ctx.w - left * 2 - px(ctx, 120), h: px(ctx, 44)}, "", {size: 28, color: style.ink, bind: {text: "settings.preview"}}),
-      text(ctx, "PreviewGlyph", {x: ctx.w - left * 2 - px(ctx, 64), y: px(ctx, 60), w: px(ctx, 28), h: px(ctx, 28)}, "▼", {
-        size: 16, color: style.id === "paper" ? style.accent : style.muted, align: "Center", visibleWhen: "settings.previewWaiting"}),
+    ], right, content + row, column),
+    ...sectionHeader(ctx, style, "DisplaySection", word(ctx, "display"), "display", right, content + row * 2 + px(ctx, 24), column),
+    ...radioRow(ctx, style, "Display", word(ctx, "screenMode"), [
+      {key: "Window", text: word(ctx, "window"), action: act("set.fullscreen.value", {value: false}), on: "settings.windowed"},
+      {key: "Full", text: word(ctx, "fullscreen"), action: act("set.fullscreen.value", {value: true}), on: "settings.fullscreen"},
+    ], right, content + row * 3 + px(ctx, 32), column),
+    group("PreviewCard", preview, undefined, [
+      picture(ctx, style, "PreviewPaper", style.art.panel, {x: 0, y: 0, w: preview.w, h: preview.h}),
+      text(ctx, "Preview", {x: px(ctx, 80), y: px(ctx, 30), w: preview.w - px(ctx, 220), h: px(ctx, 76)}, "", {
+        size: 31, color: style.ink, valign: "Center", font: style.font, bind: {text: "settings.preview"},
+      }),
+      ornament(ctx, style, "PreviewGlyph", style.art.wait, preview.w - px(ctx, 120), px(ctx, 52), {visibleWhen: "settings.previewWaiting"}),
     ], {mouseFilter: "Ignore"}),
+    skinButton(ctx, style, "Reset", {x: left, y: ctx.h - px(ctx, 60) - px(ctx, style.art.button.normal.h), w: resetW, h: px(ctx, style.art.button.normal.h)},
+      word(ctx, "reset"), act("settings.reset"), buttonLook(style, false, 26)),
+    backButton(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
 
-// History ----------------------------------------------------------------------------
+// Backlog ----------------------------------------------------------------------------
 
-/** History: the lines read so far, speaker beside each, voice replay and jump back. */
+/** The backlog: the lines read so far, the speaker set apart above each, voice replay and jump back. */
 export function backlog(ctx: Ctx, styleId: StyleId): StudioDocument {
   const style = styles[styleId];
-  const left = px(ctx, 240);
-  const listW = ctx.w - left * 2;
-  const rowH = px(ctx, 112);
-  const nameW = px(ctx, 240);
+  const onSheet = style.id === "pastel";
+  const sheet = {x: px(ctx, 220), y: px(ctx, 164), w: ctx.w - px(ctx, 440), h: px(ctx, 800)};
+  const listX = onSheet ? sheet.x + px(ctx, 110) : px(ctx, 280);
+  const listW = onSheet ? sheet.w - px(ctx, 220) : ctx.w - px(ctx, 560);
+  const listY = onSheet ? sheet.y + px(ctx, 60) : px(ctx, 220);
+  const rowH = px(ctx, 150);
+  // Whole rows only, so a list scrolled to its end shows no cut-off line.
+  const listH = rowH * (onSheet ? 4 : 4) + px(ctx, 10);
+  const iconSize = px(ctx, 48);
+  const line = style.id === "washi" ? "#5C514733" : style.id === "pastel" ? "#BFE3F6FF" : "#7E683866";
+  const speakerColor = style.id === "nocturne" ? "#D9BC7CFF" : style.accent;
   const entry = node("Group", {name: "Entry", size: [listW, rowH]}, [
-    text(ctx, "EntrySpeaker", {x: 0, y: px(ctx, 16), w: nameW - px(ctx, 24), h: px(ctx, 36)}, "", {size: 24,
-      color: style.id === "noir" ? style.ink : style.accent, align: "Right", bind: {text: "item.speaker"}}),
-    text(ctx, "EntryText", {x: nameW, y: px(ctx, 16), w: listW - nameW - px(ctx, 170), h: rowH - px(ctx, 32)}, "", {size: 26, color: style.ink, wrap: true,
+    text(ctx, "EntrySpeaker", {x: 0, y: px(ctx, 12), w: listW - px(ctx, 160), h: px(ctx, 40)}, "", {size: 27, color: speakerColor, valign: "Center", font: style.font, spacing: 3,
+      bind: {text: "item.speaker"}}),
+    text(ctx, "EntryText", {x: px(ctx, 0), y: px(ctx, 54), w: listW - px(ctx, 160), h: rowH - px(ctx, 66)}, "", {size: 29, color: style.ink, wrap: true, font: style.font,
       bind: {text: "item.text"}}),
-    button(ctx, "EntryVoice", {x: listW - px(ctx, 148), y: px(ctx, 12), w: px(ctx, 52), h: px(ctx, 44)}, "♪", act("backlog.voice", {index: "$index"}),
-      look(style.quiet, 22), {visibleWhen: "item.voice"}),
-    button(ctx, "EntryJump", {x: listW - px(ctx, 88), y: px(ctx, 12), w: px(ctx, 88), h: px(ctx, 44)}, say(ctx, {zh: "跳回", en: "Jump", ja: "戻る"}),
-      act("backlog.rollback", {index: "$index"}), look(style.quiet, 20)),
-    node("ColorRect", {name: "EntryRule", position: [0, rowH - Math.max(1, px(ctx, 1))], size: [listW, Math.max(1, px(ctx, 1))], color: style.line}),
+    skinButton(ctx, style, "EntryVoice", {x: listW - iconSize * 2 - px(ctx, 20), y: px(ctx, 10), w: iconSize, h: iconSize}, "", act("backlog.voice", {index: "$index"}),
+      {skin: style.art.icon("voice"), size: 10, color: style.ink}, {visibleWhen: "item.voice", accessibilityLabel: say(ctx, {zh: "重播語音", en: "Replay voice", ja: "ボイス再生"})}),
+    skinButton(ctx, style, "EntryJump", {x: listW - iconSize, y: px(ctx, 10), w: iconSize, h: iconSize}, "", act("backlog.rollback", {index: "$index"}),
+      {skin: style.art.icon("jump"), size: 10, color: style.ink}, {accessibilityLabel: say(ctx, {zh: "回到這句", en: "Jump back here", ja: "ここに戻る"})}),
+    node("ColorRect", {name: "EntryRule", position: [0, rowH - Math.max(1, px(ctx, 2))], size: [listW, Math.max(1, px(ctx, 2))], color: line}),
   ]);
   return screenDocument("Backlog", ctx, "BacklogRoot", [
-    scrim(style),
-    ...screenHeading(ctx, style, word(ctx, "backlog"), "History"),
-    backButton(ctx, style),
-    node("ItemsList", {name: "Entries", ...at({x: left, y: px(ctx, 240), w: listW, h: ctx.h - px(ctx, 320)}),
+    ...menuBackdrop(ctx, style),
+    ...(onSheet ? [picture(ctx, style, "Sheet", style.art.sheet, sheet)] : []),
+    ...screenHeading(ctx, style, word(ctx, "backlog")),
+    node("ItemsList", {name: "Entries", ...at({x: listX, y: listY, w: listW, h: listH}), clipContent: true,
       items: {path: "backlog.entries", key: "key"}, itemExtent: [listW, rowH], gap: [0, 0]}, [entry]),
+    backButton(ctx, style),
   ]);
 }
 
 // Gallery ----------------------------------------------------------------------------
 
-/** Gallery: unlocked CGs as framed thumbnails, locked ones as quiet placeholders. */
+/** The gallery: unlocked pictures in the style's frames, locked ones veiled with a lock. */
 export function gallery(ctx: Ctx, styleId: StyleId): StudioDocument {
   const style = styles[styleId];
-  const left = px(ctx, 160);
+  const left = px(ctx, 180);
   const gridW = ctx.w - left * 2;
   const columns = 4;
-  const gap = px(ctx, 24);
+  const gap = px(ctx, 34);
   const cellW = Math.floor((gridW - gap * (columns - 1)) / columns);
   const imageH = Math.round(cellW * 9 / 16);
-  const cellH = imageH + px(ctx, 56);
+  const cellH = imageH + px(ctx, 58);
+  const lockIcon = style.id === "nocturne" ? "keyhole" : "lock";
+  const veil = style.dark ? "#0B0F1CF0" : style.id === "pastel" ? "#FDE4EBF2" : "#E7DCC4F2";
   const item = node("Group", {name: "Item", size: [cellW, cellH]}, [
-    node("Button", {name: "ItemButton", ...at({x: 0, y: 0, w: cellW, h: imageH}), text: "", style: surface(ctx, style.well),
-      action: act("cg.view", {resource: "$key"}), enabledWhen: "item.enabled", focusMode: "All", hoverScale: 1.03}),
-    node("Image", {name: "ItemImage", ...at({x: px(ctx, 6), y: px(ctx, 6), w: cellW - px(ctx, 12), h: imageH - px(ctx, 12)}), scaleMode: "Fill",
-      bind: {path: "item.image"}, visibleWhen: "item.enabled", mouseFilter: "Ignore"}),
-    text(ctx, "ItemLocked", {x: 0, y: 0, w: cellW, h: imageH}, word(ctx, "locked"), {size: 20, color: style.faint, align: "Center", valign: "Center",
-      visibleWhen: "!item.enabled", extra: {mouseFilter: "Ignore"}}),
-    text(ctx, "ItemTitle", {x: px(ctx, 4), y: imageH + px(ctx, 12), w: cellW - px(ctx, 8), h: px(ctx, 32)}, "", {size: 20, color: style.muted, bind: {text: "item.title"}}),
+    group("ItemWell", {x: 0, y: 0, w: cellW, h: imageH}, {backgroundColor: veil}, [], {mouseFilter: "Ignore"}),
+    node("Image", {name: "ItemImage", ...at({x: 0, y: 0, w: cellW, h: imageH}), scaleMode: "Fill", bind: {path: "item.image"}, visibleWhen: "item.enabled", mouseFilter: "Ignore"}),
+    ornament(ctx, style, "ItemLock", {file: `icon-${lockIcon}-normal.png`, w: 48, h: 48, scale: 2}, Math.round(cellW / 2 - px(ctx, 24)), Math.round(imageH / 2 - px(ctx, 40)),
+      {visibleWhen: "!item.enabled"}),
+    text(ctx, "ItemLocked", {x: 0, y: Math.round(imageH / 2 + px(ctx, 12)), w: cellW, h: px(ctx, 34)}, word(ctx, "locked"), {
+      size: 22, color: style.muted, align: "Center", valign: "Center", font: style.font, spacing: 4, visibleWhen: "!item.enabled", extra: {mouseFilter: "Ignore"},
+    }),
+    node("TextureButton", {
+      name: "ItemButton", ...at({x: -px(ctx, 6), y: -px(ctx, 6), w: cellW + px(ctx, 12), h: imageH + px(ctx, 12)}),
+      normalPath: `Content/UI/Library/${style.skin}/${style.art.frame.file}`, hoverPath: `Content/UI/Library/${style.skin}/${style.art.frameHover.file}`,
+      pressedPath: `Content/UI/Library/${style.skin}/${style.art.frameHover.file}`,
+      slice: style.art.frame.slice!, sliceScale: Math.round((ctx.k / 2) * 10000) / 10000,
+      action: act("cg.view", {resource: "$key"}), enabledWhen: "item.enabled", focusMode: "All", hoverScale: 1.03,
+    }),
+    text(ctx, "ItemTitle", {x: 0, y: imageH + px(ctx, 14), w: cellW, h: px(ctx, 36)}, "", {size: 23, color: style.ink, align: "Center", valign: "Center", font: style.font,
+      bind: {text: "item.title"}}),
   ]);
   return screenDocument("Gallery", ctx, "GalleryRoot", [
-    scrim(style),
-    ...screenHeading(ctx, style, word(ctx, "gallery"), "Gallery"),
+    ...menuBackdrop(ctx, style),
+    ...screenHeading(ctx, style, word(ctx, "gallery")),
+    node("ItemsGrid", {name: "Items", ...at({x: left, y: px(ctx, 236), w: gridW, h: ctx.h - px(ctx, 380)}), items: {path: "gallery.items", key: "key"},
+      columns, itemExtent: [cellW, cellH], gap: [gap, gap], itemShowTransition: show(ctx, 0.5, {y: 18, ease: "cubic"}), stagger: 0.05}, [item]),
     backButton(ctx, style),
-    node("ItemsGrid", {name: "Items", ...at({x: left, y: px(ctx, 250), w: gridW, h: ctx.h - px(ctx, 330)}), items: {path: "gallery.items", key: "key"},
-      columns, itemExtent: [cellW, cellH], gap: [gap, gap], itemShowTransition: show(ctx, 0.45, {y: 16, ease: "cubic"}), stagger: 0.04}, [item]),
   ]);
 }
 
 // Credits ----------------------------------------------------------------------------
 
-/** Credits: roles and names in two centred columns, rising in one after another. */
+function creditRoles(ctx: Ctx): [string, string][] {
+  return [
+    [say(ctx, {zh: "劇本", en: "Story", ja: "シナリオ"}), say(ctx, {zh: "你的名字", en: "Your Name", ja: "あなたの名前"})],
+    [say(ctx, {zh: "原畫", en: "Art", ja: "原画"}), say(ctx, {zh: "畫師名稱", en: "The Artist", ja: "原画家"})],
+    [say(ctx, {zh: "音樂", en: "Music", ja: "音楽"}), say(ctx, {zh: "作曲者", en: "The Composer", ja: "作曲"})],
+    [say(ctx, {zh: "引擎", en: "Engine", ja: "エンジン"}), "PrismatiX"],
+  ];
+}
+
+/** Credits: roles and names, set in the style's manner; ends with thanks and the way back to the title. */
 export function credits(ctx: Ctx, styleId: StyleId): StudioDocument {
   const style = styles[styleId];
-  const roles: [string, string][] = [
-    [say(ctx, {zh: "劇本", en: "Story", ja: "シナリオ"}), say(ctx, {zh: "你的名字", en: "Your Name", ja: "あなたの名前"})],
-    [say(ctx, {zh: "原畫", en: "Art", ja: "原画"}), say(ctx, {zh: "畫師名稱", en: "Artist", ja: "原画家"})],
-    [say(ctx, {zh: "音樂", en: "Music", ja: "音楽"}), say(ctx, {zh: "作曲者", en: "Composer", ja: "作曲"})],
-    [say(ctx, {zh: "程式", en: "Engine", ja: "エンジン"}), "PrismatiX"],
-  ];
-  const rowH = px(ctx, 88);
-  const top = Math.round(ctx.h / 2 - (roles.length * rowH) / 2) + px(ctx, 30);
+  const roles = creditRoles(ctx);
   const mid = Math.round(ctx.w / 2);
+  const titleW = px(ctx, 240);
+  const titleButton = (x: number, y: number) => skinButton(ctx, style, "TitleButton", {x, y, w: titleW, h: px(ctx, style.art.button.normal.h)}, word(ctx, "title"),
+    act("title.open"), buttonLook(style, false, 26), {showTransition: show(ctx, 0.6, {delay: 1.6, ease: "cubic"})});
+  const page = picture(ctx, style, "Page", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h});
+  const rowH = px(ctx, 112);
+  const top = Math.round(ctx.h / 2 - (roles.length * rowH) / 2) + px(ctx, 10);
+  const roleColor = style.id === "nocturne" ? "#C9A45CFF" : style.accent;
   const rows: StudioNode[] = roles.flatMap(([role, name], index) => [
-    text(ctx, `Role${index + 1}`, {x: mid - px(ctx, 520), y: top + index * rowH, w: px(ctx, 480), h: px(ctx, 44)}, role, {
-      size: 24, color: style.faint, align: "Right", valign: "Center", extra: {showTransition: show(ctx, 0.6, {y: 16, delay: 0.25 + index * 0.12, ease: "cubic"})}}),
-    text(ctx, `Name${index + 1}`, {x: mid + px(ctx, 40), y: top + index * rowH, w: px(ctx, 560), h: px(ctx, 44)}, name, {
-      size: 30, color: style.ink, valign: "Center", extra: {showTransition: show(ctx, 0.6, {y: 16, delay: 0.3 + index * 0.12, ease: "cubic"})}}),
+    text(ctx, `Role${index + 1}`, {x: mid - px(ctx, 500), y: top + index * rowH, w: px(ctx, 1000), h: px(ctx, 38)}, role, {
+      size: 25, color: roleColor, align: "Center", valign: "Center", font: style.font, spacing: 10, extra: {showTransition: show(ctx, 0.7, {y: 14, delay: 0.4 + index * 0.18, ease: "cubic"})}}),
+    text(ctx, `Name${index + 1}`, {x: mid - px(ctx, 500), y: top + index * rowH + px(ctx, 40), w: px(ctx, 1000), h: px(ctx, 58)}, name, {
+      size: 42, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 4, extra: {showTransition: show(ctx, 0.7, {y: 14, delay: 0.5 + index * 0.18, ease: "cubic"})}}),
   ]);
+  const head: StudioNode[] = style.id === "nocturne" ? [
+    ornament(ctx, style, "Crest", {file: "crest.png", w: 440, h: 150, scale: 2}, mid - px(ctx, 220), top - px(ctx, 290), {showTransition: show(ctx, 1.2)}),
+    text(ctx, "Heading", {x: px(ctx, 300), y: top - px(ctx, 150), w: ctx.w - px(ctx, 600), h: px(ctx, 70)}, word(ctx, "credits"), {
+      size: 48, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 20, extra: {accessibilityRole: "heading", showTransition: show(ctx, 1, {delay: 0.2})}}),
+  ] : style.id === "pastel" ? [
+    ornament(ctx, style, "HeadingRibbon", {file: "ribbon.png", w: 360, h: 84, scale: 2}, mid - px(ctx, 180), top - px(ctx, 190), {showTransition: show(ctx, 0.6, {scale: 0.7, ease: "back"})}),
+    text(ctx, "Heading", {x: mid - px(ctx, 150), y: top - px(ctx, 184), w: px(ctx, 300), h: px(ctx, 60)}, word(ctx, "credits"), {
+      size: 36, color: "#FFFFFFFF", align: "Center", valign: "Center", spacing: 4, extra: {accessibilityRole: "heading", showTransition: show(ctx, 0.6, {scale: 0.7, ease: "back"})}}),
+  ] : [
+    ornament(ctx, style, "HeadingSeal", {file: "seal.png", w: 96, h: 96, scale: 2}, mid - px(ctx, 48), top - px(ctx, 220)),
+    text(ctx, "Heading", {x: px(ctx, 300), y: top - px(ctx, 110), w: ctx.w - px(ctx, 600), h: px(ctx, 70)}, word(ctx, "credits"), {
+      size: 48, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 16, extra: {accessibilityRole: "heading"}}),
+  ];
+  const thanksY = top + roles.length * rowH + px(ctx, 40);
   return screenDocument("Credits", ctx, "CreditsRoot", [
-    style.id === "noir" ? node("ColorRect", {name: "Backdrop", fill: true, color: "#0A0A0BFF"})
-      : group("Backdrop", "fill", {backgroundColor: style.backdrop.color, gradientColor: style.backdrop.gradient ?? style.backdrop.color, gradientDirection: "vertical"}),
-    text(ctx, "Heading", {x: 0, y: top - px(ctx, 170), w: ctx.w, h: px(ctx, 64)}, word(ctx, "credits"), {size: 48, color: style.ink, align: "Center", valign: "Center",
-      extra: {showTransition: show(ctx, 0.8, {y: 12, ease: "cubic"})}}),
-    node("ColorRect", {name: "HeadingRule", position: [mid - px(ctx, 24), top - px(ctx, 90)], size: [px(ctx, 48), Math.max(1, px(ctx, 2))],
-      color: style.id === "noir" ? style.faint : style.accent}),
+    page,
+    ...(style.id === "washi" ? [ornament(ctx, style, "Waves", {file: "waves.png", w: 1920, h: 150, scale: 1}, 0, ctx.h - px(ctx, 150), {size: [ctx.w, px(ctx, 150)]})] : []),
+    ...(style.id === "pastel" ? [picture(ctx, style, "Sheet", style.art.sheet, {x: mid - px(ctx, 620), y: top - px(ctx, 140), w: px(ctx, 1240), h: roles.length * rowH + px(ctx, 330)})] : []),
+    ...(style.id === "nocturne" ? (["tl", "tr", "bl", "br"] as const).map((corner) => ornament(ctx, style, `Corner${corner.toUpperCase()}`, {file: `corner-${corner}.png`, w: 200, h: 200, scale: 2},
+      corner.endsWith("l") ? px(ctx, 24) : ctx.w - px(ctx, 224), corner.startsWith("t") ? px(ctx, 24) : ctx.h - px(ctx, 224), {opacity: 0.8})) : []),
+    ...head,
     ...rows,
-    text(ctx, "Thanks", {x: 0, y: top + roles.length * rowH + px(ctx, 60), w: ctx.w, h: px(ctx, 40)}, word(ctx, "thanks"), {
-      size: 24, color: style.muted, align: "Center", valign: "Center", extra: {showTransition: show(ctx, 0.8, {delay: 0.9, ease: "cubic"})}}),
-    button(ctx, "TitleButton", {x: mid - px(ctx, 130), y: ctx.h - px(ctx, 170), w: px(ctx, 260), h: px(ctx, 60)}, word(ctx, "title"), act("title.open"),
-      look(style.secondary, 24), {showTransition: show(ctx, 0.6, {delay: 1.2, ease: "cubic"})}),
+    text(ctx, "Thanks", {x: px(ctx, 300), y: thanksY, w: ctx.w - px(ctx, 600), h: px(ctx, 52)}, word(ctx, "thanks"), {
+      size: 32, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 6, extra: {showTransition: show(ctx, 1, {delay: 1.4})}}),
+    titleButton(mid - Math.round(titleW / 2), ctx.h - px(ctx, 130)),
   ]);
 }
 
@@ -241,19 +369,50 @@ export function credits(ctx: Ctx, styleId: StyleId): StudioDocument {
  */
 export function chapterCard(ctx: Ctx, styleId: StyleId): StudioDocument {
   const style = styles[styleId];
+  const cx = Math.round(ctx.w / 2);
   const cy = Math.round(ctx.h / 2);
-  const backdropNode = style.id === "noir" ? node("ColorRect", {name: "Backdrop", fill: true, color: "#0A0A0BFA"})
-    : group("Backdrop", "fill", {backgroundColor: style.backdrop.color, gradientColor: style.backdrop.gradient ?? style.backdrop.color, gradientDirection: "vertical"});
+  let body: StudioNode[];
+  if (style.id === "washi") {
+    const vertical = ctx.lang !== "en";
+    const enso = px(ctx, 740);
+    body = [
+      picture(ctx, style, "Page", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h}),
+      // The ring's own centre sits a little up and left of the image's.
+      ornament(ctx, style, "Enso", {file: "enso.png", w: 640, h: 640, scale: 1}, cx - Math.round(enso / 2) + px(ctx, 22), cy - Math.round(enso / 2) + px(ctx, 30), {opacity: 0.8,
+        size: [enso, enso], showTransition: show(ctx, 1.4, {scale: 0.9, ease: "cubic"})}),
+      vertical
+        ? text(ctx, "ChapterTitle", {x: cx - px(ctx, 150), y: cy - px(ctx, 330), w: px(ctx, 300), h: px(ctx, 660)}, "", {size: 52, color: style.ink, font: style.font, vertical: true,
+          valign: "Center", bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 1.2, {y: -18, delay: 0.5, ease: "cubic"})}})
+        : text(ctx, "ChapterTitle", {x: px(ctx, 160), y: cy - px(ctx, 50), w: ctx.w - px(ctx, 320), h: px(ctx, 100)}, "", {size: 58, color: style.ink, font: style.font,
+          align: "Center", valign: "Center", spacing: 6, bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 1.2, {delay: 0.5})}}),
+      ornament(ctx, style, "ChapterSeal", {file: "seal.png", w: 96, h: 96, scale: 2}, cx + px(ctx, vertical ? 120 : 330), cy + px(ctx, vertical ? 150 : 40),
+        {showTransition: show(ctx, 0.5, {scale: 1.5, delay: 1.4, ease: "back"})}, 0.7),
+    ];
+  } else if (style.id === "pastel") {
+    const cardW = px(ctx, 1100);
+    const cardH = px(ctx, 300);
+    body = [
+      picture(ctx, style, "Sky", style.art.backdrop, {x: 0, y: 0, w: ctx.w, h: ctx.h}),
+      picture(ctx, style, "Card", style.art.panel, {x: cx - Math.round(cardW / 2), y: cy - Math.round(cardH / 2), w: cardW, h: cardH}, {showTransition: show(ctx, 0.6, {scale: 0.85, ease: "back"})}),
+      text(ctx, "ChapterTitle", {x: cx - Math.round(cardW / 2) + px(ctx, 80), y: cy - px(ctx, 50), w: cardW - px(ctx, 160), h: px(ctx, 100)}, "", {
+        size: 60, color: style.ink, align: "Center", valign: "Center", spacing: 4, bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 0.6, {y: 12, delay: 0.4, ease: "back"})}}),
+      ornament(ctx, style, "Sparkle", {file: "sparkle.png", w: 40, h: 40, scale: 2}, cx + Math.round(cardW / 2) - px(ctx, 40), cy - Math.round(cardH / 2) - px(ctx, 24),
+        {showTransition: show(ctx, 0.5, {scale: 0.2, delay: 0.8, ease: "back"})}, 1.5),
+    ];
+  } else {
+    const dividerW = px(ctx, 560);
+    body = [
+      picture(ctx, style, "Night", style.art.page, {x: 0, y: 0, w: ctx.w, h: ctx.h}),
+      ornament(ctx, style, "Crest", {file: "crest.png", w: 440, h: 150, scale: 2}, cx - px(ctx, 220), cy - px(ctx, 250), {showTransition: show(ctx, 1.4, {delay: 0.2})}),
+      text(ctx, "ChapterTitle", {x: px(ctx, 160), y: cy - px(ctx, 60), w: ctx.w - px(ctx, 320), h: px(ctx, 100)}, "", {size: 58, color: style.ink, font: style.font,
+        align: "Center", valign: "Center", spacing: 18, bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 1.6, {delay: 0.6})}}),
+      ornament(ctx, style, "Divider", {file: "divider.png", w: 560, h: 36, scale: 2}, cx - Math.round(dividerW / 2), cy + px(ctx, 60), {showTransition: show(ctx, 1.2, {scale: 0.4, delay: 1, ease: "cubic"})}),
+    ];
+  }
   return screenDocument("Chapter", ctx, "ChapterRoot", [
-    backdropNode,
-    node("ColorRect", {name: "RuleLeft", position: [Math.round(ctx.w / 2 - px(ctx, 220)), cy - px(ctx, 64)], size: [px(ctx, 440), Math.max(1, px(ctx, 1))],
-      color: style.id === "noir" ? style.line : style.accent, showTransition: show(ctx, 0.9, {wipe: "left", delay: 0.2})}),
-    text(ctx, "ChapterTitle", {x: px(ctx, 160), y: cy - px(ctx, 44), w: ctx.w - px(ctx, 320), h: px(ctx, 88)}, "", {size: 56, color: style.ink, align: "Center", valign: "Center",
-      bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 1, {y: 14, delay: 0.35, ease: "cubic"})}}),
-    node("ColorRect", {name: "RuleRight", position: [Math.round(ctx.w / 2 - px(ctx, 220)), cy + px(ctx, 64)], size: [px(ctx, 440), Math.max(1, px(ctx, 1))],
-      color: style.id === "noir" ? style.line : style.accent, showTransition: show(ctx, 0.9, {wipe: "right", delay: 0.2})}),
-    text(ctx, "ContinueHint", {x: 0, y: ctx.h - px(ctx, 120), w: ctx.w, h: px(ctx, 32)}, word(ctx, "continueHint"), {size: 18, color: style.faint, align: "Center",
-      extra: {showTransition: show(ctx, 0.8, {delay: 1.6})}}),
+    ...body,
+    text(ctx, "ContinueHint", {x: 0, y: ctx.h - px(ctx, 110), w: ctx.w, h: px(ctx, 36)}, word(ctx, "continueHint"), {size: 22, color: style.muted, align: "Center", font: style.font, spacing: 6,
+      extra: {showTransition: show(ctx, 0.8, {delay: 2})}}),
     // The whole card is the button that closes it.
     node("Button", {name: "Dismiss", fill: true, text: "", style: {backgroundColor: "#00000000"}, action: act("overlay.close"), focusMode: "All"}),
   ]);

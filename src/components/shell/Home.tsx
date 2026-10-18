@@ -14,7 +14,7 @@ import {Card, CardFooter, CardHeader, Pill, Segmented} from "@/components/studio
 import {PrismMark} from "./TitleBar";
 import {library} from "@/lib/i18n/messages/library";
 import {findItem} from "@/lib/library/catalog";
-import type {StyleId} from "@/lib/library/styles";
+import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
 
 interface Recent {
   root: string;
@@ -129,9 +129,9 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
               onChange={setLook}
               options={[
                 {value: "builtin", label: tl("home.look.default")},
-                {value: "noir", label: <><span className="size-2 rounded-full border border-white/25 bg-[#111113]" />{english ? "Noir" : "墨夜"}</>},
-                {value: "paper", label: <><span className="size-2 rounded-full border border-white/25 bg-[#F4EFE7]" />{english ? "Paper" : "紙箋"}</>},
-                {value: "glass", label: <><span className="size-2 rounded-full border border-white/25 bg-[linear-gradient(135deg,#C3B2FF,#7FD6EE)]" />{english ? "Glass" : "琉璃"}</>},
+                ...styleIds.map((id) => ({value: id, label: (
+                  <><span className="size-2 rounded-full border border-white/25" style={{background: styleInfo[id].swatch}} />{english ? styleInfo[id].name.en : styleInfo[id].name.zh}</>
+                )})),
               ]}
             />
           </Field>

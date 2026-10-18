@@ -105,7 +105,7 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
   }
   const name = itemName(item);
   try {
-    if (item.kind === "piece") return insertPiece(item, name);
+    if (item.kind === "piece") return await insertPiece(item, name);
     const plan = previewPlan(item)!;
     const scope = options.scope ?? homeScope(item);
     const label = t("history", {name});
@@ -149,8 +149,15 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
   }
 }
 
-function insertPiece(item: LibraryItem, name: string): boolean {
+async function insertPiece(item: LibraryItem, name: string): Promise<boolean> {
   const context = currentContext()!;
+  // The part's art and fonts go into the project first (files already there are kept).
+  const plan = previewPlan(item);
+  const projectRoot = useProject.getState().root;
+  if (plan && projectRoot && plan.assets.length > 0) {
+    await fs.writeBase64Many(await Promise.all(plan.assets.map(async (asset) => ({path: `${projectRoot}/${asset.to}`, content: await libraryAssetBase64(asset.key)}))));
+    await useProject.getState().refreshFiles();
+  }
   const editor = useScreenEditor.getState();
   const doc = editor.doc!;
   const taken = allNames(doc.nodes);
