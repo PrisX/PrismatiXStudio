@@ -394,7 +394,7 @@ function useSceneStage({children, filter, offset, camera, overlay}: {
           }}
         >
           <Backdrop path={bgPath} />
-          <Sprite src={sprite} x={resolution.width / 2} pose={restPose} height={resolution.height} />
+          <Sprite src={sprite.path} doc={sprite.doc} x={resolution.width / 2} pose={restPose} height={resolution.height} />
           {children}
         </div>
       </StageFrame>

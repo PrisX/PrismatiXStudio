@@ -23,6 +23,7 @@ import {
 } from "../shared";
 import {useMotionUi} from "../state";
 import {Backdrop, Sprite, useBackground} from "../stage-parts";
+import {stageScale, stageY} from "@/lib/cast/stage-size";
 
 // The character action playground: every [act] preset replayed with the
 // engine's own key expansion and easing, plus [move] and [show]/[hide],
@@ -176,10 +177,10 @@ function ActTab() {
                 style={{width: resolution.width, height: resolution.height, transformOrigin: "0 0", transform: `matrix(${bgMatrix.join(",")})`}} />
             )}
             {target === "character" && (
-              <Sprite src={spritePath} x={resolution.width * slotFraction[choice.slot]} pose={pose} height={resolution.height} />
+              <Sprite src={spritePath} doc={character?.doc} x={resolution.width * slotFraction[choice.slot]} pose={pose} height={resolution.height} />
             )}
             {target === "bg" && (
-              <Sprite src={spritePath} x={resolution.width * slotFraction[choice.slot]} pose={restPose} height={resolution.height} />
+              <Sprite src={spritePath} doc={character?.doc} x={resolution.width * slotFraction[choice.slot]} pose={restPose} height={resolution.height} />
             )}
             {imageMatrix && imagePath && imageSize && (
               <img src={fileUrl(imagePath)} alt="" draggable={false} className="absolute max-w-none"
@@ -309,8 +310,11 @@ function MoveTab() {
   const toX = resolution.width * slotFraction[to];
   const slotX = approach(fromX, toX, slideRate, elapsed);
   const offX = x === undefined ? 0 : sampleTween(0, x, durationMs, easeName, elapsed);
-  const offY = y === undefined ? 0 : sampleTween(0, y, durationMs, easeName, elapsed);
-  const sc = scale === undefined ? 1 : sampleTween(1, scale, durationMs, easeName, elapsed);
+  // A move starts from the character's own stage size and offset.
+  const baseScale = stageScale(character?.doc);
+  const baseY = stageY(character?.doc);
+  const offY = y === undefined ? baseY : sampleTween(baseY, y, durationMs, easeName, elapsed);
+  const sc = scale === undefined ? baseScale : sampleTween(baseScale, scale, durationMs, easeName, elapsed);
   const rot = rotate === undefined ? 0 : sampleTween(0, rotate, durationMs, easeName, elapsed);
   const bgPath = bgOptions.find((item) => item.value === bg)?.path;
   const spritePath = expressionPath(root, character, choice.expression);
@@ -323,7 +327,7 @@ function MoveTab() {
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
           <StageFrame width={resolution.width} height={resolution.height} className="well min-h-0 flex-1 rounded-md">
             <Backdrop path={bgPath} />
-            <Sprite src={spritePath} x={slotX + offX} offsetY={offY} scale={sc} rotate={rot} pose={restPose} height={resolution.height} />
+            <Sprite src={spritePath} doc={character?.doc} x={slotX + offX} offsetY={offY} scale={sc} rotate={rot} pose={restPose} height={resolution.height} />
           </StageFrame>
           <PreviewTransport clock={clock} duration={span} />
           <div className="grid grid-cols-2 gap-2">
@@ -398,7 +402,7 @@ function ShowTab() {
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
           <StageFrame width={resolution.width} height={resolution.height} className="well min-h-0 flex-1 rounded-md">
             <Backdrop path={bgPath} />
-            <Sprite src={spritePath} x={x} alpha={alpha} pose={restPose} height={resolution.height} />
+            <Sprite src={spritePath} doc={character?.doc} x={x} alpha={alpha} pose={restPose} height={resolution.height} />
           </StageFrame>
           <PreviewTransport clock={clock} duration={span} />
           <StoryLine line={line} />

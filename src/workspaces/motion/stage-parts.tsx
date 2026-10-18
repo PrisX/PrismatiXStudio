@@ -5,6 +5,8 @@ import type {ActorPose} from "@/lib/motion/actions";
 import {useImageSize} from "@/lib/motion/client";
 import {useProject} from "@/lib/project/store";
 import {expressionPath} from "@/components/stage/StageView";
+import {stageScale, stageY} from "@/lib/cast/stage-size";
+import type {CharacterDocument} from "@/lib/project/types";
 
 // Stage pieces the action and transition previews share: the background,
 // and a character sprite drawn the way the Stage draws actors (native size,
@@ -19,9 +21,14 @@ export function useBackground(): [string | undefined, (value: string | undefined
   return [chosen, (value) => setBg(value ?? null), options];
 }
 
-/** A character sprite at native size, feet on the bottom edge, with an action pose about its feet. */
-export function Sprite({src, x, pose, alpha = 1, scale = 1, offsetY = 0, rotate = 0, height}: {
+/**
+ * A character sprite, feet on the bottom edge, with an action pose about its
+ * feet. Like the Player, a scale or offset left out is the character's own
+ * stage size (Characters → 舞台尺寸), not native size.
+ */
+export function Sprite({src, doc, x, pose, alpha = 1, scale, offsetY, rotate = 0, height}: {
   src: string | undefined;
+  doc?: CharacterDocument | null;
   x: number;
   pose: ActorPose;
   alpha?: number;
@@ -32,7 +39,8 @@ export function Sprite({src, x, pose, alpha = 1, scale = 1, offsetY = 0, rotate 
 }) {
   const size = useImageSize(src);
   if (!src || src.endsWith(".pxportrait") || !size) return null;
-  const s = scale * pose.scale;
+  const s = (scale ?? stageScale(doc)) * pose.scale;
+  offsetY ??= stageY(doc);
   const width = size.width * s;
   const drawn = size.height * s;
   return (
@@ -59,10 +67,10 @@ export function Backdrop({path}: {path: string | undefined}) {
 }
 
 
-/** The first character's default expression, to give stage previews a subject. */
-export function useDefaultSprite(): string | undefined {
+/** The first character's default expression and its document, to give stage previews a subject. */
+export function useDefaultSprite(): {path: string | undefined; doc: CharacterDocument | null | undefined} {
   const characters = useProject((state) => state.characters);
   const root = useProject((state) => state.root) ?? "";
   const character = characters.find((item) => item.doc);
-  return expressionPath(root, character, undefined);
+  return {path: expressionPath(root, character, undefined), doc: character?.doc};
 }
