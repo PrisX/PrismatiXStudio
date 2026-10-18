@@ -46,16 +46,17 @@ export function useClock(running = true): number {
 
 const curveSamples = 32;
 
-function curvePath(ease: Ease, width: number, height: number, top: number, bottom: number): string {
+function curvePath(curve: (t: number) => number, width: number, height: number, top: number, bottom: number): string {
   const y = (value: number) => height - ((value - bottom) / (top - bottom)) * height;
   return Array.from({length: curveSamples + 1}, (_, index) => {
     const t = index / curveSamples;
-    return `${index === 0 ? "M" : "L"}${(t * width).toFixed(2)},${y(easeOut(ease, t)).toFixed(2)}`;
+    return `${index === 0 ? "M" : "L"}${(t * width).toFixed(2)},${y(curve(t)).toFixed(2)}`;
   }).join(" ");
 }
 
-/** A curve of the Runtime's ease with a dot riding it. */
-export function EaseCurve({ease, active, size = 40}: {ease: Ease; active?: boolean; size?: number}) {
+/** A curve of the Runtime's ease (or any `curve`) with a dot riding it. */
+export function EaseCurve({ease = "quad", curve, active, size = 40}: {ease?: Ease; curve?: (t: number) => number; active?: boolean; size?: number}) {
+  const at = curve ?? ((t: number) => easeOut(ease, t));
   const time = useClock();
   const width = size;
   const height = Math.round(size * 0.62);
@@ -64,11 +65,11 @@ export function EaseCurve({ease, active, size = 40}: {ease: Ease; active?: boole
   const bottom = -0.08;
   const cycle = 1.4;
   const t = Math.min(1, (time % cycle) / 1);
-  const y = height - ((easeOut(ease, t) - bottom) / (top - bottom)) * height;
+  const y = height - ((at(t) - bottom) / (top - bottom)) * height;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible" aria-hidden>
       <line x1={0} x2={width} y1={height - ((1 - bottom) / (top - bottom)) * height} y2={height - ((1 - bottom) / (top - bottom)) * height} stroke="currentColor" strokeOpacity={0.12} strokeDasharray="2 2" />
-      <path d={curvePath(ease, width, height, top, bottom)} fill="none" stroke="currentColor" strokeOpacity={active ? 0.9 : 0.5} strokeWidth={1.5} />
+      <path d={curvePath(at, width, height, top, bottom)} fill="none" stroke="currentColor" strokeOpacity={active ? 0.9 : 0.5} strokeWidth={1.5} />
       <circle cx={t * width} cy={y} r={2.6} fill={active ? "var(--blue)" : "currentColor"} />
     </svg>
   );

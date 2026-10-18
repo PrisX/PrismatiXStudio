@@ -4,7 +4,7 @@
 // hand-written or canonical screen into a Studio layout with a way back.
 
 import {cli, fs} from "@/lib/host/bridge";
-import {currentText, recordDiskChange} from "@/lib/project/history";
+import {currentText, recordDiskChange, untracked} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
 import {generateTsx} from "./generate.ts";
@@ -12,6 +12,7 @@ import {importCanonical} from "./import.ts";
 import {createNode, createPattern} from "./library.ts";
 import {emptyDocument, type StudioDocument} from "./model.ts";
 import {screensApi} from "./client.ts";
+import {reconcileSplashEntry, splashEntryFor} from "./screen-motion.ts";
 
 export function serializeStudio(doc: StudioDocument): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
@@ -187,6 +188,26 @@ export async function regenerate(entry: ScreenEntry): Promise<string | null> {
   await flush();
   await store.refreshFiles();
   return trashed;
+}
+
+/**
+ * Keeps a startup screen's `player.splashes` entry naming states the layout
+ * has: "" once its enter or exit animation is removed (so the Player plays
+ * nothing and does not warn), the default again once it is back. It follows
+ * the layout, undo included, so it is not an undo step of its own.
+ */
+export async function syncSplashEntry(doc: StudioDocument, sources: string[]) {
+  const store = useProject.getState();
+  const found = splashEntryFor(store.manifest?.settings, sources);
+  if (!found) return;
+  const next = reconcileSplashEntry(found.entry, doc);
+  if (next === found.entry) return;
+  await untracked(() => store.updateManifest((manifest) => {
+    const list = Array.isArray(manifest.settings?.["player.splashes"]) ? [...manifest.settings["player.splashes"] as unknown[]] : [];
+    if (list[found.index] === undefined) return manifest;
+    list[found.index] = reconcileSplashEntry(list[found.index] as Record<string, unknown>, doc);
+    return {...manifest, settings: {...manifest.settings, "player.splashes": list}};
+  }));
 }
 
 export async function registerScreen(entry: ScreenEntry, route: string) {

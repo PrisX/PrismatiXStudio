@@ -23,6 +23,8 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {arrangeCommands, nodeIcons} from "./icons";
 import {AnimationSection} from "./AnimationSection";
+import {ScreenAnimationSection} from "./ScreenAnimationSection";
+import type {PlaybackContext, ScreenClips} from "@/lib/screens/screen-motion";
 import {
   ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, itemFieldsFor, type ActionValue,
 } from "./fields";
@@ -78,7 +80,7 @@ function MixedNote({value}: {value: Value}) {
   return value === mixed ? <span className="text-2xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
 }
 
-export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath}: {
+export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips}: {
   doc: StudioDocument;
   scene: ResolvedScene;
   route?: string;
@@ -86,14 +88,26 @@ export function Inspector({doc, scene, route, editable, routes, tsxPath, studioP
   routes: string[];
   tsxPath: string;
   studioPath?: string;
+  /** How the Player shows the screen, and the clips it plays by itself. */
+  playback: PlaybackContext;
+  clips: ScreenClips;
 }) {
   const selection = useScreenEditor((state) => state.selection);
   const boxes = selection.map((id) => scene.byId.get(id)).filter((box): box is Box => !!box);
-  if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} />;
-  return <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} />;
+  if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} playback={playback} clips={clips} />;
+  return <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} playback={playback} clips={clips} />;
 }
 
-function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box[]; doc: StudioDocument; scene: ResolvedScene; route?: string; editable: boolean; routes: string[]}) {
+function NodeInspector({boxes, doc, scene, route, editable, routes, playback, clips}: {
+  boxes: Box[];
+  doc: StudioDocument;
+  scene: ResolvedScene;
+  route?: string;
+  editable: boolean;
+  routes: string[];
+  playback: PlaybackContext;
+  clips: ScreenClips;
+}) {
   const t = useT(screens);
   const nodes = boxes.map((box) => box.node);
   const edit = useEditApi(nodes);
@@ -120,6 +134,8 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
 
   const name = single ? nodeName(single.node) : "";
   const required = single ? playerName(route, name) : null;
+  // The screen's single root stands for the screen: its own animations are edited with it.
+  const screenRoot = single?.placement === "root" && doc.nodes.length === 1;
   const typeMismatch = required && single && required.types.length > 0 && !required.types.includes(runtimeTypeOf(single.node.type, single.node.props));
 
   return (
@@ -163,7 +179,8 @@ function NodeInspector({boxes, doc, scene, route, editable, routes}: {boxes: Box
       {type === "Modal" && <ModalSection edit={edit} routes={routes} />}
       <BehaviourSection edit={edit} type={type} routes={routes} inTemplate={inTemplate} itemFields={itemFields} />
       <DataSection edit={edit} itemFields={itemFields} type={type} />
-      <AnimationSection nodes={nodes} scene={scene} editable={editable} edit={{
+      {screenRoot && <ScreenAnimationSection doc={doc} clips={clips} context={playback} editable={editable} />}
+      <AnimationSection nodes={nodes} scene={scene} editable={editable} screen={screenRoot ? undefined : {doc, clips}} edit={{
         ids: edit.ids, set: edit.set, patch: (change, key) => edit.patch((props) => change(props), key),
         get: (key) => (edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue | undefined),
       }} />
@@ -970,7 +987,16 @@ function AdvancedSection({edit, node}: {edit: EditApi; node: StudioNode}) {
 
 // The screen itself ---------------------------------------------------------------
 
-function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath}: {doc: StudioDocument; scene: ResolvedScene; route?: string; editable: boolean; tsxPath: string; studioPath?: string}) {
+function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, playback, clips}: {
+  doc: StudioDocument;
+  scene: ResolvedScene;
+  route?: string;
+  editable: boolean;
+  tsxPath: string;
+  studioPath?: string;
+  playback: PlaybackContext;
+  clips: ScreenClips;
+}) {
   const t = useT(screens);
   const locale = useLocale((state) => state.locale);
   const manifest = useProject((state) => state.manifest);
@@ -1021,6 +1047,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath}: {do
           </Field>
         )}
       </Section>
+      {doc.scene.kind === "scene" && <ScreenAnimationSection doc={doc} clips={clips} context={playback} editable={editable} />}
       {named && (
         <Section title={t("section.playerNames")}>
           <Hint>{t("screen.playerNamesHint")}</Hint>

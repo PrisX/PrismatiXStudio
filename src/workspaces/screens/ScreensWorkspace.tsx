@@ -32,7 +32,7 @@ import {
   addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, topLevel, ungroup,
   type AlignEdge, type Arrange,
 } from "@/lib/screens/ops";
-import {regenerate, registerScreen, serializeStudio, writeStudioScreen} from "@/lib/screens/project";
+import {regenerate, registerScreen, serializeStudio, syncSplashEntry, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
@@ -53,6 +53,7 @@ import {useCanvasView} from "./view";
 import {useProjectFont, type RenderContext} from "./render";
 import {AnimationTimeline, MotionPlayer} from "./AnimationTimeline";
 import {buildShowTimeline} from "@/lib/screens/motion";
+import {usePlaybackContext, useScreenClips} from "./screen-animation";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -429,6 +430,9 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   const ownedRef = useRef(owned);
   ownedRef.current = owned;
   const studioDocument = useDocument(owned ? entry.studioPath : null);
+  // How the Player shows this screen (a startup screen or not), for its own animations.
+  const sources = [entry.source, tsxPath.startsWith(`${root}/`) ? tsxPath.slice(root.length + 1) : tsxPath];
+  const playback = usePlaybackContext(sources);
   const lastWritten = useRef<string | null>(null);
   const [drift, setDrift] = useState(false);
   const [compileState, setCompileState] = useState<{loading: boolean; diagnostics: ScreenDiagnostic[]; sources: Record<number, {line: number}>; indexOf: Map<string, number>; byIndex: Map<number, string>}>({loading: false, diagnostics: [], sources: {}, indexOf: new Map(), byIndex: new Map()});
@@ -502,6 +506,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     const written = writeStudioScreen(entry.studioPath, doc, {history: false});
     lastWritten.current = written.studio;
     setDrift(false);
+    // A startup screen's entry names the enter/exit states the layout has (undo included).
+    void syncSplashEntry(doc, sources);
   }, [editorRevision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The layout file changed outside the Studio (VS Code, git): take it in.
@@ -782,7 +788,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
 
   const zoom = useCanvasView((state) => state.zoom);
   const play = usePlay();
-  const timeline = useMemo(() => (scene ? buildShowTimeline(scene) : null), [scene]);
+  const clips = useScreenClips(doc, playback);
+  const timeline = useMemo(() => (scene ? buildShowTimeline(scene, {enter: clips.enter?.clip, exit: clips.exit?.clip}) : null), [scene, clips]);
 
   return (
     <>
@@ -935,7 +942,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         </PanelHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {doc && scene ? (
-            <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined} />
+            <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined}
+              playback={playback} clips={clips} />
           ) : null}
         </div>
       </Panel>

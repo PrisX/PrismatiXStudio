@@ -19,6 +19,14 @@
 //                        backwards, hover grow 1 + (s-1)(1-(1-a)²); a control
 //                        whose own delay has not passed draws nothing, so its
 //                        children wait for it.
+//     Control::Draw    — (transform) scale and rotation turn about the pivot
+//                        (the layout pivot), the transition grow about the
+//                        centre, then the translation and the slide move it;
+//                        alpha = opacity × the fade, multiplied down the tree.
+//   The screen's own clips (screen-motion.ts) set opacity, scale,
+//                        translation, rotation and pivot on their targets as
+//                        they play: the enter clip from the moment the screen
+//                        opens, alongside the controls' show transitions.
 //   PrismatiXEngine/Engine/UI/VirtualizedView.cpp PresentItem — the items of
 //                        a list take its itemShowTransition (when set) and its
 //                        stagger, in order.
@@ -28,15 +36,17 @@
 //
 // No React or app imports: node can run this in tests.
 
-import {pair, record, str, type JsonValue, type Props, type StudioNode} from "./model.ts";
+import {num, pair, record, str, type JsonValue, type Props, type StudioNode} from "./model.ts";
 import type {Box, ResolvedScene} from "./resolve.ts";
 import type {Rect} from "./layout.ts";
+import {canonicalId, sampleClip, type Clip, type ClipValues} from "./screen-motion.ts";
 
 export type Ease = "quad" | "linear" | "cubic" | "back";
 export const eases: readonly Ease[] = ["quad", "linear", "cubic", "back"];
 export type Wipe = "none" | "left" | "right" | "up" | "down";
 export const wipes: readonly Wipe[] = ["none", "left", "right", "up", "down"];
-export type MotionMode = "show" | "hide" | "hover";
+/** show: the screen opens; hide: controls are hidden; hover: the pointer rests; exit: a startup screen leaves. */
+export type MotionMode = "show" | "hide" | "hover" | "exit";
 
 /** Control::Draw's easeOut: eased progress for a show; `back` overshoots past 1. */
 export function easeOut(ease: Ease, t: number): number {
@@ -214,7 +224,18 @@ export interface Track {
   present: boolean;
 }
 
+/** A screen clip the Player plays by itself, with the boxes it moves. */
+export interface ScreenClipPlay {
+  clip: Clip;
+  /** Boxes whose node the clip's tracks target. */
+  targets: Box[];
+}
+
 export interface ShowTimeline {
+  /** The screen's enter clip: plays from the moment it opens. */
+  enter: ScreenClipPlay | null;
+  /** A startup screen's exit clip: plays before it leaves. */
+  exit: ScreenClipPlay | null;
   tracks: Track[];
   byBox: Map<Box, Track>;
   /** Player-made cells by their list's box. */
@@ -234,7 +255,13 @@ const staggerOf = (props: Props) => (finite(props.stagger) ? clamp(props.stagger
 const linearOf = (props: Props) => props.linearTransition === true;
 const present = (box: Box) => box.shown && !box.startsHidden && !box.editorHidden;
 
-export function buildShowTimeline(scene: ResolvedScene): ShowTimeline {
+function clipPlay(scene: ResolvedScene, clip: Clip | undefined): ScreenClipPlay | null {
+  if (!clip) return null;
+  const ids = new Set(clip.tracks.map((track) => track.nodeId));
+  return {clip, targets: scene.boxes.filter((box) => !box.ghost && ids.has(canonicalId(box.node) ?? ""))};
+}
+
+export function buildShowTimeline(scene: ResolvedScene, screen: {enter?: Clip; exit?: Clip} = {}): ShowTimeline {
   const tracks: Track[] = [];
   const byBox = new Map<Box, Track>();
   const cells = new Map<Box, Track[]>();
@@ -282,11 +309,12 @@ export function buildShowTimeline(scene: ResolvedScene): ShowTimeline {
       }));
     }
   }
-  let duration = 0;
+  const enter = clipPlay(scene, screen.enter);
+  let duration = enter && enter.targets.length > 0 && !enter.clip.loop ? enter.clip.duration : 0;
   for (const track of tracks) if (track.present) duration = Math.max(duration, track.end);
   for (const list of cells.values()) for (const track of list) if (track.present) duration = Math.max(duration, track.end);
   for (const item of sounds) duration = Math.max(duration, item.at);
-  return {tracks, byBox, cells, sounds, duration};
+  return {enter, exit: clipPlay(scene, screen.exit), tracks, byBox, cells, sounds, duration};
 }
 
 // Composed frames ----------------------------------------------------------------
@@ -348,6 +376,31 @@ export function poseTransform(rect: Rect, pose: Pose): Affine {
   return {a: pose.grow, b: 0, c: 0, d: pose.grow, e: px - pose.grow * px + pose.dx, f: py - pose.grow * py + pose.dy};
 }
 
+/**
+ * Control::Draw's whole local transform: a clip's scale and rotation about
+ * the pivot (fractions of the rectangle), the transition's grow about the
+ * centre, then the clip's translation and the slide.
+ */
+export function controlTransform(rect: Rect, pose: Pose, values: ClipValues | undefined, pivot: [number, number]): Affine {
+  if (!values || (values.scale === undefined && values.rotation === undefined && values.translation === undefined)) return poseTransform(rect, pose);
+  const [sx, sy] = values.scale ?? [1, 1];
+  const [fx, fy] = values.pivot ?? pivot;
+  const radians = ((values.rotation ?? 0) * Math.PI) / 180;
+  const cs = Math.cos(radians);
+  const sn = Math.sin(radians);
+  const g = pose.grow;
+  const px = rect.x + fx * rect.w;
+  const py = rect.y + fy * rect.h;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  const [tx, ty] = values.translation ?? [0, 0];
+  return {
+    a: cs * sx * g, b: sn * sx * g, c: -sn * sy * g, d: cs * sy * g,
+    e: cx + g * (px - (cs * sx * px - sn * sy * py) - cx) + tx + pose.dx,
+    f: cy + g * (py - (sn * sx * px + cs * sy * py) - cy) + ty + pose.dy,
+  };
+}
+
 /** The part of `rect` a wipe shows (Control::Draw's `shown` clip rectangle). */
 export function wipeRect(rect: Rect, wipe: Wipe, reveal: number): Rect | null {
   if (wipe === "none" || reveal >= 1) return null;
@@ -400,11 +453,31 @@ function inScope(box: Box, scope: Set<string> | null): boolean {
   return false;
 }
 
+/** A scoped preview plays the screen clip when a scoped control is one of its targets, inside one, or holds one. */
+function clipInScope(scene: ResolvedScene, play: ScreenClipPlay, scope: Set<string> | null): boolean {
+  if (!scope) return true;
+  const targets = new Set(play.targets);
+  if (play.targets.some((target) => inScope(target, scope))) return true;
+  for (const id of scope) for (let cursor = scene.byId.get(id) ?? null; cursor; cursor = cursor.parent) if (targets.has(cursor)) return true;
+  return false;
+}
+
+/** The screen clip a mode plays at `time`, by canonical node id (null: none). */
+export function screenClipValues(scene: ResolvedScene, timeline: ShowTimeline, mode: MotionMode, time: number, scope: Set<string> | null): Map<string, ClipValues> | null {
+  const play = mode === "show" ? timeline.enter : mode === "exit" ? timeline.exit : null;
+  if (!play || play.targets.length === 0 || (mode === "show" && !clipInScope(scene, play, scope))) return null;
+  return sampleClip(play.clip, time);
+}
+
+/** The node's authored opacity: what a clip's opacity replaces. */
+const authoredOpacity = (box: Box) => num(record(box.node.props.style)?.opacity, 1);
+
 /** Every control's composed look at `time` into the preview. */
 export function motionFrame(scene: ResolvedScene, timeline: ShowTimeline, request: FrameRequest): MotionFrame {
   const boxes = new Map<Box, BoxFrame>();
   const cells = new Map<Box, BoxFrame[]>();
   const {mode, time, scope} = request;
+  const screenClip = screenClipValues(scene, timeline, mode, time, scope);
   for (const box of scene.boxes) {
     const parent = box.parent ? boxes.get(box.parent) : undefined;
     const track = timeline.byBox.get(box);
@@ -418,7 +491,7 @@ export function motionFrame(scene: ResolvedScene, timeline: ShowTimeline, reques
       if (hides(box, scope)) {
         pose = hidePose(transitionSpec(box.node.props.hideTransition, "hide", linearOf(box.node.props)), time);
       }
-    } else if (scoped) {
+    } else if (mode === "hover" && scoped) {
       const scale = box.itemIndex !== undefined && box.parent && finite(box.parent.node.props.itemHoverScale)
         ? box.parent.node.props.itemHoverScale : box.node.props.hoverScale;
       // A list's items: the first one is pointed at.
@@ -426,15 +499,20 @@ export function motionFrame(scene: ResolvedScene, timeline: ShowTimeline, reques
       if (pointed && finite(scale) && scale !== 1) pose = {...restPose, grow: hoverGrow(clamp(scale, 0.1, 4), hoverAmount(time))};
     }
     const hidden = (parent?.hidden ?? false) || pose.hidden;
-    const local = poseTransform(box.rect, pose);
+    const values = screenClip && !box.ghost ? screenClip.get(canonicalId(box.node) ?? "") : undefined;
+    const local = controlTransform(box.rect, pose, values, [box.layout.pivotX, box.layout.pivotY]);
+    // A clip's opacity replaces the authored one (which the canvas already draws).
+    const authored = authoredOpacity(box);
+    const clipAlpha = values?.opacity === undefined ? 1 : authored > 0 ? values.opacity / authored : 1;
     const matrix = parent ? compose(parent.matrix, local) : local;
     let clip = parent?.clip ?? null;
     // The parent's clipContent, under the parent's transform.
     if (box.parent && clipsChildren(box.parent.node)) clip = intersect(clip, transformBounds(parent?.matrix ?? identity, box.parent.rect));
     const wiped = wipeRect(box.rect, pose.wipe, pose.reveal);
     if (wiped) clip = intersect(clip, transformBounds(matrix, wiped));
-    const moving = pose !== restPose || (parent?.moving ?? false);
-    const frame: BoxFrame = {hidden, matrix, local, alpha: (parent?.alpha ?? 1) * pose.alpha, ownAlpha: pose.alpha, clip, moving};
+    const moving = pose !== restPose || values !== undefined || (parent?.moving ?? false);
+    const ownAlpha = pose.alpha * clipAlpha;
+    const frame: BoxFrame = {hidden, matrix, local, alpha: (parent?.alpha ?? 1) * ownAlpha, ownAlpha, clip, moving};
     boxes.set(box, frame);
     const listCells = timeline.cells.get(box);
     if (listCells && box.cells) {
@@ -461,6 +539,7 @@ export function motionFrame(scene: ResolvedScene, timeline: ShowTimeline, reques
 /** How long the preview of a mode runs. */
 export function motionDuration(scene: ResolvedScene, timeline: ShowTimeline, mode: MotionMode, scope: Set<string> | null): number {
   if (mode === "hover") return hoverHold + hoverSeconds + 0.2;
+  if (mode === "exit") return timeline.exit && !timeline.exit.clip.loop ? timeline.exit.clip.duration : 0;
   if (mode === "hide") {
     let longest = 0;
     for (const box of scene.boxes) {
@@ -470,7 +549,7 @@ export function motionDuration(scene: ResolvedScene, timeline: ShowTimeline, mod
     return longest;
   }
   if (!scope) return timeline.duration;
-  let longest = 0;
+  let longest = timeline.enter && !timeline.enter.clip.loop && clipInScope(scene, timeline.enter, scope) ? timeline.enter.clip.duration : 0;
   for (const track of timeline.tracks) if (track.present && inScope(track.box, scope)) longest = Math.max(longest, track.end);
   for (const [box, list] of timeline.cells) if (inScope(box, scope)) for (const track of list) longest = Math.max(longest, track.end);
   for (const item of timeline.sounds) if (inScope(item.box, scope)) longest = Math.max(longest, item.at);

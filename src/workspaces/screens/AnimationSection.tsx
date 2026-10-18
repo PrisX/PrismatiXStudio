@@ -1,10 +1,11 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
-import {ClipboardPaste, Copy, Eraser, MousePointer2, Play, TriangleAlert} from "lucide-react";
+import {ClipboardPaste, Clapperboard, Copy, Eraser, MousePointer2, Play, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useScreenEditor} from "@/lib/screens/editor";
-import {pair, record, str, type JsonValue, type Props, type StudioNode} from "@/lib/screens/model";
+import {pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import type {ScreenClips} from "@/lib/screens/screen-motion";
 import {buildShowTimeline, isItemsView, transitionSpec, wipes, type Ease, type Wipe} from "@/lib/screens/motion";
 import type {ResolvedScene} from "@/lib/screens/resolve";
 import {Field, NumberInput, Picker, SwitchInput} from "@/components/studio/fields";
@@ -15,6 +16,8 @@ import {animationClipboard, applyPreset, clearAnimation, hasAnimation, pasteAnim
 import {EasePicker, PresetThumbnail, SoundField, soundProp, soundValue} from "./animation-widgets";
 import {longEntrance} from "./AnimationTimeline";
 import {useMotionPreview} from "./motion-preview";
+import {clipsMoving} from "./ScreenAnimationSection";
+import {useScreenAnimationFocus} from "./screen-animation";
 
 // The Inspector's Animation section: how a control appears, hides and
 // answers the pointer, how its children (or a list's items) follow one
@@ -190,7 +193,45 @@ function SubHeading({children}: {children: ReactNode}) {
   return <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{children}</p>;
 }
 
-export function AnimationSection({edit, scene, nodes, editable = true}: {edit: AnimationEdit; scene: ResolvedScene; nodes: StudioNode[]; editable?: boolean}) {
+/** The screen's own enter/exit moves this control too (it or a parent is the target): say so. */
+function screenClipsMoving(nodes: StudioNode[], scene: ResolvedScene, screen: {doc: StudioDocument; clips: ScreenClips} | undefined) {
+  if (!screen || nodes.length !== 1) return [];
+  const ancestry: StudioNode[] = [];
+  for (let box = scene.byId.get(nodes[0]!.id) ?? null; box; box = box.parent) ancestry.push(box.node);
+  return clipsMoving(screen.doc, screen.clips, ancestry);
+}
+
+function ScreenClipNotes({moving}: {moving: ReturnType<typeof clipsMoving>}) {
+  const t = useT(screens);
+  if (moving.length === 0) return null;
+  const open = () => {
+    useScreenEditor.getState().select([]);
+    useScreenAnimationFocus.getState().focus();
+  };
+  return (
+    <div className="space-y-1 rounded-md bg-blue/[0.06] p-2 ring-1 ring-blue/15 ring-inset">
+      {moving.map(({phase, clip, effect}) => (
+        <p key={phase} className="flex gap-1.5 text-2xs leading-relaxed text-muted-foreground">
+          <Clapperboard className="mt-px size-3 shrink-0 text-blue" strokeWidth={1.75} />
+          <span>{t(phase === "enter" ? "screenMotion.note.enter" : "screenMotion.note.exit", {
+            verb: effect ? t(`screenMotion.verb.${phase}.${effect.kind}` as "screenMotion.verb.enter.fade") : t("screenMotion.verb.custom"),
+            seconds: Number(clip.clip.duration.toFixed(2)),
+          })}</span>
+        </p>
+      ))}
+      <button type="button" onClick={open} className="ml-[18px] text-2xs text-blue hover:underline">{t("screenMotion.note.link")}</button>
+    </div>
+  );
+}
+
+export function AnimationSection({edit, scene, nodes, editable = true, screen}: {
+  edit: AnimationEdit;
+  scene: ResolvedScene;
+  nodes: StudioNode[];
+  editable?: boolean;
+  /** The screen's own clips, to tell when they move this control too. */
+  screen?: {doc: StudioDocument; clips: ScreenClips};
+}) {
   const t = useT(screens);
   const linear = edit.get("linearTransition") === true;
   const lists = nodes.every(isItemsView);
@@ -199,7 +240,9 @@ export function AnimationSection({edit, scene, nodes, editable = true}: {edit: A
   const stagger = typeof edit.get("stagger") === "number" ? edit.get("stagger") as number : undefined;
   const hoverScale = typeof edit.get("hoverScale") === "number" ? edit.get("hoverScale") as number : undefined;
   const itemHoverScale = typeof edit.get("itemHoverScale") === "number" ? edit.get("itemHoverScale") as number : undefined;
-  const any = nodes.some(hasAnimation);
+  const moving = screenClipsMoving(nodes, scene, screen);
+  const own = nodes.some(hasAnimation);
+  const any = own || moving.length > 0;
   const [clipboard, setClipboard] = useState(animationClipboard.get());
   useEffect(() => animationClipboard.subscribe(() => setClipboard(animationClipboard.get())), []);
   const timeline = useMemo(() => buildShowTimeline(scene), [scene]);
@@ -234,10 +277,11 @@ export function AnimationSection({edit, scene, nodes, editable = true}: {edit: A
           onClick={() => nodes[0] && animationClipboard.set(nodes[0])} />
         <IconButton icon={ClipboardPaste} label={t("motion.cmd.paste")} shortcut="mod+alt+v" disabled={!editable || !clipboard}
           onClick={() => useScreenEditor.getState().update((doc) => pasteAnimation(doc, edit.ids))} />
-        <IconButton icon={Eraser} label={t("motion.remove")} tone="danger" disabled={!editable || !any}
+        <IconButton icon={Eraser} label={t("motion.remove")} tone="danger" disabled={!editable || !own}
           onClick={() => useScreenEditor.getState().update((doc) => clearAnimation(doc, edit.ids))} />
       </>
     )}>
+      <ScreenClipNotes moving={moving} />
       <SubHeading>{t("motion.presets")}</SubHeading>
       <PresetGallery nodes={nodes} editable={editable} />
 

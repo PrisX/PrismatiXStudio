@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from "react";
-import {ChevronDown, ChevronUp, ClipboardPaste, Copy, Gauge, Pause, Play, Repeat, RotateCcw, Square, TriangleAlert, Volume2} from "lucide-react";
+import {ChevronDown, ChevronUp, Clapperboard, ClipboardPaste, Copy, Gauge, Pause, Play, Repeat, RotateCcw, Square, TriangleAlert, Volume2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type MessageTable, type Translate} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
@@ -7,13 +7,15 @@ import {useRegisterCommands} from "@/lib/commands";
 import {useProject} from "@/lib/project/store";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {nodeName, record, type JsonValue, type Props, type StudioDocument} from "@/lib/screens/model";
-import {easeOut, hoverSeconds, soundSpec, transitionSpec, type Ease, type MotionMode, type ShowTimeline} from "@/lib/screens/motion";
+import {easeOut, hoverSeconds, soundSpec, transitionSpec, type Ease, type MotionMode, type ScreenClipPlay, type ShowTimeline} from "@/lib/screens/motion";
+import {clipEase, type Phase} from "@/lib/screens/screen-motion";
 import {setProps} from "@/lib/screens/ops";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {IconButton, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {animationClipboard, pasteAnimation} from "./animation-presets";
 import {soundProp, soundValue} from "./animation-widgets";
+import {useScreenAnimationFocus} from "./screen-animation";
 import {
   clearPreviewFrame, drawPreviewFrame, endHold, playPreviewSound, previewModel, stopPreviewSounds, useMotionPreview, type PreviewSpeed,
 } from "./motion-preview";
@@ -106,6 +108,8 @@ interface Bar {
   /** Drawn from here (before it, a parent still hides it). */
   appear: number;
   ease: Ease;
+  /** A screen clip's curve (instead of a control's ease). */
+  curve?: (t: number) => number;
   body?: Drag;
   edge?: Drag;
   /** One of a list's items: drawn thin, in a fan. */
@@ -121,6 +125,20 @@ interface Row {
   sound?: {at: number; drag?: Drag};
   /** The bars are a list's items. */
   items?: boolean;
+  /** The screen's own enter or exit clip (edited in the screen's Inspector). */
+  screen?: Phase;
+}
+
+/** The screen clip as one row: its target(s) and its length, with the opacity's curve. */
+function screenRow(play: ScreenClipPlay | null, phase: Phase, label: string): Row | null {
+  if (!play || play.targets.length === 0) return null;
+  const track = play.clip.tracks.find((item) => item.property === "opacity") ?? play.clip.tracks[0];
+  const ease = track?.keys[1]?.easing ?? "linear";
+  return {
+    key: `screen:${phase}`, box: play.targets[0]!, depth: 0, screen: phase,
+    label: `${label} · ${play.targets.map((box) => nodeName(box.node)).join(", ")}`,
+    bars: [{start: 0, end: play.clip.duration, appear: 0, ease: "linear", curve: (t) => clipEase(ease, t)}],
+  };
 }
 
 const itemProp = (list: Box) => (list.node.props.itemShowTransition !== undefined ? "itemShowTransition" : undefined);
@@ -270,7 +288,19 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
   const [clipboard, setClipboard] = useState(animationClipboard.get());
   useEffect(() => animationClipboard.subscribe(() => setClipboard(animationClipboard.get())), []);
 
-  const rows = useMemo(() => preview.mode === "show" ? showRows(timeline) : preview.mode === "hide" ? hideRows(scene) : hoverRows(scene), [scene, timeline, preview.mode]);
+  const rows = useMemo(() => {
+    if (preview.mode === "exit") return [screenRow(timeline.exit, "exit", t("motion.screenExit"))].filter((row): row is Row => !!row);
+    if (preview.mode === "show") return [screenRow(timeline.enter, "enter", t("motion.screenEnter")), ...showRows(timeline)].filter((row): row is Row => !!row);
+    return preview.mode === "hide" ? hideRows(scene) : hoverRows(scene);
+  }, [scene, timeline, preview.mode, t]);
+  // A screen without an exit has nothing to show in that mode.
+  useEffect(() => {
+    if (preview.mode === "exit" && !timeline.exit) useMotionPreview.getState().setMode("show");
+  }, [preview.mode, timeline.exit]);
+  const openScreen = () => {
+    useScreenEditor.getState().select([]);
+    useScreenAnimationFocus.getState().focus();
+  };
   const longest = rows.reduce((value, row) => Math.max(value, ...row.bars.map((bar) => Math.max(bar.end, bar.appear)), row.sound?.at ?? 0), 0);
   const span = Math.max(1, Math.ceil((Math.max(longest, preview.duration) + 0.3) * 2) / 2);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -395,6 +425,7 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
             {value: "show", label: t("motion.mode.show"), title: t("motion.mode.showHint")},
             {value: "hide", label: t("motion.mode.hide"), title: t("motion.mode.hideHint")},
             {value: "hover", label: t("motion.mode.hover"), title: t("motion.mode.hoverHint")},
+            ...(timeline.exit ? [{value: "exit" as const, label: t("motion.mode.exit"), title: t("motion.mode.exitHint")}] : []),
           ]}
           onChange={(mode) => preview.setMode(mode)}
         />
@@ -448,23 +479,28 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
           {rows.length === 0 ? (
             <p className="px-3 py-4 text-xs text-faint-foreground">{t(`motion.empty.${preview.mode}`)}</p>
           ) : rows.map((row) => {
-            const selected = selection.includes(row.box.id);
+            const selected = row.screen ? selection.length === 0 : selection.includes(row.box.id);
             return (
               <div key={row.key} data-motion-row={row.label} className={cn("group flex hover:bg-white/[0.025]", selected && "bg-blue/[0.07]")} style={{height: rowHeight}}>
                 <button
                   type="button"
-                  onClick={() => useScreenEditor.getState().select([row.box.id])}
+                  onClick={() => (row.screen ? openScreen() : useScreenEditor.getState().select([row.box.id]))}
                   className={cn("flex shrink-0 items-center gap-1 truncate pr-2 text-left text-xs", selected ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
                   style={{width: labelWidth, paddingLeft: 12 + Math.min(6, row.depth) * 10}}
                   title={row.label}
                 >
+                  {row.screen && <Clapperboard className="size-3 shrink-0 text-blue" strokeWidth={1.75} />}
                   <span className="truncate">{row.label}</span>
                   {row.items && <span className="shrink-0 text-2xs text-faint-foreground">{t("motion.items")}</span>}
                 </button>
                 <div className="relative min-w-0 flex-1">
                   {showPlayhead && <div className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-blue/60" style={{left: x(Math.min(preview.time, span))}} />}
-                  {row.bars.map((bar, index) => <BarView key={index} bar={bar} x={x} pps={pps} selected={selected} editable={editable}
-                    onBody={(event) => dragBar(event, bar.body, row.box.id)} onEdge={(event) => dragBar(event, bar.edge, row.box.id)} t={t} />)}
+                  {row.bars.map((bar, index) => <BarView key={index} bar={bar} x={x} pps={pps} selected={selected} editable={editable} screen={!!row.screen}
+                    onBody={(event) => {
+                      if (!row.screen) return dragBar(event, bar.body, row.box.id);
+                      event.stopPropagation();
+                      openScreen();
+                    }} onEdge={(event) => dragBar(event, bar.edge, row.box.id)} t={t} />)}
                   {row.sound && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -492,8 +528,10 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
   );
 }
 
-function BarView({bar, x, pps, selected, editable, onBody, onEdge, t}: {
+function BarView({bar, x, pps, selected, editable, screen, onBody, onEdge, t}: {
   bar: Bar;
+  /** A screen clip's bar: tinted, and it opens the screen's Inspector. */
+  screen?: boolean;
   x(seconds: number): number;
   pps: number;
   selected: boolean;
@@ -520,7 +558,7 @@ function BarView({bar, x, pps, selected, editable, onBody, onEdge, t}: {
   }
   const curve = Array.from({length: 17}, (_, index) => {
     const p = index / 16;
-    return `${(p * 100).toFixed(1)},${(100 - Math.min(1.1, Math.max(-0.1, easeOut(bar.ease, p))) * 90 - 5).toFixed(1)}`;
+    return `${(p * 100).toFixed(1)},${(100 - Math.min(1.1, Math.max(-0.1, bar.curve ? bar.curve(p) : easeOut(bar.ease, p))) * 90 - 5).toFixed(1)}`;
   }).join(" ");
   return (
     <>
@@ -531,7 +569,7 @@ function BarView({bar, x, pps, selected, editable, onBody, onEdge, t}: {
         data-motion-bar
         title={title}
         onPointerDown={onBody}
-        className={cn("absolute overflow-hidden rounded-[3px] ring-1 ring-inset", selected ? "bg-blue/35 ring-blue/70" : "bg-white/[0.12] ring-white/20",
+        className={cn("absolute overflow-hidden rounded-[3px] ring-1 ring-inset", selected ? "bg-blue/35 ring-blue/70" : screen ? "bg-blue/[0.16] ring-blue/35" : "bg-white/[0.12] ring-white/20",
           editable && bar.body ? "cursor-grab active:cursor-grabbing" : "cursor-pointer")}
         style={{left, width, top, height: laneHeight}}
       >
