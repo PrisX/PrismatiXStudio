@@ -85,8 +85,11 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
   const crumbs = collection.type === "folder" && collection.rel ? collection.rel.split("/") : null;
 
   return (
-    <header className="hairline-b flex h-11 shrink-0 items-center gap-1.5 pr-2 pl-3">
-      <div className="flex min-w-0 flex-1 items-center gap-1 text-xs">
+    // A container: in a narrow panel the search shrinks, the tile slider steps
+    // aside and the tools wrap under the title, so the toolbar never grows
+    // wider than the browser beneath it.
+    <header className="@container hairline-b flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1.5 pr-2 pl-3">
+      <div className="flex min-w-[8rem] flex-1 items-center gap-1 text-xs">
         {crumbs ? (
           <nav className="flex min-w-0 items-center gap-0.5 overflow-hidden" aria-label={t("toolbar.path")}>
             {crumbs.map((crumb, index) => {
@@ -118,7 +121,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
         value={query}
         onChange={setQuery}
         placeholder={t("search.placeholder")}
-        className="w-56"
+        className="w-32 shrink-0 @2xl:w-48 @4xl:w-56"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             if (query) setQuery("");
@@ -177,7 +180,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           max={280}
           step={4}
           onValueChange={([value]) => setTileSize(value ?? 148)}
-          className="w-20"
+          className="hidden w-20 @3xl:flex"
           aria-label={t("toolbar.tileSize")}
         />
       )}
