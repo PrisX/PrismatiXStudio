@@ -6,7 +6,7 @@ import {
 import "@xyflow/react/dist/base.css";
 import "../flow.css";
 import {toast} from "sonner";
-import {ArrowRight, ClipboardPaste, FilePlus2, FileText, Flag, FolderPlus, Hash, Play, X} from "lucide-react";
+import {ArrowRight, Asterisk, ClipboardPaste, FilePlus2, FileText, Flag, FolderPlus, Play, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
@@ -663,7 +663,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     };
     if (labelScene) {
       entries.push({
-        id: "label.new", group: "create", icon: Hash, tint, label: t("search.newLabel"), hint: jumpHint ?? t("search.newLabel.hint"),
+        id: "label.new", group: "create", icon: Asterisk, tint, label: t("search.newLabel"), hint: jumpHint ?? t("search.newLabel.hint"),
         keywords: `${bothLanguages(flowMessages, "search.newLabel")} label anchor`, remember: true,
         run: () => newLabelFromSearch(request, null),
       });
@@ -677,7 +677,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
       for (const node of labelGraph?.nodes ?? []) {
         const name = node.label ? `*${node.label}` : t("node.top");
         entries.push({
-          id: `label:${node.key}`, group: "nodes", icon: node.first ? Play : Hash, label: name, detail: `L${node.line}`,
+          id: `label:${node.key}`, group: "nodes", icon: node.first ? Play : Asterisk, label: name, detail: `L${node.line}`,
           hint: node.first ? t("search.entry") : undefined, keywords: node.label ?? "top",
           run: () => {
             if (!from) goTo("label", node.key);
@@ -741,7 +741,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     if (labelScene) {
       const taken = graph.byId.get(labelScene)?.sections.some((section) => section.label === query);
       if (!labelName.test(query) || taken) return [];
-      return [{id: "label.named", group: "create", icon: Hash, tint: "var(--cat-flow)", label: t("search.newLabelNamed", {label: query}), run: () => newLabelFromSearch(request, query)}];
+      return [{id: "label.named", group: "create", icon: Asterisk, tint: "var(--cat-flow)", label: t("search.newLabelNamed", {label: query}), run: () => newLabelFromSearch(request, query)}];
     }
     if (!index) return [];
     return [{id: "scene.named", group: "create", icon: FilePlus2, tint: "var(--cat-flow)", label: t("search.newSceneNamed", {title: query}), run: () => newSceneFromSearch(request, query)}];

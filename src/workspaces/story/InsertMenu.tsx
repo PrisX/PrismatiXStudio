@@ -1,7 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef} from "react";
-import {
-  AlignLeft, Braces, GitBranch, Hash, MessageSquare, MessagesSquare, Minus, ScrollText, Split, type LucideIcon,
-} from "lucide-react";
+import {AlignLeft, Asterisk, Braces, GitBranch, Hash, MessageSquare, MessagesSquare, Minus, ScrollText, Split, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
@@ -30,7 +28,7 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
     {id: "narration", entry: {type: "narration"}, label: t("insert.narration"), hint: t("insert.narration.hint"), icon: AlignLeft, group: "write", name: "text", keywords: "narration narrate prose 旁白 文字"},
     {id: "dialogue", entry: {type: "dialogue"}, label: t("insert.dialogue"), hint: t("insert.dialogue.hint"), icon: MessageSquare, group: "write", name: "@", keywords: "dialogue say speaker 對話 台詞 說"},
     {id: "speaker", entry: {type: "speaker"}, label: t("insert.speaker"), hint: t("insert.speaker.hint"), icon: MessagesSquare, group: "write", name: "@block", keywords: "speaker block 說話 區塊 多行"},
-    {id: "label", entry: {type: "label", name: t("insert.newLabel")}, label: t("insert.label"), hint: t("insert.label.hint"), icon: Hash, group: "structure", name: "*label", keywords: "label anchor 標籤 錨點"},
+    {id: "label", entry: {type: "label", name: t("insert.newLabel")}, label: t("insert.label"), hint: t("insert.label.hint"), icon: Asterisk, group: "structure", name: "*label", keywords: "label anchor 標籤 錨點"},
     {id: "choiceBlock", entry: {type: "choice", option: t("insert.newOption")}, label: t("insert.choiceBlock"), hint: t("insert.choiceBlock.hint"), icon: Split, group: "structure", name: "choice", keywords: "choice option branch menu 選項 分歧 選擇"},
     {id: "ifBlock", entry: {type: "if"}, label: t("insert.ifBlock"), hint: t("insert.ifBlock.hint"), icon: GitBranch, group: "structure", name: "if", keywords: "if condition endif 條件 如果"},
     {id: "comment", entry: {type: "comment"}, label: t("insert.comment"), hint: t("insert.comment.hint"), icon: Hash, group: "structure", name: ";", keywords: "comment note 註解 備註"},

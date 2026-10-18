@@ -1,8 +1,4 @@
-import {
-  ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2,
-  Hash, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search,
-  SquareSlash, TextSelect, Trash2, Undo2, UserRound, Wrench,
-} from "lucide-react";
+import {ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search, SquareSlash, TextSelect, Trash2, Undo2, UserRound, Wrench} from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
@@ -99,7 +95,7 @@ export function useStoryCommands(active: boolean) {
       base({id: "story.replace", title: t("find.replace"), icon: Replace, shortcut: "mod+h", allowInInput: true, enabled: () => doc !== null, run: () => openFind({scope: "scene", replace: true})}),
       base({id: "story.findAll", title: t("action.findAll"), icon: Search, shortcut: "mod+shift+f", allowInInput: true, run: () => openFind({scope: "all"})}),
       base({id: "story.source", title: t("action.toggleSource"), icon: FileCode2, shortcut: "mod+e", allowInInput: true, enabled: () => doc !== null, run: () => setMode(useEditor.getState().mode === "blocks" ? "source" : "blocks")}),
-      base({id: "story.jump", title: t("action.jumpLabel"), icon: Hash, shortcut: "mod+l", allowInInput: true, enabled: () => doc !== null, run: () => {
+      base({id: "story.jump", title: t("action.jumpLabel"), icon: Asterisk, shortcut: "mod+l", allowInInput: true, enabled: () => doc !== null, run: () => {
         settle();
         useEditor.setState({jumpOpen: true});
       }}),

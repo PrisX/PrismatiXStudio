@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from "react";
-import {BookOpen, Hash, Image, Music, Split} from "lucide-react";
+import {Asterisk, BookOpen, Image, Music, Split} from "lucide-react";
 import {cn} from "@/lib/utils";
 import type {CommandCategory} from "@/lib/story/catalog";
 import {stepAtTime, type Trace, type TraceLayout} from "@/lib/play/storyboard";
@@ -278,7 +278,7 @@ function MarkerChip({marker, onChoice}: {marker: Marker; onChoice(step: number):
       </button>
     );
   }
-  const Icon = marker.kind === "label" ? Hash : marker.kind === "chapter" ? BookOpen : marker.kind === "bg" ? Image : marker.kind === "bgm" ? Music : null;
+  const Icon = marker.kind === "label" ? Asterisk : marker.kind === "chapter" ? BookOpen : marker.kind === "bg" ? Image : marker.kind === "bgm" ? Music : null;
   const tone = marker.kind === "scene" ? "text-foreground" : marker.kind === "label" ? "text-muted-foreground"
     : marker.kind === "chapter" ? "text-cat-flow" : marker.kind === "bg" ? "text-cat-stage" : "text-cat-audio";
   const iconOnly = marker.kind === "bg" || marker.kind === "bgm";

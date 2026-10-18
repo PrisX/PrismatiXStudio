@@ -1,7 +1,4 @@
-import {
-  ArrowRight, Check, ClipboardPaste, Copy, CopyPlus, ExternalLink, FilePlus2, Flag, FolderInput, FolderPlus, Hash, IterationCw, LayoutGrid,
-  ListChecks, Maximize, MousePointer2, PenLine, Play, Scissors, SquareDashedMousePointer, Tags, Trash2, type LucideIcon,
-} from "lucide-react";
+import {ArrowRight, Asterisk, Check, ClipboardPaste, Copy, CopyPlus, ExternalLink, FilePlus2, Flag, FolderInput, FolderPlus, Hash, IterationCw, LayoutGrid, ListChecks, Maximize, MousePointer2, PenLine, Play, Scissors, SquareDashedMousePointer, Tags, Trash2, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
@@ -98,7 +95,7 @@ function SceneMenu({graph, ids, ops}: {graph: FlowGraph; ids: string[]; ops: Can
           <Item icon={ArrowRight} label={t("menu.connectJump")} onSelect={() => pick("jump", scene.id)} />
           <Item icon={ListChecks} label={t("menu.connectChoice")} onSelect={() => pick("choice", scene.id)} />
           {scene.sections.length > 1 && (
-            <Item icon={Hash} label={open ? t("node.collapse") : t("node.expand")} onSelect={() => useFlowUi.getState().toggleExpanded(scene.id)} />
+            <Item icon={Asterisk} label={open ? t("node.collapse") : t("node.expand")} onSelect={() => useFlowUi.getState().toggleExpanded(scene.id)} />
           )}
           <ContextMenuSeparator />
         </>

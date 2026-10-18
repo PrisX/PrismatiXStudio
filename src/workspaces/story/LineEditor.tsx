@@ -12,7 +12,7 @@ import {useProject} from "@/lib/project/store";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
-  applySpeaker, commitDraft, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
+  applySpeaker, commitDraft, insertEntry, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
   insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
   useEditor, doc,
@@ -375,6 +375,13 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         commit(true);
         newLineBelow({text: "/"});
       }
+      return;
+    }
+    // "#" or ";" starting an empty line makes it a comment, "*" a label, ready to type into.
+    if ((event.key === "#" || event.key === ";" || event.key === "*") && empty && !mod && !event.altKey) {
+      handled();
+      if (mode === "block") replaceWithDraft();
+      insertEntry(event.key === "*" ? {type: "label", name: t("insert.newLabel")} : {type: "comment"});
       return;
     }
     // "@" or "/" starting an empty line opens its list; the character stays in the text.

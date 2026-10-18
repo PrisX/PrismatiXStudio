@@ -1,12 +1,5 @@
 import {useSyncExternalStore} from "react";
-import {
-  Activity, AlignLeft, AppWindow, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay,
-  Clapperboard, CornerDownRight, Equal, EyeOff, Film, Fingerprint, Flag, FileText, Forward, GitBranch,
-  GitBranchPlus, GitFork, GitMerge, Hash, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen,
-  MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, Eraser,
-  ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, Undo2, UserRoundMinus,
-  UserRoundPlus, Variable, VolumeX, WandSparkles, Wind, type LucideIcon,
-} from "lucide-react";
+import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
 // typed description of every argument, so each one gets the right control.
@@ -340,7 +333,7 @@ export const commandSpecs: CommandSpec[] = [
   ]},
 ];
 
-export const labelIcon = Hash;
+export const labelIcon = Asterisk;
 export const jumpIcon = CornerDownRight;
 
 const byName = new Map(commandSpecs.map((spec) => [spec.name, spec]));

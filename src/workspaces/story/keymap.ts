@@ -60,6 +60,8 @@ export const storyKeymap: KeyGroup[] = [
     title: {zh: "指令與邏輯", en: "Commands and logic"},
     items: [
       {keys: ["/"], label: {zh: "在行首輸入：插入指令、標籤、選項、條件、跳轉、變數", en: "At the start of a line: insert a command, label, choice, condition, jump or variable"}},
+      {keys: ["#", ";"], label: {zh: "在空行輸入：寫一行註解（不會出現在遊戲裡）", en: "On an empty line: write a comment (never shown in the game)"}},
+      {keys: ["*"], label: {zh: "在空行輸入：新增標籤（跳轉與選項的目的地）", en: "On an empty line: add a label (a target for jumps and choices)"}},
       {keys: ["arrowdown", "arrowup"], label: {zh: "在插入選單中移動", en: "Move through the insert menu"}},
       {keys: ["enter", "tab"], label: {zh: "插入選到的項目", en: "Insert the highlighted item"}},
       {keys: ["escape"], label: {zh: "關閉選單，保留 / 文字", en: "Close the menu and keep the / text"}},

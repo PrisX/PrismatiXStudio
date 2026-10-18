@@ -356,9 +356,33 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
     leaveField(how, index, editing.fresh);
   };
 
+  // The other parameters stay in view as compact chips, so a value written a
+  // Tab ago is still visibly there: filled ones before the field being edited,
+  // the ones still to come after it.
+  const at = chain.findIndex((item) => item.name === editing.target.param);
+  const chip = (item: (typeof chain)[number], upcoming: boolean) => {
+    const value = readParam(block, item.name);
+    return (
+      <span
+        key={item.name}
+        title={`${paramLabel(t, item.name)}${value ? `: ${value}` : ""}`}
+        className={cn(
+          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-2xs",
+          upcoming ? "text-faint-foreground/70" : "bg-white/[0.05] text-muted-foreground",
+        )}
+      >
+        <span className="shrink-0">{paramLabel(t, item.name)}</span>
+        {value && <span className="truncate font-mono text-foreground/80">{value}</span>}
+      </span>
+    );
+  };
+  const before = chain.slice(0, Math.max(0, at)).filter((item) => readParam(block, item.name));
+  const after = chain.slice(at + 1);
+
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className="shrink-0 text-2xs text-faint-foreground">{paramLabel(t, editing.target.param)}</span>
+      {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((item) => chip(item, false))}</span>}
+      <span className="shrink-0 text-2xs text-blue">{paramLabel(t, editing.target.param)}</span>
       <InlineInput
         key={`${editing.target.param}-${editing.nonce}`}
         initial={current}
@@ -371,13 +395,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
         onAccept={(value) => setParam(index, editing.target.param, value.trim() === "" ? undefined : value.trim())}
         onFinish={onFinish}
       />
-      {chain.length > 1 && (
-        <span className="flex shrink-0 items-center gap-1">
-          {chain.map((item) => (
-            <span key={item.name} className={cn("size-1 rounded-full", item.name === editing.target.param ? "bg-blue" : "bg-white/20")} />
-          ))}
-        </span>
-      )}
+      {after.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{after.map((item) => chip(item, true))}</span>}
     </span>
   );
 }

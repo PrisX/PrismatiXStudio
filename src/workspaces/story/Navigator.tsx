@@ -1,5 +1,5 @@
 import {useMemo, useState} from "react";
-import {BookOpen, ChevronRight, FileText, Hash, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
+import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {sceneMessages} from "@/lib/i18n/messages/scenes";
@@ -227,7 +227,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
           <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
             {outline.length === 0 && <p className="px-2 pb-2 text-2xs leading-relaxed text-faint-foreground">{t("nav.outlineEmpty")}</p>}
             {outline.map((item, at) => {
-              const Icon = item.kind === "label" ? Hash : item.kind === "chapter" ? BookOpen : Split;
+              const Icon = item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split;
               return (
                 <button
                   key={`${item.line}-${at}`}

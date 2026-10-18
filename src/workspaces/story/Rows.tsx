@@ -1,5 +1,5 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
-import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Split, TriangleAlert} from "lucide-react";
+import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Hash, Split, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandLabel, story} from "@/lib/i18n/messages/story";
@@ -362,7 +362,7 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
   return (
     <RowFrame props={props}>
       <div className="flex min-w-0 items-center gap-3 py-[3px] pr-3">
-        <div className={cn(leftColumn, "pl-1 font-mono text-xs text-faint-foreground/60")}>;</div>
+        <div className={cn(leftColumn, "flex items-center pl-0.5 text-faint-foreground/70")}><Hash className="size-3" strokeWidth={1.75} /></div>
         {editing?.target.kind === "comment" ? (
           <CommentInline block={block} index={index} editing={editing} />
         ) : editing?.target.kind === "raw" ? (

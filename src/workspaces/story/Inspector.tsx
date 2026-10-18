@@ -1,8 +1,5 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {
-  AlignLeft, ArrowDown, ArrowUp, Braces, Clapperboard, CopyPlus, Hash, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus,
-  ScrollText, Split, SquareMousePointer, Trash2, Wrench, X, type LucideIcon,
-} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowUp, Asterisk, Braces, Clapperboard, CopyPlus, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
@@ -580,7 +577,7 @@ function LabelInspector({block, index, where}: {block: LabelBlock; index: number
   };
   return (
     <>
-      <Header icon={Hash} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={<span className="font-mono">*{block.name}</span>} subtitle={`${t("block.label")} · ${where}`}>
+      <Header icon={Asterisk} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={<span className="font-mono">*{block.name}</span>} subtitle={`${t("block.label")} · ${where}`}>
         <BlockActions />
       </Header>
       <div className="space-y-2.5 px-3 py-3">

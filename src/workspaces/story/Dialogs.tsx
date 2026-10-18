@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {toast} from "sonner";
-import {BookOpen, FileText, Hash, Loader2, Split} from "lucide-react";
+import {Asterisk, BookOpen, FileText, Loader2, Split} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {cli} from "@/lib/host/bridge";
@@ -30,7 +30,7 @@ export function JumpDialog({onOpenScene}: {onOpenScene(path: string): void}) {
         {outline.length > 0 && (
           <CommandGroup heading={t("nav.outline")}>
             {outline.map((item, index) => {
-              const Icon = item.kind === "label" ? Hash : item.kind === "chapter" ? BookOpen : Split;
+              const Icon = item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split;
               return (
                 <CommandItem
                   key={`${item.line}-${index}`}

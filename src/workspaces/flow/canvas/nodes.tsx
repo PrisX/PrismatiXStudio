@@ -1,9 +1,6 @@
 import {memo, useEffect, useRef, useState} from "react";
 import {Handle, Position, useStore, type Node, type NodeProps} from "@xyflow/react";
-import {
-  AlertTriangle, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, Hash, MonitorPlay, MoreHorizontal, Play, Spline,
-  TriangleAlert, type LucideIcon,
-} from "lucide-react";
+import {AlertTriangle, Asterisk, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, MonitorPlay, MoreHorizontal, Play, Spline, TriangleAlert, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
@@ -278,7 +275,7 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
             }}
             className="nodrag -mr-1 ml-auto flex h-5 items-center gap-0.5 rounded-md border border-edge-strong px-1.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground"
           >
-            <Hash className="size-2.5" strokeWidth={2} />{scene.labels.length}
+            <Asterisk className="size-2.5" strokeWidth={2} />{scene.labels.length}
             <ChevronDown className={cn("size-3 transition-transform duration-150", expanded && "rotate-180")} strokeWidth={1.75} />
           </button>
         )}
@@ -385,7 +382,7 @@ export const LabelNode = memo(function LabelNode({data, selected}: NodeProps<Lab
       )}
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: 19}} />
       <div className={cn("flex h-[37px] shrink-0 items-center gap-2 bg-surface-2 px-2.5", badges ? "rounded-t-lg border-b border-edge" : "rounded-lg")}>
-        <NodeTile icon={info.first ? Play : Hash} tint="var(--cat-flow)" />
+        <NodeTile icon={info.first ? Play : Asterisk} tint="var(--cat-flow)" />
         <span className={cn("min-w-0 flex-1 truncate font-mono text-[13px] font-medium", info.label ? "text-foreground" : "text-muted-foreground")}>
           {info.label ? `*${info.label}` : t("node.top")}
         </span>
