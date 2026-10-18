@@ -9,12 +9,10 @@ import type {StudioDocument} from "../screens/model.ts";
 /** Where the logo images go in a project. */
 export const prismatixLogo = {
   folder: "Content/UI/PrismatiX",
-  mark: "Content/UI/PrismatiX/prismatix-mark.png",
-  wordmark: "Content/UI/PrismatiX/prismatix-wordmark.png",
+  /** The engine's logo (PrismatiXEngine/Resources/Branding), white wordmark on transparent. */
+  path: "Content/UI/PrismatiX/PrismatiXEngine_Logo.png",
   notice: "Content/UI/PrismatiX/NOTICE.md",
-  /** Natural sizes of the shipped images. */
-  markSize: [960, 880] as const,
-  wordmarkSize: [1096, 203] as const,
+  size: [1024, 320] as const,
 };
 
 // Fixed ids: the splash's enter/exit animation targets its Logo group.
@@ -62,32 +60,20 @@ export function splashEntry(source: string, minimumDuration = 2.8): Record<strin
 }
 
 /**
- * "Made with PrismatiX": the faceted prism over the wordmark on near-black,
- * fading in (the mark grows slightly, the wordmark rises after it) and out.
+ * The PrismatiX Engine logo centred on pure black, fading in and out: the
+ * same screen `prismatix create` puts in new projects.
  */
 export function prismatixSplash(ctx: Ctx): StudioDocument {
-  const cx = ctx.w / 2;
-  const cy = ctx.h / 2;
-  const markW = px(ctx, 132);
-  const markH = Math.round(markW * prismatixLogo.markSize[1] / prismatixLogo.markSize[0]);
-  const wordH = px(ctx, 46);
-  const wordW = Math.round(wordH * prismatixLogo.wordmarkSize[0] / prismatixLogo.wordmarkSize[1]);
-  const y = (value: number) => Math.round(cy + px(ctx, value));
+  const w = px(ctx, prismatixLogo.size[0]);
+  const h = px(ctx, prismatixLogo.size[1]);
   const children = [
-    text(ctx, "Caption", {x: 0, y: y(-128), w: ctx.w, h: px(ctx, 32)}, say(ctx, {zh: "Made with", en: "Made with"}), {
-      size: 22, color: "#FFFFFF61", align: "Center", valign: "Center", extra: {showTransition: show(ctx, 0.8, {delay: 0.5, ease: "cubic"})},
-    }),
     node("Image", {
-      name: "Mark", path: prismatixLogo.mark, position: [Math.round(cx - markW / 2), y(-74)], size: [markW, markH], scaleMode: "Fit",
-      showTransition: show(ctx, 1.1, {scale: 0.9, ease: "cubic"}),
-    }),
-    node("Image", {
-      name: "Wordmark", path: prismatixLogo.wordmark, position: [Math.round(cx - wordW / 2), y(74)], size: [wordW, wordH], scaleMode: "Fit",
-      showTransition: show(ctx, 0.9, {y: 12, delay: 0.3, ease: "cubic"}),
+      name: "LogoImage", path: prismatixLogo.path,
+      position: [Math.round((ctx.w - w) / 2), Math.round((ctx.h - h) / 2)], size: [w, h], scaleMode: "Fit",
     }),
   ];
   const logo = node("Group", {name: "Logo", id: ids.logo, fill: true}, children);
-  const doc = screenDocument("Splash", ctx, "SplashRoot", [node("ColorRect", {name: "Backdrop", fill: true, color: "#08080AFF"}), logo],
+  const doc = screenDocument("Splash", ctx, "SplashRoot", [node("ColorRect", {name: "Backdrop", fill: true, color: "#000000FF"}), logo],
     {animations: splashAnimations(ids.logo)});
   return doc;
 }

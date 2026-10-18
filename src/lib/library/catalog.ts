@@ -239,28 +239,26 @@ function setItem(style: StyleId): LibraryItem {
 
 const logoNotice = `# PrismatiX logo
 
-\`prismatix-mark.png\` and \`prismatix-wordmark.png\` are the PrismatiX brand mark
-(the faceted prism) and wordmark (set in Geist, SIL Open Font License 1.1),
-rendered from the vector mark shipped with PrismatiX Studio. They are here for
-the "Made with PrismatiX" startup screen (Content/UI/Splash.tsx).
+\`PrismatiXEngine_Logo.png\` is the PrismatiX Engine logo, here for the startup
+screen (Content/UI/Splash.tsx), where it is shown on a black background.
 
-You may show them unmodified in a game made with PrismatiX, replace them with
-your own logo, or remove the startup screen (Game flow, or Project settings >
-Startup screens). Do not alter them or use them to suggest that PrismatiX
-endorses your game.
+You may show it unmodified in a game made with PrismatiX, replace it with your
+own logo, or remove the startup screen (Game flow, or Project settings >
+Startup screens). Do not alter it or use it to suggest that PrismatiX endorses
+your game.
 `;
 
 const splashItems: LibraryItem[] = [
   {
     id: "splash-prismatix", category: "splash", kind: "screens",
     name: {zh: "PrismatiX 啟動畫面", en: "PrismatiX splash"},
-    description: {zh: "「Made with PrismatiX」：稜鏡標誌與字標淡入淡出，約 3 秒，可跳過。", en: "\"Made with PrismatiX\": the prism mark and wordmark fade in and out, about 3 s, skippable."},
+    description: {zh: "PrismatiX Engine 標誌在純黑背景上淡入淡出，約 3 秒，可跳過。", en: "The PrismatiX Engine logo on pure black, fading in and out, about 3 s, skippable."},
     tags: ["splash", "logo", "startup", "啟動", "標誌", "prismatix"],
     preview: (context) => ({doc: prismatixSplash(context.ctx)}),
     plan: (context) => ({
       ...empty(),
       screens: [{route: "splash", stem: "Splash", doc: prismatixSplash(context.ctx), splash: {first: true}}],
-      assets: [{key: "prismatix-mark.png", to: prismatixLogo.mark}, {key: "prismatix-wordmark.png", to: prismatixLogo.wordmark}],
+      assets: [{key: "PrismatiXEngine_Logo.png", to: prismatixLogo.path}],
       texts: [{path: prismatixLogo.notice, text: logoNotice}],
     }),
   },
