@@ -218,7 +218,9 @@ export function namePlate(ctx: Ctx, style: Style, x: number, y: number): StudioN
   const inset = style.id === "pastel" ? [64, 30] : style.id === "washi" ? [40, 56] : [40, 40];
   return group("NamePlate", {x, y, w, h}, undefined, [
     picture(ctx, style, "NamePlateArt", art, {x: 0, y: 0, w, h}),
-    text(ctx, "Speaker", {x: px(ctx, inset[0]!), y: 0, w: w - px(ctx, inset[0]! + inset[1]!), h: h - px(ctx, style.id === "washi" ? 4 : 2)}, "", {
+    // The plate's art is centred in its image and the Player centres the
+    // name on its letters, so the name box is the plate's full height.
+    text(ctx, "Speaker", {x: px(ctx, inset[0]!), y: 0, w: w - px(ctx, inset[0]! + inset[1]!), h}, "", {
       size: style.id === "pastel" ? 28 : 30, color: style.plateText, align: "Center", valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 4 : 2,
     }),
   ], {visibleWhen: "dialogue.hasSpeaker", showTransition: show(ctx, 0.25, {x: -10, ease: "cubic"})});

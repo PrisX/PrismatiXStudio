@@ -23,6 +23,12 @@ const add = (file, w, h, body, {scale = 2, defs = "", jpg = false} = {}) =>
 const shadow = (id, color = "#C9839A", opacity = 0.28, blur = 6, dy = 4) =>
   `<filter id="${id}" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="${dy}" stdDeviation="${blur}" flood-color="${color}" flood-opacity="${opacity}"/></filter>`;
 
+// Skins that carry a caption (menu cards, choices, buttons, page bubbles, the
+// name plate) and the slot cards keep their shape in the middle of the image,
+// with equal room above and below, so a caption centred on the control is
+// centred on the card. Their drop shadows are short enough to fade out
+// inside that room instead of being cut off at the image's edge.
+
 function dots(w, h, step, r, color, opacity) {
   const items = [];
   for (let row = 0, y = step / 2; y < h + step; row += 1, y += step * 0.866) {
@@ -81,34 +87,34 @@ function card(id, w, h, {radius = 36, stitch = pink, fill = white, opacity = 0.9
 }
 
 // Name plate: a pink capsule with a white stitch and a heart.
-add("plate.png", 300, 68, `<rect x="6" y="6" width="288" height="52" rx="26" fill="${pink}" filter="url(#plate-shadow)"/>
-  <rect x="12" y="12" width="276" height="40" rx="20" fill="none" stroke="${white}" stroke-width="1.8" stroke-dasharray="5 5" opacity="0.85"/>
-  ${filled("heart", 22, 21, 22, white)}`, {defs: shadow("plate-shadow", pinkDeep, 0.35, 3, 3)});
+add("plate.png", 300, 68, `<rect x="6" y="8" width="288" height="52" rx="26" fill="${pink}" filter="url(#plate-shadow)"/>
+  <rect x="12" y="14" width="276" height="40" rx="20" fill="none" stroke="${white}" stroke-width="1.8" stroke-dasharray="5 5" opacity="0.85"/>
+  ${filled("heart", 22, 23, 22, white)}`, {defs: shadow("plate-shadow", pinkDeep, 0.35, 3, 3)});
 
 // Round icon buttons for the quick menu.
 for (const name of ["play", "skip", "log", "save", "load", "config", "hide"]) {
-  add(`q-${name}-normal.png`, 60, 60, `<circle cx="30" cy="29" r="25" fill="${white}" stroke="${pinkPale}" stroke-width="2.5" filter="url(#q-shadow)"/>${icon(name, 17, 16, 26, pinkDeep, 2.2)}`,
-    {defs: shadow("q-shadow", "#C9839A", 0.3, 2.5, 2)});
-  add(`q-${name}-hover.png`, 60, 60, `<circle cx="30" cy="29" r="25" fill="${pink}" stroke="${white}" stroke-width="2.5" filter="url(#q-shadow)"/>${icon(name, 17, 16, 26, white, 2.4)}`,
-    {defs: shadow("q-shadow", pinkDeep, 0.4, 3, 2)});
+  add(`q-${name}-normal.png`, 60, 60, `<circle cx="30" cy="30" r="25" fill="${white}" stroke="${pinkPale}" stroke-width="2.5" filter="url(#q-shadow)"/>${icon(name, 17, 17, 26, pinkDeep, 2.2)}`,
+    {defs: shadow("q-shadow", "#C9839A", 0.3, 1.8, 1.2)});
+  add(`q-${name}-hover.png`, 60, 60, `<circle cx="30" cy="30" r="25" fill="${pink}" stroke="${white}" stroke-width="2.5" filter="url(#q-shadow)"/>${icon(name, 17, 17, 26, white, 2.4)}`,
+    {defs: shadow("q-shadow", pinkDeep, 0.4, 1.8, 1.2)});
 }
 
 // Choices: white capsules with a heart; hover fills them pink.
 {
   const w = 960;
   const h = 84;
-  const capsule = (fill, stroke, heart) => `<rect x="8" y="6" width="${w - 16}" height="${h - 16}" rx="${(h - 16) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="3" filter="url(#choice-shadow)"/>
-    ${filled("heart", 40, h / 2 - 16, 28, heart)}`;
-  add("choice-normal.png", w, h, capsule(white, pinkPale, pink), {defs: shadow("choice-shadow")});
-  add("choice-hover.png", w, h, capsule(pink, white, white), {defs: shadow("choice-shadow", pinkDeep, 0.4, 7, 5)});
+  const capsule = (fill, stroke, heart) => `<rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="${(h - 16) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="3" filter="url(#choice-shadow)"/>
+    ${filled("heart", 40, h / 2 - 14, 28, heart)}`;
+  add("choice-normal.png", w, h, capsule(white, pinkPale, pink), {defs: shadow("choice-shadow", "#C9839A", 0.28, 3.5, 2.5)});
+  add("choice-hover.png", w, h, capsule(pink, white, white), {defs: shadow("choice-shadow", pinkDeep, 0.4, 3.5, 2.5)});
 }
 
 // Buttons: outlined and filled capsules.
 {
   const w = 220;
   const h = 64;
-  const pill = (fill, stroke) => `<rect x="5" y="4" width="${w - 10}" height="${h - 12}" rx="${(h - 12) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="2.6" filter="url(#pill-shadow)"/>`;
-  const defs = shadow("pill-shadow", "#C9839A", 0.25, 3, 3);
+  const pill = (fill, stroke) => `<rect x="5" y="6" width="${w - 10}" height="${h - 12}" rx="${(h - 12) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="2.6" filter="url(#pill-shadow)"/>`;
+  const defs = shadow("pill-shadow", "#C9839A", 0.25, 2.2, 1.5);
   add("button-normal.png", w, h, pill(white, pink), {defs});
   add("button-hover.png", w, h, pill(pinkPale, pinkDeep), {defs});
   add("button-primary-normal.png", w, h, pill(pink, pink), {defs});
@@ -119,30 +125,30 @@ for (const name of ["play", "skip", "log", "save", "load", "config", "hide"]) {
 {
   const w = 420;
   const h = 76;
-  const item = (fill, stroke, mark) => `<rect x="8" y="6" width="${w - 16}" height="${h - 16}" rx="${(h - 16) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="3" filter="url(#menu-shadow)"/>
-    <circle cx="44" cy="${h / 2 - 2}" r="14" fill="${mark}"/>${filled("sparkle", 33, h / 2 - 13, 22, fill)}`;
-  add("menu-normal.png", w, h, item(white, white, sky), {defs: shadow("menu-shadow", "#7AA9C9", 0.3, 5, 4)});
-  add("menu-hover.png", w, h, item(pink, white, white), {defs: shadow("menu-shadow", pinkDeep, 0.4, 6, 5)});
+  const item = (fill, stroke, mark) => `<rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="${(h - 16) / 2}" fill="${fill}" stroke="${stroke}" stroke-width="3" filter="url(#menu-shadow)"/>
+    <circle cx="44" cy="${h / 2}" r="14" fill="${mark}"/>${filled("sparkle", 33, h / 2 - 11, 22, fill)}`;
+  add("menu-normal.png", w, h, item(white, white, sky), {defs: shadow("menu-shadow", "#7AA9C9", 0.3, 3.5, 2.5)});
+  add("menu-hover.png", w, h, item(pink, white, white), {defs: shadow("menu-shadow", pinkDeep, 0.4, 3.5, 2.5)});
 }
 
 // Page tabs: numbered bubbles.
-add("tab-normal.png", 60, 60, `<circle cx="30" cy="29" r="24" fill="${white}" stroke="${pinkPale}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", "#C9839A", 0.25, 2, 2)});
-add("tab-hover.png", 60, 60, `<circle cx="30" cy="29" r="24" fill="${pinkPale}" stroke="${pink}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", "#C9839A", 0.3, 2, 2)});
-add("tab-on.png", 60, 60, `<circle cx="30" cy="29" r="24" fill="${pink}" stroke="${white}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", pinkDeep, 0.4, 3, 2)});
+add("tab-normal.png", 60, 60, `<circle cx="30" cy="30" r="24" fill="${white}" stroke="${pinkPale}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", "#C9839A", 0.25, 2, 1.5)});
+add("tab-hover.png", 60, 60, `<circle cx="30" cy="30" r="24" fill="${pinkPale}" stroke="${pink}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", "#C9839A", 0.3, 2, 1.5)});
+add("tab-on.png", 60, 60, `<circle cx="30" cy="30" r="24" fill="${pink}" stroke="${white}" stroke-width="3" filter="url(#tab-shadow)"/>`, {defs: shadow("tab-shadow", pinkDeep, 0.4, 2.5, 1.5)});
 
 // Save slots: white cards stitched in sky blue; hover rings them pink.
 {
   const w = 820;
   const h = 196;
-  const slot = (stroke, ring) => `<rect x="8" y="6" width="${w - 16}" height="${h - 16}" rx="26" fill="${white}" stroke="${ring}" stroke-width="${ring === white ? 0 : 4}" filter="url(#slot-shadow)"/>
-    <rect x="18" y="16" width="${w - 36}" height="${h - 36}" rx="18" fill="none" stroke="${stroke}" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round"/>`;
-  add("slot-normal.png", w, h, slot(sky, white), {defs: shadow("slot-shadow", "#8FB4CC", 0.28, 5, 4)});
-  add("slot-hover.png", w, h, slot(pink, pink), {defs: shadow("slot-shadow", pinkDeep, 0.35, 7, 5)});
+  const slot = (stroke, ring) => `<rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="26" fill="${white}" stroke="${ring}" stroke-width="${ring === white ? 0 : 4}" filter="url(#slot-shadow)"/>
+    <rect x="18" y="18" width="${w - 36}" height="${h - 36}" rx="18" fill="none" stroke="${stroke}" stroke-width="2" stroke-dasharray="6 6" stroke-linecap="round"/>`;
+  add("slot-normal.png", w, h, slot(sky, white), {defs: shadow("slot-shadow", "#8FB4CC", 0.28, 3.5, 2.5)});
+  add("slot-hover.png", w, h, slot(pink, pink), {defs: shadow("slot-shadow", pinkDeep, 0.35, 3.5, 2.5)});
 }
 
 // Photo frame: a white border with a shadow (the middle stays empty).
-add("frame.png", 120, 120, `<rect x="6" y="5" width="108" height="108" rx="10" fill="none" stroke="${white}" stroke-width="7" filter="url(#frame-shadow)"/>`, {defs: shadow("frame-shadow", "#8FA6B8", 0.35, 2, 2)});
-add("frame-hover.png", 120, 120, `<rect x="6" y="5" width="108" height="108" rx="10" fill="none" stroke="${pink}" stroke-width="7" filter="url(#frame-shadow)"/>`, {defs: shadow("frame-shadow", pinkDeep, 0.4, 2, 2)});
+add("frame.png", 120, 120, `<rect x="6" y="6" width="108" height="108" rx="10" fill="none" stroke="${white}" stroke-width="7" filter="url(#frame-shadow)"/>`, {defs: shadow("frame-shadow", "#8FA6B8", 0.35, 1.2, 0.8)});
+add("frame-hover.png", 120, 120, `<rect x="6" y="6" width="108" height="108" rx="10" fill="none" stroke="${pink}" stroke-width="7" filter="url(#frame-shadow)"/>`, {defs: shadow("frame-shadow", pinkDeep, 0.4, 1.2, 0.8)});
 
 // Slider: a pale pink track, a pink-to-sky fill, a white knob with a heart.
 {
@@ -151,8 +157,8 @@ add("frame-hover.png", 120, 120, `<rect x="6" y="5" width="108" height="108" rx=
   add("slider-rail.png", w, h, `<rect x="4" y="8" width="${w - 8}" height="12" rx="6" fill="${pinkPale}" stroke="#F6CBD7" stroke-width="1.5"/>`);
   add("slider-fill.png", w, h, `<rect x="4" y="8" width="${w - 8}" height="12" rx="6" fill="url(#fill)"/>`,
     {defs: `<linearGradient id="fill" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${pink}"/><stop offset="1" stop-color="${sky}"/></linearGradient>`});
-  add("slider-knob.png", 44, 44, `<circle cx="22" cy="21" r="16" fill="${white}" stroke="${pink}" stroke-width="3" filter="url(#knob-shadow)"/>${filled("heart", 13.5, 13, 17, pink)}`,
-    {defs: shadow("knob-shadow", pinkDeep, 0.35, 2, 2)});
+  add("slider-knob.png", 44, 44, `<circle cx="22" cy="22" r="16" fill="${white}" stroke="${pink}" stroke-width="3" filter="url(#knob-shadow)"/>${filled("heart", 13.5, 14, 17, pink)}`,
+    {defs: shadow("knob-shadow", pinkDeep, 0.35, 1.8, 1.5)});
 }
 
 add("radio-off.png", 40, 40, `<circle cx="20" cy="20" r="13" fill="${white}" stroke="${plumSoft}" stroke-width="2.4"/>`);
