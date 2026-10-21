@@ -264,15 +264,19 @@ function WebCard() {
   const t = useT(messages);
   const root = useProject((state) => state.root)!;
   const task = useTasks((state) => state.tasks["ship.target.web"]);
+  // The CLI carries the Web Player (both renderers); a folder here only
+  // overrides it, for example with an engine checkout's own build.
   const [webPlayer, setWebPlayer] = useState("");
+  const [renderer, setRenderer] = useState<"webgl2" | "webgpu">("webgl2");
   const [ffmpeg, setFfmpeg] = useState("");
   const [webPackage, setWebPackage] = useState("");
   const [server, setServer] = useState<{id: string; url: string} | null>(null);
-  const output = join(root, "dist/web");
+  const output = join(root, renderer === "webgpu" ? "dist/web-webgpu" : "dist/web");
   useEffect(() => {
     void (async () => {
-      const saved = await readStudioSetting<string>("ship.webPlayer");
-      setWebPlayer(saved ?? (await engineCandidates()).webPlayer ?? "");
+      setWebPlayer((await readStudioSetting<string>("ship.webPlayer")) ?? "");
+      const savedRenderer = await readStudioSetting<string>("ship.webRenderer");
+      if (savedRenderer === "webgpu" || savedRenderer === "webgl2") setRenderer(savedRenderer);
       setFfmpeg((await readStudioSetting<string>("ship.ffmpeg")) ?? "");
       const running = (await shipHost.servers()).find((item) => item.directory === output);
       if (running) setServer({id: running.id, url: running.url});
@@ -285,10 +289,10 @@ function WebCard() {
       await shipHost.stopServe(server.id).catch(() => undefined);
       setServer(null);
     }
-    const args = ["pack", root, "--target", "web", "--web-player", webPlayer, ...(webPackage ? ["--web-package", webPackage] : []),
-      ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
+    const args = ["pack", root, "--target", "web", "--web-renderer", renderer, ...(webPlayer ? ["--web-player", webPlayer] : []),
+      ...(webPackage ? ["--web-package", webPackage] : []), ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
     const result = await useTasks.getState().run("ship.target.web", args, {projectRoot: root});
-    if (result.status === "success") toast.success(t("targets.web.exported"));
+    if (result.status === "success") toast.success(t(renderer === "webgpu" ? "targets.web.exportedWebgpu" : "targets.web.exported"));
   };
 
   const preview = async () => {
@@ -305,11 +309,26 @@ function WebCard() {
     <Card
       icon={Globe}
       title={t("targets.web.title")}
+      badge={<Pill tone="warning">{t("targets.web.experimental")}</Pill>}
       description={t("targets.web.description")}
-      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} disabled={!webPlayer} onRun={() => void exportWeb()} />}
+      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} onRun={() => void exportWeb()} />}
     >
+      <Field label={t("targets.web.renderer")} hint={t(renderer === "webgpu" ? "targets.web.rendererWebgpuHint" : "targets.web.rendererWebgl2Hint")}>
+        <Segmented<"webgl2" | "webgpu">
+          size="xs"
+          value={renderer}
+          onChange={(value) => {
+            setRenderer(value);
+            void writeStudioSetting("ship.webRenderer", value);
+          }}
+          options={[
+            {value: "webgl2", label: "WebGL2"},
+            {value: "webgpu", label: "WebGPU"},
+          ]}
+        />
+      </Field>
       <Field label={t("targets.web.player")} hint={t("targets.web.playerHint")}>
-        <PathField value={webPlayer} placeholder="…/out/package/wasm-player" onChange={(value) => {
+        <PathField value={webPlayer} placeholder={t("targets.web.playerBundled")} onChange={(value) => {
           setWebPlayer(value);
           void writeStudioSetting("ship.webPlayer", value);
         }} />
