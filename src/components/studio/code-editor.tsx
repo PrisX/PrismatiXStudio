@@ -7,7 +7,7 @@ import {HighlightStyle, syntaxHighlighting} from "@codemirror/language";
 import {json, jsonParseLinter} from "@codemirror/lang-json";
 import {javascript} from "@codemirror/lang-javascript";
 import {markdown} from "@codemirror/lang-markdown";
-import {linter, lintGutter} from "@codemirror/lint";
+import {linter, lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@codemirror/lint";
 import {tags} from "@lezer/highlight";
 import {cn} from "@/lib/utils";
 
@@ -15,7 +15,25 @@ import {cn} from "@/lib/utils";
 // Geist Mono, blue selection. Shared by the Extensions and Project
 // workspaces for manifests, scripts, macro bodies, JSON and Markdown.
 
-export type CodeLanguage = "json" | "javascript" | "markdown" | "story" | "text";
+export type CodeLanguage = "json" | "javascript" | "typescript" | "markdown" | "story" | "text";
+
+/** A finding from outside the editor (a build or type check), shown inline. */
+export interface EditorDiagnostic {
+  /** 1-based. */
+  line: number;
+  /** 1-based; the whole line when omitted. */
+  column?: number;
+  endLine?: number;
+  endColumn?: number;
+  severity: "error" | "warning" | "info";
+  message: string;
+  source?: string;
+}
+
+/** The language a script file is edited in, by extension. */
+export function scriptLanguage(path: string | null | undefined): CodeLanguage {
+  return path && /\.(?:ts|mts|cts)$/iu.test(path) ? "typescript" : "javascript";
+}
 
 const theme = EditorView.theme({
   "&": {
@@ -61,6 +79,9 @@ const theme = EditorView.theme({
   ".cm-matchingBracket": {backgroundColor: "oklch(1 0 0 / 0.1) !important", outline: "none"},
   ".cm-lintRange-error": {backgroundImage: "none", textDecoration: "underline wavy var(--danger)"},
   ".cm-diagnostic-error": {borderLeftColor: "var(--danger)"},
+  ".cm-lintRange-warning": {backgroundImage: "none", textDecoration: "underline wavy var(--warning)"},
+  ".cm-diagnostic-warning": {borderLeftColor: "var(--warning)"},
+  ".cm-diagnostic": {fontSize: "11px", padding: "4px 8px"},
   ".cm-placeholder": {color: "var(--faint-foreground)"},
   ".cm-flash-line": {backgroundColor: "rgb(82 168 255 / 0.18)"},
 }, {dark: true});
@@ -89,6 +110,8 @@ function languageExtension(language: CodeLanguage, lint: boolean): Extension {
       return lint ? [json(), linter(jsonParseLinter(), {delay: 250}), lintGutter()] : json();
     case "javascript":
       return javascript();
+    case "typescript":
+      return javascript({typescript: true});
     case "markdown":
       return [markdown(), EditorView.lineWrapping];
     case "story":
@@ -112,9 +135,26 @@ export interface CodeEditorProps {
   /** Hide line numbers and folding (small embedded editors). */
   minimal?: boolean;
   ariaLabel?: string;
+  /** Findings to underline (with a gutter marker); positions follow `value`. */
+  diagnostics?: readonly EditorDiagnostic[];
 }
 
-export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel}: CodeEditorProps) {
+function lintDiagnostics(view: EditorView, diagnostics: readonly EditorDiagnostic[]): LintDiagnostic[] {
+  const doc = view.state.doc;
+  const at = (line: number, column: number | undefined, end: boolean) => {
+    const target = doc.line(Math.max(1, Math.min(line, doc.lines)));
+    if (column === undefined) return end ? target.to : target.from;
+    return Math.min(target.to, target.from + Math.max(0, column - 1));
+  };
+  return diagnostics.map((item) => {
+    const from = at(item.line, item.column, false);
+    let to = at(item.endLine ?? item.line, item.endColumn ?? (item.column === undefined ? undefined : item.column + 1), true);
+    if (to <= from) to = Math.min(doc.length, from + 1);
+    return {from, to, severity: item.severity, message: item.message, ...(item.source ? {source: item.source} : {})};
+  });
+}
+
+export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel, diagnostics}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -135,6 +175,7 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
         languageSlot.current.of(languageExtension(language, lint ?? false)),
         readOnlySlot.current.of([EditorState.readOnly.of(readOnly ?? false), EditorView.editable.of(!readOnly)]),
         placeholder ? placeholderExtension(placeholder) : [],
+        diagnostics ? lintGutter() : [],
         EditorView.contentAttributes.of({"aria-label": ariaLabel ?? "Code", spellcheck: "false"}),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
@@ -167,6 +208,14 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
     const head = Math.min(current.state.selection.main.head, value.length);
     current.dispatch({changes: {from: 0, to: text.length, insert: value}, selection: {anchor: head}});
   }, [value]);
+
+  // Outside findings follow the text they were reported for; an edited file
+  // keeps them until the next check.
+  useEffect(() => {
+    const current = view.current;
+    if (!current || !diagnostics) return;
+    current.dispatch(setDiagnostics(current.state, lintDiagnostics(current, diagnostics)));
+  }, [diagnostics, value]);
 
   useEffect(() => {
     const current = view.current;
