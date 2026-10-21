@@ -1,0 +1,14 @@
+# Starter character provenance
+
+The two characters PrismatiX Studio puts in every new project, each a
+full-body portrait (832x1472 RGBA PNG, transparent background, no metadata):
+
+- `shirone.png`: in a new project `Assets/Characters/shirone/normal.png`, the
+  `normal` expression of the character `shirone` (白音 / Shirone). SHA-256
+  `7fdf790ad270134cc32bf6be23cf06117f01f2076636d06c0eb79e42f27b77d7`.
+- `koharu.png`: in a new project `Assets/Characters/koharu/normal.png`, the
+  `normal` expression of the character `koharu` (小春 / Koharu). SHA-256
+  `3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655`.
+
+Each is an AI-generated image supplied by the project owner (Owen Liu) for use
+in samples only. Replace it before releasing a game.
