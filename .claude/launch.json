@@ -1,7 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    {"name": "bridge", "runtimeExecutable": "node", "runtimeArgs": ["bridge/server.ts", "--dev"], "port": 47621},
-    {"name": "studio", "runtimeExecutable": "pnpm", "runtimeArgs": ["dev"], "port": 1420}
-  ]
-}

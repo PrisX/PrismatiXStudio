@@ -6,7 +6,5 @@ src-tauri/node-runtime
 .impeccable/review
 *.log
 .DS_Store
-.claude/settings.local.json
+.claude/
 .impeccable/config.local.json
-.claude/skills/
-.claude/agents/
