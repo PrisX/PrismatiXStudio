@@ -1,13 +1,13 @@
 import {useEffect, useState, type ReactNode} from "react";
 import {
-  AppWindow, CheckCircle2, CircleAlert, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2, Play,
-  Smartphone, Square,
+  AppWindow, CheckCircle2, CircleAlert, Download, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
+  Play, Smartphone, Square,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
-import {app, shell} from "@/lib/host/bridge";
+import {app, cli, shell} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {useTasks, type Task} from "@/lib/ship/tasks";
@@ -260,13 +260,26 @@ function TranscodeCard() {
   );
 }
 
+/** What `prismatix add web-player --check` reports. */
+interface WebPlayerStatus {
+  installed: boolean;
+  version?: string;
+  directory?: string;
+  /** The command that installs it into this project. */
+  install: string;
+}
+
 function WebCard() {
   const t = useT(messages);
   const root = useProject((state) => state.root)!;
   const task = useTasks((state) => state.tasks["ship.target.web"]);
-  // The CLI carries the Web Player (both renderers); a folder here only
-  // overrides it, for example with an engine checkout's own build.
+  const installTask = useTasks((state) => state.tasks["ship.web.install"]);
+  // The Web Player (both renderers) is the project's @prismatix/web-player,
+  // installed on demand; a folder here only overrides it, for example with
+  // an engine checkout's own build.
   const [webPlayer, setWebPlayer] = useState("");
+  // undefined while checking; null when the project's CLI cannot say (an older CLI).
+  const [playerStatus, setPlayerStatus] = useState<WebPlayerStatus | null | undefined>(undefined);
   const [renderer, setRenderer] = useState<"webgl2" | "webgpu">("webgl2");
   const [ffmpeg, setFfmpeg] = useState("");
   const [webPackage, setWebPackage] = useState("");
@@ -283,6 +296,29 @@ function WebCard() {
     })();
   }, [output]);
 
+  const checkWebPlayer = async () => {
+    try {
+      const result = await cli.exec(["add", "web-player", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000});
+      const record = result.records.map(asObject).find((item) => item.webPlayer !== undefined);
+      const status = record ? asObject(record.webPlayer) : null;
+      setPlayerStatus(status && typeof status.installed === "boolean" ? status as unknown as WebPlayerStatus : null);
+    } catch {
+      setPlayerStatus(null);
+    }
+  };
+  useEffect(() => {
+    setPlayerStatus(undefined);
+    void checkWebPlayer();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  const installWebPlayer = async () => {
+    const result = await useTasks.getState().run("ship.web.install", ["add", "web-player", "--project", root, "--json"], {projectRoot: root});
+    await checkWebPlayer();
+    if (result.status === "success") toast.success(t("targets.web.playerInstalled"));
+  };
+  const playerMissing = !webPlayer && playerStatus?.installed === false;
+
   const exportWeb = async () => {
     await useProject.getState().saveAll();
     if (server) {
@@ -293,6 +329,8 @@ function WebCard() {
       ...(webPackage ? ["--web-package", webPackage] : []), ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
     const result = await useTasks.getState().run("ship.target.web", args, {projectRoot: root});
     if (result.status === "success") toast.success(t(renderer === "webgpu" ? "targets.web.exportedWebgpu" : "targets.web.exported"));
+    // The export names a missing Web Player (PXCLI1262); offer the install again.
+    else if (result.diagnostics.some((item) => item.code === "PXCLI1262")) void checkWebPlayer();
   };
 
   const preview = async () => {
@@ -311,8 +349,24 @@ function WebCard() {
       title={t("targets.web.title")}
       badge={<Pill tone="warning">{t("targets.web.experimental")}</Pill>}
       description={t("targets.web.description")}
-      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} onRun={() => void exportWeb()} />}
+      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} disabled={playerMissing} onRun={() => void exportWeb()} />}
     >
+      {!webPlayer && playerStatus !== null && (
+        <div className="flex items-center gap-2">
+          <ul className="min-w-0 flex-1">
+            <Requirement
+              ok={playerStatus === undefined ? null : playerStatus.installed}
+              label={playerStatus === undefined ? t("targets.web.player")
+                : playerStatus.installed ? t("targets.web.playerReady", {version: playerStatus.version ?? ""}) : t("targets.web.playerMissing")}
+              detail={playerStatus === undefined ? null : playerStatus.installed ? playerStatus.directory : playerStatus.install}
+            />
+          </ul>
+          {playerMissing && (
+            <RunButton taskKey="ship.web.install" icon={Download} label={t("targets.web.install")} onRun={() => void installWebPlayer()} />
+          )}
+        </div>
+      )}
+      {installTask && installTask.status !== "success" && <TaskStrip task={installTask} />}
       <Field label={t("targets.web.renderer")} hint={t(renderer === "webgpu" ? "targets.web.rendererWebgpuHint" : "targets.web.rendererWebgl2Hint")}>
         <Segmented<"webgl2" | "webgpu">
           size="xs"
