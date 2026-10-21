@@ -1,21 +1,20 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {ChevronDown, ImageIcon, Link2, Type, Unlink2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {translate, useLocale, useT, type Locale} from "@/lib/i18n";
+import {translate, useT, type Locale} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import {useScreenContract} from "@/lib/screens/client";
-import {actionArgument, type ArgumentType} from "@/lib/screens/actions";
 import type {JsonValue} from "@/lib/screens/model";
-import {ColorInput, NumberInput, Picker, TextInput, inputClass, type PickerOption} from "@/components/studio/fields";
-import {IconButton, Segmented} from "@/components/studio/primitives";
+import {ColorInput, NumberInput, Picker, inputClass, type PickerOption} from "@/components/studio/fields";
+import {IconButton} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 
 // Inspector controls specific to screens: project file pickers (images with
-// thumbnails, fonts, sounds), Player data paths with completion, and the
-// action picker driven by the Player's typed action table.
+// thumbnails, fonts, sounds) and Player data paths with completion. The
+// action picker is ActionField.tsx.
 
 const relative = (root: string, path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
 
@@ -175,115 +174,6 @@ export function itemFieldsFor(path: string | undefined, uiData: Record<string, J
     return [...fields];
   }
   return [];
-}
-
-export interface ActionValue {
-  id: string;
-  arguments?: Record<string, JsonValue>;
-}
-
-/** Picks a Player action (or any id) and edits its typed argument. */
-export function ActionField({value, onCommit, routes, inTemplate}: {
-  value: ActionValue | undefined;
-  onCommit(value: ActionValue | undefined): void;
-  routes: string[];
-  inTemplate?: boolean;
-}) {
-  const t = useT(screens);
-  const locale = useLocale((state) => state.locale);
-  const contract = useScreenContract((state) => state.contract);
-  const table = contract.playerActions;
-  const options = useMemo(() => Object.entries(table).map(([id, spec]): PickerOption => ({
-    value: id, label: actionLabel(locale, id), detail: id, group: spec.category, keywords: `${id} ${spec.category} ${actionLabel(locale, id)}`,
-  })), [table, locale]);
-  const argument = value ? actionArgument(table, value.id) : undefined;
-  const current = value && argument ? value.arguments?.[argument.key] : undefined;
-  const setArgument = (next: JsonValue | undefined) => {
-    if (!value || !argument) return;
-    onCommit({id: value.id, arguments: next === undefined ? {} : {[argument.key]: next}});
-  };
-  const options2 = contract.options;
-  return (
-    <div className="space-y-1.5">
-      <Picker
-        value={value?.id}
-        options={options}
-        allowCustom
-        emptyLabel={t("action.none")}
-        placeholder={t("action.choose")}
-        onCommit={(id) => onCommit(id ? {id, arguments: {}} : undefined)}
-        renderValue={(option) => (
-          <span className={cn("min-w-0 flex-1 truncate", !value && "text-faint-foreground")}>
-            {value ? <>{option?.label ?? value.id} <span className="font-mono text-2xs text-faint-foreground">{option ? value.id : ""}</span></> : t("action.choose")}
-          </span>
-        )}
-      />
-      {value && argument && (
-        <ArgumentEditor
-          id={value.id}
-          type={argument.type}
-          name={argument.key}
-          value={current}
-          onCommit={setArgument}
-          routes={routes}
-          options={Object.keys(options2)}
-          inTemplate={inTemplate}
-        />
-      )}
-      {value && !argument && Object.keys(value.arguments ?? {}).length > 0 && (
-        <p className="font-mono text-2xs text-faint-foreground">{JSON.stringify(value.arguments)}</p>
-      )}
-    </div>
-  );
-}
-
-function ArgumentEditor({id, type, name, value, onCommit, routes, options, inTemplate}: {
-  id: string;
-  type: ArgumentType;
-  name: string;
-  value: JsonValue | undefined;
-  onCommit(value: JsonValue | undefined): void;
-  routes: string[];
-  options: string[];
-  inTemplate?: boolean;
-}) {
-  const t = useT(screens);
-  const label = <span className="mb-1 block text-2xs text-faint-foreground">{t("action.argument", {name})}</span>;
-  if (id === "screen.open") {
-    return <div>{label}<Picker value={typeof value === "string" ? value : undefined} options={routes.map((route) => ({value: route, label: route}))} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.route")} /></div>;
-  }
-  if (id === "option.set") {
-    const [key, number] = typeof value === "string" ? value.split("=") : ["", ""];
-    return (
-      <div className="grid grid-cols-[1fr_72px] gap-1">
-        <Picker value={key || undefined} options={options.map((option) => ({value: option, label: option}))} allowCustom placeholder={t("action.option")} onCommit={(next) => onCommit(next ? `${next}=${number || 0}` : undefined)} />
-        <NumberInput value={number === "" || number === undefined ? undefined : Number(number)} onCommit={(next) => key && onCommit(`${key}=${Math.round(next ?? 0)}`)} />
-      </div>
-    );
-  }
-  if (type === "boolean") {
-    return <div>{label}<Segmented value={value === true ? "on" : value === false ? "off" : undefined} options={[{value: "on", label: t("value.on")}, {value: "off", label: t("value.off")}]} onChange={(next) => onCommit(next === "on")} /></div>;
-  }
-  if (type === "integer") {
-    const placeholder = typeof value === "string" && value.startsWith("$");
-    return (
-      <div>
-        {label}
-        <div className="flex items-center gap-1">
-          {placeholder ? (
-            <TextInput value={value as string} mono onCommit={(next) => onCommit(next.startsWith("$") ? next : Number.isFinite(Number(next)) ? Math.round(Number(next)) : undefined)} />
-          ) : (
-            <NumberInput value={typeof value === "number" ? value : undefined} onCommit={(next) => onCommit(next === undefined ? undefined : Math.round(next))} />
-          )}
-          {inTemplate && (
-            <Segmented size="xs" value={placeholder ? (value as string) : "fixed"} options={[{value: "fixed", label: "#"}, {value: "$key", label: "$key"}, {value: "$index", label: "$index"}]}
-              onChange={(next) => onCommit(next === "fixed" ? 0 : next)} />
-          )}
-        </div>
-      </div>
-    );
-  }
-  return <div>{label}<TextInput value={typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value)} onCommit={(next) => onCommit(next === "" ? undefined : next)} /></div>;
 }
 
 /** The localized name of an action id, or the id itself. */

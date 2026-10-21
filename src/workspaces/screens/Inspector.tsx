@@ -27,8 +27,9 @@ import {AnimationSection} from "./AnimationSection";
 import {ScreenAnimationSection} from "./ScreenAnimationSection";
 import type {PlaybackContext, ScreenClips} from "@/lib/screens/screen-motion";
 import {
-  ActionField, ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, itemFieldsFor, type ActionValue,
+  ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, itemFieldsFor,
 } from "./fields";
+import {ActionField, type ActionValue} from "./ActionField";
 import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
 
 const mixed = Symbol("mixed");
@@ -132,7 +133,13 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
     }
     return [];
   }, [single, scene, uiData]);
-  const inTemplate = itemFields.length > 0;
+  // $index/$key action arguments work anywhere inside an item template, known fields or not.
+  const inTemplate = useMemo(() => {
+    if (!single) return false;
+    for (let cursor = single.parentId ? scene.byId.get(single.parentId) : undefined; cursor; cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined)
+      if (nodeSpecs[cursor.node.type].flow === "items") return true;
+    return false;
+  }, [single, scene]);
 
   const name = single ? nodeName(single.node) : "";
   const required = single ? playerName(route, name) : null;

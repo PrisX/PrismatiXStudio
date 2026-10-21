@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
-  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, CircleAlert, ClipboardPaste, Code2, Copy,
+  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy,
   Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
   Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
 } from "lucide-react";
@@ -27,7 +27,7 @@ import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
-import {cloneWithNewIds, isStudioDocument, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {cloneWithNewIds, isStudioDocument, nodeName, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {
   addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, topLevel, ungroup,
   type AlignEdge, type Arrange,
@@ -54,6 +54,9 @@ import {useProjectFont, type RenderContext} from "./render";
 import {AnimationTimeline, MotionPlayer} from "./AnimationTimeline";
 import {buildShowTimeline} from "@/lib/screens/motion";
 import {usePlaybackContext, useScreenClips} from "./screen-animation";
+import {issueText, revealSource} from "./ActionField";
+import {actionProblems} from "@/lib/screens/action-catalog";
+import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -567,11 +570,38 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     }
     return bestIndex === undefined ? undefined : compileState.byIndex.get(bestIndex);
   }, [owned, generatedLines, compileState]);
+  // Actions checked live, as the SDK checks them at build (extension and host Action arguments).
+  const actionCatalog = useActionCatalog();
+  const actionItems = useMemo((): ProblemItem[] => {
+    if (!doc) return [];
+    return actionProblems(doc, actionCatalog, contract.playerActions, actionCatalog.playerNamespaces).map((problem) => {
+      const {action, issue, status} = problem;
+      const node = action.node;
+      const index = compileState.indexOf.get(node.id);
+      const line = owned ? generatedLines.get(node.id) : index === undefined ? undefined : compileState.sources[index]?.line;
+      const where = `${nodeName(node)}${action.prop === "backdropAction" ? " (backdrop)" : ""}`;
+      const namespace = action.id.includes(".") ? action.id.slice(0, action.id.indexOf(".")) : action.id;
+      const message = issue
+        ? issueText(t, issue, problem.declaration?.parameters.find((parameter) => parameter.name === issue.parameter))
+        : status.kind === "unregistered" ? t("action.status.unregistered", {file: status.action.source.kind === "extension" ? status.action.source.rel : "", id: action.id})
+        : status.kind === "notPlayer" ? t("action.status.notPlayer", {id: action.id, namespace})
+        : t("action.status.unknown", {id: action.id});
+      const source = problem.declaration?.source;
+      return {
+        severity: problem.severity, code: problem.code, message, line, nodeId: node.id,
+        details: issue ? `${where}: ${action.id}.${issue.parameter}` : `${where}: ${action.id}`,
+        reveal: status.kind === "notPlayer" ? undefined : () => revealSource(source, action.id),
+      };
+    });
+  }, [doc, actionCatalog, contract.playerActions, owned, generatedLines, compileState.indexOf, compileState.sources, t]);
   const diagnostics = useMemo(() => {
-    const own = projectDiagnostics.filter((item) => item.file === tsxPath || item.file === entry.path).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined}));
-    const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line));
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details}))];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path]);
+    // The live check covers what the SDK reports for button clicks; its copy is stale after an edit.
+    const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
+      (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
+    const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined}));
+    const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item));
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details})), ...actionItems] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems]);
 
   // Reveal at a line.
   useEffect(() => {
@@ -929,7 +959,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
           </>
         )}
         <ProblemsBar diagnostics={diagnostics} onPick={(item) => {
-          const id = nodeAtLine(item.line);
+          const id = item.nodeId ?? nodeAtLine(item.line);
           if (id) useScreenEditor.getState().select([id]);
           else void openExternally(tsxPath, item.line);
         }} onOpenLine={(line) => void openExternally(tsxPath, line)} />
@@ -965,6 +995,10 @@ interface ProblemItem {
   message: string;
   line?: number;
   details?: string;
+  /** The control it is about, when known without a line. */
+  nodeId?: string;
+  /** Shows where to fix it (the extension that declares an action). */
+  reveal?: () => void;
 }
 
 function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemItem[]; onPick(item: ProblemItem): void; onOpenLine(line?: number): void}) {
@@ -995,6 +1029,11 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
                 <span className="text-foreground">{item.message}</span>
                 {item.details && <span className="block truncate text-2xs text-faint-foreground">{item.details}</span>}
               </button>
+              {item.reveal && (
+                <button type="button" onClick={item.reveal} className="flex shrink-0 items-center gap-0.5 text-2xs text-faint-foreground hover:text-foreground">
+                  {t("action.openExtension")}<ArrowUpRight className="size-3" />
+                </button>
+              )}
               <button type="button" onClick={() => onOpenLine(item.line)} className="shrink-0 font-mono text-2xs text-faint-foreground hover:text-foreground">{item.code}{item.line ? `:${item.line}` : ""}</button>
             </li>
           ))}
