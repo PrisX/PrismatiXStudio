@@ -1,18 +1,19 @@
 import * as React from "react";
 import {
-  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, MoreHorizontal, Plus, Settings2,
-  Trash2, Unlink, WandSparkles, Zap,
+  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, Plus,
+  ScanSearch, Settings2, Trash2, Unlink, WandSparkles, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
-import {fs} from "@/lib/host/bridge";
+import {cli, fs} from "@/lib/host/bridge";
 import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
-import {basename, dirname, useProject} from "@/lib/project/store";
+import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {
-  extensionCapabilities, handlerStub, scriptHandles, scriptTemplate, type DeclarationKind, type ExtensionAction,
+  extensionCapabilities, handlerStub, isTypeScriptSource, scriptHandles, scriptTemplate, usesTypeScript, withRuntimeImport,
+  type DeclarationKind, type ExtensionAction,
   type ExtensionCommand, type ExtensionManifest, type ManifestIssue,
 } from "@/lib/extensions/manifest";
 import type {ExtensionEntry} from "@/lib/extensions/discover";
@@ -25,7 +26,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
-import {CodeEditor} from "@/components/studio/code-editor";
+import {CodeEditor, scriptLanguage, type EditorDiagnostic} from "@/components/studio/code-editor";
 import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
@@ -58,7 +59,21 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
   }, [entry.entryPath, scriptExists]);
   const scriptText = scriptDoc?.text ?? null;
 
-  const write = (next: ExtensionManifest) => void useProject.getState().writeJson(entry.path, next);
+  // A TypeScript extension's prismatix-extension.d.ts types its handlers from
+  // the manifest: refresh it (`prismatix extension types`) once edits settle.
+  const typesTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(() => () => clearTimeout(typesTimer.current), []);
+  const write = (next: ExtensionManifest) => void useProject.getState().writeJson(entry.path, next).then(() => {
+    if (!usesTypeScript(next) || !entry.registered) return;
+    clearTimeout(typesTimer.current);
+    typesTimer.current = setTimeout(() => {
+      const root = useProject.getState().root;
+      if (!root) return;
+      void useProject.getState().saveAll()
+        .then(() => cli.exec(["extension", "types", entry.rel, "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000}))
+        .catch(() => undefined);
+    }, 1500);
+  });
   const openRaw = () => useNav.getState().show({workspace: "project", path: entry.path});
 
   if (entry.parseError || !manifest) {
@@ -111,8 +126,10 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
 
   const addHandler = (kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction) => {
     if (!entry.entryPath) return;
-    const stub = handlerStub(kind, declaration).join("\n");
-    const current = scriptText ?? "";
+    const typescript = isTypeScriptSource(entry.entryPath);
+    const stub = handlerStub(kind, declaration, typescript).join("\n");
+    let current = scriptText ?? "";
+    if (typescript) current = withRuntimeImport(current, kind === "command" ? "defineCommand" : "defineAction");
     useProject.getState().setText(entry.entryPath, `${current.replace(/\s*$/u, "")}${current.trim() ? "\n\n" : ""}${stub}\n`);
     toast.success(t("ext.handlerAdded", {id: declaration.id}));
   };
@@ -339,6 +356,30 @@ function ScriptView({entry, text, exists, onCreate, manifest}: {entry: Extension
   const shownText = active === entry.entryPath ? text : activeDoc?.text ?? null;
   const missing = [...(manifest.commands ?? []).map((command) => ({kind: "command" as const, id: command.id})), ...(manifest.actions ?? []).map((action) => ({kind: "action" as const, id: action.id}))]
     .filter((item) => text !== null && !scriptHandles(text, item.kind, item.id));
+  // What the last `prismatix validate` found in this extension's scripts:
+  // bundle errors (PXCLIEXT1xxx) and TypeScript/sandbox warnings (PXCLIEXT2xxx).
+  const diagnostics = useProject((state) => state.diagnostics);
+  const checking = useProject((state) => state.validation.state === "running");
+  const folder = dirname(entry.path);
+  const scriptFindings = React.useMemo(() => diagnostics.filter((item) =>
+    typeof item.code === "string" && item.code.startsWith("PXCLIEXT") && !!item.file &&
+    item.file.startsWith(`${folder}/`) && !item.file.endsWith(".pxextension")), [diagnostics, folder]);
+  const activeFindings = React.useMemo<EditorDiagnostic[]>(() => scriptFindings
+    .filter((item) => item.file === active && item.line !== undefined)
+    .map((item) => ({line: item.line!, ...(item.column === undefined ? {} : {column: item.column}),
+      ...(item.span?.end ? {endLine: item.span.end.line, endColumn: item.span.end.column} : {}),
+      severity: item.severity === "error" ? "error" as const : "warning" as const,
+      message: `${item.code}: ${item.message}${item.details && item.details !== item.message ? `\n${item.details}` : ""}`})), [scriptFindings, active]);
+  const [goto, setGoto] = React.useState<{line: number; column?: number; nonce: number} | null>(null);
+  const reveal = (item: Diagnostic) => {
+    if (!item.file) return;
+    if (item.file !== active && files.includes(item.file)) setActive(item.file);
+    else if (item.file !== active) {
+      void openExternally(item.file);
+      return;
+    }
+    if (item.line !== undefined) setGoto({line: item.line, ...(item.column === undefined ? {} : {column: item.column}), nonce: Date.now()});
+  };
 
   if (!entry.entryPath) return <EmptyState icon={FileWarning} title={t("script.noEntry")} />;
   if (!exists) {
@@ -361,13 +402,45 @@ function ScriptView({entry, text, exists, onCreate, manifest}: {entry: Extension
             {path.slice(dirname(entry.path).length + 1)}
           </button>
         ))}
-        <span className="ml-auto text-2xs text-faint-foreground">{t("script.sandbox")}</span>
+        <span className="ml-auto truncate text-2xs text-faint-foreground">
+          {isTypeScriptSource(entry.entryPath) ? t("script.sandbox.ts") : t("script.sandbox")}
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2 text-2xs"
+          disabled={checking}
+          title={t("script.check.hint")}
+          onClick={() => void useProject.getState().validate()}
+        >
+          {checking ? <Loader2 className="animate-spin" /> : <ScanSearch />} {checking ? t("script.checking") : t("script.check")}
+        </Button>
         {active && <OpenExternalButton path={active} />}
       </div>
       {missing.length > 0 && active === entry.entryPath && (
         <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-2xs text-warning">
           {t("script.missingHandlers", {ids: missing.map((item) => item.id).join(", ")})}
         </div>
+      )}
+      {scriptFindings.length > 0 && (
+        <ul className="hairline-b max-h-32 shrink-0 overflow-auto py-1" aria-label={t("script.findings", {count: scriptFindings.length})}>
+          {scriptFindings.map((item, index) => (
+            <li key={`${item.file}:${item.line}:${item.column}:${index}`}>
+              <button
+                type="button"
+                onClick={() => reveal(item)}
+                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-2xs hover:bg-white/[0.04]"
+              >
+                <CircleAlert className={cn("size-3 shrink-0 self-center", item.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
+                <span className="shrink-0 font-mono text-faint-foreground">
+                  {item.file!.slice(folder.length + 1)}{item.line !== undefined ? `:${item.line}` : ""}
+                </span>
+                <span className="min-w-0 truncate text-muted-foreground">{item.message}</span>
+                <span className="ml-auto shrink-0 font-mono text-faint-foreground">{item.code}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       <div className="min-h-0 flex-1">
         {shownText === null ? (
@@ -376,10 +449,12 @@ function ScriptView({entry, text, exists, onCreate, manifest}: {entry: Extension
           <CodeEditor
             key={active ?? ""}
             value={shownText}
-            language="javascript"
+            language={scriptLanguage(active)}
             onChange={(next) => active && useProject.getState().setText(active, next, {history: false})}
             className="h-full"
             ariaLabel={active ?? "script"}
+            diagnostics={activeFindings}
+            goto={goto}
           />
         )}
       </div>
@@ -398,7 +473,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
   const root = useProject((state) => state.root) ?? "";
   const folder = dirname(entry.path);
   const relativeToManifest = (path: string) => (path.startsWith(`${folder.slice(root.length + 1)}/`) ? path.slice(folder.length - root.length) : null);
-  const scripts = useFileOptions((path) => path.endsWith(".js") || path.endsWith(".mjs"))
+  const scripts = useFileOptions((path) => path.endsWith(".js") || path.endsWith(".mjs") || isTypeScriptSource(path))
     .map((option) => relativeToManifest(option.value))
     .filter((path): path is string => path !== null)
     .map((path) => ({value: path, label: path}));

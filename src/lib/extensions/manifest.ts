@@ -1,4 +1,4 @@
-// `.pxextension` manifests: the JavaScript runtime extensions a project
+// `.pxextension` manifests: the JavaScript/TypeScript runtime extensions a project
 // registers in prismatix.json `extensions`. Shapes and rules follow
 // Contracts/extension.schema.json plus the SDK's semantic checks
 // (authoring-sdk semantic.ts, PXSDKSEM11xx), re-implemented here so the
@@ -65,7 +65,8 @@ export interface ExtensionAction {
 export interface ExtensionManifest {
   format: "PrismatiXExtension";
   schemaRevision: 1;
-  language: "javascript";
+  /** TypeScript sources are bundled to JavaScript by the PrismatiX CLI when the game builds. */
+  language: "javascript" | "typescript";
   id: string;
   version: string;
   requiredEngineVersion: string;
@@ -86,7 +87,7 @@ export type IssueCode =
   | "engineRange" | "engineIncompatible" | "safePath" | "moduleJs" | "duplicate" | "capability" | "safetyIncomplete"
   | "safetyMissing" | "tooLong" | "rollback" | "reentry" | "parameterType" | "boolean" | "enumUnique" | "range"
   | "step" | "editorHint" | "actionCapability" | "actionNull" | "defaultType" | "actionEnum" | "hintMismatch"
-  | "array" | "macroClash" | "entryMissing" | "handlerMissing";
+  | "array" | "macroClash" | "entryMissing" | "handlerMissing" | "entryScript" | "declarationFile" | "moduleNeedsTs";
 
 export interface ManifestIssue {
   level: "error" | "warning";
@@ -223,7 +224,7 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     if (value[key] === undefined) error("required", key, {key});
   if (value.format !== undefined && value.format !== "PrismatiXExtension") error("format", "format");
   if (value.schemaRevision !== undefined && value.schemaRevision !== 1) error("schemaRevision", "schemaRevision");
-  if (value.language !== undefined && value.language !== "javascript") error("language", "language");
+  if (value.language !== undefined && value.language !== "javascript" && value.language !== "typescript") error("language", "language");
   if (value.id !== undefined && !(typeof value.id === "string" && identifier.test(value.id) && value.id.length <= 256)) error("identifier", "id", {value: String(value.id)});
   if (value.version !== undefined && !(typeof value.version === "string" && semver.test(value.version))) error("version", "version", {value: String(value.version)});
   if (value.requiredEngineVersion !== undefined) {
@@ -236,13 +237,19 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     }
   }
   if (value.entry !== undefined && !(typeof value.entry === "string" && safePath.test(value.entry))) error("safePath", "entry", {value: String(value.entry)});
+  else if (typeof value.entry === "string" && isDeclarationFile(value.entry)) error("declarationFile", "entry", {value: value.entry});
+  else if (typeof value.entry === "string" && !scriptPath.test(value.entry)) error("entryScript", "entry", {value: value.entry});
   if (value.modules !== undefined) {
     if (!Array.isArray(value.modules)) error("array", "modules");
     else {
       const seen = new Set<string>();
       value.modules.forEach((module, index) => {
         if (typeof module !== "string" || !safePath.test(module)) error("safePath", `modules[${index}]`, {value: String(module)});
-        else if (!module.endsWith(".js")) error("moduleJs", `modules[${index}]`, {value: module});
+        else if (isDeclarationFile(module)) error("declarationFile", `modules[${index}]`, {value: module});
+        else if (!scriptPath.test(module)) error("moduleJs", `modules[${index}]`, {value: module});
+        // A JavaScript entry runs unbundled, so it cannot import TypeScript (SDK PXSDKSEM1125).
+        else if (isTypeScriptSource(module) && typeof value.entry === "string" && value.entry.endsWith(".js"))
+          error("moduleNeedsTs", `modules[${index}]`, {value: module});
         if (typeof module === "string" && seen.has(module)) error("duplicate", `modules[${index}]`, {value: module});
         seen.add(String(module));
       });
@@ -354,6 +361,34 @@ export function issuesAt(issues: readonly ManifestIssue[], prefix: string): Mani
   return issues.filter((issue) => issue.at === prefix || issue.at.startsWith(`${prefix}.`) || issue.at.startsWith(`${prefix}[`));
 }
 
+// Languages -----------------------------------------------------------------------
+
+/** An entry or module: JavaScript as is, or TypeScript the CLI bundles. */
+const scriptPath = /\.(?:js|ts)$/u;
+
+function isDeclarationFile(path: string): boolean {
+  return /\.d\.ts$/iu.test(path);
+}
+
+/** A TypeScript source the CLI bundles (not a declaration file). */
+export function isTypeScriptSource(path: string | null | undefined): boolean {
+  return !!path && /\.ts$/iu.test(path) && !isDeclarationFile(path);
+}
+
+/** Whether the build bundles this extension from TypeScript (SDK extensionUsesTypeScript). */
+export function usesTypeScript(manifest: Pick<ExtensionManifest, "entry" | "modules">): boolean {
+  return [manifest.entry, ...(manifest.modules ?? [])].some((path) => isTypeScriptSource(path));
+}
+
+/** Adds `name` to the file's `@prismatix/runtime` import (or adds one). */
+export function withRuntimeImport(script: string, name: string): string {
+  const imported = /import\s*\{([^}]*)\}\s*from\s*["']@prismatix\/runtime["'];?/u.exec(script);
+  const names = imported ? imported[1]!.split(",").map((item) => item.trim()).filter(Boolean) : [];
+  if (names.includes(name)) return script;
+  if (imported) return script.replace(imported[0], `import {${[...names, name].sort().join(", ")}} from "@prismatix/runtime";`);
+  return `import {${name}} from "@prismatix/runtime";\n${script}`;
+}
+
 // Templates -----------------------------------------------------------------------
 
 export const fullSafety: ExtensionSafety = {previewSafe: true, deterministic: true, seekSafe: true, rollbackSafe: true};
@@ -400,6 +435,24 @@ export function manifestTemplate(id: string, entry: string, engineVersion: strin
 }
 
 export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string): string {
+  if (isTypeScriptSource(manifest.entry)) {
+    const imports = ["createPrismatiXContext", ...(manifest.actions.length > 0 ? ["defineAction"] : []),
+      ...(manifest.commands.length > 0 ? ["defineCommand"] : [])];
+    return [
+      `// ${manifest.id}: a PrismatiX runtime extension.`,
+      "//",
+      "// The build bundles this file and what it imports into one JavaScript module;",
+      "// the game runs it in its sandboxed JavaScript host (QuickJS). There is no",
+      "// Node.js or DOM there; Date is undefined and Math.random throws.",
+      `// Every command and Action declared in ${manifestFile} needs a handler below.`,
+      `import {${imports.join(", ")}} from "@prismatix/runtime";`,
+      "",
+      "const ctx = createPrismatiXContext();",
+      "",
+      ...manifest.commands.flatMap((command) => [...handlerStub("command", command, true), ""]),
+      ...manifest.actions.flatMap((action) => [...handlerStub("action", action, true), ""]),
+    ].join("\n");
+  }
   const lines = [
     `// ${manifest.id}: a PrismatiX runtime extension.`,
     "//",
@@ -420,9 +473,27 @@ export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string
   return lines.join("\n");
 }
 
-/** A handler skeleton for one declaration. */
-export function handlerStub(kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction): string[] {
+/**
+ * A handler skeleton for one declaration. TypeScript stubs match what
+ * `prismatix extension create` writes (defineCommand/defineAction with `ctx`).
+ */
+export function handlerStub(kind: DeclarationKind, declaration: ExtensionCommand | ExtensionAction, typescript = false): string[] {
   const names = declaration.parameters.map((parameter) => parameter.name);
+  if (typescript) {
+    const id = JSON.stringify(declaration.id);
+    const define = kind === "command" ? "defineCommand" : "defineAction";
+    const awaits = kind === "command" && (declaration as ExtensionCommand).await === true;
+    const parameters = kind === "action"
+      ? `(${names.length === 0 ? "_args" : `{${names.join(", ")}}`}, context)`
+      : names.length === 0 ? "()" : `({${names.join(", ")}})`;
+    const body = declaration.id.endsWith(".notify") && names.includes("message")
+      ? [`  ctx.log.info(${id}, message);`, `  await ctx.events.emit(${id}, {message});`, "  await ctx.time.wait(0);"]
+      : kind === "action" && names.length === 1 && names[0] === "route"
+        ? ["  if (!context.preview) ctx.ui.showModal(route);"]
+        : [`  ctx.log.info(${[id, ...names, ...(kind === "action" ? ["context.route"] : [])].join(", ")});`,
+          ...(awaits ? ["  await ctx.time.wait(0);"] : [])];
+    return [`${define}(${id}, ${awaits ? "async " : ""}${parameters} => {`, ...body, "});"];
+  }
   const args = names.length > 0 ? `{${names.join(", ")}}` : "()";
   const head = kind === "command" ? "Engine.RegisterCommand" : "Engine.RegisterAction";
   const isAsync = kind === "command" && (declaration as ExtensionCommand).await === true;

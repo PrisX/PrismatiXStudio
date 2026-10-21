@@ -3,8 +3,8 @@ import {Loader2} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
-import {fs} from "@/lib/host/bridge";
-import {historyStep} from "@/lib/project/history";
+import {cli, fs} from "@/lib/host/bridge";
+import {currentText, historyStep, recordDiskChange} from "@/lib/project/history";
 import {join, useProject} from "@/lib/project/store";
 import {manifestTemplate, namespaceFor, scriptTemplate} from "@/lib/extensions/manifest";
 import {reservedStoryNames, type MacroDefinition, type ProjectStory} from "@/lib/extensions/stories";
@@ -13,6 +13,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {IssueLine, Snippet} from "@/components/studio/form-bits";
+import {Segmented} from "@/components/studio/primitives";
 import {extensionsHistory} from "./history";
 import {appendToStory} from "./MacroEditor";
 
@@ -21,7 +22,22 @@ const noMacroFiles: string[] = [];
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-/** Creates `<folder>/<id>.pxextension` and `<id>.js` from the template and registers it. */
+type ExtensionLanguage = "typescript" | "javascript";
+
+/** What `prismatix extension create --json` prints. */
+interface CreatedExtension {
+  created?: string[];
+  updated?: string[];
+  manifest?: string;
+}
+
+/**
+ * Creates an extension with the project's CLI (`prismatix extension create`),
+ * so Studio and the terminal scaffold the same files: `<folder>/<id>.pxextension`
+ * and `main.ts` (with tsconfig.json and the typed prismatix-extension.d.ts) or
+ * `main.js`, registered in prismatix.json. Without a CLI, a JavaScript
+ * extension is written from the same template here.
+ */
 export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated}: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -31,42 +47,79 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const [id, setId] = React.useState("my-extension");
-  const [folder, setFolder] = React.useState("Content/Extensions");
+  const [folderEdit, setFolderEdit] = React.useState<string | null>(null);
+  const [language, setLanguage] = React.useState<ExtensionLanguage>("typescript");
+  const [hasCli, setHasCli] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
-    if (open) {
-      setError(null);
-      setBusy(false);
-    }
-  }, [open]);
+    if (!open) return;
+    setError(null);
+    setBusy(false);
+    setFolderEdit(null);
+    let cancelled = false;
+    void cli.locate(root || undefined).then((located) => {
+      if (!cancelled) setHasCli(located.cli !== null);
+    }).catch(() => {
+      if (!cancelled) setHasCli(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, root]);
+  // TypeScript is bundled by the CLI when the game builds; without one only JavaScript works.
+  const effectiveLanguage: ExtensionLanguage = hasCli === false ? "javascript" : language;
+  const folder = folderEdit ?? `Content/Extensions/${id}`;
   const validId = identifier.test(id);
   const validFolder = isSafeAuthorPath(folder);
   const manifestRel = `${folder}/${id}.pxextension`;
-  const scriptName = `${id}.js`;
-  const preview = manifestTemplate(id, scriptName, engineVersion);
+  const entryName = effectiveLanguage === "typescript" ? "main.ts" : "main.js";
+  const preview = manifestTemplate(id, entryName, engineVersion);
+  const files = [manifestRel, `${folder}/${entryName}`,
+    ...(effectiveLanguage === "typescript" ? [`${folder}/tsconfig.json`, `${folder}/prismatix-extension.d.ts`] : [])];
+
+  const createWithCli = async () => {
+    const store = useProject.getState();
+    await store.saveAll();
+    const manifestBefore = store.manifestPath ? await currentText(store.manifestPath) : null;
+    const packagePath = join(root, "package.json");
+    const packageBefore = await currentText(packagePath);
+    const args = ["extension", "create", id, "--lang", effectiveLanguage === "typescript" ? "ts" : "js",
+      "--dir", folder, "--project", root, "--json"];
+    const result = await cli.exec(args, {projectRoot: root, timeoutMs: 60_000});
+    const record = result.records.find((item) => Array.isArray((item as CreatedExtension).created)) as CreatedExtension | undefined;
+    if (result.code !== 0 || !record) {
+      const failure = result.records.find((item) => item.severity === "error");
+      throw new Error(failure?.details ?? failure?.message ?? (result.stderr.trim() || `extension create exited with ${result.code}`));
+    }
+    await store.reload();
+    // Inside the undo step: what the CLI made can be taken back in one go.
+    for (const created of record.created ?? []) await recordDiskChange(join(root, created), null);
+    if ((record.updated ?? []).includes("package.json")) await recordDiskChange(packagePath, packageBefore);
+    if (store.manifestPath) await recordDiskChange(store.manifestPath, manifestBefore);
+    return join(root, record.manifest ?? manifestRel);
+  };
+
+  const createHere = async () => {
+    const manifestPath = join(root, manifestRel);
+    const scriptPath = join(root, folder, entryName);
+    for (const path of [manifestPath, scriptPath])
+      if ((await fs.stat(path)).exists) throw new Error(t("new.exists", {path: path.slice(root.length + 1)}));
+    await fs.mkdir(join(root, folder));
+    await useProject.getState().writeJson(manifestPath, preview);
+    useProject.getState().setText(scriptPath, scriptTemplate(preview, `${id}.pxextension`), {immediate: true});
+    await useProject.getState().saveAll();
+    const registered = useProject.getState().manifest?.extensions ?? [];
+    await patchManifest(["extensions"], [...registered.filter((item) => item !== manifestRel), manifestRel]);
+    return manifestPath;
+  };
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      const manifestPath = join(root, manifestRel);
-      const scriptPath = join(root, folder, scriptName);
-      for (const path of [manifestPath, scriptPath]) {
-        if ((await fs.stat(path)).exists) {
-          setError(t("new.exists", {path: path.slice(root.length + 1)}));
-          return;
-        }
-      }
-      // One undo step: both files go to the project trash and the registration comes off.
-      await historyStep(extensionsHistory, t("new.created", {id}), async () => {
-        await fs.mkdir(join(root, folder));
-        await useProject.getState().writeJson(manifestPath, preview);
-        useProject.getState().setText(scriptPath, scriptTemplate(preview, `${id}.pxextension`), {immediate: true});
-        await useProject.getState().saveAll();
-        const registered = useProject.getState().manifest?.extensions ?? [];
-        await patchManifest(["extensions"], [...registered.filter((item) => item !== manifestRel), manifestRel]);
-      });
+      const manifestPath = await historyStep(extensionsHistory, t("new.created", {id}),
+        () => (hasCli ? createWithCli() : createHere()));
       toast.success(t("new.created", {id}));
       onOpenChange(false);
       onCreated(manifestPath);
@@ -89,20 +142,31 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
             <TextInput mono value={id} live onCommit={setId} autoFocus />
           </Field>
           {!validId && <IssueLine level="error">{t("new.id.invalid")}</IssueLine>}
+          <Field label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
+            <Segmented<ExtensionLanguage>
+              value={effectiveLanguage}
+              onChange={setLanguage}
+              options={[
+                {value: "typescript", label: "TypeScript", title: t("new.language.ts.hint")},
+                {value: "javascript", label: "JavaScript", title: t("new.language.js.hint")},
+              ]}
+            />
+          </Field>
+          {hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
           <Field label={t("new.folder")}>
-            <TextInput mono value={folder} live onCommit={(value) => setFolder(value.replace(/\/+$/u, ""))} />
+            <TextInput mono value={folder} live onCommit={(value) => setFolderEdit(value.replace(/\/+$/u, ""))} />
           </Field>
           {!validFolder && <IssueLine level="error">{t("new.folder.invalid")}</IssueLine>}
           <div className="space-y-1">
             <span className="text-2xs text-faint-foreground">{t("new.files")}</span>
-            <Snippet>{`${manifestRel}\n${folder}/${scriptName}`}</Snippet>
+            <Snippet>{files.join("\n")}</Snippet>
             <p className="text-2xs leading-snug text-faint-foreground">{t("new.contents", {command: preview.commands[0]!.id, action: preview.actions[0]!.id})}</p>
           </div>
           {error && <IssueLine level="error">{error}</IssueLine>}
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("dialog.cancel")}</Button>
-          <Button size="sm" disabled={!validId || !validFolder || busy} onClick={() => void create()}>
+          <Button size="sm" disabled={!validId || !validFolder || busy || hasCli === null} onClick={() => void create()}>
             {busy && <Loader2 className="animate-spin" />} {t("new.create")}
           </Button>
         </DialogFooter>
