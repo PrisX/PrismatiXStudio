@@ -79,6 +79,12 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
         setError(result.stderr.trim().split("\n").slice(-3).join("\n") || t("create.failed"));
         return;
       }
+      // An empty project still opens on one background (the sample brings its own).
+      if (!sample) {
+        const {addStarterBackground} = await import("@/components/library/starter");
+        await addStarterBackground(folder, {titleBackdrop: look === "builtin"})
+          .catch((failure: unknown) => toast.error(t("create.starterFailed", {message: (failure as Error).message})));
+      }
       onOpenChange(false);
       await openProject(folder);
       const set = look === "builtin" ? undefined : findItem(`set-${look}`);
