@@ -9,6 +9,7 @@ the single source of truth; every workspace is a lossless view of them.
 PrismatiXStudio/
 ├── bridge/                 Node process: files, SDK, CLI, shell (HTTP on 127.0.0.1)
 │   ├── server.ts           routes /bridge/rpc, /bridge/events (SSE), /bridge/file
+│   ├── transfer.ts         PUT /bridge/fs/write: raw file bytes, streamed to disk
 │   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
 │   └── methods-<area>.ts   optional per-area methods, merged automatically
 ├── src-tauri/              Rust shell: window, dialogs, starts the bridge
@@ -103,6 +104,11 @@ src-tauri/icons/app-icon.png`.
   a workspace reacts to `useNav((s) => s.reveal)` when `reveal.workspace` is its id.
 - **Play from here**: `useStoryCursor.getState().set(sceneId, line)` while the
   author works in a Story; the title-bar Play button and F5 start there.
+- **File bytes never travel as base64 in JSON.** `fs.read`/`fs.write` carry text;
+  binary files are read with `fs.readBytes` (GET `/bridge/file`) and written with
+  `fs.writeBytes` / `fs.writeBytesMany` (PUT `/bridge/fs/write`, octet-stream,
+  atomic, at most 4 GiB). Files that are already on disk are copied by the bridge
+  (`fs.import`, `fs.copy`, `assets.copyMany`) and never pass through the page.
 - **Bridge additions**: put new methods in `bridge/methods-<area>.ts`
   (`export const methods = {"area.name": async (params, context) => ...}`) and
   typed client wrappers in `src/lib/<area>/` — do not edit `bridge/methods.ts`.

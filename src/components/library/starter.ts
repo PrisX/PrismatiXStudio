@@ -1,7 +1,7 @@
 import {cli, fs} from "@/lib/host/bridge";
 import type {ProjectManifest} from "@/lib/project/types";
 import {starterBackground, withOpeningBackground, withStarterBackground, withTitleBackdrop} from "@/lib/library/starter";
-import {libraryAssetBase64, libraryAssetUrl} from "./assets";
+import {libraryAssetBlob, libraryAssetUrl} from "./assets";
 
 // Puts the starter background into a project `prismatix create --empty` just
 // made, on disk, before the Studio opens it: the picture, its provenance, the
@@ -18,7 +18,7 @@ export async function addStarterBackground(root: string, options: {titleBackdrop
   const manifestPath = abs("prismatix.json");
   const manifest = JSON.parse(await fs.read(manifestPath)) as ProjectManifest;
 
-  await fs.writeBase64(abs(starterBackground.path), await libraryAssetBase64(starterBackground.key));
+  await fs.writeBytes(abs(starterBackground.path), await libraryAssetBlob(starterBackground.key));
   const url = libraryAssetUrl(starterBackground.provenanceKey);
   if (!url) throw new Error(`library asset ${starterBackground.provenanceKey} is missing`);
   const notice = await (await fetch(url)).text();

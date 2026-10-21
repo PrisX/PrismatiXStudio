@@ -9,12 +9,14 @@ export function libraryAssetUrl(key: string): string | undefined {
   return urls[`${prefix}${key}`];
 }
 
-/** The file's bytes as base64, for fs.writeBase64. */
-export async function libraryAssetBase64(key: string): Promise<string> {
+/**
+ * The file's bytes, for fs.writeBytes. The library ships inside the app (it
+ * is not a folder on disk the bridge could copy from), so the page sends it.
+ */
+export async function libraryAssetBlob(key: string): Promise<Blob> {
   const url = libraryAssetUrl(key);
   if (!url) throw new Error(`library asset ${key} is missing`);
-  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-  return btoa(binary);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`library asset ${key} could not be read (${response.status})`);
+  return response.blob();
 }

@@ -255,18 +255,6 @@ export async function findDuplicates(items: ImportItem[], library: Library | nul
 
 // Copying ----------------------------------------------------------------------
 
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const value = String(reader.result);
-      resolve(value.slice(value.indexOf(",") + 1));
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export interface ImportProgress {
   done: number;
   total: number;
@@ -312,42 +300,29 @@ export async function runImport(plan: ImportPlan, root: string, onProgress: (pro
     report();
   }
 
+  // Files from a browser drop or picker stream straight from the File to the
+  // bridge (PUT /bridge/fs/write), a few at a time.
   const fromBrowser = plan.items.filter((entry) => entry.item.source.type === "file");
-  let batch: {entry: PlannedItem; content: string}[] = [];
-  let batchBytes = 0;
-  const flush = async () => {
-    if (batch.length === 0) return;
-    try {
-      const written = await fs.writeBase64Many(batch.map((item) => ({path: `${root}/${item.entry.destination}`, content: item.content})));
-      written.forEach((path, position) => {
+  let next = 0;
+  const upload = async () => {
+    while (next < fromBrowser.length && !signal.cancelled) {
+      const entry = fromBrowser[next++]!;
+      const wanted = `${root}/${entry.destination}`;
+      try {
+        const {path} = await fs.writeBytes(wanted, (entry.item.source as {file: File}).file, {unique: true});
         result.imported.push(path);
-        result.placed.push({path, item: batch[position]!.entry.item});
-        if (path !== `${root}/${batch[position]!.entry.destination}`) result.renamed += 1;
-      });
-    } catch (error) {
-      for (const item of batch) result.failed.push({name: item.entry.item.rel, error: (error as Error).message});
-    }
-    done += batch.length;
-    bytes += batchBytes;
-    batch = [];
-    batchBytes = 0;
-    report();
-  };
-  for (const entry of fromBrowser) {
-    if (signal.cancelled) {
-      result.cancelled = true;
-      return result;
-    }
-    try {
-      batch.push({entry, content: await readBase64((entry.item.source as {file: File}).file)});
-      batchBytes += entry.item.size;
-    } catch (error) {
-      result.failed.push({name: entry.item.rel, error: (error as Error).message});
+        result.placed.push({path, item: entry.item});
+        if (path !== wanted) result.renamed += 1;
+      } catch (error) {
+        result.failed.push({name: entry.item.rel, error: (error as Error).message});
+      }
       done += 1;
+      bytes += entry.item.size;
+      report();
     }
-    if (batchBytes > 12 * 1024 * 1024 || batch.length >= 40) await flush();
-  }
-  await flush();
+  };
+  await Promise.all(Array.from({length: Math.min(3, fromBrowser.length)}, upload));
+  if (signal.cancelled) result.cancelled = true;
   return result;
 }
 

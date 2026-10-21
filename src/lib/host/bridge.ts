@@ -41,6 +41,12 @@ export class BridgeError extends Error {
   }
 }
 
+async function failure(response: Response): Promise<BridgeError> {
+  const body = (await response.json().catch(() => null)) as {error?: {code: string; message: string}} | null;
+  if (body?.error) return new BridgeError(body.error.code, body.error.message);
+  return new BridgeError(`http-${response.status}`, `Bridge request failed (${response.status})`);
+}
+
 export async function call<T = unknown>(method: string, params?: unknown): Promise<T> {
   const {base, token} = await endpoint();
   const response = await fetch(`${base}/rpc`, {
@@ -48,10 +54,62 @@ export async function call<T = unknown>(method: string, params?: unknown): Promi
     headers: {"content-type": "application/json", "x-bridge-token": token},
     body: JSON.stringify({method, params}),
   });
-  if (!response.ok) throw new BridgeError(`http-${response.status}`, `Bridge request failed (${response.status})`);
+  if (!response.ok) throw await failure(response);
   const body = (await response.json()) as {result?: T; error?: {code: string; message: string}};
   if (body.error) throw new BridgeError(body.error.code, body.error.message);
   return body.result as T;
+}
+
+// Raw bytes ----------------------------------------------------------------------
+// Files travel as the request/response body (application/octet-stream), never
+// as base64 inside JSON: a File or Blob streams from disk to disk without
+// being copied into a JS string on either side.
+
+export type Bytes = Blob | ArrayBuffer;
+
+/** Writes bytes to `path` atomically; `unique` never overwrites (a taken name becomes name-2). */
+async function writeBytes(path: string, data: Bytes, options: {unique?: boolean} = {}): Promise<{path: string; size: number; mtime: number}> {
+  const {base, token} = await endpoint();
+  const response = await fetch(`${base}/fs/write${options.unique ? "?mode=unique" : ""}`, {
+    method: "PUT",
+    headers: {"content-type": "application/octet-stream", "x-bridge-token": token, "x-bridge-path": encodeURIComponent(path)},
+    body: data,
+  });
+  if (!response.ok) throw await failure(response);
+  const body = (await response.json()) as {result?: {path: string; size: number; mtime: number}; error?: {code: string; message: string}};
+  if (body.error) throw new BridgeError(body.error.code, body.error.message);
+  return body.result!;
+}
+
+/**
+ * New files that never overwrite; returns where each one landed, in order.
+ * A few uploads at a time: the page has six connections and the event stream
+ * holds one.
+ */
+async function writeBytesMany(files: readonly {path: string; data: Bytes}[]): Promise<string[]> {
+  const written: string[] = new Array<string>(files.length);
+  let failed: unknown = null;
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const index = next++;
+      try {
+        written[index] = (await writeBytes(files[index]!.path, files[index]!.data, {unique: true})).path;
+      } catch (error) {
+        failed ??= error;
+      }
+    }
+  };
+  await Promise.all(Array.from({length: Math.min(3, files.length)}, worker));
+  if (failed) throw failed;
+  return written;
+}
+
+async function readBytes(path: string): Promise<ArrayBuffer> {
+  const {base, token} = await endpoint();
+  const response = await fetch(`${base}/file?path=${encodeURIComponent(path)}`, {headers: {"x-bridge-token": token}, cache: "no-store"});
+  if (!response.ok) throw new BridgeError(response.status === 404 ? "ENOENT" : `http-${response.status}`, `Could not read ${path} (${response.status})`);
+  return response.arrayBuffer();
 }
 
 /** A URL that serves a project file's bytes, for <img>, <audio> and <video>. */
@@ -106,11 +164,13 @@ export interface FileEntry {
 }
 
 export const fs = {
+  /** A text file (UTF-8). */
   read: (path: string) => call<{content: string}>("fs.read", {path}).then((result) => result.content),
-  readBase64: (path: string) => call<{content: string}>("fs.read", {path, encoding: "base64"}).then((result) => result.content),
+  readBytes,
   readMany: (paths: string[]) => call<Record<string, string | null>>("fs.readMany", {paths}),
+  /** A text file (UTF-8), written atomically. */
   write: (path: string, content: string) => call<{mtime: number; size: number}>("fs.write", {path, content}),
-  writeBase64: (path: string, content: string) => call<{mtime: number; size: number}>("fs.write", {path, content, encoding: "base64"}),
+  writeBytes,
   list: (path: string, options: {recursive?: boolean; depth?: number; hidden?: boolean} = {}) =>
     call<FileEntry[]>("fs.list", {path, ...options}),
   stat: (path: string) => call<{exists: boolean; kind?: "file" | "directory"; size?: number; mtime?: number}>("fs.stat", {path}),
@@ -119,8 +179,9 @@ export const fs = {
   copy: (from: string, to: string) => call<{path: string}>("fs.copy", {from, to}),
   trash: (path: string, projectRoot: string) => call<{trashed: string}>("fs.trash", {path, projectRoot}),
   restore: (trashed: string, original: string) => call<boolean>("fs.restore", {trashed, original}),
+  /** Copies files on disk into `destination` (never through the page). */
   import: (sources: string[], destination: string) => call<{source: string; path: string}[]>("fs.import", {sources, destination}),
-  writeBase64Many: (files: {path: string; content: string}[]) => call<string[]>("fs.writeBase64Many", {files}),
+  writeBytesMany,
   watch: (root: string) => call<{id: string}>("fs.watch", {root}),
   unwatch: (id: string) => call<boolean>("fs.unwatch", {id}),
 };

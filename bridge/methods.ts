@@ -19,13 +19,17 @@ const isWindows = platform() === "win32";
 const ignoredNames = new Set(["node_modules", ".git", ".DS_Store", "Thumbs.db"]);
 const skippedAtRoot = new Set(["dist", "out", "release"]);
 
-function toPosix(value: string) {
+export function toPosix(value: string) {
   return value.replaceAll("\\", "/");
 }
 
 function requireAbsolute(value: unknown, name = "path"): string {
   if (typeof value !== "string" || !path.isAbsolute(value)) throw Object.assign(new Error(`${name} must be an absolute path`), {code: "bad-path"});
   return path.normalize(value);
+}
+
+function binaryElsewhere(encoding: string | undefined, where: string) {
+  if (encoding !== undefined && encoding !== "utf8") throw Object.assign(new Error(`fs.read/fs.write carry UTF-8 text only; binary files are ${where}`), {code: "binary-route"});
 }
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
@@ -43,7 +47,7 @@ export async function writeAtomic(file: string, data: string | Buffer) {
   await rename(temporary, file);
 }
 
-async function uniqueDestination(file: string) {
+export async function uniqueDestination(file: string) {
   if (!existsSync(file)) return file;
   const extension = path.extname(file);
   const stem = file.slice(0, file.length - extension.length);
@@ -300,10 +304,11 @@ export const methods: Record<string, Handler> = {
     return true;
   },
 
-  "fs.read": async (params: {path: string; encoding?: "utf8" | "base64"}) => {
-    const file = requireAbsolute(params.path);
-    const buffer = await readFile(file);
-    return {content: params.encoding === "base64" ? buffer.toString("base64") : buffer.toString("utf8")};
+  // Text only: bytes come from GET /bridge/file and go to PUT /bridge/fs/write
+  // (bridge/transfer.ts), raw, never as base64 inside JSON.
+  "fs.read": async (params: {path: string; encoding?: string}) => {
+    binaryElsewhere(params.encoding, "read with GET /bridge/file");
+    return {content: await readFile(requireAbsolute(params.path), "utf8")};
   },
   "fs.readMany": async (params: {paths: string[]}) => {
     const result: Record<string, string | null> = {};
@@ -316,9 +321,10 @@ export const methods: Record<string, Handler> = {
     }));
     return result;
   },
-  "fs.write": async (params: {path: string; content: string; encoding?: "utf8" | "base64"}) => {
+  "fs.write": async (params: {path: string; content: string; encoding?: string}) => {
+    binaryElsewhere(params.encoding, "written with PUT /bridge/fs/write");
     const file = requireAbsolute(params.path);
-    await writeAtomic(file, params.encoding === "base64" ? Buffer.from(params.content, "base64") : params.content);
+    await writeAtomic(file, params.content);
     const info = await stat(file);
     return {mtime: info.mtimeMs, size: info.size};
   },
@@ -381,15 +387,6 @@ export const methods: Record<string, Handler> = {
       imported.push({source: toPosix(from), path: toPosix(to)});
     }
     return imported;
-  },
-  "fs.writeBase64Many": async (params: {files: {path: string; content: string}[]}) => {
-    const written: string[] = [];
-    for (const file of params.files) {
-      const target = await uniqueDestination(requireAbsolute(file.path));
-      await writeAtomic(target, Buffer.from(file.content, "base64"));
-      written.push(toPosix(target));
-    }
-    return written;
   },
   "fs.watch": async (params: {root: string}, context) => {
     const root = requireAbsolute(params.root, "root");

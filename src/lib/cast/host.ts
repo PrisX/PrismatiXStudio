@@ -73,15 +73,6 @@ export function incomingPreview(item: IncomingFile): string {
   return item.kind === "path" ? fileUrl(item.path) : URL.createObjectURL(item.file);
 }
 
-function toBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/u, ""));
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsDataURL(file);
-  });
-}
-
 /**
  * Copies files into `destination` (absolute) without overwriting, and returns
  * where each one landed. Files already inside the project stay where they are.
@@ -98,9 +89,7 @@ export async function bringIntoProject(items: readonly IncomingFile[], destinati
     outside.forEach((item, index) => results.push({item, path: imported[index]?.path ?? join(destination, basename(item.path)), copied: true}));
   }
   if (browserFiles.length > 0) {
-    await fs.mkdir(destination);
-    const contents = await Promise.all(browserFiles.map((item) => toBase64(item.file)));
-    const written = await fs.writeBase64Many(browserFiles.map((item, index) => ({path: join(destination, item.file.name), content: contents[index]!})));
+    const written = await fs.writeBytesMany(browserFiles.map((item) => ({path: join(destination, item.file.name), data: item.file})));
     browserFiles.forEach((item, index) => results.push({item, path: written[index] ?? join(destination, item.file.name), copied: true}));
   }
   const order = new Map(items.map((item, index) => [item, index]));

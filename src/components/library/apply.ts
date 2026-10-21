@@ -13,7 +13,7 @@ import {useScreenEditor} from "@/lib/screens/editor";
 import {writeStudioScreen} from "@/lib/screens/project";
 import {playerName} from "@/lib/screens/player-names";
 import {boundStory, insertSnippet, undo as undoStory} from "@/workspaces/story/controller";
-import {libraryAssetBase64} from "./assets";
+import {libraryAssetBlob} from "./assets";
 
 // Adding a library item to the open project: the plan resolved against the
 // project's files, written through the project store (so autosave and undo
@@ -118,14 +118,14 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
       for (const screen of plan.screens) writeStudioScreen(abs(screen.studioPath), screen.doc, {immediate: true});
       for (const file of plan.texts) store.setText(abs(file.path), file.text, {immediate: true});
       if (plan.assets.length > 0) {
-        const files = await Promise.all(plan.assets.map(async (asset) => ({path: abs(asset.to), content: await libraryAssetBase64(asset.key)})));
-        await fs.writeBase64Many(files);
+        const files = await Promise.all(plan.assets.map(async (asset) => ({path: abs(asset.to), data: await libraryAssetBlob(asset.key)})));
+        await fs.writeBytesMany(files);
         addFileAction({
           async undo() {
             for (const file of files) await fs.trash(file.path, root).catch(() => undefined);
           },
           async redo() {
-            await fs.writeBase64Many(files);
+            await fs.writeBytesMany(files);
           },
         });
       }
@@ -155,7 +155,7 @@ async function insertPiece(item: LibraryItem, name: string): Promise<boolean> {
   const plan = previewPlan(item);
   const projectRoot = useProject.getState().root;
   if (plan && projectRoot && plan.assets.length > 0) {
-    await fs.writeBase64Many(await Promise.all(plan.assets.map(async (asset) => ({path: `${projectRoot}/${asset.to}`, content: await libraryAssetBase64(asset.key)}))));
+    await fs.writeBytesMany(await Promise.all(plan.assets.map(async (asset) => ({path: `${projectRoot}/${asset.to}`, data: await libraryAssetBlob(asset.key)}))));
     await useProject.getState().refreshFiles();
   }
   const editor = useScreenEditor.getState();

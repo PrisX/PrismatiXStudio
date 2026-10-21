@@ -3,6 +3,7 @@
 //   POST /bridge/rpc        {method, params} -> {result} | {error}
 //   GET  /bridge/events     server-sent events (process output, file changes)
 //   GET  /bridge/file?path= the bytes of a file, for <img>/<audio>/<video>
+//   PUT  /bridge/fs/write   raw bytes into a file (bridge/transfer.ts)
 // Every request carries the session token (header or `token` query).
 //
 // The Node.js running this file comes first on PATH for everything it starts
@@ -21,6 +22,7 @@ import {readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
+import {receiveFile} from "./transfer.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(`--${name}`);
@@ -40,6 +42,9 @@ const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRID
   process.env.PATH = [nodeDirectory, ...rest].join(path.delimiter);
   process.stderr.write(`PrismatiX bridge: node ${process.version} (${process.env.PRISMATIX_NODE_SOURCE ?? "dev"}) at ${process.execPath}\n`);
 }
+
+/** JSON requests carry text; files go through /fs/write. */
+const maxJsonBytes = 64 * 1024 * 1024;
 
 // Workspaces add their own methods in bridge/methods-<area>.ts files that
 // export `methods`; they are merged here so no shared file needs editing.
@@ -70,8 +75,8 @@ function cors(request: IncomingMessage, response: ServerResponse) {
   // Tauri serves the UI from tauri://localhost (macOS) or http://tauri.localhost (Windows).
   if (origin && /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost|http:\/\/(localhost|127\.0\.0\.1):\d+)$/u.test(origin)) {
     response.setHeader("Access-Control-Allow-Origin", origin);
-    response.setHeader("Access-Control-Allow-Headers", "content-type, x-bridge-token");
-    response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    response.setHeader("Access-Control-Allow-Headers", "content-type, x-bridge-token, x-bridge-path");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
   }
 }
 
@@ -79,9 +84,14 @@ function authorized(request: IncomingMessage, url: URL) {
   return request.headers["x-bridge-token"] === token || url.searchParams.get("token") === token;
 }
 
-async function readBody(request: IncomingMessage): Promise<string> {
+async function readBody(request: IncomingMessage): Promise<string | null> {
   const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > maxJsonBytes) return null;
+    chunks.push(chunk as Buffer);
+  }
   return Buffer.concat(chunks).toString("utf8");
 }
 
@@ -144,7 +154,13 @@ const server = createServer(async (request, response) => {
   const route = url.pathname.replace(/^\/bridge/u, "");
   try {
     if (route === "/rpc" && request.method === "POST") {
-      const {method, params} = JSON.parse(await readBody(request)) as {method: string; params?: unknown};
+      const body = await readBody(request);
+      if (body === null) {
+        response.writeHead(413, {"Content-Type": "application/json", Connection: "close"});
+        response.end(JSON.stringify({error: {code: "too-large", message: `Bridge requests are limited to ${maxJsonBytes} bytes; send files with PUT /bridge/fs/write`}}));
+        return;
+      }
+      const {method, params} = JSON.parse(body) as {method: string; params?: unknown};
       const handler = methods[method];
       if (!handler) {
         response.writeHead(404, {"Content-Type": "application/json"});
@@ -175,6 +191,10 @@ const server = createServer(async (request, response) => {
         clearInterval(keepAlive);
         clients.delete(response);
       });
+      return;
+    }
+    if (route === "/fs/write" && request.method === "PUT") {
+      await receiveFile(url, request, response);
       return;
     }
     if (route === "/file" && (request.method === "GET" || request.method === "HEAD")) {

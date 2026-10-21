@@ -109,7 +109,7 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
     if (!root) return;
     setBusy(true);
     try {
-      const written: {path: string; content: string}[] = [];
+      const written: {path: string; data: Blob}[] = [];
       for (const pattern of chosen) {
         const canvas = document.createElement("canvas");
         canvas.width = resolution.width;
@@ -117,15 +117,12 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
         canvas.getContext("2d")!.putImageData(new ImageData(generateRule(pattern, resolution.width, resolution.height) as Uint8ClampedArray<ArrayBuffer>, resolution.width, resolution.height), 0, 0);
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
         if (!blob) continue;
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        let binary = "";
-        for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-        written.push({path: join(root, folder, `${pattern}.png`), content: btoa(binary)});
+        written.push({path: join(root, folder, `${pattern}.png`), data: blob});
       }
       // One undo step: new images go to the project trash (ones written over stay), the search folder comes off.
       const fresh = written.map((item) => item.path).filter((path) => !useProject.getState().files.some((file) => file.path === path));
       await historyStep(motionHistory, t("rules.created", {count: written.length, folder}), async () => {
-        await fs.writeBase64Many(written);
+        await fs.writeBytesMany(written);
         let trashed: {trashed: string; original: string}[] = [];
         if (fresh.length > 0) addFileAction({
           undo: async () => {
