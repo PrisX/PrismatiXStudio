@@ -5,6 +5,10 @@
 //   GET  /bridge/file?path= the bytes of a file, for <img>/<audio>/<video>
 // Every request carries the session token (header or `token` query).
 //
+// The Node.js running this file comes first on PATH for everything it starts
+// (the prismatix CLI, pnpm/npm, test-play), so they all share one runtime: the
+// one bundled with the desktop app, or yours under `pnpm bridge`.
+//
 // Run: node bridge/server.ts [--port 0] [--token <t>] [--dev]
 // With --dev it listens on 47621 with the token "dev" so Vite can proxy to it.
 
@@ -28,6 +32,14 @@ const option = (name: string) => {
 const dev = flag("dev");
 const token = option("token") ?? (dev ? "dev" : randomBytes(24).toString("hex"));
 const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRIDGE_PORT ?? 47621 : 0));
+
+{
+  const nodeDirectory = path.dirname(process.execPath);
+  const same = (entry: string) => process.platform === "win32" ? entry.toLowerCase() === nodeDirectory.toLowerCase() : entry === nodeDirectory;
+  const rest = (process.env.PATH ?? "").split(path.delimiter).filter((entry) => entry && !same(path.resolve(entry)));
+  process.env.PATH = [nodeDirectory, ...rest].join(path.delimiter);
+  process.stderr.write(`PrismatiX bridge: node ${process.version} (${process.env.PRISMATIX_NODE_SOURCE ?? "dev"}) at ${process.execPath}\n`);
+}
 
 // Workspaces add their own methods in bridge/methods-<area>.ts files that
 // export `methods`; they are merged here so no shared file needs editing.

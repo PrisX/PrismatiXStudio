@@ -5,6 +5,13 @@
 // (it retries until the value is there). The bridge's stdin stays open for
 // the life of the app: when the shell exits the pipe closes and the bridge
 // exits too, and on a normal exit we also stop it explicitly.
+//
+// Node.js comes with the app: scripts/fetch-node.mjs puts a pinned runtime in
+// <resources>/node/ (node.exe + npm on Windows, bin/node + lib/node_modules/npm
+// elsewhere). Its folder goes first on PATH for the bridge, which keeps it
+// first for every CLI and package-manager process it starts. A Node.js the
+// user installed is only used by a development build (`pnpm tauri dev`), when
+// PRISMATIX_SYSTEM_NODE=1 asks for it, or when PRISMATIX_NODE names one.
 
 use std::env;
 use std::ffi::OsString;
@@ -24,6 +31,8 @@ use crate::applog;
 
 /// The oldest Node.js the bridge supports (it runs TypeScript directly).
 const MIN_NODE_MAJOR: u32 = 24;
+/// Set to 1 to use the system Node.js instead of the bundled one.
+const SYSTEM_NODE_VAR: &str = "PRISMATIX_SYSTEM_NODE";
 const HANDSHAKE: &str = "PRISMATIX_BRIDGE ";
 const NODE_DOWNLOAD: &str = "https://nodejs.org/en/download";
 
@@ -86,6 +95,10 @@ pub fn stop(app: &AppHandle) {
 enum Problem {
     NodeMissing,
     NodeOutdated { version: String, path: PathBuf },
+    /// PRISMATIX_NODE names something that does not run as Node.js.
+    NodeUnusable(PathBuf),
+    /// A release without its <resources>/node runtime.
+    BundledNodeMissing,
     BridgeMissing,
     Spawn(std::io::Error),
     Exited(String),
@@ -98,6 +111,8 @@ impl Problem {
             Problem::NodeOutdated { version, path } => {
                 format!("Node.js {version} at {} is older than {MIN_NODE_MAJOR}", path.display())
             }
+            Problem::NodeUnusable(path) => format!("PRISMATIX_NODE={} is not a usable Node.js", path.display()),
+            Problem::BundledNodeMissing => "the bundled Node.js (resources/node) is missing".into(),
             Problem::BridgeMissing => "bridge/server.ts was not found".into(),
             Problem::Spawn(error) => format!("could not start node: {error}"),
             Problem::Exited(detail) => format!("exited before it was ready: {detail}"),
@@ -106,22 +121,25 @@ impl Problem {
 }
 
 fn launch(app: &AppHandle) -> Result<(), Problem> {
-    let (node, version) = find_node()?;
+    let node = find_node(app)?;
     let directory = bridge_directory(app).ok_or(Problem::BridgeMissing)?;
     applog::line(format!(
-        "bridge: node {version} at {}, sources in {}",
-        node.display(),
+        "bridge: node {} ({}) at {}, sources in {}",
+        node.version,
+        node.source.label(),
+        node.path.display(),
         directory.display()
     ));
 
-    let mut command = Command::new(&node);
+    let mut command = Command::new(&node.path);
     command
         .arg("--disable-warning=ExperimentalWarning")
         .arg(directory.join("server.ts"))
         .args(["--port", "0"])
         .current_dir(&directory)
-        .env("PATH", path_with(node.parent()))
+        .env("PATH", path_with(node.path.parent()))
         .env("PRISMATIX_STUDIO_SHELL", "tauri")
+        .env("PRISMATIX_NODE_SOURCE", node.source.label())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -247,44 +265,113 @@ fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     path
 }
 
+/// PATH with `directory` first (and nowhere else).
 fn path_with(directory: Option<&Path>) -> OsString {
     let mut paths: Vec<PathBuf> = directory.map(Path::to_path_buf).into_iter().collect();
     if let Some(current) = env::var_os("PATH") {
-        paths.extend(env::split_paths(&current));
+        paths.extend(env::split_paths(&current).filter(|entry| Some(entry.as_path()) != directory));
     }
     env::join_paths(paths).unwrap_or_else(|_| env::var_os("PATH").unwrap_or_default())
 }
 
 // Finding Node.js ----------------------------------------------------------------
 
-/// The first Node.js ≥ 24 on PATH or in a usual install location. Apps started
+#[derive(Clone, Copy)]
+enum NodeSource {
+    Bundled,
+    /// PRISMATIX_NODE
+    Explicit,
+    System,
+}
+
+impl NodeSource {
+    fn label(self) -> &'static str {
+        match self {
+            NodeSource::Bundled => "bundled",
+            NodeSource::Explicit => "PRISMATIX_NODE",
+            NodeSource::System => "system",
+        }
+    }
+}
+
+struct Node {
+    path: PathBuf,
+    version: String,
+    source: NodeSource,
+}
+
+/// PRISMATIX_NODE when set, else the bundled runtime; the system's Node.js only
+/// in a development build or when PRISMATIX_SYSTEM_NODE=1.
+fn find_node(app: &AppHandle) -> Result<Node, Problem> {
+    if let Some(explicit) = env::var_os("PRISMATIX_NODE").filter(|value| !value.is_empty()) {
+        let path = PathBuf::from(explicit);
+        let version = node_version(&path).ok_or_else(|| Problem::NodeUnusable(path.clone()))?;
+        if major(&version) < MIN_NODE_MAJOR {
+            return Err(Problem::NodeOutdated { version, path });
+        }
+        return Ok(Node { path, version, source: NodeSource::Explicit });
+    }
+    let wants_system = env::var_os(SYSTEM_NODE_VAR).is_some_and(|value| value == "1");
+    if !wants_system {
+        for path in bundled_node_candidates(app) {
+            if !path.is_file() {
+                continue;
+            }
+            match node_version(&path) {
+                Some(version) => return Ok(Node { path, version, source: NodeSource::Bundled }),
+                None => applog::line(format!("bridge: bundled node at {} does not run", path.display())),
+            }
+        }
+    }
+    if wants_system || tauri::is_dev() {
+        let (path, version) = find_system_node()?;
+        return Ok(Node { path, version, source: NodeSource::System });
+    }
+    Err(Problem::BundledNodeMissing)
+}
+
+/// <resources>/node, and in development the fetched copy in src-tauri/node-runtime.
+fn bundled_node_candidates(app: &AppHandle) -> Vec<PathBuf> {
+    let executable = if cfg!(windows) { PathBuf::from("node.exe") } else { Path::new("bin").join("node") };
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(resources) = app.path().resource_dir() {
+        roots.push(without_verbatim_prefix(resources.join("node")));
+    }
+    if tauri::is_dev() {
+        roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("node-runtime"));
+    }
+    roots.into_iter().map(|root| root.join(&executable)).collect()
+}
+
+/// The first Node.js >= 24 on PATH or in a usual install location. Apps started
 /// from Finder or the Start menu often get a shorter PATH than a terminal, so
 /// the version managers' and installers' folders are searched too.
-fn find_node() -> Result<(PathBuf, String), Problem> {
+fn find_system_node() -> Result<(PathBuf, String), Problem> {
     let mut outdated: Option<(String, PathBuf)> = None;
     let mut seen: Vec<PathBuf> = Vec::new();
-    let mut check = |candidate: PathBuf| -> Option<(PathBuf, String)> {
-        if !candidate.is_file() || seen.contains(&candidate) {
-            return None;
-        }
-        seen.push(candidate.clone());
-        let version = node_version(&candidate)?;
-        if major(&version) >= MIN_NODE_MAJOR {
-            return Some((candidate, version));
-        }
-        if outdated.as_ref().map_or(true, |(best, _)| major(&version) > major(best)) {
-            outdated = Some((version, candidate));
-        }
-        None
+    let found = {
+        let mut check = |candidate: PathBuf| -> Option<(PathBuf, String)> {
+            if !candidate.is_file() || seen.contains(&candidate) {
+                return None;
+            }
+            seen.push(candidate.clone());
+            let version = node_version(&candidate)?;
+            if major(&version) >= MIN_NODE_MAJOR {
+                return Some((candidate, version));
+            }
+            if outdated.as_ref().map_or(true, |(best, _)| major(&version) > major(best)) {
+                outdated = Some((version, candidate));
+            }
+            None
+        };
+        let found = node_candidates().into_iter().find_map(&mut check);
+        #[cfg(not(windows))]
+        let found = found.or_else(|| login_shell_node().and_then(&mut check));
+        found
     };
-    if let Some(found) = node_candidates().into_iter().find_map(&mut check) {
+    if let Some(found) = found {
         return Ok(found);
     }
-    #[cfg(not(windows))]
-    if let Some(found) = login_shell_node().and_then(&mut check) {
-        return Ok(found);
-    }
-    drop(check);
     match outdated {
         Some((version, path)) => Err(Problem::NodeOutdated { version, path }),
         None => Err(Problem::NodeMissing),
@@ -343,9 +430,6 @@ fn newest_version_dir(parent: &Path) -> Option<PathBuf> {
 fn node_candidates() -> Vec<PathBuf> {
     let executable = if cfg!(windows) { "node.exe" } else { "node" };
     let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(explicit) = env::var_os("PRISMATIX_NODE") {
-        candidates.push(PathBuf::from(explicit));
-    }
     if let Some(path) = env::var_os("PATH") {
         candidates.extend(env::split_paths(&path).map(|dir| dir.join(executable)));
     }
@@ -426,6 +510,20 @@ fn report(app: &AppHandle, problem: Problem) {
                 path.display()
             ),
             true,
+        ),
+        Problem::NodeUnusable(path) => (
+            "Node.js could not be started",
+            format!(
+                "PRISMATIX_NODE is set to {}, which does not run as Node.js. Correct or remove the variable, \
+                 then start PrismatiX Studio again.{log_hint}",
+                path.display()
+            ),
+            false,
+        ),
+        Problem::BundledNodeMissing => (
+            "PrismatiX Studio is incomplete",
+            format!("The Node.js runtime that comes with PrismatiX Studio (node/) is missing. Reinstall PrismatiX Studio.{log_hint}"),
+            false,
         ),
         Problem::BridgeMissing => (
             "PrismatiX Studio is incomplete",

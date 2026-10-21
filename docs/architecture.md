@@ -39,18 +39,36 @@ pnpm bridge          # node bridge/server.ts --dev  (port 47621, token "dev")
 pnpm dev             # Vite on :1420, proxies /bridge to the bridge
 pnpm tauri dev       # the desktop app (starts Vite if needed, and its own bridge)
 pnpm tauri build     # installers in src-tauri/target/release/bundle
+pnpm fetch-node      # the bundled Node.js (tauri dev/build run it themselves)
 pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the engine SDK
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
 falls back to the sibling `../PrismatiXEngine` workspace (or `PRISMATIX_ENGINE_ROOT`).
 
-The desktop shell (`src-tauri/`) needs Rust and Node.js 24+. On start it runs
-`node bridge/server.ts --port 0` (from the repo in development, from the bundled
-`bridge/` resources in a build), reads the `PRISMATIX_BRIDGE {port, token}` line and
-answers the UI's `bridge_endpoint` command with it; the bridge exits with the app.
-Node is looked up on PATH and in the usual install and version-manager folders
-(`PRISMATIX_NODE` overrides); without it the app explains what to install.
+The desktop shell (`src-tauri/`) needs Rust and Node.js 24+ to build. On start it
+runs `node bridge/server.ts --port 0` (from the repo in development, from the
+bundled `bridge/` resources in a build), reads the `PRISMATIX_BRIDGE {port, token}`
+line and answers the UI's `bridge_endpoint` command with it; the bridge exits
+with the app.
+
+The app ships its own Node.js, so users install nothing. `scripts/fetch-node.mjs`
+(run by `beforeBuildCommand`, and by `beforeDevCommand` with `--optional`)
+downloads the pinned release (`NODE_VERSION`) for the Tauri target from
+nodejs.org/dist, checks it against a SHA-256 pinned in the script (taken from the
+GPG-verified `SHASUMS256.txt.asc`) and the HTTPS `SHASUMS256.txt`, caches it in
+`node_modules/.cache/prismatix-node/` and extracts `src-tauri/node-runtime/`
+(gitignored), which the bundle copies to `<resources>/node/`: `node.exe`, `npm.cmd`,
+`npx.cmd`, `node_modules/npm` on Windows; `bin/node`, `bin/npm`, `bin/npx`,
+`lib/node_modules/npm` elsewhere. npm is there because `prismatix create` installs
+the project's tools with pnpm when the user has it on PATH and otherwise with the
+npm beside `process.execPath`; corepack is left out. The shell starts the bridge
+with that Node and puts its folder first on PATH; the bridge does the same for
+whatever runs it (so `pnpm bridge` behaves alike), so the CLI, pnpm/npm and
+test-play all run on one Node. The system Node.js is only looked up (PATH, the
+usual install and version-manager folders) by a development build or with
+`PRISMATIX_SYSTEM_NODE=1`; `PRISMATIX_NODE=<path>` picks one explicitly. The log
+and Project → About show which Node runs, from where.
 `PRISMATIX_BRIDGE_DIR` points the shell at another bridge. The shell and bridge
 log to `studio.log` in the app log folder (`%LOCALAPPDATA%\com.prismatix.studio\logs`,
 `~/Library/Logs/com.prismatix.studio`). The window is frameless on Windows (Mica,

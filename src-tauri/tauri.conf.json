@@ -6,8 +6,8 @@
   "build": {
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist",
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build"
+    "beforeDevCommand": "node scripts/fetch-node.mjs --optional && pnpm dev",
+    "beforeBuildCommand": "node scripts/fetch-node.mjs && pnpm build"
   },
   "app": {
     "macOSPrivateApi": true,
@@ -47,7 +47,8 @@
     ],
     "resources": {
       "../bridge/*.ts": "bridge/",
-      "resources/bridge-package.json": "bridge/package.json"
+      "resources/bridge-package.json": "bridge/package.json",
+      "node-runtime/": "node/"
     }
   }
 }

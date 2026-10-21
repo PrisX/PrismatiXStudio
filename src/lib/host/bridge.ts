@@ -183,7 +183,7 @@ export const shell = {
 };
 
 export const app = {
-  info: () => call<{node: string; platform: string; home: string; studioRoot: string; engineRoot: string | null; pathSeparator: string}>("app.info"),
+  info: () => call<{node: string; nodePath: string; nodeSource: "bundled" | "PRISMATIX_NODE" | "system" | "dev"; platform: string; home: string; studioRoot: string; engineRoot: string | null; pathSeparator: string}>("app.info"),
   readSettings: () => call<Record<string, unknown>>("settings.read"),
   writeSettings: (settings: Record<string, unknown>) => call<boolean>("settings.write", {settings}),
   detectProject: (path: string) => call<{root: string; manifest: string; kind: string} | null>("project.detect", {path}),

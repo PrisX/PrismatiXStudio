@@ -14,6 +14,8 @@ interface AboutInfo {
   studioVersion: string | null;
   engineVersion: string | null;
   node: string;
+  nodePath: string | null;
+  nodeSource: string | null;
   platform: string;
   studioRoot: string;
   engineRoot: string | null;
@@ -48,6 +50,8 @@ export function AboutSection() {
         engineVersion: await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null),
         cliVersion: await versionAt(packageOf(located.cli)),
         node: base.node,
+        nodePath: base.nodePath ?? null,
+        nodeSource: base.nodeSource ?? null,
         platform: base.platform,
         studioRoot: base.studioRoot,
         engineRoot: base.engineRoot,
@@ -93,7 +97,13 @@ export function AboutSection() {
         </div>
       </div>
       <Group title={t("about.runtime")} footer={false}>
-        <Row label={t("about.node")}><code className="font-mono text-xs text-foreground">{info?.node ?? "…"}</code></Row>
+        <Row label={t("about.node")}>
+          <span className="flex items-center gap-2">
+            <code className="font-mono text-xs text-foreground">{info?.node ?? "…"}</code>
+            {info?.nodeSource && <Pill tone={info.nodeSource === "bundled" ? "success" : "neutral"}>{t(`about.nodeSource.${info.nodeSource}` as "about.nodeSource.bundled")}</Pill>}
+          </span>
+        </Row>
+        {pathRow(t("about.nodePath"), info?.nodePath ?? null, t("about.nodePath.hint"))}
         <Row label={t("about.platform")}><code className="font-mono text-xs text-foreground">{info?.platform ?? "…"}</code></Row>
       </Group>
       <Group title={t("about.toolchain")} description={t("about.toolchain.description")} footer={false}>

@@ -11,7 +11,8 @@
     "typecheck": "tsc -b",
     "preview": "vite preview",
     "tauri": "tauri",
-    "sync:sdk-schema": "node scripts/sync-sdk-schema.mjs"
+    "sync:sdk-schema": "node scripts/sync-sdk-schema.mjs",
+    "fetch-node": "node scripts/fetch-node.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.3",

@@ -283,6 +283,9 @@ export const methods: Record<string, Handler> = {
     const engine = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli")));
     return {
       node: process.version,
+      // The runtime the bridge, the CLI and the package managers share.
+      nodePath: toPosix(process.execPath),
+      nodeSource: process.env.PRISMATIX_NODE_SOURCE ?? "dev",
       platform: platform(),
       home: toPosix(homedir()),
       studioRoot: toPosix(studioRoot),
