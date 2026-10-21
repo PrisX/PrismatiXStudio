@@ -147,7 +147,7 @@ function comparator(actual: Version, token: string): boolean | undefined {
 
 /** Whether an engine version satisfies a range (same grammar as the SDK); undefined when the range is malformed. */
 export function satisfiesRange(range: string, engineVersion: string): boolean | undefined {
-  const actual = parseVersion(engineVersion) ?? [0, 2, 0];
+  const actual = parseVersion(engineVersion) ?? [0, 1, 0];
   const clauses = range.split("||").map((value) => value.trim());
   if (clauses.some((value) => value.length === 0)) return undefined;
   let valid = true;
@@ -165,7 +165,7 @@ export function satisfiesRange(range: string, engineVersion: string): boolean | 
 
 /** The range a new extension asks for: this minor line of the engine. */
 export function engineRangeFor(engineVersion: string): string {
-  const [major, minor] = parseVersion(engineVersion) ?? [0, 2, 0];
+  const [major, minor] = parseVersion(engineVersion) ?? [0, 1, 0];
   return major === 0 ? `>=0.${minor}.0 <0.${minor + 1}.0` : `>=${major}.${minor}.0 <${major + 1}.0.0`;
 }
 
@@ -231,9 +231,9 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     const range = value.requiredEngineVersion;
     if (typeof range !== "string" || range.length === 0 || range.length > 128) error("engineRange", "requiredEngineVersion", {value: String(range)});
     else {
-      const satisfied = satisfiesRange(range, context.engineVersion ?? "0.2.0");
+      const satisfied = satisfiesRange(range, context.engineVersion ?? "0.1.0");
       if (satisfied === undefined) error("engineRange", "requiredEngineVersion", {value: range});
-      else if (!satisfied) error("engineIncompatible", "requiredEngineVersion", {value: range, engine: context.engineVersion ?? "0.2.0"});
+      else if (!satisfied) error("engineIncompatible", "requiredEngineVersion", {value: range, engine: context.engineVersion ?? "0.1.0"});
     }
   }
   if (value.entry !== undefined && !(typeof value.entry === "string" && safePath.test(value.entry))) error("safePath", "entry", {value: String(value.entry)});

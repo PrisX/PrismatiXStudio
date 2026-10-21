@@ -65,7 +65,7 @@ export function useExtensions(): ExtensionEntry[] {
 /** The engine version of the CLI this project builds with (for requiredEngineVersion). */
 export function useEngineVersion(): string {
   const root = useProject((state) => state.root);
-  const [version, setVersion] = useState("0.2.0");
+  const [version, setVersion] = useState("0.1.0");
   useEffect(() => {
     if (!root) return;
     let cancelled = false;
