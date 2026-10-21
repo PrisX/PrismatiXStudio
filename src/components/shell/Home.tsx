@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {ArrowRight, Clock, FolderOpen, Loader2, Plus, Sparkles} from "lucide-react";
+import {ArrowRight, Clock, FolderOpen, Loader2, Plus} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -10,7 +10,7 @@ import {useProject, join} from "@/lib/project/store";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
-import {Card, CardFooter, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
+import {Card, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 import {library} from "@/lib/i18n/messages/library";
 import {findItem} from "@/lib/library/catalog";
@@ -237,13 +237,6 @@ export function Home() {
     } else document.getElementById("home-path")?.focus();
   };
 
-  const samples = engineRoot
-    ? [
-      {name: "Prisma Family Demo", root: `${engineRoot}/Samples/PrismaFamilyDemo`},
-      {name: "Commercial VN", root: `${engineRoot}/Samples/CommercialVN`},
-    ]
-    : [];
-
   return (
     <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 pb-10">
       <div className="grid w-full max-w-[880px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12">
@@ -325,25 +318,6 @@ export function Home() {
               </button>
             ))}
           </div>
-          {samples.length > 0 && (
-            <CardFooter className="flex-col items-stretch gap-2 py-2.5">
-              <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
-                <Sparkles className="size-3" strokeWidth={1.75} /> {t("home.samples")}
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {samples.map((sample) => (
-                  <button
-                    key={sample.root}
-                    type="button"
-                    onClick={() => void open(sample.root)}
-                    className="flex h-8 items-center rounded-md border border-edge-strong bg-surface-2 px-3 text-left text-xs text-muted-foreground transition-colors hover:border-edge-hover hover:bg-surface-3 hover:text-foreground"
-                  >
-                    {sample.name}
-                  </button>
-                ))}
-              </div>
-            </CardFooter>
-          )}
         </Card>
       </div>
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
