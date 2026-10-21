@@ -7,7 +7,7 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
-import {app, cli, shell} from "@/lib/host/bridge";
+import {app, cli, fileUrl, shell} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {useTasks, type Task} from "@/lib/ship/tasks";
@@ -129,7 +129,7 @@ export function TargetsView() {
 
 function DesktopCard() {
   const t = useT(messages);
-  const {dist, set, relative, root} = useDistribution();
+  const {dist, set, update, relative, root} = useDistribution();
   const build = useTasks((state) => state.tasks["ship.target.desktop"]);
   const [platform, setPlatform] = useState("");
   useEffect(() => {
@@ -159,7 +159,42 @@ function DesktopCard() {
         <TextInput mono value={dist.executableName as string | undefined} placeholder="PrismatiXPlayer" onCommit={(value) => set("executableName", value.trim() || undefined)} />
       </Field>
       <Field label={t("targets.desktop.icon")} hint={t("targets.desktop.iconHint")}>
-        <PathField mode="file" extensions={["ico"]} value={(dist.icon as string | undefined) ?? ""} placeholder="Assets/icon.ico" onChange={(value) => set("icon", value ? relative(value) : undefined)} />
+        <PathField mode="file" extensions={["png", "ico"]} value={(dist.icon as string | undefined) ?? ""} placeholder="Assets/Branding/icon.png" onChange={(value) => set("icon", value ? relative(value) : undefined)} />
+      </Field>
+      {typeof dist.icon === "string" && dist.icon && <IconPreview path={dist.icon.startsWith("/") || /^[A-Za-z]:/u.test(dist.icon) ? dist.icon : join(root, dist.icon)} />}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <Field stacked label={t("targets.desktop.productName")}>
+          <TextInput value={dist.productName as string | undefined} placeholder={useProject.getState().manifest?.name ?? ""} onCommit={(value) => set("productName", value.trim() || undefined)} />
+        </Field>
+        <Field stacked label={t("targets.desktop.version")}>
+          <TextInput mono value={dist.version as string | undefined} placeholder={(useProject.getState().manifest as {version?: string} | null)?.version ?? "0.1.0"} onCommit={(value) => set("version", value.trim() || undefined)} />
+        </Field>
+        <Field stacked label={t("targets.desktop.company")}>
+          <TextInput value={dist.companyName as string | undefined} placeholder={t("targets.optional")} onCommit={(value) => set("companyName", value.trim() || undefined)} />
+        </Field>
+        <Field stacked label={t("targets.desktop.copyright")}>
+          <TextInput value={dist.copyright as string | undefined} placeholder={`© ${new Date().getFullYear()}`} onCommit={(value) => set("copyright", value.trim() || undefined)} />
+        </Field>
+      </div>
+      <p className="-mt-1 text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.versionInfoHint")}</p>
+      <Field label={t("targets.desktop.layout")} hint={t(dist.layout === "bundled" ? "targets.desktop.layoutBundledHint" : "targets.desktop.layoutFlatHint")}>
+        <div className="flex items-center gap-2">
+          <Segmented<string>
+            size="xs"
+            value={dist.layout === "bundled" ? "bundled" : "flat"}
+            onChange={(value) => update((current) => ({...current, layout: value === "bundled" ? "bundled" : undefined, engineFolder: value === "bundled" ? current.engineFolder : undefined}))}
+            options={[
+              {value: "flat", label: t("targets.desktop.layoutFlat")},
+              {value: "bundled", label: t("targets.desktop.layoutBundled")},
+            ]}
+          />
+          {dist.layout === "bundled" && (
+            <TextInput mono className="w-32" value={dist.engineFolder as string | undefined} placeholder="Engine" onCommit={(value) => set("engineFolder", value.trim() || undefined)} />
+          )}
+        </div>
+      </Field>
+      <Field label={t("targets.desktop.bundleId")} hint={t("targets.desktop.bundleIdHint")}>
+        <TextInput mono value={asObject(dist.macos).bundleIdentifier as string | undefined} placeholder={`com.example.${useProject.getState().manifest?.id ?? "game"}`} onCommit={(value) => update((current) => ({...current, macos: clean({...asObject(current.macos), bundleIdentifier: value.trim() || undefined})}))} />
       </Field>
       <Field label={t("targets.desktop.output")} hint={t("targets.desktop.outputHint")}>
         <PathField value={(dist.output as string | undefined) ?? ""} placeholder={`dist/${useProject.getState().manifest?.id ?? "game"}`} onChange={(value) => set("output", value ? relative(value) : undefined)} />
@@ -193,6 +228,50 @@ function DesktopCard() {
         </div>
       )}
     </Card>
+  );
+}
+
+/** The icon as players will see it, with a note when a PNG is too small or not square. */
+function IconPreview({path}: {path: string}) {
+  const t = useT(messages);
+  const [size, setSize] = useState<{width: number; height: number} | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setSize(null);
+    setFailed(false);
+  }, [path]);
+  const png = path.toLowerCase().endsWith(".png");
+  const warning = failed ? t("targets.desktop.iconUnreadable")
+    : png && size && size.width !== size.height ? t("targets.desktop.iconNotSquare", {width: size.width, height: size.height})
+    : png && size && size.width < 256 ? t("targets.desktop.iconSmall", {width: size.width, height: size.height})
+    : null;
+  return (
+    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
+      <span />
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-end gap-2 rounded-md border border-edge bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-[length:8px_8px] p-2">
+          {[48, 32, 16].map((side) => (
+            <img
+              key={side}
+              src={fileUrl(path)}
+              alt=""
+              width={side}
+              height={side}
+              className="object-contain"
+              style={{width: side, height: side}}
+              onLoad={side === 48 ? (event) => setSize({width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight}) : undefined}
+              onError={side === 48 ? () => setFailed(true) : undefined}
+            />
+          ))}
+        </div>
+        <div className="min-w-0 text-2xs leading-relaxed">
+          {size && <p className="font-mono text-faint-foreground">{size.width} × {size.height}{png ? " PNG" : " ICO"}</p>}
+          {warning
+            ? <p className="flex items-start gap-1 text-warning"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> {warning}</p>
+            : size && <p className="text-faint-foreground">{t("targets.desktop.iconOutputs")}</p>}
+        </div>
+      </div>
+    </div>
   );
 }
 
