@@ -177,18 +177,19 @@ function DesktopCard() {
         </Field>
       </div>
       <p className="-mt-1 text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.versionInfoHint")}</p>
-      <Field label={t("targets.desktop.layout")} hint={t(dist.layout === "bundled" ? "targets.desktop.layoutBundledHint" : "targets.desktop.layoutFlatHint")}>
+      {/* Bundled into an engine folder is the default; only "flat" is written to prismatix.json. */}
+      <Field label={t("targets.desktop.layout")} hint={t(dist.layout === "flat" ? "targets.desktop.layoutFlatHint" : "targets.desktop.layoutBundledHint")}>
         <div className="flex items-center gap-2">
           <Segmented<string>
             size="xs"
-            value={dist.layout === "bundled" ? "bundled" : "flat"}
-            onChange={(value) => update((current) => ({...current, layout: value === "bundled" ? "bundled" : undefined, engineFolder: value === "bundled" ? current.engineFolder : undefined}))}
+            value={dist.layout === "flat" ? "flat" : "bundled"}
+            onChange={(value) => update((current) => ({...current, layout: value === "flat" ? "flat" : undefined, engineFolder: value === "flat" ? undefined : current.engineFolder}))}
             options={[
-              {value: "flat", label: t("targets.desktop.layoutFlat")},
               {value: "bundled", label: t("targets.desktop.layoutBundled")},
+              {value: "flat", label: t("targets.desktop.layoutFlat")},
             ]}
           />
-          {dist.layout === "bundled" && (
+          {dist.layout !== "flat" && (
             <TextInput mono className="w-32" value={dist.engineFolder as string | undefined} placeholder="Engine" onCommit={(value) => set("engineFolder", value.trim() || undefined)} />
           )}
         </div>
