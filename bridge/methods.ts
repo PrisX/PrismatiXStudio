@@ -1,7 +1,7 @@
 import {spawn, type ChildProcess} from "node:child_process";
 import {existsSync, watch, type FSWatcher} from "node:fs";
 import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
-import {homedir, platform} from "node:os";
+import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 
@@ -387,6 +387,14 @@ export const methods: Record<string, Handler> = {
       imported.push({source: toPosix(from), path: toPosix(to)});
     }
     return imported;
+  },
+  // A fresh path outside any project for a file the page hands over (a
+  // dropped .pxext in a browser session), written with PUT /bridge/fs/write.
+  "fs.tempFile": async (params: {name: string}) => {
+    const name = path.basename(String(params.name ?? "")).replace(/[^A-Za-z0-9._-]+/gu, "-").replace(/^[.-]+/u, "") || "file";
+    const directory = path.join(tmpdir(), "prismatix-studio", `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    await mkdir(directory, {recursive: true});
+    return {path: toPosix(path.join(directory, name))};
   },
   "fs.watch": async (params: {root: string}, context) => {
     const root = requireAbsolute(params.root, "root");

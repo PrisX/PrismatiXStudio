@@ -182,6 +182,8 @@ export const fs = {
   /** Copies files on disk into `destination` (never through the page). */
   import: (sources: string[], destination: string) => call<{source: string; path: string}[]>("fs.import", {sources, destination}),
   writeBytesMany,
+  /** A new path in the system's temporary folder, for a file handed over by the page. */
+  tempFile: (name: string) => call<{path: string}>("fs.tempFile", {name}).then((result) => result.path),
   watch: (root: string) => call<{id: string}>("fs.watch", {root}),
   unwatch: (id: string) => call<boolean>("fs.unwatch", {id}),
 };
