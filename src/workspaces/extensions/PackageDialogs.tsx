@@ -1,0 +1,313 @@
+import * as React from "react";
+import {AlertTriangle, Check, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {toast} from "sonner";
+import {useT} from "@/lib/i18n";
+import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
+import {shell} from "@/lib/host/bridge";
+import {dirname, join, useProject} from "@/lib/project/store";
+import {packages, type PackageSummary, type PackResult} from "@/lib/extensions/packages";
+import {Button} from "@/components/ui/button";
+import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {Field, TextInput} from "@/components/studio/fields";
+import {Callout, IssueLine} from "@/components/studio/form-bits";
+import {Pill} from "@/components/studio/primitives";
+import {cn} from "@/lib/utils";
+
+const capabilities = ["runtime", "ui", "audio", "video", "animation", "persistence", "input", "render"] as const;
+type Capability = (typeof capabilities)[number];
+const ownerPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/u;
+const namePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** A lock `source` in words: registry host, file name, npm package or URL host. */
+export function useSourceLabel() {
+  const t = useT(messages);
+  return React.useCallback((source: string) => {
+    if (source.startsWith("registry+")) return t("source.registry", {host: hostOf(source.slice(9))});
+    if (source.startsWith("file:")) return t("source.file", {name: source.slice(5).split("/").pop() ?? source});
+    if (source.startsWith("npm:")) return t("source.npm", {name: source.slice(4)});
+    return t("source.url", {host: hostOf(source)});
+  }, [t]);
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** What confirming does: `extension add --yes` by default, or an update. */
+type Apply = () => Promise<{id: string; version: string; previous?: string} | null>;
+
+type InstallState =
+  | {phase: "idle"}
+  | {phase: "inspecting"; label: string}
+  | {phase: "confirm"; source: string; summary: PackageSummary; apply?: Apply}
+  | {phase: "installing"; source: string; summary: PackageSummary}
+  | {phase: "error"; label: string; message: string};
+
+/**
+ * Install flow: `extension inspect` checks the package (download, SHA-256,
+ * archive, manifest, engine range, conflicts) without installing, the dialog
+ * shows what it may do, and `extension add --yes` installs it.
+ */
+export function useInstallFlow(onInstalled: () => void) {
+  const root = useProject((state) => state.root) ?? "";
+  const [state, setState] = React.useState<InstallState>({phase: "idle"});
+  const t = useT(messages);
+  const request = React.useCallback(async (source: string, label: string, apply?: Apply) => {
+    if (!root) return;
+    setState({phase: "inspecting", label});
+    try {
+      const summary = await packages.inspect(root, source);
+      setState({phase: "confirm", source, summary, ...(apply ? {apply} : {})});
+    } catch (error) {
+      setState({phase: "error", label, message: (error as Error).message});
+    }
+  }, [root]);
+  const confirm = React.useCallback(async () => {
+    if (state.phase !== "confirm") return;
+    setState({phase: "installing", source: state.source, summary: state.summary});
+    try {
+      const store = useProject.getState();
+      await store.saveAll();
+      const result = state.apply ? await state.apply() : await packages.add(root, state.source);
+      await store.reload();
+      if (result === null) toast(t("noUpdate", {id: state.summary.id}));
+      else toast.success(result.previous ? t("updated", {id: result.id, version: result.version}) : t("installed", {id: result.id, version: result.version}));
+      setState({phase: "idle"});
+      onInstalled();
+    } catch (error) {
+      setState({phase: "error", label: state.summary.id, message: (error as Error).message});
+    }
+  }, [state, root, t, onInstalled]);
+  const close = React.useCallback(() => setState({phase: "idle"}), []);
+  return {state, request, confirm, close};
+}
+
+export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>}) {
+  const t = useT(messages);
+  const {state} = flow;
+  const open = state.phase !== "idle";
+  const summary = state.phase === "confirm" || state.phase === "installing" ? state.summary : null;
+  const blocked = summary !== null && (!summary.compatible || summary.conflicts.length > 0);
+  const update = summary?.installed !== undefined;
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && state.phase !== "installing" && flow.close()}>
+      <DialogContent className="glass-strong max-w-lg border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-base">{update ? t("install.titleUpdate") : t("install.title")}</DialogTitle>
+          {summary ? (
+            <DialogDescription className="text-xs">
+              <span className="font-mono text-foreground">{summary.id}</span> {summary.version}
+              {summary.author && <> · {t("install.by", {author: summary.author})}</>}
+            </DialogDescription>
+          ) : (
+            <DialogDescription className="text-xs">{state.phase === "inspecting" || state.phase === "error" ? state.label : ""}</DialogDescription>
+          )}
+        </DialogHeader>
+
+        {state.phase === "inspecting" && (
+          <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" /> {t("inspecting", {name: state.label})}
+          </div>
+        )}
+        {state.phase === "error" && <IssueLine level="error">{state.message}</IssueLine>}
+
+        {summary && (
+          <div className="space-y-3">
+            {(summary.displayName || summary.description) && (
+              <div className="space-y-0.5">
+                {summary.displayName && <p className="text-sm font-medium text-foreground">{summary.displayName}</p>}
+                {summary.description && <p className="text-xs leading-relaxed text-muted-foreground">{summary.description}</p>}
+              </div>
+            )}
+            <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+              <dt className="text-faint-foreground">{t("install.source")}</dt>
+              <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={summary.source}>{summary.source}</dd>
+              <dt className="text-faint-foreground">{t("install.size")}</dt>
+              <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={summary.sha256}>{formatSize(summary.size)} · SHA-256 {summary.sha256.slice(0, 16)}…</dd>
+              {summary.license && <>
+                <dt className="text-faint-foreground">{t("install.license")}</dt>
+                <dd className="text-muted-foreground">{summary.license}</dd>
+              </>}
+            </dl>
+
+            <div className="well rounded-lg px-3 py-2.5">
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <ShieldCheck className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("install.capabilities")}
+              </p>
+              {summary.capabilities.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t("install.noCapabilities")}</p>
+              ) : (
+                <ul className="space-y-1">
+                  {summary.capabilities.map((capability) => (
+                    <li key={capability} className="flex items-baseline gap-2 text-xs">
+                      <code className="w-[84px] shrink-0 font-mono text-2xs text-cat-system">{capability}</code>
+                      <span className="text-muted-foreground">
+                        {(capabilities as readonly string[]).includes(capability) ? t(`cap.${capability as Capability}`) : capability}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-2xs text-faint-foreground">
+                {t("install.adds", {commands: summary.commands.length, actions: summary.actions.length})}
+                {summary.commands.length + summary.actions.length > 0 && (
+                  <span className="font-mono">: {[...summary.commands, ...summary.actions].slice(0, 6).join(", ")}{summary.commands.length + summary.actions.length > 6 ? ", …" : ""}</span>
+                )}
+              </p>
+            </div>
+
+            <p className={cn("text-2xs", summary.compatible ? "text-faint-foreground" : "text-danger")}>
+              {t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
+            </p>
+            {!summary.compatible && <IssueLine level="error">{t("install.incompatible")}</IssueLine>}
+            {summary.conflicts.length > 0 && (
+              <Callout tone="danger">
+                <p>{t("install.conflicts")}</p>
+                <ul className="mt-1 font-mono text-2xs">
+                  {summary.conflicts.map((conflict) => <li key={`${conflict.kind}-${conflict.id}-${conflict.with}`}>{conflict.kind} {conflict.id} · {conflict.with}</li>)}
+                </ul>
+              </Callout>
+            )}
+            {summary.yanked && <IssueLine level="warning">{t("install.yanked", {reason: summary.yanked})}</IssueLine>}
+            {summary.installed && <p className="text-2xs text-muted-foreground">{t("install.replaces", {version: summary.installed.version})}</p>}
+            <p className="text-2xs leading-relaxed text-faint-foreground">{t("install.safe")}</p>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="ghost" size="sm" disabled={state.phase === "installing"} onClick={flow.close}>{t("install.cancel")}</Button>
+          {summary && (
+            <Button size="sm" disabled={blocked || state.phase === "installing"} onClick={() => void flow.confirm()}>
+              {state.phase === "installing" ? <Loader2 className="animate-spin" /> : <PackageCheck />}
+              {update ? t("install.confirmUpdate") : t("install.confirm")}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * 匯出擴充: `prismatix extension pack <manifest> [--owner]`. The first export
+ * asks for the registry owner (it creates pxext.json); later ones pack directly.
+ */
+export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, extensionId}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  manifestPath: string;
+  manifestRel: string;
+  extensionId: string;
+}) {
+  const t = useT(messages);
+  const root = useProject((state) => state.root) ?? "";
+  const metadataPath = join(dirname(manifestPath), "pxext.json");
+  const hasMetadata = useProject((state) => state.files.some((file) => file.path === metadataPath));
+  const [owner, setOwner] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<PackResult | null>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setResult(null);
+    setBusy(false);
+  }, [open]);
+  const validName = namePattern.test(extensionId);
+  const validOwner = hasMetadata || ownerPattern.test(owner);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await useProject.getState().saveAll();
+      const packed = await packages.pack(root, manifestRel, hasMetadata ? undefined : owner);
+      setResult(packed);
+      if (packed.created.length > 0) await useProject.getState().refreshFiles();
+      toast.success(t("export.done", {name: packed.file.split(/[\\/]/u).pop() ?? packed.file}));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
+      <DialogContent className="glass-strong max-w-lg border-white/10">
+        <DialogHeader>
+          <DialogTitle className="text-base">{t("export.title")}</DialogTitle>
+          <DialogDescription className="text-xs">{t("export.description", {id: extensionId})}</DialogDescription>
+        </DialogHeader>
+        {result ? (
+          <div className="space-y-3">
+            <div className="well space-y-1 rounded-lg px-3 py-2.5">
+              <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <Check className="size-3.5 text-success" /> {result.id}@{result.version}
+              </p>
+              <p className="truncate font-mono text-2xs text-muted-foreground" title={result.file}>{result.file}</p>
+              <p className="font-mono text-2xs text-faint-foreground">{t("export.files", {count: result.files.length, size: formatSize(result.size)})} · SHA-256 {result.sha256.slice(0, 16)}…</p>
+            </div>
+            {result.warnings.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-2xs text-faint-foreground">{t("export.warnings")}</p>
+                {result.warnings.map((warning) => (
+                  <IssueLine key={`${warning.code}-${warning.message}`} level="warning">
+                    <span className="font-mono">{warning.code}</span> {warning.message}
+                  </IssueLine>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {!validName && <IssueLine level="error">{t("export.name.invalid")}</IssueLine>}
+            {!hasMetadata && validName && (
+              <>
+                <Field label={t("export.owner")} hint={t("export.owner.hint", {owner: owner || "owner", name: extensionId})}>
+                  <TextInput mono value={owner} live onCommit={(value) => setOwner(value.trim())} placeholder="your-name" autoFocus />
+                </Field>
+                {owner.length > 0 && !validOwner && <IssueLine level="error">{t("export.owner.invalid")}</IssueLine>}
+                <Callout>{t("export.firstTime")}</Callout>
+              </>
+            )}
+            {hasMetadata && <p className="font-mono text-2xs text-faint-foreground">{metadataPath.slice(root.length + 1)}</p>}
+            {error && <IssueLine level="error">{error}</IssueLine>}
+          </div>
+        )}
+        <DialogFooter>
+          {result ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => void shell.reveal(result.file)}><FolderOpen /> {t("export.reveal")}</Button>
+              <Button size="sm" onClick={() => onOpenChange(false)}>{t("export.close")}</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>{t("install.cancel")}</Button>
+              <Button size="sm" disabled={!validName || !validOwner || busy} onClick={() => void run()}>
+                {busy ? <Loader2 className="animate-spin" /> : null} {busy ? t("export.running") : t("export.run")}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function LockPill({status}: {status: string}) {
+  const t = useT(messages);
+  if (status === "ok") return <Pill tone="success"><Check className="size-3" />{t("lock.ok")}</Pill>;
+  const key = (["modified", "missing", "unregistered", "unlocked"] as const).find((item) => item === status) ?? "modified";
+  return <Pill tone={key === "unregistered" || key === "unlocked" ? "warning" : "danger"}><AlertTriangle className="size-3" />{t(`lock.${key}`)}</Pill>;
+}

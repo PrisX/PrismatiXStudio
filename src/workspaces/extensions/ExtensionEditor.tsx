@@ -1,12 +1,14 @@
 import * as React from "react";
 import {
-  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, Plus,
-  ScanSearch, Settings2, Trash2, Unlink, WandSparkles, Zap,
+  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, PackageOpen,
+  PackagePlus, Plus, ScanSearch, Settings2, Trash2, Unlink, WandSparkles, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
+import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extension-packages";
+import type {InstalledPackage} from "@/lib/extensions/packages";
 import {cli, fs} from "@/lib/host/bridge";
 import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
@@ -31,6 +33,7 @@ import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/st
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
 import {issueText} from "./issues";
+import {ExportDialog} from "./PackageDialogs";
 
 export type ExtensionTab = "declarations" | "script" | "manifest";
 
@@ -46,7 +49,7 @@ export interface ScriptReveal {
   nonce: number;
 }
 
-export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onTab, declaration, onDeclaration, scriptReveal}: {
+export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onTab, declaration, onDeclaration, scriptReveal, installedPackage}: {
   entry: ExtensionEntry;
   issues: ManifestIssue[];
   stories: ProjectStory[];
@@ -56,8 +59,12 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
   declaration: DeclarationRef | null;
   onDeclaration(ref: DeclarationRef | null): void;
   scriptReveal?: ScriptReveal | null;
+  /** Set when the extension was installed from a .pxext (Extensions/<owner>/<name>/). */
+  installedPackage?: InstalledPackage | undefined;
 }) {
   const t = useT(messages);
+  const tp = useT(packageMessages);
+  const [exporting, setExporting] = React.useState(false);
   const root = useProject((state) => state.root) ?? "";
   const manifest = entry.manifest;
   const scriptDoc = useProject((state) => (entry.entryPath ? state.documents[entry.entryPath] : undefined));
@@ -164,6 +171,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
               </button>
             )}
             {errors > 0 ? <Pill tone="danger">{t("ext.errors", {count: errors})}</Pill> : warnings > 0 ? <Pill tone="warning">{t("ext.warnings", {count: warnings})}</Pill> : <Pill tone="success"><Check className="size-3" />{t("ext.valid")}</Pill>}
+            {installedPackage && <Pill tone="blue"><PackageOpen className="size-3" />{tp("ext.package", {id: installedPackage.id})}</Pill>}
           </div>
           <p className="truncate font-mono text-2xs text-faint-foreground">{entry.rel}{entry.entryPath && ` · ${entry.entryPath.slice(root.length + 1)}`}</p>
         </div>
@@ -176,6 +184,11 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
             {value: "manifest", label: t("ext.tab.manifest"), icon: Settings2},
           ]}
         />
+        {!installedPackage && entry.registered && (
+          <Button size="sm" variant="secondary" onClick={() => setExporting(true)} title={tp("export.button")} aria-label={tp("export.button")}>
+            <PackagePlus /> <span className="hidden xl:inline">{tp("export.button")}</span>
+          </Button>
+        )}
         <OpenExternalButton path={tab === "script" && entry.entryPath ? entry.entryPath : entry.path} />
         <DropdownMenu>
           <DropdownMenuTrigger className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground" aria-label={t("ext.more")}>
@@ -195,6 +208,10 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
       {!entry.registered && (
         <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-2xs text-warning">{t("ext.notRegistered.hint")}</div>
       )}
+      {installedPackage && (
+        <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-2xs text-blue">{tp("ext.package.hint")}</div>
+      )}
+      <ExportDialog open={exporting} onOpenChange={setExporting} manifestPath={entry.path} manifestRel={entry.rel} extensionId={manifest.id} />
 
       {tab === "declarations" && (
         <Declarations

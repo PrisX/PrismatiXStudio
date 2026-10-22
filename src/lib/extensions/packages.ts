@@ -1,0 +1,160 @@
+import * as React from "react";
+import {cli, type CliRecord} from "@/lib/host/bridge";
+import {useProject} from "@/lib/project/store";
+
+// Shared extensions (.pxext packages) through the project's CLI: Studio runs
+// `prismatix extension pack | inspect | add | remove | update | outdated |
+// verify | search | registry --json`, the same commands as the terminal, so
+// the checks (SHA-256, archive form, engine range, conflicts) live in one
+// place. docs/extensions-sharing.md in the engine describes them.
+
+export interface PackageConflict {
+  id: string;
+  kind: "extension" | "command" | "action";
+  with: string;
+}
+
+/** What `extension inspect --json` prints: a package checked but not installed. */
+export interface PackageSummary {
+  id: string;
+  version: string;
+  sha256: string;
+  size: number;
+  source: string;
+  displayName?: string;
+  description?: string;
+  license?: string;
+  author?: string;
+  requiredEngineVersion: string;
+  engineVersion: string;
+  compatible: boolean;
+  capabilities: string[];
+  commands: string[];
+  actions: string[];
+  yanked?: string;
+  installed?: {version: string; sha256: string};
+  conflicts: PackageConflict[];
+  warnings: {code: string; message: string}[];
+  notes: string[];
+}
+
+/** An installed package as `extension list --json` reports it. */
+export interface InstalledPackage {
+  /** Project-relative manifest path. */
+  manifest: string;
+  id: string;
+  version: string;
+  source: string;
+  range?: string;
+  sha256: string;
+  lock: "ok" | "modified" | "missing" | "unregistered" | "unlocked";
+  commands: string[];
+  actions: string[];
+}
+
+export interface SearchResult {
+  id: string;
+  displayName?: string;
+  description?: string;
+  latestVersion: string;
+  requiredEngineVersion: string;
+  capabilities: string[];
+  keywords?: string[];
+  icon?: string;
+}
+
+export interface OutdatedEntry {
+  id: string;
+  current: string;
+  wanted?: string;
+  latest?: string;
+  source: string;
+  problem?: string;
+}
+
+export interface PackResult {
+  file: string;
+  id: string;
+  version: string;
+  sha256: string;
+  size: number;
+  files: string[];
+  created: string[];
+  warnings: {severity: string; code: string; message: string; path?: string}[];
+}
+
+export class ExtensionCliError extends Error {
+  constructor(message: string, readonly records: CliRecord[]) {
+    super(message);
+  }
+}
+
+/** Runs `prismatix extension <args> --project <root> --json` and returns its result record. */
+async function run<T>(root: string, args: string[], timeoutMs = 120_000): Promise<{value: T; warnings: CliRecord[]}> {
+  const result = await cli.exec(["extension", ...args, "--project", root, "--json"], {projectRoot: root, timeoutMs});
+  const failure = result.records.find((record) => record.severity === "error");
+  // The result is the one JSON line on stdout.
+  const line = result.stdout.split(/\r?\n/u).reverse().find((item) => item.trim().startsWith("{"));
+  if (result.code !== 0 && !line) {
+    const message = typeof failure?.hint === "string" ? failure.hint : failure?.details ?? failure?.message ?? (result.stderr.trim() || `exit ${result.code}`);
+    throw new ExtensionCliError(String(message), result.records);
+  }
+  if (!line) throw new ExtensionCliError(result.stderr.trim() || "The CLI printed no result", result.records);
+  return {value: JSON.parse(line) as T, warnings: result.records.filter((record) => record.severity === "warning")};
+}
+
+export const packages = {
+  list: async (root: string): Promise<InstalledPackage[]> => {
+    const {value} = await run<{extensions: {manifest: string; commands: string[]; actions: string[];
+      package?: {id: string; version: string; source: string; range?: string; sha256: string; lock: InstalledPackage["lock"]}}[]}>(root, ["list"]);
+    return value.extensions.filter((item) => item.package).map((item) => ({manifest: item.manifest, ...item.package!,
+      commands: item.commands, actions: item.actions}));
+  },
+  inspect: async (root: string, source: string) => (await run<PackageSummary>(root, ["inspect", source])).value,
+  add: async (root: string, source: string) =>
+    (await run<{id: string; version: string; previous?: string; manifest: string}>(root, ["add", source, "--yes"])).value,
+  remove: async (root: string, id: string) => (await run<{id: string; version: string}>(root, ["remove", id])).value,
+  /** Within the locked range; `reinstall` puts the locked version back (restores changed files). */
+  update: async (root: string, id: string, options: {reinstall?: boolean} = {}) =>
+    (await run<{updates: {id: string; from: string; to?: string; status: string; reason?: string}[]}>(
+      root, ["update", id, "--yes", ...(options.reinstall ? ["--reinstall"] : [])])).value.updates,
+  outdated: async (root: string) => (await run<{extensions: OutdatedEntry[]}>(root, ["outdated"])).value.extensions,
+  verify: async (root: string) =>
+    (await run<{entries: {id: string; status: string; details?: string}[]; conflicts: PackageConflict[]; valid: boolean}>(root, ["verify"])).value,
+  pack: async (root: string, manifestRel: string, owner?: string) => {
+    const {value, warnings} = await run<PackResult>(root, ["pack", manifestRel, ...(owner ? ["--owner", owner] : [])], 300_000);
+    return {...value, warnings: [...value.warnings, ...warnings.map((record) => ({severity: "warning", code: String(record.code ?? ""),
+      message: String(record.message ?? "")}))].filter((item, index, all) => all.findIndex((other) => other.code === item.code && other.message === item.message) === index)};
+  },
+  registry: async (root: string) => (await run<{url: string | null; source: string | null}>(root, ["registry"])).value,
+  setRegistry: async (root: string, url: string | null) => (await run<{url: string | null}>(root, ["registry", url ?? "none"])).value,
+  search: async (root: string, query: string, page = 1) =>
+    (await run<{registry: string; engine: string; results: SearchResult[]; total: number; page: number; pageSize: number}>(
+      root, ["search", ...(query.trim() ? [query.trim()] : []), ...(page > 1 ? ["--page", String(page)] : [])])).value,
+};
+
+/** Installed packages of the open project, refreshed when the project file changes or `refresh` is called. */
+export function useInstalledPackages(): {items: InstalledPackage[]; loading: boolean; refresh(): void} {
+  const root = useProject((state) => state.root);
+  const manifest = useProject((state) => state.manifest);
+  const [items, setItems] = React.useState<InstalledPackage[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [nonce, setNonce] = React.useState(0);
+  React.useEffect(() => {
+    if (!root) return;
+    let cancelled = false;
+    setLoading(true);
+    void packages.list(root).then((next) => {
+      if (!cancelled) setItems(next);
+    }).catch(() => {
+      if (!cancelled) setItems([]);
+    }).finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [root, manifest?.extensions, nonce]);
+  return {items, loading, refresh: React.useCallback(() => setNonce((value) => value + 1), [])};
+}
+

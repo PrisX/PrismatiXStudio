@@ -1,11 +1,16 @@
 import {useStoryAssetNames} from "@/lib/project/assets";
 import * as React from "react";
 import {
-  BookOpen, CircleAlert, FilePlus2, FileText, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
+  BookOpen, CircleAlert, FileDown, FilePlus2, FileText, PackageOpen, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
 } from "lucide-react";
+import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
+import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extension-packages";
+import {fs} from "@/lib/host/bridge";
+import {isTauri, onFileDrop} from "@/lib/host/native";
+import {useInstalledPackages} from "@/lib/extensions/packages";
 import {useRegisterCommands} from "@/lib/commands";
 import {useNav} from "@/lib/nav";
 import {useEditHistory} from "@/lib/project/history";
@@ -25,6 +30,8 @@ import {MacroEditor} from "./MacroEditor";
 import {HostActionsEditor} from "./HostActionsEditor";
 import {NewExtensionDialog, NewMacroDialog, NewMacroFileDialog} from "./Dialogs";
 import {extensionsHistory} from "./history";
+import {InstallDialog, useInstallFlow} from "./PackageDialogs";
+import {PackagesView} from "./PackagesView";
 
 // Extensions: what the game can do beyond the built-in Story commands.
 // Runtime extensions (JavaScript commands and UI Actions), Story macros
@@ -35,16 +42,22 @@ type Selection =
   | {kind: "extension"; path: string}
   | {kind: "macro"; path: string; name: string}
   | {kind: "macros"}
-  | {kind: "host"};
+  | {kind: "host"}
+  | {kind: "packages"};
 
 let handledReveal = 0;
 
 export default function ExtensionsWorkspace() {
   const t = useT(messages);
+  const tp = useT(packageMessages);
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const reveal = useNav((state) => state.reveal);
   const entries = useExtensions();
+  const installed = useInstalledPackages();
+  const installedByRel = React.useMemo(() => new Map(installed.items.map((item) => [item.manifest, item])), [installed.items]);
+  const flow = useInstallFlow(installed.refresh);
+  const [dropping, setDropping] = React.useState(false);
   const stories = useProjectStories();
   const engineVersion = useEngineVersion();
   const [selection, setSelection] = React.useState<Selection | null>(null);
@@ -79,6 +92,7 @@ export default function ExtensionsWorkspace() {
     handledReveal = reveal.nonce;
     if (reveal.item === "macros") setSelection({kind: "macros"});
     else if (reveal.item === "host") setSelection({kind: "host"});
+    else if (reveal.item === "packages") setSelection({kind: "packages"});
     if (!reveal.path) return;
     const path = reveal.path;
     const extension = entries.find((entry) => entry.path === path || entry.entryPath === path || entry.modulePaths.includes(path));
@@ -120,15 +134,69 @@ export default function ExtensionsWorkspace() {
 
   const history = useEditHistory(extensionsHistory, {group: t("cmd.group")});
 
+  // A .pxext dropped anywhere on the workspace opens the install prompt.
+  const requestInstall = flow.request;
+  const installDropped = React.useCallback((paths: string[]) => {
+    const pxext = paths.filter((path) => path.toLowerCase().endsWith(".pxext"));
+    if (pxext.length === 0) {
+      if (paths.length > 0) toast.error(tp("notPxext"));
+      return;
+    }
+    setSelection({kind: "packages"});
+    void requestInstall(pxext[0]!, pxext[0]!.split("/").pop() ?? pxext[0]!);
+  }, [requestInstall, tp]);
+  React.useEffect(() => {
+    if (!isTauri()) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void onFileDrop((paths) => installDropped(paths), setDropping).then((unlisten) => {
+      if (cancelled) unlisten();
+      else stop = unlisten;
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [installDropped]);
+  // In a browser session the page gets the file's bytes, not its path: the
+  // bridge stages them in the system's temporary folder for the CLI.
+  const browserDrop = !isTauri() ? {
+    onDragOver: (event: React.DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setDropping(true);
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setDropping(false);
+      const file = [...event.dataTransfer.files].find((item) => item.name.toLowerCase().endsWith(".pxext"));
+      if (!file) {
+        toast.error(tp("notPxext"));
+        return;
+      }
+      setSelection({kind: "packages"});
+      void (async () => {
+        const path = await fs.tempFile(file.name);
+        await fs.writeBytes(path, file);
+        await requestInstall(path, file.name);
+      })().catch((error: Error) => toast.error(tp("failed", {message: error.message})));
+    },
+  } : {};
+
   useRegisterCommands(() => [
     {id: "extensions.new", title: t("cmd.newExtension"), icon: Puzzle, group: t("cmd.group"), shortcut: "alt+n", run: () => setDialog("extension")},
     {id: "extensions.newMacroFile", title: t("cmd.newMacroFile"), icon: FilePlus2, group: t("cmd.group"), run: () => setDialog("macroFile")},
     {id: "extensions.newMacro", title: t("cmd.newMacro"), icon: Repeat2, group: t("cmd.group"), shortcut: "alt+m", run: () => setDialog("macro")},
     {id: "extensions.hostActions", title: t("cmd.hostActions"), icon: Server, group: t("cmd.group"), run: () => setSelection({kind: "host"})},
+    {id: "extensions.packages", title: tp("list.open"), icon: PackageOpen, group: t("cmd.group"), run: () => setSelection({kind: "packages"})},
     {id: "extensions.script", title: t("cmd.openScript"), icon: Zap, group: t("cmd.group"), shortcut: "alt+e",
       enabled: () => selectedEntry !== undefined, run: () => setTab("script")},
     {id: "extensions.docs", title: t("cmd.docs"), icon: BookOpen, group: t("cmd.group"), run: () => openDocs()},
-  ], [t, selectedEntry]);
+  ], [t, tp, selectedEntry]);
 
   if (!root) return null;
   const lowered = query.trim().toLowerCase();
@@ -137,7 +205,7 @@ export default function ExtensionsWorkspace() {
 
   return (
     <>
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[280px] shrink-0" {...browserDrop}>
         <PanelHeader title={t("ws.title")}>
           <HistoryButtons history={history} />
           <NewButton tooltip={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")}>{t("list.new")}</NewButton>
@@ -165,6 +233,11 @@ export default function ExtensionsWorkspace() {
                       {entry.manifest ? t("list.extension.summary", {commands: (entry.manifest.commands ?? []).length, actions: (entry.manifest.actions ?? []).length}) : entry.rel}
                     </span>
                   </span>
+                  {installedByRel.has(entry.rel) && (
+                    <span title={tp("list.installedBadge")}>
+                      <PackageOpen className={cn("size-3 shrink-0", installedByRel.get(entry.rel)!.lock === "ok" ? "text-faint-foreground" : "text-danger")} strokeWidth={1.75} />
+                    </span>
+                  )}
                   {!entry.registered && <Unlink className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}
                   {errors > 0 && <CircleAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
                 </button>
@@ -208,6 +281,18 @@ export default function ExtensionsWorkspace() {
             ))}
           </ListGroup>
 
+          <ListGroup title={tp("list.group")} hint={tp("list.group.hint")}>
+            <button
+              type="button"
+              onClick={() => setSelection({kind: "packages"})}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "packages" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            >
+              <PackageOpen className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+              <span className="flex-1 truncate">{tp("list.open")}</span>
+              <Pill>{installed.items.length}</Pill>
+            </button>
+          </ListGroup>
+
           <ListGroup title={t("list.host")} hint={t("list.host.hint")}>
             <button
               type="button"
@@ -222,8 +307,25 @@ export default function ExtensionsWorkspace() {
         </PanelBody>
       </Panel>
 
-      <Panel className="min-w-0 flex-1">
-        {selection?.kind === "extension" && selectedEntry ? (
+      <Panel className="relative min-w-0 flex-1" {...browserDrop}>
+        {dropping && (
+          <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-blue/50 bg-blue/[0.06] backdrop-blur-[2px]">
+            <FileDown className="size-6 text-blue" strokeWidth={1.5} />
+            <p className="text-sm font-medium text-foreground">{tp("drop")}</p>
+          </div>
+        )}
+        {selection?.kind === "packages" ? (
+          <PackagesView
+            installed={installed.items}
+            loading={installed.loading}
+            refresh={installed.refresh}
+            flow={flow}
+            onOpenExtension={(rel) => {
+              const entry = entries.find((item) => item.rel === rel);
+              if (entry) selectExtension(entry.path);
+            }}
+          />
+        ) : selection?.kind === "extension" && selectedEntry ? (
           <ExtensionEditor
             key={selectedEntry.path}
             entry={selectedEntry}
@@ -235,6 +337,7 @@ export default function ExtensionsWorkspace() {
             declaration={declaration}
             onDeclaration={setDeclaration}
             scriptReveal={scriptReveal}
+            installedPackage={installedByRel.get(selectedEntry.rel)}
           />
         ) : selection?.kind === "macro" && selectedMacro ? (
           <PanelBody>
@@ -272,6 +375,7 @@ export default function ExtensionsWorkspace() {
         )}
       </Panel>
 
+      <InstallDialog flow={flow} />
       <NewExtensionDialog
         open={dialog === "extension"}
         onOpenChange={(open) => setDialog(open ? "extension" : null)}
