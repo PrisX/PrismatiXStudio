@@ -14,6 +14,7 @@ import {useTasks, type Task} from "@/lib/ship/tasks";
 import {distribution, runStage} from "@/lib/ship/pipeline";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
 import {Button} from "@/components/ui/button";
+import {Checkbox} from "@/components/ui/checkbox";
 import {Textarea} from "@/components/ui/textarea";
 import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
@@ -127,20 +128,113 @@ export function TargetsView() {
   );
 }
 
+/** One row of `prismatix add platform --check --json`. */
+interface PlatformStatus {
+  platform: string;
+  label: string;
+  host: boolean;
+  installed: boolean;
+  source?: string;
+  directory?: string;
+  problem?: string;
+  /** The command that installs it. */
+  install: string;
+}
+
+const platformLabelKeys = {
+  "win32-x64": "targets.desktop.platform.win32-x64",
+  "linux-x64": "targets.desktop.platform.linux-x64",
+  "darwin-x64": "targets.desktop.platform.darwin-x64",
+  "darwin-arm64": "targets.desktop.platform.darwin-arm64",
+} as const;
+
+/** A platform's name in the UI language; the CLI's label for one Studio does not know yet. */
+function usePlatformLabel() {
+  const t = useT(messages);
+  return (id: string, fallback?: string) =>
+    id in platformLabelKeys ? t(platformLabelKeys[id as keyof typeof platformLabelKeys]) : fallback ?? id;
+}
+
+/** One packed platform in `pack --platform --json`. */
+interface PackedPlatform {
+  platform: string;
+  output: string;
+  player?: string;
+  archive?: string;
+  signature?: "developer-id" | "adhoc" | "none";
+  notarized?: boolean;
+}
+
+/**
+ * The desktop platforms this project packs for, with which runtimes are
+ * installed (`add platform --check`); undefined while checking, null when
+ * the project's CLI predates `add platform`.
+ */
+function usePlatformTargets(root: string) {
+  const [statuses, setStatuses] = useState<PlatformStatus[] | null | undefined>(undefined);
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [archive, setArchive] = useState(false);
+  const check = async () => {
+    try {
+      const result = await cli.exec(["add", "platform", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000});
+      const record = result.records.map(asObject).find((item) => Array.isArray(item.platforms));
+      setStatuses(record ? record.platforms as PlatformStatus[] : null);
+    } catch {
+      setStatuses(null);
+    }
+  };
+  useEffect(() => {
+    setStatuses(undefined);
+    void check();
+    void (async () => {
+      const saved = await readStudioSetting<unknown>("ship.desktopPlatforms");
+      setChosen(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : null);
+      setArchive((await readStudioSetting<boolean>("ship.desktopArchive")) === true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+  const host = statuses?.find((item) => item.host)?.platform ?? null;
+  // This computer's platform is checked until the author picks others.
+  const selected = (chosen ?? (host ? [host] : [])).filter((id) => statuses?.some((item) => item.platform === id) ?? false);
+  const toggle = (id: string, on: boolean) => {
+    const next = on ? [...selected.filter((item) => item !== id), id] : selected.filter((item) => item !== id);
+    const ordered = (statuses ?? []).map((item) => item.platform).filter((item) => next.includes(item));
+    setChosen(ordered);
+    void writeStudioSetting("ship.desktopPlatforms", ordered);
+  };
+  const setArchiveSetting = (value: boolean) => {
+    setArchive(value);
+    void writeStudioSetting("ship.desktopArchive", value);
+  };
+  return {statuses, host, selected, toggle, archive, setArchive: setArchiveSetting, check};
+}
+
 function DesktopCard() {
   const t = useT(messages);
   const {dist, set, update, relative, root} = useDistribution();
   const build = useTasks((state) => state.tasks["ship.target.desktop"]);
   const [platform, setPlatform] = useState("");
+  const targets = usePlatformTargets(root);
   useEffect(() => {
     void app.info().then((info) => setPlatform(info.platform)).catch(() => undefined);
   }, []);
   const output = typeof build?.result?.output === "string" ? build.result.output.replaceAll("\\", "/") : null;
   const player = typeof build?.result?.player === "string" ? build.result.player.replaceAll("\\", "/") : null;
+  const packed = Array.isArray(build?.result?.platforms) ? build.result.platforms as PackedPlatform[] : null;
+  // Only this computer: `build`, into the output folder as always. Any other
+  // platform: `pack --platform`, one folder per platform under dist/.
+  const crossPlatform = targets.statuses != null && targets.selected.some((id) => id !== targets.host);
+  const missing = targets.statuses?.filter((item) => targets.selected.includes(item.platform) && !item.installed) ?? [];
   const runBuild = async () => {
     await useProject.getState().saveAll();
-    const task = await useTasks.getState().run("ship.target.desktop", ["build", root, "--json"], {projectRoot: root});
-    if (task.status === "success") toast.success(t("targets.desktop.built"));
+    const args = crossPlatform
+      ? ["pack", root, "--platform", targets.selected.join(","), ...(targets.archive ? ["--archive"] : []), "--json"]
+      : ["build", root, "--json"];
+    const task = await useTasks.getState().run("ship.target.desktop", args, {projectRoot: root});
+    if (task.status === "success")
+      toast.success(crossPlatform ? t("targets.desktop.builtPlatforms", {count: targets.selected.length}) : t("targets.desktop.built"));
+    // A runtime that went missing (PXCLI1270) shows up as not installed again.
+    else if (task.diagnostics.some((item) => item.code === "PXCLI1270")) void targets.check();
   };
   return (
     <Card
@@ -151,10 +245,12 @@ function DesktopCard() {
       actions={(
         <>
           <RunButton taskKey="ship.build" variant="secondary" icon={Hammer} label={t("targets.desktop.artifact")} onRun={() => void runStage("build")} />
-          <RunButton taskKey="ship.target.desktop" icon={Hammer} label={t("targets.desktop.build")} onRun={() => void runBuild()} />
+          <RunButton taskKey="ship.target.desktop" icon={Hammer} label={t("targets.desktop.build")}
+            disabled={targets.selected.length === 0 || missing.length > 0} onRun={() => void runBuild()} />
         </>
       )}
     >
+      <PlatformTargets targets={targets} macHost={platform === "darwin"} root={root} />
       <Field label={t("targets.desktop.exe")} hint={t("targets.desktop.exeHint")}>
         <TextInput mono value={dist.executableName as string | undefined} placeholder="PrismatiXPlayer" onCommit={(value) => set("executableName", value.trim() || undefined)} />
       </Field>
@@ -220,7 +316,12 @@ function DesktopCard() {
         <SwitchInput value={dist.linkMedia === true} onCommit={(value) => set("linkMedia", value || undefined)} />
       </Field>
       <TaskStrip task={build} />
-      {build?.status === "success" && output && (
+      {build?.status === "success" && packed && (
+        <ul className="space-y-1.5">
+          {packed.map((item) => <PackedPlatformRow key={item.platform} item={item} host={item.platform === targets.host} />)}
+        </ul>
+      )}
+      {build?.status === "success" && !packed && output && (
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{output}</span>
@@ -229,6 +330,98 @@ function DesktopCard() {
         </div>
       )}
     </Card>
+  );
+}
+
+/** The platform checkboxes, each with its runtime's state and a one-click install. */
+function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof usePlatformTargets>; macHost: boolean; root: string}) {
+  const t = useT(messages);
+  const label = usePlatformLabel();
+  const tasks = useTasks((state) => state.tasks);
+  const install = async (status: PlatformStatus) => {
+    const task = await useTasks.getState().run(`ship.platform.${status.platform}`,
+      ["add", "platform", status.platform, "--project", root, "--json"], {projectRoot: root});
+    await targets.check();
+    if (task.status === "success") toast.success(t("targets.desktop.runtimeInstalled", {platform: label(status.platform, status.label)}));
+  };
+  if (targets.statuses === null) return <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.platformsUnavailable")}</p>;
+  const foreignMac = !macHost && targets.selected.some((id) => id.startsWith("darwin"));
+  const windowsHost = targets.host === "win32-x64";
+  const foreignUnix = windowsHost && targets.selected.some((id) => !id.startsWith("win32"));
+  const crossPlatform = targets.selected.some((id) => id !== targets.host);
+  return (
+    <>
+      <Field label={t("targets.desktop.platforms")} hint={t("targets.desktop.platformsHint")}>
+        <div className="space-y-2">
+          <ul className="divide-y divide-edge rounded-md border border-edge">
+            {(targets.statuses ?? []).map((status) => (
+              <PlatformRow key={status.platform} status={status} checked={targets.selected.includes(status.platform)}
+                onCheck={(on) => targets.toggle(status.platform, on)} onInstall={() => void install(status)} />
+            ))}
+            {targets.statuses === undefined && (
+              <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-faint-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> {t("targets.desktop.platformsChecking")}
+              </li>
+            )}
+          </ul>
+          {(targets.statuses ?? []).map((status) => {
+            const task = tasks[`ship.platform.${status.platform}`];
+            return task?.status === "failed" ? <TaskStrip key={status.platform} task={task} /> : null;
+          })}
+          {foreignMac && <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.macSigningHint")}</p>}
+        </div>
+      </Field>
+      {crossPlatform && (
+        <Field label={t("targets.desktop.archiveLabel")} hint={t(foreignUnix ? "targets.desktop.archiveWindowsHint" : "targets.desktop.archiveHint")}>
+          <SwitchInput value={targets.archive} onCommit={targets.setArchive} label={t("targets.desktop.archive")} />
+        </Field>
+      )}
+    </>
+  );
+}
+
+function PlatformRow({status, checked, onCheck, onInstall}: {status: PlatformStatus; checked: boolean; onCheck(on: boolean): void; onInstall(): void}) {
+  const t = useT(messages);
+  const label = usePlatformLabel();
+  const installing = useTasks((state) => state.tasks[`ship.platform.${status.platform}`]?.status === "running");
+  return (
+    <li className="flex items-center gap-2.5 px-2.5 py-1.5">
+      <Checkbox id={`platform-${status.platform}`} checked={checked} onCheckedChange={(value) => onCheck(value === true)} />
+      <label htmlFor={`platform-${status.platform}`} className="min-w-0 flex-1 cursor-pointer">
+        <span className="text-xs text-foreground">{label(status.platform, status.label)}</span>
+        {status.host && <span className="ml-1.5 text-2xs text-faint-foreground">{t("targets.desktop.thisComputer")}</span>}
+        <span className="block truncate font-mono text-2xs text-faint-foreground" title={status.problem ?? status.directory}>
+          {status.installed ? status.platform : status.host ? (status.problem ?? status.install) : status.install}
+        </span>
+      </label>
+      {status.installed
+        ? <Pill tone="success">{t("targets.desktop.runtimeReady")}</Pill>
+        : status.host ? <Pill tone="warning">{t("targets.desktop.runtimeMissing")}</Pill>
+        : installing ? <Pill><Loader2 className="size-2.5 animate-spin" /> {t("targets.desktop.runtimeInstalling")}</Pill>
+        : <Button size="xs" variant={checked ? "default" : "secondary"} onClick={onInstall}><Download className="size-3" strokeWidth={1.75} /> {t("targets.desktop.installRuntime")}</Button>}
+    </li>
+  );
+}
+
+function PackedPlatformRow({item, host}: {item: PackedPlatform; host: boolean}) {
+  const t = useT(messages);
+  const label = usePlatformLabel();
+  const output = item.output.replaceAll("\\", "/");
+  const archive = item.archive?.replaceAll("\\", "/");
+  const player = item.player?.replaceAll("\\", "/");
+  return (
+    <li className="flex items-center gap-1.5">
+      <CheckCircle2 className="size-3.5 shrink-0 text-success" strokeWidth={1.75} />
+      <span className="w-36 shrink-0 text-xs text-foreground">{label(item.platform)}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={archive ?? output}>{archive ?? output}</span>
+      {item.signature && (
+        <Pill tone={item.signature === "none" ? "warning" : "neutral"}>
+          {t(`targets.desktop.signature.${item.signature}`)}{item.notarized ? ` · ${t("targets.desktop.notarized")}` : ""}
+        </Pill>
+      )}
+      <Button size="xs" variant="ghost" onClick={() => void shell.reveal(archive ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
+      {host && player && <Button size="xs" variant="ghost" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+    </li>
   );
 }
 
