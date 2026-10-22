@@ -69,7 +69,8 @@ export function parseConsoleLine(text: string, stream: ConsoleEntry["stream"], a
       return {
         ...base,
         level: record.event === "progress" && level === "info" ? "debug" : level,
-        source: record.protocol ? "host" : "cli",
+        // Extension output the CLI forwards while the game runs is the game's own.
+        source: record.protocol || record.event === "run.extension" ? "host" : "cli",
         code: typeof record.code === "string" ? record.code : undefined,
         message: typeof record.message === "string" ? record.message : typeof record.type === "string" ? record.type : trimmed,
         file: span?.path ?? (typeof record.path === "string" ? record.path : undefined),

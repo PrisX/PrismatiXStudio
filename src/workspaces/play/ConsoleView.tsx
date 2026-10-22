@@ -83,7 +83,7 @@ export function ConsoleView() {
   const problems = useMemo(() => {
     let start = 0;
     for (let index = log.length - 1; index >= 0; index -= 1) {
-      if (log[index]!.level === "studio" && log[index]!.message.startsWith("$ prismatix dev")) {
+      if (log[index]!.level === "studio" && /^\$ prismatix (dev|run)\b/u.test(log[index]!.message)) {
         start = index;
         break;
       }

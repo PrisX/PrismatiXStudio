@@ -39,7 +39,14 @@ export interface DeclarationRef {
   index: number;
 }
 
-export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onTab, declaration, onDeclaration}: {
+/** A script file (absolute path) and line another workspace asked to show. */
+export interface ScriptReveal {
+  path: string;
+  line?: number;
+  nonce: number;
+}
+
+export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onTab, declaration, onDeclaration, scriptReveal}: {
   entry: ExtensionEntry;
   issues: ManifestIssue[];
   stories: ProjectStory[];
@@ -48,6 +55,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
   onTab(tab: ExtensionTab): void;
   declaration: DeclarationRef | null;
   onDeclaration(ref: DeclarationRef | null): void;
+  scriptReveal?: ScriptReveal | null;
 }) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
@@ -202,7 +210,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         />
       )}
       {tab === "script" && (
-        <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} />
+        <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} reveal={scriptReveal ?? null} />
       )}
       {tab === "manifest" && (
         <ManifestForm entry={entry} manifest={manifest} issues={issues} engineVersion={engineVersion} write={write} />
@@ -341,7 +349,7 @@ function ListHeading({label, hint, onAdd, addLabel}: {label: string; hint: strin
   );
 }
 
-function ScriptView({entry, text, exists, onCreate, manifest}: {entry: ExtensionEntry; text: string | null; exists: boolean; onCreate(): void; manifest: ExtensionManifest}) {
+function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {entry: ExtensionEntry; text: string | null; exists: boolean; onCreate(): void; manifest: ExtensionManifest; reveal: ScriptReveal | null}) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const files = [entry.entryPath, ...entry.modulePaths].filter((path): path is string => !!path);
@@ -371,6 +379,11 @@ function ScriptView({entry, text, exists, onCreate, manifest}: {entry: Extension
       severity: item.severity === "error" ? "error" as const : "warning" as const,
       message: `${item.code}: ${item.message}${item.details && item.details !== item.message ? `\n${item.details}` : ""}`})), [scriptFindings, active]);
   const [goto, setGoto] = React.useState<{line: number; column?: number; nonce: number} | null>(null);
+  React.useEffect(() => {
+    if (!shown || !files.includes(shown.path)) return;
+    setActive(shown.path);
+    if (shown.line !== undefined) setGoto({line: shown.line, nonce: shown.nonce});
+  }, [shown?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const reveal = (item: Diagnostic) => {
     if (!item.file) return;
     if (item.file !== active && files.includes(item.file)) setActive(item.file);

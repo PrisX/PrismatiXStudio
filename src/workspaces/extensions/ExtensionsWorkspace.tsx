@@ -20,7 +20,7 @@ import {settingOf} from "@/lib/project-settings/manifest";
 import {EmptyState, NewButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
 import {Callout, Snippet, TextButton} from "@/components/studio/form-bits";
-import {ExtensionEditor, type DeclarationRef, type ExtensionTab} from "./ExtensionEditor";
+import {ExtensionEditor, type DeclarationRef, type ExtensionTab, type ScriptReveal} from "./ExtensionEditor";
 import {MacroEditor} from "./MacroEditor";
 import {HostActionsEditor} from "./HostActionsEditor";
 import {NewExtensionDialog, NewMacroDialog, NewMacroFileDialog} from "./Dialogs";
@@ -50,6 +50,7 @@ export default function ExtensionsWorkspace() {
   const [selection, setSelection] = React.useState<Selection | null>(null);
   const [tab, setTab] = React.useState<ExtensionTab>("declarations");
   const [declaration, setDeclaration] = React.useState<DeclarationRef | null>(null);
+  const [scriptReveal, setScriptReveal] = React.useState<ScriptReveal | null>(null);
   const [query, setQuery] = React.useState("");
   const [dialog, setDialog] = React.useState<"extension" | "macroFile" | "macro" | null>(null);
 
@@ -84,6 +85,7 @@ export default function ExtensionsWorkspace() {
     if (extension) {
       setSelection({kind: "extension", path: extension.path});
       setTab(path.endsWith(".pxextension") ? "declarations" : "script");
+      if (!path.endsWith(".pxextension")) setScriptReveal({path, line: reveal.line, nonce: reveal.nonce});
       if (reveal.item) {
         const commandIndex = (extension.manifest?.commands ?? []).findIndex((command) => command.id === reveal.item);
         const actionIndex = (extension.manifest?.actions ?? []).findIndex((action) => action.id === reveal.item);
@@ -232,6 +234,7 @@ export default function ExtensionsWorkspace() {
             onTab={setTab}
             declaration={declaration}
             onDeclaration={setDeclaration}
+            scriptReveal={scriptReveal}
           />
         ) : selection?.kind === "macro" && selectedMacro ? (
           <PanelBody>

@@ -13,6 +13,8 @@ export function revealDiagnostic(diagnostic: Diagnostic) {
   if (diagnostic.file.endsWith(".pxstory")) nav.show({workspace: "story", path: diagnostic.file, line: diagnostic.line});
   else if (diagnostic.file.endsWith(".tsx")) nav.show({workspace: "screens", path: diagnostic.file, line: diagnostic.line});
   else if (diagnostic.file.endsWith(".pxcharacter")) nav.show({workspace: "cast", path: diagnostic.file});
+  // Extension scripts (an error the game reported at its TypeScript line).
+  else if (/\.[cm]?[jt]s$/u.test(diagnostic.file)) nav.show({workspace: "extensions", path: diagnostic.file, line: diagnostic.line});
   else nav.show({workspace: "project", path: diagnostic.file, line: diagnostic.line});
 }
 
