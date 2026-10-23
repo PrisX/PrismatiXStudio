@@ -29,6 +29,27 @@ export function resolveProjectPath(root: string, path: unknown, options: {allowR
   return absolute;
 }
 
+// Files outside the sandbox would run: git hooks and editor settings (dot
+// folders), npm scripts, the maker's native files a game loads unsigned, and
+// executables or libraries anywhere. Windows also opens `name.`, `name ` and
+// 8.3 short names (`NATIVE~1`) as other files, so those are refused too.
+const unwritableExtensions = /\.(?:dll|so|dylib|exe|com|scr|msi|bat|cmd|ps1|psm1|vbs|wsf|lnk|sh|bash|zsh|command|app|jar)$/u;
+
+/** Throws unless a Studio side may write the project-relative `path`. */
+export function assertWritable(path: string): void {
+  const segments = path.toLowerCase().split("/").filter((segment) => segment !== "" && segment !== ".");
+  const refuse = (why: string) => {
+    throw new StudioCallError(`"${path}" cannot be written by an extension: ${why}`);
+  };
+  if (segments.some((segment) => segment.startsWith("."))) refuse("hidden files and folders (.git, .vscode, ...) are off limits");
+  if (segments.some((segment) => /[. ]$/u.test(segment) || /~\d/u.test(segment))) refuse("the name is ambiguous on Windows");
+  if (segments[0] === "nativeuserfiles") refuse("NativeUserFiles/ holds native files a game loads");
+  if (segments.includes("node_modules")) refuse("node_modules/ holds code that runs outside the sandbox");
+  const name = segments.at(-1) ?? "";
+  if (name === "package.json") refuse("package.json scripts run outside the sandbox");
+  if (unwritableExtensions.test(name)) refuse("executables and native libraries are off limits");
+}
+
 const needs: Record<string, StudioPermission> = {
   "project.readFile": "project.read",
   "project.readText": "project.read",
@@ -67,6 +88,7 @@ export async function hostCall(root: string, permissions: readonly string[], met
     }
     case "project.writeFile": {
       const path = resolveProjectPath(root, record.path);
+      assertWritable(record.path as string);
       if (typeof record.text === "string") await fs.write(path, record.text);
       else if (record.bytes instanceof ArrayBuffer) await fs.writeBytes(path, record.bytes);
       else throw new StudioCallError("writeFile takes a string, an ArrayBuffer or a typed array");

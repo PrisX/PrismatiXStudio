@@ -29,7 +29,11 @@ export interface StudioProject {
   readText(path: string): Promise<string>;
   /** The entries of a folder (`""` is the project root). Needs `project.read`. */
   list(dir?: string): Promise<ProjectEntry[]>;
-  /** Creates or overwrites a file (and its folders). Needs `project.write`. */
+  /**
+   * Creates or overwrites a file (and its folders). Needs `project.write`.
+   * Refuses hidden files and folders, NativeUserFiles/, node_modules/,
+   * package.json, executables and native libraries.
+   */
   writeFile(path: string, data: string | Uint8Array | ArrayBuffer): Promise<void>;
 }
 

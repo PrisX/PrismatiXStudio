@@ -37,7 +37,10 @@ A Studio side needs `schemaRevision: 2` and a `studio` object. Without an
   extension id has its owner: `owen/live2d-tools:motions`.
 - `permissions`: `project.read` (read project files) and `project.write`
   (create or overwrite project files). There is no network and no access
-  outside the project.
+  outside the project. `writeFile` also refuses hidden files and folders
+  (`.git`, `.vscode`, ...), `NativeUserFiles/`, `node_modules/`,
+  `package.json`, executables and native libraries (`.dll`, `.so`, `.exe`,
+  `.sh`, ...), since those run outside the sandbox.
 
 ## The entry
 
