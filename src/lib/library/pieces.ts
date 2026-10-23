@@ -118,8 +118,10 @@ export function choiceList(ctx: Ctx, style: Style, options: {y?: number} = {}): 
   const y = Math.round((options.y ?? 0.4) * ctx.h);
   const colors = style.id === "washi" ? [style.ink, style.accent] : style.id === "pastel" ? [style.ink, "#FFFFFFFF"] : [style.ink, "#F4DFA8FF"];
   return node("ItemsPlaced", {
-    // It covers the screen: clicks between the choices must reach the story.
-    name: "ChoiceList", fill: true, mouseFilter: "Pass", items: {path: "dialogue.choices", key: "key", placement: "rect"},
+    // It covers the screen: clicks between the choices must reach the story
+    // and the quick menu under it. Pass would still take them here (a passing
+    // control is a hit target; it only lets the dialogue advance), so it ignores.
+    name: "ChoiceList", fill: true, mouseFilter: "Ignore", items: {path: "dialogue.choices", key: "key", placement: "rect"},
     choiceLayout: {area: [x, y, width, height], pitch, rows: {2: [-0.5, 0.5], 3: [-1, 0, 1], 4: [-1.5, -0.5, 0.5, 1.5]}},
   }, [
     node("Group", {name: "Choice", size: [width, height]}, [

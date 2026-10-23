@@ -99,8 +99,10 @@ function backlogList(_locale: Locale, scale: number): StudioNode {
 function choiceList(_locale: Locale, scale: number): StudioNode {
   const s = (value: number) => Math.round(value * scale);
   return node("ItemsPlaced", {
-    // It covers the screen: clicks between the choices must reach the story.
-    name: "ChoiceList", fill: true, mouseFilter: "Pass", items: {path: "dialogue.choices", key: "key", placement: "rect"},
+    // It covers the screen: clicks between the choices must reach the story
+    // and the quick menu under it. Pass would still take them here (a passing
+    // control is a hit target; it only lets the dialogue advance), so it ignores.
+    name: "ChoiceList", fill: true, mouseFilter: "Ignore", items: {path: "dialogue.choices", key: "key", placement: "rect"},
     choiceLayout: {area: [s(560), s(470), s(800), s(76)], pitch: s(100), rows: {2: [-0.5, 0.5], 3: [-1, 0, 1]}},
   }, [
     // An item template must be a structural node (a group), not the button itself.
