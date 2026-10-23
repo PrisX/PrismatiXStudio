@@ -127,7 +127,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
     setPlatforms((current) => on ? [...new Set([...current, platform])] : current.filter((item) => item !== platform));
   return (
     <Dialog open={open} onOpenChange={(next) => !next && state.phase !== "installing" && flow.close()}>
-      <DialogContent className="glass-strong max-w-lg border-white/10">
+      <DialogContent className="glass-strong max-h-[86vh] max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] border-white/10">
         <DialogHeader>
           <DialogTitle className="text-base">{update ? t("install.titleUpdate") : t("install.title")}</DialogTitle>
           {summary ? (
@@ -139,6 +139,9 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             <DialogDescription className="text-xs">{state.phase === "inspecting" || state.phase === "error" ? state.label : ""}</DialogDescription>
           )}
         </DialogHeader>
+
+        {/* A long summary (native code, files to supply, a Studio side) scrolls; the buttons stay. */}
+        <div className="-mx-6 min-h-0 space-y-4 overflow-y-auto px-6">
 
         {state.phase === "inspecting" && (
           <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
@@ -267,6 +270,8 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             <p className="text-2xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : studioOnly ? t("install.safeStudio") : t("install.safe")}</p>
           </div>
         )}
+
+        </div>
 
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={state.phase === "installing"} onClick={flow.close}>{t("install.cancel")}</Button>
