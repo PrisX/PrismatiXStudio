@@ -1,20 +1,24 @@
 import * as React from "react";
-import {AlertTriangle, Check, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {AlertTriangle, Check, Cpu, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
-import {packages, type PackageSummary, type PackResult} from "@/lib/extensions/packages";
+import {packages, type NativeConsent, type PackageSummary, type PackResult} from "@/lib/extensions/packages";
 import {Button} from "@/components/ui/button";
+import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
 import {Callout, IssueLine} from "@/components/studio/form-bits";
 import {Pill} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
 
-const capabilities = ["runtime", "ui", "audio", "video", "animation", "persistence", "input", "render"] as const;
+const capabilities = ["runtime", "ui", "audio", "video", "animation", "persistence", "input", "render",
+  "raw.mesh", "raw.texture", "raw.target", "native"] as const;
 type Capability = (typeof capabilities)[number];
+const nativePlatforms = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
+type NativePlatform = (typeof nativePlatforms)[number];
 const ownerPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/u;
 const namePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 
@@ -43,8 +47,11 @@ function hostOf(url: string): string {
   }
 }
 
-/** What confirming does: `extension add --yes` by default, or an update. */
-type Apply = () => Promise<{id: string; version: string; previous?: string} | null>;
+/**
+ * What confirming does: `extension add --yes` by default, or an update.
+ * `consent` is set when the user accepted a package's native libraries.
+ */
+type Apply = (consent?: NativeConsent) => Promise<{id: string; version: string; previous?: string} | null>;
 
 type InstallState =
   | {phase: "idle"}
@@ -56,7 +63,9 @@ type InstallState =
 /**
  * Install flow: `extension inspect` checks the package (download, SHA-256,
  * archive, manifest, engine range, conflicts) without installing, the dialog
- * shows what it may do, and `extension add --yes` installs it.
+ * shows what it may do, and `extension add --yes` installs it. A package with
+ * native libraries also needs the user's explicit consent and platforms,
+ * which become `--allow-native --platform <list>`.
  */
 export function useInstallFlow(onInstalled: () => void) {
   const root = useProject((state) => state.root) ?? "";
@@ -72,13 +81,15 @@ export function useInstallFlow(onInstalled: () => void) {
       setState({phase: "error", label, message: (error as Error).message});
     }
   }, [root]);
-  const confirm = React.useCallback(async () => {
+  const confirm = React.useCallback(async (consent?: NativeConsent) => {
     if (state.phase !== "confirm") return;
+    // Native code installs only with the consent the dialog collected.
+    if (state.summary.native !== undefined && consent === undefined) return;
     setState({phase: "installing", source: state.source, summary: state.summary});
     try {
       const store = useProject.getState();
       await store.saveAll();
-      const result = state.apply ? await state.apply() : await packages.add(root, state.source);
+      const result = state.apply ? await state.apply(consent) : await packages.add(root, state.source, consent);
       await store.reload();
       if (result === null) toast(t("noUpdate", {id: state.summary.id}));
       else toast.success(result.previous ? t("updated", {id: result.id, version: result.version}) : t("installed", {id: result.id, version: result.version}));
@@ -97,8 +108,20 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
   const {state} = flow;
   const open = state.phase !== "idle";
   const summary = state.phase === "confirm" || state.phase === "installing" ? state.summary : null;
-  const blocked = summary !== null && (!summary.compatible || summary.conflicts.length > 0);
+  const native = summary?.native;
+  // Native libraries: which platforms to fetch (this computer's by default)
+  // and an explicit acknowledgement, both reset for every package shown.
+  const [platforms, setPlatforms] = React.useState<string[]>([]);
+  const [accepted, setAccepted] = React.useState(false);
+  React.useEffect(() => {
+    setPlatforms(native?.installing ?? []);
+    setAccepted(false);
+  }, [native]);
+  const nativeReady = native === undefined || (accepted && platforms.length > 0);
+  const blocked = summary !== null && (!summary.compatible || summary.conflicts.length > 0 || !nativeReady);
   const update = summary?.installed !== undefined;
+  const togglePlatform = (platform: string, on: boolean) =>
+    setPlatforms((current) => on ? [...new Set([...current, platform])] : current.filter((item) => item !== platform));
   return (
     <Dialog open={open} onOpenChange={(next) => !next && state.phase !== "installing" && flow.close()}>
       <DialogContent className="glass-strong max-w-lg border-white/10">
@@ -150,7 +173,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                 <ul className="space-y-1">
                   {summary.capabilities.map((capability) => (
                     <li key={capability} className="flex items-baseline gap-2 text-xs">
-                      <code className="w-[84px] shrink-0 font-mono text-2xs text-cat-system">{capability}</code>
+                      <code className={cn("w-[84px] shrink-0 font-mono text-2xs", capability === "native" ? "text-danger" : "text-cat-system")}>{capability}</code>
                       <span className="text-muted-foreground">
                         {(capabilities as readonly string[]).includes(capability) ? t(`cap.${capability as Capability}`) : capability}
                       </span>
@@ -178,16 +201,50 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                 </ul>
               </Callout>
             )}
+            {native && (
+              <Callout tone="danger" icon={Cpu}>
+                <p className="font-medium text-foreground">{t("native.title")}</p>
+                <p className="mt-1 leading-relaxed">{t("native.warning")}</p>
+                <dl className="mt-2 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1">
+                  <dt className="text-faint-foreground">{t("native.services")}</dt>
+                  <dd className="font-mono text-2xs leading-5 text-muted-foreground">{native.services.join(", ")}</dd>
+                  <dt className="text-faint-foreground">{t("native.key")}</dt>
+                  <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={native.keyFingerprint}>
+                    {native.keyFingerprint ? `SHA-256 ${native.keyFingerprint.slice(0, 16)}…` : t("native.unsigned")}
+                  </dd>
+                  <dt className="pt-0.5 text-faint-foreground">{t("native.platforms")}</dt>
+                  <dd className="flex flex-wrap gap-x-3 gap-y-1.5 pt-0.5">
+                    {native.platforms.map((platform) => (
+                      <label key={platform} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Checkbox checked={platforms.includes(platform)} disabled={state.phase === "installing"}
+                          onCheckedChange={(value) => togglePlatform(platform, value === true)} />
+                        {(nativePlatforms as readonly string[]).includes(platform) ? t(`platform.${platform as NativePlatform}`) : platform}
+                      </label>
+                    ))}
+                  </dd>
+                </dl>
+                {native.installing.length === 0 && <p className="mt-1.5 text-2xs">{t("native.notThisComputer")}</p>}
+                {native.previousKey && (
+                  <p className="mt-1.5 text-2xs font-medium">{t("native.keyChanged", {key: native.previousKey.slice(0, 16)})}</p>
+                )}
+                <label className="mt-2.5 flex items-start gap-2 text-xs text-foreground">
+                  <Checkbox className="mt-px" checked={accepted} disabled={state.phase === "installing"}
+                    onCheckedChange={(value) => setAccepted(value === true)} />
+                  <span>{t("native.consent")}</span>
+                </label>
+              </Callout>
+            )}
             {summary.yanked && <IssueLine level="warning">{t("install.yanked", {reason: summary.yanked})}</IssueLine>}
             {summary.installed && <p className="text-2xs text-muted-foreground">{t("install.replaces", {version: summary.installed.version})}</p>}
-            <p className="text-2xs leading-relaxed text-faint-foreground">{t("install.safe")}</p>
+            <p className="text-2xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : t("install.safe")}</p>
           </div>
         )}
 
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={state.phase === "installing"} onClick={flow.close}>{t("install.cancel")}</Button>
           {summary && (
-            <Button size="sm" disabled={blocked || state.phase === "installing"} onClick={() => void flow.confirm()}>
+            <Button size="sm" variant={native ? "destructive" : "default"} disabled={blocked || state.phase === "installing"}
+              onClick={() => void flow.confirm(native ? {platforms} : undefined)}>
               {state.phase === "installing" ? <Loader2 className="animate-spin" /> : <PackageCheck />}
               {update ? t("install.confirmUpdate") : t("install.confirm")}
             </Button>

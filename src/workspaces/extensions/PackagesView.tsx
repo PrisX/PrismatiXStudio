@@ -129,8 +129,8 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
     // the version the locked range resolves to; confirming runs `update`,
     // which keeps the range.
     if (item.source.startsWith("registry+")) {
-      void flow.request(item.range ? `${item.id}@${item.range}` : item.id, item.id, async () => {
-        const [result] = await packages.update(root, item.id);
+      void flow.request(item.range ? `${item.id}@${item.range}` : item.id, item.id, async (consent) => {
+        const [result] = await packages.update(root, item.id, consent === undefined ? {} : {consent});
         refresh();
         return result?.status === "updated" ? {id: item.id, version: result.to ?? "", previous: result.from} : null;
       });

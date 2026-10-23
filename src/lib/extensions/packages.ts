@@ -36,6 +36,33 @@ export interface PackageSummary {
   conflicts: PackageConflict[];
   warnings: {code: string; message: string}[];
   notes: string[];
+  /** Platforms it runs on; absent: every platform. */
+  platforms?: string[];
+  /** Set when it loads native libraries (code outside the sandbox). */
+  native?: NativeSummary;
+}
+
+export interface NativeSummary {
+  /** Service names its libraries register. */
+  services: string[];
+  /** Platforms the package has a native library for. */
+  platforms: string[];
+  /** The platforms inspect fetched: this computer's, when the package has it. */
+  installing: string[];
+  /** SHA-256 of the signing public key. */
+  keyFingerprint?: string;
+  /** The key the lock accepted before, when this version is signed by another. */
+  previousKey?: string;
+}
+
+/** What confirming a native extension adds: `--allow-native` and the chosen `--platform`s. */
+export interface NativeConsent {
+  platforms: string[];
+}
+
+function consentArgs(consent: NativeConsent | undefined): string[] {
+  if (consent === undefined) return [];
+  return ["--allow-native", ...(consent.platforms.length > 0 ? ["--platform", consent.platforms.join(",")] : [])];
 }
 
 /** An installed package as `extension list --json` reports it. */
@@ -111,13 +138,20 @@ export const packages = {
       commands: item.commands, actions: item.actions}));
   },
   inspect: async (root: string, source: string) => (await run<PackageSummary>(root, ["inspect", source])).value,
-  add: async (root: string, source: string) =>
-    (await run<{id: string; version: string; previous?: string; manifest: string}>(root, ["add", source, "--yes"])).value,
+  /** `consent` is required for a package with native libraries. */
+  add: async (root: string, source: string, consent?: NativeConsent) =>
+    (await run<{id: string; version: string; previous?: string; manifest: string}>(
+      root, ["add", source, "--yes", ...consentArgs(consent)], 300_000)).value,
   remove: async (root: string, id: string) => (await run<{id: string; version: string}>(root, ["remove", id])).value,
-  /** Within the locked range; `reinstall` puts the locked version back (restores changed files). */
-  update: async (root: string, id: string, options: {reinstall?: boolean} = {}) =>
+  /**
+   * Within the locked range; `reinstall` puts the locked version back
+   * (restores changed files). Native packages keep their installed platforms;
+   * `consent` adds platforms and accepts a changed signing key.
+   */
+  update: async (root: string, id: string, options: {reinstall?: boolean; consent?: NativeConsent} = {}) =>
     (await run<{updates: {id: string; from: string; to?: string; status: string; reason?: string}[]}>(
-      root, ["update", id, "--yes", ...(options.reinstall ? ["--reinstall"] : [])])).value.updates,
+      root, ["update", id, "--yes", ...(options.reinstall ? ["--reinstall"] : []), ...consentArgs(options.consent)],
+      300_000)).value.updates,
   outdated: async (root: string) => (await run<{extensions: OutdatedEntry[]}>(root, ["outdated"])).value.extensions,
   verify: async (root: string) =>
     (await run<{entries: {id: string; status: string; details?: string}[]; conflicts: PackageConflict[]; valid: boolean}>(root, ["verify"])).value,
