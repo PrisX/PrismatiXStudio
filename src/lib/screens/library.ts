@@ -99,7 +99,8 @@ function backlogList(_locale: Locale, scale: number): StudioNode {
 function choiceList(_locale: Locale, scale: number): StudioNode {
   const s = (value: number) => Math.round(value * scale);
   return node("ItemsPlaced", {
-    name: "ChoiceList", fill: true, items: {path: "dialogue.choices", key: "key", placement: "rect"},
+    // It covers the screen: clicks between the choices must reach the story.
+    name: "ChoiceList", fill: true, mouseFilter: "Pass", items: {path: "dialogue.choices", key: "key", placement: "rect"},
     choiceLayout: {area: [s(560), s(470), s(800), s(76)], pitch: s(100), rows: {2: [-0.5, 0.5], 3: [-1, 0, 1]}},
   }, [
     // An item template must be a structural node (a group), not the button itself.
