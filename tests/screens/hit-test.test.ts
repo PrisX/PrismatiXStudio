@@ -38,7 +38,7 @@ test("default mouse filters follow the runtime classes", () => {
   assert.equal(filter("Group"), "Pass");
   assert.equal(filter("VBox"), "Pass");
   assert.equal(filter("HBox"), "Pass");
-  assert.equal(filter("ItemsPlaced"), "Pass");
+  assert.equal(filter("ItemsPlaced"), "Ignore");
   assert.equal(filter("Grid"), "Stop");
   assert.equal(filter("ItemsGrid"), "Stop");
   assert.equal(filter("ItemsList"), "Stop");

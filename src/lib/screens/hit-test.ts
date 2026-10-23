@@ -62,9 +62,10 @@ export function runtimeClassOf(node: StudioNode): string {
 // Classes whose constructors pass or ignore the mouse; every other Control stops it.
 const passClasses = new Set([
   "Container", "BoxContainer", "HBoxContainer", "VBoxContainer", "MarginContainer", "CenterContainer", "GridContainer", "StackContainer",
-  "ScrollContainer", "AspectRatioContainer", "FlowContainer", "TabContainer", "EdgeRevealContainer", "Panel", "PlacedItemsView",
+  "ScrollContainer", "AspectRatioContainer", "FlowContainer", "TabContainer", "EdgeRevealContainer", "Panel",
 ]);
-const ignoreClasses = new Set(["Label", "RichTextLabel", "TextureRect", "MotionRect", "SpriteText", "ProgressBar", "ColorRect", "NinePatchRect", "Separator", "VideoRect"]);
+// PlacedItemsView is Ignore from engine 9651a7b2's follow-up: only its items take clicks.
+const ignoreClasses = new Set(["Label", "RichTextLabel", "TextureRect", "MotionRect", "SpriteText", "ProgressBar", "ColorRect", "NinePatchRect", "Separator", "VideoRect", "PlacedItemsView"]);
 
 /** The mouse filter a node has when it sets none. */
 export function defaultMouseFilter(node: StudioNode): MouseFilter {
