@@ -1,4 +1,5 @@
 import {useSyncExternalStore} from "react";
+import type {OptionsFrom} from "@/lib/extensions/manifest";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -11,7 +12,7 @@ export type AssetCategory = "bg" | "rule" | "sprite" | "voice" | "bgm" | "se" | 
 
 export type ParamKind =
   | {type: "asset"; category: AssetCategory}
-  | {type: "resource"; extensions: string[]}
+  | {type: "resource"; extensions: string[]; filter?: string}
   | {type: "character"; allowAll?: boolean; allowTargets?: boolean}
   | {type: "expression"}
   | {type: "position"}
@@ -30,7 +31,9 @@ export type ParamKind =
   | {type: "ease"}
   | {type: "imageLayer"; allowAll?: boolean}
   | {type: "route"}
-  | {type: "identifier"};
+  | {type: "identifier"}
+  /** An extension parameter with `optionsFrom`: a dropdown Studio fills, any text allowed. */
+  | {type: "options"; source: OptionsFrom; siblings: string[]};
 
 export interface ParamSpec {
   name: string;
@@ -377,10 +380,21 @@ export interface ExtensionParameterInput {
   default?: unknown;
   range?: {minimum?: number; maximum?: number; step?: number};
   resourceFilter?: string;
+  optionsFrom?: unknown;
+}
+
+function optionsSource(value: unknown): OptionsFrom | undefined {
+  if (value === null || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.provider === "string") return {provider: record.provider};
+  if (typeof record.parameter === "string" && typeof record.pointer === "string")
+    return {parameter: record.parameter, pointer: record.pointer, ...(record.take === "values" ? {take: "values" as const} : {})};
+  return undefined;
 }
 
 /** A `.pxextension` command as the Studio shows it. Extension arguments are always written by name. */
 export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[], details: {label?: string; description?: string; extension?: string} = {}): CommandSpec {
+  const siblings = parameters.map((parameter) => parameter.name);
   return {
     name: id,
     category: "system",
@@ -392,11 +406,13 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
       defaultValue: parameter.default === undefined || typeof parameter.default === "object" ? undefined : String(parameter.default),
       kind: parameter.enum
         ? {type: "enum", values: parameter.enum.map(String)}
+        : (parameter.type === "string" || parameter.type === "token") && optionsSource(parameter.optionsFrom)
+          ? {type: "options", source: optionsSource(parameter.optionsFrom)!, siblings: siblings.filter((name) => name !== parameter.name)}
         : parameter.type === "boolean" ? {type: "boolean"}
         : parameter.type === "integer" ? {type: "integer", min: parameter.range?.minimum, max: parameter.range?.maximum}
         : parameter.type === "number" ? {type: "number", min: parameter.range?.minimum, max: parameter.range?.maximum, step: parameter.range?.step}
         : parameter.type === "color" ? {type: "color", alpha: true}
-        : parameter.type === "resource" ? {type: "resource", extensions: (parameter.resourceFilter ?? "").split(/[,;\s]+/u).filter((item) => item.startsWith("."))}
+        : parameter.type === "resource" ? {type: "resource", extensions: [], ...(parameter.resourceFilter ? {filter: parameter.resourceFilter} : {})}
         : {type: "text"},
     })),
   };

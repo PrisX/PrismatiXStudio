@@ -5,8 +5,10 @@ import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {
   defaultMatchesType, editorHints, hintFits, parameterTypes, type DeclarationKind, type ExtensionParameter, type ManifestIssue,
-  type ParameterType,
+  type OptionsFrom, type ParameterType,
 } from "@/lib/extensions/manifest";
+import {useStudioHost} from "@/lib/extensions/studio/host";
+import {Segmented} from "@/components/studio/primitives";
 import {NumberInput, Picker, TextInput} from "@/components/studio/fields";
 import {Switch} from "@/components/ui/switch";
 import {CellInput, Chips, IssueLine, MiniButton, TextButton} from "@/components/studio/form-bits";
@@ -14,7 +16,7 @@ import {issueText} from "./issues";
 
 // The parameters of one command or Action: a compact table (name, type,
 // required, default) with an expandable detail row for choices, range,
-// resource filter, editor hint and documentation.
+// resource filter, options source, editor hint and documentation.
 
 const textTypes: ParameterType[] = ["string", "token", "resource", "uuid"];
 
@@ -225,8 +227,13 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
                   </Detail>
                 )}
                 {parameter.type === "resource" && (
-                  <Detail label={t("param.resourceFilter")} hint={t("param.resourceFilter.hint")}>
-                    <TextInput mono value={parameter.resourceFilter} placeholder="image/*" onCommit={(value) => update(index, {resourceFilter: value || undefined})} />
+                  <Detail label={t("param.resourceFilter")} hint={t("param.resourceFilter.hint")} wide>
+                    <TextInput mono value={parameter.resourceFilter} placeholder="image/*, *.model3.json" onCommit={(value) => update(index, {resourceFilter: value || undefined})} />
+                  </Detail>
+                )}
+                {(parameter.type === "string" || parameter.type === "token" || parameter.optionsFrom !== undefined) && (
+                  <Detail label={t("param.optionsFrom")} hint={t("param.optionsFrom.hint")} wide>
+                    <OptionsFromEditor parameter={parameter} parameters={parameters} onChange={(optionsFrom) => update(index, {optionsFrom})} />
                   </Detail>
                 )}
                 {own.length > 0 && (
@@ -238,6 +245,82 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
         );
       })}
       <TextButton icon={Plus} onClick={add}>{t("param.add")}</TextButton>
+    </div>
+  );
+}
+
+type OptionsMode = "none" | "resource" | "provider";
+
+/** `optionsFrom`: none, a JSON pointer into a sibling resource, or a Studio side's provider. */
+function OptionsFromEditor({parameter, parameters, onChange}: {
+  parameter: ExtensionParameter;
+  parameters: ExtensionParameter[];
+  onChange(optionsFrom: OptionsFrom | undefined): void;
+}) {
+  const t = useT(messages);
+  const source = parameter.optionsFrom;
+  const mode: OptionsMode = !source ? "none" : "provider" in source ? "provider" : "resource";
+  const resources = parameters.filter((item) => item.type === "resource" && item.name !== parameter.name);
+  const sides = useStudioHost((state) => state.sides);
+  const providers = Object.values(sides).flatMap((side) => (side.contributes.parameterOptions ?? [])
+    .filter((item) => typeof item?.id === "string")
+    .map((item) => ({value: `${side.id}:${item.id}`, label: `${side.id}:${item.id}`, detail: item.displayName})));
+  const pick = (next: OptionsMode) => {
+    if (next === mode) return;
+    if (next === "none") onChange(undefined);
+    else if (next === "resource") onChange({parameter: resources[0]?.name ?? "", pointer: ""});
+    else onChange({provider: providers[0]?.value ?? ""});
+  };
+  return (
+    <div className="space-y-2">
+      <Segmented<OptionsMode>
+        size="xs"
+        value={mode}
+        onChange={pick}
+        options={[
+          {value: "none", label: t("param.optionsFrom.none")},
+          {value: "resource", label: t("param.optionsFrom.resource")},
+          {value: "provider", label: t("param.optionsFrom.provider")},
+        ]}
+      />
+      {source && "pointer" in source && (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-end gap-1.5">
+          <label className="min-w-0 space-y-1">
+            <span className="block text-2xs text-faint-foreground">{t("param.optionsFrom.parameter")}</span>
+            <Picker
+              value={source.parameter || undefined}
+              allowCustom
+              placeholder={resources.length === 0 ? t("param.optionsFrom.noResource") : undefined}
+              options={resources.map((item) => ({value: item.name, label: item.name, detail: item.resourceFilter}))}
+              onCommit={(value) => onChange({...source, parameter: value ?? ""})}
+              className="font-mono"
+            />
+          </label>
+          <label className="min-w-0 space-y-1">
+            <span className="block text-2xs text-faint-foreground">{t("param.optionsFrom.pointer")}</span>
+            <TextInput mono value={source.pointer} placeholder="/FileReferences/Motions" onCommit={(value) => onChange({...source, pointer: value.trim()})} />
+          </label>
+          <Segmented<"keys" | "values">
+            size="xs"
+            value={source.take ?? "keys"}
+            onChange={(take) => {
+              const {take: _previous, ...rest} = source;
+              onChange(take === "keys" ? rest : {...rest, take});
+            }}
+            options={[{value: "keys", label: t("param.optionsFrom.keys")}, {value: "values", label: t("param.optionsFrom.values")}]}
+          />
+        </div>
+      )}
+      {source && "provider" in source && (
+        <Picker
+          value={source.provider || undefined}
+          allowCustom
+          placeholder="owner/extension:options"
+          options={providers}
+          onCommit={(value) => onChange({provider: value?.trim() ?? ""})}
+          className="font-mono"
+        />
+      )}
     </div>
   );
 }

@@ -13,6 +13,9 @@ import {
 } from "@/lib/screens/action-catalog";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 import type {ExtensionParameter} from "@/lib/extensions/manifest";
+import {useParameterOptions} from "@/lib/extensions/options";
+import {filterHasGlobs, resourceMatcher} from "@/lib/extensions/patterns";
+import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import type {JsonValue} from "@/lib/screens/model";
 import {ColorInput, NumberInput, Picker, TextInput, inputClass, type PickerOption} from "@/components/studio/fields";
 import {parseHex, toHex} from "@/components/studio/color-picker";
@@ -344,7 +347,7 @@ function ActionArguments({action, args, inTemplate, routes, onCommit}: {
       {action.parameters.length === 0 && <p className="text-2xs text-faint-foreground">{t("action.noArguments")}</p>}
       {action.parameters.map((parameter) => (
         <ParameterField key={parameter.name} parameter={parameter} value={args[parameter.name]} issue={byName.get(parameter.name)}
-          inTemplate={inTemplate} routes={routes} onCommit={(next) => set(parameter.name, next)} />
+          inTemplate={inTemplate} routes={routes} args={args} onCommit={(next) => set(parameter.name, next)} />
       ))}
       {extra.map((name) => (
         <div key={name} className="flex items-center gap-1.5 text-2xs text-danger">
@@ -376,12 +379,14 @@ function rangeText(parameter: ExtensionParameter | undefined): string {
 
 const wide = new Set(["vec2", "rect", "array", "object"]);
 
-function ParameterField({parameter, value, issue, inTemplate, routes, onCommit}: {
+function ParameterField({parameter, value, issue, inTemplate, routes, args, onCommit}: {
   parameter: ExtensionParameter;
   value: JsonValue | undefined;
   issue: ArgumentIssue | undefined;
   inTemplate: boolean;
   routes: string[];
+  /** Every argument of the Action, for `optionsFrom`. */
+  args: Record<string, JsonValue>;
   onCommit(value: JsonValue | undefined): void;
 }) {
   const t = useT(screens);
@@ -411,7 +416,7 @@ function ParameterField({parameter, value, issue, inTemplate, routes, onCommit}:
           {dynamic ? (
             <div className={cn(inputClass, "flex items-center font-mono text-blue")}>{dynamic}</div>
           ) : (
-            <ParameterControl parameter={parameter} value={value} placeholder={defaultText} routes={routes} onCommit={onCommit} />
+            <ParameterControl parameter={parameter} value={value} placeholder={defaultText} routes={routes} args={args} onCommit={onCommit} />
           )}
         </div>
         {placeholders.length > 0 && (
@@ -434,11 +439,12 @@ function ParameterField({parameter, value, issue, inTemplate, routes, onCommit}:
   );
 }
 
-function ParameterControl({parameter, value, placeholder, routes, onCommit}: {
+function ParameterControl({parameter, value, placeholder, routes, args, onCommit}: {
   parameter: ExtensionParameter;
   value: JsonValue | undefined;
   placeholder: string | undefined;
   routes: string[];
+  args: Record<string, JsonValue>;
   onCommit(value: JsonValue | undefined): void;
 }) {
   const t = useT(screens);
@@ -453,6 +459,14 @@ function ParameterControl({parameter, value, placeholder, routes, onCommit}: {
         emptyLabel={parameter.required ? undefined : placeholder !== undefined ? t("action.default", {value: placeholder}) : t("field.none")}
         placeholder={placeholder ?? t("action.chooseValue")}
         onCommit={(next) => onCommit(next === undefined ? undefined : choices.find((choice) => String(choice) === next) as JsonValue)} />
+    );
+  }
+  if (parameter.optionsFrom && (parameter.type === "string" || parameter.type === "token")) {
+    const token = parameter.type === "token";
+    const text = token ? (typeof tagged("value") === "string" ? tagged("value") as string : undefined) : typeof value === "string" ? value : undefined;
+    return (
+      <OptionsPicker parameter={parameter} args={args} value={text} placeholder={placeholder}
+        onCommit={(next) => onCommit(next === undefined || next === "" ? undefined : token ? {type: "token", value: next} : next)} />
     );
   }
   switch (parameter.type) {
@@ -528,25 +542,72 @@ function ParameterControl({parameter, value, placeholder, routes, onCommit}: {
   }
 }
 
+/** Plain values of the other arguments: a resource or token is its text. */
+function plainArguments(args: Record<string, JsonValue>, except: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(args)) {
+    if (name === except || value === undefined) continue;
+    const tagged = value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+    result[name] = tagged && (tagged.type === "resource" || tagged.type === "token" || tagged.type === "uuid") && typeof tagged.value === "string" ? tagged.value : value;
+  }
+  return result;
+}
+
+/** A string/token argument with `optionsFrom`: options from a JSON resource or an extension, any text allowed. */
+function OptionsPicker({parameter, args, value, placeholder, onCommit}: {
+  parameter: ExtensionParameter;
+  args: Record<string, JsonValue>;
+  value: string | undefined;
+  placeholder: string | undefined;
+  onCommit(value: string | undefined): void;
+}) {
+  const t = useT(studioExtensions);
+  const loaded = useParameterOptions(parameter.optionsFrom, plainArguments(args, parameter.name));
+  const source = parameter.optionsFrom!;
+  const sourceName = "pointer" in source ? source.parameter : source.provider;
+  if (loaded.options.length === 0 && loaded.state !== "loading") {
+    const note = loaded.state === "failed" ? t("options.unavailable", {message: loaded.message})
+      : loaded.state === "idle" && loaded.waitingFor ? t("options.needResource", {name: loaded.waitingFor})
+      : loaded.state === "ready" ? t("options.empty", {name: sourceName}) : null;
+    return (
+      <div className="min-w-0 space-y-1">
+        <TextInput value={value ?? ""} placeholder={placeholder} onCommit={(next) => onCommit(next === "" ? undefined : next)} />
+        {note && <p className="text-2xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
+      </div>
+    );
+  }
+  return (
+    <Picker value={value} allowCustom placeholder={loaded.state === "loading" ? t("options.loading") : placeholder ?? t("options.choose")}
+      options={loaded.options.map((option) => ({value: option.value, label: option.label ?? option.value, detail: option.label ? option.value : undefined, keywords: `${option.value} ${option.label ?? ""}`}))}
+      onCommit={onCommit} />
+  );
+}
+
 /** A project file for a `resource` argument, picked the way its filter suggests. */
 function ResourceField({filter, hint, value, placeholder, onCommit}: {filter: string | undefined; hint: string | undefined; value: string | undefined; placeholder?: string; onCommit(value: string | undefined): void}) {
-  const {kind, extensions} = resourceFilterOf(filter, hint);
+  // A filter with file-name globs (`*.model3.json`) or several kinds lists matching files of any kind.
+  const parsed = resourceFilterOf(filter, hint);
+  const generic = filterHasGlobs(filter);
+  const kind = generic ? "any" : parsed.kind;
+  const extensions = generic ? [] : parsed.extensions;
   const root = useProject((state) => state.root) ?? "";
   const files = useProject((state) => state.files);
   const options = useMemo<PickerOption[]>(() => {
     if (kind !== "video" && kind !== "any") return [];
     const video = [".mp4", ".webm", ".mkv", ".mov"];
+    const fits = resourceMatcher(filter);
     return files
       .filter((file) => file.kind === "file" && !file.path.includes("/.prismatix") && !file.path.includes("/node_modules/") && file.path.startsWith(`${root}/`))
       .map((file) => file.path.slice(root.length + 1))
       .filter((path) => {
         const lower = path.toLowerCase();
+        if (kind === "any" && filter) return fits(path);
         if (extensions.length > 0) return extensions.some((extension) => lower.endsWith(extension));
         return kind === "video" ? video.some((extension) => lower.endsWith(extension)) : true;
       })
       .sort((a, b) => a.localeCompare(b))
       .map((path) => ({value: path, label: path.split("/").pop() ?? path, detail: path.split("/").slice(0, -1).join("/"), keywords: path}));
-  }, [kind, extensions.join(","), files, root]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, extensions.join(","), filter, files, root]); // eslint-disable-line react-hooks/exhaustive-deps
   if (kind === "image") return <ImagePathField value={value} placeholder={placeholder} onCommit={onCommit} />;
   if (kind === "audio" || kind === "font" || kind === "motion") return <FileField kind={kind} value={value} emptyLabel={placeholder} onCommit={onCommit} />;
   return <Picker value={value} options={options} allowCustom placeholder={placeholder} onCommit={onCommit} />;

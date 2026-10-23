@@ -19,6 +19,8 @@ import {
 import {FloatingPanel, keepsFocus} from "./floating";
 import {AssetThumb, Avatar, ExpressionThumb, unquote} from "./media";
 import {useProjectScan} from "./scan";
+import {resourceTest, siblingValues} from "./ParamFields";
+import {useParameterOptions} from "@/lib/extensions/options";
 
 // Editors that replace a block's summary while it is being edited: one
 // command parameter at a time (with suggestions), a label or comment, one
@@ -264,6 +266,9 @@ export function useParamSuggestions(block: CommandBlock | null, param: ParamSpec
   const scenes = useProject((state) => state.scenes);
   const needsScan = kind?.type === "variable" || kind?.type === "condition";
   const scan = useProjectScan(needsScan);
+  const optionsKind = kind?.type === "options" ? kind : null;
+  const extensionOptions = useParameterOptions(optionsKind?.source ?? null,
+    optionsKind && block ? siblingValues(optionsKind.siblings, (name) => readParam(block, name)) : {});
 
   return useMemo(() => {
     if (!kind || !block) return [];
@@ -274,10 +279,14 @@ export function useParamSuggestions(block: CommandBlock | null, param: ParamSpec
           detail: asset.rel !== asset.name ? asset.rel : undefined,
           icon: fileKind(asset.path) === "image" ? <AssetThumb category={kind.category} name={asset.name} className="h-5 w-8" /> : undefined,
         }));
-      case "resource":
+      case "resource": {
+        const fits = resourceTest(kind);
         return files
-          .filter((file) => file.kind === "file" && (kind.extensions.length === 0 || kind.extensions.some((extension) => file.path.toLowerCase().endsWith(extension))))
+          .filter((file) => file.kind === "file" && fits(file.path))
           .map((file) => ({value: file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path}));
+      }
+      case "options":
+        return extensionOptions.options.map((option) => ({value: option.value, label: option.label, detail: option.label ? option.value : undefined}));
       case "character":
         return [
           ...(kind.allowAll ? [{value: "all", label: t("inspector.allCharacters")}] : []),
@@ -320,7 +329,7 @@ export function useParamSuggestions(block: CommandBlock | null, param: ParamSpec
       default:
         return [];
     }
-  }, [kind, block, assets, files, root, characters, scenes, scan, t]);
+  }, [kind, block, assets, files, root, characters, scenes, scan, t, extensionOptions]);
 }
 
 /** Edits the command's parameters one after another, inline. */

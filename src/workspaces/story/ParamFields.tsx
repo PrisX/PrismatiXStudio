@@ -6,6 +6,9 @@ import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
+import {useParameterOptions} from "@/lib/extensions/options";
+import {resourceMatcher} from "@/lib/extensions/patterns";
+import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
@@ -50,7 +53,9 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
     case "asset":
       return <AssetField category={kind.category} value={value} onChange={onChange} />;
     case "resource":
-      return <ResourceField extensions={kind.extensions} value={value} onChange={onChange} />;
+      return <ResourceField extensions={kind.extensions} filter={kind.filter} value={value} onChange={onChange} />;
+    case "options":
+      return <OptionsField kind={kind} value={value} onChange={onChange} read={read} placeholder={placeholder} />;
     case "character":
       return <CharacterField value={value} onChange={onChange} allowAll={kind.allowAll} />;
     case "expression":
@@ -287,16 +292,70 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
   );
 }
 
-function ResourceField({extensions, value, onChange}: {extensions: string[]; value: string | undefined; onChange(value: string | undefined): void}) {
+/** Whether a project file fits a resource argument: its manifest filter (kinds and globs), or plain extensions. */
+export function resourceTest(kind: {extensions: string[]; filter?: string}): (path: string) => boolean {
+  if (kind.filter) return resourceMatcher(kind.filter);
+  return (path) => kind.extensions.length === 0 || kind.extensions.some((extension) => path.toLowerCase().endsWith(extension));
+}
+
+function ResourceField({extensions, filter, value, onChange}: {extensions: string[]; filter?: string; value: string | undefined; onChange(value: string | undefined): void}) {
   const files = useProject((state) => state.files);
   const root = useProject((state) => state.root) ?? "";
-  const options = useMemo<PickerOption[]>(() => files
-    .filter((file) => file.kind === "file" && (extensions.length === 0 || extensions.some((extension) => file.path.toLowerCase().endsWith(extension))))
-    .map((file) => {
-      const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
-      return {value: rel, label: <span className="font-mono">{rel}</span>, keywords: rel};
-    }), [files, extensions, root]);
+  const options = useMemo<PickerOption[]>(() => {
+    const fits = resourceTest({extensions, filter});
+    return files
+      .filter((file) => file.kind === "file" && fits(file.path))
+      .map((file) => {
+        const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
+        return {value: rel, label: <span className="font-mono">{rel}</span>, keywords: rel};
+      });
+  }, [files, extensions, filter, root]);
   return <Picker value={value} options={options} onCommit={onChange} allowCustom />;
+}
+
+/** The other arguments of the command, unquoted, for an options provider or pointer. */
+export function siblingValues(names: readonly string[], read: (name: string) => string | undefined): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const name of names) {
+    const value = read(name);
+    if (value !== undefined) values[name] = unquote(value);
+  }
+  return values;
+}
+
+/** A string/token argument with `optionsFrom`: a dropdown that still takes any text, or a text field when no options load. */
+function OptionsField({kind, value, onChange, read, placeholder}: {
+  kind: Extract<ParamKind, {type: "options"}>;
+  value: string | undefined;
+  onChange(value: string | undefined): void;
+  read(name: string): string | undefined;
+  placeholder?: string;
+}) {
+  const t = useT(studioExtensions);
+  const parameters = siblingValues(kind.siblings, read);
+  const loaded = useParameterOptions(kind.source, parameters);
+  const shown = value === undefined ? undefined : unquote(value);
+  const sourceName = "pointer" in kind.source ? kind.source.parameter : kind.source.provider;
+  const note = loaded.state === "failed" ? t("options.unavailable", {message: loaded.message})
+    : loaded.state === "idle" && loaded.waitingFor ? t("options.needResource", {name: loaded.waitingFor})
+    : loaded.state === "ready" && loaded.options.length === 0 ? t("options.empty", {name: sourceName}) : null;
+  if (loaded.options.length === 0 && loaded.state !== "loading") {
+    return (
+      <div className="min-w-0 space-y-1">
+        <TextInput value={shown} onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />
+        {note && <p className="text-2xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
+      </div>
+    );
+  }
+  return (
+    <Picker
+      value={shown}
+      allowCustom
+      onCommit={onChange}
+      placeholder={loaded.state === "loading" ? t("options.loading") : placeholder ?? t("options.choose")}
+      options={loaded.options.map((option) => ({value: option.value, label: option.label ?? option.value, detail: option.label ? option.value : undefined, keywords: `${option.value} ${option.label ?? ""}`}))}
+    />
+  );
 }
 
 // Characters -----------------------------------------------------------------------------
