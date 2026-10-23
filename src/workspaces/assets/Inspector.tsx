@@ -31,6 +31,7 @@ import {
   snippetFor, toggleInclude, updateCatalogEntry, useAssetDialogs,
 } from "./actions";
 import {useAssetsModel, type AssetsModel} from "./data";
+import {ExtensionInspectors} from "./ExtensionInspectors";
 import {folderKey, folderOfKey, isFolderKey, useAssetsUi} from "./state";
 
 // Previews ---------------------------------------------------------------------
@@ -492,6 +493,7 @@ function FileInspector({entry, model}: {entry: LibraryEntry; model: AssetsModel}
             <CategoryField entries={[entry]} model={model} />
           </Field>
         </div>
+        <ExtensionInspectors entry={entry} />
         <Section title={t("inspector.story")}>
           <StoryName entry={entry} model={model} />
         </Section>

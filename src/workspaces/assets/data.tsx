@@ -6,6 +6,7 @@ import {useAssetTags} from "@/lib/assets/tags";
 import {buildUsage, type UsageModel} from "@/lib/assets/usage";
 import type {PortraitInfo} from "@/lib/assets/references";
 import {useProject} from "@/lib/project/store";
+import {useContributedAssetTypes} from "@/lib/extensions/studio/host";
 import type {AssetEntry as CatalogEntry} from "@/lib/project/types";
 import {folderKey, useAssetsUi, type Collection} from "./state";
 
@@ -38,6 +39,7 @@ export function useBuildModel(): AssetsModel | null {
   const scanVersion = useAssetScan((state) => state.version);
   const tags = useAssetTags((state) => state.tags);
   const chosen = useAssetTags((state) => state.categories);
+  const assetTypes = useContributedAssetTypes();
 
   // Categories chosen by hand (and tags) live beside the project: read them wherever the library is built.
   useEffect(() => {
@@ -45,7 +47,7 @@ export function useBuildModel(): AssetsModel | null {
   }, [root]);
 
   const portraits = useMemo(() => collectPortraits(useAssetScan.getState()), [scanVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-  const library = useMemo(() => (root ? buildLibrary({root, files, manifest, characters, portraits, chosen}) : null), [root, files, manifest, characters, portraits, chosen]);
+  const library = useMemo(() => (root ? buildLibrary({root, files, manifest, characters, portraits, chosen, assetTypes}) : null), [root, files, manifest, characters, portraits, chosen, assetTypes]);
   const usage = useMemo(() => {
     const scan = useAssetScan.getState();
     if (!library || scan.status === "idle") return null;
@@ -117,6 +119,7 @@ export function useBrowserItems(model: AssetsModel): {items: BrowserItem[]; tota
   const rawQuery = useAssetsUi((state) => state.query);
   const query = useDeferredValue(rawQuery);
   const kinds = useAssetsUi((state) => state.kinds);
+  const types = useAssetsUi((state) => state.types);
   const sort = useAssetsUi((state) => state.sort);
   const flatten = useAssetsUi((state) => state.flatten);
   const showIncluded = useAssetsUi((state) => state.showIncluded);
@@ -160,13 +163,14 @@ export function useBrowserItems(model: AssetsModel): {items: BrowserItem[]; tota
 
   const items = useMemo(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/u).filter(Boolean);
-    if (tokens.length === 0 && kinds.length === 0) return sorted;
+    if (tokens.length === 0 && kinds.length === 0 && types.length === 0) return sorted;
     const tagTokens = tokens.filter((token) => token.startsWith("#")).map((token) => token.slice(1));
     const textTokens = tokens.filter((token) => !token.startsWith("#"));
     return sorted.filter((item) => {
       if (item.type === "folder") return false;
       const entry = item.entry;
-      if (kinds.length > 0 && !kinds.includes(entry.kind)) return false;
+      // File kinds and extension asset types widen each other: images or Live2D models.
+      if ((kinds.length > 0 || types.length > 0) && !kinds.includes(entry.kind) && !(entry.assetType && types.includes(entry.assetType.id))) return false;
       const entryTags = model.tags[entry.rel] ?? [];
       if (tagTokens.length > 0 && !tagTokens.every((tag) => entryTags.some((value) => value.toLowerCase().includes(tag)))) return false;
       if (textTokens.length > 0) {
@@ -176,7 +180,7 @@ export function useBrowserItems(model: AssetsModel): {items: BrowserItem[]; tota
       }
       return true;
     });
-  }, [sorted, query, kinds, model.tags, model.catalog]);
+  }, [sorted, query, kinds, types, model.tags, model.catalog]);
 
   return {items, total: base.length};
 }

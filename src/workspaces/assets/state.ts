@@ -29,6 +29,8 @@ interface AssetsUiState {
   tileSize: number;
   query: string;
   kinds: MediaKind[];
+  /** Extension asset types (qualified ids) the browser is filtered to. */
+  types: string[];
   sort: {key: SortKey; dir: 1 | -1};
   flatten: boolean;
   showIncluded: boolean;
@@ -44,6 +46,7 @@ interface AssetsUiState {
   setTileSize(size: number): void;
   setQuery(query: string): void;
   toggleKind(kind: MediaKind): void;
+  toggleType(type: string): void;
   clearKinds(): void;
   setSort(key: SortKey): void;
   setFlatten(value: boolean): void;
@@ -76,6 +79,7 @@ export const useAssetsUi = create<AssetsUiState>((set, get) => ({
   tileSize: stored("tileSize", 148),
   query: "",
   kinds: [],
+  types: [],
   sort: stored("sort", {key: "name", dir: 1}),
   flatten: false,
   showIncluded: false,
@@ -103,8 +107,12 @@ export const useAssetsUi = create<AssetsUiState>((set, get) => ({
     const kinds = get().kinds.includes(kind) ? get().kinds.filter((item) => item !== kind) : [...get().kinds, kind];
     set({kinds});
   },
+  toggleType(type) {
+    const types = get().types.includes(type) ? get().types.filter((item) => item !== type) : [...get().types, type];
+    set({types});
+  },
   clearKinds() {
-    set({kinds: []});
+    set({kinds: [], types: []});
   },
   setSort(key) {
     const current = get().sort;

@@ -16,6 +16,8 @@ import {formatBytes, formatDate, formatSeconds} from "@/lib/assets/format";
 import {includedBy, type LibraryEntry} from "@/lib/assets/library";
 import {useAssetMeta} from "@/lib/assets/meta";
 import {useAssetScan} from "@/lib/assets/scan";
+import {useContributedAssetTypes} from "@/lib/extensions/studio/host";
+import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {openExternally} from "@/components/studio/open-external";
 import {useHistoryHandle} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
@@ -73,7 +75,11 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
   const setTileSize = useAssetsUi((state) => state.setTileSize);
   const kinds = useAssetsUi((state) => state.kinds);
   const toggleKind = useAssetsUi((state) => state.toggleKind);
+  const types = useAssetsUi((state) => state.types);
+  const toggleType = useAssetsUi((state) => state.toggleType);
   const clearKinds = useAssetsUi((state) => state.clearKinds);
+  const contributed = useContributedAssetTypes();
+  const ts = useT(studioExtensions);
   const sort = useAssetsUi((state) => state.sort);
   const setSort = useAssetsUi((state) => state.setSort);
   const flatten = useAssetsUi((state) => state.flatten);
@@ -135,7 +141,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton icon={ListFilter} label={t("filter.title")} active={kinds.length > 0} />
+          <IconButton icon={ListFilter} label={t("filter.title")} active={kinds.length > 0 || types.length > 0} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("filter.kind")}</DropdownMenuLabel>
@@ -144,7 +150,19 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
               {t(`kind.${kind}`)}
             </DropdownMenuCheckboxItem>
           ))}
-          {kinds.length > 0 && (
+          {contributed.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-2xs text-faint-foreground">{ts("assets.types")}</DropdownMenuLabel>
+              {contributed.map((type) => (
+                <DropdownMenuCheckboxItem key={type.qualifiedId} checked={types.includes(type.qualifiedId)} onCheckedChange={() => toggleType(type.qualifiedId)}
+                  onSelect={(event) => event.preventDefault()} title={type.qualifiedId}>
+                  <span className="truncate">{type.displayName}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </>
+          )}
+          {(kinds.length > 0 || types.length > 0) && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuCheckboxItem checked={false} onCheckedChange={clearKinds}>{t("filter.clear")}</DropdownMenuCheckboxItem>
@@ -554,6 +572,7 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
         {item.type === "file" && (
           <span className="flex items-center gap-1 truncate text-2xs text-faint-foreground tabular-nums">
             <CategoryGlyph category={item.entry.category} className="size-3" />
+            {item.entry.assetType && <span className="truncate text-muted-foreground" title={item.entry.assetType.id}>{item.entry.assetType.label} ·</span>}
             {meta?.width && meta.height ? `${meta.width}×${meta.height}` : meta?.duration !== undefined ? formatSeconds(meta.duration) : formatBytes(item.entry.size)}
           </span>
         )}
@@ -707,7 +726,7 @@ const ListRow = memo(function ListRow({item, selected, focused, onPointerDown, o
         {entry && model.catalog.has(entry.rel) && <BookMarked className="size-3 shrink-0 text-cat-system/80" strokeWidth={1.75} />}
       </span>
       <span className="truncate font-mono text-2xs text-faint-foreground">{shortName && shortName !== entry?.rel ? shortName : ""}</span>
-      <span className="truncate">{entry ? t(`category.${entry.category}`) : t("list.folder")}</span>
+      <span className="truncate" title={entry?.assetType?.id}>{entry ? entry.assetType?.label ?? t(`category.${entry.category}`) : t("list.folder")}</span>
       <span className="text-right font-mono text-2xs tabular-nums">
         {meta?.width && meta.height ? `${meta.width}×${meta.height}` : meta?.duration !== undefined ? formatSeconds(meta.duration) : meta?.family ?? ""}
       </span>
@@ -814,6 +833,7 @@ export function Browser() {
   const view = useAssetsUi((state) => state.view);
   const query = useAssetsUi((state) => state.query);
   const kinds = useAssetsUi((state) => state.kinds);
+  const types = useAssetsUi((state) => state.types);
   const showIncluded = useAssetsUi((state) => state.showIncluded);
   const setShowIncluded = useAssetsUi((state) => state.setShowIncluded);
   const scanStatus = useAssetScan((state) => state.status);
@@ -835,7 +855,7 @@ export function Browser() {
           <Button size="sm" onClick={() => setDialogs({importRequest: {files: []}})}><Download /> {t("action.import")}</Button>
         </EmptyState>
       );
-    } else if (query || kinds.length > 0) {
+    } else if (query || kinds.length > 0 || types.length > 0) {
       empty = <EmptyState icon={ListFilter} title={t("empty.search.title")} description={t("empty.search.body", {query})} />;
     } else if (collection.type === "health" && collection.view === "unused") {
       empty = <EmptyState icon={Check} title={scanStatus === "ready" ? t("empty.unused.title") : t("scan.running")} description={scanStatus === "ready" ? t("empty.unused.body") : undefined} />;

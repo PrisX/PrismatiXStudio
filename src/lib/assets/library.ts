@@ -37,6 +37,15 @@ export interface LibraryEntry {
   group?: string;
   /** Lower-cased name and path for search. */
   haystack: string;
+  /** The asset type an extension contributes for files like this one (`*.model3.json`). */
+  assetType?: {id: string; label: string};
+}
+
+/** An extension's asset type: a label for files whose name matches. */
+export interface AssetTypeRule {
+  qualifiedId: string;
+  displayName: string;
+  match(name: string): boolean;
 }
 
 export interface FolderNode {
@@ -85,6 +94,8 @@ export interface LibraryInput {
   portraits?: ReadonlyMap<string, PortraitInfo>;
   /** Categories the author chose (project-relative path -> category). */
   chosen?: Readonly<Record<string, LibraryCategory>>;
+  /** Asset types contributed by extensions; their files join the library wherever they are. */
+  assetTypes?: readonly AssetTypeRule[];
 }
 
 /** What the project says about categories: Story search roots and catalog kinds. */
@@ -179,7 +190,7 @@ function voiceGroup(manifest: ProjectManifest | null, index: StoryNameIndex, rel
 }
 
 export function buildLibrary(input: LibraryInput): Library {
-  const {root, files, manifest, characters, portraits, chosen} = input;
+  const {root, files, manifest, characters, portraits, chosen, assetTypes} = input;
   const allRel = new Set<string>();
   const fileEntries: {entry: FileEntry; rel: string}[] = [];
   const directories: string[] = [];
@@ -215,7 +226,8 @@ export function buildLibrary(input: LibraryInput): Library {
 
   for (const {entry, rel} of fileEntries) {
     const kind = mediaKind(entry.name);
-    if (kind === "other" && !rel.startsWith("Assets/")) continue;
+    const contributed = assetTypes?.find((type) => type.match(entry.name));
+    if (kind === "other" && !rel.startsWith("Assets/") && !contributed) continue;
     if (rel.endsWith(".pxids.json")) continue;
     const slash = rel.lastIndexOf("/");
     const dir = slash >= 0 ? rel.slice(0, slash) : "";
@@ -236,7 +248,8 @@ export function buildLibrary(input: LibraryInput): Library {
     entries.push({
       path: entry.path, rel, name: entry.name, dir, kind, size: entry.size, mtime: entry.mtime,
       category, natural: natural.category, chosen: isChosen, categories, storyCategory, owner, group,
-      haystack: rel.toLowerCase(),
+      haystack: contributed ? `${rel} ${contributed.displayName}`.toLowerCase() : rel.toLowerCase(),
+      ...(contributed ? {assetType: {id: contributed.qualifiedId, label: contributed.displayName}} : {}),
     });
   }
 
