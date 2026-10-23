@@ -77,6 +77,9 @@ test("the After School HUD: empty space advances, choices select, the dialog tak
   // Choices and the dialog together: the dialog is drawn last and owns input.
   const both = toggleOverlay(choices, "confirm", true);
   assert.deepEqual(both.overlays, ["choices", "confirm"]);
+  // The story waits on one thing at a time; waiting stops auto and skip.
+  assert.deepEqual(toggleOverlay(both, "input", true).overlays, ["input", "confirm"]);
+  assert.deepEqual(toggleOverlay({mode: "adv", overlays: ["auto"]}, "choices", true).overlays, ["choices"]);
   assert.equal(describe(click(doc, 960, 300, both)), "action dialog.cancel");
 
   assert.equal(describe(click(doc, 100, 100, {mode: "adv", overlays: ["input"]})), "idle input");

@@ -28,13 +28,13 @@ export const defaultHudState: HudState = {mode: "adv", overlays: []};
 
 /**
  * Overlays the Player never shows together; turning one on turns these off.
- * Choices and a name prompt stop auto and skip; skip and auto exclude each
+ * The story waits on one choice or one prompt at a time, and both stop auto and skip; skip and auto exclude each
  * other; choices bring a hidden message window back; a confirmation cannot
  * open over a hidden HUD.
  */
 const excludes: Record<HudOverlay, HudOverlay[]> = {
-  choices: ["auto", "skip", "hidden"],
-  input: ["auto", "skip", "hidden"],
+  choices: ["input", "auto", "skip", "hidden"],
+  input: ["choices", "auto", "skip", "hidden"],
   confirm: ["hidden"],
   auto: ["skip", "choices", "input"],
   skip: ["auto", "choices", "input"],
