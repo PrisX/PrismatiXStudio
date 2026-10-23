@@ -92,6 +92,11 @@ export function taskKey(stage: StageId): string {
 }
 
 export async function runStage(stage: StageId): Promise<Task | null> {
+  if (stage === "release") return release();
+  return runOne(stage);
+}
+
+async function runOne(stage: StageId): Promise<Task | null> {
   const {root, manifest} = useProject.getState();
   if (!root) return null;
   await useProject.getState().saveAll();
@@ -104,11 +109,82 @@ export async function runStage(stage: StageId): Promise<Task | null> {
 /** Check -> Build -> Pack -> Verify, stopping at the first failure. */
 export async function runSteps(from: StageId = "check"): Promise<boolean> {
   for (const stage of stages.slice(stages.indexOf(from), stages.indexOf("verify") + 1)) {
-    const task = await runStage(stage);
+    const task = await runOne(stage);
     if (!task || task.status !== "success") return false;
   }
   return true;
 }
+
+/** The pack flags a pack task ran with (the ones Ship options set). */
+function flagsOf(args: readonly string[]): string {
+  const kept: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--artifact") index++;
+    else if (args[index]!.startsWith("--") && args[index] !== "--json") kept.push(args[index]!, ...(args[index + 1] && !args[index + 1]!.startsWith("--") ? [args[++index]!] : []));
+  }
+  return kept.join("\0");
+}
+
+/**
+ * The first step a release still has to run: Check, Build, Pack and Verify
+ * that succeeded in order since the project last changed (Pack with today's
+ * options) are reused. "release" means nothing is left; null that nothing can
+ * be reused, so `prismatix release` runs everything at once.
+ */
+export function releaseResumesAt(tasks: Record<string, Task>, editedAt: number, root: string, options: ShipOptions): StageId | null {
+  const fresh = (stage: StageId, after: number) => {
+    const task = tasks[taskKey(stage)];
+    return task?.status === "success" && task.startedAt >= editedAt && task.startedAt >= after ? task : undefined;
+  };
+  // Pack validates and builds by itself, so a fresh Pack is enough before Verify.
+  const pack = fresh("pack", 0);
+  if (pack && flagsOf(pack.args) === flagsOf(packFlags(root, options))) {
+    return fresh("verify", pack.endedAt ?? pack.startedAt) ? "release" : "verify";
+  }
+  const check = fresh("check", 0);
+  if (!check) return null;
+  return fresh("build", check.endedAt ?? check.startedAt) ? "pack" : "build";
+}
+
+/**
+ * Release: what `prismatix release` does (pack, then verify every archive),
+ * without repeating the steps already run since the last change.
+ */
+export async function release(): Promise<Task | null> {
+  const project = useProject.getState();
+  if (!project.root) return null;
+  await project.saveAll();
+  const root = project.root;
+  const options = useShipOptions.getState();
+  const from = releaseResumesAt(useTasks.getState().tasks, useProject.getState().editedAt, root, options);
+  if (from === null) return runOne("release");
+  const startedAt = Date.now();
+  const before = useTasks.getState().tasks;
+  const editedAt = useProject.getState().editedAt;
+  const reused = stages.slice(0, stages.indexOf(from)).filter((stage) => {
+    const task = before[taskKey(stage)];
+    return task?.status === "success" && task.startedAt >= editedAt;
+  });
+  if (from !== "release" && !await runSteps(from)) return null;
+  const tasks = useTasks.getState().tasks;
+  const packed = tasks[taskKey("pack")]?.result ?? {};
+  const verified = tasks[taskKey("verify")]?.result ?? {};
+  const result: Record<string, unknown> = {released: true, output: packed.output, player: packed.player,
+    archives: verified.archives, resources: verified.resources, rawBytes: verified.rawBytes};
+  const task: Task = {
+    key: taskKey("release"), args: [studioRelease], processId: null, status: "success", startedAt, endedAt: Date.now(), exitCode: 0,
+    lines: [{stream: "studio", at: Date.now(), text: reused.length > 0
+      ? `Reused ${reused.join(", ")} from earlier runs; nothing changed since.` : "Ran every step."},
+    {stream: "studio", at: Date.now(), text: `Release ready: ${String(packed.output ?? "")}`},
+    {stream: "studio", at: Date.now(), text: "Commit .prismatix-release/lineage.json so later releases keep loading these saves."}],
+    diagnostics: [], progress: null, result, stdout: "", error: null,
+  };
+  useTasks.setState((state) => ({tasks: {...state.tasks, [task.key]: task}}));
+  return task;
+}
+
+/** The `args` of a release Studio put together from its steps (no `prismatix release` ran). */
+export const studioRelease = "studio:release";
 
 // Splitting a `release` run back into steps -----------------------------------
 
@@ -186,10 +262,11 @@ function splitRelease(task: Task): Record<StageId, StageView> {
 /** What each step card shows: its own last run, or the newer one-click release. */
 export function deriveStages(tasks: Record<string, Task>): Record<StageId, StageView> {
   const release = tasks[taskKey("release")];
-  const split = release ? splitRelease(release) : null;
+  // A release made from the steps keeps each step's own run.
+  const split = release && release.args[0] !== studioRelease ? splitRelease(release) : null;
   const result = {} as Record<StageId, StageView>;
   for (const stage of stages) {
-    const own = stage === "release" ? undefined : tasks[taskKey(stage)];
+    const own = stage === "release" ? (release?.args[0] === studioRelease ? release : undefined) : tasks[taskKey(stage)];
     if (split && (!own || release!.startedAt >= own.startedAt)) {
       result[stage] = split[stage];
       continue;

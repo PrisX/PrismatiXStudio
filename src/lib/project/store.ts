@@ -71,6 +71,12 @@ export interface ProjectState {
   loading: boolean;
   /** Bumped on every file change, so views can refresh cheaply. */
   revision: number;
+  /**
+   * When a project source last changed (a save here, or an edit outside the
+   * Studio); outputs and tool folders do not count. A build step that
+   * started later still describes the project.
+   */
+  editedAt: number;
 
   open(root: string): Promise<void>;
   /** Closes the project; it is no longer reopened on launch unless `keepLast`. */
@@ -221,6 +227,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   cliSource: null,
   loading: false,
   revision: 0,
+  editedAt: 0,
 
   abs: (path) => (path.startsWith("/") || /^[A-Za-z]:/u.test(path) ? path.replaceAll("\\", "/") : join(get().root ?? "", path)),
   rel: (path) => relative(get().root ?? "", path),
@@ -376,6 +383,7 @@ async function saveDocument(path: string) {
       return {documents: {...current.documents, [path]: {...latest, saved: text, mtime: written.mtime, saving: false}}};
     });
     selfWrites.set(path, Date.now());
+    useProject.setState({editedAt: Date.now()});
     const root = state.root;
     if (root && path.endsWith(".pxstory")) await syncStoryIds(root, path);
     if (root && (path === state.manifestPath || path.endsWith(".pxcharacter") || path.endsWith(".pxindex"))) await useProject.getState().reload();
@@ -401,10 +409,14 @@ export async function syncStoryIds(root: string, path: string) {
 // Our own saves come back as change events; ignore those for a moment.
 const selfWrites = new Map<string, number>();
 
+/** Builds, packages and tool state, which change without the project changing (paths below the root). */
+const generatedPath = /^\/(?:dist|out|release)(?:\/|$)|\/(?:\.prismatix[^/]*|\.git|node_modules)(?:\/|$)/u;
+
 async function handleExternalChange(path: string, exists: boolean) {
   const writtenAt = selfWrites.get(path);
   if (writtenAt && Date.now() - writtenAt < 1500) return;
   const state = useProject.getState();
+  if (state.root && !generatedPath.test(path.slice(state.root.length))) useProject.setState({editedAt: Date.now()});
   const document = state.documents[path];
   if (document && exists) {
     const text = await fs.read(path).catch(() => null);
