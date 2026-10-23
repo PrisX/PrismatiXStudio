@@ -226,9 +226,10 @@ function parseNdjson(text: string) {
 
 // Shell ---------------------------------------------------------------------
 
-function detached(command: string, args: string[], options: {shell?: boolean} = {}) {
+/** `shown` for a program whose own window should appear: Explorer obeys windowsHide and opens invisibly. */
+function detached(command: string, args: string[], options: {shell?: boolean; shown?: boolean} = {}) {
   return new Promise<boolean>((resolve) => {
-    const child = spawn(command, args, {detached: true, stdio: "ignore", windowsHide: true, shell: options.shell ?? false});
+    const child = spawn(command, args, {detached: true, stdio: "ignore", windowsHide: !options.shown, shell: options.shell ?? false});
     child.on("error", () => resolve(false));
     child.on("spawn", () => {
       child.unref();
@@ -479,7 +480,7 @@ export const methods: Record<string, Handler> = {
   },
   "shell.reveal": async (params: {path: string}) => {
     const target = requireAbsolute(params.path);
-    if (isWindows) return detached("explorer", [`/select,${target}`]);
+    if (isWindows) return detached("explorer", [`/select,${target}`], {shown: true});
     if (platform() === "darwin") return detached("open", ["-R", target]);
     return detached("xdg-open", [path.dirname(target)]);
   },
