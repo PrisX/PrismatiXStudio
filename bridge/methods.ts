@@ -415,7 +415,10 @@ export const methods: Record<string, Handler> = {
     const watcher = watch(root, {recursive: true}, (_event, filename) => {
       if (!filename) return;
       const relative = toPosix(filename.toString());
-      if (relative.split("/").some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio" || part === "dist")) return;
+      // Like the listing, only the game's build output (`dist/` at the root) is skipped: an
+      // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
+      const parts = relative.split("/");
+      if (parts.some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio") || skippedAtRoot.has(parts[0]!)) return;
       clearTimeout(pending.get(relative));
       pending.set(relative, setTimeout(() => {
         pending.delete(relative);
