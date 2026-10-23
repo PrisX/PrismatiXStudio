@@ -202,8 +202,13 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
             return (
               <div key={item.id} className="grid grid-cols-[minmax(0,1.4fr)_96px_minmax(0,1fr)_110px_auto] items-center gap-3 px-3 py-2">
                 <button type="button" onClick={() => onOpenExtension(item.manifest)} className="min-w-0 text-left">
-                  <span className="block truncate font-mono text-xs text-foreground hover:underline">{item.id}</span>
-                  <span className="block truncate text-2xs text-faint-foreground">{[...item.commands, ...item.actions].slice(0, 3).join(" · ") || "—"}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-mono text-xs text-foreground hover:underline">{item.id}</span>
+                    {item.sides?.includes("studio") && <span title={t("list.studioBadge.hint")}><Pill>{t("list.studioBadge")}</Pill></span>}
+                  </span>
+                  <span className="block truncate text-2xs text-faint-foreground">
+                    {[...item.commands, ...item.actions].slice(0, 3).join(" · ") || (item.sides && !item.sides.includes("game") ? t("list.studioOnly") : "—")}
+                  </span>
                 </button>
                 <span className="min-w-0">
                   <span className="block font-mono text-xs text-muted-foreground">{item.version}</span>

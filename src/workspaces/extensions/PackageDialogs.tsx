@@ -1,11 +1,12 @@
 import * as React from "react";
-import {AlertTriangle, Check, Cpu, FileKey, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {AlertTriangle, Blocks, Check, Cpu, FileKey, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
-import {packages, type NativeConsent, type PackageSummary, type PackResult} from "@/lib/extensions/packages";
+import {packages, sidesOf, type NativeConsent, type PackageSummary, type PackResult, type StudioSummary} from "@/lib/extensions/packages";
+import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -119,6 +120,8 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
   }, [native]);
   const nativeReady = native === undefined || (accepted && platforms.length > 0);
   const blocked = summary !== null && (!summary.compatible || summary.conflicts.length > 0 || !nativeReady);
+  const sides = summary ? sidesOf(summary) : [];
+  const studioOnly = summary !== null && !sides.includes("game");
   const update = summary?.installed !== undefined;
   const togglePlatform = (platform: string, on: boolean) =>
     setPlatforms((current) => on ? [...new Set([...current, platform])] : current.filter((item) => item !== platform));
@@ -163,6 +166,9 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
               </>}
             </dl>
 
+            {studioOnly ? (
+              <Callout>{t("studio.only")}</Callout>
+            ) : (
             <div className="well rounded-lg px-3 py-2.5">
               <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
                 <ShieldCheck className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("install.capabilities")}
@@ -188,6 +194,8 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                 )}
               </p>
             </div>
+            )}
+            {summary.studio && <StudioSideSummary studio={summary.studio} />}
 
             <p className={cn("text-2xs", summary.compatible ? "text-faint-foreground" : "text-danger")}>
               {t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
@@ -256,7 +264,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             )}
             {summary.yanked && <IssueLine level="warning">{t("install.yanked", {reason: summary.yanked})}</IssueLine>}
             {summary.installed && <p className="text-2xs text-muted-foreground">{t("install.replaces", {version: summary.installed.version})}</p>}
-            <p className="text-2xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : t("install.safe")}</p>
+            <p className="text-2xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : studioOnly ? t("install.safeStudio") : t("install.safe")}</p>
           </div>
         )}
 
@@ -379,6 +387,52 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The Studio side a package brings: what it may touch and what it adds to Studio. */
+function StudioSideSummary({studio}: {studio: StudioSummary}) {
+  const t = useT(messages);
+  const ts = useT(studioMessages);
+  const contributes = studio.contributes ?? {assetTypes: [], inspectors: [], parameterOptions: []};
+  const rows = [
+    {label: ts("contrib.assetTypes"), names: (contributes.assetTypes ?? []).map((item) => item.displayName || item.id)},
+    {label: ts("contrib.inspectors"), names: (contributes.inspectors ?? []).map((item) => item.assetType)},
+    {label: ts("contrib.parameterOptions"), names: (contributes.parameterOptions ?? []).map((item) => item.displayName || item.id)},
+  ].filter((row) => row.names.length > 0);
+  const permissions = studio.permissions ?? [];
+  return (
+    <div className="well rounded-lg px-3 py-2.5" data-testid="install-studio-side">
+      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
+        <Blocks className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("studio.title")}
+        <span className="ml-auto font-mono text-2xs font-normal text-faint-foreground">Studio {studio.requiredStudioVersion}</span>
+      </p>
+      {permissions.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t("studio.noPermissions")}</p>
+      ) : (
+        <ul className="space-y-1">
+          {permissions.map((permission) => (
+            <li key={permission} className="flex items-baseline gap-2 text-xs">
+              <code className="w-[84px] shrink-0 font-mono text-2xs text-cat-system">{permission}</code>
+              <span className="text-muted-foreground">
+                {permission === "project.read" || permission === "project.write" ? ts(`perm.${permission}`) : permission}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length > 0 && (
+        <dl className="mt-2 grid grid-cols-[84px_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-2xs">
+          {rows.map((row) => (
+            <div key={row.label} className="contents">
+              <dt className="text-faint-foreground">{row.label}</dt>
+              <dd className="truncate text-muted-foreground" title={row.names.join(", ")}>{row.names.join(", ")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p className="mt-2 text-2xs leading-relaxed text-faint-foreground">{t("studio.consentNote")}</p>
+    </div>
   );
 }
 

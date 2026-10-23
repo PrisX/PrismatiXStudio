@@ -40,6 +40,29 @@ export interface PackageSummary {
   platforms?: string[];
   /** Set when it loads native libraries (code outside the sandbox). */
   native?: NativeSummary;
+  /** Which sides it has; absent from CLIs that predate Studio sides (a game side only). */
+  sides?: PackageSide[];
+  /** Its Studio side, when it has one (absent from older CLIs). */
+  studio?: StudioSummary;
+}
+
+export type PackageSide = "game" | "studio";
+
+/** What `inspect --json` says about a package's Studio side. */
+export interface StudioSummary {
+  requiredStudioVersion: string;
+  permissions: string[];
+  contributes: {
+    assetTypes: {id: string; displayName: string}[];
+    inspectors: {assetType: string}[];
+    parameterOptions: {id: string; displayName?: string}[];
+  };
+}
+
+/** The sides a summary or list entry reports; a CLI that does not report them only knows game sides. */
+export function sidesOf(value: {sides?: unknown; studio?: unknown}): PackageSide[] {
+  if (Array.isArray(value.sides)) return value.sides.filter((side): side is PackageSide => side === "game" || side === "studio");
+  return value.studio ? ["game", "studio"] : ["game"];
 }
 
 export interface NativeSummary {
@@ -91,6 +114,8 @@ export interface InstalledPackage {
   lock: "ok" | "modified" | "missing" | "unregistered" | "unlocked";
   commands: string[];
   actions: string[];
+  /** Absent from CLIs that predate Studio sides. */
+  sides?: PackageSide[];
 }
 
 export interface SearchResult {
@@ -146,10 +171,12 @@ async function run<T>(root: string, args: string[], timeoutMs = 120_000): Promis
 
 export const packages = {
   list: async (root: string): Promise<InstalledPackage[]> => {
-    const {value} = await run<{extensions: {manifest: string; commands: string[]; actions: string[];
-      package?: {id: string; version: string; source: string; range?: string; sha256: string; lock: InstalledPackage["lock"]}}[]}>(root, ["list"]);
-    return value.extensions.filter((item) => item.package).map((item) => ({manifest: item.manifest, ...item.package!,
-      commands: item.commands, actions: item.actions}));
+    const {value} = await run<{extensions: {manifest: string; commands: string[]; actions: string[]; sides?: PackageSide[];
+      package?: {id: string; version: string; source: string; range?: string; sha256: string; lock: InstalledPackage["lock"]; sides?: PackageSide[]}}[]}>(root, ["list"]);
+    return value.extensions.filter((item) => item.package).map((item) => {
+      const sides = item.sides ?? item.package!.sides;
+      return {manifest: item.manifest, ...item.package!, commands: item.commands ?? [], actions: item.actions ?? [], ...(sides ? {sides: sidesOf({sides})} : {})};
+    });
   },
   inspect: async (root: string, source: string) => (await run<PackageSummary>(root, ["inspect", source])).value,
   /** `consent` is required for a package with native libraries. */
