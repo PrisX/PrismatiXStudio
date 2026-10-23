@@ -46,7 +46,14 @@ function visibleIds(nodes: StudioNode[], query: string): Set<string> | null {
   return shown;
 }
 
-export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument; scene: ResolvedScene; route?: string; editable: boolean}) {
+export function LayersPanel({doc, scene, route, editable, previewing = false}: {
+  doc: StudioDocument;
+  scene: ResolvedScene;
+  route?: string;
+  editable: boolean;
+  /** Drawn with sample data: layers not shown in it are dimmed. */
+  previewing?: boolean;
+}) {
   const t = useT(screens);
   const [query, setQuery] = useState("");
   const selection = useScreenEditor((state) => state.selection);
@@ -294,7 +301,7 @@ export function LayersPanel({doc, scene, route, editable}: {doc: StudioDocument;
               className={cn(
                 "group/layer relative flex h-7 items-center gap-1 rounded-md pr-1 text-xs transition-colors",
                 selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
-                (box?.editorHidden || node.props.visible === false) && "opacity-55",
+                (box?.editorHidden || (previewing ? box && !box.shown : node.props.visible === false)) && "opacity-55",
                 into && "bg-blue-soft ring-1 ring-blue ring-inset",
                 dragging?.includes(node.id) && "opacity-40",
               )}

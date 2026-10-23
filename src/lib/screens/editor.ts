@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import {hudStatePaths, type HudState} from "./hud-states.ts";
 import type {JsonValue, StudioDocument, StudioNode} from "./model.ts";
 
 // The open screen's editing state: the layout document with its undo
@@ -53,6 +54,10 @@ export interface EditorState {
   settings: CanvasSettings;
   /** Per-path overrides of the preview data. */
   mockOverrides: Record<string, JsonValue>;
+  /** The HUD state previewed on each screen (by path), for the session. */
+  hudStates: Record<string, HudState>;
+  /** The canvas shows where a click goes. */
+  clickView: boolean;
   gesture: StudioDocument | null;
   coalesce: {key: string; at: number} | null;
 
@@ -71,6 +76,9 @@ export interface EditorState {
   setScope(id: string | null): void;
   setSettings(patch: Partial<CanvasSettings>): void;
   setMock(path: string, value: JsonValue | undefined): void;
+  /** Previews `state` on the screen at `path`; the state's data replaces overrides of it. */
+  setHudState(path: string, state: HudState): void;
+  setClickView(on: boolean): void;
   close(): void;
 }
 
@@ -98,6 +106,8 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   scope: null,
   settings: initialSettings(),
   mockOverrides: {},
+  hudStates: {},
+  clickView: false,
   gesture: null,
   coalesce: null,
 
@@ -213,6 +223,14 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
     else next[path] = value;
     set({mockOverrides: next});
   },
+
+  setHudState(path, state) {
+    const overrides = {...get().mockOverrides};
+    for (const key of hudStatePaths) delete overrides[key];
+    set({hudStates: {...get().hudStates, [path]: state}, mockOverrides: overrides});
+  },
+
+  setClickView: (clickView) => set({clickView}),
 
   close: () => set({path: null, doc: null, editable: false, past: [], future: [], selection: [], hover: null, scope: null, gesture: null}),
 }));

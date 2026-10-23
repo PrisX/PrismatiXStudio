@@ -8,12 +8,14 @@ import {contains, intersects, union, type Rect} from "@/lib/screens/layout";
 import {acceptsChildren, keepsAspect, nodeSpecs, str, type StudioDocument} from "@/lib/screens/model";
 import {duplicate, movable, reparent, setProps, setRects, topLevel} from "@/lib/screens/ops";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
+import {clickAt, type ClickContext, type ClickOutcome, type HitTree} from "@/lib/screens/hit-test";
 import {measure, snapMove, snapResize, type Guide, type Handle, type Measurement, type Spacing} from "@/lib/screens/snap";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {registerInsertDrop, useInsertDrag} from "./drag";
 import {SceneLayer, type RenderContext} from "./render";
 import {rulerSize, useCanvasView} from "./view";
 import {useMotionPreview} from "./motion-preview";
+import {ClickLegend, ClickMapLayer, ClickReadout} from "./ClickMap";
 
 export type InsertPayload =
   | {kind: "node"; type: keyof typeof nodeSpecs}
@@ -55,9 +57,11 @@ function isDescendant(scene: ResolvedScene, id: string, ancestor: string): boole
   return false;
 }
 
-export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText}: {
+export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks}: {
   scene: ResolvedScene;
   context: RenderContext;
+  /** The click-target view: the game's control tree and what a click does in this state. */
+  clicks?: {tree: HitTree; context: ClickContext} | null;
   editable: boolean;
   background: string;
   menu: ReactNode;
@@ -77,6 +81,11 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
   const [gestureView, setGestureView] = useState<{guides: Guide[]; spacing: Spacing[]; marquee: Rect | null; drop: Box | null; insertion: {x1: number; y1: number; x2: number; y2: number} | null; ghost: Rect | null}>({guides: [], spacing: [], marquee: null, drop: null, insertion: null, ghost: null});
   const [editing, setEditing] = useState<string | null>(null);
   const [panning, setPanning] = useState(false);
+  const [probe, setProbe] = useState<{x: number; y: number; outcome: ClickOutcome} | null>(null);
+  const clicksRef = useRef(clicks);
+  clicksRef.current = clicks;
+  // Another state or an edit: the readout waits for the pointer to move.
+  useEffect(() => setProbe(null), [clicks]);
   const gesture = useRef<Gesture | null>(null);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
@@ -301,6 +310,12 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
       if (space || editing) return;
       const picked = pick(hitDeepest(point), event.ctrlKey || event.metaKey);
       useScreenEditor.getState().setHover(picked?.id ?? null);
+      const map = clicksRef.current;
+      if (map) {
+        const bounds = viewportRef.current!.getBoundingClientRect();
+        const inside = point.x >= 0 && point.y >= 0 && point.x < map.tree.width && point.y < map.tree.height;
+        setProbe(inside ? {x: event.clientX - bounds.left, y: event.clientY - bounds.top, outcome: clickAt(map.tree, point.x, point.y, map.context)} : null);
+      }
       return;
     }
     if (current.kind === "pan") {
@@ -548,6 +563,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           onPointerEnter={() => useCanvasView.setState({pointerInside: true})}
           onPointerLeave={() => {
             useCanvasView.setState({pointerInside: false});
+            setProbe(null);
             if (!gesture.current) useScreenEditor.getState().setHover(null);
           }}
           onDoubleClick={onDoubleClick}
@@ -561,6 +577,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             {backgroundImage && <img src={backgroundImage} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />}
             <SceneLayer scene={scene} context={context} />
           </div>
+          {clicks && <ClickMapLayer tree={clicks.tree} context={clicks.context} />}
 
           {/* Grid in screen space so lines stay one pixel. */}
           {settings.showGrid && gridPx >= 5 && (
@@ -587,7 +604,12 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
               const r = screenRect(box.rect);
               return <rect key={box.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="var(--blue)" strokeOpacity={0.5} strokeDasharray="4 3" />;
             })}
-            {hoverBox && !gesture.current && (() => {
+            {probe && !gesture.current && "target" in probe.outcome && probe.outcome.target && (() => {
+              const r = screenRect(probe.outcome.target.rect);
+              const color = probe.outcome.kind === "swallow" ? "var(--danger)" : probe.outcome.kind === "action" || probe.outcome.kind === "control" || probe.outcome.kind === "player" ? "var(--blue)" : "oklch(1 0 0 / 0.6)";
+              return <rect x={r.x + 0.5} y={r.y + 0.5} width={Math.max(0, r.w - 1)} height={Math.max(0, r.h - 1)} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="5 3" />;
+            })()}
+            {hoverBox && !gesture.current && !clicks && (() => {
               const r = screenRect(hoverBox.rect);
               return <rect x={r.x + 0.5} y={r.y + 0.5} width={Math.max(0, r.w - 1)} height={Math.max(0, r.h - 1)} fill="none" stroke="var(--blue)" strokeWidth={1.5} />;
             })()}
@@ -681,6 +703,8 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             />
           )}
 
+          {clicks && <ClickLegend />}
+          {probe && !gesture.current && <ClickReadout outcome={probe.outcome} x={probe.x} y={probe.y} bounds={view.viewport} />}
           {settings.rulers && <Rulers scene={scene} bounds={bounds} />}
           {!editable && (
             <div className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-black/50 px-2 py-1 text-2xs text-muted-foreground backdrop-blur">

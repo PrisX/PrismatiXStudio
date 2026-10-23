@@ -1,9 +1,9 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} from "react";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
-  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy,
+  AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, ZoomIn, ZoomOut,
+  Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -29,11 +29,14 @@ import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
 import {cloneWithNewIds, isStudioDocument, nodeName, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {
-  addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, topLevel, ungroup,
+  addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, setProps, topLevel, ungroup,
   type AlignEdge, type Arrange,
 } from "@/lib/screens/ops";
 import {regenerate, registerScreen, serializeStudio, syncSplashEntry, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
+import {applyHudState, checkedHudStates, defaultHudState, hudFlags, isHudScreen, sameHudState, type HudState} from "@/lib/screens/hud-states";
+import {buildHitTree, type ClickContext} from "@/lib/screens/hit-test";
+import {hudChecks, type HudIssue} from "@/lib/screens/hud-checks";
 import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
 import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
@@ -57,6 +60,7 @@ import {usePlaybackContext, useScreenClips} from "./screen-animation";
 import {issueText, revealSource} from "./ActionField";
 import {actionProblems} from "@/lib/screens/action-catalog";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
+import {HiddenInStateNotice, HudStateBar, hudStateLabel} from "./HudStateBar";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -531,12 +535,49 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   // Preview data.
   const uiData = useMemo(() => uiDataOf(manifest?.settings as Record<string, unknown> | undefined), [manifest?.settings]);
   const mockOverrides = useScreenEditor((state) => state.mockOverrides);
+  // A HUD previews one of the Player's states (remembered per screen for the session).
+  const hud = useMemo(() => !!doc && isHudScreen(doc, entry.route), [doc, entry.route]);
+  const gameplay = entry.route === "hud" || (!entry.route && hud);
+  const hudState = useScreenEditor((state) => state.hudStates[entry.path]) ?? defaultHudState;
+  const baseMock = useMemo(() => defaultMock(locale, uiData), [locale, uiData]);
   const mock = useMemo<MockState | null>(() => {
     if (settings.preview !== "data") return null;
-    const base = defaultMock(locale, uiData);
+    const base = hud ? applyHudState(baseMock, hudState, locale) : baseMock;
     return {...base, values: {...base.values, ...mockOverrides}};
-  }, [settings.preview, locale, uiData, mockOverrides]);
-  const scene = useMemo(() => (doc ? resolveScene(doc, {mock, strings: contract.strings, measure: measureText}) : null), [doc, mock, contract.strings]);
+  }, [settings.preview, baseMock, hud, hudState, locale, mockOverrides]);
+  const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
+  const scene = useMemo(() => {
+    if (!doc) return null;
+    const resolved = resolveScene(doc, {mock, strings: contract.strings, measure: measureText});
+    // The player hid the HUD: nothing of it is drawn.
+    if (hudHidden) for (const box of resolved.boxes) box.shown = false;
+    return resolved;
+  }, [doc, mock, contract.strings, hudHidden]);
+  const pickHudState = useCallback((next: HudState) => {
+    const store = useScreenEditor.getState();
+    store.setHudState(entry.path, next);
+    if (store.settings.preview !== "data") store.setSettings({preview: "data"});
+  }, [entry.path]);
+  // Where clicks go, in the previewed state.
+  const clickView = useScreenEditor((state) => state.clickView);
+  const clickContext = useMemo<ClickContext>(() => ({gameplay, ...(hud ? hudFlags(hudState) : {})}), [gameplay, hud, hudState]);
+  const clicks = useMemo(() => (clickView && scene && mock ? {tree: buildHitTree(scene, {mock, route: entry.route}), context: clickContext} : null),
+    [clickView, scene, mock, entry.route, clickContext]);
+  const toggleClickView = () => {
+    const store = useScreenEditor.getState();
+    if (!store.clickView && store.settings.preview !== "data") store.setSettings({preview: "data"});
+    store.setClickView(!store.clickView);
+  };
+  // The selected layer is not on screen in this state: where would it be?
+  const hiddenSelection = useMemo(() => {
+    if (!hud || !doc || !scene || settings.preview !== "data" || selection.length !== 1) return null;
+    const box = scene.byId.get(selection[0]!);
+    if (!box || box.shown || box.editorHidden) return null;
+    const candidates = [hudState, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
+    const showing = candidates.find((state) => !state.overlays.includes("hidden") && !sameHudState(state, hudState) &&
+      resolveScene(doc, {mock: applyHudState(baseMock, state, locale), strings: contract.strings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
+    return {name: nodeName(box.node), showing};
+  }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, locale, contract.strings]);
   const themeFontPath = (manifest?.assets ?? []).find((asset) => asset.kind === "font")?.source;
   // Text without its own font is drawn in the project's font, as the game's theme does.
   const themeFont = useProjectFont(themeFontPath);
@@ -594,14 +635,44 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
       };
     });
   }, [doc, actionCatalog, contract.playerActions, owned, generatedLines, compileState.indexOf, compileState.sources, t]);
+  // Where clicks go, checked in every HUD state (deferred: drags change the layout each frame).
+  const checkedDoc = useDeferredValue(doc);
+  const hudIssues = useMemo((): HudIssue[] => (checkedDoc ? hudChecks(checkedDoc, {
+    route: entry.route, base: baseMock, locale, strings: contract.strings, measure: measureText,
+    isPlayerAction: (id) => actionCatalog.playerNamespaces.has(id.slice(0, Math.max(0, id.indexOf(".")))),
+  }) : []), [checkedDoc, entry.route, baseMock, locale, contract.strings, actionCatalog.playerNamespaces]);
+  const hudItems = useMemo((): ProblemItem[] => hudIssues.map((issue) => {
+    const separator = t("check.listSeparator");
+    const states = issue.states.map((state) => hudStateLabel(t, state)).join(separator);
+    const names = issue.names.length > 2
+      ? t("check.namesMore", {names: issue.names.slice(0, 2).join(separator), count: issue.names.length, more: issue.names.length - 2})
+      : t("check.names", {names: issue.names.join(separator)});
+    const message = issue.kind === "swallow" ? t("check.swallow", {name: issue.names[0]!, states})
+      : issue.kind === "covered" ? t("check.covered", {names, cover: issue.cover?.name ?? ""})
+      : issue.kind === "trap" ? t("check.trap", {name: issue.names[0]!})
+      : t("check.noAccept", {name: issue.names[0]!});
+    const fix = issue.fix;
+    const fixName = fix && (fix.nodeId === issue.cover?.nodeId ? issue.cover.name : issue.names[0]!);
+    return {
+      severity: issue.severity, code: issue.code, message, nodeId: issue.nodeId, nodeIds: issue.nodeIds,
+      line: owned ? generatedLines.get(issue.nodeId) : undefined,
+      details: hud && states ? `${issue.names.join(separator)} · ${states}` : issue.names.join(separator),
+      state: hud ? issue.states[0] : undefined,
+      clickView: issue.kind === "swallow" || issue.kind === "covered",
+      fix: fix && editable ? {label: t("check.fix.ignore"), run: () => {
+        useScreenEditor.getState().update((current) => setProps(current, [fix.nodeId], fix.props), {select: [fix.nodeId]});
+        toast.success(t("check.fixed", {name: fixName ?? ""}));
+      }} : undefined,
+    };
+  }), [hudIssues, hud, owned, generatedLines, editable, t]);
   const diagnostics = useMemo(() => {
     // The live check covers what the SDK reports for button clicks; its copy is stale after an edit.
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
       (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
     const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined}));
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item));
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details})), ...actionItems] as ProblemItem[];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems]);
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details})), ...actionItems, ...hudItems] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems]);
 
   // Reveal at a line.
   useEffect(() => {
@@ -844,7 +915,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         ) : left === "insert" ? (
           <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} />
         ) : doc && scene ? (
-          <LayersPanel doc={doc} scene={scene} route={entry.route} editable={editable} />
+          <LayersPanel doc={doc} scene={scene} route={entry.route} editable={editable} previewing={settings.preview === "data"} />
         ) : (
           <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>
         )}
@@ -879,6 +950,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
           {settings.preview === "data" && doc && <PreviewDataPopover doc={doc} />}
           <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"}
             onClick={() => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"})} />
+          <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
           <div className="ml-auto flex items-center gap-0.5">
             <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
             <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
@@ -926,6 +998,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             }}>{t("banner.useLayout")}</Button>
           </Banner>
         )}
+        {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data"} onChange={pickHudState} />}
+        {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}
         {doc && scene ? (
           <ScreenCanvas
             scene={scene}
@@ -933,6 +1007,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             editable={editable}
             background={settings.background}
             menu={menu}
+            clicks={clicks}
             onInsert={(payload, at, parentId) => insert(payload, at, parentId)}
             onEditText={(box) => {
               const props = box.node.props;
@@ -960,7 +1035,13 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         )}
         <ProblemsBar diagnostics={diagnostics} onPick={(item) => {
           const id = item.nodeId ?? nodeAtLine(item.line);
-          if (id) useScreenEditor.getState().select([id]);
+          // Show the state it happens in, and where the clicks go when that is the problem.
+          if (item.state) pickHudState(item.state);
+          if (item.clickView) {
+            if (useScreenEditor.getState().settings.preview !== "data") useScreenEditor.getState().setSettings({preview: "data"});
+            useScreenEditor.getState().setClickView(true);
+          }
+          if (id) useScreenEditor.getState().select(item.nodeIds ?? [id]);
           else void openExternally(tsxPath, item.line);
         }} onOpenLine={(line) => void openExternally(tsxPath, line)} />
       </Panel>
@@ -999,6 +1080,14 @@ interface ProblemItem {
   nodeId?: string;
   /** Shows where to fix it (the extension that declares an action). */
   reveal?: () => void;
+  /** Every control it is about (selected together). */
+  nodeIds?: string[];
+  /** The HUD state it happens in, previewed when picked. */
+  state?: HudState;
+  /** Turn the click-target view on when picked. */
+  clickView?: boolean;
+  /** A one-click fix. */
+  fix?: {label: string; run(): void};
 }
 
 function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemItem[]; onPick(item: ProblemItem): void; onOpenLine(line?: number): void}) {
@@ -1029,6 +1118,11 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
                 <span className="text-foreground">{item.message}</span>
                 {item.details && <span className="block truncate text-2xs text-faint-foreground">{item.details}</span>}
               </button>
+              {item.fix && (
+                <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-2xs text-blue hover:bg-blue-soft">
+                  <Wrench className="size-3" strokeWidth={1.75} />{item.fix.label}
+                </button>
+              )}
               {item.reveal && (
                 <button type="button" onClick={item.reveal} className="flex shrink-0 items-center gap-0.5 text-2xs text-faint-foreground hover:text-foreground">
                   {t("action.openExtension")}<ArrowUpRight className="size-3" />
