@@ -3,6 +3,11 @@
 // Contracts/extension.schema.json plus the SDK's semantic checks
 // (authoring-sdk semantic.ts, PXSDKSEM11xx), re-implemented here so the
 // editor can flag mistakes while the author types.
+//
+// A manifest has a game side (`entry`, its commands and Actions) and, from
+// schemaRevision 2, an optional Studio side (`studio`): code Studio runs in a
+// sandbox to add asset types, inspectors and parameter options. Revision 2
+// may leave the game side out entirely.
 
 export const parameterTypes = [
   "string", "integer", "number", "boolean", "resource", "color", "vec2", "rect", "uuid", "token", "array", "object", "null",
@@ -25,6 +30,11 @@ export type SafetyFlag = typeof safetyFlags[number];
 
 export type ExtensionSafety = Record<SafetyFlag, boolean>;
 
+/** Where a string/token parameter's dropdown comes from (Studio only; the engine ignores it). */
+export type OptionsFrom =
+  | {parameter: string; pointer: string; take?: "keys" | "values"}
+  | {provider: string};
+
 export interface ExtensionParameter {
   name: string;
   displayName?: string;
@@ -34,8 +44,10 @@ export interface ExtensionParameter {
   default?: unknown;
   enum?: unknown[];
   range?: {minimum?: number; maximum?: number; step?: number};
+  /** Media kinds (`image/*`, `audio/ogg`) and file-name globs (`*.model3.json`), comma-separated. */
   resourceFilter?: string;
   editorHint?: EditorHint;
+  optionsFrom?: OptionsFrom;
 }
 
 export interface ExtensionCommand {
@@ -62,20 +74,74 @@ export interface ExtensionAction {
   parameters: ExtensionParameter[];
 }
 
+// Studio side -------------------------------------------------------------------
+
+export const studioPermissions = ["project.read", "project.write"] as const;
+export type StudioPermission = typeof studioPermissions[number];
+
+/** Built-in kinds an inspector may name instead of one of its own asset types. */
+export const builtinAssetKinds = ["image", "audio", "video", "font", "text"] as const;
+
+export interface StudioAssetType {
+  id: string;
+  displayName: string;
+  /** File-name globs (`*` and `?`), matched case-insensitively. */
+  patterns: string[];
+  description?: string;
+}
+
+export interface StudioInspector {
+  /** One of the extension's asset types, or a built-in kind. */
+  assetType: string;
+  displayName?: string;
+  description?: string;
+}
+
+export interface StudioParameterOptions {
+  id: string;
+  displayName?: string;
+  description?: string;
+}
+
+export interface StudioContributions {
+  assetTypes?: StudioAssetType[];
+  inspectors?: StudioInspector[];
+  parameterOptions?: StudioParameterOptions[];
+}
+
+export interface StudioSide {
+  /** Built ESM JavaScript, relative to the manifest. */
+  entry: string;
+  requiredStudioVersion: string;
+  permissions?: StudioPermission[];
+  contributes?: StudioContributions;
+}
+
 export interface ExtensionManifest {
   format: "PrismatiXExtension";
-  schemaRevision: 1;
+  /** 2 allows `studio` and makes the game side optional. */
+  schemaRevision: 1 | 2;
   /** TypeScript sources are bundled to JavaScript by the PrismatiX CLI when the game builds. */
-  language: "javascript" | "typescript";
+  language?: "javascript" | "typescript";
   id: string;
   version: string;
   requiredEngineVersion: string;
-  entry: string;
+  /** The game side's script; a manifest has a game side exactly when it has one. */
+  entry?: string;
   modules?: string[];
-  capabilities: string[];
+  capabilities?: string[];
   safety?: ExtensionSafety;
-  commands: ExtensionCommand[];
-  actions: ExtensionAction[];
+  commands?: ExtensionCommand[];
+  actions?: ExtensionAction[];
+  /** Native libraries and platforms of a shared package (checked by the CLI). */
+  native?: unknown;
+  platforms?: string[];
+  studio?: StudioSide;
+}
+
+/** Whether the manifest has a game side (an `entry`). */
+export function hasGameSide(manifest: Pick<ExtensionManifest, "entry"> | null | undefined): boolean {
+  return typeof manifest?.entry === "string";
 }
 
 export type DeclarationKind = "command" | "action";
@@ -87,7 +153,10 @@ export type IssueCode =
   | "engineRange" | "engineIncompatible" | "safePath" | "moduleJs" | "duplicate" | "capability" | "safetyIncomplete"
   | "safetyMissing" | "tooLong" | "rollback" | "reentry" | "parameterType" | "boolean" | "enumUnique" | "range"
   | "step" | "editorHint" | "actionCapability" | "actionNull" | "defaultType" | "actionEnum" | "hintMismatch"
-  | "array" | "macroClash" | "entryMissing" | "handlerMissing" | "entryScript" | "declarationFile" | "moduleNeedsTs";
+  | "array" | "macroClash" | "entryMissing" | "handlerMissing" | "entryScript" | "declarationFile" | "moduleNeedsTs"
+  | "studioRevision" | "noSide" | "studioOnly" | "studioEntry" | "studioRange" | "studioIncompatible" | "permission"
+  | "tooMany" | "patterns" | "pattern" | "inspectorType" | "optionsType" | "optionsEnum" | "optionsParameter"
+  | "pointer" | "take" | "provider" | "optionsShape";
 
 export interface ManifestIssue {
   level: "error" | "warning";
@@ -101,11 +170,24 @@ const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const safePath = /^(?!asset:)(?![A-Za-z]:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\\).+$/u;
 const semver = /^[vV]?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/u;
 
-const topKeys = new Set(["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "modules", "capabilities", "safety", "commands", "actions"]);
+const topKeys = new Set(["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "modules", "capabilities", "safety", "commands", "actions",
+  "native", "platforms", "studio"]);
 const commandKeys = new Set(["id", "displayName", "description", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters"]);
 const actionKeys = new Set(["id", "displayName", "description", "category", "reentry", "capabilities", "safety", "parameters"]);
-const parameterKeys = new Set(["name", "displayName", "description", "type", "required", "default", "enum", "range", "resourceFilter", "editorHint"]);
+const parameterKeys = new Set(["name", "displayName", "description", "type", "required", "default", "enum", "range", "resourceFilter", "editorHint",
+  "optionsFrom"]);
 const rangeKeys = new Set(["minimum", "maximum", "step"]);
+const studioKeys = new Set(["entry", "requiredStudioVersion", "permissions", "contributes"]);
+const contributesKeys = new Set(["assetTypes", "inspectors", "parameterOptions"]);
+const assetTypeKeys = new Set(["id", "displayName", "patterns", "description"]);
+const inspectorKeys = new Set(["assetType", "displayName", "description"]);
+const parameterOptionsKeys = new Set(["id", "displayName", "description"]);
+/** RFC 6901: empty, or `/` segments where `~` is only `~0` or `~1`. */
+export const jsonPointerPattern = /^(?:\/(?:[^~/]|~[01])*)*$/u;
+/** `<extension id>:<contribution id>`; an installed package's id has an owner (`owen/live2d`). */
+export const qualifiedIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?:[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+/** A file-name glob: no folders, no NUL. */
+const fileGlob = /^[^/\\\0]{1,256}$/u;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -207,6 +289,8 @@ export function hintFits(hint: unknown, type: unknown, hasEnum: boolean): boolea
 
 export interface ValidationContext {
   engineVersion?: string;
+  /** This Studio's version, for `studio.requiredStudioVersion`. */
+  studioVersion?: string;
   /** Names of every shared or local macro, for name clashes. */
   macroNames?: ReadonlySet<string>;
 }
@@ -220,10 +304,21 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     return issues;
   }
   for (const key of Object.keys(value)) if (!topKeys.has(key)) error("unknownKey", key, {key});
-  for (const key of ["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "capabilities", "commands", "actions"])
-    if (value[key] === undefined) error("required", key, {key});
+  const revision2 = value.schemaRevision === 2;
+  // Revision 2 without an entry is a Studio-only extension: no game side at all.
+  const studioOnly = revision2 && value.entry === undefined;
+  const required = ["format", "schemaRevision", "id", "version", "requiredEngineVersion",
+    ...(studioOnly ? [] : ["language", "entry", "capabilities", "commands", "actions"])];
+  for (const key of required) if (value[key] === undefined) error("required", key, {key});
   if (value.format !== undefined && value.format !== "PrismatiXExtension") error("format", "format");
-  if (value.schemaRevision !== undefined && value.schemaRevision !== 1) error("schemaRevision", "schemaRevision");
+  if (value.schemaRevision !== undefined && value.schemaRevision !== 1 && value.schemaRevision !== 2) error("schemaRevision", "schemaRevision");
+  if (value.studio !== undefined && !revision2) error("studioRevision", "studio");
+  if (studioOnly) {
+    if (value.studio === undefined) error("noSide", "studio");
+    for (const key of ["modules", "native", "platforms", "safety"]) if (value[key] !== undefined) error("studioOnly", key, {key});
+    for (const key of ["commands", "actions", "capabilities"])
+      if (Array.isArray(value[key]) && (value[key] as unknown[]).length > 0) error("studioOnly", key, {key});
+  }
   if (value.language !== undefined && value.language !== "javascript" && value.language !== "typescript") error("language", "language");
   if (value.id !== undefined && !(typeof value.id === "string" && identifier.test(value.id) && value.id.length <= 256)) error("identifier", "id", {value: String(value.id)});
   if (value.version !== undefined && !(typeof value.version === "string" && semver.test(value.version))) error("version", "version", {value: String(value.version)});
@@ -332,6 +427,7 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
       }
       if (typeof parameter.resourceFilter === "string" && parameter.resourceFilter.length > 128) error("tooLong", `${where}.resourceFilter`, {max: 128});
       if (parameter.editorHint !== undefined && !(editorHints as readonly unknown[]).includes(parameter.editorHint)) error("editorHint", `${where}.editorHint`, {value: String(parameter.editorHint)});
+      if (parameter.optionsFrom !== undefined) checkOptionsFrom(parameter, declaration.parameters as unknown[], where, error);
       if (parameter.default !== undefined && !defaultMatchesType(parameter.type, parameter.default)) {
         if (kind === "action") error("defaultType", `${where}.default`, {type: String(parameter.type)});
         else warn("defaultType", `${where}.default`, {type: String(parameter.type)});
@@ -353,7 +449,123 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     if (!Array.isArray(value.actions)) error("array", "actions");
     else value.actions.forEach((action, index) => checkDeclaration(action, "action", `actions[${index}]`));
   }
+  if (value.platforms !== undefined && !(Array.isArray(value.platforms) && value.platforms.every((item) => typeof item === "string"))) error("array", "platforms");
+  if (value.studio !== undefined) checkStudio(value.studio, context, error, warn);
   return issues;
+}
+
+type Report = (code: IssueCode, at: string, values?: ManifestIssue["values"]) => void;
+
+/** `optionsFrom` of one parameter, against its siblings (SDK parameter diagnostics). */
+function checkOptionsFrom(parameter: Record<string, unknown>, siblings: readonly unknown[], where: string, error: Report) {
+  const source = parameter.optionsFrom;
+  const at = `${where}.optionsFrom`;
+  if (!isObject(source)) {
+    error("optionsShape", at);
+    return;
+  }
+  if (parameter.type !== "string" && parameter.type !== "token") error("optionsType", at, {type: String(parameter.type)});
+  if (parameter.enum !== undefined) error("optionsEnum", at);
+  const keys = Object.keys(source);
+  if ("provider" in source) {
+    if (keys.some((key) => key !== "provider")) error("optionsShape", at);
+    if (!(typeof source.provider === "string" && qualifiedIdPattern.test(source.provider))) error("provider", `${at}.provider`, {value: String(source.provider ?? "")});
+    return;
+  }
+  if (!("parameter" in source) || !("pointer" in source) || keys.some((key) => key !== "parameter" && key !== "pointer" && key !== "take")) {
+    error("optionsShape", at);
+    return;
+  }
+  const sibling = siblings.find((item) => isObject(item) && item.name === source.parameter);
+  if (typeof source.parameter !== "string" || !isObject(sibling) || sibling.type !== "resource" || sibling === parameter)
+    error("optionsParameter", `${at}.parameter`, {value: String(source.parameter ?? "")});
+  if (!(typeof source.pointer === "string" && jsonPointerPattern.test(source.pointer))) error("pointer", `${at}.pointer`, {value: String(source.pointer ?? "")});
+  if (source.take !== undefined && source.take !== "keys" && source.take !== "values") error("take", `${at}.take`, {value: String(source.take)});
+}
+
+function checkStudio(studio: unknown, context: ValidationContext, error: Report, warn: Report) {
+  if (!isObject(studio)) {
+    error("notObject", "studio");
+    return;
+  }
+  for (const key of Object.keys(studio)) if (!studioKeys.has(key)) error("unknownKey", `studio.${key}`, {key});
+  for (const key of ["entry", "requiredStudioVersion"]) if (studio[key] === undefined) error("required", `studio.${key}`, {key});
+  if (studio.entry !== undefined && !(typeof studio.entry === "string" && safePath.test(studio.entry) && studio.entry.endsWith(".js")))
+    error("studioEntry", "studio.entry", {value: String(studio.entry)});
+  const range = studio.requiredStudioVersion;
+  if (range !== undefined) {
+    const satisfied = typeof range === "string" && range.length > 0 && range.length <= 128 ? satisfiesRange(range, context.studioVersion ?? "0.1.0") : undefined;
+    if (satisfied === undefined) error("studioRange", "studio.requiredStudioVersion", {value: String(range)});
+    // The game still builds; only this Studio leaves the Studio side unloaded.
+    else if (!satisfied) warn("studioIncompatible", "studio.requiredStudioVersion", {value: String(range), studio: context.studioVersion ?? "0.1.0"});
+  }
+  if (studio.permissions !== undefined) {
+    if (!Array.isArray(studio.permissions)) error("array", "studio.permissions");
+    else {
+      const seen = new Set<string>();
+      studio.permissions.forEach((permission, index) => {
+        if (!(studioPermissions as readonly unknown[]).includes(permission)) error("permission", `studio.permissions[${index}]`, {value: String(permission)});
+        if (seen.has(String(permission))) error("duplicate", `studio.permissions[${index}]`, {value: String(permission)});
+        seen.add(String(permission));
+      });
+    }
+  }
+  const contributes = studio.contributes;
+  if (contributes === undefined) return;
+  if (!isObject(contributes)) {
+    error("notObject", "studio.contributes");
+    return;
+  }
+  for (const key of Object.keys(contributes)) if (!contributesKeys.has(key)) error("unknownKey", `studio.contributes.${key}`, {key});
+  const list = (key: string, keys: ReadonlySet<string>, check: (item: Record<string, unknown>, at: string) => void) => {
+    const items = contributes[key];
+    if (items === undefined) return;
+    const at = `studio.contributes.${key}`;
+    if (!Array.isArray(items)) {
+      error("array", at);
+      return;
+    }
+    if (items.length > 64) error("tooMany", at, {max: 64});
+    items.forEach((item, index) => {
+      const where = `${at}[${index}]`;
+      if (!isObject(item)) {
+        error("notObject", where);
+        return;
+      }
+      for (const name of Object.keys(item)) if (!keys.has(name)) error("unknownKey", `${where}.${name}`, {key: name});
+      if (typeof item.displayName === "string" && item.displayName.length > 512) error("tooLong", `${where}.displayName`, {max: 512});
+      if (typeof item.description === "string" && item.description.length > 4096) error("tooLong", `${where}.description`, {max: 4096});
+      check(item, where);
+    });
+  };
+  const uniqueIds = () => {
+    const seen = new Set<string>();
+    return (item: Record<string, unknown>, where: string) => {
+      if (!(typeof item.id === "string" && identifier.test(item.id))) error("identifier", `${where}.id`, {value: String(item.id ?? "")});
+      else if (seen.has(item.id)) error("duplicate", `${where}.id`, {value: item.id});
+      else seen.add(item.id);
+    };
+  };
+  const assetTypeId = uniqueIds();
+  const assetTypes = new Set<string>();
+  list("assetTypes", assetTypeKeys, (item, where) => {
+    assetTypeId(item, where);
+    if (typeof item.id === "string") assetTypes.add(item.id);
+    if (typeof item.displayName !== "string") error("required", `${where}.displayName`, {key: "displayName"});
+    if (!Array.isArray(item.patterns) || item.patterns.length === 0 || item.patterns.length > 16) error("patterns", `${where}.patterns`);
+    else item.patterns.forEach((pattern, index) => {
+      if (!(typeof pattern === "string" && fileGlob.test(pattern))) error("pattern", `${where}.patterns[${index}]`, {value: String(pattern)});
+    });
+  });
+  const inspected = new Set<string>();
+  list("inspectors", inspectorKeys, (item, where) => {
+    const type = item.assetType;
+    if (typeof type !== "string" || !(assetTypes.has(type) || (builtinAssetKinds as readonly string[]).includes(type)))
+      error("inspectorType", `${where}.assetType`, {value: String(type ?? "")});
+    else if (inspected.has(type)) error("duplicate", `${where}.assetType`, {value: type});
+    else inspected.add(type);
+  });
+  list("parameterOptions", parameterOptionsKeys, uniqueIds());
 }
 
 /** Issues whose location is inside `prefix` (`commands[2]`). */
@@ -435,9 +647,11 @@ export function manifestTemplate(id: string, entry: string, engineVersion: strin
 }
 
 export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string): string {
+  const commands = manifest.commands ?? [];
+  const actions = manifest.actions ?? [];
   if (isTypeScriptSource(manifest.entry)) {
-    const imports = ["createPrismatiXContext", ...(manifest.actions.length > 0 ? ["defineAction"] : []),
-      ...(manifest.commands.length > 0 ? ["defineCommand"] : [])];
+    const imports = ["createPrismatiXContext", ...(actions.length > 0 ? ["defineAction"] : []),
+      ...(commands.length > 0 ? ["defineCommand"] : [])];
     return [
       `// ${manifest.id}: a PrismatiX runtime extension.`,
       "//",
@@ -449,8 +663,8 @@ export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string
       "",
       "const ctx = createPrismatiXContext();",
       "",
-      ...manifest.commands.flatMap((command) => [...handlerStub("command", command, true), ""]),
-      ...manifest.actions.flatMap((action) => [...handlerStub("action", action, true), ""]),
+      ...commands.flatMap((command) => [...handlerStub("command", command, true), ""]),
+      ...actions.flatMap((action) => [...handlerStub("action", action, true), ""]),
     ].join("\n");
   }
   const lines = [
@@ -462,8 +676,8 @@ export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string
     `// Every command and Action declared in ${manifestFile} needs a handler below.`,
     "",
   ];
-  for (const command of manifest.commands) lines.push(...handlerStub("command", command), "");
-  for (const action of manifest.actions) lines.push(...handlerStub("action", action), "");
+  for (const command of commands) lines.push(...handlerStub("command", command), "");
+  for (const action of actions) lines.push(...handlerStub("action", action), "");
   lines.push(
     "// Extension state that must survive save, load and rollback goes through a",
     "// versioned provider (see runtime-sdk/README.md):",

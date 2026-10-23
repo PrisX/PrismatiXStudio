@@ -23,6 +23,7 @@ import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
+import {StudioExtensionsHost} from "@/lib/extensions/studio/StudioExtensionsHost";
 import {library} from "@/lib/i18n/messages/library";
 import {openLibrary, useLibrary} from "@/components/library/store";
 
@@ -204,6 +205,7 @@ export default function App() {
       </div>
       <AppCommands />
       {root && <ExtensionCatalogSync key={root} />}
+      {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
       <LibraryHost />
       <CommandPalette />

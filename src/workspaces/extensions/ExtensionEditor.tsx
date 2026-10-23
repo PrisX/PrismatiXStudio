@@ -14,10 +14,12 @@ import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {
-  extensionCapabilities, handlerStub, isTypeScriptSource, scriptHandles, scriptTemplate, usesTypeScript, withRuntimeImport,
-  type DeclarationKind, type ExtensionAction,
-  type ExtensionCommand, type ExtensionManifest, type ManifestIssue,
+  extensionCapabilities, handlerStub, hasGameSide, isTypeScriptSource, scriptHandles, scriptTemplate, studioPermissions, usesTypeScript,
+  withRuntimeImport, type DeclarationKind, type ExtensionAction,
+  type ExtensionCommand, type ExtensionManifest, type ManifestIssue, type StudioSide,
 } from "@/lib/extensions/manifest";
+import {studioVersion} from "@/lib/extensions/studio/host";
+import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
 import type {ExtensionEntry} from "@/lib/extensions/discover";
 import {findCalls, type ProjectStory} from "@/lib/extensions/stories";
 import {patchManifest} from "@/lib/project-settings/manifest";
@@ -29,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
 import {CodeEditor, scriptLanguage, type EditorDiagnostic} from "@/components/studio/code-editor";
-import {IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
+import {Callout, IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
 import {issueText} from "./issues";
@@ -514,6 +516,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
   };
   const fieldIssues = (key: string) => issues.filter((issue) => issue.at === key || issue.at.startsWith(`${key}[`) || issue.at.startsWith(`${key}.`));
   const capabilities = manifest.capabilities ?? [];
+  const game = hasGameSide(manifest);
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
@@ -531,6 +534,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
             </Field>
           </div>
         </Block>
+        {!game && manifest.studio && <Callout>{t("manifest.studioOnly")}</Callout>}
         <Block title={t("manifest.code")} description={t("manifest.code.hint")}>
           <div className="space-y-3">
             <Field label={t("manifest.entry")} issues={fieldIssues("entry")}>
@@ -546,7 +550,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
             </Field>
           </div>
         </Block>
-        <Block title={t("manifest.capabilities")} description={t("manifest.capabilities.hint")}>
+        {game && <Block title={t("manifest.capabilities")} description={t("manifest.capabilities.hint")}>
           <div className="grid grid-cols-2 gap-1.5">
             {extensionCapabilities.map((capability) => {
               const on = capabilities.includes(capability);
@@ -570,11 +574,12 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
             })}
           </div>
           {fieldIssues("capabilities").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
-        </Block>
-        <Block title={t("manifest.safety")} description={t("manifest.safety.hint")}>
+        </Block>}
+        {game && <Block title={t("manifest.safety")} description={t("manifest.safety.hint")}>
           <SafetyEditor value={manifest.safety} inheritable={false} onChange={(safety) => set({safety})} />
           {manifest.safety && <TextButton onClick={() => set({safety: undefined})}>{t("manifest.safety.clear")}</TextButton>}
-        </Block>
+        </Block>}
+        <StudioBlock manifest={manifest} scripts={scripts.filter((option) => option.value.endsWith(".js"))} fieldIssues={fieldIssues} set={set} />
         <Block title={t("manifest.problems")}>
           {issues.length === 0 ? (
             <p className="flex items-center gap-1.5 text-xs text-success"><Check className="size-3.5" /> {t("manifest.noProblems")}</p>
@@ -588,6 +593,96 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
         </Block>
       </div>
     </div>
+  );
+}
+
+/** `studio`: the entry Studio runs in its sandbox, the Studio versions it supports, its permissions and contributions. */
+function StudioBlock({manifest, scripts, fieldIssues, set}: {
+  manifest: ExtensionManifest;
+  scripts: {value: string; label: string}[];
+  fieldIssues(key: string): ManifestIssue[];
+  set(change: Partial<ExtensionManifest>): void;
+}) {
+  const t = useT(messages);
+  const ts = useT(studioMessages);
+  const studio = manifest.studio;
+  const setStudio = (change: Partial<StudioSide>) => {
+    const next = {...studio, ...change} as Record<string, unknown>;
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    set({studio: next as unknown as StudioSide});
+  };
+  if (!studio || typeof studio !== "object") {
+    return (
+      <Block title={t("manifest.studio")} description={t("manifest.studio.hint")}>
+        <div className="flex items-center gap-2">
+          <TextButton icon={Plus} onClick={() => set({schemaRevision: 2, studio: {entry: "studio.js", requiredStudioVersion: `>=${studioVersion}`}})}>
+            {t("manifest.studio.add")}
+          </TextButton>
+          <span className="text-2xs text-faint-foreground">{t("manifest.studio.addHint")}</span>
+        </div>
+        {fieldIssues("studio").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
+      </Block>
+    );
+  }
+  const permissions = Array.isArray(studio.permissions) ? studio.permissions : [];
+  const contributes = studio.contributes ?? {};
+  const rows = [
+    {label: ts("contrib.assetTypes"), items: (contributes.assetTypes ?? []).map((item) => `${item?.id} (${(item?.patterns ?? []).join(", ")})`)},
+    {label: ts("contrib.inspectors"), items: (contributes.inspectors ?? []).map((item) => String(item?.assetType))},
+    {label: ts("contrib.parameterOptions"), items: (contributes.parameterOptions ?? []).map((item) => `${manifest.id}:${item?.id}`)},
+  ];
+  return (
+    <Block title={t("manifest.studio")} description={t("manifest.studio.hint")}>
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t("manifest.studio.entry")} issues={fieldIssues("studio.entry")}>
+            <Picker value={studio.entry} allowCustom options={scripts} onCommit={(value) => value && setStudio({entry: value})} className="font-mono" />
+          </Field>
+          <Field label={t("manifest.studio.version")} hint={t("manifest.studio.version.hint", {version: studioVersion})} issues={fieldIssues("studio.requiredStudioVersion")}>
+            <TextInput mono value={studio.requiredStudioVersion} onCommit={(value) => setStudio({requiredStudioVersion: value.trim()})} />
+          </Field>
+        </div>
+        <Field label={t("manifest.studio.permissions")} issues={fieldIssues("studio.permissions")}>
+          <div className="grid grid-cols-2 gap-1.5">
+            {studioPermissions.map((permission) => {
+              const on = permissions.includes(permission);
+              return (
+                <button
+                  key={permission}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    const next = on ? permissions.filter((item) => item !== permission) : [...permissions, permission];
+                    setStudio({permissions: next.length === 0 ? undefined : next});
+                  }}
+                  className={cn("flex items-start gap-2 rounded-md border px-2.5 py-2 text-left transition-colors", on ? "border-blue/35 bg-blue/10" : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]")}
+                >
+                  <span className={cn("mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-blue bg-blue text-primary-foreground" : "border-white/20")}>
+                    {on && <Check className="size-2.5" strokeWidth={3} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-mono text-xs text-foreground">{permission}</span>
+                    <span className="block text-2xs leading-snug text-faint-foreground">{ts(`perm.${permission}`)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+        <Field label={t("manifest.studio.contributes")} hint={t("manifest.studio.contributes.hint")} issues={fieldIssues("studio.contributes")}>
+          <dl className="well grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md px-3 py-2">
+            {rows.map((row) => (
+              <div key={row.label} className="contents">
+                <dt className="text-2xs leading-5 text-faint-foreground">{row.label}</dt>
+                <dd className="min-w-0 truncate font-mono text-2xs leading-5 text-muted-foreground" title={row.items.join("\n")}>{row.items.length > 0 ? row.items.join(" · ") : "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </Field>
+        {fieldIssues("studio").filter((issue) => issue.at === "studio").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
+        {hasGameSide(manifest) && <TextButton onClick={() => set({studio: undefined})}>{t("manifest.studio.remove")}</TextButton>}
+      </div>
+    </Block>
   );
 }
 

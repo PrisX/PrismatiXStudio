@@ -160,7 +160,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
           <div className="space-y-1">
             <span className="text-2xs text-faint-foreground">{t("new.files")}</span>
             <Snippet>{files.join("\n")}</Snippet>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("new.contents", {command: preview.commands[0]!.id, action: preview.actions[0]!.id})}</p>
+            <p className="text-2xs leading-snug text-faint-foreground">{t("new.contents", {command: preview.commands![0]!.id, action: preview.actions![0]!.id})}</p>
           </div>
           {error && <IssueLine level="error">{error}</IssueLine>}
         </div>

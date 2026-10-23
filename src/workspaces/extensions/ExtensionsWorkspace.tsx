@@ -1,13 +1,15 @@
 import {useStoryAssetNames} from "@/lib/project/assets";
 import * as React from "react";
 import {
-  BookOpen, CircleAlert, FileDown, FilePlus2, FileText, PackageOpen, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
+  Blocks, BookOpen, CircleAlert, FileDown, FilePlus2, FileText, PackageOpen, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extension-packages";
+import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
+import {studioVersion, useStudioHost} from "@/lib/extensions/studio/host";
 import {fs} from "@/lib/host/bridge";
 import {isTauri, onFileDrop} from "@/lib/host/native";
 import {useInstalledPackages} from "@/lib/extensions/packages";
@@ -32,6 +34,7 @@ import {NewExtensionDialog, NewMacroDialog, NewMacroFileDialog} from "./Dialogs"
 import {extensionsHistory} from "./history";
 import {InstallDialog, useInstallFlow} from "./PackageDialogs";
 import {PackagesView} from "./PackagesView";
+import {StudioSidesView} from "./StudioSidesView";
 
 // Extensions: what the game can do beyond the built-in Story commands.
 // Runtime extensions (JavaScript commands and UI Actions), Story macros
@@ -43,13 +46,18 @@ type Selection =
   | {kind: "macro"; path: string; name: string}
   | {kind: "macros"}
   | {kind: "host"}
-  | {kind: "packages"};
+  | {kind: "packages"}
+  | {kind: "studio"};
 
 let handledReveal = 0;
 
 export default function ExtensionsWorkspace() {
   const t = useT(messages);
   const tp = useT(packageMessages);
+  const ts = useT(studioMessages);
+  const studioSides = useStudioHost((state) => state.sides);
+  const studioCount = Object.keys(studioSides).length;
+  const studioProblems = Object.values(studioSides).some((side) => side.status === "error" || side.status === "asking");
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const reveal = useNav((state) => state.reveal);
@@ -73,7 +81,7 @@ export default function ExtensionsWorkspace() {
   const extensionActions = React.useMemo(() => new Set(entries.filter((entry) => entry.registered).flatMap((entry) => (entry.manifest?.actions ?? []).map((action) => action.id))), [entries]);
   const issuesByPath = React.useMemo(() => new Map(entries.map((entry) => [
     entry.path,
-    entry.manifest ? validateManifest(entry.manifest, {engineVersion, macroNames}) : [],
+    entry.manifest ? validateManifest(entry.manifest, {engineVersion, macroNames, studioVersion}) : [],
   ])), [entries, engineVersion, macroNames]);
   const sharedFiles = stories.filter((story) => story.shared);
   const hostCount = normalizeContract(settingOf(manifest, contractKey)).actions.length;
@@ -93,6 +101,7 @@ export default function ExtensionsWorkspace() {
     if (reveal.item === "macros") setSelection({kind: "macros"});
     else if (reveal.item === "host") setSelection({kind: "host"});
     else if (reveal.item === "packages") setSelection({kind: "packages"});
+    else if (reveal.item === "studio") setSelection({kind: "studio"});
     if (!reveal.path) return;
     const path = reveal.path;
     const extension = entries.find((entry) => entry.path === path || entry.entryPath === path || entry.modulePaths.includes(path));
@@ -230,9 +239,14 @@ export default function ExtensionsWorkspace() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-xs text-foreground">{entry.manifest?.id ?? entry.rel}</span>
                     <span className="block truncate text-2xs text-faint-foreground">
-                      {entry.manifest ? t("list.extension.summary", {commands: (entry.manifest.commands ?? []).length, actions: (entry.manifest.actions ?? []).length}) : entry.rel}
+                      {!entry.manifest ? entry.rel
+                        : typeof entry.manifest.entry !== "string" && entry.manifest.studio ? ts("side.studioOnly")
+                        : t("list.extension.summary", {commands: (entry.manifest.commands ?? []).length, actions: (entry.manifest.actions ?? []).length})}
                     </span>
                   </span>
+                  {entry.manifest?.studio && (
+                    <span title={ts("list.group")}><Blocks className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} /></span>
+                  )}
                   {installedByRel.has(entry.rel) && (
                     <span title={tp("list.installedBadge")}>
                       <PackageOpen className={cn("size-3 shrink-0", installedByRel.get(entry.rel)!.lock === "ok" ? "text-faint-foreground" : "text-danger")} strokeWidth={1.75} />
@@ -293,6 +307,19 @@ export default function ExtensionsWorkspace() {
             </button>
           </ListGroup>
 
+          <ListGroup title={ts("list.group")} hint={ts("list.group.hint")}>
+            <button
+              type="button"
+              onClick={() => setSelection({kind: "studio"})}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "studio" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            >
+              <Blocks className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+              <span className="flex-1 truncate">{ts("list.open")}</span>
+              {studioProblems && <CircleAlert className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}
+              <Pill>{studioCount}</Pill>
+            </button>
+          </ListGroup>
+
           <ListGroup title={t("list.host")} hint={t("list.host.hint")}>
             <button
               type="button"
@@ -314,7 +341,17 @@ export default function ExtensionsWorkspace() {
             <p className="text-sm font-medium text-foreground">{tp("drop")}</p>
           </div>
         )}
-        {selection?.kind === "packages" ? (
+        {selection?.kind === "studio" ? (
+          <StudioSidesView
+            onOpenExtension={(rel) => {
+              const entry = entries.find((item) => item.rel === rel);
+              if (entry) {
+                selectExtension(entry.path);
+                setTab("manifest");
+              }
+            }}
+          />
+        ) : selection?.kind === "packages" ? (
           <PackagesView
             installed={installed.items}
             loading={installed.loading}

@@ -1,0 +1,16 @@
+{
+  "name": "@prismatix/studio-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types and a small runtime shim for the Studio side of PrismatiX extensions.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts", "README.md"]
+}
