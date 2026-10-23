@@ -44,8 +44,11 @@ export function OutputView() {
   }, [root, manifest, options, tasks]);
 
   useEffect(() => {
+    setOutputs(null);
+  }, [root]);
+  useEffect(() => {
     void refresh();
-  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [finished, root]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const verify = (path: string) => void useTasks.getState().run(`ship.verify:${path}`, ["verify-package", path, "--json"], {projectRoot: root});
 

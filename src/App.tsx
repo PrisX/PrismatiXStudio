@@ -14,6 +14,7 @@ import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri} from "@/lib/host/native";
 import {listenForStudioLinks} from "@/lib/host/links";
+import "@/lib/ship/project-switch";
 import {workspaces} from "@/workspaces/registry";
 import {TitleBar} from "@/components/shell/TitleBar";
 import {ActivityRail} from "@/components/shell/ActivityRail";
@@ -114,12 +115,15 @@ function LibraryHost() {
 
 function Workspace() {
   const active = useNav((state) => state.workspace);
+  // A workspace keeps per-project state of its own (results, statuses, a
+  // running preview server): another project mounts it afresh.
+  const root = useProject((state) => state.root);
   const entry = workspaces.find((item) => item.id === active) ?? workspaces[0]!;
   const Component = entry.component;
   return (
     <main data-tour="workspace" className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
       <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
-        <WorkspaceBoundary key={entry.id} name={entry.id}>
+        <WorkspaceBoundary key={`${root}|${entry.id}`} name={entry.id}>
           <Component />
         </WorkspaceBoundary>
       </Suspense>
