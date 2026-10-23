@@ -1,5 +1,5 @@
 import * as React from "react";
-import {AlertTriangle, Check, Cpu, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {AlertTriangle, Check, Cpu, FileKey, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
@@ -224,6 +224,26 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                   </dd>
                 </dl>
                 {native.installing.length === 0 && <p className="mt-1.5 text-2xs">{t("native.notThisComputer")}</p>}
+                {native.userFiles && native.userFiles.length > 0 && (
+                  <div className="mt-2.5">
+                    <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                      <FileKey className="size-3.5" strokeWidth={1.75} /> {t("native.userFiles")}
+                    </p>
+                    <p className="mt-1 text-2xs leading-relaxed">{t("native.userFilesNote")}</p>
+                    <ul className="mt-1.5 space-y-1.5">
+                      {native.userFiles.map((file) => (
+                        <li key={`${file.platform}/${file.name}`}
+                          className={cn("text-2xs", !platforms.includes(file.platform) && "opacity-60")}>
+                          <span className="font-mono text-foreground">{file.name}</span>
+                          <span className="text-faint-foreground"> · {(nativePlatforms as readonly string[]).includes(file.platform)
+                            ? t(`platform.${file.platform as NativePlatform}`) : file.platform}</span>
+                          <span className="block font-mono text-faint-foreground">NativeUserFiles/{file.platform}/{file.name}</span>
+                          {file.hint && <span className="block leading-relaxed text-muted-foreground">{file.hint}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {native.previousKey && (
                   <p className="mt-1.5 text-2xs font-medium">{t("native.keyChanged", {key: native.previousKey.slice(0, 16)})}</p>
                 )}

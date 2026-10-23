@@ -53,6 +53,20 @@ export interface NativeSummary {
   keyFingerprint?: string;
   /** The key the lock accepted before, when this version is signed by another. */
   previousKey?: string;
+  /**
+   * Files the game's maker supplies (a vendor runtime that may not be
+   * redistributed): not in the package, not signed. Packing a game for that
+   * platform needs them in NativeUserFiles/ or PRISMATIX_NATIVE_USER_FILES.
+   * Absent from CLIs that predate them.
+   */
+  userFiles?: NativeUserFile[];
+}
+
+export interface NativeUserFile {
+  platform: string;
+  name: string;
+  /** The author's note on where to get it. */
+  hint?: string;
 }
 
 /** What confirming a native extension adds: `--allow-native` and the chosen `--platform`s. */
