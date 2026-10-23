@@ -110,7 +110,13 @@ function textOf(node: StudioNode, options: ResolveOptions, item?: Record<string,
   return {text: authored};
 }
 
-function shownUnder(node: StudioNode, mock: MockState | null, item?: Record<string, JsonValue>): boolean {
+/**
+ * A HUD without an ADVPanel group has the Player switch its message window,
+ * line and name themselves for NVL (GalgameUI::RefreshHUD).
+ */
+const advFallback: Record<string, string> = {MessageWindow: "!dialogue.nvl", Dialogue: "!dialogue.nvl", Speaker: "!dialogue.nvl"};
+
+function shownUnder(node: StudioNode, mock: MockState | null, item: Record<string, JsonValue> | undefined, noAdvPanel: boolean): boolean {
   if (node.props.visible === false && !mock) return true;
   if (!mock) return true;
   const props = node.props;
@@ -118,9 +124,14 @@ function shownUnder(node: StudioNode, mock: MockState | null, item?: Record<stri
   const visibleBinding = bind?.visible;
   const visibleWhen = str(props.visibleWhen) ?? (typeof visibleBinding === "string" ? visibleBinding : undefined);
   if (visibleWhen) return condition(mock, visibleWhen, item);
-  const named = namedVisibility[str(props.name) ?? ""];
+  const name = str(props.name) ?? "";
+  const named = namedVisibility[name] ?? (noAdvPanel ? advFallback[name] : undefined);
   if (named) return condition(mock, named, item);
   return props.visible !== false;
+}
+
+function hasNamed(nodes: readonly StudioNode[], name: string): boolean {
+  return nodes.some((node) => node.props.name === name || hasNamed(node.children, name));
 }
 
 /** Item rectangles of an ItemsGrid / ItemsList / ItemsPlaced, local to the view. */
@@ -167,6 +178,7 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
   const height = document.scene.height;
   const sceneRect = {x: 0, y: 0, w: width, h: height};
   const measure = options.measure ?? estimateText;
+  const noAdvPanel = options.mock !== null && !hasNamed(document.nodes, "ADVPanel");
 
   const add = (box: Box) => {
     box.order = boxes.length;
@@ -188,7 +200,7 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
       rect = {...rect, w: Math.max(rect.w, size.w), h: Math.max(rect.h, size.h)};
     }
     const startsHidden = node.props.visible === false;
-    const shown = inherited.shown && shownUnder(node, options.mock, item);
+    const shown = inherited.shown && shownUnder(node, options.mock, item, noAdvPanel);
     const box: Box = {
       id: node.id, node, parentId: parent?.id ?? null, parent, depth, rect, layout, parentRect, parentSize, placement,
       shown, startsHidden, editorHidden: inherited.hidden || !!node.editor?.hidden, locked: inherited.locked || !!node.editor?.locked,
@@ -231,12 +243,16 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
       const templateLayout = canonicalLayout(template.props, false, false, authoredSize.w, authoredSize.h);
       const templateRect = freeRect(templateLayout, authoredSize.w, authoredSize.h);
       const source = str(record(node.props.items)?.path);
-      const items = options.mock && source ? options.mock.lists[source] ?? [] : [];
+      const list = options.mock && source ? options.mock.lists[source] : undefined;
+      const items = list ?? [];
+      // Sample data with an empty list (no choices showing): the template is
+      // still there to edit, but nothing of it is on screen.
+      const itemInherited = list && list.length === 0 ? {...nextInherited, shown: false} : nextInherited;
       const slots = itemSlots(node, items.length > 0 ? items : [{}], templateRect, rect.w);
       slots.forEach((slot, index) => {
-        const placedRect = {x: rect.x + slot.rect.x + (node.type === "ItemsPlaced" ? 0 : 0), y: rect.y + slot.rect.y, w: slot.rect.w, h: slot.rect.h};
+        const placedRect = {x: rect.x + slot.rect.x, y: rect.y + slot.rect.y, w: slot.rect.w, h: slot.rect.h};
         const copy = boxes.length;
-        visit(template, box, depth + 1, placedRect, templateLayout, rect, authoredSize, "flow", nextInherited, ghost || index > 0, items.length > 0 ? slot.item : undefined);
+        visit(template, box, depth + 1, placedRect, templateLayout, rect, authoredSize, "flow", itemInherited, ghost || index > 0, items.length > 0 ? slot.item : undefined);
         boxes[copy]!.itemIndex = index;
       });
       return;

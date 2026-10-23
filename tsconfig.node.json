@@ -14,5 +14,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "bridge"]
+  "include": ["vite.config.ts", "bridge", "tests"]
 }
