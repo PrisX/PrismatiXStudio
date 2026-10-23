@@ -32,6 +32,13 @@
       "csp": null
     }
   },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["prismatix"]
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

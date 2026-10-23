@@ -13,6 +13,7 @@ import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri} from "@/lib/host/native";
+import {listenForStudioLinks} from "@/lib/host/links";
 import {workspaces} from "@/workspaces/registry";
 import {TitleBar} from "@/components/shell/TitleBar";
 import {ActivityRail} from "@/components/shell/ActivityRail";
@@ -169,6 +170,19 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (isTauri()) document.documentElement.dataset.windowEffects = "on";
+  }, []);
+  // prismatix:// links from the registry's website ("Open in Studio").
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void listenForStudioLinks().then((unlisten) => {
+      if (cancelled) unlisten();
+      else stop = unlisten;
+    }).catch((error: unknown) => console.error("PrismatiX Studio: prismatix:// links are unavailable", error));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, []);
   // Keep unsaved edits safe when the window closes.
   useEffect(() => {

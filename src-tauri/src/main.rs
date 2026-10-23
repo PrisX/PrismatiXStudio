@@ -11,6 +11,16 @@ use tauri::{Manager, RunEvent};
 
 fn main() {
     let app = tauri::Builder::default()
+        // First: a second launch (a prismatix:// link clicked in the browser)
+        // hands its link to this Studio and brings the window forward.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(bridge::BridgeState::default())
@@ -27,6 +37,7 @@ fn main() {
             if let Some(window) = app.get_webview_window("main") {
                 apply_window_effects(&window);
             }
+            register_links(app);
             bridge::start(app.handle().clone());
             Ok(())
         })
@@ -39,6 +50,22 @@ fn main() {
             applog::line("PrismatiX Studio exited");
         }
     });
+}
+
+/// The installer registers prismatix:// links; a development or portable
+/// build registers itself here (for this user), so links reach whichever
+/// Studio ran last. macOS takes the scheme from the bundle only.
+fn register_links(app: &tauri::App) {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        match app.deep_link().register_all() {
+            Ok(()) => applog::line("prismatix:// links registered"),
+            Err(error) => applog::line(format!("prismatix:// links not registered: {error}")),
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let _ = app;
 }
 
 /// Windows 11 gets Mica behind the translucent UI, Windows 10 gets Acrylic;
