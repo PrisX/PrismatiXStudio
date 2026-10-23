@@ -20,7 +20,8 @@ export const editorHints = [
 ] as const;
 export type EditorHint = typeof editorHints[number];
 
-export const extensionCapabilities = ["runtime", "animation", "ui", "audio", "video", "persistence", "input", "render"] as const;
+export const extensionCapabilities = ["runtime", "animation", "ui", "audio", "video", "persistence", "input", "render",
+  "raw.mesh", "raw.texture", "raw.target", "native"] as const;
 export type ExtensionCapability = typeof extensionCapabilities[number];
 
 export const rollbackModes = ["reversible", "boundary", "transient"] as const;

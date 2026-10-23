@@ -8,3 +8,4 @@ src-tauri/node-runtime
 .DS_Store
 .claude/
 .impeccable/config.local.json
+!examples/**/dist/

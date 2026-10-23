@@ -189,6 +189,10 @@ export const extensions = defineMessages({
     "capability.persistence": "存檔與狀態提供者",
     "capability.input": "讀取按鍵與動作",
     "capability.render": "繪圖節點與特效",
+    "capability.raw.mesh": "自己的網格（實驗性）",
+    "capability.raw.texture": "建立與寫入紋理（實驗性）",
+    "capability.raw.target": "離屏渲染目標（實驗性）",
+    "capability.native": "原生程式庫的服務",
 
     "script.noEntry": "清單沒有指定 entry 腳本。",
     "script.missing.title": "腳本還不存在",
@@ -588,6 +592,10 @@ export const extensions = defineMessages({
     "capability.persistence": "Saves and state providers",
     "capability.input": "Reading keys and actions",
     "capability.render": "Render nodes and effects",
+    "capability.raw.mesh": "Own meshes (experimental)",
+    "capability.raw.texture": "Creating and writing textures (experimental)",
+    "capability.raw.target": "Offscreen render targets (experimental)",
+    "capability.native": "Native library services",
 
     "script.noEntry": "The manifest names no entry script.",
     "script.missing.title": "The script does not exist yet",
