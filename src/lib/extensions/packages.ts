@@ -123,10 +123,54 @@ export interface SearchResult {
   displayName?: string;
   description?: string;
   latestVersion: string;
+  /** The latest version's engine range. */
   requiredEngineVersion: string;
   capabilities: string[];
   keywords?: string[];
   icon?: string;
+  /** Platforms its latest version runs on; absent: every platform. */
+  platforms?: string[];
+  /** Loads native libraries. */
+  native?: boolean;
+  /** Absent from registries that predate Studio sides: a game side only. */
+  sides?: ("game" | "studio")[];
+  requiredStudioVersion?: string;
+  categories?: string[];
+  downloads?: number;
+}
+
+export interface SearchFilters {
+  platform?: string;
+  capability?: string;
+}
+
+/** What `extension info --json` prints: the registry's extension document plus the version this engine would install. */
+export interface RegistryDetails extends SearchResult {
+  owner: string;
+  name: string;
+  author?: {name: string; url?: string};
+  publisher?: {owner: string; name?: string; avatar?: string; url?: string};
+  license?: string;
+  homepage?: string;
+  repository?: string;
+  screenshots?: string[];
+  readme?: string;
+  versions: {version: string; requiredEngineVersion: string; yanked?: boolean; publishedAt?: string; platforms?: string[]}[];
+  /** The newest version this engine and platform can install, or null. */
+  compatibleVersion: string | null;
+  /** Why none is compatible. */
+  problem?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** The registry the CLI uses when a project names none (DEFAULT_REGISTRY in the engine CLI). */
+export const officialRegistry = "https://illyasviel.dev";
+
+/** Where Explore searches: `source` "default" is the official registry; url null means registries are off. */
+export interface RegistryLocation {
+  url: string | null;
+  source: "flag" | "environment" | "project" | "default" | null;
 }
 
 export interface OutdatedEntry {
@@ -201,11 +245,16 @@ export const packages = {
     return {...value, warnings: [...value.warnings, ...warnings.map((record) => ({severity: "warning", code: String(record.code ?? ""),
       message: String(record.message ?? "")}))].filter((item, index, all) => all.findIndex((other) => other.code === item.code && other.message === item.message) === index)};
   },
-  registry: async (root: string) => (await run<{url: string | null; source: string | null}>(root, ["registry"])).value,
-  setRegistry: async (root: string, url: string | null) => (await run<{url: string | null}>(root, ["registry", url ?? "none"])).value,
-  search: async (root: string, query: string, page = 1) =>
+  registry: async (root: string) => (await run<RegistryLocation>(root, ["registry"])).value,
+  /** A URL, "default" (the official registry) or "none" (registries off). */
+  setRegistry: async (root: string, url: string) => (await run<RegistryLocation>(root, ["registry", url])).value,
+  search: async (root: string, query: string, page = 1, filters: SearchFilters = {}) =>
     (await run<{registry: string; engine: string; results: SearchResult[]; total: number; page: number; pageSize: number}>(
-      root, ["search", ...(query.trim() ? [query.trim()] : []), ...(page > 1 ? ["--page", String(page)] : [])])).value,
+      root, ["search", ...(query.trim() ? [query.trim()] : []), ...(page > 1 ? ["--page", String(page)] : []),
+        ...(filters.platform ? ["--platform", filters.platform] : []),
+        ...(filters.capability ? ["--capability", filters.capability] : [])])).value,
+  info: async (root: string, id: string, platform?: string) =>
+    (await run<RegistryDetails>(root, ["info", id, ...(platform ? ["--platform", platform] : [])])).value,
 };
 
 /** Installed packages of the open project, refreshed when the project file changes or `refresh` is called. */

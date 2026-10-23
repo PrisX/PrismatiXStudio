@@ -74,6 +74,7 @@ export default function ExtensionsWorkspace() {
   const [scriptReveal, setScriptReveal] = React.useState<ScriptReveal | null>(null);
   const [query, setQuery] = React.useState("");
   const [dialog, setDialog] = React.useState<"extension" | "macroFile" | "macro" | null>(null);
+  const [packageFocus, setPackageFocus] = React.useState<{id: string; nonce: number} | undefined>(undefined);
 
   const macros = React.useMemo(() => stories.flatMap(macrosIn), [stories]);
   const macroNames = React.useMemo(() => new Set(macros.map((macro) => macro.name)), [macros]);
@@ -101,6 +102,11 @@ export default function ExtensionsWorkspace() {
     if (reveal.item === "macros") setSelection({kind: "macros"});
     else if (reveal.item === "host") setSelection({kind: "host"});
     else if (reveal.item === "packages") setSelection({kind: "packages"});
+    else if (reveal.item?.startsWith("package:")) {
+      // A registry extension to show (a prismatix:// link).
+      setSelection({kind: "packages"});
+      setPackageFocus({id: reveal.item.slice("package:".length), nonce: reveal.nonce});
+    }
     else if (reveal.item === "studio") setSelection({kind: "studio"});
     if (!reveal.path) return;
     const path = reveal.path;
@@ -361,6 +367,7 @@ export default function ExtensionsWorkspace() {
               const entry = entries.find((item) => item.rel === rel);
               if (entry) selectExtension(entry.path);
             }}
+            focus={packageFocus}
           />
         ) : selection?.kind === "extension" && selectedEntry ? (
           <ExtensionEditor

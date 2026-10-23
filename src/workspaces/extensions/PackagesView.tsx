@@ -5,28 +5,32 @@ import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {isTauri, pickFiles} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
-import {packages, type InstalledPackage, type OutdatedEntry, type SearchResult} from "@/lib/extensions/packages";
+import {officialRegistry, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
 import {Button} from "@/components/ui/button";
 import {Callout, IssueLine, TextButton} from "@/components/studio/form-bits";
-import {TextInput} from "@/components/studio/fields";
+import {Picker, TextInput} from "@/components/studio/fields";
 import {Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
 import {LockPill, useSourceLabel, type useInstallFlow} from "./PackageDialogs";
+import {PackageDetails} from "./PackageDetails";
+import {ExtensionBadges, platformLabel} from "./PackageBadges";
 
 type Tab = "installed" | "explore";
 
 /** 共享擴充: installed packages (update, remove, verify) and the registry's Explore tab. */
-export function PackagesView({installed, loading, refresh, flow, onOpenExtension}: {
+export function PackagesView({installed, loading, refresh, flow, onOpenExtension, focus}: {
   installed: InstalledPackage[];
   loading: boolean;
   refresh(): void;
   flow: ReturnType<typeof useInstallFlow>;
   onOpenExtension(manifestRel: string): void;
+  /** Open this registry extension's details (a prismatix:// link); a new nonce opens it again. */
+  focus?: {id: string; nonce: number};
 }) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const [tab, setTab] = React.useState<Tab>("installed");
-  const [registry, setRegistry] = React.useState<{url: string | null; source: string | null} | null>(null);
+  const [registry, setRegistry] = React.useState<RegistryLocation | null>(null);
   const [registryNonce, setRegistryNonce] = React.useState(0);
   React.useEffect(() => {
     if (!root) return;
@@ -42,6 +46,9 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
   }, [root, registryNonce]);
   const hasRegistry = Boolean(registry?.url);
   const current = hasRegistry ? tab : "installed";
+  React.useEffect(() => {
+    if (focus) setTab("explore");
+  }, [focus]);
 
   const pick = async () => {
     const [file] = await pickFiles({title: t("installFile"), extensions: ["pxext"], name: "PrismatiX extension"});
@@ -73,8 +80,7 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
           <Installed installed={installed} loading={loading} refresh={refresh} flow={flow} onOpenExtension={onOpenExtension}
             registry={registry} onRegistryChanged={() => setRegistryNonce((value) => value + 1)} />
         ) : (
-          <Explore registry={registry!.url!} fromEnvironment={registry?.source === "environment"} installed={installed} flow={flow}
-            onChangeRegistry={() => setTab("installed")} />
+          <Explore registry={registry!.url!} installed={installed} flow={flow} focus={focus} />
         )}
       </div>
     </div>
@@ -87,7 +93,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
   refresh(): void;
   flow: ReturnType<typeof useInstallFlow>;
   onOpenExtension(manifestRel: string): void;
-  registry: {url: string | null; source: string | null} | null;
+  registry: RegistryLocation | null;
   onRegistryChanged(): void;
 }) {
   const t = useT(messages);
@@ -244,15 +250,19 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
   );
 }
 
-/** Where Explore searches; when none is set, Explore is hidden and this says how to set one. */
-function RegistrySetting({registry, onChanged}: {registry: {url: string | null; source: string | null} | null; onChanged(): void}) {
+/**
+ * Where Explore searches: the official registry unless the project names
+ * another one or turns registries off (then Explore is hidden and this says
+ * how to turn it back on).
+ */
+function RegistrySetting({registry, onChanged}: {registry: RegistryLocation | null; onChanged(): void}) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const [editing, setEditing] = React.useState(false);
   const [value, setValue] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   if (registry === null) return null;
-  const save = async (url: string | null) => {
+  const save = async (url: string) => {
     setError(null);
     try {
       await useProject.getState().saveAll();
@@ -264,63 +274,85 @@ function RegistrySetting({registry, onChanged}: {registry: {url: string | null; 
       setError((failure as Error).message);
     }
   };
+  const fixed = registry.source === "environment";
   return (
     <div className="space-y-2 pt-2">
       {!registry.url && !editing && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Compass className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
           <span>{t("explore.noRegistry")}</span>
-          <TextButton onClick={() => { setValue(""); setEditing(true); }}>{t("explore.setRegistry")}</TextButton>
+          {!fixed && <TextButton onClick={() => void save("default")}>{t("explore.turnOn")}</TextButton>}
+          {!fixed && <TextButton onClick={() => { setValue(""); setEditing(true); }}>{t("explore.setRegistry")}</TextButton>}
         </div>
       )}
       {registry.url && !editing && (
         <div className="flex flex-wrap items-center gap-2 text-2xs text-faint-foreground">
           <Compass className="size-3.5" strokeWidth={1.75} />
           <span className="font-mono">{t("explore.from", {url: registry.url})}</span>
-          {registry.source === "environment" ? <span>{t("explore.fromEnvironment")}</span>
-            : <TextButton onClick={() => { setValue(registry.url ?? ""); setEditing(true); }}>{t("explore.change")}</TextButton>}
+          {registry.source === "default" && <span>{t("explore.default")}</span>}
+          {fixed ? <span>{t("explore.fromEnvironment")}</span> : (
+            <>
+              <TextButton onClick={() => { setValue(registry.source === "default" ? "" : registry.url ?? ""); setEditing(true); }}>{t("explore.change")}</TextButton>
+              {registry.source === "project" && <TextButton onClick={() => void save("default")}>{t("explore.useDefault")}</TextButton>}
+              <TextButton onClick={() => void save("none")}>{t("explore.turnOff")}</TextButton>
+            </>
+          )}
         </div>
       )}
       {editing && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <TextInput mono value={value} live onCommit={setValue} placeholder="https://registry.example.com" className="flex-1" autoFocus />
+            <TextInput mono value={value} live onCommit={setValue} placeholder={officialRegistry} className="flex-1" autoFocus />
             <Button size="sm" disabled={!/^https?:\/\/\S+$/u.test(value)} onClick={() => void save(value.trim())}>{t("explore.save")}</Button>
-            {registry.url && <Button size="sm" variant="ghost" onClick={() => void save(null)}>{t("explore.clear")}</Button>}
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{t("explore.cancel")}</Button>
           </div>
-          <p className="text-2xs leading-snug text-faint-foreground">{t("explore.registryHint")}</p>
+          <p className="text-2xs leading-snug text-faint-foreground">{t("explore.registryHint", {url: officialRegistry})}</p>
           {error && <IssueLine level="error">{error}</IssueLine>}
         </div>
       )}
+      {error && !editing && <IssueLine level="error">{error}</IssueLine>}
     </div>
   );
 }
 
-function Explore({registry, installed, flow}: {
+type Side = "all" | "game" | "studio";
+const filterPlatforms = ["win32-x64", "darwin-arm64", "darwin-x64", "linux-x64", "android-arm64", "web"] as const;
+
+function Explore({registry, installed, flow, focus}: {
   registry: string;
-  fromEnvironment: boolean;
   installed: InstalledPackage[];
   flow: ReturnType<typeof useInstallFlow>;
-  onChangeRegistry(): void;
+  focus?: {id: string; nonce: number};
 }) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const [query, setQuery] = React.useState("");
+  const [platform, setPlatform] = React.useState<string | undefined>(undefined);
+  const [side, setSide] = React.useState<Side>("all");
   const [results, setResults] = React.useState<SearchResult[]>([]);
+  const [engine, setEngine] = React.useState<string | undefined>(undefined);
   const [page, setPage] = React.useState(1);
   const [more, setMore] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [opened, setOpened] = React.useState<string | null>(focus?.id ?? null);
   const installedVersions = React.useMemo(() => new Map(installed.map((item) => [item.id, item.version])), [installed]);
+  const label = platformLabel(t);
+
+  // A prismatix:// link (or another workspace) asks for one extension.
+  React.useEffect(() => {
+    if (focus) setOpened(focus.id);
+  }, [focus]);
 
   React.useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
     const timer = setTimeout(() => {
-      void packages.search(root, query, 1).then((result) => {
+      void packages.search(root, query, 1, {platform}).then((result) => {
         if (cancelled) return;
         setResults(result.results);
+        setEngine(result.engine);
         setPage(1);
         setMore(result.total > result.page * result.pageSize);
       }).catch((failure: Error) => {
@@ -333,21 +365,35 @@ function Explore({registry, installed, flow}: {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [root, query, registry]);
+  }, [root, query, platform, registry]);
 
   const loadMore = () => {
     setLoading(true);
-    void packages.search(root, query, page + 1).then((result) => {
+    void packages.search(root, query, page + 1, {platform}).then((result) => {
       setResults((current) => [...current, ...result.results]);
       setPage(result.page);
       setMore(result.total > result.page * result.pageSize);
     }).catch((failure: Error) => setError(failure.message)).finally(() => setLoading(false));
   };
 
+  if (opened) {
+    return <PackageDetails id={opened} registry={registry} installedVersion={installedVersions.get(opened)}
+      onBack={() => setOpened(null)} onInstall={(id) => void flow.request(id, id)} />;
+  }
+
+  // The registry API has no side filter, so it applies to the results loaded so far.
+  const shown = side === "all" ? results : results.filter((result) => (result.sides ?? ["game"]).includes(side));
   return (
     <div className="mx-auto max-w-4xl space-y-4 px-6 py-5">
-      <div className="flex items-center gap-3">
-        <SearchInput value={query} onChange={setQuery} placeholder={t("explore.search")} className="flex-1" autoFocus />
+      <div className="flex flex-wrap items-center gap-2">
+        <SearchInput value={query} onChange={setQuery} placeholder={t("explore.search")} className="min-w-56 flex-1" autoFocus />
+        <Picker value={platform} onCommit={setPlatform} emptyLabel={t("explore.allPlatforms")} placeholder={t("explore.allPlatforms")} className="w-44"
+          options={filterPlatforms.map((value) => ({value, label: label(value)}))} />
+        <Segmented<Side> value={side} onChange={setSide} options={[
+          {value: "all", label: t("explore.side.all")},
+          {value: "game", label: t("explore.side.game")},
+          {value: "studio", label: t("explore.side.studio")},
+        ]} />
         {loading && <Loader2 className="size-3.5 animate-spin text-faint-foreground" />}
       </div>
       <p className="font-mono text-2xs text-faint-foreground">{t("explore.from", {url: registry})}</p>
@@ -355,11 +401,17 @@ function Explore({registry, installed, flow}: {
       {!loading && !error && results.length === 0 && (
         <div className="well flex items-center justify-center gap-2 rounded-lg px-4 py-6 text-xs text-faint-foreground"><Search className="size-3.5" />{t("explore.empty")}</div>
       )}
+      {!error && results.length > 0 && shown.length === 0 && (
+        <p className="text-2xs text-faint-foreground">{t("explore.filteredOut", {side: t(`explore.side.${side}` as "explore.side.all")})}</p>
+      )}
       <div className="grid gap-2 md:grid-cols-2">
-        {results.map((result) => {
+        {shown.map((result) => {
           const have = installedVersions.get(result.id);
           return (
-            <div key={result.id} className="flex gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5">
+            <div key={result.id} role="button" tabIndex={0} onClick={() => setOpened(result.id)}
+              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setOpened(result.id); } }}
+              title={t("explore.details")}
+              className="flex cursor-pointer gap-3 rounded-lg border border-edge bg-surface px-3 py-2.5 text-left transition-colors hover:border-edge-hover hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               <div className={cn("flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-edge bg-surface-2")}>
                 {result.icon && /^https?:/u.test(result.icon)
                   ? <img src={result.icon} alt="" className="size-full object-cover" />
@@ -372,11 +424,9 @@ function Explore({registry, installed, flow}: {
                 </div>
                 <p className="truncate font-mono text-2xs text-faint-foreground">{result.id}</p>
                 {result.description && <p className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{result.description}</p>}
-                <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                  {result.capabilities.map((capability) => <Pill key={capability}>{capability}</Pill>)}
-                </div>
+                <div className="pt-0.5"><ExtensionBadges result={result} engine={engine} /></div>
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="flex shrink-0 flex-col items-end gap-1" onClick={(event) => event.stopPropagation()}>
                 {have ? <Pill tone="success">{t("explore.installedVersion", {version: have})}</Pill>
                   : <Button size="sm" variant="secondary" onClick={() => void flow.request(result.id, result.id)}><Download /> {t("explore.install")}</Button>}
               </div>
