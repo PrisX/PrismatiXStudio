@@ -4,7 +4,7 @@ import {useLocale} from "@/lib/i18n";
 import type {OptionsFrom} from "./manifest";
 import {optionsAt} from "./patterns";
 import {resolveProjectPath} from "./studio/calls";
-import {provideOptions, splitQualified, useStudioHost} from "./studio/host";
+import {provideOptions, providerSide, splitQualified, useStudioHost} from "./studio/host";
 import type {OptionItem} from "./studio/sandbox";
 
 // The dropdown of a string/token parameter with `optionsFrom`: read from the
@@ -62,7 +62,7 @@ export function useParameterOptions(source: OptionsFrom | null | undefined, para
 
   // Provider: asked again when the other arguments change or its extension (re)loads.
   const extension = provider ? splitQualified(provider)?.extension : undefined;
-  const status = useStudioHost((state) => (extension ? state.sides[extension]?.status : undefined));
+  const status = useStudioHost((state) => (extension ? providerSide(extension, state.sides)?.status : undefined));
   const parametersKey = JSON.stringify(parameters);
   const [fromProvider, setFromProvider] = React.useState<OptionsState>(idle);
   React.useEffect(() => {

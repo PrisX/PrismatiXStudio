@@ -283,18 +283,30 @@ export function splitQualified(qualified: string): {extension: string; id: strin
   return at > 0 && at < qualified.length - 1 ? {extension: qualified.slice(0, at), id: qualified.slice(at + 1)} : null;
 }
 
+/**
+ * The side a provider's extension part names: its package id, or, like the
+ * engine's own check, `<owner>/<name>` for an extension not installed from a
+ * package whose manifest id is `name` (an author's source copy names its
+ * providers the way the published package will).
+ */
+export function providerSide(extension: string, sides = useStudioHost.getState().sides): StudioSideState | undefined {
+  if (sides[extension]) return sides[extension];
+  const name = extension.slice(extension.lastIndexOf("/") + 1);
+  return extension.includes("/") ? Object.values(sides).find((side) => !side.installed && side.manifestId === name) : undefined;
+}
+
 /** Options from a `parameterOptions` provider; rejects when its extension is not loaded or the provider fails. */
 export async function provideOptions(qualified: string, parameters: Record<string, unknown>): Promise<OptionItem[]> {
   const parts = splitQualified(qualified);
   if (!parts) throw new Error(`"${qualified}" is not <extension>:<id>`);
-  const side = useStudioHost.getState().sides[parts.extension];
+  const side = providerSide(parts.extension);
   if (!side) throw new Error(`No extension "${parts.extension}" with a Studio side is registered`);
-  const runtime = runtimes.get(parts.extension);
-  if (!runtime || (side.status !== "loaded" && side.status !== "loading")) throw new Error(`The Studio side of ${parts.extension} is not loaded`);
+  const runtime = runtimes.get(side.id);
+  if (!runtime || (side.status !== "loaded" && side.status !== "loading")) throw new Error(`The Studio side of ${side.id} is not loaded`);
   try {
     return await runtime.frame.invoke(parts.id, parameters, currentLocale());
   } catch (error) {
-    recordError(parts.extension, `${qualified}: ${(error as Error).message}`);
+    recordError(side.id, `${qualified}: ${(error as Error).message}`);
     throw error;
   }
 }
