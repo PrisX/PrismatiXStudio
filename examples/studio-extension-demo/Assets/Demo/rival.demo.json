@@ -1,0 +1,16 @@
+{
+  "name": "Ren",
+  "version": 1,
+  "scale": 0.9,
+  "motions": {
+    "idle": {"file": "motions/idle.motion", "loop": true, "fadeIn": 0.3},
+    "shrug": {"file": "motions/shrug.motion", "loop": false, "fadeIn": 0.2},
+    "point": {"file": "motions/point.motion", "loop": false, "fadeIn": 0.2}
+  },
+  "poses": [
+    {"id": "stand", "label": "Standing"},
+    {"id": "arms-crossed", "label": "Arms crossed"}
+  ],
+  "colors": {"hair": "#1f2a33", "eyes": "#c9a227"},
+  "tags": ["rival"]
+}

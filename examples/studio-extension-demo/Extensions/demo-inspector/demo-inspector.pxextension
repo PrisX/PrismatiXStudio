@@ -1,0 +1,28 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 2,
+  "id": "demo-inspector",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0",
+  "studio": {
+    "entry": "dist/studio.js",
+    "requiredStudioVersion": ">=0.1.0",
+    "permissions": ["project.read"],
+    "contributes": {
+      "assetTypes": [
+        {
+          "id": "demo.model",
+          "displayName": "Demo model",
+          "patterns": ["*.demo.json"],
+          "description": "A small JSON character model: motions, poses and colours."
+        }
+      ],
+      "inspectors": [
+        {"assetType": "demo.model", "displayName": "Demo model preview"}
+      ],
+      "parameterOptions": [
+        {"id": "poses", "displayName": "Poses of a demo model"}
+      ]
+    }
+  }
+}

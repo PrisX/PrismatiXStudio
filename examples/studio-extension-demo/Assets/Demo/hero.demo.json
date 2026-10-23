@@ -1,0 +1,18 @@
+{
+  "name": "Hikari",
+  "version": 1,
+  "scale": 0.85,
+  "motions": {
+    "idle": {"file": "motions/idle.motion", "loop": true, "fadeIn": 0.3},
+    "wave": {"file": "motions/wave.motion", "loop": false, "fadeIn": 0.2},
+    "bow": {"file": "motions/bow.motion", "loop": false, "fadeIn": 0.25},
+    "laugh": {"file": "motions/laugh.motion", "loop": false, "fadeIn": 0.15}
+  },
+  "poses": [
+    {"id": "stand", "label": "Standing"},
+    {"id": "sit", "label": "Sitting"},
+    {"id": "lean", "label": "Leaning on the rail"}
+  ],
+  "colors": {"hair": "#3b2f5c", "eyes": "#4fb3d9", "ribbon": "#d94f70"},
+  "tags": ["main", "school"]
+}

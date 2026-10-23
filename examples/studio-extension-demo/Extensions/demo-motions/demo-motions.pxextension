@@ -1,0 +1,38 @@
+{
+  "format": "PrismatiXExtension",
+  "schemaRevision": 1,
+  "language": "javascript",
+  "id": "demo-motions",
+  "version": "1.0.0",
+  "requiredEngineVersion": ">=0.1.0",
+  "entry": "main.js",
+  "capabilities": ["runtime"],
+  "safety": {"previewSafe": true, "deterministic": true, "seekSafe": true, "rollbackSafe": true},
+  "commands": [
+    {
+      "id": "demoMotions.play",
+      "displayName": "Play demo motion",
+      "description": "Plays one motion of a demo model in a pose.",
+      "await": true,
+      "rollback": "reversible",
+      "capabilities": ["runtime"],
+      "parameters": [
+        {"name": "model", "type": "resource", "required": true, "resourceFilter": "*.demo.json", "editorHint": "resource"},
+        {
+          "name": "motion",
+          "type": "string",
+          "required": true,
+          "description": "A key of the model's motions.",
+          "optionsFrom": {"parameter": "model", "pointer": "/motions", "take": "keys"}
+        },
+        {
+          "name": "pose",
+          "type": "string",
+          "description": "Listed by the demo-inspector extension's Studio side.",
+          "optionsFrom": {"provider": "demo-inspector:poses"}
+        }
+      ]
+    }
+  ],
+  "actions": []
+}
