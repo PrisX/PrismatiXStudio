@@ -509,27 +509,29 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
               ) : (
                 <span className="min-w-0 flex-1 truncate">{name}</span>
               )}
-              {required && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <ShieldCheck className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{t("layers.playerName")}</TooltipContent>
-                </Tooltip>
-              )}
-              {bound && <Database className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} aria-label={t("layers.bound")} />}
-              {top && outOfBand.has(node.id) && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <TriangleAlert className="size-3 shrink-0 text-warning" strokeWidth={1.75} aria-label={t("layers.outOfBand")} />
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{t("layers.outOfBand")}</TooltipContent>
-                </Tooltip>
-              )}
-              {role && <RoleBadge role={role.role} explicit={role.explicit} />}
+              {/* Status icons: hidden while the row's actions take their place on hover. */}
+              <span className={cn("ml-1 flex shrink-0 items-center gap-1", !(node.editor?.hidden || node.editor?.locked) && "group-focus-within/layer:hidden group-hover/layer:hidden")}>
+                {required && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <ShieldCheck className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    </TooltipTrigger>
+                    <TooltipContent side="right">{t("layers.playerName")}</TooltipContent>
+                  </Tooltip>
+                )}
+                {bound && <Database className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} aria-label={t("layers.bound")} />}
+                {top && outOfBand.has(node.id) && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <TriangleAlert className="size-3 shrink-0 text-warning" strokeWidth={1.75} aria-label={t("layers.outOfBand")} />
+                    </TooltipTrigger>
+                    <TooltipContent side="right">{t("layers.outOfBand")}</TooltipContent>
+                  </Tooltip>
+                )}
+              </span>
               {nodeSpecs[node.type].template && <span className="sr-only">{t("layers.template")}</span>}
-              {/* Row actions: on hover they sit over the row's end, so names and badges keep the width. */}
-              <div className={cn("flex items-center", !(node.editor?.hidden || node.editor?.locked) && "absolute inset-y-0 right-0 hidden rounded-r-md bg-surface-3 pr-1 pl-1 shadow-[-8px_0_8px_-4px_var(--surface-3)] group-focus-within/layer:flex group-hover/layer:flex")}>
+              {/* Row actions: on hover they take the status's place at the row's end, so nothing overlaps. */}
+              <div className={cn("ml-1 flex shrink-0 items-center", !(node.editor?.hidden || node.editor?.locked) && "hidden group-focus-within/layer:flex group-hover/layer:flex")}>
                 {focusable && (
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -577,6 +579,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
                   {node.editor?.locked ? <Lock className="size-3" strokeWidth={1.75} /> : <LockOpen className="size-3" strokeWidth={1.75} />}
                 </button>
               </div>
+              {role && <RoleBadge role={role.role} explicit={role.explicit} className="ml-1" />}
             </div>
           );
         })}
