@@ -1,6 +1,6 @@
-import {decodeValue, encodeValue} from "./args";
-import {commandSpec, type CommandSpec, type ParamSpec} from "./catalog";
-import type {CommandBlock, StoryArg} from "./model";
+import {decodeValue, encodeValue} from "./args.ts";
+import {commandSpec, type CommandSpec, type ParamSpec} from "./catalog.ts";
+import type {CommandBlock, StoryArg} from "./model.ts";
 
 // Reading and writing one argument of a command the way an author would:
 // in place when it is already written, by name when it is new.
@@ -50,6 +50,7 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
   }
   if ((spec.name === "if" || spec.name === "elseif") && paramName === "condition")
     return block.args.map((arg) => arg.raw).join(" ") || undefined;
+  if (spec.assignment && (paramName === "name" || paramName === "value")) return assignmentPart(block, paramName);
   const param = spec.params.find((item) => item.name === paramName);
   if (!param) return undefined;
   const index = locateParam(spec, param, block.args);
@@ -64,6 +65,18 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
     return value === undefined || value.trim() === "" ? [] : [{raw: value.trim()}];
   if (spec && spec.name === "chapter" && paramName === "title")
     return value === undefined ? [] : [{raw: value.includes(" ") ? value : encodeValue(value)}];
+  if (spec?.assignment && (paramName === "name" || paramName === "value")) {
+    const name = paramName === "name" ? value : assignmentPart(block, "name");
+    const assigned = paramName === "value" ? value : assignmentPart(block, "value");
+    if (name && assigned !== undefined) return writeAssignment(block, name, assigned);
+    // Half a pair (while it is being written): kept as name=/value= until both are there.
+    const reserved = block.name === "var" ? new Set(["type", "scope"]) : new Set<string>();
+    return [
+      ...(name ? [{name: "name", raw: encodeValue(name)}] : []),
+      ...(assigned !== undefined && assigned !== "" ? [{name: "value", raw: encodeValue(assigned)}] : []),
+      ...block.args.filter((arg) => arg.name !== undefined && reserved.has(arg.name)),
+    ];
+  }
   const param = spec?.params.find((item) => item.name === paramName);
   const index = spec && param ? locateParam(spec, param, args) : args.findIndex((arg) => arg.name === paramName);
 
@@ -124,6 +137,14 @@ export function assignment(block: CommandBlock): {name: string; value: string} |
   const value = block.args.find((arg) => arg.name === "value");
   if (name && value) return {name: decodeValue(name.raw), value: decodeValue(value.raw)};
   return undefined;
+}
+
+/** The name or value of an assignment, also while only half of it is written (`name=` / `value=`). */
+function assignmentPart(block: CommandBlock, part: "name" | "value"): string | undefined {
+  const pair = assignment(block);
+  if (pair) return pair[part];
+  const arg = block.args.find((item) => item.name === part);
+  return arg ? decodeValue(arg.raw) : undefined;
 }
 
 export function writeAssignment(block: CommandBlock, name: string, value: string): StoryArg[] {
