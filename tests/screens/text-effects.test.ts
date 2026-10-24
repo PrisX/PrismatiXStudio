@@ -34,8 +34,9 @@ function lower(props: Props): Record<string, JsonValue> {
     rp.textGradientTo = color(gradient[1]!);
     if (gradient[2]) rp.textGradientDirection = gradient[2];
   }
-  if (props.bold !== undefined) rp.fauxBold = props.bold;
-  if (props.italic !== undefined) rp.fauxItalic = props.italic;
+  // As jsx-ui.ts lowers them: bold true is -1 (follow the font size), italic true is 12°.
+  if (props.bold !== undefined) rp.fauxBold = props.bold === true ? -1 : props.bold === false ? 0 : props.bold;
+  if (props.italic !== undefined) rp.fauxItalic = props.italic === true ? 12 : props.italic === false ? 0 : props.italic;
   if (typeof props.outlineSize === "number") rp.outlineSize = props.outlineSize;
   if (typeof props.outlineColor === "string") rp.outlineColor = color(props.outlineColor);
   if (typeof props.fontSize === "number") rp.fontSize = props.fontSize;
@@ -73,8 +74,8 @@ test("effects round-trip through the lowered screen unchanged", () => {
   const cases: Props[] = [
     effects,
     {textShadow: {color: "#000000FF"}, textGradient: ["#E0688AFF", "#9C3D5CFF"], bold: 1.5, italic: true},
+    // bold={0} and bold={false} lower alike (0) and come back as false.
     {textShadow: {color: "#202020CC", blur: 6}, bold: false, italic: -12},
-    {bold: 0},
   ];
   for (const extra of cases) {
     const text = n("Text", {name: "Name", position: [120, 40], size: [480, 64], text: "白音", fontSize: 32, outlineSize: 12, outlineColor: "#4E3A52FF", ...extra});
@@ -100,7 +101,10 @@ test("the runtime properties import as typed props", () => {
   assert.deepEqual(props.textShadow, {color: "#112233", x: 2});
   assert.deepEqual(props.textGradient, ["#FFFFFF", "#000000", "vertical"]);
   assert.equal(props.bold, 2);
-  assert.equal(props.italic, 12);
+  assert.equal(props.italic, true, "12° is what italic (true) lowers to");
+  // The SDK's "follow the font size" marker comes back as bold.
+  doc.nodes[1]!.runtimeProperties = {fauxBold: -1};
+  assert.equal(find(importCanonical(doc).document, "Name").props.bold, true);
   // A direction the SDK does not know stays a runtime property.
   doc.nodes[1]!.runtimeProperties = {textGradientFrom: color("#FFFFFF"), textGradientTo: color("#000000"), textGradientDirection: "diagonal"};
   const kept = find(importCanonical(doc).document, "Name").props;

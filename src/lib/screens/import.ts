@@ -122,7 +122,10 @@ function liftTextEffects(rp: Record<string, JsonValue>, props: Props) {
   for (const [name, prop] of [["fauxBold", "bold"], ["fauxItalic", "italic"]] as const) {
     const value = rp[name];
     if (typeof value !== "number" && typeof value !== "boolean") continue;
-    props[prop] = value;
+    // The SDK lowers `bold` (true) to -1, "follow the font size", `italic`
+    // (true) to its 12° slant, and false to 0: they read back as booleans.
+    props[prop] = value === 0 ? false
+      : (name === "fauxBold" && value === -1) || (name === "fauxItalic" && value === 12) ? true : value;
     delete rp[name];
   }
 }
