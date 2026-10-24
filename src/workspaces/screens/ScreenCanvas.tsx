@@ -9,6 +9,7 @@ import {acceptsChildren, keepsAspect, nodeSpecs, str, type StudioDocument} from 
 import {duplicate, movable, reparent, setProps, setRects, topLevel} from "@/lib/screens/ops";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {clickAt, type ClickContext, type ClickOutcome, type HitTree} from "@/lib/screens/hit-test";
+import type {HudLayerKind} from "@/lib/screens/hud-layers";
 import {measure, snapMove, snapResize, type Guide, type Handle, type Measurement, type Spacing} from "@/lib/screens/snap";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {registerInsertDrop, useInsertDrag} from "./drag";
@@ -20,7 +21,9 @@ import {ClickLegend, ClickMapLayer, ClickReadout} from "./ClickMap";
 export type InsertPayload =
   | {kind: "node"; type: keyof typeof nodeSpecs}
   | {kind: "pattern"; id: string}
-  | {kind: "image"; path: string};
+  | {kind: "image"; path: string}
+  /** A ready-made HUD layer (hud-layers.ts); it goes in its band, not where it is dropped. */
+  | {kind: "hudLayer"; id: HudLayerKind};
 
 
 type Gesture =
@@ -175,18 +178,24 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
     return {x: (clientX - bounds.left - state.x) / state.zoom, y: (clientY - bounds.top - state.y) / state.zoom};
   }, []);
 
+  /** In focus mode, whether a box is the focused layer or inside it (nothing else can be picked). */
+  const inFocus = useCallback((id: string) => {
+    const focus = useScreenEditor.getState().focus?.id;
+    return !focus || id === focus || isDescendant(sceneRef.current, id, focus);
+  }, []);
+
   /** Deepest drawn box under a point (item copies resolve to their template). */
   const hitDeepest = useCallback((point: {x: number; y: number}): Box | null => {
     const current = sceneRef.current;
     for (let index = current.boxes.length - 1; index >= 0; index -= 1) {
       const box = current.boxes[index]!;
-      if (box.editorHidden || !box.shown || box.placement === "root") continue;
+      if (box.editorHidden || !box.shown || box.placement === "root" || !inFocus(box.id)) continue;
       if (!contains(box.rect, point.x, point.y)) continue;
       if (box.clip && !contains(box.clip, point.x, point.y)) continue;
       return current.byId.get(box.id) ?? null;
     }
     return null;
-  }, []);
+  }, [inFocus]);
 
   /** What a click selects: the node at the level the author is working in. */
   const pick = useCallback((deepest: Box | null, deep: boolean): Box | null => {
@@ -213,14 +222,14 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
     const current = sceneRef.current;
     for (let index = current.boxes.length - 1; index >= 0; index -= 1) {
       const box = current.boxes[index]!;
-      if (box.ghost || box.editorHidden || !box.shown || box.locked) continue;
+      if (box.ghost || box.editorHidden || !box.shown || box.locked || !inFocus(box.id)) continue;
       if (!contains(box.rect, point.x, point.y)) continue;
       if (!nodeSpecs[box.node.type].container || !acceptsChildren(box.node)) continue;
       if (moving.includes(box.id) || moving.some((id) => isDescendant(current, box.id, id))) continue;
       return box;
     }
     return null;
-  }, []);
+  }, [inFocus]);
 
   const snapTargets = useCallback((ids: readonly string[], base: ResolvedScene): Rect[] => {
     const moving = new Set(ids);

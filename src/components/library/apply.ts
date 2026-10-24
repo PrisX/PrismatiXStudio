@@ -6,7 +6,7 @@ import {useNav, type WorkspaceId} from "@/lib/nav";
 import {addFileAction, historyStep, undoEdit, undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {
-  libraryContext, resolvePlan, uniqueIn, type LibraryItem, type ResolvedPlan,
+  assetsFor, libraryContext, resolvePlan, uniqueIn, type LibraryItem, type ResolvedPlan,
 } from "@/lib/library/catalog";
 import {allNames, insertNodes, uniqueName, type StudioNode} from "@/lib/screens/model";
 import {useScreenEditor} from "@/lib/screens/editor";
@@ -147,6 +147,18 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
     toast.error(t("failed", {name, message: error instanceof Error ? error.message : String(error)}), {id: "library"});
     return false;
   }
+}
+
+/** Copies the library art and fonts `nodes` use into the project; files already there are kept. */
+export async function copyLibraryAssets(nodes: readonly StudioNode[]): Promise<void> {
+  const store = useProject.getState();
+  const root = store.root;
+  if (!root) return;
+  const present = new Set(store.files.map((file) => file.path));
+  const assets = assetsFor(nodes).filter((asset) => !present.has(`${root}/${asset.to}`));
+  if (assets.length === 0) return;
+  await fs.writeBytesMany(await Promise.all(assets.map(async (asset) => ({path: `${root}/${asset.to}`, data: await libraryAssetBlob(asset.key)}))));
+  await useProject.getState().refreshFiles();
 }
 
 async function insertPiece(item: LibraryItem, name: string): Promise<boolean> {

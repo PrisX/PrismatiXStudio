@@ -1,4 +1,4 @@
-import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject} from "react";
+import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject} from "react";
 import {Clapperboard, ImageIcon, ToggleLeft} from "lucide-react";
 import {fileUrl} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
@@ -191,7 +191,12 @@ export interface RenderContext {
   revision: number;
   /** A URL for a file the project does not have yet (a library preset's art and fonts). */
   resolveAsset?: (path: string) => string | undefined;
+  /** Focus mode: the layer being worked on; everything outside it is drawn dimmed. */
+  focus?: string | null;
 }
+
+/** How faint layers outside the focused one are drawn. */
+const outsideFocus = 0.18;
 
 export function assetUrl(context: RenderContext, path: string | undefined): string | undefined {
   if (!path) return undefined;
@@ -604,11 +609,17 @@ function opacities(scene: ResolvedScene): Map<Box, number> {
 
 export function SceneLayer({scene, context}: {scene: ResolvedScene; context: RenderContext}) {
   const alpha = useMemo(() => opacities(scene), [scene]);
+  const focus = context.focus ?? null;
+  const inside = useCallback((box: Box) => {
+    for (let cursor: Box | null = box; cursor; cursor = cursor.parent) if (cursor.id === focus) return true;
+    return false;
+  }, [focus]);
   return (
     <>
       {scene.boxes.map((box, index) => {
         if (box.editorHidden || !box.shown) return null;
-        return <NodeBox key={`${box.id}:${index}`} box={box} context={context} opacity={alpha.get(box) ?? 1} />;
+        const dim = focus !== null && !inside(box) ? outsideFocus : 1;
+        return <NodeBox key={`${box.id}:${index}`} box={box} context={context} opacity={(alpha.get(box) ?? 1) * dim} />;
       })}
     </>
   );
