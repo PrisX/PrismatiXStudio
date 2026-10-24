@@ -7,6 +7,7 @@ import {defaultFontSize} from "@/lib/screens/resolve";
 import {modalPanel} from "@/lib/screens/ops";
 import {num, paddingSides, record, str, type JsonValue} from "@/lib/screens/model";
 import {lookup, type MockState} from "@/lib/screens/mock";
+import {fauxBoldPx, fauxItalicDegrees, maxOutlineSize, textGradientOf, textShadowOf} from "@/lib/screens/text-effects";
 
 // Draws a resolved screen as positioned DOM boxes at game resolution; the
 // canvas scales the whole stage. It is an authoring view of what the Player
@@ -51,12 +52,14 @@ export function useProjectFont(path: string | undefined, url?: string): string |
 let fontVersion = 0;
 const fontListeners = new Set<() => void>();
 const lifts = new Map<string, number>();
+const baselines = new Map<string, number>();
 let inkCanvas: CanvasRenderingContext2D | null | undefined;
 
 /** A project font finished loading: measurements in the fallback font are stale. */
 function fontsChanged() {
   fontVersion += 1;
   lifts.clear();
+  baselines.clear();
   for (const listener of fontListeners) listener();
 }
 function subscribeFonts(listener: () => void) {
@@ -104,6 +107,37 @@ export function opticalLift(text: string, font: string, fontSize: number, lineHe
   const lift = Number.isFinite(value) ? Math.round(Math.max(-limit, Math.min(limit, value)) * 100) / 100 : 0;
   lifts.set(key, lift);
   return lift;
+}
+
+/** Pixels from the top of a line to its baseline, in the CSS `font` and `lineHeight`. */
+function lineBaseline(font: string, lineHeight: string): number {
+  const key = `${font}|${lineHeight}`;
+  const known = baselines.get(key);
+  if (known !== undefined) return known;
+  const probe = document.createElement("span");
+  probe.style.cssText = `position:fixed;left:-10000px;top:0;display:block;visibility:hidden;white-space:pre;font:${font};line-height:${lineHeight}`;
+  const marker = document.createElement("i");
+  marker.style.cssText = "display:inline-block;width:0;height:0";
+  probe.append(marker, "H");
+  document.body.append(probe);
+  const value = marker.getBoundingClientRect().bottom - probe.getBoundingClientRect().top;
+  probe.remove();
+  baselines.set(key, value);
+  return value;
+}
+
+/** Where the first line of `ref`'s text sits on its baseline (faux italic leans about it). */
+function useBaseline(ref: RefObject<HTMLElement | null>, fontSize: number, enabled: boolean): number {
+  const version = useSyncExternalStore(subscribeFonts, () => fontVersion);
+  const [baseline, setBaseline] = useState(fontSize);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element) return;
+    const style = getComputedStyle(element);
+    setBaseline(lineBaseline(`${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`, style.lineHeight));
+  });
+  void version;
+  return baseline;
 }
 
 /** The optical lift for a centred caption drawn by `ref` (its font is read from it); re-measured when fonts load. */
@@ -218,12 +252,39 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
   const vertical90 = props.vertical === true;
   const text = box.text === undefined ? "" : props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
   const lift = useOpticalLift(span, text, fontSize, "1.35", vertical === "center" && !vertical90 && text !== "");
+  const slant = fauxItalicDegrees(props.italic);
+  const baseline = useBaseline(span, fontSize, slant !== 0 && text !== "");
   if (box.text === undefined || box.text === "") return null;
-  const outline = num(props.outlineSize, 0);
+  const outline = Math.min(maxOutlineSize, num(props.outlineSize, 0));
   const outlineColor = cssColor(props.outlineColor) ?? "#000000";
   const horizontal = alignment(props.horizontalAlignment, center ? "center" : "start");
   // A button's caption is inset like the Player's.
   const inset = button ? captionInsets(props, box.rect.w) : undefined;
+  // The Player draws shadow, then outline, then fill, each grown by faux
+  // bold. A stroke grows a glyph by half its width; the outline and the
+  // shadow sit on a copy of the text under the fill, and a gradient fill
+  // is the text's clip of a background.
+  const bold = fauxBoldPx(props.bold, fontSize);
+  const shadow = textShadowOf(props.textShadow);
+  const gradient = textGradientOf(props.textGradient);
+  const shadowCss = shadow ? `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${shadow.color}` : undefined;
+  const under = outline > 0 || (shadow && gradient);
+  const underStyle: CSSProperties | undefined = under ? {
+    gridArea: "1 / 1",
+    color: outline > 0 ? outlineColor : "transparent",
+    WebkitTextStroke: outline + bold > 0 ? `${(outline + bold) * 2}px ${outline > 0 ? outlineColor : "transparent"}` : undefined,
+    textShadow: shadowCss,
+  } : undefined;
+  const fillStyle: CSSProperties = {
+    gridArea: "1 / 1",
+    WebkitTextStroke: bold > 0 ? `${bold * 2}px ${gradient ? "transparent" : "currentColor"}` : undefined,
+    textShadow: under ? undefined : shadowCss,
+    ...(gradient ? {
+      color: "transparent",
+      backgroundImage: `linear-gradient(${gradient.direction === "horizontal" ? "to right" : "to bottom"}, ${gradient.from}, ${gradient.to})`,
+      WebkitBackgroundClip: "text", backgroundClip: "text",
+    } : {}),
+  };
   return (
     <div
       className="absolute inset-0 flex"
@@ -237,20 +298,23 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
       <span
         ref={span}
         style={{
+          display: "grid",
           position: lift ? "relative" : undefined, top: lift || undefined,
           fontSize, lineHeight: 1.35, fontFamily: family ?? context.themeFont ?? undefined,
           letterSpacing: typeof props.letterSpacing === "number" ? props.letterSpacing : undefined,
           whiteSpace: props.wrap === true ? "pre-wrap" : "pre",
           overflowWrap: props.wrap === true ? "anywhere" : undefined,
-          WebkitTextStroke: outline > 0 ? `${outline * 2}px ${outlineColor}` : undefined,
-          paintOrder: outline > 0 ? "stroke fill" : undefined,
           writingMode: vertical90 ? "vertical-rl" : undefined,
           opacity: box.placeholder ? 0.45 : undefined,
           fontStyle: box.placeholder ? "italic" : undefined,
           width: props.wrap === true ? "100%" : undefined,
+          // Faux italic leans the glyphs right about the first line's baseline.
+          transform: slant ? `skewX(${-slant}deg)` : undefined,
+          transformOrigin: slant ? `0 ${baseline}px` : undefined,
         }}
       >
-        {text}
+        {underStyle && <span aria-hidden style={underStyle}>{text}</span>}
+        <span style={fillStyle}>{text}</span>
       </span>
     </div>
   );

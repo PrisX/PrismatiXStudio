@@ -31,6 +31,9 @@ import {
 } from "./fields";
 import {ActionField, type ActionValue} from "./ActionField";
 import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
+import {TextEffectFields, type TextEffectKey} from "./TextEffects";
+
+const textEffectKeys: TextEffectKey[] = ["outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic"];
 
 const mixed = Symbol("mixed");
 type Value = JsonValue | undefined | typeof mixed;
@@ -600,12 +603,11 @@ function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: stri
           {(type === "Text" || type === "RichTextLabel") && (
             <>
               <Field label={t("text.wrap")}><SwitchInput value={val(edit.props.wrap, isBool)} onCommit={(value) => edit.set("wrap", value || undefined)} /></Field>
-              <Field label={t("text.outline")}>
-                <div className="grid grid-cols-[64px_1fr] gap-1.5">
-                  <NumberInput value={val(edit.props.outlineSize, isNum)} placeholder="0" min={0} onCommit={(value) => edit.set("outlineSize", value, true)} />
-                  <ColorField value={edit.props.outlineColor === mixed ? undefined : edit.props.outlineColor as JsonValue} onCommit={(value) => edit.set("outlineColor", value)} />
-                </div>
-              </Field>
+              <TextEffectFields
+                values={Object.fromEntries(textEffectKeys.map((key) => [key, edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue | undefined]))}
+                fillColor={val(edit.style.textColor, isStr)}
+                onChange={(key, value, coalesce) => edit.set(key, value, coalesce)}
+              />
             </>
           )}
           {type === "RichTextLabel" && (

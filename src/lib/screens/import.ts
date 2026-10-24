@@ -94,6 +94,39 @@ const statePathLifts = {
   disabledPath: isString("disabledPath"), scaleMode: oneOf("scaleMode", scaleModes),
 };
 
+/** A colour runtime property: {type: "color", value} as the SDK writes it, or a plain string. */
+function colorValue(value: JsonValue | undefined): string | undefined {
+  if (isColor(value)) return value.value;
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * textShadow, textGradient, bold and italic from their lowered runtime
+ * properties (text-effects.ts). Only the properties present are written, so
+ * the TSX lowers back to the same set.
+ */
+function liftTextEffects(rp: Record<string, JsonValue>, props: Props) {
+  const shadowColor = colorValue(rp.textShadowColor);
+  const shadowParts = {x: rp.textShadowOffsetX, y: rp.textShadowOffsetY, blur: rp.textShadowBlur};
+  if (shadowColor !== undefined && Object.values(shadowParts).every((value) => value === undefined || typeof value === "number")) {
+    props.textShadow = compact({color: shadowColor, ...shadowParts}) as JsonValue;
+    for (const name of ["textShadowColor", "textShadowOffsetX", "textShadowOffsetY", "textShadowBlur"]) delete rp[name];
+  }
+  const from = colorValue(rp.textGradientFrom);
+  const to = colorValue(rp.textGradientTo);
+  const direction = rp.textGradientDirection;
+  if (from !== undefined && to !== undefined && (direction === undefined || direction === "vertical" || direction === "horizontal")) {
+    props.textGradient = direction === undefined ? [from, to] : [from, to, direction];
+    for (const name of ["textGradientFrom", "textGradientTo", "textGradientDirection"]) delete rp[name];
+  }
+  for (const [name, prop] of [["fauxBold", "bold"], ["fauxItalic", "italic"]] as const) {
+    const value = rp[name];
+    if (typeof value !== "number" && typeof value !== "boolean") continue;
+    props[prop] = value;
+    delete rp[name];
+  }
+}
+
 function liftTransitions(rp: Record<string, JsonValue>, props: Props) {
   // showTransition / hideTransition, and a list's itemShowTransition, from
   // their lowered runtime properties (jsx-ui.ts).
@@ -273,9 +306,11 @@ function importNode(tree: CanonicalTree, ctx: Context, containerOwned: boolean, 
   switch (type) {
     case "Text":
       lift(rp, props, textLifts);
+      liftTextEffects(rp, props);
       break;
     case "RichTextLabel":
       lift(rp, props, {...textLifts, vertical: isBoolean("vertical"), verticalRows: isNumber("verticalRows")});
+      liftTextEffects(rp, props);
       break;
     case "Button":
       lift(rp, props, buttonLifts);

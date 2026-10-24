@@ -13,6 +13,9 @@
 //              generator writes the `radius`/`border`/`gradient`/`shadow` forms
 //   action     {id, arguments}; the generator writes `actions.*` builders
 //   bindings   bind, visibleWhen, enabledWhen, textKey
+//   text       font, fontSize, letterSpacing, outlineSize/Color, and the
+//              effects textShadow, textGradient, bold, italic in their JSX
+//              forms (text-effects.ts)
 //   state images normalPath/hoverPath/pressedPath/disabledPath; the generator
 //              writes `skin` when they follow the <stem>-<state>.png rule
 //

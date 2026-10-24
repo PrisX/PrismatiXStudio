@@ -148,7 +148,8 @@ const order = [
   "railPath", "railHoverPath", "railPressedPath", "knobPath", "knobHoverPath", "knobPressedPath", "railHeight", "knobSize", "fillRailToValue",
   "bindingAction", "bindingPrompt", "unboundText", "bindingConflictText", "bindingConfirmText", "bindingLimitText", "wheelUpText", "wheelDownText", "wheelThreshold",
   "escapeCancelsBinding", "allowSharedBinding", "confirmSharedBinding", "deleteClearsBinding", "addCapturedBinding", "selectableBindingKeys",
-  "font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor", "horizontalAlignment", "verticalAlignment", "contentPadding", "vertical", "verticalRows",
+  "font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic",
+  "horizontalAlignment", "verticalAlignment", "contentPadding", "vertical", "verticalRows",
   "style",
   "action", "backdropPath", "backdropColor", "backdropAction", "backdropLabel",
   "bind", "visibleWhen", "enabledWhen",
@@ -162,6 +163,7 @@ const order = [
 const groups: string[][] = [
   ["fill", "anchor", "position", "size", "pivot", "margin", "align"],
   ["font", "fontSize", "letterSpacing", "wrap", "outlineSize", "outlineColor"],
+  ["textShadow", "textGradient", "bold", "italic"],
   ["horizontalAlignment", "verticalAlignment", "contentPadding"],
   ["minimum", "maximum", "step", "value"],
   ["items", "columns", "itemExtent", "gap", "overscan"],
