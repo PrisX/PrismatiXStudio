@@ -11,6 +11,14 @@
 //             routes; on the HUD a right click hides it instead)
 //   noAccept  the [input] panel has no button that accepts: only Enter does,
 //             so a mouse or touch player cannot finish the prompt
+//   role      a layer whose role the author set no longer has the props the
+//             role implies (layer-roles.ts)
+//   order     a layer painted under a layer of a lower band (a dialog under
+//             the message window)
+//
+// The checks read the layers' roles: a layer set as a modal may block what
+// is below (it is checked for a way out instead), and a modal layer's own
+// container is never offered "let clicks through".
 //
 // No React or app imports, so node can run it in tests.
 
@@ -18,10 +26,11 @@ import {applyHudState, checkedHudStates, hudFlags, isHudScreen, type HudState} f
 import {buildHitTree, outcomeFor, targetAt, type ClickContext, type HitNode, type HitTree} from "./hit-test.ts";
 import type {Rect} from "./layout.ts";
 import type {MockState} from "./mock.ts";
+import {bandIssues, isTopLayer, layerOf, layerRole, roleDrift, roleProps, topLayers, type LayerRole} from "./layer-roles.ts";
 import {nodeName, record, str, type Props, type StudioDocument, type StudioNode} from "./model.ts";
 import {resolveScene, type ResolveOptions, type ResolvedScene} from "./resolve.ts";
 
-export type HudIssueKind = "swallow" | "covered" | "trap" | "noAccept";
+export type HudIssueKind = "swallow" | "covered" | "trap" | "noAccept" | "role" | "order";
 
 export interface HudIssue {
   kind: HudIssueKind;
@@ -35,8 +44,12 @@ export interface HudIssue {
   states: HudState[];
   /** What takes the click instead (covered). */
   cover?: {nodeId: string | null; name: string};
-  /** A change that fixes it. */
-  fix?: {nodeId: string; props: Props};
+  /** A change that fixes it: props to set, or (`band`) moving the layer back into its band. */
+  fix?: {nodeId: string; props: Props; kind?: "ignore" | "role" | "band"};
+  /** The layer's role (role, order). */
+  role?: LayerRole;
+  /** The props that left the role (role), or the layers it is under (order). */
+  keys?: string[];
 }
 
 export const hudIssueCodes: Record<HudIssueKind, string> = {
@@ -44,6 +57,8 @@ export const hudIssueCodes: Record<HudIssueKind, string> = {
   covered: "PXSTUDIO-CLICK-COVERED",
   trap: "PXSTUDIO-MODAL-TRAP",
   noAccept: "PXSTUDIO-INPUT-ACCEPT",
+  role: "PXSTUDIO-LAYER-ROLE",
+  order: "PXSTUDIO-LAYER-ORDER",
 };
 
 export interface HudCheckOptions {
@@ -143,11 +158,36 @@ function descendants(node: StudioNode, visit: (node: StudioNode) => void) {
   }
 }
 
+const defaultIsPlayer = (id: string) => playerNamespaces.has(id.slice(0, id.indexOf(".") >>> 0));
+
+/**
+ * Whether a modal lets the player leave: a backdrop action, data the Player
+ * closes itself (its confirmations, [input]), or a button that closes,
+ * accepts, leaves or runs a game's own action.
+ */
+export function hasWayOut(node: StudioNode, isPlayerAction: (id: string) => boolean = defaultIsPlayer): boolean {
+  if (playerDismissed.has(boundVisibility(node) ?? "")) return true;
+  if (node.type === "Modal" && record(node.props.backdropAction)) return true;
+  let exit = false;
+  descendants(node, (child) => {
+    const id = str(record(child.props.action)?.id);
+    if (id && (leaving.test(id) || !isPlayerAction(id))) exit = true;
+  });
+  return exit;
+}
+
 export function hudChecks(doc: StudioDocument, options: HudCheckOptions): HudIssue[] {
   const issues: HudIssue[] = [];
   const scenes = stateScenes(doc, options);
   const screenArea = doc.scene.width * doc.scene.height;
-  const isPlayer = options.isPlayerAction ?? ((id: string) => playerNamespaces.has(id.slice(0, id.indexOf(".") >>> 0)));
+  const isPlayer = options.isPlayerAction ?? defaultIsPlayer;
+  const hud = isHudScreen(doc, options.route);
+  // Layers the author set as modals: blocking what is below is what they are for.
+  const blocking = new Set(hud ? topLayers(doc).filter((layer) => layer.editor?.role === "modal").map((layer) => layer.id) : []);
+  const inBlocking = (id: string) => {
+    const layer = blocking.size > 0 ? layerOf(doc, id) : null;
+    return !!layer && blocking.has(layer.id);
+  };
 
   // Large layers that eat clicks (the HUD only: elsewhere a click on nothing does nothing anyway).
   const swallowing = new Map<string, {name: string; states: HudState[]}>();
@@ -157,7 +197,7 @@ export function hudChecks(doc: StudioDocument, options: HudCheckOptions): HudIss
       if (!node.box || node.part || node.box.ghost || node.filter !== "Stop" || !liveInTree(node)) return;
       const rect = reachableRect(node, tree);
       if (!rect || rect.w * rect.h < screenArea * largeShare) return;
-      if (outcomeFor(node, context).kind !== "swallow") return;
+      if (outcomeFor(node, context).kind !== "swallow" || inBlocking(node.box.id)) return;
       if (!samples(rect, 12).some((point) => targetAt(tree, point.x, point.y) === node)) return;
       const entry = swallowing.get(node.box.id) ?? {name: node.name, states: []};
       entry.states.push(state);
@@ -202,7 +242,9 @@ export function hudChecks(doc: StudioDocument, options: HudCheckOptions): HudIss
       continue;
     }
     // A layer with nothing to do can let clicks through to what is under it.
-    const passive = cover && cover.box && !cover.part && !cover.action && !cover.control && !cover.player && !cover.modal;
+    const passive = cover && cover.box && !cover.part && !cover.action && !cover.control && !cover.player && !cover.modal &&
+      // A modal layer's own container is meant to take the clicks.
+      !(hud && isTopLayer(doc, cover.box.id) && layerRole(cover.box.node, doc).role === "modal");
     covered.set(key, {
       kind: "covered", code: hudIssueCodes.covered, severity: "warning", nodeId, nodeIds: [nodeId], names: [entry.name], states: [...entry.shown],
       cover: {nodeId: coverId, name: cover?.name ?? "Scene"},
@@ -217,15 +259,9 @@ export function hudChecks(doc: StudioDocument, options: HudCheckOptions): HudIss
   const visitModals = (nodes: readonly StudioNode[]) => {
     for (const node of nodes) {
       visitModals(node.children);
-      if (node.type !== "Modal" && node.props.modalCapture !== true) continue;
-      if (modalRoute || playerDismissed.has(boundVisibility(node) ?? "") || !shownSomewhere(node.id)) continue;
-      if (node.type === "Modal" && record(node.props.backdropAction)) continue;
-      let exit = false;
-      descendants(node, (child) => {
-        const id = str(record(child.props.action)?.id);
-        if (id && (leaving.test(id) || !isPlayer(id))) exit = true;
-      });
-      if (!exit) issues.push({kind: "trap", code: hudIssueCodes.trap, severity: "warning", nodeId: node.id, nodeIds: [node.id], names: [nodeName(node)], states: statesShowing(node.id)});
+      if (node.type !== "Modal" && node.props.modalCapture !== true && !blocking.has(node.id)) continue;
+      if (modalRoute || !shownSomewhere(node.id)) continue;
+      if (!hasWayOut(node, isPlayer)) issues.push({kind: "trap", code: hudIssueCodes.trap, severity: "warning", nodeId: node.id, nodeIds: [node.id], names: [nodeName(node)], states: statesShowing(node.id)});
     }
   };
   const statesShowing = (id: string) => scenes.filter(({state, scene}) => state && scene.byId.get(id)?.shown).map(({state}) => state!);
@@ -252,6 +288,27 @@ export function hudChecks(doc: StudioDocument, options: HudCheckOptions): HudIss
       }
     };
     find(doc.nodes);
+  }
+
+  // Layers whose role the author set keep its props; every layer stays in its band.
+  if (hud) {
+    for (const layer of topLayers(doc)) {
+      const role = layer.editor?.role;
+      if (!role) continue;
+      const keys = roleDrift(layer, role);
+      if (keys.length === 0) continue;
+      const wanted = roleProps(layer, role);
+      issues.push({
+        kind: "role", code: hudIssueCodes.role, severity: "warning", nodeId: layer.id, nodeIds: [layer.id], names: [nodeName(layer)], states: statesShowing(layer.id),
+        role, keys, fix: {nodeId: layer.id, props: Object.fromEntries(keys.map((key) => [key, wanted[key]])), kind: "role"},
+      });
+    }
+    for (const issue of bandIssues(doc)) {
+      issues.push({
+        kind: "order", code: hudIssueCodes.order, severity: "warning", nodeId: issue.nodeId, nodeIds: [issue.nodeId], names: [issue.name], states: statesShowing(issue.nodeId),
+        role: issue.role, keys: issue.over.map((item) => item.name), fix: {nodeId: issue.nodeId, props: {}, kind: "band"},
+      });
+    }
   }
   return issues;
 }

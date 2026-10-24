@@ -33,6 +33,13 @@ export const nodeTypes = [
 ] as const;
 export type NodeType = (typeof nodeTypes)[number];
 
+/**
+ * What a top-level HUD layer is for (layer-roles.ts): base (always there;
+ * empty clicks advance), overlay (over the story; only its own buttons take
+ * clicks), modal (blocks what is below), swap (shown instead of another).
+ */
+export type LayerRole = "base" | "overlay" | "modal" | "swap";
+
 export interface EditorFlags {
   /** Not selectable or movable on the canvas (Studio only; not written to TSX). */
   locked?: boolean;
@@ -40,6 +47,8 @@ export interface EditorFlags {
   hidden?: boolean;
   /** Collapsed in the layers panel. */
   collapsed?: boolean;
+  /** The layer's role as the author set it (Studio only; the TSX gets only the props it implies). */
+  role?: LayerRole;
 }
 
 export interface StudioNode {
