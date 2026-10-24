@@ -12,7 +12,9 @@ import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {StoryArg} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
-import {closeLineExtras, openLineExtras, setLineOption, useEditor, type ExtraKind, type LineForm} from "./controller";
+import {
+  closeLineExtras, lineSpeaker, openLineExtras, openSpeakerPicker, refocusEditor, setLineOption, useEditor, type ExtraKind, type LineForm,
+} from "./controller";
 import {FloatingPanel} from "./floating";
 import {AudioButton, Chip, ExpressionThumb, PositionGlyph, useCharacter, useSpeakerLook} from "./media";
 
@@ -172,6 +174,43 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
   );
 }
 
+/**
+ * The options of the line being written, picked before its text (Tab from
+ * the speaker opens its expression): chips, and the picker while open.
+ */
+export function DraftExtras({speaker, options}: {speaker: string; options: StoryArg[] | null | undefined}) {
+  const t = useT(story);
+  const tm = useT(motion);
+  const look = useSpeakerLook(speaker);
+  const open = useEditor((state) => (state.extras && state.extras.index === -1 ? state.extras : null));
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const list = options ?? [];
+  if (list.length === 0 && !open) return null;
+  return (
+    <span ref={setHost} data-no-select className="flex shrink-0 items-center gap-1 pt-[3px]">
+      {list.map((option, at) => {
+        const value = decodeValue(option.raw);
+        const kind = extraKinds.find((entry) => optionIndex(list, entry.kind) === at)?.kind;
+        return (
+          <button
+            key={at}
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => kind && openLineExtras(kind)}
+            className="inline-flex h-5 max-w-[160px] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-2xs text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
+          >
+            {kind === "expression" && <ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />}
+            <span className="truncate">{kind === "act" ? actLabel(tm, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : value}</span>
+          </button>
+        );
+      })}
+      {open && (
+        <ExtrasPicker key={`${open.kind}:${open.nonce}`} anchor={host} index={-1} kind={open.kind} speaker={speaker} options={options ?? null} form="dialogue" />
+      )}
+    </span>
+  );
+}
+
 function actLabel(tm: Translate<keyof typeof motion.zh>, value: string): string {
   const key = `act.${value}`;
   return key in motion.zh ? tm(key as keyof typeof motion.zh) : value;
@@ -243,9 +282,8 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
     return value === current;
   };
   const [active, setActive] = useState(() => Math.max(0, filtered.findIndex((item) => matches(item.value))));
-  useEffect(() => {
-    if (query) setActive(0);
-  }, [query]);
+  // Tab takes the highlight only once it was chosen (an arrow key or typing); untouched, Tab goes on unchanged.
+  const [touched, setTouched] = useState(false);
   useEffect(() => {
     panel.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"});
   }, [active]);
@@ -286,10 +324,25 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
       : grid && event.key === "ArrowRight" ? 1 : grid && event.key === "ArrowLeft" ? -1 : 0;
     if (step !== 0) {
       handled();
+      setTouched(true);
       if (count > 0) setActive((at) => Math.max(0, Math.min(count - 1, at + step)));
       return;
     }
-    if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
+    // The line's fields in Tab order: speaker, expression, text. Shift+Tab goes back to who speaks.
+    if (event.key === "Tab" && event.shiftKey) {
+      handled();
+      closeLineExtras(false);
+      if (index < 0) openSpeakerPicker("draft");
+      else if (lineSpeaker(index, sub)?.form === "dialogue") openSpeakerPicker("block", index);
+      else refocusEditor();
+      return;
+    }
+    if (event.key === "Tab" && !touched) {
+      handled();
+      closeLineExtras();
+      return;
+    }
+    if (event.key === "Enter" || event.key === "Tab") {
       handled();
       if (count > 0) pickAt(Math.min(active, count - 1));
       return;
@@ -377,7 +430,12 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                   value={query}
                   role="combobox"
                   aria-expanded
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    // Set here rather than from an effect, so a Tab right after typing takes the match.
+                    setQuery(event.target.value);
+                    setActive(0);
+                    setTouched(true);
+                  }}
                   placeholder={kind === "voice" ? t("inspector.searchAssets") : t("extras.filter")}
                   className="h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
                 />

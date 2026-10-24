@@ -12,6 +12,7 @@ import {resourceMatcher} from "@/lib/extensions/patterns";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {hexToRgba, rgbaToHex} from "@/lib/story/picker-keys";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {
   ColorInput, DurationInput, Field, NumberInput, Picker, SwitchInput, TextInput, Vec2Input, inputClass, type PickerOption,
@@ -83,7 +84,10 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
     case "enum":
       return <EnumField values={kind.values} value={value} placeholder={placeholder} onChange={onChange} />;
     case "color":
-      return <ColorInput value={value} onCommit={onChange} alpha={kind.alpha} placeholder={placeholder} />;
+      // An extension's colour is [r,g,b,a]; the field edits it as hex.
+      return kind.format === "rgba"
+        ? <ColorInput value={value === undefined ? undefined : rgbaToHex(value) ?? value} onCommit={(next) => onChange(next === undefined ? undefined : hexToRgba(next) ?? next)} alpha={kind.alpha} placeholder={placeholder} />
+        : <ColorInput value={value} onCommit={onChange} alpha={kind.alpha} placeholder={placeholder} />;
     case "condition":
       return <ConditionField value={value} onChange={onChange} />;
     case "variable":
@@ -106,6 +110,8 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
       );
     case "route":
       return <RouteField value={value} onChange={onChange} />;
+    case "effect":
+      return <EffectField value={value} onChange={onChange} allowNone={kind.allowNone} placeholder={placeholder} />;
     case "identifier":
       return <TextInput value={value} mono onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />;
   }
@@ -592,6 +598,20 @@ function RouteField({value, onChange}: {value: string | undefined; onChange(valu
   const manifest = useProject((state) => state.manifest);
   const routes = Object.keys(manifest?.uiEntryPoints ?? {});
   return <Picker value={value} allowCustom onCommit={onChange} options={routes.map((route) => ({value: route, label: <span className="font-mono">{route}</span>, detail: manifest?.uiEntryPoints?.[route]}))} />;
+}
+
+/** A project .pxeffect by name (what [transition effect=] and [effect] take). */
+function EffectField({value, onChange, allowNone, placeholder}: {value: string | undefined; onChange(value: string | undefined): void; allowNone?: boolean; placeholder?: string}) {
+  const t = useT(story);
+  const files = useProject((state) => state.files);
+  const options = useMemo<PickerOption[]>(() => [
+    ...(allowNone ? [{value: "none", label: valueLabel(t, "none")}] : []),
+    ...files.filter((file) => file.kind === "file" && file.path.endsWith(".pxeffect")).map((file) => {
+      const name = file.path.split("/").pop()!.replace(/\.pxeffect$/u, "");
+      return {value: name, label: <span className="font-mono">{name}</span>, keywords: name};
+    }),
+  ], [files, allowNone, t]);
+  return <Picker value={value} allowCustom onCommit={onChange} placeholder={placeholder} options={options} />;
 }
 
 export function EnumField({values, value, placeholder, onChange}: {values: string[]; value: string | undefined; placeholder?: string; onChange(value: string | undefined): void}) {

@@ -6,7 +6,9 @@ import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {fuzzyScore} from "@/lib/story/editor-ops";
-import {applySpeaker, doc, insertSpeakerBlock, refocusEditor, speakersNear, useEditor, type PickerPurpose} from "./controller";
+import {
+  applySpeaker, doc, insertSpeakerBlock, isCharacterSpeaker, openLineExtras, refocusEditor, speakersNear, useEditor, type PickerPurpose,
+} from "./controller";
 import {FloatingPanel} from "./floating";
 import {Avatar, unquote} from "./media";
 
@@ -195,7 +197,16 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
   const t = useT(story);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Tab takes the highlight only once one was chosen (an arrow key or typing); untouched, it keeps who speaks.
+  const [touched, setTouched] = useState(false);
   const rows = useSpeakerRows(query, purpose);
+
+  /** Tab: the next field of the line, its expression (a registered character's dialogue line), else back to its text. */
+  const next = (speaker: string | null | undefined) => {
+    const line = purpose === "block" && index !== undefined ? doc?.model.blocks[index] : undefined;
+    const dialogue = purpose === "draft" || line?.kind === "dialogue" || line?.kind === "narration";
+    if (speaker && dialogue && isCharacterSpeaker(speaker)) openLineExtras("expression", purpose === "block" && index !== undefined ? {index} : undefined);
+  };
 
   /** `asBlock` (Shift+Enter, for the line being written): a speaker block that starts with what is written. */
   const choose = (row: SpeakerRow | undefined, asBlock = false) => {
@@ -224,6 +235,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
         onChange={(event) => {
           setQuery(event.target.value);
           setActive(0);
+          setTouched(true);
         }}
         onBlur={(event) => {
           if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-story-keep]"))) close(false);
@@ -233,7 +245,20 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             event.stopPropagation();
+            setTouched(true);
             if (rows.length > 0) setActive((value) => (value + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
+          } else if (event.key === "Tab" && event.shiftKey) {
+            // Before the first field: back to the line.
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          } else if (event.key === "Tab" && purpose !== "speakerBlock") {
+            event.preventDefault();
+            event.stopPropagation();
+            const row = touched ? rows[active] : undefined;
+            if (row) choose(row);
+            else close();
+            next(row ? row.value : current);
           } else if (event.key === "Enter" || event.key === "Tab") {
             event.preventDefault();
             event.stopPropagation();

@@ -4,8 +4,9 @@ import {t as translate} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
-import {commandSpec, type ParamSpec} from "@/lib/story/catalog";
-import {writeParam} from "@/lib/story/edit";
+import {commandSpec} from "@/lib/story/catalog";
+import {readParam, writeParam} from "@/lib/story/edit";
+import {firstStop, paramStops, type ParamStop} from "@/lib/story/tab-stops";
 import {
   blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, moveBlocks, proseToLines, recentSpeakers,
   replaceInnerLines, serializeBlocks, speakerTextRanges, spliceLines, staysProse, textToLines, toggleCommentLines,
@@ -15,7 +16,8 @@ import {canRedoEdit, canUndoEdit, redoEdit, textUndoAt, undoEdit, undoStepAt} fr
 import {
   applyMerges, checkMerge, mergeTargetOf, scanMerges, scopeContinues, splitOutLine, withOption, type CharacterResolver, type LineOptionKind,
 } from "@/lib/story/line-options";
-import type {CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import {formatArgs} from "@/lib/story/args";
 import {formatChoiceOption, withChanges} from "@/lib/story/parse";
 import {findCharacter} from "@/components/stage/StageView";
 import {useActiveLine} from "./active-line";
@@ -29,6 +31,8 @@ export type EditTarget =
   | {kind: "text"; sub?: number}
   | {kind: "raw"}
   | {kind: "param"; param: string}
+  /** A command's last Tab stop: the advanced parameters not written yet, to add one. */
+  | {kind: "more"}
   | {kind: "label"}
   | {kind: "comment"}
   | {kind: "option"; sub: number; field?: OptionField}
@@ -43,6 +47,8 @@ export interface Editing {
   caret?: "start" | "end" | "all" | number;
   /** Started right after inserting the block: finishing the last parameter opens the next line. */
   fresh?: boolean;
+  /** Advanced parameters picked from the "more" stop while editing this command: stops even while empty. */
+  added?: string[];
   nonce: number;
 }
 
@@ -53,6 +59,8 @@ export interface Draft {
   /** Inside a speaker block, after its displayed line `sub` (-1: after the `@name` line). */
   within?: {index: number; sub: number};
   speaker: string | null;
+  /** The `@name[...]` options picked before any text is written (Tab from the speaker: the expression). */
+  options?: StoryArg[] | null;
   text: string;
   /** Write an empty line first (ends the speaker block above). */
   blankBefore: boolean;
@@ -225,13 +233,15 @@ export function isTextBlock(block: StoryBlock | undefined): boolean {
   return !!block && (block.kind === "dialogue" || block.kind === "speaker" || (block.kind === "narration" && !isMalformed(block)));
 }
 
-/** Parameters the inline editor walks through, in order. */
-export function inlineParams(name: string): ParamSpec[] {
-  const spec = commandSpec(name);
+/** The Tab stops of a command as it is written now (see tab-stops.ts). */
+export function commandStops(block: CommandBlock, added: readonly string[] = []): ParamStop[] {
+  const spec = commandSpec(block.name);
   if (!spec) return [];
-  return spec.params
-    .filter((param) => param.positional !== undefined && !param.advanced)
-    .sort((a, b) => (a.positional ?? 0) - (b.positional ?? 0));
+  return paramStops(spec, (name) => readParam(block, name) !== undefined, added);
+}
+
+function stopTarget(stop: ParamStop | null): EditTarget | null {
+  return stop === null ? null : stop.kind === "more" ? {kind: "more"} : {kind: "param", param: stop.name};
 }
 
 export function defaultTarget(block: StoryBlock): EditTarget | null {
@@ -254,9 +264,8 @@ export function defaultTarget(block: StoryBlock): EditTarget | null {
     case "credits":
       return {kind: "body"};
     case "command": {
-      if (block.name === "set" || block.name === "var") return {kind: "raw"};
-      const params = inlineParams(block.name);
-      return params.length > 0 ? {kind: "param", param: params[0]!.name} : commandSpec(block.name) ? null : {kind: "raw"};
+      if (!commandSpec(block.name)) return {kind: "raw"};
+      return stopTarget(firstStop(commandStops(block)));
     }
     case "blank":
       return null;
@@ -335,7 +344,7 @@ function selectLines(from: number, to: number) {
 
 // Editing ---------------------------------------------------------------------------
 
-export function startEdit(at: number, target?: EditTarget | null, caret?: Editing["caret"], fresh = false) {
+export function startEdit(at: number, target?: EditTarget | null, caret?: Editing["caret"], fresh = false, added?: string[]) {
   flushEdits();
   const index = settle(at) ?? at;
   const block = blocks()[index];
@@ -351,7 +360,7 @@ export function startEdit(at: number, target?: EditTarget | null, caret?: Editin
     newDraftWithin(index, -1);
     return;
   }
-  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, nonce: next()}, picker: null, extras: null});
+  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, added, nonce: next()}, picker: null, extras: null});
   requestScroll(index);
 }
 
@@ -595,7 +604,8 @@ function draftLines(draft: Draft, text: string): {lines: string[]; line: number}
   }
   const neighbour = list[draft.at - 1] ?? list[draft.at];
   const indent = neighbour && neighbour.kind !== "blank" ? indentOfLine(neighbour.lines[0]) : "";
-  const body = draft.speaker ? dialogueLines(draft.speaker, text.replace(/^\s+/u, ""), indent) : proseToLines(text, indent);
+  const options = draft.speaker && draft.options && draft.options.length > 0 ? `[${formatArgs(draft.options)}]` : "";
+  const body = draft.speaker ? dialogueLines(draft.speaker, text.replace(/^\s+/u, ""), indent, options) : proseToLines(text, indent);
   return {lines: [...(draft.blankBefore ? [""] : []), ...body], line: lineOfBlock(draft.at)};
 }
 
@@ -843,7 +853,8 @@ export function applySpeaker(speaker: string | null, index?: number) {
       updateDraft({within: undefined, at: draft.within.index + 1, blankBefore: true, speaker});
       return;
     }
-    updateDraft({speaker});
+    // Options belong to who speaks: another speaker starts without them.
+    updateDraft(speaker === draft.speaker ? {speaker} : {speaker, options: null});
     return;
   }
   flushEdits();
@@ -973,6 +984,11 @@ export function openLineExtras(kind: ExtraKind, at?: {index: number; sub?: numbe
   let target = at;
   if (!target && state.draft) {
     const draft = state.draft;
+    // A speaker picked and nothing written yet: the option waits on the draft and goes on the line it becomes.
+    if (draft.speaker && !draft.within && draft.text.trim().length === 0 && isCharacterSpeaker(draft.speaker)) {
+      useEditor.setState({extras: {index: -1, kind, nonce: next()}});
+      return true;
+    }
     if (draft.text.trim().length === 0 || draft.text.startsWith("/") || /^@\S*$/u.test(draft.text)) return false;
     const spoken = draft.speaker !== null || draft.within !== undefined || draft.text.startsWith("@") ||
       (!draft.blankBefore && scopeSpeakerAt(draft.at) !== null);
@@ -1026,6 +1042,13 @@ export function closeLineExtras(refocus = true) {
  * block re-opens below it when more of it follows. Editing follows the line.
  */
 export function setLineOption(index: number, sub: number | undefined, kind: LineOptionKind, value: string | undefined): boolean {
+  if (index < 0) {
+    // The line being written (an option picked before its text).
+    const draft = useEditor.getState().draft;
+    if (!draft?.speaker) return false;
+    updateDraft({options: withOption(draft.options ?? null, kind, value)});
+    return true;
+  }
   flushEdits();
   const list = blocks();
   const block = list[index];
@@ -1177,14 +1200,9 @@ export function insertEntry(entry: InsertEntry) {
       const spec = commandSpec(entry.name);
       const template = spec?.template?.trim();
       lines = [`[${template && !template.includes("=") ? template : entry.name}]`];
-      if (entry.name === "set" || entry.name === "var") {
-        lines = [`[${entry.name} ]`];
-        edit = {kind: "raw"};
-        caret = entry.name.length + 2;
-      } else {
-        const params = inlineParams(entry.name).filter((param) => !(entry.name === "auto" && param.name === "mode"));
-        if (params.length > 0) edit = {kind: "param", param: params[0]!.name};
-      }
+      // `[auto on]` comes with its mode written: editing starts after it.
+      const filled = entry.name === "auto" ? ["mode"] : [];
+      if (spec) edit = stopTarget(firstStop(paramStops(spec, (name) => filled.includes(name)), filled));
       break;
     }
   }

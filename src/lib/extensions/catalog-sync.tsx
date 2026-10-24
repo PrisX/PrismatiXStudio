@@ -1,10 +1,12 @@
-import {useEffect} from "react";
-import {extensionCommandSpec, setExtensionCommands} from "@/lib/story/catalog";
+import {useEffect, useMemo} from "react";
+import {extensionCommandSpec, macroCommandSpec, setExtensionCommands, setMacroCommands} from "@/lib/story/catalog";
 import {useExtensions} from "./discover";
+import {macrosIn, reservedStoryNames, useProjectStories} from "./stories";
 
 // Keeps the Story command catalog in step with the project's registered
-// `.pxextension` manifests, so their commands get typed inspectors and a
-// place in the insert menu like the built-in ones.
+// `.pxextension` manifests and its macros, so their commands get typed
+// inspectors, Tab-walkable parameters and a place in the insert menu like the
+// built-in ones.
 
 export function ExtensionCatalogSync() {
   const extensions = useExtensions();
@@ -20,5 +22,28 @@ export function ExtensionCatalogSync() {
     setExtensionCommands(specs);
   }, [extensions]);
   useEffect(() => () => setExtensionCommands([]), []);
+  return <MacroCatalogSync />;
+}
+
+/**
+ * Every macro the project defines, shared ones first. A scene's own macro is
+ * listed for every scene (the build only lets its own file call it; the
+ * editor's problems say so where it is called from elsewhere).
+ */
+function MacroCatalogSync() {
+  const stories = useProjectStories();
+  const macros = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered = [...stories].sort((a, b) => Number(b.shared) - Number(a.shared));
+    return ordered.flatMap((story) => macrosIn(story)).filter((macro) => {
+      if (!macro.name || reservedStoryNames.has(macro.name) || seen.has(macro.name)) return false;
+      seen.add(macro.name);
+      return true;
+    });
+  }, [stories]);
+  useEffect(() => {
+    setMacroCommands(macros.map((macro) => macroCommandSpec(macro.name, macro.params, macro.rel)));
+  }, [macros]);
+  useEffect(() => () => setMacroCommands([]), []);
   return null;
 }

@@ -14,7 +14,8 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
   applySpeaker, commitDraft, insertEntry, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
-  insertSpeakerBlock, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
+  insertSpeakerBlock, isCharacterSpeaker, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
+  openLineExtras, openSpeakerPicker,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
   useEditor, doc,
 } from "./controller";
@@ -30,7 +31,7 @@ import {tutorialEvent} from "@/lib/story/tutorial/events";
 // with its tags tinted. It commits while typing (debounced), on leaving, and
 // before any other editor action, and owns the writing keys.
 
-export const proseClass = "block w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-sm leading-[1.7] tracking-normal";
+export const proseClass = "block w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-sm leading-[var(--story-leading,1.7)] tracking-normal";
 
 type Caret = "start" | "end" | "all" | number | undefined;
 
@@ -258,7 +259,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
    * chip's picker would. `asBlock` (Shift+Enter) starts a speaker block instead
    * of one line; narration has no block and is picked as usual.
    */
-  const pickSpeaker = (value: string | null | undefined, asBlock = false) => {
+  const pickSpeaker = (value: string | null | undefined, asBlock = false, thenExpression = false) => {
     if (value === undefined) return;
     tutorialEvent({type: "suggestion", what: "speaker"});
     const purpose = useEditor.getState().speakerMenu;
@@ -269,7 +270,11 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     if (purpose === "speakerBlock" || asBlock) {
       if (value !== null) insertSpeakerBlock(value);
       else if (purpose !== "speakerBlock") applySpeaker(null);
-    } else applySpeaker(value);
+    } else {
+      applySpeaker(value);
+      // Tab: on to the line's next field, the expression (Enter goes straight to the text).
+      if (thenExpression && value !== null && isCharacterSpeaker(value)) openLineExtras("expression");
+    }
   };
 
   /**
@@ -329,7 +334,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       }
       if (plain && (event.key === "Enter" || event.key === "Tab")) {
         handled();
-        pickSpeaker(speakerMenuChoice());
+        pickSpeaker(speakerMenuChoice(), false, event.key === "Tab");
         return;
       }
       if (event.key === "Enter" && event.shiftKey && !event.altKey) {
@@ -503,10 +508,39 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       cross(left);
       return;
     }
-    // Tab has no field to move to inside a line of prose: keep focus here
-    // rather than jumping to whatever control comes next on the page.
+    // A line's fields in Tab order: who speaks, the expression, the text. The
+    // text is the last: Tab goes on to the next line, Shift+Tab back to the
+    // expression (a registered character's line) or the speaker.
     if (event.key === "Tab" && !mod && !event.altKey) {
       handled();
+      if (event.shiftKey) previousField();
+      else if (mode === "draft") {
+        if (text.trim().length > 0 && !text.startsWith("/")) commitDraft("next");
+      } else {
+        commit(true);
+        editAdjacent(1, {index, sub}, "start");
+      }
+    }
+  };
+
+  /** Shift+Tab from the text: the expression of a character's line, else who speaks it. */
+  const previousField = () => {
+    if (mode === "draft") {
+      const draft = useEditor.getState().draft;
+      if (!draft) return;
+      if (draft.speaker && !draft.within && isCharacterSpeaker(draft.speaker) && openLineExtras("expression")) return;
+      if (!draft.within) openSpeakerPicker("draft");
+      return;
+    }
+    commit(false);
+    const who = lineSpeaker(index, sub);
+    const block = doc?.model.blocks[index];
+    if (who?.form === "dialogue" && isCharacterSpeaker(who.speaker)) openLineExtras("expression", {index, sub});
+    else if (block?.kind === "dialogue" || block?.kind === "speaker") openSpeakerPicker("block", index);
+    else {
+      // Narration has no field before its text: Shift+Tab leaves it, back to the line above.
+      commit(true);
+      editAdjacent(-1, {index, sub}, "end");
     }
   };
 
@@ -546,7 +580,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
 
   return (
     <div ref={setHost} className={cn("relative min-w-0", className)}>
-      <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[1.7em] text-foreground")}>
+      <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[calc(var(--story-leading,1.7)*1em)] text-foreground")}>
         {local.length === 0 && placeholder ? (
           <span className="text-faint-foreground">{placeholder}</span>
         ) : trigger ? (

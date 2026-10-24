@@ -1,4 +1,4 @@
-import {ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Scissors, Search, SquareSlash, TextSelect, Trash2, Undo2, UserRound, Wrench} from "lucide-react";
+import {ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
@@ -13,6 +13,8 @@ import {
 import {extraKinds, extrasPanelFocused} from "./LineExtras";
 import {openFind} from "./find-state";
 import {runQuickFix} from "./problems";
+import {densityOrder, presetWidth, stepWidth, widthPresetOrder} from "@/lib/story/editor-view";
+import {useEditorView} from "./view-settings";
 
 /** Keyboard focus is on the block list, in a line being written or edited, or in an extras picker. */
 function extrasKeysApply(): boolean {
@@ -111,6 +113,26 @@ export function useStoryCommands(active: boolean) {
       }}),
     ];
     list.push(base({id: "story.tidyOptions", title: t("merge.tidy"), icon: Merge, enabled: inBlocks, run: tidyLineOptions}));
+    // The writing column's width and density (also in the toolbar's View menu).
+    const view = useEditorView.getState;
+    for (const preset of widthPresetOrder) {
+      list.push(base({
+        id: `story.view.width.${preset}`, title: t("view.widthCommand", {size: t(`view.width.${preset}`)}), icon: UnfoldHorizontal,
+        keywords: "width column view 寬度 欄", enabled: inBlocks, run: () => view().setWidth(presetWidth(preset)),
+      }));
+    }
+    for (const density of densityOrder) {
+      list.push(base({
+        id: `story.view.density.${density}`, title: t("view.densityCommand", {density: t(`view.density.${density}`)}), icon: Rows3,
+        keywords: "density row height compact spacious 行距 密度", enabled: inBlocks, run: () => view().setDensity(density),
+      }));
+    }
+    const step = (direction: 1 | -1) => {
+      const next = stepWidth(view().width, direction);
+      if (next !== undefined) view().setWidth(next);
+    };
+    list.push(base({id: "story.view.wider", title: t("view.wider"), shortcut: "mod+alt+=", allowInInput: true, enabled: inBlocks, run: () => step(1)}));
+    list.push(base({id: "story.view.narrower", title: t("view.narrower"), shortcut: "mod+alt+-", allowInInput: true, enabled: inBlocks, run: () => step(-1)}));
     // Alt+E / Alt+A / Alt+P / Alt+V: the line's expression, action, position and voice (keymap.ts lists them).
     for (const extra of extraKinds) {
       list.push(base({

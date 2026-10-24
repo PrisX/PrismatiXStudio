@@ -1,5 +1,5 @@
 import {useSyncExternalStore} from "react";
-import type {OptionsFrom} from "@/lib/extensions/manifest";
+import type {OptionsFrom} from "../extensions/manifest.ts";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -23,12 +23,15 @@ export type ParamKind =
   | {type: "integer"; min?: number; max?: number}
   | {type: "boolean"}
   | {type: "enum"; values: string[]}
-  | {type: "color"; alpha?: boolean}
+  /** `rgba`: an extension's colour, written `[r,g,b,a]` (the built-in commands take `#RRGGBB`). */
+  | {type: "color"; alpha?: boolean; format?: "rgba"}
   | {type: "condition"}
   | {type: "variable"; varType?: "string" | "integer" | "number" | "boolean"}
   | {type: "text"; multiline?: boolean}
   | {type: "vec2"}
   | {type: "ease"}
+  /** A project transition or Stage effect (.pxeffect) by name; `none` ends a Stage effect. */
+  | {type: "effect"; allowNone?: boolean}
   | {type: "imageLayer"; allowAll?: boolean}
   | {type: "route"}
   | {type: "identifier"}
@@ -62,6 +65,10 @@ export interface CommandSpec {
   description?: string;
   /** The .pxextension manifest that declares this command. */
   extension?: string;
+  /** The Story file that defines this macro (a macro is called like a command). */
+  macro?: string;
+  /** Written as `name=value` (`[set]`, `[var]`): its `name` and `value` parameters are that pair. */
+  assignment?: boolean;
 }
 
 export const easeNames = [
@@ -84,7 +91,7 @@ const framing = (withAlpha: boolean): ParamSpec[] => [
   {name: "zoom", kind: num({min: 0.01, step: 0.05}), advanced: true},
   {name: "rotate", kind: num({unit: "°"}), advanced: true},
   {name: "anchor", kind: {type: "vec2"}, advanced: true},
-  ...(withAlpha ? [{name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), advanced: true}] : []),
+  ...(withAlpha ? [{name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), defaultValue: "1", advanced: true}] : []),
   {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic", advanced: true},
   {name: "from-x", kind: num({unit: "px"}), advanced: true},
   {name: "from-y", kind: num({unit: "px"}), advanced: true},
@@ -115,7 +122,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "duration", kind: duration({minMs: 1000, maxMs: 600000, presets: [30000, 60000, 90000]}), positional: 0, defaultValue: "30s"},
     {name: "skippable", kind: bool, defaultValue: "true"},
     {name: "size", kind: {type: "integer", min: 8, max: 200}, defaultValue: "32"},
-    {name: "color", kind: {type: "color", alpha: true}, defaultValue: "#FFFFFF"},
+    {name: "color", kind: {type: "color", alpha: true}},
     {name: "font", kind: {type: "resource", extensions: [".ttf", ".otf"]}},
   ]},
 
@@ -124,7 +131,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "asset", kind: {type: "asset", category: "bg"}, positional: 0, required: true},
     {name: "duration", kind: duration({presets: [0, 300, 500, 1000, 2000]})},
     {name: "rule", kind: {type: "asset", category: "rule"}},
-    {name: "vague", kind: {type: "integer", min: 0, max: 255}},
+    {name: "vague", kind: {type: "integer", min: 0, max: 255}, defaultValue: "64"},
     {name: "transition", kind: bool, defaultValue: "true"},
     ...framing(false),
   ]},
@@ -200,7 +207,7 @@ export const commandSpecs: CommandSpec[] = [
   {name: "bgm.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0}]},
   {name: "se", category: "audio", icon: AudioWaveform, template: "se ", params: audio("se", [
     {name: "channel", kind: {type: "integer", min: 1, max: 64}},
-    {name: "loop", kind: bool},
+    {name: "loop", kind: bool, defaultValue: "false"},
     {name: "fade", kind: duration()},
   ])},
   {name: "se.stop", category: "audio", icon: VolumeX, params: [
@@ -218,7 +225,7 @@ export const commandSpecs: CommandSpec[] = [
   // Flow --------------------------------------------------------------------
   {name: "choice", category: "flow", icon: Split, block: "choice", params: [
     {name: "text", kind: {type: "text"}, required: true},
-    {name: "goto", kind: {type: "label"}},
+    {name: "goto", kind: {type: "label"}, positional: 0},
     {name: "scene", kind: {type: "scene"}},
     {name: "if", kind: {type: "condition"}},
   ]},
@@ -252,8 +259,9 @@ export const commandSpecs: CommandSpec[] = [
   {name: "transition", category: "effect", icon: Blend, template: "transition ", params: [
     {name: "duration", kind: duration({presets: [300, 500, 1000, 2000]}), positional: 0, defaultValue: "500ms"},
     {name: "rule", kind: {type: "asset", category: "rule"}},
-    {name: "vague", kind: {type: "integer", min: 0, max: 255}},
+    {name: "vague", kind: {type: "integer", min: 0, max: 255}, defaultValue: "64"},
     {name: "wait", kind: bool, defaultValue: "true"},
+    {name: "effect", kind: {type: "effect"}},
   ]},
   {name: "shake", category: "effect", icon: Activity, template: "shake ", params: [
     {name: "duration", kind: duration({presets: [300, 630, 1000]}), positional: 0, required: true},
@@ -263,7 +271,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "count", kind: {type: "integer", min: 1, max: 100}},
   ]},
   {name: "flash", category: "effect", icon: Sparkle, template: "flash ", params: [
-    {name: "color", kind: {type: "color"}, defaultValue: "#FFFFFF"},
+    {name: "color", kind: {type: "color"}, defaultValue: "ffffff"},
     {name: "alpha", kind: num({min: 0, max: 1, step: 0.05}), defaultValue: "1"},
     {name: "duration", kind: duration({presets: [100, 200, 300, 600]}), positional: 0, defaultValue: "200ms"},
     {name: "loop", kind: {type: "integer", min: 1, max: 99}, defaultValue: "1"},
@@ -272,7 +280,8 @@ export const commandSpecs: CommandSpec[] = [
     {name: "mode", kind: {type: "enum", values: ["gray", "sepia", "none"]}, positional: 0, required: true},
   ]},
   {name: "effect", category: "effect", icon: WandSparkles, template: "effect ", params: [
-    {name: "value", kind: {type: "text"}, positional: 0, required: true},
+    {name: "value", kind: {type: "effect", allowNone: true}, positional: 0, required: true},
+    {name: "duration", kind: duration({presets: [300, 500, 1000]}), positional: 1},
   ]},
   {name: "motion", category: "effect", icon: Clapperboard, template: "motion ", params: [
     {name: "asset", kind: {type: "resource", extensions: [".pxmotion"]}, positional: 0, required: true},
@@ -291,11 +300,17 @@ export const commandSpecs: CommandSpec[] = [
   ]},
 
   // System ------------------------------------------------------------------
-  {name: "var", category: "system", icon: Variable, template: "var ", params: [
+  // `name` and `value` are the `name=value` pair itself (the SDK lists only [var]'s options).
+  {name: "var", category: "system", icon: Variable, template: "var ", assignment: true, params: [
+    {name: "name", kind: {type: "identifier"}, required: true},
+    {name: "value", kind: {type: "text"}, required: true},
     {name: "type", kind: {type: "enum", values: ["boolean", "integer", "number", "string"]}},
     {name: "scope", kind: {type: "enum", values: ["session", "profile"]}, defaultValue: "session"},
   ]},
-  {name: "set", category: "system", icon: Equal, template: "set ", params: []},
+  {name: "set", category: "system", icon: Equal, template: "set ", assignment: true, params: [
+    {name: "name", kind: {type: "variable"}},
+    {name: "value", kind: {type: "text"}},
+  ]},
   {name: "add", category: "system", icon: Plus, template: "add ", params: [
     {name: "name", kind: {type: "variable", varType: "integer"}, positional: 0, required: true},
     {name: "amount", kind: {type: "integer"}, positional: 1, required: true},
@@ -327,7 +342,9 @@ export const commandSpecs: CommandSpec[] = [
     {name: "kind", kind: {type: "identifier"}, positional: 0, required: true},
     {name: "id", kind: {type: "identifier"}, positional: 1, required: true},
   ]},
-  {name: "macro", category: "system", icon: Braces, block: "macro", params: []},
+  {name: "macro", category: "system", icon: Braces, block: "macro", params: [
+    {name: "name", kind: {type: "identifier"}, positional: 0, required: true},
+  ]},
   {name: "endmacro", category: "system", icon: Braces, hidden: true, params: []},
   {name: "endchoice", category: "flow", icon: Split, hidden: true, params: []},
   {name: "endcredits", category: "text", icon: ScrollText, hidden: true, params: []},
@@ -346,22 +363,63 @@ let extensionSpecs: CommandSpec[] = [];
 let extensionVersion = 0;
 const extensionListeners = new Set<() => void>();
 
+// Macros the open project defines (shared macro files and the scene's own), called like commands.
+let macroSpecs: CommandSpec[] = [];
+
 export function commandSpec(name: string): CommandSpec | undefined {
-  return byName.get(name) ?? extensionSpecs.find((spec) => spec.name === name);
+  return byName.get(name) ?? extensionSpecs.find((spec) => spec.name === name) ?? macroSpecs.find((spec) => spec.name === name);
 }
 
-/** Built-in commands followed by the project's extension commands. */
+/** Built-in commands followed by the project's extension commands and macros. */
 export function allCommandSpecs(): CommandSpec[] {
-  return extensionSpecs.length === 0 ? commandSpecs : [...commandSpecs, ...extensionSpecs.filter((spec) => !byName.has(spec.name))];
+  if (extensionSpecs.length === 0 && macroSpecs.length === 0) return commandSpecs;
+  const extensions = extensionSpecs.filter((spec) => !byName.has(spec.name));
+  const taken = new Set([...byName.keys(), ...extensions.map((spec) => spec.name)]);
+  return [...commandSpecs, ...extensions, ...macroSpecs.filter((spec) => !taken.has(spec.name))];
+}
+
+function sameSpecs(left: readonly CommandSpec[], right: readonly CommandSpec[]): boolean {
+  return left.length === right.length &&
+    left.every((spec, index) => JSON.stringify({...spec, icon: undefined}) === JSON.stringify({...right[index], icon: undefined}));
+}
+
+function catalogChanged() {
+  extensionVersion += 1;
+  for (const listener of extensionListeners) listener();
 }
 
 export function setExtensionCommands(specs: CommandSpec[]) {
-  const same = specs.length === extensionSpecs.length &&
-    specs.every((spec, index) => JSON.stringify({...spec, icon: undefined}) === JSON.stringify({...extensionSpecs[index], icon: undefined}));
-  if (same) return;
+  if (sameSpecs(specs, extensionSpecs)) return;
   extensionSpecs = specs;
-  extensionVersion += 1;
-  for (const listener of extensionListeners) listener();
+  catalogChanged();
+}
+
+export function setMacroCommands(specs: CommandSpec[]) {
+  if (sameSpecs(specs, macroSpecs)) return;
+  macroSpecs = specs;
+  catalogChanged();
+}
+
+/**
+ * A macro as the Studio shows it: each parameter is text (the body decides
+ * what it means), in its declared order; a bare word is required, `name=value`
+ * has that default. A call may pass them in order or by name.
+ */
+export function macroCommandSpec(name: string, params: readonly {name: string; defaultRaw?: string}[], file: string): CommandSpec {
+  return {
+    name,
+    category: "system",
+    icon: Braces,
+    macro: file,
+    description: file,
+    params: params.map((param, index) => ({
+      name: param.name,
+      kind: {type: "text"},
+      positional: index,
+      required: param.defaultRaw === undefined,
+      ...(param.defaultRaw === undefined ? {} : {defaultValue: param.defaultRaw}),
+    })),
+  };
 }
 
 /** Changes whenever the project's extension commands change (for memo dependencies). */
@@ -411,7 +469,7 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
         : parameter.type === "boolean" ? {type: "boolean"}
         : parameter.type === "integer" ? {type: "integer", min: parameter.range?.minimum, max: parameter.range?.maximum}
         : parameter.type === "number" ? {type: "number", min: parameter.range?.minimum, max: parameter.range?.maximum, step: parameter.range?.step}
-        : parameter.type === "color" ? {type: "color", alpha: true}
+        : parameter.type === "color" ? {type: "color", alpha: true, format: "rgba"}
         : parameter.type === "resource" ? {type: "resource", extensions: [], ...(parameter.resourceFilter ? {filter: parameter.resourceFilter} : {})}
         : {type: "text"},
     })),

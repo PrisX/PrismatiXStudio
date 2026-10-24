@@ -24,7 +24,7 @@ import {InsertMenu} from "./InsertMenu";
 import {SpeakerPicker} from "./SpeakerPicker";
 import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
 import {Avatar, Chip, useSpeakerLook} from "./media";
-import {LineExtras} from "./LineExtras";
+import {DraftExtras, LineExtras} from "./LineExtras";
 import {MergeChip} from "./MergeHint";
 
 // Every block kind drawn in two columns: who or what (speaker, command) on
@@ -96,7 +96,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         startEdit(index);
       }}
     >
-      <div className="flex w-11 shrink-0 items-start justify-end gap-1 pt-[5px] pr-2.5">
+      <div className="flex w-11 shrink-0 items-start justify-end gap-1 pt-[calc(var(--story-row-py,3px)+2px)] pr-2.5">
         {severity && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -175,7 +175,7 @@ function ScopeHint({speaker}: {speaker: string}) {
 function DisplayText({text, sub, highlight}: {text: string; sub?: number; highlight: RegExp | null}) {
   const t = useT(story);
   return (
-    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[1.7em] cursor-text text-foreground/95")}>
+    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.7)*1em)] cursor-text text-foreground/95")}>
       <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />
     </div>
   );
@@ -192,7 +192,7 @@ const DialogueRow = memo(function DialogueRow(props: RowProps & {block: Dialogue
   const editingText = editing?.target.kind === "text";
   return (
     <RowFrame props={props} onTextMouseDown={(event) => startTextEdit(index, undefined, event)}>
-      <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+      <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
         <div className={cn(leftColumn, "pt-[1px]")}><SpeakerChip speaker={block.speaker} index={index} /></div>
         {editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
@@ -214,7 +214,7 @@ const NarrationRow = memo(function NarrationRow(props: RowProps & {block: Narrat
   if (isMalformed(block)) {
     return (
       <RowFrame props={props}>
-        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+        <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={cn(leftColumn, "pt-[3px]")}><Chip className="text-danger/90"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("block.malformed")}</Chip></div>
           {editing ? <RawInline block={block} index={index} editing={editing} /> : (
             <code className="min-w-0 flex-1 truncate pt-[3px] font-mono text-xs text-danger/85">{block.lines.join(" ⏎ ")}</code>
@@ -225,7 +225,7 @@ const NarrationRow = memo(function NarrationRow(props: RowProps & {block: Narrat
   }
   return (
     <RowFrame props={props} onTextMouseDown={(event) => startTextEdit(index, undefined, event)}>
-      <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+      <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
         <div className={leftColumn}>{scopeSpeaker && <ScopeHint speaker={scopeSpeaker} />}</div>
         {editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
@@ -248,7 +248,7 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
   if (editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
-        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+        <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={leftColumn}><SpeakerChip speaker={block.speaker} index={index} /></div>
           <RawInline block={block} index={index} editing={editing} />
         </div>
@@ -274,7 +274,7 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
   });
   return (
     <RowFrame props={props} onTextMouseDown={(event, sub) => startTextEdit(index, sub ?? 0, event)}>
-      <div className="flex min-w-0 items-stretch gap-3 py-[3px] pr-3">
+      <div className="flex min-w-0 items-stretch gap-3 py-[var(--story-row-py,3px)] pr-3">
         <div className={cn(leftColumn, "pt-[1px]")}>
           <SpeakerChip speaker={block.speaker} index={index} />
         </div>
@@ -312,10 +312,10 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
   const flowEdge = block.name === "else" || block.name === "endif";
   return (
     <RowFrame props={props} className={cn(chapter && "mt-3")}>
-      <div className={cn("flex min-w-0 items-center gap-3 pr-3", chapter ? "py-1.5" : "py-[3px]", flowEdge && "opacity-80")}>
+      <div className={cn("flex min-w-0 items-center gap-3 pr-3", chapter ? "py-1.5" : "py-[var(--story-row-py,3px)]", flowEdge && "opacity-80")}>
         <div className={leftColumn}><CommandTitle name={block.name} known={!!spec} /></div>
-        {editing?.target.kind === "param" ? (
-          <ParamInline block={block} index={index} editing={editing as Editing & {target: {kind: "param"; param: string}}} />
+        {editing?.target.kind === "param" || editing?.target.kind === "more" ? (
+          <ParamInline block={block} index={index} editing={editing as Editing & {target: {kind: "param"; param: string} | {kind: "more"}}} />
         ) : editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
         ) : (
@@ -361,7 +361,7 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
   const marker = block.text.startsWith("@prismatix-ids");
   return (
     <RowFrame props={props}>
-      <div className="flex min-w-0 items-center gap-3 py-[3px] pr-3">
+      <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
         <div className={cn(leftColumn, "flex items-center pl-0.5 text-faint-foreground/70")}><Hash className="size-3" strokeWidth={1.75} /></div>
         {editing?.target.kind === "comment" ? (
           <CommentInline block={block} index={index} editing={editing} />
@@ -384,7 +384,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
   if (editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
-        <div className="flex min-w-0 items-start gap-3 py-[3px] pr-3">
+        <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={leftColumn}><CommandTitle name="choice" /></div>
           <RawInline block={block} index={index} editing={editing} />
         </div>
@@ -499,7 +499,7 @@ const BlankRow = memo(function BlankRow(props: RowProps) {
   if (editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
-        <div className="flex py-[3px] pr-3"><div className={leftColumn} /><RawInline block={block} index={index} editing={editing} /></div>
+        <div className="flex py-[var(--story-row-py,3px)] pr-3"><div className={leftColumn} /><RawInline block={block} index={index} editing={editing} /></div>
       </RowFrame>
     );
   }
@@ -607,7 +607,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
       )}
       <div className="flex items-start rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
         <div className="w-11 shrink-0" />
-        <div className="flex min-w-0 flex-1 items-start gap-3 py-[3px] pr-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={cn(leftColumn, "pt-[1px]")}>
             <DraftSpeaker draft={draft} scopeSpeaker={scopeSpeaker} />
           </div>
@@ -620,6 +620,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
               placeholder={draft.speaker ? t("block.typeHere") : t("block.typeNarration")}
             />
           </div>
+          {draft.speaker && <DraftExtras speaker={draft.speaker} options={draft.options} />}
         </div>
       </div>
       {menuOpen && draft.text.startsWith("/") && <InsertMenu anchor={host} query={draft.text.slice(1)} />}

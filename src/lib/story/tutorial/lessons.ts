@@ -176,8 +176,8 @@ export const lessons: Lesson[] = [
         id: "show",
         title: {zh: "讓角色登場", en: "Bring a character on"},
         body: {
-          zh: "輸入 `/show` 插入「顯示角色」：從清單選角色，Tab 到表情、再 Tab 到位置（left、center、right），各自從清單選，最後按 Enter。",
-          en: "Type `/show` to insert Show character: pick the character from the list, Tab to the expression, Tab to the position (left, center, right), pick each, then press Enter.",
+          zh: "輸入 `/show` 插入「顯示角色」：從清單選角色，Tab 到表情、再 Tab 到位置（left、center、right），各自從清單選；後面的參數可以留空，在空的參數按 Enter 就完成。",
+          en: "Type `/show` to insert Show character: pick the character from the list, Tab to the expression, Tab to the position (left, center, right), pick each; the parameters after it can stay empty: press Enter on an empty one to finish.",
         },
         example: ["[show {alias} {expression} left]"],
         keys: ["/", "tab", "enter"],
