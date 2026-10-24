@@ -21,6 +21,7 @@ import {
 } from "@/lib/cast/edit";
 import {emptyUsage, scanUsage, type CharacterUsage} from "@/lib/cast/usage";
 import type {IncomingFile} from "@/lib/cast/host";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {join} from "@/lib/project/store";
 import {CastList, CastOverview} from "./CastOverview";
 import {ExpressionGrid} from "./ExpressionGrid";
@@ -264,7 +265,7 @@ function CharacterWorkspace({info, characters, usage, allUsage, stories, searchR
       <CastList characters={characters} usage={allUsage} selected={info.path} onNew={onNew} searchRef={searchRef} />
       <Panel className="flex-1">
         <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
-          <h2 className="truncate text-sm font-semibold" style={{color: doc?.nameColor ?? undefined}}>{doc?.displayName ?? info.displayName}</h2>
+          <h2 className="truncate text-sm font-semibold" style={{color: nameColorOf(doc)}}>{doc?.displayName ?? info.displayName}</h2>
           <span className="font-mono text-2xs text-faint-foreground">@{doc?.aliases[0] ?? info.alias}</span>
           {errors > 0 && <Pill tone="danger">{t("header.problems", {count: errors})}</Pill>}
           {!manifestEntry(info.path) && doc && (

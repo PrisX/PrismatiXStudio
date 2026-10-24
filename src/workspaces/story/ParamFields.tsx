@@ -6,6 +6,7 @@ import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {useParameterOptions} from "@/lib/extensions/options";
 import {resourceMatcher} from "@/lib/extensions/patterns";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
@@ -373,7 +374,7 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
       seen.add(character.displayName);
       list.push({
         value: character.alias,
-        label: <span style={{color: character.doc?.nameColor}}>{character.displayName}</span>,
+        label: <span style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>,
         detail: character.alias,
         icon: <Avatar character={character} size={18} />,
         keywords: `${character.displayName} ${character.doc?.aliases.join(" ") ?? ""}`,
@@ -397,7 +398,7 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
       renderValue={() => (
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {value && <Avatar name={value} size={18} />}
-          <span className={cn("truncate", !value && "text-faint-foreground")} style={{color: current?.doc?.nameColor}}>
+          <span className={cn("truncate", !value && "text-faint-foreground")} style={{color: nameColorOf(current?.doc)}}>
             {value === "all" ? t("inspector.allCharacters") : current?.displayName ?? (value ? unquote(value) : "—")}
           </span>
           {current && current.alias !== value && <span className="truncate font-mono text-2xs text-faint-foreground">{value}</span>}

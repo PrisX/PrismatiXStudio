@@ -1,4 +1,5 @@
-import type {CharacterDocument, CharacterExpression, CharacterInfo} from "@/lib/project/types";
+import type {CharacterDocument, CharacterExpression, CharacterInfo} from "../project/types.ts";
+import {validateNameStyle} from "./name-style.ts";
 
 // The `.pxcharacter` source document as the Cast workspace edits it. Every
 // edit is a pure function from one document to the next; unknown fields and
@@ -229,7 +230,11 @@ export type CastIssueKey =
   | "issue.colorPattern"
   | "issue.defaultMismatch"
   | "issue.unsafePath"
-  | "issue.localeName";
+  | "issue.localeName"
+  | "issue.nameStyleValue"
+  | "issue.nameStyleRange"
+  | "issue.nameFontNotFound"
+  | "issue.plateNotFound";
 
 export interface CastIssue {
   severity: "error" | "warning";
@@ -237,7 +242,7 @@ export interface CastIssue {
   values?: Record<string, string | number>;
   /** Expression index the issue belongs to, when it has one. */
   expression?: number;
-  field?: "alias" | "name" | "image" | "face" | "color" | "default" | "displayNames";
+  field?: "alias" | "name" | "image" | "face" | "color" | "default" | "displayNames" | "nameStyle";
 }
 
 const safePathPattern = /^(?!asset:)(?![A-Za-z]:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\\).+$/u;
@@ -268,6 +273,7 @@ export function validateCharacter(doc: CharacterDocument, others: readonly Chara
     issues.push({severity: "warning", key: "issue.aliasTaken", values: {alias: doc.displayName, owner: otherKeys.get(doc.displayName)!}, field: "name"});
   if (doc.nameColor !== undefined && !/^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/u.test(doc.nameColor))
     issues.push({severity: "error", key: "issue.colorPattern", values: {value: String(doc.nameColor)}, field: "color"});
+  issues.push(...validateNameStyle(doc.nameStyle, fileExists, isSafePath));
   for (const locale of Object.keys(doc.displayNames ?? {}))
     if (!localePattern.test(locale)) issues.push({severity: "error", key: "issue.localeName", values: {locale}, field: "displayNames"});
 

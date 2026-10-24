@@ -1,7 +1,9 @@
 import {useEffect, useMemo, useState} from "react";
 import {useLocale} from "@/lib/i18n";
+import {applySpeakerStyle} from "@/lib/cast/name-style";
 import {fs} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
+import type {NameStyle} from "@/lib/project/types";
 import {useCompiledScreens, uiDataOf} from "@/lib/screens/client";
 import {importCanonical} from "@/lib/screens/import";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
@@ -55,6 +57,8 @@ export function useProjectHud(): StudioDocument | null {
 export interface HudLine {
   speaker: string | null;
   speakerColor?: string;
+  /** The speaker's nameStyle: the Player draws the name with it and shows its plate. */
+  speakerStyle?: NameStyle;
   text: string;
   nvl: boolean;
   nvlText: string;
@@ -69,12 +73,15 @@ export function ProjectHudLayer({doc, line, width, height}: {doc: StudioDocument
   const revision = useProject((state) => state.revision);
   const locale = useLocale((state) => state.locale);
 
+  const plate = line.speaker && typeof line.speakerStyle?.plate === "string" ? line.speakerStyle.plate : "";
   const mock = useMemo<MockState>(() => {
     const base = defaultMock(locale, uiDataOf(settings));
     const values: Record<string, JsonValue> = {
       ...base.values,
       "dialogue.speaker": line.speaker ?? "",
       "dialogue.hasSpeaker": !!line.speaker,
+      "dialogue.speakerPlate": plate,
+      "dialogue.hasSpeakerPlate": plate !== "",
       "dialogue.text": line.text,
       "dialogue.nvl": line.nvl,
       "dialogue.nvlText": line.nvlText,
@@ -82,9 +89,11 @@ export function ProjectHudLayer({doc, line, width, height}: {doc: StudioDocument
     };
     // Choices are drawn by the storyboard itself; the HUD's list stays empty.
     return {values, lists: {...base.lists, "dialogue.choices": []}};
-  }, [locale, settings, line]);
+  }, [locale, settings, line, plate]);
 
-  const scene = useMemo(() => resolveScene(doc, {mock}), [doc, mock]);
+  // The speaker's name style on the Speaker label, as the Player draws the line.
+  const styled = useMemo(() => (line.speaker ? applySpeakerStyle(doc, line.speakerStyle, line.speakerColor) : doc), [doc, line.speaker, line.speakerStyle, line.speakerColor]);
+  const scene = useMemo(() => resolveScene(styled, {mock}), [styled, mock]);
   // The game draws text in the project's font, so the storyboard must too
   // (the browser's fallback is thinner and wider).
   const themeFont = useProjectFont(fontPath);

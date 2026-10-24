@@ -3,7 +3,8 @@ import {cn} from "@/lib/utils";
 import {fileUrl, fs} from "@/lib/host/bridge";
 import {useResolveStoryAsset} from "@/lib/project/assets";
 import {join, useProject} from "@/lib/project/store";
-import type {CharacterInfo} from "@/lib/project/types";
+import type {CharacterInfo, NameStyle} from "@/lib/project/types";
+import {nameColorOf} from "@/lib/cast/name-style";
 import type {StageState} from "@/lib/story/stage";
 import {stripMarkup} from "./markup";
 import {ProjectHudLayer, useProjectHud} from "./ProjectHud";
@@ -49,9 +50,9 @@ const fade = "px-stage-fade 260ms ease-out";
 const keyframes = "@keyframes px-stage-fade{from{opacity:0}to{opacity:1}}";
 
 function speakerLabel(characters: readonly CharacterInfo[], speaker: string | null | undefined) {
-  if (!speaker) return {name: null as string | null, color: undefined as string | undefined};
+  if (!speaker) return {name: null as string | null, color: undefined as string | undefined, style: undefined as NameStyle | undefined};
   const character = findCharacter(characters, speaker);
-  return {name: character?.displayName ?? speaker.replace(/^"|"$/gu, ""), color: character?.doc?.nameColor};
+  return {name: character?.displayName ?? speaker.replace(/^"|"$/gu, ""), color: nameColorOf(character?.doc), style: character?.doc?.nameStyle};
 }
 
 /** The first `count` characters of `text` (after markup is removed). */
@@ -158,6 +159,8 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
                 height={height * scale}
                 line={{
                   speaker: state.nvl ? null : speaker.name,
+                  speakerColor: speaker.color,
+                  speakerStyle: speaker.style,
                   text: state.dialogue ? revealed(state.dialogue.text, reveal) : "",
                   nvl: !!state.nvl,
                   nvlText: (state.nvl ?? []).map((line, index, all) => {

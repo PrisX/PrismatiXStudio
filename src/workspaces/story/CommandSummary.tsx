@@ -6,6 +6,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story, valueLabel} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
 import {decodeValue, positionals} from "@/lib/story/args";
 import {commandSpec} from "@/lib/story/catalog";
@@ -32,7 +33,7 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Avatar name={alias} size={18} />
-      <Flagged value={alias}><span className="truncate text-xs text-foreground/90" style={{color: character?.doc?.nameColor}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
+      <Flagged value={alias}><span className="truncate text-xs text-foreground/90" style={{color: nameColorOf(character?.doc)}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
       {expression && (
         <span className="inline-flex items-center gap-1">
           <ExpressionThumb character={character} expression={expression} size={20} />

@@ -4,6 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {applySpeaker, doc, insertSpeakerBlock, refocusEditor, speakersNear, useEditor, type PickerPurpose} from "./controller";
 import {FloatingPanel} from "./floating";
@@ -38,7 +39,7 @@ function useSpeakerRows(query: string, purpose: PickerPurpose): SpeakerRow[] {
     const used = new Set<string>();
     recent.forEach((name, at) => {
       const character = characters.find((item) => item.alias === unquote(name) || item.displayName === unquote(name) || item.doc?.aliases.includes(unquote(name)));
-      result.push({value: name, label: character?.displayName ?? unquote(name), detail: character && character.alias !== unquote(name) ? character.alias : undefined, section: "recent", hint: `Alt+${at + 1}`, color: character?.doc?.nameColor});
+      result.push({value: name, label: character?.displayName ?? unquote(name), detail: character && character.alias !== unquote(name) ? character.alias : undefined, section: "recent", hint: `Alt+${at + 1}`, color: nameColorOf(character?.doc)});
       used.add(unquote(name));
       if (character) {
         used.add(character.alias);
@@ -47,7 +48,7 @@ function useSpeakerRows(query: string, purpose: PickerPurpose): SpeakerRow[] {
     });
     for (const character of characters) {
       if (used.has(character.alias) || used.has(character.displayName)) continue;
-      result.push({value: character.alias, label: character.displayName, detail: character.alias, section: "cast", color: character.doc?.nameColor});
+      result.push({value: character.alias, label: character.displayName, detail: character.alias, section: "cast", color: nameColorOf(character.doc)});
       used.add(character.alias);
     }
     for (const name of doc?.facts.speakers ?? []) {

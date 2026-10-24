@@ -4,6 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {
   applyLineStyle, applySelectionStyle, coreRange, lineStyle, percentOf, selectionStyle, type StyleKey, type TextStyle,
 } from "@/lib/story/text-style";
@@ -168,7 +169,7 @@ function Toggle({icon: Icon, label, shortcut, on, onChange}: {icon: LucideIcon; 
 /** A colour swatch that opens the picker, with the characters' name colours one click away. */
 function ColorField({value, onChange}: {value: string | undefined; onChange(value: string): void}) {
   const characters = useProject((state) => state.characters);
-  const named = useMemo(() => characters.filter((character) => character.doc?.nameColor).map((character) => ({name: character.displayName, color: character.doc!.nameColor!})), [characters]);
+  const named = useMemo(() => characters.filter((character) => nameColorOf(character.doc)).map((character) => ({name: character.displayName, color: nameColorOf(character.doc)!})), [characters]);
   const valid = parseHex(value) !== null;
   const shown = value && valid && !value.startsWith("#") ? `#${value}` : value;
   return (

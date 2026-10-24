@@ -9,6 +9,7 @@ import {insertAt, wrapRange} from "@/lib/story/markup";
 import {applySelectionStyle, selectionStyle, type StyleKey, type TextStyle} from "@/lib/story/text-style";
 import {parseSpeakerLine} from "@/lib/story/parse";
 import {useProject} from "@/lib/project/store";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
@@ -635,7 +636,7 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
 }) {
   const t = useT(story);
   const characters = useProject((state) => state.characters);
-  const swatches = useMemo(() => [...new Set(characters.map((character) => character.doc?.nameColor).filter((color): color is string => !!color))], [characters]);
+  const swatches = useMemo(() => [...new Set(characters.map((character) => nameColorOf(character.doc)).filter((color): color is string => !!color))], [characters]);
   const [color, setColor] = useState(current.color ?? "#E8B4C8");
   const [reading, setReading] = useState("");
   const [openMenu, setOpenMenu] = useState<string | null>(null);

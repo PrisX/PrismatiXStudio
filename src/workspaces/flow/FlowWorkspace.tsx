@@ -12,6 +12,7 @@ import {useNav} from "@/lib/nav";
 import {useEditHistory} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useProject} from "@/lib/project/store";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {useStatusText} from "@/components/shell/status-slot";
 import {EmptyState, IconButton, Panel, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {Picker, type PickerOption} from "@/components/studio/fields";
@@ -36,7 +37,7 @@ function useFaces() {
   return useMemo(() => {
     const byAlias = new Map<string, CharacterFace>();
     for (const character of characters) {
-      const face = {name: character.displayName || character.alias, color: typeof character.doc?.nameColor === "string" ? character.doc.nameColor : undefined};
+      const face = {name: character.displayName || character.alias, color: nameColorOf(character.doc)};
       byAlias.set(character.alias, face);
       for (const alias of character.doc?.aliases ?? []) byAlias.set(alias, face);
     }

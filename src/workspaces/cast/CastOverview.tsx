@@ -12,6 +12,7 @@ import {defaultIndex, isPortrait} from "@/lib/cast/character";
 import {manifestEntry} from "@/lib/cast/edit";
 import {emptyUsage, type CharacterUsage} from "@/lib/cast/usage";
 import type {IncomingFile} from "@/lib/cast/host";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {ColorDot, DropHint, ExpressionPicture, useFileDrop, usePortraitDocs} from "./shared";
 import {useCastUi, type CastSort} from "./state";
 
@@ -117,7 +118,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
       className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
     >
       <div className="flex h-11 w-full shrink-0 items-center gap-2.5 border-b border-edge px-3">
-        <IconTile tint={doc?.nameColor ?? undefined} className="text-[11px] font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
+        <IconTile tint={nameColorOf(doc)} className="text-[11px] font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{character.displayName}</span>
           <span className="block truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">@{character.alias}</span>
@@ -129,7 +130,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
         )}
       </div>
       <div className="checker relative aspect-[4/5] w-full overflow-hidden">
-        <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={doc?.nameColor} />} />
+        <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(doc)} />} />
       </div>
       <div className="flex h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3">
         <span className="min-w-0 flex-1 truncate text-2xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
@@ -163,12 +164,12 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
             <tr key={character.path} onClick={() => useCastUi.getState().open(character.path)} className="hairline-b cursor-default hover:bg-white/[0.04]">
               <td className="py-1.5 pl-3">
                 <div className="checker size-10 overflow-hidden rounded-md">
-                  <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} align="center" fallback={<Monogram name={character.displayName} color={character.doc?.nameColor} small />} />
+                  <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} align="center" fallback={<Monogram name={character.displayName} color={nameColorOf(character.doc)} small />} />
                 </div>
               </td>
-              <td className="px-2 font-medium" style={{color: character.doc?.nameColor ?? undefined}}>{character.displayName}</td>
+              <td className="px-2 font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</td>
               <td className="px-2 font-mono text-2xs text-muted-foreground">{(character.doc?.aliases ?? [character.alias]).join(", ")}</td>
-              <td className="px-2"><span className="inline-flex items-center gap-1.5 font-mono text-2xs text-muted-foreground"><ColorDot color={character.doc?.nameColor} />{character.doc?.nameColor ?? "—"}</span></td>
+              <td className="px-2"><span className="inline-flex items-center gap-1.5 font-mono text-2xs text-muted-foreground"><ColorDot color={nameColorOf(character.doc)} />{nameColorOf(character.doc) ?? "—"}</span></td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{character.doc?.expressions.length ?? 0}</td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{item.lines}</td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{item.scenes.size}</td>
@@ -227,10 +228,10 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
             )}
           >
             <span className="checker h-9 w-7 shrink-0 overflow-hidden rounded-[4px]">
-              <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={character.doc?.nameColor} small />} />
+              <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(character.doc)} small />} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium" style={{color: character.doc?.nameColor ?? undefined}}>{character.displayName}</span>
+              <span className="block truncate text-xs font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>
               <span className="block truncate font-mono text-2xs text-faint-foreground">@{character.alias}</span>
             </span>
             <span className="text-2xs text-faint-foreground tabular-nums">{character.doc?.expressions.length ?? 0}</span>

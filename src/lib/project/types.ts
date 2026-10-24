@@ -52,6 +52,20 @@ export interface CharacterExpression {
   [key: string]: unknown;
 }
 
+/** character.schema.json nameStyle: every field optional, each overrides the HUD label's own. */
+export interface NameStyle {
+  color?: string;
+  gradient?: [string, string] | [string, string, "vertical" | "horizontal"];
+  outlineColor?: string;
+  outlineSize?: number;
+  shadow?: {color: string; x?: number; y?: number; blur?: number};
+  font?: string;
+  bold?: boolean | number;
+  italic?: boolean | number;
+  plate?: string;
+  [key: string]: unknown;
+}
+
 export interface CharacterDocument {
   format: "PrismatiXCharacter";
   schemaRevision: 1;
@@ -60,7 +74,10 @@ export interface CharacterDocument {
   displayName: string;
   displayNames?: Record<string, string>;
   aliases: string[];
+  /** The name's colour before nameStyle; nameStyle.color wins over it. */
   nameColor?: string;
+  /** How the HUD draws this character's name, and its own name plate. */
+  nameStyle?: NameStyle;
   /** On-stage size every [show] without scale= / y= uses (1 and 0 when absent). */
   stage?: {scale?: number; y?: number};
   expressions: CharacterExpression[];

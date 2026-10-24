@@ -6,6 +6,7 @@ import {fileUrl} from "@/lib/host/bridge";
 import {useResolveStoryAsset} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
+import {nameColorOf} from "@/lib/cast/name-style";
 import type {AssetCategory} from "@/lib/story/catalog";
 import {expressionPath, findCharacter} from "@/components/stage/StageView";
 import {parseDuration, formatDuration} from "@/components/studio/fields";
@@ -26,7 +27,7 @@ export function useSpeakerLook(name: string | null | undefined): {label: string;
   const character = useCharacter(name);
   return {
     label: character?.displayName ?? (name ? unquote(name) : ""),
-    color: character?.doc?.nameColor,
+    color: nameColorOf(character?.doc),
     character,
   };
 }
@@ -43,7 +44,7 @@ export function Avatar({name, character, expression, size = 20, className}: {
   const root = useProject((state) => state.root) ?? "";
   const src = resolved ? expressionPath(root, resolved, expression) : undefined;
   const label = resolved?.displayName ?? (name ? unquote(name) : "?");
-  const color = resolved?.doc?.nameColor;
+  const color = nameColorOf(resolved?.doc);
   return (
     <span
       className={cn("relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] ring-1 ring-white/10", className)}

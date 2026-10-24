@@ -11,16 +11,18 @@ import {join, useProject} from "@/lib/project/store";
 import {useStoryAssetNames} from "@/lib/project/assets";
 import type {CharacterDocument, CharacterInfo} from "@/lib/project/types";
 import {Button} from "@/components/ui/button";
-import {ColorInput, Field, NumberInput, Picker, TextInput} from "@/components/studio/fields";
+import {Field, NumberInput, Picker, TextInput} from "@/components/studio/fields";
 import {IconButton, Panel, Pill, Section, Segmented} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {
   defaultIndex, isIdentifier, isPortrait, lookupKeys, sharedImages, updateExpression, type CastIssue,
 } from "@/lib/cast/character";
 import {applyRename, characterFolder, deleteCharacter, duplicateCharacter, syncManifest, type CharacterHandle} from "@/lib/cast/edit";
+import {nameColorOf} from "@/lib/cast/name-style";
 import {countRenames, type CharacterUsage} from "@/lib/cast/usage";
 import type {PortraitDocument} from "@/lib/cast/portrait";
 import {CastStage} from "./CastStage";
+import {NameStyleSection} from "./NameStyle";
 import {StageSizeSection} from "./StageSize";
 import {ImagePicker, ImportButton} from "./pickers";
 import {AliasChips, ColorDot} from "./shared";
@@ -29,10 +31,8 @@ import type {RenameRequest} from "./RenameDialog";
 import {selectedIndexes, useCastUi} from "./state";
 
 // The right-hand inspector: a mini Stage of the selected expression, the
-// character's size on stage, the expression's fields, and the character's
-// identity.
-
-const nameSwatches = ["#F2E6C9", "#F4BFD0", "#F6C7A8", "#F3E3A1", "#BFE6C9", "#B8DDF2", "#C9C4F4", "#E3C2F0", "#FFFFFF", "#A9B4C8"];
+// character's size on stage, the expression's fields, the character's
+// identity and its name style.
 
 export function Inspector({info, handle, usage, portraits, issues, stories, others, onRename}: {
   info: CharacterInfo;
@@ -107,6 +107,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
           />
         ) : null}
         <IdentitySection info={info} handle={handle} issues={issues.filter((issue) => issue.expression === undefined)} usage={usage} stories={stories} others={others} onRename={onRename} />
+        <NameStyleSection handle={handle} issues={issues.filter((issue) => issue.field === "nameStyle" || issue.field === "color")} />
         <ProblemsSection doc={doc} issues={issues} />
       </div>
     </Panel>
@@ -373,27 +374,6 @@ function IdentitySection({info, handle, issues, usage, stories, others, onRename
           <IconButton icon={PenLine} label={t("action.renameAlias")} onClick={renameCharacter} />
         </div>
       </Field>
-      <Field label={t("field.nameColor")} onReset={doc.nameColor !== undefined ? () => commit((current) => {
-        const next = {...current};
-        delete next.nameColor;
-        return next;
-      }) : undefined}>
-        <ColorInput
-          value={doc.nameColor}
-          alpha
-          placeholder="#F2E6C9"
-          swatches={nameSwatches}
-          onCommit={(value) => {
-            const normalized = value ? `#${value.replace(/^#/u, "").toUpperCase()}` : undefined;
-            update((current) => {
-              const next = {...current};
-              if (normalized && /^#(?:[0-9A-F]{6}|[0-9A-F]{8})$/u.test(normalized)) next.nameColor = normalized.length === 9 && normalized.endsWith("FF") ? normalized.slice(0, 7) : normalized;
-              else delete next.nameColor;
-              return next;
-            }, {coalesce: "nameColor"});
-          }}
-        />
-      </Field>
       <Field label={t("field.revision")} hint={t("hint.revision")}>
         <NumberInput value={typeof doc.revision === "number" ? doc.revision : undefined} min={0} step={1} onCommit={(value) => update((current) => {
           const next = {...current};
@@ -409,8 +389,8 @@ function IdentitySection({info, handle, issues, usage, stories, others, onRename
         </div>
       </Field>
       <div className="flex items-center gap-2 pt-1">
-        <ColorDot color={doc.nameColor} />
-        <span className="text-xs font-semibold" style={{color: doc.nameColor ?? "#F2E6C9"}}>{doc.displayName}</span>
+        <ColorDot color={nameColorOf(doc)} />
+        <span className="text-xs font-semibold" style={{color: nameColorOf(doc) ?? "#F2E6C9"}}>{doc.displayName}</span>
         <span className="ml-auto text-2xs text-faint-foreground">{t("overview.lines", {count: usage.lines})}</span>
       </div>
       <div className="flex gap-1.5 pt-1">
