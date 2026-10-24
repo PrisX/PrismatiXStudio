@@ -1,13 +1,16 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  AlertTriangle, Code, CopyPlus, FileCode2, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
+  AlertTriangle, Code, CopyPlus, FileCode2, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
   Redo2, Search, Trash2, Undo2,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {usePlay} from "@/lib/play";
+import {tutorial} from "@/lib/i18n/messages/tutorial";
+import {tutorialEvent} from "@/lib/story/tutorial/events";
+import {useTutorial} from "@/lib/story/tutorial/store";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import type {SceneInfo} from "@/lib/project/types";
 import {useStoryCursor} from "@/lib/story/cursor";
@@ -266,6 +269,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
         <ContextMenuTrigger asChild>
           <div
             ref={scrollRef}
+            data-tour="story-editor"
             className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) surfaceRef.current?.focus({preventScroll: true});
@@ -411,7 +415,7 @@ function BlockContextMenu() {
       <ContextMenuSeparator />
       {item(t("merge.tidy"), undefined, tidyLineOptions, Merge)}
       <ContextMenuSeparator />
-      {item(t("action.playHere"), "f5", () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined}), Play)}
+      {item(t("action.playHere"), "shift+f5", () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined}), Play)}
       <ContextMenuSeparator />
       {item(t("action.delete"), "mod+shift+k", deleteSelection, Trash2, true)}
     </ContextMenuContent>
@@ -430,6 +434,8 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
   mode: "blocks" | "source";
 }) {
   const t = useT(story);
+  const tt = useT(tutorial);
+  const tutorialOpen = useTutorial((state) => state.open);
   const all = [...problems.values()].flat();
   const errors = all.filter((problem) => problem.severity === "error").length;
   const fileName = path.split("/").pop() ?? path;
@@ -443,9 +449,9 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
       )}
-      <Popover>
+      <Popover onOpenChange={(open) => open && tutorialEvent({type: "problems"})}>
         <PopoverTrigger asChild>
-          <button type="button" className="shrink-0" aria-label={t("toolbar.problems")}>
+          <button type="button" className="shrink-0" aria-label={t("toolbar.problems")} data-tour="story-problems">
             {all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{all.length}</Pill> : <Pill tone="success">0</Pill>}
           </button>
         </PopoverTrigger>
@@ -471,22 +477,25 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
         </PopoverContent>
       </Popover>
       <ToolbarDivider />
-      <Segmented
-        size="xs"
-        value={mode}
-        onChange={(next) => setMode(next)}
-        options={[
-          {value: "blocks", label: t("toolbar.blocks"), icon: LayoutList, title: "Ctrl+E"},
-          {value: "source", label: t("toolbar.source"), icon: FileCode2, title: "Ctrl+E"},
-        ]}
-      />
+      <span data-tour="story-mode" className="inline-flex">
+        <Segmented
+          size="xs"
+          value={mode}
+          onChange={(next) => setMode(next)}
+          options={[
+            {value: "blocks", label: t("toolbar.blocks"), icon: LayoutList, title: "Ctrl+E"},
+            {value: "source", label: t("toolbar.source"), icon: FileCode2, title: "Ctrl+E"},
+          ]}
+        />
+      </span>
       <ToolbarDivider />
       <IconButton icon={Undo2} label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
       <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
       <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
       <IconButton icon={Plus} label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
+      <IconButton icon={GraduationCap} label={tt("title")} active={tutorialOpen} onClick={() => (tutorialOpen ? useTutorial.getState().hide() : useTutorial.getState().show())} />
       <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={openCheatsheet} />
-      <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="f5" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
+      <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
       <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
     </header>
   );

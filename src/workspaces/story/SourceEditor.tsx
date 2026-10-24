@@ -141,5 +141,5 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     instance.focus();
   }, [reveal]);
 
-  return <div ref={host} className="min-h-0 flex-1 overflow-hidden" />;
+  return <div ref={host} data-tour="story-editor" className="min-h-0 flex-1 overflow-hidden" />;
 }

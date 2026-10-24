@@ -170,7 +170,7 @@ export function SpeakerMenu({anchor, query, purpose, current, onChoose}: {
     };
   }, [rows]);
   return (
-    <FloatingPanel anchor={anchor} width={280} className="overflow-hidden p-1">
+    <FloatingPanel anchor={anchor} width={280} className="overflow-hidden p-1" tour="story-speaker-menu">
       <SpeakerRows
         rows={rows}
         active={Math.min(active, rows.length - 1)}
@@ -215,7 +215,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
   };
 
   return (
-    <FloatingPanel anchor={anchor} width={280} className="p-1">
+    <FloatingPanel anchor={anchor} width={280} className="p-1" tour="story-speaker-menu">
       {/* Focused once the panel is placed (see FloatingPanel): a hidden field cannot take focus. */}
       <input
         data-autofocus=""

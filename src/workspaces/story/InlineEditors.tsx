@@ -16,6 +16,7 @@ import {
   commitBlock, commitLines, doc, editAdjacent, focusSurface, inlineParams, newDraftAt, registerFlush, setParam, startEdit,
   stopEdit, useEditor, type Editing, type OptionField,
 } from "./controller";
+import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel, keepsFocus} from "./floating";
 import {AssetThumb, Avatar, ExpressionThumb, unquote} from "./media";
 import {useProjectScan} from "./scan";
@@ -161,6 +162,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     setDismissed(completeWord === true);
     setActive(-1);
     onAccept?.(next);
+    tutorialEvent({type: "suggestion", what: "value"});
     requestAnimationFrame(() => {
       if (input.current) placeInput(input.current, "end");
     });
@@ -200,6 +202,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
               setBrowsing(true);
               setDismissed(false);
               setActive(0);
+              tutorialEvent({type: "browse"});
             }
           } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && !event.shiftKey) {
             event.preventDefault();
@@ -228,7 +231,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
         className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
       />
       {showList && (
-        <FloatingPanel anchor={anchor} width={300} className="p-1">
+        <FloatingPanel anchor={anchor} width={300} className="p-1" tour="story-suggestions">
           <div ref={list} role="listbox" className="max-h-64 overflow-y-auto overscroll-contain">
             {filtered.map((item, index) => (
               <button
