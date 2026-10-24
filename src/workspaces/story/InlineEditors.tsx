@@ -1,39 +1,29 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
+import {Check, Plus} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
-import {useStoryAssetNames} from "@/lib/project/assets";
-import {useProject} from "@/lib/project/store";
-import {fileKind} from "@/lib/project/assets";
-import {commandSpec, easeNames, type AssetCategory, type ParamSpec} from "@/lib/story/catalog";
+import {paramLabel, story} from "@/lib/i18n/messages/story";
+import {commandSpec} from "@/lib/story/catalog";
 import {readParam} from "@/lib/story/edit";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {moveHighlight} from "@/lib/story/picker-keys";
+import {moreParams, neighbourStop, type ParamStop} from "@/lib/story/tab-stops";
 import type {BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, LabelBlock, StoryBlock} from "@/lib/story/model";
 import {withChanges} from "@/lib/story/parse";
-import {formatDuration} from "@/components/studio/fields";
-import {findCharacter} from "@/components/stage/StageView";
 import {
-  commitBlock, commitLines, doc, editAdjacent, focusSurface, inlineParams, newDraftAt, registerFlush, setParam, startEdit,
+  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, registerFlush, setParam, startEdit,
   stopEdit, useEditor, type Editing, type OptionField,
 } from "./controller";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel, keepsFocus} from "./floating";
-import {AssetThumb, Avatar, ExpressionThumb, unquote} from "./media";
-import {useProjectScan} from "./scan";
-import {resourceTest, siblingValues} from "./ParamFields";
-import {useParameterOptions} from "@/lib/extensions/options";
+import {Hint, playSuggestion, useOptionPicker, useParamPicker, type PickerBehavior, type Suggestion} from "./ParamPicker";
+
+export type {Suggestion} from "./ParamPicker";
 
 // Editors that replace a block's summary while it is being edited: one
-// command parameter at a time (with suggestions), a label or comment, one
-// choice option, a macro or credits body, or the block's source lines.
-
-export interface Suggestion {
-  value: string;
-  label?: ReactNode;
-  detail?: ReactNode;
-  icon?: ReactNode;
-  keywords?: string;
-}
+// command parameter at a time (with the picker of its kind), a label or
+// comment, one choice option, a macro or credits body, or the block's source
+// lines.
 
 function placeInput(element: HTMLInputElement | HTMLTextAreaElement, caret: Editing["caret"]) {
   const length = element.value.length;
@@ -73,14 +63,17 @@ function trailingWord(value: string): string {
 }
 
 /**
- * A one-line input with an optional suggestion list. While the list is open
- * Up/Down move the highlight and Enter or Tab take the highlighted value into
- * the field (the field stays open; Enter again goes on), Escape closes the
- * list first, and nothing leaves the field. With nothing typed the list only
- * offers values: no row is highlighted until an arrow key picks one, so Enter
- * on an empty optional field still skips it. Ctrl+Space opens the full list.
+ * A one-line input with the picker of its kind. The same keys everywhere:
+ * typing filters and highlights the best match; Up/Down (and Left/Right in a
+ * grid) move the highlight; Enter takes the highlighted value into the field
+ * and stays (Enter again goes on); Tab takes it and goes on to the next
+ * field, Shift+Tab goes back; Escape closes the picker first, keeping what
+ * was typed, then leaves. With nothing typed no row is highlighted, so Enter
+ * or Tab on an untouched optional field skips it. Ctrl+Space lists every
+ * value whatever is typed. Kinds add their own keys (PickerBehavior): arrows
+ * step a number, Space flips a boolean, Shift+Space plays a sound.
  */
-export function InlineInput({initial, caret, nonce, suggestions = [], placeholder, mono, onFinish, onAccept, completeWord, className, prefix}: {
+export function InlineInput({initial, caret, nonce, suggestions = [], placeholder, mono, onFinish, onAccept, completeWord, className, prefix, picker = {}}: {
   initial: string;
   caret?: Editing["caret"];
   nonce: number;
@@ -89,26 +82,29 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
   mono?: boolean;
   className?: string;
   prefix?: ReactNode;
+  picker?: PickerBehavior;
   onFinish(value: string, how: Finish): void;
-  /** A suggestion was taken (the field stays open); apply it at once. */
-  onAccept?(value: string): void;
+  /** A suggestion was taken; apply it at once. Returning true means it also moved on (the field is done). */
+  onAccept?(value: string): boolean | void;
   /** Suggestions complete the word being typed (conditions) instead of replacing the value. */
   completeWord?: boolean;
 }) {
+  const t = useT(story);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(initial);
   const valueRef = useRef(initial);
   const done = useRef(false);
-  const [active, setActive] = useState(-1);
+  const [highlight, setHighlight] = useState<{query: string; index: number}>({query: "", index: -1});
   const [typed, setTyped] = useState(false);
-  // Escape hides the list first; typing shows it again.
+  // Escape hides the picker first; typing shows it again.
   const [dismissed, setDismissed] = useState(false);
   // Ctrl+Space: every suggestion, whatever is in the field.
   const [browsing, setBrowsing] = useState(false);
   // The list is pinned to the input, which exists only after the first render.
   const [anchor, setAnchor] = useState<HTMLInputElement | null>(null);
   useLayoutEffect(() => setAnchor(input.current), []);
+  const columns = picker.columns ?? 1;
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -121,17 +117,23 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
 
   const query = browsing || !typed ? "" : completeWord ? trailingWord(value) : value.trim();
   const filtered = useMemo(() => {
-    if (!query) return suggestions.slice(0, 80);
+    if (picker.choices) return picker.choices(query ? value : "").slice(0, 120);
+    if (!query) return suggestions.slice(0, 120);
     return suggestions
       .map((item) => ({item, score: Math.max(fuzzyScore(query, item.value), fuzzyScore(query, item.keywords ?? ""))}))
       .filter((entry) => entry.score >= 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 80)
+      .slice(0, 120)
       .map((entry) => entry.item);
-  }, [suggestions, query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestions, query, picker.choices]);
 
   // Typing highlights the best match; an untouched list highlights nothing.
-  useEffect(() => setActive(query ? 0 : -1), [query]);
+  // Derived in render (not set from an effect) so a key pressed right after
+  // typing already sees the match highlighted.
+  const active = highlight.query === query ? highlight.index : query ? 0 : -1;
+  const setActive = (next: number | ((current: number) => number), forQuery = query) =>
+    setHighlight({query: forQuery, index: typeof next === "function" ? next(active) : next});
 
   useEffect(() => {
     list.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"});
@@ -151,35 +153,47 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     onFinish(valueRef.current, how);
   };
 
-  const accept = (picked: string) => {
-    const word = completeWord ? trailingWord(valueRef.current) : "";
-    const next = completeWord ? `${valueRef.current.slice(0, valueRef.current.length - word.length)}${picked}` : picked;
+  const setTo = (next: string) => {
     valueRef.current = next;
     setValue(next);
-    setTyped(false);
-    setBrowsing(false);
-    // A completed word closes the list until the next one is typed.
-    setDismissed(completeWord === true);
-    setActive(-1);
-    onAccept?.(next);
-    tutorialEvent({type: "suggestion", what: "value"});
     requestAnimationFrame(() => {
       if (input.current) placeInput(input.current, "end");
     });
   };
 
-  const showList = filtered.length > 0 && !dismissed && (browsing || typed || value.length === 0);
+  /** Takes a value into the field; true when the caller moved on with it. */
+  const accept = (picked: string): boolean => {
+    const word = completeWord ? trailingWord(valueRef.current) : "";
+    const next = completeWord ? `${valueRef.current.slice(0, valueRef.current.length - word.length)}${picked}` : picked;
+    setTo(next);
+    setTyped(false);
+    setBrowsing(false);
+    // A completed word closes the list until the next one is typed.
+    setDismissed(completeWord === true);
+    setActive(-1, "");
+    tutorialEvent({type: "suggestion", what: "value"});
+    if (onAccept?.(next) === true) {
+      done.current = true;
+      return true;
+    }
+    return false;
+  };
+
+  const listOpen = filtered.length > 0 && !dismissed && (browsing || typed || value.length === 0 || picker.openOnFocus === true);
+  const footer = dismissed ? null : picker.footer?.(value, filtered[active]) ?? null;
+  const panelOpen = listOpen || (footer !== null && picker.openOnFocus === true);
 
   return (
     <span className={cn("relative inline-flex min-w-0 flex-1 items-center gap-1", className)}>
       {prefix}
+      {picker.adornment?.(value)}
       <input
         ref={input}
         value={value}
         spellCheck={false}
         placeholder={placeholder}
         role="combobox"
-        aria-expanded={showList}
+        aria-expanded={listOpen}
         onChange={(event) => {
           valueRef.current = event.target.value;
           setValue(event.target.value);
@@ -195,25 +209,43 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"].includes(event.key) && !event.altKey) event.stopPropagation();
           const mod = event.ctrlKey || event.metaKey;
-          if (event.key === " " && mod) {
+          const handled = () => {
             event.preventDefault();
             event.stopPropagation();
-            if (suggestions.length > 0) {
+          };
+          const highlighted = listOpen ? filtered[active] : undefined;
+          if (event.key === " " && mod) {
+            handled();
+            if (suggestions.length > 0 || picker.choices || picker.footer) {
               setBrowsing(true);
               setDismissed(false);
-              setActive(0);
+              setActive(0, "");
               tutorialEvent({type: "browse"});
             }
+          } else if (event.key === " " && !mod && !event.altKey && event.shiftKey && playSuggestion(highlighted)) {
+            handled();
+          } else if (event.key === " " && !mod && !event.altKey && !event.shiftKey && picker.toggle) {
+            handled();
+            accept(picker.toggle(valueRef.current));
+          } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && picker.step && !(listOpen && active >= 0)) {
+            handled();
+            setTo(picker.step(valueRef.current, event.key === "ArrowUp" ? 1 : -1, event.shiftKey));
+            setTyped(false);
           } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !event.altKey && !mod && !event.shiftKey) {
             event.preventDefault();
-            if (showList) {
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              setActive((index) => (index < 0 ? (step > 0 ? 0 : filtered.length - 1) : (index + step + filtered.length) % filtered.length));
-            } else finish(event.key === "ArrowDown" ? "down" : "up");
-          } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey && showList && filtered[active]) {
-            // The list is open with a row highlighted: take it and stay in the field.
+            if (listOpen) setActive((at) => moveHighlight(at, event.key, filtered.length, columns));
+            else finish(event.key === "ArrowDown" ? "down" : "up");
+          } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.altKey && !mod && !event.shiftKey && columns > 1 && listOpen && (active >= 0 || !typed)) {
+            handled();
+            setActive((at) => moveHighlight(at, event.key, filtered.length, columns));
+          } else if (event.key === "Enter" && !event.shiftKey && highlighted) {
+            // A row is highlighted: take it and stay in the field.
             event.preventDefault();
-            accept(filtered[active]!.value);
+            accept(highlighted.value);
+          } else if (event.key === "Tab" && !event.shiftKey && !mod && highlighted) {
+            // Take it and go on (a completed word stays to be written on).
+            event.preventDefault();
+            if (!accept(highlighted.value) && !completeWord) finish("tab");
           } else if (event.key === "Tab" && event.shiftKey) {
             event.preventDefault();
             finish("backtab");
@@ -222,7 +254,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
             finish(event.key === "Tab" ? "tab" : "enter");
           } else if (event.key === "Escape") {
             event.preventDefault();
-            if (showList) {
+            if (panelOpen) {
               setDismissed(true);
               setBrowsing(false);
             } else finish("escape");
@@ -230,187 +262,232 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
         }}
         className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
       />
-      {showList && (
-        <FloatingPanel anchor={anchor} width={300} className="p-1" tour="story-suggestions">
-          <div ref={list} role="listbox" className="max-h-64 overflow-y-auto overscroll-contain">
-            {filtered.map((item, index) => (
-              <button
-                key={`${item.value}-${index}`}
-                type="button"
-                role="option"
-                aria-selected={index === active}
-                data-active={index === active}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => accept(item.value)}
-                className={cn("flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
-              >
-                {item.icon}
-                <span className="min-w-0 flex-1 truncate">{item.label ?? item.value}</span>
-                {item.detail && <span className="max-w-[50%] min-w-0 truncate font-mono text-2xs text-faint-foreground">{item.detail}</span>}
-              </button>
-            ))}
-          </div>
+      {panelOpen && (
+        <FloatingPanel anchor={anchor} width={picker.width ?? 300} className="p-1" tour="story-suggestions">
+          {listOpen && (
+            <div
+              ref={list}
+              role="listbox"
+              className={cn("max-h-64 overflow-y-auto overscroll-contain", columns > 1 && "grid gap-1 p-px")}
+              style={columns > 1 ? {gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`} : undefined}
+            >
+              {filtered.map((item, index) => {
+                const current = item.value === initial && initial !== "";
+                const key = `${item.value}-${index}`;
+                const props = {
+                  type: "button" as const,
+                  role: "option",
+                  "aria-selected": index === active,
+                  "data-active": index === active,
+                  onMouseEnter: () => setActive(index),
+                  onClick: () => {
+                    if (!accept(item.value)) input.current?.focus({preventScroll: true});
+                  },
+                };
+                return columns > 1 ? (
+                  <button
+                    key={key}
+                    {...props}
+                    title={typeof item.detail === "string" ? item.detail : item.value}
+                    className={cn(
+                      "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-2xs transition-colors",
+                      current ? "border-blue bg-blue/10 text-blue" : index === active ? "border-edge-hover bg-white/[0.08] text-foreground" : "border-transparent bg-white/[0.03] text-muted-foreground",
+                    )}
+                  >
+                    {item.icon}
+                    <span className="w-full truncate">{item.label ?? item.value}</span>
+                  </button>
+                ) : (
+                  <button
+                    key={key}
+                    {...props}
+                    className={cn("flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
+                  >
+                    {item.icon}
+                    <span className="min-w-0 flex-1 truncate">{item.label ?? item.value}</span>
+                    {item.detail && <span className="max-w-[50%] min-w-0 truncate font-mono text-2xs text-faint-foreground">{item.detail}</span>}
+                    {current && <Check className="size-3 shrink-0 text-blue" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {footer && <div className={cn("px-1.5 pt-1 pb-0.5", listOpen && "hairline-t mt-1")}>{footer}</div>}
+          <p className={cn("px-1.5 pt-1 pb-0.5 text-[10px] text-faint-foreground/80", (listOpen || footer) && "hairline-t mt-1")}>
+            {t(picker.step ? "picker.keysNumber" : picker.toggle ? "picker.keysToggle" : listOpen ? "picker.keys" : "picker.keysText")}
+          </p>
         </FloatingPanel>
       )}
     </span>
   );
 }
 
-// Suggestions per parameter kind ------------------------------------------------------------
+// Command parameters --------------------------------------------------------------------
 
-export function useParamSuggestions(block: CommandBlock | null, param: ParamSpec | null): Suggestion[] {
-  const t = useT(story);
-  const kind = param?.kind;
-  const category: AssetCategory = kind?.type === "asset" ? kind.category : "bg";
-  const assets = useStoryAssetNames(category);
-  const characters = useProject((state) => state.characters);
-  const files = useProject((state) => state.files);
-  const root = useProject((state) => state.root) ?? "";
-  const scenes = useProject((state) => state.scenes);
-  const needsScan = kind?.type === "variable" || kind?.type === "condition";
-  const scan = useProjectScan(needsScan);
-  const optionsKind = kind?.type === "options" ? kind : null;
-  const extensionOptions = useParameterOptions(optionsKind?.source ?? null,
-    optionsKind && block ? siblingValues(optionsKind.siblings, (name) => readParam(block, name)) : {});
-
-  return useMemo(() => {
-    if (!kind || !block) return [];
-    switch (kind.type) {
-      case "asset":
-        return assets.map((asset) => ({
-          value: asset.name,
-          detail: asset.rel !== asset.name ? asset.rel : undefined,
-          icon: fileKind(asset.path) === "image" ? <AssetThumb category={kind.category} name={asset.name} className="h-5 w-8" /> : undefined,
-        }));
-      case "resource": {
-        const fits = resourceTest(kind);
-        return files
-          .filter((file) => file.kind === "file" && fits(file.path))
-          .map((file) => ({value: file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path}));
-      }
-      case "options":
-        return extensionOptions.options.map((option) => ({value: option.value, label: option.label, detail: option.label ? option.value : undefined}));
-      case "character":
-        return [
-          ...(kind.allowAll ? [{value: "all", label: t("inspector.allCharacters")}] : []),
-          ...characters.map((character) => ({
-            value: character.alias, label: character.displayName, detail: character.alias,
-            icon: <Avatar character={character} size={18} />, keywords: `${character.displayName} ${character.doc?.aliases.join(" ") ?? ""}`,
-          })),
-        ];
-      case "expression": {
-        const alias = readParam(block, "character");
-        const character = alias ? findCharacter(characters, unquote(alias)) : undefined;
-        return (character?.doc?.expressions ?? []).map((expression) => {
-          const value = expression.aliases[0] ?? expression.name;
-          return {
-            value, label: value, detail: expression.name !== value ? expression.name : undefined,
-            icon: <ExpressionThumb character={character} expression={value} size={22} />,
-            keywords: `${expression.name} ${expression.aliases.join(" ")}`,
-          };
-        });
-      }
-      case "position":
-        return ["left", "center", "right"].map((value) => ({value, label: valueLabel(t, value), detail: value}));
-      case "label":
-        return (doc?.facts.labels ?? []).map((label) => ({value: label.name, detail: `L${label.line}`}));
-      case "scene":
-        return [{value: "next", label: t("block.nextScene"), detail: "next"}, ...scenes.map((scene) => ({value: scene.id, label: scene.title, detail: scene.id}))];
-      case "duration":
-        return (kind.presets ?? [250, 500, 1000, 2000]).map((ms) => ({value: formatDuration(ms)}));
-      case "enum":
-        return kind.values.map((value) => ({value, label: valueLabel(t, value), detail: value}));
-      case "boolean":
-        return ["true", "false"].map((value) => ({value, label: valueLabel(t, value), detail: value}));
-      case "ease":
-        return easeNames.map((value) => ({value}));
-      case "imageLayer":
-        return [...(kind.allowAll ? [{value: "all", label: t("block.all")}] : []), ...(doc?.facts.imageLayers ?? []).map((value) => ({value}))];
-      case "variable":
-      case "condition":
-        return scan.variables.map((variable) => ({value: variable.name, detail: variable.type}));
-      default:
-        return [];
-    }
-  }, [kind, block, assets, files, root, characters, scenes, scan, t, extensionOptions]);
-}
-
-/** Edits the command's parameters one after another, inline. */
-export function ParamInline({block, index, editing}: {block: CommandBlock; index: number; editing: Editing & {target: {kind: "param"; param: string}}}) {
+/** Edits a command's parameters one stop after another, inline (see tab-stops.ts). */
+export function ParamInline({block, index, editing}: {block: CommandBlock; index: number; editing: Editing & {target: {kind: "param"} | {kind: "more"}}}) {
   const t = useT(story);
   const spec = commandSpec(block.name);
-  const chain = inlineParams(block.name);
-  const param = spec?.params.find((item) => item.name === editing.target.param) ?? null;
-  const suggestions = useParamSuggestions(block, param);
-  const current = readParam(block, editing.target.param) ?? "";
+  const added = editing.added ?? [];
+  const stops = commandStops(block, added);
+  const name = editing.target.kind === "param" ? editing.target.param : null;
+  const param = name ? spec?.params.find((item) => item.name === name) ?? null : null;
+  const {suggestions, picker} = useParamPicker(block, param);
+  const current = name ? readParam(block, name) ?? "" : "";
+  const here: ParamStop = name ? {kind: "param", name} : {kind: "more"};
+
+  /** Moves to the stop after or before this one; false when there is none (the command is left). */
+  const go = (direction: 1 | -1, extra: string[] = added): boolean => {
+    const latest = currentCommand(index) ?? block;
+    const target = neighbourStop(commandStops(latest, extra), here, direction);
+    if (!target) return false;
+    startEdit(index, target.kind === "more" ? {kind: "more"} : {kind: "param", param: target.name}, "all", editing.fresh, extra);
+    return true;
+  };
+
+  /** Writes a value; a label of another scene ("label scene=id") also sets the scene. */
+  const write = (value: string) => {
+    if (!name) return;
+    const trimmed = value.trim();
+    const elsewhere = param?.kind.type === "label" ? /^(\S+)\s+scene=(\S+)$/u.exec(trimmed) : null;
+    if (elsewhere && spec?.params.some((item) => item.name === "scene")) {
+      setParam(index, name, elsewhere[1]);
+      setParam(index, "scene", elsewhere[2]);
+      return;
+    }
+    if (trimmed !== current) setParam(index, name, trimmed === "" ? undefined : trimmed);
+  };
 
   const onFinish = (value: string, how: Finish) => {
-    const trimmed = value.trim();
-    if (trimmed !== current) setParam(index, editing.target.param, trimmed === "" ? undefined : trimmed);
-    const state = useEditor.getState().editing;
-    const stillHere = state?.index === index && state.target.kind === "param" && state.target.param === editing.target.param;
+    write(value);
     if (how === "blur") {
-      if (stillHere) useEditor.setState({editing: null});
+      const state = useEditor.getState().editing;
+      if (state?.index === index && (state.target.kind === "more" || (state.target.kind === "param" && state.target.param === name))) useEditor.setState({editing: null});
       return;
     }
-    // Tab / Shift+Tab walk the parameters; Enter goes on while there is a value (an empty Enter finishes).
-    const at = chain.findIndex((item) => item.name === editing.target.param);
-    const next = chain[at + 1];
-    const previous = chain[at - 1];
-    if (how === "backtab" && previous) {
-      startEdit(index, {kind: "param", param: previous.name}, "all", editing.fresh);
-      return;
-    }
-    if (next && (how === "tab" || (how === "enter" && trimmed !== ""))) {
-      startEdit(index, {kind: "param", param: next.name}, "all", editing.fresh);
-      return;
-    }
+    // Tab / Shift+Tab walk the stops; Enter goes on while there is a value (an empty Enter finishes).
+    if (how === "backtab" && go(-1)) return;
+    if ((how === "tab" || (how === "enter" && value.trim() !== "")) && go(1)) return;
     leaveField(how, index, editing.fresh);
   };
 
-  // The other parameters stay in view as compact chips, so a value written a
-  // Tab ago is still visibly there: filled ones before the field being edited,
-  // the ones still to come after it.
-  const at = chain.findIndex((item) => item.name === editing.target.param);
-  const chip = (item: (typeof chain)[number], upcoming: boolean) => {
-    const value = readParam(block, item.name);
+  // The other stops stay in view as compact chips (a click edits one), so a
+  // value written a Tab ago is still visibly there: filled ones before the
+  // field being edited, the ones still to come after it.
+  const at = stops.findIndex((stop) => (stop.kind === "more" ? here.kind === "more" : here.kind === "param" && stop.name === here.name));
+  const chip = (stop: ParamStop, upcoming: boolean) => {
+    if (stop.kind === "more") {
+      const count = spec ? moreParams(spec, (item) => readParam(block, item) !== undefined, added).length : 0;
+      return (
+        <button
+          key="+more"
+          type="button"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            startEdit(index, {kind: "more"}, "all", editing.fresh, added);
+          }}
+          className="flex h-5 shrink-0 items-center gap-0.5 rounded-[5px] border border-dashed border-white/15 px-1 text-2xs text-faint-foreground hover:text-foreground"
+        >
+          <Plus className="size-2.5" strokeWidth={2} />{count}
+        </button>
+      );
+    }
+    const value = readParam(block, stop.name);
     return (
-      <span
-        key={item.name}
-        title={`${paramLabel(t, item.name)}${value ? `: ${value}` : ""}`}
+      <button
+        key={stop.name}
+        type="button"
+        title={`${paramLabel(t, stop.name)}${value ? `: ${value}` : ""}`}
+        onMouseDown={(event) => {
+          event.preventDefault();
+          startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added);
+        }}
         className={cn(
-          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-2xs",
+          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-2xs transition-colors hover:text-foreground",
           upcoming ? "text-faint-foreground/70" : "bg-white/[0.05] text-muted-foreground",
         )}
       >
-        <span className="shrink-0">{paramLabel(t, item.name)}</span>
+        <span className="shrink-0">{paramLabel(t, stop.name)}</span>
         {value && <span className="truncate font-mono text-foreground/80">{value}</span>}
-      </span>
+      </button>
     );
   };
-  const before = chain.slice(0, Math.max(0, at)).filter((item) => readParam(block, item.name));
-  const after = chain.slice(at + 1);
+  const before = stops.slice(0, Math.max(0, at)).filter((stop) => stop.kind === "param" && readParam(block, stop.name) !== undefined);
+  const after = stops.slice(at + 1);
 
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((item) => chip(item, false))}</span>}
-      <span className="shrink-0 text-2xs text-blue">{paramLabel(t, editing.target.param)}</span>
-      <InlineInput
-        key={`${editing.target.param}-${editing.nonce}`}
-        initial={current}
-        caret={editing.caret}
-        nonce={editing.nonce}
-        suggestions={suggestions}
-        mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
-        placeholder={param?.defaultValue}
-        completeWord={param?.kind.type === "condition"}
-        onAccept={(value) => setParam(index, editing.target.param, value.trim() === "" ? undefined : value.trim())}
-        onFinish={onFinish}
-      />
-      {after.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{after.map((item) => chip(item, true))}</span>}
+      {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((stop) => chip(stop, false))}</span>}
+      {name ? (
+        <>
+          <span className="shrink-0 text-2xs text-blue">
+            {paramLabel(t, name)}{param?.required && <span className="text-warning">*</span>}
+          </span>
+          <InlineInput
+            key={`${name}-${editing.nonce}`}
+            initial={current}
+            caret={editing.caret}
+            nonce={editing.nonce}
+            suggestions={suggestions}
+            picker={picker}
+            mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
+            placeholder={param?.defaultValue}
+            completeWord={param?.kind.type === "condition"}
+            onAccept={(value) => write(value)}
+            onFinish={onFinish}
+          />
+        </>
+      ) : (
+        <MoreInline block={block} index={index} editing={editing} onBack={() => go(-1)} />
+      )}
+      {after.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{after.map((stop) => chip(stop, true))}</span>}
     </span>
   );
 }
+
+/** The "more" stop: the advanced parameters not written yet; picking one makes it a stop and goes there. */
+function MoreInline({block, index, editing, onBack}: {block: CommandBlock; index: number; editing: Editing; onBack(): boolean}) {
+  const t = useT(story);
+  const spec = commandSpec(block.name);
+  const added = editing.added ?? [];
+  const remaining = useMemo(() => (spec ? moreParams(spec, (name) => readParam(block, name) !== undefined, added) : []), [spec, block, added]);
+  const suggestions = useMemo<Suggestion[]>(() => remaining.map((param) => ({
+    value: param.name,
+    label: paramLabel(t, param.name),
+    detail: param.defaultValue !== undefined ? `${param.name} = ${param.defaultValue}` : param.name,
+    keywords: `${param.name} ${paramLabel(t, param.name)}`,
+  })), [remaining, t]);
+  const open = (name: string): boolean => {
+    if (!remaining.some((param) => param.name === name)) return false;
+    startEdit(index, {kind: "param", param: name}, "all", editing.fresh, [...added, name]);
+    return true;
+  };
+  return (
+    <>
+      <span className="flex shrink-0 items-center gap-1 text-2xs text-blue"><Plus className="size-3" strokeWidth={2} />{t("picker.more")}</span>
+      <InlineInput
+        key={`more-${editing.nonce}`}
+        initial=""
+        nonce={editing.nonce}
+        suggestions={suggestions}
+        picker={{openOnFocus: true, footer: () => <Hint>{t("picker.moreHint")}</Hint>}}
+        mono
+        placeholder={t("picker.morePlaceholder")}
+        onAccept={open}
+        onFinish={(value, how) => {
+          if (how === "blur") {
+            if (useEditor.getState().editing?.target.kind === "more") useEditor.setState({editing: null});
+            return;
+          }
+          if ((how === "enter" || how === "tab") && open(value.trim())) return;
+          if (how === "backtab" && onBack()) return;
+          leaveField(how, index, editing.fresh);
+        }}
+      />
+    </>
+  );
+}
+
 
 export function LabelInline({block, index, editing}: {block: LabelBlock; index: number; editing: Editing}) {
   return (
@@ -456,12 +533,7 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
   const t = useT(story);
   const option = block.items[sub]?.option;
   const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
-  const scan = useProjectScan(field === "condition");
-  const suggestions = useMemo<Suggestion[]>(() => {
-    if (field === "target") return (doc?.facts.labels ?? []).map((label) => ({value: label.name, detail: `L${label.line}`}));
-    if (field === "condition") return scan.variables.map((variable) => ({value: variable.name, detail: variable.type}));
-    return [];
-  }, [field, scan]);
+  const {suggestions, picker} = useOptionPicker(field);
   if (!option) return null;
   const subs = block.items.flatMap((item, at) => (item.option ? [at] : []));
   const order = subs.indexOf(sub);
@@ -526,6 +598,7 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       caret={editing.caret}
       nonce={editing.nonce}
       suggestions={suggestions}
+      picker={picker}
       completeWord={field === "condition"}
       mono={field !== "text"}
       placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : undefined}
