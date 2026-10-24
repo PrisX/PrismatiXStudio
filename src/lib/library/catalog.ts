@@ -119,7 +119,7 @@ export function libraryAssetKey(projectPath: string): AssetKey | null {
 }
 
 /** The library files the nodes use, as plan assets (a serif brings its licence). */
-function assetsFor(nodes: readonly StudioNode[]): Plan["assets"] {
+export function assetsFor(nodes: readonly StudioNode[]): Plan["assets"] {
   const files = usedFiles(nodes);
   const assets: Plan["assets"] = [];
   for (const file of files) {

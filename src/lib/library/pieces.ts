@@ -108,6 +108,32 @@ export function inputPanel(ctx: Ctx, style: Style): StudioNode {
   ], {visible: false, bind: {visible: "input.visible"}, modalCapture: true, showTransition: show(ctx, 0.2)});
 }
 
+/**
+ * The Player's notice (`NoticePanel`): when the chapter or the music changes
+ * it slides the panel in from the top for a few seconds with the new title
+ * in ChapterNotice / MusicNotice, on the style's name plate art.
+ */
+export function noticePanel(ctx: Ctx, style: Style): StudioNode {
+  const art = style.art.plate;
+  const w = px(ctx, 640);
+  // Tall enough for both lines (a new chapter often comes with new music).
+  const h = px(ctx, Math.max(art.h, 80));
+  const rect: Rect = {x: px(ctx, 48), y: px(ctx, 40), w, h};
+  const inset = px(ctx, style.id === "pastel" ? 56 : 44);
+  return node("Control", {
+    name: "NoticePanel", runtimeType: "EdgeRevealContainer", ...at(rect), mouseFilter: "Ignore",
+    runtimeProperties: {edge: "Top", revealTrigger: "Manual", revealDistance: rect.y + rect.h, fadeWithReveal: true},
+  }, [
+    picture(ctx, style, "NoticePlate", art, {x: 0, y: 0, w, h}),
+    text(ctx, "ChapterNotice", {x: inset, y: px(ctx, 8), w: w - inset * 2, h: px(ctx, 38)}, "", {
+      size: 25, color: style.plateText, valign: "Center", font: style.font, spacing: 2,
+    }),
+    text(ctx, "MusicNotice", {x: inset, y: px(ctx, 46), w: w - inset * 2, h: px(ctx, 28)}, "", {
+      size: 18, color: style.plateText, valign: "Center", font: style.font, extra: {style: {textColor: style.plateText, opacity: 0.8}},
+    }),
+  ]);
+}
+
 /** Story choices down the middle of the screen (`dialogue.choices`), on the style's choice skin. */
 export function choiceList(ctx: Ctx, style: Style, options: {y?: number} = {}): StudioNode {
   const art = style.art.choice.normal;
