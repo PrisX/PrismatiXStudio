@@ -17,6 +17,13 @@ import {fileUrl} from "@/lib/host/bridge";
 import {align, arrange, arrangeable, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
 import {playerName, playerNameRoles, playerNamesByRoute, runtimeTypeOf} from "@/lib/screens/player-names";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
+import {isHudScreen} from "@/lib/screens/hud-states";
+import {hasWayOut} from "@/lib/screens/hud-checks";
+import {
+  allowedRoles, applyRole, bandIssues, derivedRole, isTopLayer, layerBand, layerCondition, layerRole, layerSection, putInBand, roleDrift, swapPartner,
+  type LayerRole,
+} from "@/lib/screens/layer-roles";
+import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
 import {IconButton, Pill, Section, Segmented, ShortcutKeys} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
@@ -32,6 +39,7 @@ import {
 import {ActionField, type ActionValue} from "./ActionField";
 import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
 import {TextEffectFields, type TextEffectKey} from "./TextEffects";
+import {RoleBadge} from "./layer-ui";
 
 const textEffectKeys: TextEffectKey[] = ["outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic"];
 
@@ -146,6 +154,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
 
   const name = single ? nodeName(single.node) : "";
   const required = single ? playerName(route, name) : null;
+  const hud = useMemo(() => isHudScreen(doc, route), [doc, route]);
   // The screen's single root stands for the screen: its own animations are edited with it.
   const screenRoot = single?.placement === "root" && doc.nodes.length === 1;
   const typeMismatch = required && single && required.types.length > 0 && !required.types.includes(runtimeTypeOf(single.node.type, single.node.props));
@@ -181,6 +190,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
         {!editable && <p className="text-2xs leading-relaxed text-faint-foreground">{t("inspector.readOnly")}</p>}
       </div>
 
+      {single && hud && isTopLayer(doc, single.id) && <LayerRoleSection node={single.node} doc={doc} editable={editable} />}
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
       <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
       {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
@@ -199,6 +209,92 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
       <AccessibilitySection edit={edit} />
       {single && <AdvancedSection edit={edit} node={single.node} />}
     </fieldset>
+  );
+}
+
+// Layer role ---------------------------------------------------------------------
+
+/** A HUD's top-level layer: what it is for, the props that keeps consistent, and its place in the stack. */
+function LayerRoleSection({node, doc, editable}: {node: StudioNode; doc: StudioDocument; editable: boolean}) {
+  const t = useT(screens);
+  const update = useScreenEditor((state) => state.update);
+  const {role, explicit} = layerRole(node, doc);
+  const derived = derivedRole({...node, editor: undefined}, doc);
+  const allowed = allowedRoles(node);
+  const section = layerSection(node, doc);
+  const condition = layerCondition(node, doc);
+  const drift = explicit ? roleDrift(node, role) : [];
+  const band = layerBand(node, doc);
+  const outOfBand = bandIssues(doc).find((issue) => issue.nodeId === node.id);
+  const partner = role === "swap" ? swapPartner(node, doc) : null;
+  const playerNamespaces = useActionCatalog().playerNamespaces;
+  const noExit = role === "modal" && !hasWayOut(node, (id) => playerNamespaces.has(id.slice(0, Math.max(0, id.indexOf(".")))));
+  const separator = t("check.listSeparator");
+  const pick = (next: LayerRole | null) => update((current) => applyRole(current, node.id, next), {select: [node.id]});
+  return (
+    <Section title={t("section.layerRole")} actions={<RoleBadge role={role} explicit={explicit} />}>
+      <div className="flex items-center gap-1.5">
+        <Segmented
+          size="xs"
+          className="min-w-0 flex-1"
+          value={explicit ? role : undefined}
+          options={allowed.map((value) => ({value, label: t(`layerRole.${value}`), title: t(`layerRole.${value}.hint`)}))}
+          onChange={(value) => editable && pick(value)}
+        />
+        <button
+          type="button"
+          disabled={!editable || !explicit}
+          aria-pressed={!explicit}
+          title={t("layerRole.autoHint", {role: t(`layerRole.${derived}`)})}
+          onClick={() => pick(null)}
+          className={cn("h-6 shrink-0 rounded-md border px-2 text-2xs transition-colors", !explicit ? "border-edge-strong bg-surface-3 text-foreground" : "border-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+        >
+          {t("layerRole.auto")}
+        </button>
+      </div>
+      <Hint>{t(`layerRole.${role}.hint`)} {explicit ? null : t("layerRole.autoHint", {role: t(`layerRole.${derived}`)})}</Hint>
+      {node.type === "Modal" && <Hint>{t("layerRole.modalOnly")}</Hint>}
+      <Field label={t("layerRole.shows")}>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+          <span className="truncate">{t(`layers.section.${section}`)}</span>
+          {condition && <span className="truncate font-mono text-2xs text-faint-foreground" title={condition}>{condition}</span>}
+        </span>
+      </Field>
+      <Field label={t("layerRole.sets")}>
+        <span className="block text-2xs leading-snug text-muted-foreground">{t(`layerRole.sets.${role === "swap" ? "base" : role}`)}</span>
+      </Field>
+      {role === "swap" && (
+        <Field label={t("layerRole.swap")}>
+          <span className="block truncate text-2xs text-muted-foreground">{partner ? t("layerRole.partner", {name: nodeName(partner)}) : t("layerRole.noPartner")}</span>
+        </Field>
+      )}
+      <Field label={t("layerRole.band")}>
+        <span className="block text-2xs leading-snug text-muted-foreground">{t(`layerRole.band.${band}` as "layerRole.band.0")}</span>
+      </Field>
+      {drift.length > 0 && (
+        <RoleWarning
+          text={t("layerRole.drift", {keys: drift.join(separator), role: t(`layerRole.${role}`)})}
+          action={editable ? {label: t("layerRole.reapply"), run: () => pick(role)} : undefined}
+        />
+      )}
+      {noExit && <RoleWarning text={t("layerRole.noExit")} />}
+      {outOfBand && (
+        <RoleWarning
+          text={t("layerRole.outOfBand", {names: t("check.names", {names: outOfBand.over.map((item) => item.name).join(separator)})})}
+          action={editable ? {label: t("layerRole.putBack"), run: () => update((current) => putInBand(current, node.id), {select: [node.id]})} : undefined}
+        />
+      )}
+    </Section>
+  );
+}
+
+function RoleWarning({text, action}: {text: string; action?: {label: string; run(): void}}) {
+  return (
+    <div className="flex items-start gap-1.5 rounded-md bg-warning/[0.07] px-2 py-1.5 text-2xs leading-relaxed text-warning" data-testid="role-warning">
+      <TriangleAlert className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />
+      <span className="min-w-0 flex-1">{text}</span>
+      {action && <Button size="xs" variant="ghost" className="-my-0.5 h-5 shrink-0 px-1.5 text-2xs text-warning hover:text-warning" onClick={action.run}>{action.label}</Button>}
+    </div>
   );
 }
 

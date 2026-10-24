@@ -1,14 +1,17 @@
 import {useMemo, useState} from "react";
 import {createPortal} from "react-dom";
-import {Sparkles, Library} from "lucide-react";
+import {BellRing, Check, Layers, Library, ListOrdered, MessageSquareWarning, Sparkles, TextCursorInput, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {styleInfo} from "@/lib/library/styles";
+import {existingHudLayer, hudLayerKinds, hudLayerRoles, screenStyle, type HudLayerKind} from "@/lib/screens/hud-layers";
+import {RoleBadge} from "./layer-ui";
 import {openLibrary} from "@/components/library/store";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
-import {nodeSpecs, type NodeCategory, type NodeType} from "@/lib/screens/model";
+import {nodeName, nodeSpecs, type NodeCategory, type NodeType, type StudioDocument} from "@/lib/screens/model";
 import {patternIds, type PatternId} from "@/lib/screens/library";
 import {SearchInput} from "@/components/studio/primitives";
 import {nodeIcons} from "./icons";
@@ -39,7 +42,70 @@ function DragChip() {
   );
 }
 
-export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPayload): void; editable: boolean}) {
+const hudLayerIcons: Record<HudLayerKind, LucideIcon> = {confirm: MessageSquareWarning, input: TextCursorInput, choices: ListOrdered, notice: BellRing};
+
+/**
+ * Ready-made HUD layers, wired as the Player drives them and placed in
+ * their band; one the screen already has selects it instead.
+ */
+function HudLayers({doc, editable, matches, onInsert, onSelect}: {
+  doc: StudioDocument;
+  editable: boolean;
+  matches(kind: HudLayerKind): boolean;
+  onInsert(payload: InsertPayload): void;
+  onSelect(id: string): void;
+}) {
+  const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
+  const style = useMemo(() => screenStyle(doc), [doc]);
+  const shown = hudLayerKinds.filter(matches);
+  if (shown.length === 0) return null;
+  return (
+    <section>
+      <h3 className="mb-0.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+        <Layers className="size-3" strokeWidth={1.75} /> {t("insert.hudLayers")}
+      </h3>
+      <p className="mb-1.5 px-1 text-2xs leading-snug text-faint-foreground">
+        {style ? t("insert.hudLayersStyled", {style: locale === "en" ? styleInfo[style].name.en : styleInfo[style].name.zh}) : t("insert.hudLayersPlain")}
+      </p>
+      <div className="space-y-1">
+        {shown.map((kind) => {
+          const existing = existingHudLayer(doc, kind);
+          const Icon = hudLayerIcons[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              disabled={!editable}
+              data-testid={`hud-layer-${kind}`}
+              title={existing ? t("hudLayer.existsHint", {name: nodeName(existing)}) : undefined}
+              onClick={() => (existing ? onSelect(existing.id) : onInsert({kind: "hudLayer", id: kind}))}
+              className="flex w-full items-start gap-2.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="text-xs text-foreground">{t(`hudLayer.${kind}`)}</span>
+                  <RoleBadge role={hudLayerRoles[kind]} explicit={false} />
+                  {existing && <span className="ml-auto flex items-center gap-0.5 text-2xs text-faint-foreground"><Check className="size-3" strokeWidth={2} />{t("hudLayer.exists")}</span>}
+                </span>
+                <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{t(`hudLayer.${kind}.hint`)}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
+  onInsert(payload: InsertPayload): void;
+  editable: boolean;
+  /** A HUD screen: offer its ready-made layers. */
+  hudDoc?: StudioDocument | null;
+  onSelect?(id: string): void;
+}) {
   const t = useT(screens);
   const [query, setQuery] = useState("");
   const root = useProject((state) => state.root) ?? "";
@@ -84,6 +150,15 @@ export function InsertPanel({onInsert, editable}: {onInsert(payload: InsertPaylo
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3">
         {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-2xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
+        {hudDoc && (
+          <HudLayers
+            doc={hudDoc}
+            editable={editable}
+            matches={(kind) => !lowered || `${t(`hudLayer.${kind}`)} ${t(`hudLayer.${kind}.hint`)}`.toLowerCase().includes(lowered)}
+            onInsert={onInsert}
+            onSelect={(id) => onSelect?.(id)}
+          />
+        )}
         {patternIds.some(patternMatches) && (
           <section>
             <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">

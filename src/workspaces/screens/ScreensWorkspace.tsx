@@ -2,7 +2,7 @@ import {useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} fro
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
-  Database, Eye, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
+  Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
   Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -27,16 +27,22 @@ import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
-import {cloneWithNewIds, isStudioDocument, nodeName, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
+import {acceptsChildren, cloneWithNewIds, findNode, isStudioDocument, nodeName, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {
   addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, setProps, topLevel, ungroup,
   type AlignEdge, type Arrange,
 } from "@/lib/screens/ops";
 import {regenerate, registerScreen, serializeStudio, syncSplashEntry, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
-import {applyHudState, checkedHudStates, defaultHudState, hudFlags, isHudScreen, sameHudState, type HudState} from "@/lib/screens/hud-states";
+import {applyHudState, checkedHudStates, defaultHudState, hudFlags, hudOverlays, isHudScreen, sameHudState, toggleOverlay, type HudState} from "@/lib/screens/hud-states";
 import {buildHitTree, type ClickContext} from "@/lib/screens/hit-test";
 import {hudChecks, type HudIssue} from "@/lib/screens/hud-checks";
+import {addHudLayer, buildHudLayer, existingHudLayer, type HudLayerKind} from "@/lib/screens/hud-layers";
+import {
+  bandInsertIndex, bandIssues, derivedRole, isTopLayer, layerRoot, layerSection, putInBand, roleBand, sectionStates, topLayers, type LayerSection,
+} from "@/lib/screens/layer-roles";
+import {routeConfirmations} from "@/lib/library/pieces";
+import {copyLibraryAssets} from "@/components/library/apply";
 import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
 import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
@@ -61,6 +67,7 @@ import {issueText, revealSource} from "./ActionField";
 import {actionProblems} from "@/lib/screens/action-catalog";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 import {HiddenInStateNotice, HudStateBar, hudStateLabel} from "./HudStateBar";
+import {FocusBar, clickViewKey, hudModeKeys, hudOverlayKeys} from "./layer-ui";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -580,10 +587,64 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
       resolveScene(doc, {mock: applyHudState(baseMock, state, locale), strings: contract.strings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
     return {name: nodeName(box.node), showing};
   }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, locale, contract.strings]);
+
+  // Focus mode: one top-level layer, previewed in a state where it shows.
+  const focus = useScreenEditor((state) => state.focus);
+  const focusNode = focus && doc ? findNode(doc.nodes, focus.id) ?? null : null;
+  /** A state the layer shows in: the one its section stands for, else the current one, else any. */
+  const stateShowing = useCallback((id: string): HudState | null => {
+    if (!doc) return null;
+    const layer = findNode(doc.nodes, id);
+    const preferred = layer ? sectionStates[layerSection(layer, doc)] : null;
+    const current = settings.preview === "data" ? [hudState] : [];
+    const candidates = [...(preferred ? [preferred] : []), ...current, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
+    return candidates.find((state) => !state.overlays.includes("hidden") &&
+      resolveScene(doc, {mock: applyHudState(baseMock, state, locale), strings: contract.strings, measure: measureText}).byId.get(id)?.shown) ?? null;
+  }, [doc, settings.preview, hudState, baseMock, locale, contract.strings]);
+  const enterFocus = useCallback((id: string) => {
+    const store = useScreenEditor.getState();
+    if (!doc || !findNode(doc.nodes, id)) return;
+    const showing = hud ? stateShowing(id) : null;
+    const change = !!showing && !(settings.preview === "data" && sameHudState(showing, hudState));
+    store.setFocus({id, previous: change && settings.preview === "data" ? hudState : null});
+    if (change) pickHudState(showing!);
+    store.select([id]);
+  }, [doc, hud, stateShowing, settings.preview, hudState, pickHudState]);
+  const exitFocus = useCallback(() => {
+    const store = useScreenEditor.getState();
+    const current = store.focus;
+    if (!current) return;
+    store.setFocus(null);
+    if (current.previous) store.setHudState(entry.path, current.previous);
+  }, [entry.path]);
+  // The layer went away (undo, a file change): nothing to focus on.
+  useEffect(() => {
+    if (focus && doc && !focusNode) useScreenEditor.getState().setFocus(null);
+  }, [focus, doc, focusNode]);
+
+  // A move that puts a layer under a lower band is flagged at once, with the way back.
+  const bands = useRef<{ids: Set<string>; out: Set<string>} | null>(null);
+  useEffect(() => {
+    const store = useScreenEditor.getState();
+    if (!doc || !hud || store.gesture) return;
+    const issues = bandIssues(doc);
+    const before = bands.current;
+    bands.current = {ids: new Set(topLayers(doc).map((node) => node.id)), out: new Set(issues.map((issue) => issue.nodeId))};
+    if (!before || store.cause !== "edit") return;
+    // Only layers that were already there: a new one is placed in its band when inserted.
+    const moved = issues.find((issue) => !before.out.has(issue.nodeId) && before.ids.has(issue.nodeId));
+    if (!moved) return;
+    // Name the layer right above it (lower in the stack's order of bands).
+    const other = moved.over[0]!;
+    toast.warning(t("band.moved", {name: moved.name, role: t(`layerRole.${moved.role}`), other: other.name, otherRole: t(`layerRole.${other.role}`)}), {
+      id: "layer-band", description: t("band.movedDetail"),
+      action: {label: t("layerRole.putBack"), onClick: () => useScreenEditor.getState().update((current) => putInBand(current, moved.nodeId), {select: [moved.nodeId]})},
+    });
+  }, [doc, hud, editorRevision]); // eslint-disable-line react-hooks/exhaustive-deps
   const themeFontPath = (manifest?.assets ?? []).find((asset) => asset.kind === "font")?.source;
   // Text without its own font is drawn in the project's font, as the game's theme does.
   const themeFont = useProjectFont(themeFontPath);
-  const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, design: settings.preview === "design", revision};
+  const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, design: settings.preview === "design", revision, focus: focusNode?.id ?? null};
 
   useEffect(() => {
     if (doc) useCanvasView.getState().setScene(doc.scene.width, doc.scene.height);
@@ -652,18 +713,21 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     const message = issue.kind === "swallow" ? t("check.swallow", {name: issue.names[0]!, states})
       : issue.kind === "covered" ? t("check.covered", {names, cover: issue.cover?.name ?? ""})
       : issue.kind === "trap" ? t("check.trap", {name: issue.names[0]!})
+      : issue.kind === "role" ? t("check.role", {name: issue.names[0]!, role: t(`layerRole.${issue.role ?? "base"}`), keys: (issue.keys ?? []).join(separator)})
+      : issue.kind === "order" ? t("check.order", {name: issue.names[0]!, role: t(`layerRole.${issue.role ?? "base"}`), names: t("check.names", {names: (issue.keys ?? []).join(separator)})})
       : t("check.noAccept", {name: issue.names[0]!});
     const fix = issue.fix;
     const fixName = fix && (fix.nodeId === issue.cover?.nodeId ? issue.cover.name : issue.names[0]!);
+    const fixKind = fix?.kind ?? "ignore";
     return {
       severity: issue.severity, code: issue.code, message, nodeId: issue.nodeId, nodeIds: issue.nodeIds,
       line: owned ? generatedLines.get(issue.nodeId) : undefined,
       details: hud && states ? `${issue.names.join(separator)} · ${states}` : issue.names.join(separator),
-      state: hud ? issue.states[0] : undefined,
+      state: hud && issue.kind !== "order" && issue.kind !== "role" ? issue.states[0] : undefined,
       clickView: issue.kind === "swallow" || issue.kind === "covered",
-      fix: fix && editable ? {label: t("check.fix.ignore"), run: () => {
-        useScreenEditor.getState().update((current) => setProps(current, [fix.nodeId], fix.props), {select: [fix.nodeId]});
-        toast.success(t("check.fixed", {name: fixName ?? ""}));
+      fix: fix && editable ? {label: t(`check.fix.${fixKind}`), run: () => {
+        useScreenEditor.getState().update((current) => (fixKind === "band" ? putInBand(current, fix.nodeId) : setProps(current, [fix.nodeId], fix.props)), {select: [fix.nodeId]});
+        toast.success(t(fixKind === "band" ? "check.fixedBand" : fixKind === "role" ? "check.fixedRole" : "check.fixed", {name: fixName ?? ""}));
       }} : undefined,
     };
   }), [hudIssues, hud, owned, generatedLines, editable, t]);
@@ -708,10 +772,66 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     if (selected) store.select(selected);
   };
 
+  /** Where new nodes go: the chosen parent, kept inside the focused layer in focus mode. */
+  const insertTarget = useCallback((current: StudioDocument, resolved: ResolvedScene, chosen: string | null): string | null => {
+    const focusId = useScreenEditor.getState().focus?.id;
+    const layer = focusId ? findNode(current.nodes, focusId) : undefined;
+    if (!layer) return chosen;
+    let cursor = chosen;
+    while (cursor) {
+      if (cursor === layer.id) return chosen;
+      cursor = resolved.byId.get(cursor)?.parentId ?? null;
+    }
+    return acceptsChildren(layer) ? layer.id : chosen;
+  }, []);
+  /** A node added to the HUD's layer root goes to the top of its band, not over every dialog. */
+  const bandIndex = useCallback((current: StudioDocument, parentId: string | null, node: StudioNode): number | undefined => {
+    if (!hud || parentId !== (layerRoot(current)?.id ?? null)) return undefined;
+    return bandInsertIndex(current, roleBand(derivedRole(node, current), node, current));
+  }, [hud]);
+
+  const insertHudLayer = useCallback(async (kind: HudLayerKind) => {
+    const store = useScreenEditor.getState();
+    if (!store.doc || !store.editable) return;
+    const existing = existingHudLayer(store.doc, kind);
+    if (existing) {
+      store.select([existing.id]);
+      setLeft("layers");
+      return;
+    }
+    const layer = buildHudLayer(kind, store.doc, locale);
+    // Its art and font come with it (a style's pieces), as the library's pieces do.
+    await copyLibraryAssets([layer]).catch(() => undefined);
+    const created: string[] = [];
+    store.update((current) => {
+      const result = addHudLayer(current, layer);
+      created.push(result.id);
+      return result.document;
+    });
+    if (created.length === 0) return;
+    store.select(created);
+    setLeft("layers");
+    const state = sectionStates[layerSection(layer, store.doc)];
+    if (state) pickHudState(state);
+    toast.success(t("hudLayer.added", {name: nodeName(layer)}), {id: "hud-layer"});
+    // The confirmation opens only for the operations player.confirmations lists.
+    const asks = record(useProject.getState().manifest?.settings?.["player.confirmations"] as JsonValue | undefined);
+    const wanted = routeConfirmations[entry.route ?? "hud"];
+    if (kind === "confirm" && wanted && (!asks || Object.keys(asks).length === 0)) {
+      toast(t("hudLayer.confirmations"), {
+        id: "hud-confirmations",
+        action: {label: t("hudLayer.confirmationsOn"), onClick: () => void useProject.getState().updateManifest((manifest) => ({
+          ...manifest, settings: {...manifest.settings, "player.confirmations": {...wanted, ...(record(manifest.settings?.["player.confirmations"] as JsonValue | undefined) ?? {})}},
+        })).then(() => toast.success(t("hudLayer.confirmationsDone"), {id: "hud-confirmations"}))},
+      });
+    }
+  }, [locale, pickHudState, entry.route, t]);
+
   const insert = useCallback(async (payload: InsertPayload, at?: {x: number; y: number}, parentId?: string | null) => {
     if (!doc || !scene || !editable) return;
+    if (payload.kind === "hudLayer") return insertHudLayer(payload.id);
     const scale = Math.min(doc.scene.width / 1920, doc.scene.height / 1080);
-    const target = parentId !== undefined && parentId !== null ? parentId : insertionParent(doc, scene, selection);
+    const target = insertTarget(doc, scene, parentId !== undefined && parentId !== null ? parentId : insertionParent(doc, scene, selection));
     const parentBox = target ? scene.byId.get(target) : undefined;
     // Where the node may sit: its parent's content area (a dialog's panel), else the screen.
     const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
@@ -746,13 +866,13 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
     let created: string[] = [];
     // The image size is read asynchronously: resolve the document as it is now.
     store.update((current) => {
-      const result = addNodes(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), target, [node], placeAt);
+      const result = addNodes(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), target, [node], placeAt, bandIndex(current, target, node));
       created = result.ids;
       return result.document;
     });
     if (created.length) store.select(created);
     setLeft("layers");
-  }, [doc, scene, editable, locale, selection, root, mock, contract.strings]);
+  }, [doc, scene, editable, locale, selection, root, mock, contract.strings, insertHudLayer, insertTarget, bandIndex]);
 
   const copy = () => {
     if (!doc || !scene) return;
@@ -769,8 +889,11 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   const paste = () => {
     const nodes = screenClipboard.get();
     if (!doc || !scene || nodes.length === 0) return;
-    const target = insertionParent(doc, scene, selection);
-    run((current, resolved) => addNodes(current, resolved, target, nodes.map(cloneWithNewIds)));
+    const target = insertTarget(doc, scene, insertionParent(doc, scene, selection));
+    run((current, resolved) => {
+      const copies = nodes.map(cloneWithNewIds);
+      return addNodes(current, resolved, target, copies, undefined, copies.length === 1 ? bandIndex(current, target, copies[0]!) : undefined);
+    });
   };
   // Arrow keys repeat faster than the canvas re-renders: each nudge resolves
   // the document as it is now, and a burst merges into one undo step.
@@ -821,10 +944,33 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         store.select(scene ? [...scene.byId.values()].filter((box) => box.parentId === level && !box.locked).map((box) => box.id) : []);
       }},
       {id: "screens.deselect", title: t("cmd.deselect"), shortcut: "escape", hidden: true, enabled: () => canvasKeys() && (has || !!useScreenEditor.getState().scope), run: () => {
+        // Esc steps out: the selection, then an entered group, then focus mode.
         const store = useScreenEditor.getState();
-        if (store.selection.length) store.select([]);
-        else store.setScope(null);
+        const focusId = store.focus?.id;
+        if (store.selection.length && !(focusId && store.selection.length === 1 && store.selection[0] === focusId)) store.select([]);
+        else if (store.scope && store.scope !== focusId) store.setScope(null);
+        else if (focusId) exitFocus();
       }},
+      {id: "screens.focusLayer", title: t("cmd.focusLayer"), group: group_, icon: Focus, enabled: () => hud && !!doc && selection.length === 1 && isTopLayer(doc, selection[0]!) && !useScreenEditor.getState().focus,
+        run: () => enterFocus(selection[0]!)},
+      {id: "screens.exitFocus", title: t("cmd.exitFocus"), group: group_, enabled: () => !!useScreenEditor.getState().focus, run: exitFocus},
+      {id: "screens.clickView", title: t("cmd.clickView"), icon: Crosshair, shortcut: clickViewKey, group: group_, enabled: canvasKeys, run: toggleClickView},
+      // HUD states by number while working on the canvas: 1-2 the mode, 3-8 the overlays (as the state bar lists them).
+      ...(hud ? [
+        ...(["adv", "nvl"] as const).map((mode) => ({
+          id: `screens.hud.${mode}`, title: t("cmd.hudState", {state: t(`hud.mode.${mode}`)}), shortcut: hudModeKeys[mode], group: group_, enabled: canvasKeys,
+          run: () => pickHudState({...(useScreenEditor.getState().hudStates[entry.path] ?? defaultHudState), mode}),
+        })),
+        ...hudOverlays.map((overlay) => ({
+          id: `screens.hud.${overlay}`, title: t("cmd.hudState", {state: t(`hud.overlay.${overlay}`)}), shortcut: hudOverlayKeys[overlay], group: group_, enabled: canvasKeys,
+          run: () => {
+            const store = useScreenEditor.getState();
+            const current = store.hudStates[entry.path] ?? defaultHudState;
+            const on = store.settings.preview === "data" && current.overlays.includes(overlay);
+            pickHudState(toggleOverlay(current, overlay, !on));
+          },
+        })),
+      ] : []),
       {id: "screens.selectParent", title: t("cmd.selectParent"), shortcut: "shift+enter", group: group_, enabled: () => canvasKeys() && selectedBoxes.length === 1 && !!selectedBoxes[0]!.parentId, run: () => useScreenEditor.getState().select([selectedBoxes[0]!.parentId!])},
       {id: "screens.selectChildren", title: t("cmd.selectChildren"), shortcut: "enter", group: group_, enabled: () => canvasKeys() && selectedBoxes.length === 1 && selectedBoxes[0]!.node.children.length > 0, run: () => {
         const store = useScreenEditor.getState();
@@ -863,7 +1009,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
       {id: "screens.list", title: t("cmd.list"), icon: LayoutTemplate, group: group_, run: () => onOpen(null)},
       {id: "screens.new", title: t("home.new"), icon: Plus, group: group_, run: onNew},
     ];
-  }, [t, editable, selection, scene, doc, insert, selectedLine, tsxPath, canUngroup]);
+  }, [t, editable, selection, scene, doc, insert, selectedLine, tsxPath, canUngroup, hud, enterFocus, exitFocus, pickHudState]);
 
   const menu = (
     <ContextMenuContent className="w-72">
@@ -915,9 +1061,19 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         {left === "screens" ? (
           <ScreenList entries={entries} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
         ) : left === "insert" ? (
-          <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} />
+          <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} hudDoc={hud ? doc : null} onSelect={(id) => {
+            useScreenEditor.getState().select([id]);
+            setLeft("layers");
+          }} />
         ) : doc && scene ? (
-          <LayersPanel doc={doc} scene={scene} route={entry.route} editable={editable} previewing={settings.preview === "data"} />
+          <LayersPanel
+            doc={doc} scene={scene} route={entry.route} editable={editable} previewing={settings.preview === "data"}
+            hud={hud} hudState={hudState} onFocus={enterFocus} onExitFocus={exitFocus}
+            onPreviewSection={(section: LayerSection) => {
+              const state = sectionStates[section];
+              if (state) pickHudState(state);
+            }}
+          />
         ) : (
           <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>
         )}
@@ -952,7 +1108,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
           {settings.preview === "data" && doc && <PreviewDataPopover doc={doc} />}
           <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"}
             onClick={() => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"})} />
-          <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
+          <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} shortcut={clickViewKey} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
           <div className="ml-auto flex items-center gap-0.5">
             <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
             <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
@@ -999,6 +1155,9 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
               setDrift(false);
             }}>{t("banner.useLayout")}</Button>
           </Banner>
+        )}
+        {focusNode && doc && (
+          <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={nodeName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
         )}
         {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data"} onChange={pickHudState} />}
         {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}

@@ -5,6 +5,7 @@ import {screens} from "@/lib/i18n/messages/screens";
 import {hudOverlays, toggleOverlay, type HudMode, type HudOverlay, type HudState} from "@/lib/screens/hud-states";
 import {Segmented} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
+import {hudModeKeys, hudOverlayKeys} from "./layer-ui";
 
 type ScreenKey = typeof screens extends MessageTable<infer K> ? K : never;
 type T = Translate<ScreenKey>;
@@ -26,7 +27,7 @@ export function HudStateBar({state, active, onChange}: {state: HudState; active:
       <Segmented
         size="xs"
         value={active ? state.mode : undefined}
-        options={(["adv", "nvl"] as HudMode[]).map((mode) => ({value: mode, label: t(`hud.mode.${mode}`), title: t(`hud.mode.${mode}.hint`)}))}
+        options={(["adv", "nvl"] as HudMode[]).map((mode) => ({value: mode, label: t(`hud.mode.${mode}`), title: `${t(`hud.mode.${mode}.hint`)} (${hudModeKeys[mode]})`}))}
         onChange={(mode) => onChange({...state, mode})}
       />
       <span className="h-4 w-px shrink-0 bg-edge" />
@@ -38,7 +39,8 @@ export function HudStateBar({state, active, onChange}: {state: HudState; active:
               key={overlay}
               type="button"
               aria-pressed={on}
-              title={t(`hud.overlay.${overlay}.hint`)}
+              title={`${t(`hud.overlay.${overlay}.hint`)} (${hudOverlayKeys[overlay]})`}
+              data-testid={`hud-overlay-${overlay}`}
               onClick={() => onChange(toggleOverlay(state, overlay, !on))}
               className={cn(
                 "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-2xs whitespace-nowrap transition-colors duration-150",

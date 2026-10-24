@@ -58,6 +58,13 @@ export interface EditorState {
   hudStates: Record<string, HudState>;
   /** The canvas shows where a click goes. */
   clickView: boolean;
+  /**
+   * Focus mode: work on one top-level layer. Everything outside it is dimmed
+   * and out of reach; `previous` is the HUD state to go back to.
+   */
+  focus: {id: string; previous: HudState | null} | null;
+  /** What made the last change to the document (a band warning follows edits, not undo). */
+  cause: "edit" | "undo" | "redo" | "external" | "load";
   gesture: StudioDocument | null;
   coalesce: {key: string; at: number} | null;
 
@@ -79,6 +86,7 @@ export interface EditorState {
   /** Previews `state` on the screen at `path`; the state's data replaces overrides of it. */
   setHudState(path: string, state: HudState): void;
   setClickView(on: boolean): void;
+  setFocus(focus: EditorState["focus"]): void;
   close(): void;
 }
 
@@ -108,14 +116,18 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   mockOverrides: {},
   hudStates: {},
   clickView: false,
+  focus: null,
+  cause: "load",
   gesture: null,
   coalesce: null,
 
   load(path, doc, editable) {
     const same = get().path === path;
+    const focus = get().focus;
     set({
       path, doc, editable, past: same ? get().past : [], future: same ? get().future : [], gesture: null, coalesce: null,
-      selection: same && doc ? existing(doc, get().selection) : [], scope: null, hover: null,
+      selection: same && doc ? existing(doc, get().selection) : [], scope: same && focus ? focus.id : null, hover: null,
+      focus: same ? focus : null, cause: "load",
     });
   },
 
@@ -123,7 +135,7 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
     const current = get().doc;
     set({
       doc, past: current ? [...get().past, current].slice(-historyLimit) : get().past, future: [],
-      selection: existing(doc, get().selection),
+      selection: existing(doc, get().selection), cause: "external",
     });
   },
 
@@ -143,6 +155,7 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
       past: merge ? state.past : [...state.past, current].slice(-historyLimit),
       future: [],
       revision: state.revision + 1,
+      cause: "edit",
       coalesce: options?.coalesce ? {key: options.coalesce, at: now} : null,
       ...(options?.select ? {selection: options.select} : {selection: existing(next, state.selection)}),
     }));
@@ -166,7 +179,7 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
       set({gesture: null});
       return;
     }
-    set((state) => ({gesture: null, past: [...state.past, gesture].slice(-historyLimit), future: [], revision: state.revision + 1}));
+    set((state) => ({gesture: null, past: [...state.past, gesture].slice(-historyLimit), future: [], revision: state.revision + 1, cause: "edit"}));
   },
 
   cancel() {
@@ -178,14 +191,14 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
     const {past, doc} = get();
     if (!doc || past.length === 0 || !get().editable) return;
     const previous = past[past.length - 1]!;
-    set((state) => ({doc: previous, past: past.slice(0, -1), future: [doc, ...state.future], revision: state.revision + 1, selection: existing(previous, state.selection), coalesce: null}));
+    set((state) => ({doc: previous, past: past.slice(0, -1), future: [doc, ...state.future], revision: state.revision + 1, selection: existing(previous, state.selection), coalesce: null, cause: "undo"}));
   },
 
   redo() {
     const {future, doc} = get();
     if (!doc || future.length === 0 || !get().editable) return;
     const next = future[0]!;
-    set((state) => ({doc: next, future: future.slice(1), past: [...state.past, doc], revision: state.revision + 1, selection: existing(next, state.selection), coalesce: null}));
+    set((state) => ({doc: next, future: future.slice(1), past: [...state.past, doc], revision: state.revision + 1, selection: existing(next, state.selection), coalesce: null, cause: "redo"}));
   },
 
   select(ids, mode = "replace") {
@@ -205,7 +218,8 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   setHover: (hover) => {
     if (get().hover !== hover) set({hover});
   },
-  setScope: (scope) => set({scope}),
+  // In focus mode the focused layer is the outermost group the canvas works in.
+  setScope: (scope) => set({scope: scope ?? get().focus?.id ?? null}),
 
   setSettings(patch) {
     const settings = {...get().settings, ...patch};
@@ -231,8 +245,9 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   },
 
   setClickView: (clickView) => set({clickView}),
+  setFocus: (focus) => set({focus, scope: focus?.id ?? null}),
 
-  close: () => set({path: null, doc: null, editable: false, past: [], future: [], selection: [], hover: null, scope: null, gesture: null}),
+  close: () => set({path: null, doc: null, editable: false, past: [], future: [], selection: [], hover: null, scope: null, focus: null, gesture: null}),
 }));
 
 // The clipboard holds node trees; pasting gives them new ids.

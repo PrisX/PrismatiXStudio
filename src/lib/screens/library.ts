@@ -129,6 +129,42 @@ function confirmDialog(locale: Locale, scale: number): StudioNode {
   ]);
 }
 
+/** The Story [input] prompt (TextInputPanel / TextInput): the game dims and a card asks for a name. */
+export function inputPanel(locale: Locale, scale: number, width = 1920, height = 1080): StudioNode {
+  const s = (value: number) => Math.round(value * scale);
+  const w = words[locale];
+  const card = {w: s(760), h: s(380)};
+  const x = Math.round((width - card.w) / 2);
+  const y = Math.round((height - card.h) / 2);
+  return node("Group", {
+    name: "TextInputPanel", fill: true, style: {backgroundColor: "#000000A6"}, visible: false, bind: {visible: "input.visible"}, modalCapture: true,
+  }, [
+    node("Group", {name: "TextInputCard", position: [x, y], size: [card.w, card.h], style: {...glass, cornerRadius: s(24)}}, [
+      node("Text", {name: "TextInputPrompt", position: [s(48), s(48)], size: [card.w - s(96), s(48)], fontSize: s(30), horizontalAlignment: "Center", style: {textColor: "#FFFFFFF2"}, bind: {text: "input.prompt"}}),
+      node("TextField", {
+        name: "TextInput", position: [s(48), s(124)], size: [card.w - s(96), s(72)], fontSize: s(30), placeholder: w.field,
+        style: {backgroundColor: "#FFFFFF14", borderWidth: 1, borderColor: "#FFFFFF33", cornerRadius: s(12), textColor: "#FFFFFFEB", focusColor: "#FFFFFFB3"},
+      }),
+      node("Button", {name: "TextInputCancel", position: [s(48), s(268)], size: [s(320), s(68)], text: w.no, fontSize: s(26), style: buttonStyle, action: action("input.cancel"), focusMode: "All"}),
+      node("Button", {name: "TextInputAccept", position: [card.w - s(368), s(268)], size: [s(320), s(68)], text: w.yes, fontSize: s(26), style: {...buttonStyle, backgroundColor: "#FFFFFFE6", hoverBackgroundColor: "#FFFFFFFF", textColor: "#101218FF", hoverTextColor: "#000000FF"}, action: action("input.accept"), focusMode: "All"}),
+    ]),
+  ]);
+}
+
+/** The Player's notice (NoticePanel): it slides in from the top when the chapter or the music changes. */
+export function noticePanel(_locale: Locale, scale: number): StudioNode {
+  const s = (value: number) => Math.round(value * scale);
+  const rect = {x: s(48), y: s(40), w: s(560), h: s(84)};
+  return node("Control", {
+    name: "NoticePanel", runtimeType: "EdgeRevealContainer", position: [rect.x, rect.y], size: [rect.w, rect.h], mouseFilter: "Ignore",
+    runtimeProperties: {edge: "Top", revealTrigger: "Manual", revealDistance: rect.y + rect.h, fadeWithReveal: true},
+  }, [
+    node("Group", {name: "NoticeCard", fill: true, style: {...glass, cornerRadius: s(14)}, mouseFilter: "Ignore"}),
+    node("Text", {name: "ChapterNotice", position: [s(24), s(10)], size: [rect.w - s(48), s(36)], fontSize: s(24), verticalAlignment: "Center", style: {textColor: "#FFFFFFF2"}}),
+    node("Text", {name: "MusicNotice", position: [s(24), s(46)], size: [rect.w - s(48), s(28)], fontSize: s(18), verticalAlignment: "Center", style: {textColor: "#FFFFFFA6"}}),
+  ]);
+}
+
 export type PatternId = "titleMenu" | "messageWindow" | "quickMenu" | "settingsRow" | "confirmDialog" | "saveSlots" | "choiceList" | "backlogList" | "card";
 
 export const patternIds: PatternId[] = ["titleMenu", "messageWindow", "choiceList", "quickMenu", "settingsRow", "confirmDialog", "saveSlots", "backlogList", "card"];
