@@ -542,7 +542,9 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   const baseMock = useMemo(() => defaultMock(locale, uiData), [locale, uiData]);
   const mock = useMemo<MockState | null>(() => {
     if (settings.preview !== "data") return null;
-    const base = hud ? applyHudState(baseMock, hudState, locale) : baseMock;
+    // The state follows the author's sample data (a sample plate shows its plate).
+    const sample = {...baseMock, values: {...baseMock.values, ...mockOverrides}};
+    const base = hud ? applyHudState(sample, hudState, locale) : sample;
     return {...base, values: {...base.values, ...mockOverrides}};
   }, [settings.preview, baseMock, hud, hudState, locale, mockOverrides]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
@@ -1157,7 +1159,8 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
       for (const [key, value] of Object.entries(bind)) {
         const path = typeof value === "string" ? value.replace(/^!/u, "") : str(record(value)?.path);
         if (!path || path.startsWith("item.")) continue;
-        if (key === "text") texts.add(path);
+        // Text and a picture's path take a value; other bindings switch on or off.
+        if (key === "text" || key === "path") texts.add(path);
         else conditions.add(path);
       }
     });

@@ -69,7 +69,7 @@ export function hudFlags(state: HudState): HudFlags {
 
 /** Paths a state sets; picking a state drops the author's overrides of them. */
 export const hudStatePaths = [
-  "dialogue.nvl", "dialogue.hasSpeaker", "dialogue.waiting", "dialogue.choices", "input.visible", "dialog.visible", "dialog.skipNext",
+  "dialogue.nvl", "dialogue.hasSpeaker", "dialogue.hasSpeakerPlate", "dialogue.waiting", "dialogue.choices", "input.visible", "dialog.visible", "dialog.skipNext",
   "hud.auto", "hud.skip", "hud.modeState",
 ];
 
@@ -80,11 +80,15 @@ export function applyHudState(base: MockState, state: HudState, locale: "zh-TW" 
   const auto = has("auto");
   const skip = has("skip");
   const speaker = base.values["dialogue.speaker"];
+  const plate = base.values["dialogue.speakerPlate"];
+  const hasSpeaker = !nvl && typeof speaker === "string" && speaker !== "";
   const sample = base.lists["dialogue.choices"]?.length ? base.lists["dialogue.choices"] : mockText[locale].choices.map((text, index) => ({key: `c${index}`, text, index}));
   const values: Record<string, JsonValue> = {
     ...base.values,
     "dialogue.nvl": nvl,
-    "dialogue.hasSpeaker": !nvl && typeof speaker === "string" && speaker !== "",
+    "dialogue.hasSpeaker": hasSpeaker,
+    // A speaker's own plate shows only while someone speaks.
+    "dialogue.hasSpeakerPlate": hasSpeaker && typeof plate === "string" && plate !== "",
     // The click-wait mark shows while a line waits for a click.
     "dialogue.waiting": !has("choices") && !has("input"),
     "input.visible": has("input"),

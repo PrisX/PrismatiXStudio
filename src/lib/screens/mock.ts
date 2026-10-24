@@ -79,6 +79,9 @@ export function defaultMock(locale: "zh-TW" | "en", uiData: Record<string, JsonV
     "dialogue.text": text.line,
     "dialogue.nvlText": text.nvl,
     "dialogue.hasSpeaker": true,
+    // The speaking character's own name plate (nameStyle.plate), when it has one.
+    "dialogue.speakerPlate": "",
+    "dialogue.hasSpeakerPlate": false,
     "dialogue.waiting": true,
     "chapter.title": text.chapter,
     "chapter.number": "1",

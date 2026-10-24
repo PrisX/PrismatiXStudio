@@ -5,7 +5,7 @@
 // looks for, so it works wherever it is dropped, and each is drawn in its
 // style's own manner (paper and ink, stitched cards, gold filigree).
 
-import type {JsonValue, StudioNode} from "../screens/model.ts";
+import type {JsonValue, Props, StudioNode} from "../screens/model.ts";
 import {
   act, at, button, group, look, node, ornament, picture, px, say, show, skinButton, stack, text, type Ctx, type Rect, type SkinLook,
 } from "./kit.ts";
@@ -213,6 +213,19 @@ export function modeState(ctx: Ctx, style: Style): StudioNode {
   });
 }
 
+/**
+ * A character's own name plate (its nameStyle.plate, which the Player
+ * publishes as dialogue.speakerPlate) in `rect`; the plate art it replaces
+ * shows only while there is none.
+ */
+export function speakerPlate(rect: Rect): StudioNode {
+  return node("Image", {
+    name: "NamePlateCustom", ...at(rect), scaleMode: "Stretch", mouseFilter: "Ignore",
+    bind: {path: "dialogue.speakerPlate"}, visibleWhen: "dialogue.hasSpeakerPlate",
+  });
+}
+export const defaultPlate: Props = {visibleWhen: "!dialogue.hasSpeakerPlate"};
+
 /** A name plate with the Player's Speaker label, hidden during narration. */
 export function namePlate(ctx: Ctx, style: Style, x: number, y: number): StudioNode {
   const art = style.art.plate;
@@ -220,7 +233,8 @@ export function namePlate(ctx: Ctx, style: Style, x: number, y: number): StudioN
   const h = px(ctx, art.h);
   const inset = style.id === "pastel" ? [64, 30] : style.id === "washi" ? [40, 56] : [40, 40];
   return group("NamePlate", {x, y, w, h}, undefined, [
-    picture(ctx, style, "NamePlateArt", art, {x: 0, y: 0, w, h}),
+    picture(ctx, style, "NamePlateArt", art, {x: 0, y: 0, w, h}, defaultPlate),
+    speakerPlate({x: 0, y: 0, w, h}),
     // The plate's art is centred in its image and the Player centres the
     // name on its letters, so the name box is the plate's full height.
     text(ctx, "Speaker", {x: px(ctx, inset[0]!), y: 0, w: w - px(ctx, inset[0]! + inset[1]!), h}, "", {

@@ -6,7 +6,7 @@
 
 import type {StudioDocument, StudioNode} from "../screens/model.ts";
 import {group, node, ornament, picture, px, screenDocument, show, text, type Ctx, type Rect} from "./kit.ts";
-import {choiceList, confirmDialog, inputPanel, modeState, namePlate, nvlPanel, quickMenu, quickMenuWidth, waitGlyph} from "./pieces.ts";
+import {choiceList, confirmDialog, defaultPlate, inputPanel, modeState, namePlate, nvlPanel, quickMenu, quickMenuWidth, speakerPlate, waitGlyph} from "./pieces.ts";
 import {styles, type Style} from "./styles.ts";
 
 function dialogue(ctx: Ctx, style: Style, rect: Rect, size = 31): StudioNode {
@@ -53,7 +53,8 @@ export function hudWashiBand(ctx: Ctx): StudioDocument {
     group("MessageWindow", {x: 0, y: top, w: ctx.w, h: ctx.h - top}, undefined, [
       picture(ctx, style, "WindowPaper", style.art.window, {x: -px(ctx, 24), y: 0, w: ctx.w + px(ctx, 48), h: ctx.h - top + px(ctx, 24)}),
       group("NameLine", {x: left - px(ctx, 52), y: px(ctx, 40), w: px(ctx, 700), h: px(ctx, 48)}, undefined, [
-        ornament(ctx, style, "NameSeal", {file: "seal-round.png", w: 40, h: 40, scale: 2}, 0, px(ctx, 6), {}, 0.9),
+        ornament(ctx, style, "NameSeal", {file: "seal-round.png", w: 40, h: 40, scale: 2}, 0, px(ctx, 6), defaultPlate, 0.9),
+        speakerPlate({x: -px(ctx, 24), y: -px(ctx, 18), w: px(ctx, 420), h: px(ctx, 84)}),
         text(ctx, "Speaker", {x: px(ctx, 52), y: 0, w: px(ctx, 640), h: px(ctx, 48)}, "", {size: 32, color: style.accent, valign: "Center", font: style.font, spacing: 4}),
       ], {visibleWhen: "dialogue.hasSpeaker"}),
       dialogue(ctx, style, {x: left, y: px(ctx, 96), w: ctx.w - left * 2, h: px(ctx, 134)}),
@@ -90,7 +91,8 @@ export function hudPastelBalloon(ctx: Ctx): StudioDocument {
       waitGlyph(ctx, style, win.w - px(ctx, 104), px(ctx, 168)),
     ], {showTransition: show(ctx, 0.4, {y: 24, ease: "back"})}),
     group("NamePlate", {x: Math.round((ctx.w - ribbonW) / 2), y: win.y - px(ctx, 44), w: ribbonW, h: px(ctx, 84)}, undefined, [
-      ornament(ctx, style, "NameRibbon", {file: "ribbon.png", w: 360, h: 84, scale: 2}, 0, 0),
+      ornament(ctx, style, "NameRibbon", {file: "ribbon.png", w: 360, h: 84, scale: 2}, 0, 0, defaultPlate),
+      speakerPlate({x: 0, y: 0, w: ribbonW, h: px(ctx, 84)}),
       text(ctx, "Speaker", {x: px(ctx, 40), y: px(ctx, 8), w: ribbonW - px(ctx, 80), h: px(ctx, 56)}, "", {size: 29, color: "#FFFFFFFF", align: "Center", valign: "Center", spacing: 2}),
     ], {visibleWhen: "dialogue.hasSpeaker", showTransition: show(ctx, 0.3, {y: 10, ease: "back"})}),
     quickMenu(ctx, style, ctx.w - px(ctx, 40), px(ctx, 28)),
@@ -124,8 +126,9 @@ export function hudNocturneCinema(ctx: Ctx): StudioDocument {
       group("Shadow", {x: 0, y: 0, w: ctx.w, h: px(ctx, 150)}, {backgroundColor: "#05070F00", gradientColor: "#05070FD9", gradientDirection: "vertical"}, [], {mouseFilter: "Ignore"}),
       group("ShadowBody", {x: 0, y: px(ctx, 150), w: ctx.w, h: ctx.h - top - px(ctx, 150)}, {backgroundColor: "#05070FD9", gradientColor: "#05070FF7", gradientDirection: "vertical"}, [], {mouseFilter: "Ignore"}),
       group("NameLine", {x: left, y: px(ctx, 70), w: column, h: px(ctx, 80)}, undefined, [
+        speakerPlate({x: Math.round((column - px(ctx, 420)) / 2), y: -px(ctx, 19), w: px(ctx, 420), h: px(ctx, 84)}),
         text(ctx, "Speaker", {x: 0, y: 0, w: column, h: px(ctx, 46)}, "", {size: 32, color: "#EAD39EFF", align: "Center", valign: "Center", font: style.font, spacing: 8}),
-        ornament(ctx, style, "NameDivider", {file: "divider.png", w: 560, h: 36, scale: 2}, Math.round((column - dividerW) / 2), px(ctx, 48), {size: [dividerW, px(ctx, 27)]}),
+        ornament(ctx, style, "NameDivider", {file: "divider.png", w: 560, h: 36, scale: 2}, Math.round((column - dividerW) / 2), px(ctx, 48), {size: [dividerW, px(ctx, 27)], ...defaultPlate}),
       ], {visibleWhen: "dialogue.hasSpeaker"}),
       dialogue(ctx, style, {x: left, y: px(ctx, 158), w: column, h: px(ctx, 136)}),
       waitGlyph(ctx, style, left + column + px(ctx, 12), px(ctx, 256)),

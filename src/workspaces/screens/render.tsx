@@ -435,7 +435,11 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       );
     }
     case "Image": {
-      const url = assetUrl(context, str(props.path) ?? str(runtime?.path));
+      // A picture bound to data (a character's name plate) shows the preview's value.
+      const bound = record(props.bind)?.path;
+      const boundPath = typeof bound === "string" ? bound : str(record(bound)?.path);
+      const data = boundPath && context.mock ? lookup(context.mock, boundPath, box.item) : undefined;
+      const url = assetUrl(context, (typeof data === "string" && data ? data : undefined) ?? str(props.path) ?? str(runtime?.path));
       const region = Array.isArray(props.region) ? props.region as number[] : undefined;
       const opacity = typeof props.opacity === "number" ? props.opacity : undefined;
       if (url && nineSlice(props)) return <SlicedFill url={url} slice={nineSlice(props)!} opacity={opacity} />;
