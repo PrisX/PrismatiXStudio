@@ -61,6 +61,8 @@ export interface Style {
   onAccent: string;
   /** Text on the name plate. */
   plateText: string;
+  /** The name's outline (design px, colour), so it reads on the plate and in any character colour. */
+  nameOutline: [number, string];
   /** Text colours of buttons drawn on the style's surfaces. */
   buttonText: string;
   buttonHover: string;
@@ -111,6 +113,7 @@ const washi: Style = {
   accent: "#BC3B26FF",
   onAccent: "#FBF4E6FF",
   plateText: "#F6EEDCFF",
+  nameOutline: [2, "#14110DFF"],
   buttonText: "#27221EFF",
   buttonHover: "#F6EEDCFF",
   halo: "#F3ECDCE6",
@@ -150,6 +153,7 @@ const pastel: Style = {
   accent: "#E0688AFF",
   onAccent: "#FFFFFFFF",
   plateText: "#FFFFFFFF",
+  nameOutline: [3, "#A8456AFF"],
   buttonText: "#4E3A52FF",
   buttonHover: "#E0688AFF",
   halo: "#FFFFFFE6",
@@ -190,6 +194,7 @@ const nocturne: Style = {
   accent: "#C9A45CFF",
   onAccent: "#0B0F1CFF",
   plateText: "#EAD39EFF",
+  nameOutline: [2, "#05070FFF"],
   buttonText: "#E6D7B4FF",
   buttonHover: "#FFF4D6FF",
   halo: "#05070FE6",

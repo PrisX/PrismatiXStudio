@@ -226,19 +226,27 @@ export function speakerPlate(rect: Rect): StudioNode {
 }
 export const defaultPlate: Props = {visibleWhen: "!dialogue.hasSpeakerPlate"};
 
+/** A soft drop shadow under a speaker's name, with the style's outline keeping it legible. */
+export function nameShadow(ctx: Ctx): Props {
+  return {textShadow: {color: "#00000059", x: 0, y: px(ctx, 2), blur: px(ctx, 3)}};
+}
+
 /** A name plate with the Player's Speaker label, hidden during narration. */
 export function namePlate(ctx: Ctx, style: Style, x: number, y: number): StudioNode {
   const art = style.art.plate;
   const w = px(ctx, art.w);
   const h = px(ctx, art.h);
-  const inset = style.id === "pastel" ? [64, 30] : style.id === "washi" ? [40, 56] : [40, 40];
+  // The same inset on both sides, so the name sits in the middle of the
+  // plate (Pastel's heart is narrower than the inset).
+  const inset = px(ctx, style.id === "pastel" ? 64 : 48);
   return group("NamePlate", {x, y, w, h}, undefined, [
     picture(ctx, style, "NamePlateArt", art, {x: 0, y: 0, w, h}, defaultPlate),
     speakerPlate({x: 0, y: 0, w, h}),
     // The plate's art is centred in its image and the Player centres the
     // name on its letters, so the name box is the plate's full height.
-    text(ctx, "Speaker", {x: px(ctx, inset[0]!), y: 0, w: w - px(ctx, inset[0]! + inset[1]!), h}, "", {
+    text(ctx, "Speaker", {x: inset, y: 0, w: w - inset * 2, h}, "", {
       size: style.id === "pastel" ? 28 : 30, color: style.plateText, align: "Center", valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 4 : 2,
+      outline: style.nameOutline, extra: nameShadow(ctx),
     }),
   ], {visibleWhen: "dialogue.hasSpeaker", showTransition: show(ctx, 0.25, {x: -10, ease: "cubic"})});
 }
