@@ -3,6 +3,7 @@ import {AlertTriangle, Eraser} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {cast} from "@/lib/i18n/messages/cast";
+import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import type {CharacterDocument, NameStyle} from "@/lib/project/types";
 import type {CastIssue} from "@/lib/cast/character";
@@ -11,7 +12,7 @@ import type {CharacterHandle} from "@/lib/cast/edit";
 import {uiDataOf} from "@/lib/screens/client";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
 import {union, type Rect} from "@/lib/screens/layout";
-import {newId, type JsonValue, type StudioDocument} from "@/lib/screens/model";
+import {newId, walk, type JsonValue, type StudioDocument} from "@/lib/screens/model";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {ColorInput, Field, Picker} from "@/components/studio/fields";
 import {IconButton, Section} from "@/components/studio/primitives";
@@ -42,6 +43,17 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
   const legacy = style.color === undefined && doc.nameColor !== undefined;
   const fonts = useProjectFiles("font");
   const hud = useProjectHud();
+  // The HUD's Speaker label is the look this overrides; its colour is what an unset colour shows.
+  const hudColor = useMemo(() => {
+    let found: string | undefined;
+    if (hud) walk(hud.nodes, (node) => {
+      if (node.props.name !== "Speaker") return;
+      const value = (node.props.style as {textColor?: unknown} | undefined)?.textColor;
+      if (typeof value === "string") found = value;
+      return false;
+    });
+    return found;
+  }, [hud]);
   const change = (next: NameStyleChange, coalesce?: string) => update((current) => updateNameStyle(current, next), {coalesce: coalesce ? `nameStyle.${coalesce}` : undefined});
 
   return (
@@ -58,7 +70,7 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
     >
       <NamePreview doc={doc} hud={hud} />
       <Field label={t("nameStyle.color")} hint={legacy ? t("nameStyle.fromNameColor") : undefined}>
-        <ColorInput value={color} alpha placeholder="#F2E6C9" swatches={nameSwatches} onCommit={(value) => change({color: normalizeColor(value)}, "color")} />
+        <ColorInput value={color} alpha placeholder={hudColor ?? "#F2E6C9"} swatches={nameSwatches} onCommit={(value) => change({color: normalizeColor(value)}, "color")} />
       </Field>
       <TextEffectFields
         values={Object.fromEntries(Object.entries(effectFields).map(([key, field]) => [key, style[field] as JsonValue | undefined]))}
@@ -87,7 +99,10 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
           <AlertTriangle className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />{t(issue.key, issue.values)}
         </p>
       ))}
-      <p className="text-2xs leading-relaxed text-faint-foreground">{t("nameStyle.hint")}</p>
+      <p className="text-2xs leading-relaxed text-faint-foreground">
+        {t("nameStyle.hint")}{" "}
+        {hud && <button type="button" className="text-blue hover:underline" onClick={() => useNav.getState().show({workspace: "screens", item: "hud"})}>{t("nameStyle.editHud")}</button>}
+      </p>
     </Section>
   );
 }

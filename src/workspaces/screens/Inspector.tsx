@@ -8,6 +8,7 @@ import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useProject} from "@/lib/project/store";
+import {SpeakerOverrides} from "./SpeakerOverrides";
 import {useScreenContract, uiDataOf} from "@/lib/screens/client";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {union, type Rect} from "@/lib/screens/layout";
@@ -194,6 +195,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
       <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
       {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
+      {single && hud && single.node.props.name === "Speaker" && <SpeakerOverrides />}
       {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} boxes={boxes} />}
       <AppearanceSection edit={edit} type={type} theme={doc.scene.extra?.theme} />
       {type && ["Image", "TextureButton", "KeyBindingButton", "WheelBindingButton", "Toggle", "Radio", "Slider", "Motion", "SpriteText"].includes(type) && <MediaSection edit={edit} type={type} boxes={boxes} scene={scene} />}
