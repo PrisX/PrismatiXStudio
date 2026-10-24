@@ -44,6 +44,19 @@ export const useCommands = create<CommandState>((set, get) => ({
   },
 }));
 
+const ranListeners = new Set<(command: Command) => void>();
+
+/** Called after any command runs, from its key or from the palette (the Story tutorial watches these). */
+export function onCommandRun(listener: (command: Command) => void): () => void {
+  ranListeners.add(listener);
+  return () => void ranListeners.delete(listener);
+}
+
+export function runCommand(command: Command) {
+  command.run();
+  for (const listener of ranListeners) listener(command);
+}
+
 /** Registers commands for as long as the calling component is mounted. */
 export function useRegisterCommands(factory: () => Command[], deps: unknown[]) {
   const factoryRef = useRef(factory);
@@ -113,7 +126,7 @@ export function installGlobalShortcuts(): () => void {
       if (typing && !command.allowInInput) continue;
       if (command.enabled && !command.enabled()) continue;
       event.preventDefault();
-      command.run();
+      runCommand(command);
       return;
     }
   };
