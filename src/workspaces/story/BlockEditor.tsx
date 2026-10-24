@@ -2,8 +2,15 @@ import {useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from 
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   AlertTriangle, Code, CopyPlus, FileCode2, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
-  Redo2, Search, Trash2, Undo2,
+  Redo2, Search, Trash2, UnfoldHorizontal, Undo2,
 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  defaultView, densityMetrics, densityOrder, dragWidth, presetOf, presetWidth, widthPresetOrder, type Density, type WidthPreset,
+} from "@/lib/story/editor-view";
+import {loadEditorView, useEditorView} from "./view-settings";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
@@ -97,6 +104,10 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const history = useHistoryFlags(path);
   const [undoable, redoable] = history.split("|").map((value) => value === "true");
+  const view = useEditorView();
+  useEffect(() => {
+    void loadEditorView();
+  }, []);
 
   const starts = doc?.starts ?? [0];
   const first = Math.min(anchor, focus);
@@ -302,9 +313,17 @@ export function BlockEditor({path, text, scene, loading, error}: {
                 event.preventDefault();
                 pasteText(event.clipboardData.getData("text/plain"));
               }}
-              className="relative mx-auto w-full max-w-[920px] outline-none"
-              style={{height: virtualizer.getTotalSize()}}
+              data-density={view.density}
+              className="relative mx-auto w-full outline-none"
+              style={{
+                height: virtualizer.getTotalSize(),
+                maxWidth: view.width ?? undefined,
+                ["--story-row-py" as string]: `${densityMetrics[view.density].rowPadding}px`,
+                ["--story-leading" as string]: String(densityMetrics[view.density].leading),
+              }}
             >
+              <ColumnEdge edge="left" scroller={scrollRef} />
+              <ColumnEdge edge="right" scroller={scrollRef} />
               {loading && <LoadingRows />}
               {emptyScene && (
                 <div className="absolute inset-x-0 top-10">
@@ -372,6 +391,90 @@ export function BlockEditor({path, text, scene, loading, error}: {
 }
 
 const noProblems: Diagnostic[] = [];
+
+/**
+ * One edge of the writing column: drag to resize it (it stays centred, so it
+ * grows on both sides), double-click for the default width. The keyboard
+ * sets it from the View menu and the command palette.
+ */
+function ColumnEdge({edge, scroller}: {edge: "left" | "right"; scroller: React.RefObject<HTMLDivElement | null>}) {
+  const t = useT(story);
+  const width = useEditorView((state) => state.width);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("view.width")}
+      aria-valuenow={width ?? undefined}
+      title={t("view.resize")}
+      data-no-select=""
+      className={cn(
+        // Inside the rows' 8px side padding, so the column never overflows the panel.
+        "group/edge absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none",
+        edge === "left" ? "left-0" : "right-0",
+      )}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const target = event.currentTarget;
+        const column = target.parentElement;
+        if (!column) return;
+        target.setPointerCapture(event.pointerId);
+        const startX = event.clientX;
+        const start = column.getBoundingClientRect().width;
+        const available = (scroller.current?.clientWidth ?? start) - 16;
+        const move = (moveEvent: PointerEvent) => useEditorView.getState().setWidth(dragWidth(start, moveEvent.clientX - startX, edge, available));
+        const up = () => {
+          target.removeEventListener("pointermove", move);
+          target.removeEventListener("pointerup", up);
+        };
+        target.addEventListener("pointermove", move);
+        target.addEventListener("pointerup", up);
+      }}
+      onDoubleClick={() => useEditorView.getState().setWidth(defaultView.width)}
+    >
+      <span className="sticky top-1/3 mx-auto block h-16 w-[3px] rounded-full bg-white/0 transition-colors duration-150 group-hover/edge:bg-white/20 group-active/edge:bg-blue/60" />
+    </div>
+  );
+}
+
+/** Width presets and row density for the block list (per user; also in the command palette). */
+function ViewMenu() {
+  const t = useT(story);
+  const width = useEditorView((state) => state.width);
+  const density = useEditorView((state) => state.density);
+  const preset = presetOf(width);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton icon={UnfoldHorizontal} label={t("view.menu")} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="glass-strong w-52 border-white/10">
+        <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("view.width")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={preset} onValueChange={(value) => useEditorView.getState().setWidth(presetWidth(value as WidthPreset))}>
+          {widthPresetOrder.map((item) => (
+            <DropdownMenuRadioItem key={item} value={item} className="text-xs">
+              {t(`view.width.${item}`)}
+              {item !== "full" && <span className="ml-auto font-mono text-2xs text-faint-foreground">{presetWidth(item)}</span>}
+            </DropdownMenuRadioItem>
+          ))}
+          {preset === "custom" && width !== null && (
+            <DropdownMenuRadioItem value="custom" disabled className="text-xs">{t("view.width.custom", {width})}</DropdownMenuRadioItem>
+          )}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("view.density")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={density} onValueChange={(value) => useEditorView.getState().setDensity(value as Density)}>
+          {densityOrder.map((item) => (
+            <DropdownMenuRadioItem key={item} value={item} className="text-xs">{t(`view.density.${item}`)}</DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <p className="px-2 py-1 text-2xs leading-snug text-faint-foreground">{t("view.resize")}</p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 function LoadingRows() {
   return (
@@ -495,6 +598,7 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
       <IconButton icon={Plus} label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
       <IconButton icon={GraduationCap} label={tt("title")} active={tutorialOpen} onClick={() => (tutorialOpen ? useTutorial.getState().hide() : useTutorial.getState().show())} />
       <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={openCheatsheet} />
+      {mode === "blocks" && <ViewMenu />}
       <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
       <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
     </header>
