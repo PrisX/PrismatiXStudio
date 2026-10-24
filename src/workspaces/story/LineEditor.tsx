@@ -24,6 +24,7 @@ import {menuKey} from "./InsertMenu";
 import {MarkupOverlay, TriggerOverlay} from "./Markup";
 import {SpeakerMenu, speakerMenuChoice, speakerMenuMove, speakerMenuNumber} from "./SpeakerPicker";
 import {unquote} from "./media";
+import {tutorialEvent} from "@/lib/story/tutorial/events";
 
 // One line of prose being written: a transparent textarea over the same text
 // with its tags tinted. It commits while typing (debounced), on leaving, and
@@ -259,6 +260,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
    */
   const pickSpeaker = (value: string | null | undefined, asBlock = false) => {
     if (value === undefined) return;
+    tutorialEvent({type: "suggestion", what: "speaker"});
     const purpose = useEditor.getState().speakerMenu;
     localRef.current = "";
     setLocal("");
@@ -369,6 +371,8 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     }
     if (mod && event.code === "Space") {
       handled();
+      // The same as the story.insert command, which this key runs outside a line.
+      tutorialEvent({type: "command", id: "story.insert"});
       if (mode === "draft") {
         if (empty) setText("/");
         else if (commitDraft("next")) updateDraft({text: "/"});
@@ -557,6 +561,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         rows={1}
         spellCheck={false}
         data-line-editor=""
+        data-tour="story-line"
         onChange={(event) => {
           lastSelection.current = [event.target.selectionStart, event.target.selectionEnd];
           setText(event.target.value);

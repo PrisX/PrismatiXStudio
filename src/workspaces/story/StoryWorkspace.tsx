@@ -6,6 +6,7 @@ import {story} from "@/lib/i18n/messages/story";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {useStoryDocument} from "@/lib/story/document";
+import {useTutorial} from "@/lib/story/tutorial/store";
 import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
 import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
 import {bindDoc, doc, resetForPath, revealLabel, revealLine, storySceneHistory, useEditor} from "./controller";
@@ -15,9 +16,11 @@ import {JumpDialog, NewSceneDialog} from "./Dialogs";
 import {Inspector} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
 import {stopPreview} from "./media";
+import {TutorialOffer, TutorialPanel} from "./TutorialPanel";
 
 // 劇本: scene navigator | block editor | inspector with a live stage. Three
-// glass panels on the 8px gutter; the side panels resize and collapse.
+// glass panels on the 8px gutter; the side panels resize and collapse. While
+// the Story tutorial runs, its panel takes the navigator's place.
 
 function storageKey(root: string) {
   return `prismatix.story.last:${root}`;
@@ -78,6 +81,7 @@ export default function StoryWorkspace() {
   const reveal = useNav((state) => state.reveal);
   const navOpen = useEditor((state) => state.navOpen);
   const inspectorOpen = useEditor((state) => state.inspectorOpen);
+  const tutorialOpen = useTutorial((state) => state.open);
   const [path, setPath] = useState<string | null>(null);
   const [newScene, setNewScene] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -171,7 +175,18 @@ export default function StoryWorkspace() {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      {navOpen ? (
+      {tutorialOpen ? (
+        <>
+          <Panel style={{width: Math.max(300, navWidth)}} className="shrink-0">
+            <TutorialPanel />
+          </Panel>
+          <Gutter onDrag={(delta) => setNavWidth((width) => {
+            const next = Math.max(300, Math.min(480, Math.max(300, width) + delta));
+            writeValue("prismatix.story.navWidth", String(next));
+            return next;
+          })} />
+        </>
+      ) : navOpen ? (
         <>
           <Panel style={{width: navWidth}} className="shrink-0">
             <Navigator
@@ -183,6 +198,7 @@ export default function StoryWorkspace() {
               onNewScene={() => setNewScene(true)}
               onDeleteScene={setDeleting}
             />
+            <TutorialOffer />
           </Panel>
           <Gutter onDrag={(delta) => setNavWidth((width) => {
             const next = Math.max(180, Math.min(420, width + delta));

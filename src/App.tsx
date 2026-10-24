@@ -1,11 +1,13 @@
 import {lazy, Suspense, useEffect, useState} from "react";
-import {BookOpen, Compass, Database, Keyboard, Languages, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, Compass, Database, GraduationCap, Keyboard, Languages, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {help} from "@/lib/i18n/messages/help";
+import {tutorial} from "@/lib/i18n/messages/tutorial";
+import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
 import {useNav, type WorkspaceId} from "@/lib/nav";
@@ -40,6 +42,7 @@ function AppCommands() {
   const t = useT(common);
   const th = useT(help);
   const tl = useT(library);
+  const tt = useT(tutorial);
   const root = useProject((state) => state.root);
   // First project ever opened: offer the tour once, without getting in the way.
   useEffect(() => {
@@ -59,6 +62,8 @@ function AppCommands() {
       run: () => useHelp.getState().setCheatsheetOpen(true)},
     {id: "help.tour", title: th("tour"), icon: Compass, group: t("palette.group.general"),
       enabled: () => root !== null, run: () => useHelp.getState().startTour()},
+    {id: "help.storyTutorial", title: tt("open"), icon: GraduationCap, keywords: tt("keywords"), group: t("palette.group.general"),
+      enabled: () => root !== null, run: () => useTutorial.getState().show()},
     {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
       run: () => useNav.getState().setPaletteOpen(true)},
     {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,
@@ -97,7 +102,7 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, tl, root]);
+  ], [t, th, tl, tt, root]);
   return null;
 }
 

@@ -148,7 +148,7 @@ function StageThumbnail({blocks, index, line}: {blocks: StoryBlock[]; index: num
     !state.images.some((image) => resolve("bg", image.asset)) &&
     state.characters.length === 0 && !state.dialogue && !(state.nvl && state.nvl.length > 0);
   return (
-    <div className="hairline-t shrink-0 p-3">
+    <div data-tour="story-stage" className="hairline-t shrink-0 p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-xs font-semibold text-foreground">{t("inspector.stage")}</span>
         <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>

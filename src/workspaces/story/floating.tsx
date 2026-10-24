@@ -6,8 +6,10 @@ import {cn} from "@/lib/utils";
 // drawn in a portal so the scrolling block list never clips it. Elements
 // inside carry `data-story-keep` so editors know focus has not really left.
 
-export function FloatingPanel({anchor, children, className, placement = "below", offset = 6, width, align = "start"}: {
+export function FloatingPanel({anchor, children, className, placement = "below", offset = 6, width, align = "start", tour}: {
   anchor: HTMLElement | null;
+  /** `data-tour` name, for the tour and the Story tutorial to point at. */
+  tour?: string;
   children: ReactNode;
   className?: string;
   placement?: "below" | "above";
@@ -58,6 +60,7 @@ export function FloatingPanel({anchor, children, className, placement = "below",
     <div
       ref={panel}
       data-story-keep=""
+      data-tour={tour}
       className={cn("glass-strong fixed z-50 rounded-lg text-popover-foreground", !position && "invisible", className)}
       style={{left: position?.left ?? 0, top: position?.top ?? 0, width}}
       onMouseDown={(event) => {

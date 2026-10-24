@@ -1,4 +1,4 @@
-import type {StoryArg} from "./model";
+import type {StoryArg} from "./model.ts";
 
 // Command arguments, split exactly as the Authoring SDK splits them: by ASCII
 // whitespace outside quotes, `[...]` and `{...}`.

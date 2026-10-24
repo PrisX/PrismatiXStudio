@@ -1,4 +1,4 @@
-import {formatArgs, parseArgs, tokenize} from "./args";
+import {formatArgs, parseArgs, tokenize} from "./args.ts";
 import {
   blockId,
   type ChoiceItem,
@@ -6,7 +6,7 @@ import {
   type StoryArg,
   type StoryBlock,
   type StoryDocumentModel,
-} from "./model";
+} from "./model.ts";
 
 // Mirrors parseStory in @prismatix/authoring-sdk (story.ts) line for line, but
 // keeps every source line so the document can be written back unchanged.

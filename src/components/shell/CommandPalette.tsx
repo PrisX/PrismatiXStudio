@@ -3,7 +3,7 @@ import {FileText, UserRound} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useNav} from "@/lib/nav";
-import {useCommands} from "@/lib/commands";
+import {runCommand, useCommands} from "@/lib/commands";
 import {useProject} from "@/lib/project/store";
 import {workspaces} from "@/workspaces/registry";
 import {
@@ -47,7 +47,7 @@ export function CommandPalette() {
             {items.map((command) => {
               const Icon = command.icon;
               return (
-                <CommandItem key={command.id} value={`${command.title} ${command.keywords ?? ""} ${command.id}`} onSelect={() => run(command.run)}>
+                <CommandItem key={command.id} value={`${command.title} ${command.keywords ?? ""} ${command.id}`} onSelect={() => run(() => runCommand(command))}>
                   {Icon && <Icon strokeWidth={1.75} />}
                   <span>{command.title}</span>
                   {command.shortcut && <ShortcutKeys shortcut={command.shortcut} className="ml-auto" />}

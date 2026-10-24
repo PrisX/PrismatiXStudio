@@ -19,6 +19,58 @@ function sameRect(a: DOMRect | null, b: DOMRect) {
   return a !== null && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
 }
 
+/** The first of `names` (`[data-tour="…"]`) that is on screen. */
+export function tourTarget(names: readonly string[]): Element | null {
+  for (const name of names) {
+    const element = document.querySelector(`[data-tour="${name}"]`);
+    if (element && element.getClientRects().length > 0) return element;
+  }
+  return null;
+}
+
+/** Where the first of `names` on screen is, followed every frame (panels resize, menus come and go). */
+export function useTargetRect(names: readonly string[] | null): DOMRect | null {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const key = names?.join("|") ?? "";
+  useEffect(() => {
+    setRect(null);
+    if (!key) return;
+    const list = key.split("|");
+    let frame = 0;
+    const tick = () => {
+      const next = tourTarget(list)?.getBoundingClientRect() ?? null;
+      setRect((current) => (next === null ? null : sameRect(current, next) ? current : next));
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [key]);
+  return rect;
+}
+
+/**
+ * The lit outline around a target. `dim` darkens everything else (the tour,
+ * which owns the window); without it the ring only points, and the page
+ * stays usable (the Story tutorial).
+ */
+export function Spotlight({rect, pad, dim}: {rect: DOMRect; pad: number; dim: boolean}) {
+  return (
+    <div
+      aria-hidden
+      className={cn("pointer-events-none rounded-xl transition-[top,left,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]", dim ? "absolute" : "fixed z-[60]")}
+      style={{
+        top: rect.top - pad,
+        left: rect.left - pad,
+        width: rect.width + pad * 2,
+        height: rect.height + pad * 2,
+        boxShadow: dim
+          ? "0 0 0 1px rgb(255 255 255 / 0.22), 0 0 0 9999px rgb(0 0 0 / 0.66)"
+          : "0 0 0 1px rgb(255 255 255 / 0.5), 0 0 0 5px rgb(255 255 255 / 0.07), 0 0 24px 2px rgb(255 255 255 / 0.06)",
+      }}
+    />
+  );
+}
+
 export function Tour() {
   const step = useHelp((state) => state.step);
   if (step === null) return null;
@@ -48,7 +100,7 @@ function TourStep({index}: {index: number}) {
     const started = performance.now();
     let frame = 0;
     const tick = () => {
-      const element = document.querySelector(`[data-tour="${step.target}"]`);
+      const element = tourTarget([step.target!]);
       if (element) {
         const next = element.getBoundingClientRect();
         setRect((current) => (sameRect(current, next) ? current : next));
@@ -106,17 +158,7 @@ function TourStep({index}: {index: number}) {
   return (
     <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-labelledby="tour-title">
       {rect ? (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute rounded-xl transition-[top,left,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            top: rect.top - pad,
-            left: rect.left - pad,
-            width: rect.width + pad * 2,
-            height: rect.height + pad * 2,
-            boxShadow: "0 0 0 1px rgb(255 255 255 / 0.22), 0 0 0 9999px rgb(0 0 0 / 0.66)",
-          }}
-        />
+        <Spotlight rect={rect} pad={pad} dim />
       ) : (
         <div aria-hidden className="absolute inset-0 bg-black/66" />
       )}

@@ -1,4 +1,4 @@
-import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
@@ -18,6 +18,8 @@ import {useAppearance} from "@/lib/appearance";
 import {useHelp} from "@/lib/help";
 import {help} from "@/lib/i18n/messages/help";
 import {library} from "@/lib/i18n/messages/library";
+import {tutorial} from "@/lib/i18n/messages/tutorial";
+import {useTutorial} from "@/lib/story/tutorial/store";
 import {openLibrary} from "@/components/library/store";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
@@ -174,6 +176,7 @@ function LibraryButton() {
 function HelpMenu() {
   const t = useT(help);
   const tl = useT(library);
+  const tt = useT(tutorial);
   const root = useProject((state) => state.root);
   const setCheatsheetOpen = useHelp((state) => state.setCheatsheetOpen);
   const startTour = useHelp((state) => state.startTour);
@@ -193,6 +196,9 @@ function HelpMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!root} onSelect={() => startTour()}>
           <Compass /> {t("tour")}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!root} onSelect={() => useTutorial.getState().show()}>
+          <GraduationCap /> {tt("title")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openLibrary()} disabled={!root}>

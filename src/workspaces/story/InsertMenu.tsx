@@ -7,6 +7,7 @@ import type {Translate} from "@/lib/i18n";
 import {allCommandSpecs, categoryOrder, categoryTone, useCommandCatalogVersion, type CommandCategory} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {insertEntry, useEditor, type InsertEntry} from "./controller";
+import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel} from "./floating";
 
 // The "/" menu: every command and block grouped by family, filtered by what is
@@ -86,6 +87,7 @@ export function menuKey(key: string): boolean {
     // Nothing matches: stay (the menu says so) rather than writing "/query" as a line.
     if (!item) return true;
     insertEntry(item.entry);
+    tutorialEvent({type: "suggestion", what: "insert"});
     return true;
   }
   if (key === "Escape") {
@@ -116,7 +118,7 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
 
   let lastGroup: string | null = null;
   return (
-    <FloatingPanel anchor={anchor} width={320} className="overflow-hidden p-1">
+    <FloatingPanel anchor={anchor} width={320} className="overflow-hidden p-1" tour="story-insert-menu">
       <div ref={list} className="max-h-[340px] overflow-y-auto overscroll-contain" role="listbox">
         {items.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("insert.empty")}</p>}
         {items.map((item, index) => {
@@ -135,7 +137,10 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
                 aria-selected={index === active}
                 data-index={index}
                 onMouseEnter={() => useEditor.setState({menuActive: index})}
-                onClick={() => insertEntry(item.entry)}
+                onClick={() => {
+                  insertEntry(item.entry);
+                  tutorialEvent({type: "suggestion", what: "insert"});
+                }}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-100",
                   index === active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]",
