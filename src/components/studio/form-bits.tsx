@@ -210,7 +210,7 @@ export function PathPicker({value, onCommit, filter, directories, placeholder, e
 }
 
 /** An ordered list of strings with reorder, remove and add. */
-export function ListEditor({items, onChange, addOptions, addPlaceholder, validate, mono = true, empty, max}: {
+export function ListEditor({items, onChange, addOptions, addPlaceholder, validate, mono = true, empty, max, label}: {
   items: readonly string[];
   onChange(items: string[]): void;
   /** Suggestions for the add picker. */
@@ -220,6 +220,8 @@ export function ListEditor({items, onChange, addOptions, addPlaceholder, validat
   mono?: boolean;
   empty?: React.ReactNode;
   max?: number;
+  /** How a row shows its item; the full value stays in the tooltip. */
+  label?: (item: string) => React.ReactNode;
 }) {
   const t = useT(messages);
   const moveItem = (from: number, to: number) => {
@@ -241,7 +243,7 @@ export function ListEditor({items, onChange, addOptions, addPlaceholder, validat
         return (
           <div key={`${item}-${index}`} className="group/item flex h-7 items-center gap-1 rounded-md border border-edge bg-surface pr-1 pl-2">
             <span className="w-4 shrink-0 text-right font-mono text-2xs text-faint-foreground tabular-nums">{index + 1}</span>
-            <span className={cn("min-w-0 flex-1 truncate text-xs", mono && "font-mono", problem && "text-danger")} title={problem ?? item}>{item}</span>
+            <span className={cn("min-w-0 flex-1 truncate text-xs", mono && "font-mono", problem && "text-danger")} title={problem ?? item}>{label ? label(item) : item}</span>
             {problem && <CircleAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
             <div className="flex items-center opacity-0 transition-opacity group-hover/item:opacity-100 focus-within:opacity-100">
               <MiniButton icon={ArrowUp} label={t("ui.moveUp")} disabled={index === 0} onClick={() => moveItem(index, index - 1)} />

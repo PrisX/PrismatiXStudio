@@ -1,5 +1,5 @@
 import * as React from "react";
-import {ArrowRight, Plus, Trash2} from "lucide-react";
+import {ArrowRight, FolderPlus, Plus, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
@@ -10,6 +10,10 @@ import {
   voiceProfilePattern, volumeChannels, type CasesRule, type Confirmation, type PlayerOption, type ProfileCondition,
   type Splash, type TitleBgmRule, type VoiceProfiles,
 } from "@/lib/project-settings/player";
+import {
+  cleanTransitions, duplicateStems, freeRoutePair, musicStem, playerRoutes, routeOverrideProblems, transitionMoments,
+  type PresentationTransitions, type RouteOverride, type TransitionMoment, type TransitionPreset,
+} from "@/lib/project-settings/player-media";
 import {NumberInput, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
 import {Slider} from "@/components/ui/slider";
@@ -32,7 +36,9 @@ export function PlayerSection() {
       <VolumesGroup />
       <VoiceProfilesGroup />
       <TitleBgmGroup />
+      <MusicTracksGroup />
       <SplashesGroup />
+      <TransitionsGroup />
       <ProfileUiDataGroup />
       <FontsGroup />
       <SoundsGroup />
@@ -347,6 +353,74 @@ function TitleBgmGroup() {
   );
 }
 
+// Music room -----------------------------------------------------------------------------
+
+const maxMusicTracks = 256;
+
+function MusicTracksGroup() {
+  const t = useT(messages);
+  const [tracks = [], setTracks] = useSetting<string[]>("player.musicTracks");
+  const audioOptions = useFileOptions(audioFilter);
+  const duplicates = duplicateStems(tracks);
+  const write = (next: string[]) => setTracks(next.length === 0 ? undefined : next.slice(0, maxMusicTracks));
+  // Folders holding audio, for adding a whole soundtrack at once.
+  const folders = React.useMemo(() => {
+    const byFolder = new Map<string, string[]>();
+    for (const {value} of audioOptions) {
+      const folder = value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : ".";
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), value]);
+    }
+    return byFolder;
+  }, [audioOptions]);
+  const addFolder = (folder: string | undefined) => {
+    const files = folder ? folders.get(folder) : undefined;
+    if (files) write([...tracks, ...files.filter((file) => !tracks.includes(file))]);
+  };
+  return (
+    <SettingGroup title={t("player.music")} description={t("player.music.description")} keys={["player.musicTracks"]}>
+      <Row label={t("player.music.tracks")} settingKey="player.musicTracks" hint={t("player.music.hint")} wide>
+        <div className="space-y-1">
+          <ListEditor
+            items={tracks}
+            addOptions={audioOptions}
+            max={maxMusicTracks}
+            addPlaceholder={t("player.music.add")}
+            empty={t("player.music.empty")}
+            label={(item) => {
+              const slash = item.lastIndexOf("/");
+              return (
+                <>
+                  {item.slice(slash + 1)}
+                  {slash > 0 && <span className="ml-2 text-faint-foreground">{item.slice(0, slash)}</span>}
+                </>
+              );
+            }}
+            validate={(item) => {
+              if (!isSafePath(item)) return t("common.unsafePath");
+              const stem = musicStem(item);
+              return duplicates.has(stem) ? t("player.music.duplicateStem", {stem}) : null;
+            }}
+            onChange={write}
+          />
+          {tracks.length < maxMusicTracks && folders.size > 0 && (
+            <Picker
+              value={undefined}
+              options={[...folders].map(([folder, files]) => ({value: folder, label: folder, detail: t("player.music.folderCount", {count: files.length})}))}
+              onCommit={addFolder}
+              placeholder={t("player.music.addFolder")}
+              renderValue={() => (
+                <span className="flex items-center gap-1.5 text-faint-foreground">
+                  <FolderPlus className="size-3" /> {t("player.music.addFolder")}
+                </span>
+              )}
+            />
+          )}
+        </div>
+      </Row>
+    </SettingGroup>
+  );
+}
+
 // Startup screens ------------------------------------------------------------------------
 
 function SplashesGroup() {
@@ -447,6 +521,80 @@ function MiniField({label, children}: {label: React.ReactNode; children: React.R
       <span className="block text-2xs text-faint-foreground">{label}</span>
       {children}
     </div>
+  );
+}
+
+// Screen transitions ------------------------------------------------------------------------
+
+function TransitionsGroup() {
+  const t = useT(messages);
+  const [transitions = {}, setTransitions] = useSetting<PresentationTransitions>("player.presentationTransitions");
+  const manifest = useProject((state) => state.manifest);
+  const routes = playerRoutes(manifest?.uiEntryPoints);
+  const overrides = transitions.routeOverrides ?? [];
+  const problems = routeOverrideProblems(overrides, routes);
+  const presetOptions = transitionPresets.map((preset) => ({value: preset, label: preset}));
+  const routeOptions = routes.map((route) => ({value: route, label: route}));
+  const write = (change: Partial<PresentationTransitions>) => setTransitions(cleanTransitions({...transitions, ...change}));
+  const writeOverride = (index: number, change: Partial<RouteOverride> | null) => write({
+    routeOverrides: overrides.flatMap((item, other) => (other !== index ? [item] : change === null ? [] : [{...item, ...change}])),
+  });
+  const problemText = (problem: NonNullable<typeof problems[number]>) =>
+    problem.kind === "unknown" ? t("player.transitions.unknownRoute", {route: problem.route})
+      : problem.kind === "same" ? t("player.transitions.sameRoute") : t("player.transitions.duplicate");
+  return (
+    <SettingGroup title={t("player.transitions")} description={t("player.transitions.description")} keys={["player.presentationTransitions"]}>
+      {transitionMoments.map((moment: TransitionMoment) => {
+        const fallback = moment === "load" ? t("player.transitions.sameAsRoute") : t("common.default");
+        return (
+          <Row key={moment} label={t(`player.transitions.${moment}`)} settingKey={`${moment}Preset`} hint={t(`player.transitions.${moment}.hint`)}>
+            <div className="flex items-center gap-2">
+              <Picker
+                value={transitions[`${moment}Preset`]}
+                emptyLabel={fallback}
+                placeholder={fallback}
+                options={presetOptions}
+                onCommit={(value) => write({[`${moment}Preset`]: value as TransitionPreset | undefined})}
+                className="flex-1"
+              />
+              <NumberInput
+                value={transitions[`${moment}Duration`]}
+                min={0}
+                max={10}
+                step={0.05}
+                unit="s"
+                placeholder={fallback}
+                onCommit={(value) => write({[`${moment}Duration`]: value === undefined ? undefined : Math.max(0, Math.min(10, value))})}
+                className="w-28"
+              />
+            </div>
+          </Row>
+        );
+      })}
+      <Row label={t("player.transitions.overrides")} settingKey="routeOverrides" hint={t("player.transitions.overrides.hint")} wide>
+        <div className="space-y-1.5">
+          {overrides.map((item, index) => (
+            <div key={index}>
+              <div className="grid grid-cols-[minmax(0,1fr)_14px_minmax(0,1fr)_minmax(0,1fr)_96px_28px] items-center gap-1.5">
+                <Picker value={item.from} allowCustom options={routeOptions} onCommit={(value) => value && writeOverride(index, {from: value})} className="font-mono" />
+                <ArrowRight className="size-3.5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                <Picker value={item.to} allowCustom options={routeOptions} onCommit={(value) => value && writeOverride(index, {to: value})} className="font-mono" />
+                <Picker value={item.preset} options={presetOptions} onCommit={(value) => value && writeOverride(index, {preset: value as TransitionPreset})} />
+                <NumberInput value={item.duration} min={0} max={10} step={0.05} unit="s" onCommit={(value) => value !== undefined && writeOverride(index, {duration: Math.max(0, Math.min(10, value))})} />
+                <MiniButton icon={Trash2} tone="danger" label={t("ui.remove")} onClick={() => writeOverride(index, null)} />
+              </div>
+              {problems[index] && <IssueLine level="error">{problemText(problems[index])}</IssueLine>}
+            </div>
+          ))}
+          <TextButton
+            icon={Plus}
+            onClick={() => write({routeOverrides: [...overrides, {...freeRoutePair(overrides, routes), preset: transitions.routePreset ?? "crossfade", duration: transitions.routeDuration ?? 0.3}]})}
+          >
+            {t("player.transitions.addOverride")}
+          </TextButton>
+        </div>
+      </Row>
+    </SettingGroup>
   );
 }
 
@@ -616,7 +764,7 @@ const coveredKeys = new Set([
   "player.options", "player.confirmations", "player.defaultVolumes", "player.voiceProfiles", "player.titleBgm",
   "player.titleBgmAfter", "player.splashes", "player.titleVoiceVariants", "player.profileUiData", "player.uiFont",
   "player.fonts", "player.uiHoverSound", "player.uiActivateSound", "player.uiCancelSound", "player.saveLayout",
-  "player.touchProfile", "authoring.actionContract",
+  "player.touchProfile", "authoring.actionContract", "player.musicTracks", "player.presentationTransitions",
 ]);
 
 /** Every other `settings` key, edited as JSON. */
@@ -626,7 +774,7 @@ function OtherSettingsGroup() {
   const settings = (manifest?.settings ?? {}) as Record<string, unknown>;
   const others = Object.keys(settings).filter((key) => !coveredKeys.has(key));
   const [newKey, setNewKey] = React.useState("");
-  const known = ["player.uiData", "player.musicTracks", "player.dockArea", "player.choiceLayout", "player.textureBudgetMiB", "player.presentationTransitions", "player.navigation", "authoring.uiContract"];
+  const known = ["player.uiData", "player.dockArea", "player.choiceLayout", "player.textureBudgetMiB", "player.navigation", "authoring.uiContract"];
   return (
     <SettingGroup title={t("player.other")} description={t("player.other.description")} keys={[]}>
       {others.map((key) => (

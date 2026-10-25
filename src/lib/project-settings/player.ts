@@ -1,4 +1,5 @@
 import {isPlainObject} from "./manifest";
+import {transitionPresets} from "./player-media";
 
 // The Player settings prismatix.json `settings` can hold, as documented in
 // docs/ui-reference.md and checked by Contracts/project.schema.json.
@@ -35,7 +36,7 @@ export interface Confirmation {
 
 export const volumeChannels = ["master", "bgm", "se", "voice"] as const;
 
-export const transitionPresets = ["none", "fade", "crossfade", "slide-left", "slide-right"] as const;
+export {transitionPresets};
 
 export interface VoiceProfiles {
   ids?: string[];
