@@ -6,6 +6,7 @@ import {toast} from "sonner";
 import {translate, useLocale, type MessageTable, type Translate} from "@/lib/i18n";
 import {play as playMessages} from "@/lib/i18n/messages/play";
 import {useNav} from "@/lib/nav";
+import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 
 // Playing the game from anywhere in the Studio. Two kinds:
 // - "game": the real Player (`prismatix run`), exactly what players get: every
@@ -67,13 +68,16 @@ export const usePlay = create<PlayState>((set, get) => ({
   async start(options = {}) {
     const root = useProject.getState().root;
     if (!root) return;
+    // Only showing one screen needs the live Preview; everything else is the real game.
+    const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
+    // The real game is packed for this computer: a file a native extension
+    // needs from the author is asked for here, not reported as a failed build.
+    if (mode === "game" && !await ensureUserFiles("host", "play")) return;
     if (get().processId) await get().stop();
     await useProject.getState().saveAll();
     // Stories edited outside the Studio may have stale save-identity maps.
     await Promise.all(useProject.getState().scenes.flatMap((scene) =>
       Object.values(scene.sources).map((path) => syncStoryIds(root, path))));
-    // Only showing one screen needs the live Preview; everything else is the real game.
-    const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
     const args = mode === "game"
       // The real Player from a dev pack in <project>/.prismatix/run; with `at`
       // the QA Player plays through to that line (prismatix run --at).

@@ -36,6 +36,7 @@ import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
 import {issueText} from "./issues";
 import {ExportDialog} from "./PackageDialogs";
+import {UserFilesSection} from "./UserFiles";
 
 export type ExtensionTab = "declarations" | "script" | "manifest";
 
@@ -213,6 +214,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
       {installedPackage && (
         <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-2xs text-blue">{tp("ext.package.hint")}</div>
       )}
+      {entry.registered && <UserFilesSection manifestRel={entry.rel} />}
       <ExportDialog open={exporting} onOpenChange={setExporting} manifestPath={entry.path} manifestRel={entry.rel} extensionId={manifest.id} />
 
       {tab === "declarations" && (

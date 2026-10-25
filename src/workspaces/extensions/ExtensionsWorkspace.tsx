@@ -1,7 +1,7 @@
 import {useStoryAssetNames} from "@/lib/project/assets";
 import * as React from "react";
 import {
-  Blocks, BookOpen, CircleAlert, FileDown, FilePlus2, FileText, PackageOpen, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
+  Blocks, BookOpen, CircleAlert, FileDown, FileKey, FilePlus2, FileText, PackageOpen, Plus, Puzzle, Repeat2, Server, Sparkles, Unlink, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -9,6 +9,7 @@ import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extension-packages";
 import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
+import {nativeFiles as nativeFileMessages} from "@/lib/i18n/messages/native-files";
 import {studioVersion, useStudioHost} from "@/lib/extensions/studio/host";
 import {fs} from "@/lib/host/bridge";
 import {isTauri, onFileDrop} from "@/lib/host/native";
@@ -35,6 +36,7 @@ import {extensionsHistory} from "./history";
 import {InstallDialog, useInstallFlow} from "./PackageDialogs";
 import {PackagesView} from "./PackagesView";
 import {StudioSidesView} from "./StudioSidesView";
+import {useMissingHere} from "./UserFiles";
 
 // Extensions: what the game can do beyond the built-in Story commands.
 // Runtime extensions (JavaScript commands and UI Actions), Story macros
@@ -55,6 +57,9 @@ export default function ExtensionsWorkspace() {
   const t = useT(messages);
   const tp = useT(packageMessages);
   const ts = useT(studioMessages);
+  const tn = useT(nativeFileMessages);
+  // Files this computer needs that the author still has to supply, by manifest.
+  const missingHere = useMissingHere();
   const studioSides = useStudioHost((state) => state.sides);
   const studioCount = Object.keys(studioSides).length;
   const studioProblems = Object.values(studioSides).some((side) => side.status === "error" || side.status === "asking");
@@ -256,6 +261,11 @@ export default function ExtensionsWorkspace() {
                   {installedByRel.has(entry.rel) && (
                     <span title={tp("list.installedBadge")}>
                       <PackageOpen className={cn("size-3 shrink-0", installedByRel.get(entry.rel)!.lock === "ok" ? "text-faint-foreground" : "text-danger")} strokeWidth={1.75} />
+                    </span>
+                  )}
+                  {missingHere.has(entry.rel) && (
+                    <span title={tn("list.missing", {count: missingHere.get(entry.rel)!})}>
+                      <FileKey className="size-3 shrink-0 text-warning" strokeWidth={1.75} />
                     </span>
                   )}
                   {!entry.registered && <Unlink className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}

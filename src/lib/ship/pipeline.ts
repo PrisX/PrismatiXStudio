@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {fs, type CliRecord} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
+import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 import {useTasks, type Task, type TaskLine, type TaskProgress} from "./tasks";
 
 // The release pipeline: Check (validate) -> Build (compiled artifact) ->
@@ -92,6 +93,8 @@ export function taskKey(stage: StageId): string {
 }
 
 export async function runStage(stage: StageId): Promise<Task | null> {
+  // Pack and Release pack for this computer: files native extensions need from the author come first.
+  if ((stage === "pack" || stage === "release") && !await ensureUserFiles("host", "ship")) return null;
   if (stage === "release") return release();
   return runOne(stage);
 }
@@ -108,6 +111,7 @@ async function runOne(stage: StageId): Promise<Task | null> {
 
 /** Check -> Build -> Pack -> Verify, stopping at the first failure. */
 export async function runSteps(from: StageId = "check"): Promise<boolean> {
+  if (stages.indexOf(from) <= stages.indexOf("pack") && !await ensureUserFiles("host", "ship")) return false;
   for (const stage of stages.slice(stages.indexOf(from), stages.indexOf("verify") + 1)) {
     const task = await runOne(stage);
     if (!task || task.status !== "success") return false;

@@ -292,6 +292,10 @@ export const methods: Record<string, Handler> = {
       nodePath: toPosix(process.execPath),
       nodeSource: process.env.PRISMATIX_NODE_SOURCE ?? "dev",
       platform: platform(),
+      arch: process.arch,
+      // The folders the CLI (which inherits this environment) searches first
+      // for files native extensions need; relative ones are against its cwd.
+      nativeUserFiles: (process.env.PRISMATIX_NATIVE_USER_FILES ?? "").split(path.delimiter).filter((item) => item.trim() !== "").map(toPosix),
       home: toPosix(homedir()),
       studioRoot: toPosix(studioRoot),
       engineRoot: engine ? toPosix(engine) : null,
