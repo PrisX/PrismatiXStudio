@@ -272,7 +272,7 @@ export default function AssetsWorkspace() {
       </Panel>
       <AssetDialogs />
       {importRequest && <ImportDialog key={JSON.stringify(importRequest.paths ?? importRequest.files.length)} request={importRequest} />}
-      {extensionImport && <ExtensionImportDialog key={extensionImport.importer} qualifiedId={extensionImport.importer} />}
+      {extensionImport && <ExtensionImportDialog key={extensionImport.importer} qualifiedId={extensionImport.importer} picked={extensionImport.picked} />}
       <DragGhost />
     </AssetsProvider>
   );

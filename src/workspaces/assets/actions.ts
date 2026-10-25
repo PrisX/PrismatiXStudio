@@ -47,8 +47,11 @@ interface DialogState {
   remove: {keys: string[]} | null;
   newFolder: {parent: string} | null;
   moveTo: {keys: string[]} | null;
-  /** An extension's importer (`<extension>:<id>`) the user chose from the import menu. */
-  extensionImport: {importer: string} | null;
+  /**
+   * An extension's importer (`<extension>:<id>`) the user chose from the import
+   * menu; `picked` skips the picker (a folder or files already chosen).
+   */
+  extensionImport: {importer: string; picked?: {directory: string} | {files: string[]}} | null;
   set(partial: Partial<Omit<DialogState, "set">>): void;
 }
 

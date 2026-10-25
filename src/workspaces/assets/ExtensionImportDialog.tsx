@@ -39,26 +39,29 @@ function extensionsOf(accept: readonly string[] | undefined): string[] | undefin
   return extensions.length > 0 && extensions.length === accept?.length ? extensions : undefined;
 }
 
-export function ExtensionImportDialog({qualifiedId}: {qualifiedId: string}) {
+type Picked = {directory: string} | {files: string[]};
+
+export function ExtensionImportDialog({qualifiedId, picked}: {qualifiedId: string; picked?: Picked}) {
   const importer = useContributedImporters().find((item) => item.qualifiedId === qualifiedId);
   const close = () => useAssetDialogs.getState().set({extensionImport: null});
   if (!importer) return null;
-  return <ImportFlow importer={importer} onClose={close} />;
+  return <ImportFlow importer={importer} initial={picked} onClose={close} />;
 }
 
-function ImportFlow({importer, onClose}: {importer: ContributedImporter; onClose(): void}) {
+function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter; initial?: Picked; onClose(): void}) {
   const t = useT(messages);
   const root = useProject((state) => state.root);
   const side = useStudioHost((state) => state.sides[importer.extensionId]);
   const [phase, setPhase] = useState<Phase>({kind: "picking"});
-  const [picked, setPicked] = useState<{directory: string} | {files: string[]} | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(initial ?? null);
   const [name, setName] = useState("");
   const [exists, setExists] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Pick once, when the dialog opens.
+  // Pick once, when the dialog opens (unless the caller already did).
   useEffect(() => {
+    if (initial) return;
     let alive = true;
     void (async () => {
       if (!isTauri()) {
@@ -135,7 +138,7 @@ function ImportFlow({importer, onClose}: {importer: ContributedImporter; onClose
     }
   };
 
-  if (phase.kind === "picking") return null;
+  if (phase.kind === "picking" && !picked) return null;
   const totalSize = finalPlan?.files.reduce((sum, file) => sum + file.size, 0) ?? 0;
   const skipped = review ? review.source.files.length - review.plan.files.length : 0;
   const snippet = phase.kind === "done" ? snippetFor(phase.plan) : undefined;
