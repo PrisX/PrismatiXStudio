@@ -87,8 +87,8 @@ export const usePlay = create<PlayState>((set, get) => ({
     }
     const args = mode === "game"
       // The real Player from a dev pack in <project>/.prismatix/run; with `at`
-      // the QA Player plays through to that line (prismatix run --at).
-      ? ["run", root, ...(options.at ? ["--at", options.at] : ["--dev"]), "--json"]
+      // it opens right at that line (prismatix run --at), from the same pack.
+      ? ["run", root, "--dev", ...(options.at ? ["--at", options.at] : []), "--json"]
       : ["dev", root, ...(options.route ? ["--route", options.route] : options.at ? ["--at", options.at] : [])];
     set((state) => ({
       status: "starting",
