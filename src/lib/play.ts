@@ -74,10 +74,17 @@ export const usePlay = create<PlayState>((set, get) => ({
     // needs from the author is asked for here, not reported as a failed build.
     if (mode === "game" && !await ensureUserFiles("host", "play")) return;
     if (get().processId) await get().stop();
+    if (mode === "game") preparedRoot = root;
+    window.clearTimeout(prepareTimer);
     await useProject.getState().saveAll();
     // Stories edited outside the Studio may have stale save-identity maps.
     await Promise.all(useProject.getState().scenes.flatMap((scene) =>
       Object.values(scene.sources).map((path) => syncStoryIds(root, path))));
+    // A background build of the game is finishing: let it, then start from it.
+    if (mode === "game" && preparing) {
+      set((state) => ({log: [...state.log, ...studioLine("Waiting for the background build to finish")].slice(-maxLines)}));
+      await preparing.done;
+    }
     const args = mode === "game"
       // The real Player from a dev pack in <project>/.prismatix/run; with `at`
       // the QA Player plays through to that line (prismatix run --at).
@@ -123,6 +130,58 @@ export const usePlay = create<PlayState>((set, get) => ({
   clear: () => set({log: []}),
 }));
 
+// Play is brought up to date in the background: a second or so after an edit
+// is saved, `prismatix run --dev --prepare` builds what changed, so the next
+// Play has nothing to build and starts at once. Only once the project has been
+// played this session, and never while the game runs (it reads the build's
+// files in place).
+const prepareDelayMs = 1500;
+const prepareLabel = "studio-prepare";
+let preparedRoot: string | null = null;
+let prepareTimer: number | undefined;
+/** An edit was saved while the game ran; build it once the game exits. */
+let prepareAfterGame = false;
+let preparing: {id: string | null; editedAt: number; done: Promise<void>; finish(): void} | null = null;
+
+function schedulePrepare() {
+  window.clearTimeout(prepareTimer);
+  prepareTimer = window.setTimeout(() => void prepare(), prepareDelayMs);
+}
+
+async function prepare() {
+  const root = useProject.getState().root;
+  if (!root || root !== preparedRoot || preparing) return;
+  if (usePlay.getState().processId || usePlay.getState().status === "starting") {
+    prepareAfterGame = true;
+    return;
+  }
+  let finish = () => {};
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  const current = {id: null as string | null, editedAt: useProject.getState().editedAt, done, finish: () => finish()};
+  preparing = current;
+  try {
+    const {id} = await cli.run(["run", root, "--dev", "--prepare", "--json"], {projectRoot: root, label: prepareLabel});
+    current.id = id;
+    if (ended.has(id)) endPrepare(id);
+  } catch {
+    endPrepare(null);
+  }
+}
+
+function endPrepare(id: string | null) {
+  const current = preparing;
+  if (!current || current.id !== id) return;
+  preparing = null;
+  current.finish();
+  // Edited again while it was building: bring it up to date once more.
+  if (useProject.getState().editedAt !== current.editedAt) schedulePrepare();
+}
+
+useProject.subscribe((state, previous) => {
+  if (state.editedAt !== previous.editedAt && state.root === preparedRoot) schedulePrepare();
+  if (state.root !== previous.root) preparedRoot = null;
+});
+
 // Claim the process as soon as it starts, so its first lines are kept.
 on<{id: string; label?: string}>("proc.start", (event) => {
   const state = usePlay.getState();
@@ -138,8 +197,13 @@ on<{id: string; stream: "stdout" | "stderr"; chunk: string}>("proc.output", (eve
 });
 
 on<{id: string; code: number | null}>("proc.exit", (event) => {
-  if (event.id !== usePlay.getState().processId) return;
+  // Kept for every process: one can end before cli.run has returned its id.
   ended.add(event.id);
+  if (preparing?.id === event.id) {
+    endPrepare(event.id);
+    return;
+  }
+  if (event.id !== usePlay.getState().processId) return;
   const rest = [...splitter.flush(`${event.id}:stdout`), ...splitter.flush(`${event.id}:stderr`)];
   usePlay.setState((state) => ({
     processId: null,
@@ -148,6 +212,11 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
     exitedAt: Date.now(),
     log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`${usePlay.getState().mode === "game" ? "Game" : "Preview"} exited (${event.code ?? "signal"})`)].slice(-maxLines),
   }));
+  // The game no longer reads its build: changes saved while it ran can be built now.
+  if (prepareAfterGame && useProject.getState().root === preparedRoot) {
+    prepareAfterGame = false;
+    schedulePrepare();
+  }
   if (stopping === event.id || event.code === 0 || event.code === null) return;
   reportFailure();
 });
