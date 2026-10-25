@@ -235,9 +235,11 @@ export const packages = {
    * (restores changed files). Native packages keep their installed platforms;
    * `consent` adds platforms and accepts a changed signing key.
    */
-  update: async (root: string, id: string, options: {reinstall?: boolean; consent?: NativeConsent} = {}) =>
+  /** `to`: a new range to lock (`^0.3.0`) for a version the current range leaves out. */
+  update: async (root: string, id: string, options: {reinstall?: boolean; to?: string; consent?: NativeConsent} = {}) =>
     (await run<{updates: {id: string; from: string; to?: string; status: string; reason?: string}[]}>(
-      root, ["update", id, "--yes", ...(options.reinstall ? ["--reinstall"] : []), ...consentArgs(options.consent)],
+      root, ["update", id, "--yes", ...(options.reinstall ? ["--reinstall"] : []), ...(options.to ? ["--to", options.to] : []),
+        ...consentArgs(options.consent)],
       300_000)).value.updates,
   outdated: async (root: string) => (await run<{extensions: OutdatedEntry[]}>(root, ["outdated"])).value.extensions,
   verify: async (root: string) =>

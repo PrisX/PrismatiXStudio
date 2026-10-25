@@ -130,17 +130,22 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
     setVerified({valid: result.valid, problems});
     refresh();
   });
-  const update = (item: InstalledPackage) => {
+  /**
+   * `to` moves the lock to a new range: the newest version when the locked
+   * one leaves it out (`^0.2.1` never reaches 0.3.0, a 0.x minor may break).
+   */
+  const update = (item: InstalledPackage, to?: string) => {
     if (!item.source.startsWith("registry+") && !item.source.startsWith("npm:")) {
       toast(t("cannotUpdate"));
       return;
     }
     // A registry update shows the same capability prompt as an install, for
-    // the version the locked range resolves to; confirming runs `update`,
-    // which keeps the range.
+    // the version the locked (or new) range resolves to; confirming runs
+    // `update`, which keeps the range unless `to` replaces it.
     if (item.source.startsWith("registry+")) {
-      void flow.request(item.range ? `${item.id}@${item.range}` : item.id, item.id, async (consent) => {
-        const [result] = await packages.update(root, item.id, consent === undefined ? {} : {consent});
+      const range = to ?? item.range;
+      void flow.request(range ? `${item.id}@${range}` : item.id, item.id, async (consent) => {
+        const [result] = await packages.update(root, item.id, {...(consent === undefined ? {} : {consent}), ...(to ? {to} : {})});
         refresh();
         return result?.status === "updated" ? {id: item.id, version: result.to ?? "", previous: result.from} : null;
       });
@@ -148,7 +153,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
     }
     void guard(item.id, async () => {
       await useProject.getState().saveAll();
-      const [result] = await packages.update(root, item.id);
+      const [result] = await packages.update(root, item.id, to ? {to} : {});
       await useProject.getState().reload();
       if (result?.status === "updated") toast.success(t("updated", {id: item.id, version: result.to ?? ""}));
       else toast(t("noUpdate", {id: item.id}));
@@ -228,7 +233,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                 <span className="min-w-0">
                   <span className="block font-mono text-xs text-muted-foreground">{item.version}</span>
                   {newer && <span className="block font-mono text-2xs text-blue">→ {newer}</span>}
-                  {!newer && latest && <span className="block font-mono text-2xs text-faint-foreground">{latest}</span>}
+                  {!newer && latest && <span className="block font-mono text-2xs text-blue">→ {latest}</span>}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-2xs text-muted-foreground" title={item.source}>{sourceLabel(item.source)}</span>
@@ -241,6 +246,9 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                     <TextButton icon={Download} disabled={busy !== null} onClick={() => reinstall(item)}>{t("reinstall")}</TextButton>
                   ) : newer ? (
                     <TextButton icon={Download} tone="primary" disabled={busy !== null} onClick={() => update(item)}>{t("updateTo", {version: newer})}</TextButton>
+                  ) : latest ? (
+                    <TextButton icon={Download} tone="primary" disabled={busy !== null} onClick={() => update(item, `^${latest}`)}
+                      title={t("upgradeTo.hint", {version: latest, range: item.range ?? "—"})}>{t("upgradeTo", {version: latest})}</TextButton>
                   ) : entry ? (
                     <span className="px-2 text-2xs text-faint-foreground">{t("upToDate")}</span>
                   ) : (
