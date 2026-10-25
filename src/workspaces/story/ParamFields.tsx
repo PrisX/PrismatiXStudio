@@ -414,17 +414,25 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
   );
 }
 
+/** Expressions drawn before "Show all": a ported character can have hundreds, each a thumbnail. */
+const expressionPreview = 24;
+
 export function ExpressionGrid({character: alias, value, onChange}: {character: string | undefined; value: string | undefined; onChange(value: string | undefined): void}) {
   const t = useT(story);
   const characters = useProject((state) => state.characters);
+  const [all, setAll] = useState(false);
   const character: CharacterInfo | undefined = alias ? findCharacter(characters, unquote(alias)) : undefined;
   const expressions = character?.doc?.expressions ?? [];
   if (!alias) return <p className="text-2xs text-faint-foreground">{t("inspector.pickCharacterFirst")}</p>;
   if (expressions.length === 0) return <TextInput value={value} mono onCommit={(next) => onChange(next || undefined)} placeholder={t("inspector.noExpressions")} />;
   const matches = (expression: (typeof expressions)[number]) => value !== undefined && (expression.name === value || expression.aliases.includes(value) || expression.id === value);
+  // The chosen expression stays in view when the rest are folded away.
+  const chosen = expressions.findIndex(matches);
+  const shown = all || expressions.length <= expressionPreview ? expressions
+    : chosen >= expressionPreview ? [expressions[chosen]!, ...expressions.slice(0, expressionPreview - 1)] : expressions.slice(0, expressionPreview);
   return (
     <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto p-0.5">
-      {expressions.map((expression) => {
+      {shown.map((expression) => {
         const written = expression.aliases[0] ?? expression.name;
         const selected = matches(expression);
         return (
@@ -440,6 +448,11 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
           </button>
         );
       })}
+      {shown.length < expressions.length && (
+        <button type="button" onClick={() => setAll(true)} className="col-span-4 h-7 rounded-md text-2xs text-blue hover:bg-white/[0.04]">
+          {t("inspector.allExpressions", {count: expressions.length})}
+        </button>
+      )}
     </div>
   );
 }

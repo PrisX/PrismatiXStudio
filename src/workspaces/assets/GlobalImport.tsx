@@ -15,7 +15,6 @@ const ownDrops = new Set<WorkspaceId>(["assets", "cast", "screens"]);
 export default function GlobalImport() {
   const workspace = useNav((state) => state.workspace);
   const request = useAssetDialogs((state) => state.importRequest);
-  const model = useBuildModel();
 
   useEffect(() => {
     let dispose: (() => void) | undefined;
@@ -34,7 +33,14 @@ export default function GlobalImport() {
   }, []);
 
   // The Assets workspace shows its own dialog (with its folder targets).
-  if (!request || !model || workspace === "assets") return null;
+  if (!request || workspace === "assets") return null;
+  return <GlobalImportDialog request={request} />;
+}
+
+/** Builds the asset model (every project file) only while a dialog is open. */
+function GlobalImportDialog({request}: {request: NonNullable<ReturnType<typeof useAssetDialogs.getState>["importRequest"]>}) {
+  const model = useBuildModel();
+  if (!model) return null;
   return (
     <AssetsProvider value={model}>
       <ImportDialog key={JSON.stringify(request.paths ?? request.files.length)} request={request} />

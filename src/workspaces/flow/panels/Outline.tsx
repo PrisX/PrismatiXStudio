@@ -17,9 +17,14 @@ import {openInStory, reorder} from "../actions";
 
 // Chapters and scenes in reading order. Dragging a row changes the order in
 // story.pxindex (and so where [jump scene=next] goes); clicking centres the
-// scene on the canvas; a scene row's hover trash asks to delete it.
+// scene on the canvas; a scene row's hover trash asks to delete it. A long
+// story (hundreds of scenes, each a sortable row) opens with its chapters
+// folded, the selected scene's chapter open.
 
 const rowKey = (row: OutlineRow) => `${row.kind === "chapter" ? "c" : "s"}:${row.id}`;
+
+/** Above this many scenes the chapters start folded. */
+const foldAbove = 80;
 
 const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable, deletable}: {
   scene: GraphScene;
@@ -132,7 +137,8 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
   const t = useT(flowMessages);
   const index = useProject((state) => state.storyIndex);
   const selection = useFlowUi((state) => state.selection);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(() =>
+    new Set(graph.scenes.length > foldAbove ? [...(index?.chapters ?? []).map((chapter) => chapter.id), unlistedChapter] : []));
   const [filter, setFilter] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const sensors = useSensors(useSensor(PointerSensor, {activationConstraint: {distance: 4}}));
@@ -168,10 +174,18 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
     return result;
   }, [chapters, collapsed, lowered, index]);
 
-  // Keep the selected scene in view.
+  // Keep the selected scene in view, unfolding its chapter.
   useEffect(() => {
     if (selection?.type !== "scene") return;
-    scroller.current?.querySelector(`[data-outline-scene="${globalThis.CSS.escape(selection.id)}"]`)?.scrollIntoView({block: "nearest"});
+    const chapter = graph.byId.get(selection.id)?.chapterId ?? unlistedChapter;
+    setCollapsed((current) => {
+      if (!current.has(chapter)) return current;
+      const next = new Set(current);
+      next.delete(chapter);
+      return next;
+    });
+    requestAnimationFrame(() => scroller.current?.querySelector(`[data-outline-scene="${globalThis.CSS.escape(selection.id)}"]`)?.scrollIntoView({block: "nearest"}));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selection]);
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -186,7 +200,9 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
     if (next) void reorder(next);
   };
 
-  const chapterInfo = new Map(chapters.map((chapter) => [chapter.id, chapter]));
+  const chapterInfo = useMemo(() => new Map(chapters.map((chapter) => [chapter.id, chapter])), [chapters]);
+  // A new array each render would make every sortable row re-render.
+  const sortableIds = useMemo(() => rows.map(rowKey), [rows]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="p-2">
@@ -194,7 +210,7 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
       </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-          <SortableContext items={rows.map(rowKey)} strategy={verticalListSortingStrategy}>
+          <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
             {rows.map((row) => {
               if (row.kind === "chapter") {
                 const chapter = chapterInfo.get(row.id)!;

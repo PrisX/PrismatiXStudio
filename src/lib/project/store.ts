@@ -130,6 +130,36 @@ export function lastProject(): string | null {
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// Documents read close together land in one store update: a ported game
+// reads hundreds of scenes when Story opens, and every component reading
+// `documents` would otherwise re-render once per scene. A read's promise
+// settles after its batch is in the store.
+const reading = new Map<string, Promise<string>>();
+let readBatch: {root: string | null; documents: Record<string, OpenDocument>; done: (() => void)[]} | null = null;
+
+function addRead(root: string | null, path: string, document: OpenDocument): Promise<void> {
+  return new Promise((resolve) => {
+    if (!readBatch) {
+      const batch = {root, documents: {} as Record<string, OpenDocument>, done: [] as (() => void)[]};
+      readBatch = batch;
+      setTimeout(() => {
+        readBatch = null;
+        // A batch read for a project that has since closed is dropped.
+        if (useProject.getState().root === batch.root) {
+          useProject.setState((state) => {
+            // A document opened or edited meanwhile keeps its newer state.
+            const fresh = Object.fromEntries(Object.entries(batch.documents).filter(([key]) => !state.documents[key]));
+            return {documents: {...state.documents, ...fresh}};
+          });
+        }
+        for (const resolveRead of batch.done) resolveRead();
+      }, 16);
+    }
+    readBatch.documents[path] = document;
+    readBatch.done.push(resolve);
+  });
+}
+
 /** Files known not to exist yet: a first write to one creates it (history.ts reads this). */
 export const missingFiles = new Set<string>();
 let unwatch: (() => void) | null = null;
@@ -302,10 +332,17 @@ export const useProject = create<ProjectState>((set, get) => ({
   async loadText(path) {
     const existing = get().documents[path];
     if (existing) return existing.text;
-    const text = await fs.read(path);
-    const info = await fs.stat(path);
-    set((state) => ({documents: {...state.documents, [path]: {text, saved: text, mtime: info.mtime ?? 0, saving: false, conflict: false}}}));
-    return text;
+    let read = reading.get(path);
+    if (!read) {
+      const root = get().root;
+      read = (async () => {
+        const [text, info] = await Promise.all([fs.read(path), fs.stat(path)]);
+        await addRead(root, path, {text, saved: text, mtime: info.mtime ?? 0, saving: false, conflict: false});
+        return get().documents[path]?.text ?? text;
+      })().finally(() => reading.delete(path));
+      reading.set(path, read);
+    }
+    return read;
   },
 
   setText(path, text, options) {

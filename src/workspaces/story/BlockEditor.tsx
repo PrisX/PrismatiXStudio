@@ -1,4 +1,4 @@
-import {useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   AlertTriangle, Code, CopyPlus, FileCode2, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
@@ -257,6 +257,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
     );
   }
 
+  const malformed = useMemo(() => blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length, [blocks]);
   const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || (block.kind === "comment" && block.text.startsWith("@prismatix-ids"))) && !draft;
 
   return (
@@ -266,8 +267,9 @@ export function BlockEditor({path, text, scene, loading, error}: {
         path={path}
         undoable={undoable!}
         redoable={redoable!}
-        stats={facts ? {lines: facts.lines, chars: facts.characters} : null}
-        malformed={blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length}
+        lines={facts?.lines ?? null}
+        chars={facts?.characters ?? null}
+        malformed={malformed}
         problems={problems}
         inspectorOpen={inspectorOpen}
         mode={mode}
@@ -525,12 +527,14 @@ function BlockContextMenu() {
   );
 }
 
-function EditorToolbar({scene, path, undoable, redoable, stats, malformed, problems, inspectorOpen, mode}: {
+// Memoized: the editor re-renders on every scroll step, the toolbar only when its facts change.
+const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, lines, chars, malformed, problems, inspectorOpen, mode}: {
   scene: SceneInfo | null;
   path: string;
   undoable: boolean;
   redoable: boolean;
-  stats: {lines: number; chars: number} | null;
+  lines: number | null;
+  chars: number | null;
   malformed: number;
   problems: Map<number, Diagnostic[]>;
   inspectorOpen: boolean;
@@ -547,7 +551,7 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
       <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
         <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
         <span className="truncate font-mono text-2xs text-faint-foreground">{scene ? scene.id : path}</span>
-        {stats && <span className="hidden truncate text-2xs text-faint-foreground tabular-nums xl:inline">{t("toolbar.stats", {lines: stats.lines, chars: stats.chars})}</span>}
+        {lines !== null && <span className="hidden truncate text-2xs text-faint-foreground tabular-nums xl:inline">{t("toolbar.stats", {lines, chars: chars ?? 0})}</span>}
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
@@ -603,4 +607,4 @@ function EditorToolbar({scene, path, undoable, redoable, stats, malformed, probl
       <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
     </header>
   );
-}
+});

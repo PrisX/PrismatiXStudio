@@ -65,7 +65,7 @@ export function StudioExtensionsHost() {
   const files = useProject((state) => state.files);
   const entries = useExtensions();
   const lockPath = root ? join(root, lockName) : null;
-  const lockExists = files.some((file) => file.path === lockPath);
+  const lockExists = React.useMemo(() => files.some((file) => file.path === lockPath), [files, lockPath]);
   const lockText = useProject((state) => (lockPath ? state.documents[lockPath]?.text : undefined));
   React.useEffect(() => {
     if (lockPath && lockExists) void useProject.getState().loadText(lockPath).catch(() => undefined);
@@ -74,7 +74,13 @@ export function StudioExtensionsHost() {
 
   const infos = React.useMemo(() => {
     const installed = packageIds(lockExists ? lockText : undefined);
-    const stamps = new Map(files.map((file) => [file.path, file.mtime]));
+    const sides = entries.filter((entry) => entry.manifest && entry.registered && isObject(entry.manifest.studio));
+    // Only the Studio entries' times matter; a project lists tens of thousands of files.
+    const wanted = new Set(sides.flatMap((entry) => {
+      const rel = entry.manifest!.studio!.entry;
+      return typeof rel === "string" ? [join(dirname(entry.path), rel)] : [];
+    }));
+    const stamps = new Map(wanted.size === 0 ? [] : files.filter((file) => wanted.has(file.path)).map((file) => [file.path, file.mtime]));
     return entries.map((entry) => sideInfo(entry, installed, stamps)).filter((info): info is StudioSideInfo => info !== null);
   }, [entries, files, lockText, lockExists]);
 
