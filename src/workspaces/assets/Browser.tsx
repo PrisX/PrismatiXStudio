@@ -679,7 +679,8 @@ function GridView({items}: {items: BrowserItem[]}) {
         >
           <div style={{height: virtualizer.getTotalSize(), position: "relative"}}>
             {virtualizer.getVirtualItems().map((row) => (
-              <div key={row.key} className="absolute left-0 flex w-full" style={{top: row.start, height: rowHeight, paddingLeft: PAD, gap: GAP}}>
+              // items-start: a stretched tile would also fill the row's GAP below it.
+              <div key={row.key} className="absolute left-0 flex w-full items-start" style={{top: row.start, height: rowHeight, paddingLeft: PAD, gap: GAP}}>
                 {items.slice(row.index * columns, row.index * columns + columns).map((item) => (
                   <Tile
                     key={item.key}
