@@ -153,7 +153,7 @@ const pastel: Style = {
   accent: "#E0688AFF",
   onAccent: "#FFFFFFFF",
   plateText: "#FFFFFFFF",
-  nameOutline: [4, "#93385AFF"],
+  nameOutline: [2, "#93385AFF"],
   buttonText: "#4E3A52FF",
   buttonHover: "#E0688AFF",
   halo: "#FFFFFFE6",
