@@ -404,6 +404,7 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
     {label: ts("contrib.assetTypes"), names: (contributes.assetTypes ?? []).map((item) => item.displayName || item.id)},
     {label: ts("contrib.inspectors"), names: (contributes.inspectors ?? []).map((item) => item.assetType)},
     {label: ts("contrib.parameterOptions"), names: (contributes.parameterOptions ?? []).map((item) => item.displayName || item.id)},
+    {label: ts("contrib.importers"), names: (contributes.importers ?? []).map((item) => item.displayName || item.id)},
   ].filter((row) => row.names.length > 0);
   const permissions = studio.permissions ?? [];
   return (

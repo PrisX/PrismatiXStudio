@@ -56,6 +56,8 @@ export interface StudioSummary {
     assetTypes: {id: string; displayName: string}[];
     inspectors: {assetType: string}[];
     parameterOptions: {id: string; displayName?: string}[];
+    /** Absent from a CLI older than importers. */
+    importers?: {id: string; displayName: string}[];
   };
 }
 

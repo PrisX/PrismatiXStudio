@@ -1,9 +1,11 @@
 import {useEffect, useRef, useState} from "react";
 import {
-  BookMarked, CircleAlert, FolderInput, ClipboardCopy, CopyPlus, Download, FolderPlus, FolderSearch, LayoutGrid, Loader2, Pencil, RefreshCw, Search, Settings2, Trash2,
+  BookMarked, CircleAlert, FolderInput, ClipboardCopy, CopyPlus, Download, FolderPlus, FolderSearch, LayoutGrid, Loader2, PackagePlus, Pencil, RefreshCw, Search, Settings2, Trash2,
 } from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
+import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
+import {useContributedImporters} from "@/lib/extensions/studio/host";
 import {useRegisterCommands} from "@/lib/commands";
 import {isTauri, onFileDrop} from "@/lib/host/native";
 import {useNav} from "@/lib/nav";
@@ -24,6 +26,7 @@ import {Browser} from "./Browser";
 import {AssetsProvider, useBuildModel, type AssetsModel} from "./data";
 import {AssetDialogs} from "./Dialogs";
 import {useDrag} from "./drag";
+import {ExtensionImportDialog} from "./ExtensionImportDialog";
 import {ImportDialog} from "./ImportDialog";
 import {Inspector} from "./Inspector";
 import {Sidebar} from "./Sidebar";
@@ -83,6 +86,8 @@ function useReveal(model: AssetsModel | null) {
 
 function useCommands(model: AssetsModel | null, searchRef: React.RefObject<HTMLDivElement | null>) {
   const t = useT(messages);
+  const ts = useT(studioExtensions);
+  const importers = useContributedImporters();
   const selected = useAssetsUi((state) => state.selected);
   const view = useAssetsUi((state) => state.view);
   useRegisterCommands(() => {
@@ -124,8 +129,10 @@ function useCommands(model: AssetsModel | null, searchRef: React.RefObject<HTMLD
       {id: "assets.roots", title: t("roots.title"), icon: Settings2, group, run: () => useAssetDialogs.getState().set({roots: true})},
       {id: "assets.missing", title: t("health.missing"), icon: CircleAlert, group, run: () => useAssetsUi.getState().setCollection({type: "health", view: "missing"})},
       {id: "assets.rescan", title: t("command.rescan"), icon: RefreshCw, group, run: () => void useAssetScan.getState().scan()},
+      ...importers.map((importer) => ({id: `assets.importer.${importer.qualifiedId}`, title: ts("import.add", {name: importer.displayName}), icon: PackagePlus, group,
+        run: () => useAssetDialogs.getState().set({extensionImport: {importer: importer.qualifiedId}})})),
     ];
-  }, [model, t, view, selected]);
+  }, [model, t, ts, view, selected, importers]);
 }
 
 function DragGhost() {
@@ -165,6 +172,7 @@ export default function AssetsWorkspace() {
   const scanStatus = useAssetScan((state) => state.status);
   const scanProgress = useAssetScan((state) => state.progress);
   const importRequest = useAssetDialogs((state) => state.importRequest);
+  const extensionImport = useAssetDialogs((state) => state.extensionImport);
   const selected = useAssetsUi((state) => state.selected);
   const searchRef = useRef<HTMLDivElement>(null);
   const [dropping, setDropping] = useState<{folder: string | null} | null>(null);
@@ -264,6 +272,7 @@ export default function AssetsWorkspace() {
       </Panel>
       <AssetDialogs />
       {importRequest && <ImportDialog key={JSON.stringify(importRequest.paths ?? importRequest.files.length)} request={importRequest} />}
+      {extensionImport && <ExtensionImportDialog key={extensionImport.importer} qualifiedId={extensionImport.importer} />}
       <DragGhost />
     </AssetsProvider>
   );

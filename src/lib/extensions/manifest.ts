@@ -47,6 +47,8 @@ export interface ExtensionParameter {
   range?: {minimum?: number; maximum?: number; step?: number};
   /** Media kinds (`image/*`, `audio/ogg`) and file-name globs (`*.model3.json`), comma-separated. */
   resourceFilter?: string;
+  /** Type resource: `directory` ships every file in the folder of the chosen file with the game. */
+  resourceBundle?: "directory";
   editorHint?: EditorHint;
   optionsFrom?: OptionsFrom;
 }
@@ -104,10 +106,21 @@ export interface StudioParameterOptions {
   description?: string;
 }
 
+/** An item in Assets' import menu: the user picks a folder or files, the Studio side plans the copy. */
+export interface StudioImporter {
+  id: string;
+  displayName: string;
+  description?: string;
+  pick: "directory" | "files";
+  /** pick "files": the file names the picker offers. */
+  accept?: string[];
+}
+
 export interface StudioContributions {
   assetTypes?: StudioAssetType[];
   inspectors?: StudioInspector[];
   parameterOptions?: StudioParameterOptions[];
+  importers?: StudioImporter[];
 }
 
 export interface StudioSide {
@@ -157,7 +170,7 @@ export type IssueCode =
   | "array" | "macroClash" | "entryMissing" | "handlerMissing" | "entryScript" | "declarationFile" | "moduleNeedsTs"
   | "studioRevision" | "noSide" | "studioOnly" | "studioEntry" | "studioRange" | "studioIncompatible" | "permission"
   | "tooMany" | "patterns" | "pattern" | "inspectorType" | "optionsType" | "optionsEnum" | "optionsParameter"
-  | "pointer" | "take" | "provider" | "optionsShape";
+  | "pointer" | "take" | "provider" | "optionsShape" | "bundleType" | "importerPick" | "importerAccept";
 
 export interface ManifestIssue {
   level: "error" | "warning";
@@ -175,14 +188,15 @@ const topKeys = new Set(["format", "schemaRevision", "language", "id", "version"
   "native", "platforms", "studio"]);
 const commandKeys = new Set(["id", "displayName", "description", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters"]);
 const actionKeys = new Set(["id", "displayName", "description", "category", "reentry", "capabilities", "safety", "parameters"]);
-const parameterKeys = new Set(["name", "displayName", "description", "type", "required", "default", "enum", "range", "resourceFilter", "editorHint",
-  "optionsFrom"]);
+const parameterKeys = new Set(["name", "displayName", "description", "type", "required", "default", "enum", "range", "resourceFilter", "resourceBundle",
+  "editorHint", "optionsFrom"]);
 const rangeKeys = new Set(["minimum", "maximum", "step"]);
 const studioKeys = new Set(["entry", "requiredStudioVersion", "permissions", "contributes"]);
-const contributesKeys = new Set(["assetTypes", "inspectors", "parameterOptions"]);
+const contributesKeys = new Set(["assetTypes", "inspectors", "parameterOptions", "importers"]);
 const assetTypeKeys = new Set(["id", "displayName", "patterns", "description"]);
 const inspectorKeys = new Set(["assetType", "displayName", "description"]);
 const parameterOptionsKeys = new Set(["id", "displayName", "description"]);
+const importerKeys = new Set(["id", "displayName", "description", "pick", "accept"]);
 /** RFC 6901: empty, or `/` segments where `~` is only `~0` or `~1`. */
 export const jsonPointerPattern = /^(?:\/(?:[^~/]|~[01])*)*$/u;
 /** `<extension id>:<contribution id>`; an installed package's id has an owner (`owen/live2d`). */
@@ -427,6 +441,8 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
         }
       }
       if (typeof parameter.resourceFilter === "string" && parameter.resourceFilter.length > 128) error("tooLong", `${where}.resourceFilter`, {max: 128});
+      if (parameter.resourceBundle !== undefined && (parameter.resourceBundle !== "directory" || parameter.type !== "resource"))
+        error("bundleType", `${where}.resourceBundle`);
       if (parameter.editorHint !== undefined && !(editorHints as readonly unknown[]).includes(parameter.editorHint)) error("editorHint", `${where}.editorHint`, {value: String(parameter.editorHint)});
       if (parameter.optionsFrom !== undefined) checkOptionsFrom(parameter, declaration.parameters as unknown[], where, error);
       if (parameter.default !== undefined && !defaultMatchesType(parameter.type, parameter.default)) {
@@ -567,6 +583,18 @@ function checkStudio(studio: unknown, context: ValidationContext, error: Report,
     else inspected.add(type);
   });
   list("parameterOptions", parameterOptionsKeys, uniqueIds());
+  const importerId = uniqueIds();
+  list("importers", importerKeys, (item, where) => {
+    importerId(item, where);
+    if (typeof item.displayName !== "string") error("required", `${where}.displayName`, {key: "displayName"});
+    if (item.pick !== "directory" && item.pick !== "files") error("importerPick", `${where}.pick`);
+    if (item.accept === undefined) return;
+    if (item.pick !== "files") error("importerAccept", `${where}.accept`);
+    else if (!Array.isArray(item.accept) || item.accept.length === 0 || item.accept.length > 16) error("patterns", `${where}.accept`);
+    else item.accept.forEach((pattern, index) => {
+      if (!(typeof pattern === "string" && fileGlob.test(pattern))) error("pattern", `${where}.accept[${index}]`, {value: String(pattern)});
+    });
+  });
 }
 
 /** Issues whose location is inside `prefix` (`commands[2]`). */

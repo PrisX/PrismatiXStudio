@@ -5,7 +5,7 @@ import {useProject} from "@/lib/project/store";
 import type {StudioContributions, StudioPermission} from "@/lib/extensions/manifest";
 import {globMatcher} from "@/lib/extensions/patterns";
 import {decide, readConsent, writeConsent, type ConsentMap} from "./consent";
-import {SandboxFrame, type Locale, type OptionItem, type Registrations, type Theme} from "./sandbox";
+import {SandboxFrame, type ImportSource, type Locale, type OptionItem, type Registrations, type Theme} from "./sandbox";
 
 // The Studio sides of the open project's extensions: which ones may run
 // (Studio version, the user's consent), one headless sandbox per loaded
@@ -357,4 +357,73 @@ export function useContributedAssetTypes(): ContributedAssetType[] {
     if (typesCache?.signature !== signature) typesCache = {signature, types: contributedAssetTypes(state.sides)};
     return typesCache.types;
   });
+}
+
+// Importers ---------------------------------------------------------------------------
+
+export interface ContributedImporter {
+  /** `<extension id>:<importer id>`. */
+  qualifiedId: string;
+  extensionId: string;
+  id: string;
+  displayName: string;
+  description?: string;
+  pick: "directory" | "files";
+  accept?: string[];
+}
+
+/** Importers of every compatible Studio side; listing them runs no extension code. */
+export function contributedImporters(sides: Record<string, StudioSideState>): ContributedImporter[] {
+  const result: ContributedImporter[] = [];
+  for (const side of Object.values(sides)) {
+    if (!side.compatible) continue;
+    for (const importer of side.contributes.importers ?? []) {
+      if (typeof importer?.id !== "string" || (importer.pick !== "directory" && importer.pick !== "files")) continue;
+      result.push({
+        qualifiedId: `${side.id}:${importer.id}`,
+        extensionId: side.id,
+        id: importer.id,
+        displayName: typeof importer.displayName === "string" && importer.displayName ? importer.displayName : importer.id,
+        ...(typeof importer.description === "string" ? {description: importer.description} : {}),
+        pick: importer.pick,
+        ...(Array.isArray(importer.accept) ? {accept: importer.accept.filter((item): item is string => typeof item === "string")} : {}),
+      });
+    }
+  }
+  return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+let importersCache: {signature: string; importers: ContributedImporter[]} | null = null;
+
+export function useContributedImporters(): ContributedImporter[] {
+  return useStudioHost((state) => {
+    const signature = JSON.stringify(Object.values(state.sides).map((side) => [side.id, side.compatible, side.contributes.importers ?? null]));
+    if (importersCache?.signature !== signature) importersCache = {signature, importers: contributedImporters(state.sides)};
+    return importersCache.importers;
+  });
+}
+
+/** Why an importer cannot run now: its side is waiting for the user's consent, was declined, or failed. */
+export class ImporterUnavailable extends Error {
+  constructor(readonly extensionId: string, readonly status: SideStatus | "missing") {
+    super(`The Studio side of ${extensionId} is ${status}`);
+  }
+}
+
+/** The importer's plan for what the user picked (unchecked: see importers.ts). */
+export async function planImport(qualified: string, source: ImportSource): Promise<unknown> {
+  const parts = splitQualified(qualified);
+  if (!parts) throw new Error(`"${qualified}" is not <extension>:<id>`);
+  const side = useStudioHost.getState().sides[parts.extension];
+  if (!side) throw new ImporterUnavailable(parts.extension, "missing");
+  const runtime = runtimes.get(side.id);
+  if (!runtime || side.status !== "loaded") throw new ImporterUnavailable(side.id, side.status);
+  if (side.registered && !side.registered.importers.includes(parts.id))
+    throw new Error(`${side.id} did not register the importer "${parts.id}" (studio.importers.register)`);
+  try {
+    return await runtime.frame.planImport(parts.id, source, currentLocale());
+  } catch (error) {
+    recordError(side.id, `${qualified}: ${(error as Error).message}`);
+    throw error;
+  }
 }

@@ -56,6 +56,7 @@ function SideRow({side, onOpen}: {side: StudioSideState; onOpen(): void}) {
     {label: t("contrib.assetTypes"), names: (contributes.assetTypes ?? []).map((item) => item?.displayName || item?.id)},
     {label: t("contrib.inspectors"), names: (contributes.inspectors ?? []).map((item) => item?.displayName || item?.assetType)},
     {label: t("contrib.parameterOptions"), names: (contributes.parameterOptions ?? []).map((item) => `${side.id}:${item?.id}`)},
+    {label: t("contrib.importers"), names: (contributes.importers ?? []).map((item) => item?.displayName || item?.id)},
   ].filter((item) => item.names.length > 0);
   return (
     <div className="space-y-2 px-3 py-3" data-testid={`studio-side-${side.id}`}>

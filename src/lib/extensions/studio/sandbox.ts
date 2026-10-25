@@ -1,5 +1,7 @@
+import {fs} from "@/lib/host/bridge";
 import type {StudioPermission} from "@/lib/extensions/manifest";
-import {hostCall} from "./calls";
+import {hostCall, StudioCallError} from "./calls";
+import type {ImportSource} from "./import-plan.ts";
 
 // One sandboxed frame running an extension's Studio side.
 //
@@ -9,7 +11,8 @@ import {hostCall} from "./calls";
 // entry's text through the bridge and posts it in; the bootstrap imports it
 // from a blob: URL and calls `activate(studio)`. Everything else crosses one
 // MessageChannel, typed below, and the host checks every file call against
-// the manifest's permissions (calls.ts).
+// the manifest's permissions (calls.ts). While an importer plans, it may also
+// read the files the user picked for it, and only those.
 
 export const sandboxPolicy =
   "default-src 'none'; script-src blob: 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:";
@@ -20,7 +23,10 @@ export type Locale = "zh-TW" | "en";
 export interface Registrations {
   inspectors: string[];
   parameterOptions: string[];
+  importers: string[];
 }
+
+export type {ImportSource};
 
 export interface OptionItem {
   value: string;
@@ -33,6 +39,7 @@ type ToFrame =
   | {type: "request"; id: number; action: "invoke"; provider: string; parameters: Record<string, unknown>; locale: Locale}
   | {type: "request"; id: number; action: "mount"; assetType: string; asset: {path: string; name: string}; locale: Locale; theme: Theme}
   | {type: "request"; id: number; action: "unmount"}
+  | {type: "request"; id: number; action: "import"; importer: string; source: {name: string; files: {path: string; size: number}[]}; locale: Locale}
   | {type: "theme"; theme: Theme}
   | {type: "result"; id: number; value?: unknown; error?: string};
 
@@ -42,7 +49,7 @@ type RequestBody = Request extends infer R ? R extends Request ? Omit<R, "id"> :
 
 /** Messages from the frame to Studio. */
 type FromFrame =
-  | {type: "ready"; inspectors: string[]; parameterOptions: string[]}
+  | {type: "ready"; inspectors: string[]; parameterOptions: string[]; importers: string[]}
   | {type: "loadError"; message: string}
   | {type: "error"; message: string}
   | {type: "call"; id: number; method: string; params: unknown}
@@ -60,6 +67,7 @@ function sandboxMain() {
   const pending = new Map<number, {resolve(value: unknown): void; reject(error: Error): void}>();
   const inspectors = new Map<string, {mount(element: HTMLElement, ctx: unknown): unknown; unmount?(): unknown}>();
   const providers = new Map<string, (ctx: unknown) => unknown>();
+  const importers = new Map<string, (ctx: unknown) => unknown>();
   const themeListeners = new Set<(theme: string) => void>();
   const state = {theme: "dark", locale: "en", version: "0.0.0"};
   let mounted: {unmount?(): unknown} | null = null;
@@ -116,6 +124,14 @@ function sandboxMain() {
         return {dispose: () => void providers.delete(id)};
       },
     }),
+    importers: Object.freeze({
+      register(id: unknown, importer: unknown) {
+        if (typeof id !== "string" || typeof importer !== "function")
+          throw new TypeError("studio.importers.register(id, importer) takes an id and a function");
+        importers.set(id, importer as (ctx: unknown) => unknown);
+        return {dispose: () => void importers.delete(id)};
+      },
+    }),
     project,
   });
 
@@ -129,7 +145,7 @@ function sandboxMain() {
       const module = await (window as any).__prismatixImport(url);
       if (typeof module.activate !== "function") throw new Error("The Studio entry does not export activate(studio)");
       await module.activate(studio);
-      post({type: "ready", inspectors: [...inspectors.keys()], parameterOptions: [...providers.keys()]});
+      post({type: "ready", inspectors: [...inspectors.keys()], parameterOptions: [...providers.keys()], importers: [...importers.keys()]});
     } catch (error) {
       post({type: "loadError", message: text(error)});
     } finally {
@@ -160,6 +176,19 @@ function sandboxMain() {
       return result.slice(0, 2000).map((item: any) => (item !== null && typeof item === "object"
         ? {value: String(item.value), ...(item.label === undefined || item.label === null ? {} : {label: String(item.label)})}
         : {value: String(item)}));
+    }
+    if (message.action === "import") {
+      const importer = importers.get(message.importer);
+      if (!importer) throw new Error(`No importer "${message.importer}" was registered`);
+      const files = Object.freeze((message.source.files as {path: string; size: number}[])
+        .map((file) => Object.freeze({path: String(file.path), size: Number(file.size)})));
+      const source = Object.freeze({
+        name: String(message.source.name),
+        files,
+        readFile: (path: string) => call("source.readFile", {path}).then((value) => new Uint8Array(value as ArrayBuffer)),
+        readText: (path: string) => call("source.readText", {path}) as Promise<string>,
+      });
+      return await importer(Object.freeze({source, project, locale: message.locale}));
     }
     if (message.action === "mount") {
       const inspector = inspectors.get(message.assetType);
@@ -272,6 +301,8 @@ export class SandboxFrame {
   private disposed = false;
   private readonly requests = new Map<number, {resolve(value: unknown): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout>}>();
   private settle!: {resolve(value: Registrations): void; reject(error: Error): void};
+  /** The files an importer is planning from, readable only while it plans. */
+  private source: {base: string; files: Set<string>} | null = null;
 
   constructor(private readonly options: FrameOptions) {
     this.ready = new Promise<Registrations>((resolve, reject) => {
@@ -323,6 +354,7 @@ export class SandboxFrame {
         this.settle.resolve({
           inspectors: Array.isArray(message.inspectors) ? message.inspectors.map(String) : [],
           parameterOptions: Array.isArray(message.parameterOptions) ? message.parameterOptions.map(String) : [],
+          importers: Array.isArray(message.importers) ? message.importers.map(String) : [],
         });
         return;
       case "loadError":
@@ -343,7 +375,9 @@ export class SandboxFrame {
       case "call": {
         const id = Number(message.id);
         try {
-          const result = await hostCall(this.options.root, this.options.permissions, String(message.method), message.params, this.options.afterWrite);
+          const method = String(message.method);
+          const result = method.startsWith("source.") ? await this.sourceCall(method, message.params)
+            : await hostCall(this.options.root, this.options.permissions, method, message.params, this.options.afterWrite);
           this.send({type: "result", id, value: result.value}, result.transfer);
         } catch (error) {
           this.send({type: "result", id, error: (error as Error).message});
@@ -371,6 +405,33 @@ export class SandboxFrame {
     const value = await this.request<unknown>({type: "request", action: "invoke", provider, parameters, locale});
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is OptionItem => item !== null && typeof item === "object" && typeof (item as OptionItem).value === "string");
+  }
+
+  /** A picked file an importer asks for: one of the listed files, while it plans. */
+  private async sourceCall(method: string, params: unknown) {
+    const source = this.source;
+    if (!source) throw new StudioCallError("The picked files can only be read while the importer plans");
+    const path = params !== null && typeof params === "object" ? (params as Record<string, unknown>).path : undefined;
+    if (typeof path !== "string" || !source.files.has(path)) throw new StudioCallError(`"${String(path)}" is not one of the picked files`);
+    const absolute = `${source.base}/${path}`;
+    if (method === "source.readText") return {value: await fs.read(absolute).catch(() => Promise.reject(new StudioCallError(`Could not read ${path}`)))};
+    if (method === "source.readFile") {
+      const bytes = await fs.readBytes(absolute).catch(() => Promise.reject(new StudioCallError(`Could not read ${path}`)));
+      return {value: bytes, transfer: [bytes]};
+    }
+    throw new StudioCallError(`Studio has no call named ${method}`);
+  }
+
+  /** Asks an importer which picked files to copy where; the caller checks the plan. */
+  async planImport(importer: string, source: ImportSource, locale: Locale): Promise<unknown> {
+    await this.ready;
+    if (this.source) throw new Error("Another import is being planned");
+    this.source = {base: source.base.replace(/\/+$/u, ""), files: new Set(source.files.map((file) => file.path))};
+    try {
+      return await this.request<unknown>({type: "request", action: "import", importer, source: {name: source.name, files: source.files}, locale}, 60_000);
+    } finally {
+      this.source = null;
+    }
   }
 
   async mount(assetType: string, asset: {path: string; name: string}, locale: Locale, theme: Theme): Promise<void> {

@@ -47,6 +47,8 @@ interface DialogState {
   remove: {keys: string[]} | null;
   newFolder: {parent: string} | null;
   moveTo: {keys: string[]} | null;
+  /** An extension's importer (`<extension>:<id>`) the user chose from the import menu. */
+  extensionImport: {importer: string} | null;
   set(partial: Partial<Omit<DialogState, "set">>): void;
 }
 
@@ -58,6 +60,7 @@ export const useAssetDialogs = create<DialogState>((set) => ({
   remove: null,
   newFolder: null,
   moveTo: null,
+  extensionImport: null,
   set: (partial) => set(partial),
 }));
 

@@ -1,8 +1,8 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BookMarked, Check, ChevronRight, ClipboardCopy, Copy, CopyPlus,
-  Download, ExternalLink, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Shapes, Tag,
+  ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, BookMarked, Check, ChevronDown, ChevronRight, ClipboardCopy, Copy, CopyPlus,
+  Download, ExternalLink, PackagePlus, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Shapes, Tag,
   Trash2, Upload, UsersRound,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -16,7 +16,7 @@ import {formatBytes, formatDate, formatSeconds} from "@/lib/assets/format";
 import {includedBy, type LibraryEntry} from "@/lib/assets/library";
 import {useAssetMeta} from "@/lib/assets/meta";
 import {useAssetScan} from "@/lib/assets/scan";
-import {useContributedAssetTypes} from "@/lib/extensions/studio/host";
+import {useContributedAssetTypes, useContributedImporters} from "@/lib/extensions/studio/host";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {openExternally} from "@/components/studio/open-external";
 import {useHistoryHandle} from "@/lib/project/history";
@@ -29,7 +29,7 @@ import {
   ContextMenuSubTrigger, ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {CategoryGlyph, FolderGlyph, Thumb} from "./bits";
 import {
@@ -79,6 +79,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
   const toggleType = useAssetsUi((state) => state.toggleType);
   const clearKinds = useAssetsUi((state) => state.clearKinds);
   const contributed = useContributedAssetTypes();
+  const importers = useContributedImporters();
   const ts = useT(studioExtensions);
   const sort = useAssetsUi((state) => state.sort);
   const setSort = useAssetsUi((state) => state.setSort);
@@ -214,9 +215,37 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
       <HistoryButtons history={history} />
       <ToolbarDivider />
       <IconButton icon={FolderPlus} label={t("action.newFolder")} shortcut="mod+shift+n" onClick={() => setDialogs({newFolder: {parent: collection.type === "folder" ? collection.rel : "Assets"}})} />
-      <NewButton icon={Download} onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>
+      <NewButton
+        icon={Download}
+        className={cn(importers.length > 0 && "rounded-r-none")}
+        onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}
+      >
         {t("action.import")}
       </NewButton>
+      {importers.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="xs" className="-ml-1.5 h-7 rounded-l-none border-l border-black/15 px-1.5" aria-label={ts("import.menu")} data-testid="assets-import-menu">
+              <ChevronDown className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem onSelect={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>
+              <Download /> {ts("import.files")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {importers.map((importer) => (
+              <DropdownMenuItem key={importer.qualifiedId} onSelect={() => setDialogs({extensionImport: {importer: importer.qualifiedId}})} className="items-start">
+                <PackagePlus className="mt-0.5" />
+                <span className="min-w-0">
+                  <span className="block">{ts("import.add", {name: importer.displayName})}</span>
+                  <span className="block truncate text-2xs text-faint-foreground">{importer.extensionId}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </header>
   );
 }
@@ -417,6 +446,8 @@ function CategoryMenu({entries}: {entries: LibraryEntry[]}) {
 
 function ItemMenu() {
   const t = useT(messages);
+  const ts = useT(studioExtensions);
+  const importers = useContributedImporters();
   const model = useAssetsModel();
   const selected = useAssetsUi((state) => state.selected);
   const keys = [...selected];
@@ -429,6 +460,11 @@ function ItemMenu() {
         <ContextMenuItem onSelect={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}>
           <Download /> {t("action.import")}
         </ContextMenuItem>
+        {importers.map((importer) => (
+          <ContextMenuItem key={importer.qualifiedId} onSelect={() => setDialogs({extensionImport: {importer: importer.qualifiedId}})}>
+            <PackagePlus /> {ts("import.add", {name: importer.displayName})}
+          </ContextMenuItem>
+        ))}
         <ContextMenuItem onSelect={() => setDialogs({newFolder: {parent}})}>
           <FolderPlus /> {t("action.newFolder")}<ContextMenuShortcut>Ctrl+Shift+N</ContextMenuShortcut>
         </ContextMenuItem>

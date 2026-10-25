@@ -105,6 +105,7 @@ function ConsentDialog() {
     {key: "contrib.assetTypes" as const, names: (contributes.assetTypes ?? []).map((item) => item?.displayName || item?.id)},
     {key: "contrib.inspectors" as const, names: (contributes.inspectors ?? []).map((item) => item?.displayName || item?.assetType)},
     {key: "contrib.parameterOptions" as const, names: (contributes.parameterOptions ?? []).map((item) => item?.displayName || item?.id)},
+    {key: "contrib.importers" as const, names: (contributes.importers ?? []).map((item) => item?.displayName || item?.id)},
   ].filter((item) => item.names.length > 0);
   return (
     // Closing without an answer leaves it unloaded; it is asked again next session.

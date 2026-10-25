@@ -630,6 +630,7 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
     {label: ts("contrib.assetTypes"), items: (contributes.assetTypes ?? []).map((item) => `${item?.id} (${(item?.patterns ?? []).join(", ")})`)},
     {label: ts("contrib.inspectors"), items: (contributes.inspectors ?? []).map((item) => String(item?.assetType))},
     {label: ts("contrib.parameterOptions"), items: (contributes.parameterOptions ?? []).map((item) => `${manifest.id}:${item?.id}`)},
+    {label: ts("contrib.importers"), items: (contributes.importers ?? []).map((item) => `${item?.id} (${item?.pick})`)},
   ];
   return (
     <Block title={t("manifest.studio")} description={t("manifest.studio.hint")}>
