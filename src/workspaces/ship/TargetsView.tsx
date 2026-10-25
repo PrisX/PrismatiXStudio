@@ -13,6 +13,7 @@ import type {ProjectManifest} from "@/lib/project/types";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {distribution, runStage} from "@/lib/ship/pipeline";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
+import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Textarea} from "@/components/ui/textarea";
@@ -226,6 +227,7 @@ function DesktopCard() {
   const crossPlatform = targets.statuses != null && targets.selected.some((id) => id !== targets.host);
   const missing = targets.statuses?.filter((item) => targets.selected.includes(item.platform) && !item.installed) ?? [];
   const runBuild = async () => {
+    if (!await ensureUserFiles(crossPlatform ? targets.selected : "host", "ship")) return;
     await useProject.getState().saveAll();
     const args = crossPlatform
       ? ["pack", root, "--platform", targets.selected.join(","), ...(targets.archive ? ["--archive"] : []), "--json"]
@@ -725,6 +727,7 @@ function AndroidCard() {
   const apk = typeof task?.result?.apk === "string" ? task.result.apk.replaceAll("\\", "/") : null;
 
   const build = async () => {
+    if (!await ensureUserFiles(["android-arm64"], "ship")) return;
     await useProject.getState().saveAll();
     const args = ["pack", root, "--target", "android", "--android-player", player, ...(debug ? ["--debug"] : []), "--json"];
     const result = await useTasks.getState().run("ship.target.android", args, {projectRoot: root});

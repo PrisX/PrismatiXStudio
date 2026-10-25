@@ -1,8 +1,9 @@
 import * as React from "react";
-import {Compass, Download, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
+import {Compass, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
+import {nativeFiles as nativeFileMessages} from "@/lib/i18n/messages/native-files";
 import {isTauri, pickFiles} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
 import {officialRegistry, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
@@ -14,6 +15,7 @@ import {cn} from "@/lib/utils";
 import {LockPill, useSourceLabel, type useInstallFlow} from "./PackageDialogs";
 import {PackageDetails} from "./PackageDetails";
 import {ExtensionBadges, platformLabel} from "./PackageBadges";
+import {useMissingHere} from "./UserFiles";
 
 type Tab = "installed" | "explore";
 
@@ -98,7 +100,9 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
 }) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
+  const tn = useT(nativeFileMessages);
   const sourceLabel = useSourceLabel();
+  const missingHere = useMissingHere();
   const [outdated, setOutdated] = React.useState<Map<string, OutdatedEntry> | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [verified, setVerified] = React.useState<{valid: boolean; problems: string[]} | null>(null);
@@ -211,6 +215,11 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-mono text-xs text-foreground hover:underline">{item.id}</span>
                     {item.sides?.includes("studio") && <span title={t("list.studioBadge.hint")}><Pill>{t("list.studioBadge")}</Pill></span>}
+                    {missingHere.has(item.manifest) && (
+                      <span title={tn("list.missing", {count: missingHere.get(item.manifest)!})}>
+                        <FileKey className="size-3 shrink-0 text-warning" strokeWidth={1.75} />
+                      </span>
+                    )}
                   </span>
                   <span className="block truncate text-2xs text-faint-foreground">
                     {[...item.commands, ...item.actions].slice(0, 3).join(" · ") || (item.sides && !item.sides.includes("game") ? t("list.studioOnly") : "—")}

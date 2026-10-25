@@ -28,6 +28,7 @@ import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 import {StudioExtensionsHost} from "@/lib/extensions/studio/StudioExtensionsHost";
+import {useUserFiles} from "@/lib/extensions/user-files-store";
 import {library} from "@/lib/i18n/messages/library";
 import {openLibrary, useLibrary} from "@/components/library/store";
 
@@ -37,6 +38,8 @@ let launchOpened = false;
 const GlobalImport = lazy(() => import("@/workspaces/assets/GlobalImport"));
 // The preset library (範本庫), loaded the first time it opens.
 const LibraryDialog = lazy(() => import("@/components/library/LibraryDialog"));
+// Asks for files native extensions need before Play or Ship builds without them.
+const UserFilesDialog = lazy(() => import("@/workspaces/extensions/UserFiles"));
 
 function AppCommands() {
   const t = useT(common);
@@ -104,6 +107,17 @@ function AppCommands() {
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
   ], [t, th, tl, tt, root]);
   return null;
+}
+
+/** Mounts the user-files dialog once a build first asks (and keeps it, so it can close with its animation). */
+function UserFilesHost() {
+  const asking = useUserFiles((state) => state.gate !== null);
+  const [used, setUsed] = useState(false);
+  useEffect(() => {
+    if (asking) setUsed(true);
+  }, [asking]);
+  if (!asking && !used) return null;
+  return <Suspense fallback={null}><UserFilesDialog /></Suspense>;
 }
 
 /** Mounts the library once it has been opened (and keeps it, so it reopens at once). */
@@ -231,6 +245,7 @@ export default function App() {
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
       <LibraryHost />
+      <UserFilesHost />
       <CommandPalette />
       <Cheatsheet />
       {root && <Tour />}

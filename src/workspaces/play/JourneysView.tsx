@@ -13,6 +13,7 @@ import {basename, join, useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
 import {useTasks, formatElapsed} from "@/lib/ship/tasks";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting} from "@/lib/ship/host";
+import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 import {Button} from "@/components/ui/button";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader} from "@/components/studio/primitives";
 import {openExternally} from "@/components/studio/open-external";
@@ -72,6 +73,7 @@ export function JourneysView() {
 
   const buildQa = async () => {
     if (!qaPlayer) return;
+    if (!await ensureUserFiles("host", "ship")) return;
     await useProject.getState().saveAll();
     const task = await useTasks.getState().run(qaKey, ["pack", root, "--output", qaPackage, "--player", qaPlayer, "--json"], {projectRoot: root});
     if (task.status === "success") toast.success(t("qa.built"));
