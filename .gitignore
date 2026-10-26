@@ -9,3 +9,4 @@ src-tauri/node-runtime
 .claude/
 .impeccable/config.local.json
 !examples/**/dist/
+src-tauri/engine-bundle

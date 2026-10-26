@@ -121,6 +121,16 @@ async function detectProject(start: string) {
   }
 }
 
+// A Studio built with the engine inside (scripts/bundle-engine.mjs) carries
+// <resources>/engine: tools/ holds an installed CLI for when no project or
+// engine checkout has one, packages/ the npm tarballs `prismatix create`
+// installs into a new project (PRISMATIX_PACKAGES), so nothing has to come
+// from a registry that does not have this version.
+const bundledEngine = path.join(studioRoot, "engine");
+const bundledCli = path.join(bundledEngine, "tools", "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
+if (existsSync(path.join(bundledEngine, "packages")) && !process.env.PRISMATIX_PACKAGES)
+  process.env.PRISMATIX_PACKAGES = path.join(bundledEngine, "packages");
+
 function engineRootCandidates(settings: StudioSettings) {
   return [
     process.env.PRISMATIX_ENGINE_ROOT,
@@ -142,6 +152,10 @@ async function locateCli(projectRoot?: string) {
       const sdk = path.join(engine, "packages", "authoring-sdk", "dist", "src", "index.js");
       return {cli: toPosix(cli), source: "engine" as const, engineRoot: toPosix(engine), sdk: existsSync(sdk) ? toPosix(sdk) : null};
     }
+  }
+  if (existsSync(bundledCli)) {
+    const sdk = path.join(bundledEngine, "tools", "node_modules", "@prismatix", "authoring-sdk", "dist", "src", "index.js");
+    return {cli: toPosix(bundledCli), source: "engine" as const, engineRoot: toPosix(bundledEngine), sdk: existsSync(sdk) ? toPosix(sdk) : null};
   }
   return {cli: null, source: null, sdk: null};
 }
@@ -285,7 +299,8 @@ interface StudioSettings {
 export const methods: Record<string, Handler> = {
   "app.info": async () => {
     const settings = await readJson<StudioSettings>(settingsFile, {});
-    const engine = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli")));
+    const engine = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli"))) ??
+      (existsSync(bundledCli) ? bundledEngine : undefined);
     return {
       node: process.version,
       // The runtime the bridge, the CLI and the package managers share.
