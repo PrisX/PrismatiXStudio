@@ -1,0 +1,8 @@
+[macro scream who line volume=150%]
+[se se9022]
+[shake 1320ms 6 target=window]
+@%who [size=%volume]%line[/size]
+[endmacro]
+
+[scream 湊 「ぎゃああああ」]
+[scream who=雫 line=「うるさい！」 volume=200%]

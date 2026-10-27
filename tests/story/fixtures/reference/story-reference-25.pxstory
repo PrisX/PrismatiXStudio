@@ -1,0 +1,6 @@
+[set affection=1]
+[if affection > 0]
+白音記得這個約定。
+[else]
+故事才剛開始。
+[endif]

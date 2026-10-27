@@ -1,0 +1,4 @@
+[act bg shake-head size=10 time=100ms loop=-1]
+[image smoke fog x=-768 zoom=1.5 anchor=1728,540 z=11]
+[act image=smoke float size=100 time=5s loop=-1]
+[act image=smoke stop]

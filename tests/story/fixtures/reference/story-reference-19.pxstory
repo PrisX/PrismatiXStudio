@@ -1,0 +1,4 @@
+[hide all transition=false]
+[bg classroom transition=false]
+[show guide smile center transition=false]
+[transition 1s rule=wipe-left vague=40]

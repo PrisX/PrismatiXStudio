@@ -1,0 +1,6 @@
+[bg street]
+[show shirone expression=normal position=left x=0 y=0 scale=0.5]
+@shirone
+這裡就是新的背景。
+[move shirone position=right duration=400 wait=true]
+[hide shirone]

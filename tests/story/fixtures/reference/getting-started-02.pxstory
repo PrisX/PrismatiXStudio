@@ -1,0 +1,6 @@
+[bg street]
+[show shirone normal left]
+[show koharu normal right]
+@白音 這裡就是新的背景。
+[move koharu position=center duration=400]
+[hide shirone]

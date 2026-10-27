@@ -1,0 +1,3 @@
+; Story/day1.pxstory
+[scene_change bg006a]
+[scene_change bg012 rule=wipe-left]

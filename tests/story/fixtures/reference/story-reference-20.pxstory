@@ -1,0 +1,5 @@
+[bg street transition=false]
+[transition 1.2s effect=ink-wipe softness=0.2]
+[effect dream-tone 1s amount=0.8 tint=#FFE0C0]
+@guide 夢の中みたい。
+[effect none]

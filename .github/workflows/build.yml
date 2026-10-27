@@ -1,0 +1,255 @@
+name: Build
+
+# Installers for Windows, macOS (arm64) and Linux, uploaded as workflow
+# artifacts. Run by hand (Actions > Build > Run workflow) or by pushing a tag
+# `v*`. Code signing runs only where its secrets exist; docs/releasing.md lists
+# them. Without them the installers are built unsigned and the run says so.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign (and notarize) with the repository's secrets, when they exist
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bundle:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS (arm64)
+            os: macos-latest
+          - name: Linux
+            os: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against the app's versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: node scripts/check-release-version.mjs "$GITHUB_REF_NAME"
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Tauri's Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file patchelf libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Cache the Node.js runtime download
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/prismatix-node
+          key: prismatix-node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-node.mjs') }}
+
+      # beforeBuildCommand runs this too; doing it first makes a download or
+      # checksum failure the first thing a run reports.
+      - name: Fetch the bundled Node.js
+        run: node scripts/fetch-node.mjs
+
+      # --- Which signing secrets exist ------------------------------------------
+      # Secrets cannot be tested in `if:`, so they pass through env to one step
+      # that records what it found. Missing secrets are a notice, not a failure.
+      - name: Look for signing secrets
+        id: signing
+        shell: bash
+        env:
+          WANT_SIGNING: ${{ github.event_name != 'workflow_dispatch' || inputs.sign }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          windows=none; macos=none; notarize=false
+          if [ "$WANT_SIGNING" = "true" ]; then
+            if [ -n "$WINDOWS_CERTIFICATE" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+              windows=pfx
+            elif [ -n "$AZURE_TENANT_ID" ] && [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_CLIENT_SECRET" ] &&
+                 [ -n "$AZURE_TRUSTED_SIGNING_ENDPOINT" ] && [ -n "$AZURE_TRUSTED_SIGNING_ACCOUNT" ] && [ -n "$AZURE_TRUSTED_SIGNING_PROFILE" ]; then
+              windows=azure
+            fi
+            if [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_CERTIFICATE_PASSWORD" ] && [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+              macos=sign
+              if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then notarize=true; fi
+            fi
+          fi
+          {
+            echo "windows=$windows"
+            echo "macos=$macos"
+            echo "notarize=$notarize"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$RUNNER_OS" = "Windows" ] && [ "$windows" = "none" ]; then
+            echo "::notice title=Windows installers are not signed::Add WINDOWS_CERTIFICATE + WINDOWS_CERTIFICATE_PASSWORD, or the AZURE_* Trusted Signing secrets (docs/releasing.md)."
+          fi
+          if [ "$RUNNER_OS" = "macOS" ] && [ "$macos" = "none" ]; then
+            echo "::notice title=The macOS app is not signed or notarized::Add APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD and APPLE_SIGNING_IDENTITY, plus APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID to notarize (docs/releasing.md)."
+          elif [ "$RUNNER_OS" = "macOS" ] && [ "$notarize" = "false" ]; then
+            echo "::notice title=The macOS app is signed but not notarized::Add APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID (docs/releasing.md)."
+          fi
+
+      # --- Windows: signtool with a PFX, or Azure Trusted Signing ---------------
+      # Tauri signs every exe and installer it writes with the settings in a
+      # config file merged over tauri.conf.json (--config). The file lives in
+      # RUNNER_TEMP and is only written when the secrets exist.
+      - name: Prepare Windows code signing (PFX)
+        if: runner.os == 'Windows' && steps.signing.outputs.windows == 'pfx'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $certificate = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          $config = @{bundle = @{windows = @{
+            certificateThumbprint = $certificate.Thumbprint
+            digestAlgorithm = "sha256"
+            timestampUrl = "http://timestamp.digicert.com"
+          }}}
+          $path = Join-Path $env:RUNNER_TEMP "tauri.signing.conf.json"
+          $config | ConvertTo-Json -Depth 6 | Set-Content -Path $path -Encoding utf8
+          "TAURI_SIGNING_CONFIG=$($path -replace '\\', '/')" >> $env:GITHUB_ENV
+
+      - name: Prepare Windows code signing (Azure Trusted Signing)
+        if: runner.os == 'Windows' && steps.signing.outputs.windows == 'azure'
+        shell: pwsh
+        env:
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+        run: |
+          cargo install trusted-signing-cli --locked
+          $config = @{bundle = @{windows = @{signCommand = @{
+            cmd = "trusted-signing-cli"
+            args = @("-e", $env:AZURE_TRUSTED_SIGNING_ENDPOINT, "-a", $env:AZURE_TRUSTED_SIGNING_ACCOUNT,
+                     "-c", $env:AZURE_TRUSTED_SIGNING_PROFILE, "-d", "PrismatiX Studio", "%1")
+          }}}}
+          $path = Join-Path $env:RUNNER_TEMP "tauri.signing.conf.json"
+          $config | ConvertTo-Json -Depth 8 | Set-Content -Path $path -Encoding utf8
+          "TAURI_SIGNING_CONFIG=$($path -replace '\\', '/')" >> $env:GITHUB_ENV
+
+      # --- macOS: a keychain with the Developer ID certificate ------------------
+      - name: Prepare macOS code signing
+        if: runner.os == 'macOS' && steps.signing.outputs.macos == 'sign'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+          existing="$(security list-keychains -d user | tr -d '"')"
+          # shellcheck disable=SC2086 # the runner's keychain paths hold no spaces
+          security list-keychains -d user -s "$keychain" $existing
+          rm "$RUNNER_TEMP/signing.p12"
+          security find-identity -v -p codesigning "$keychain"
+
+      # --- Build ----------------------------------------------------------------
+      # With APPLE_SIGNING_IDENTITY set, Tauri runs `codesign` (hardened runtime)
+      # on the app; with APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID as well it
+      # submits the app with `xcrun notarytool`, waits, and staples the ticket
+      # before it builds the dmg. Without the secrets none of this is set.
+      - name: Build the installers
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          APPLE_SIGNING_IDENTITY: ${{ steps.signing.outputs.macos == 'sign' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ steps.signing.outputs.notarize == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ steps.signing.outputs.notarize == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ steps.signing.outputs.notarize == 'true' && secrets.APPLE_TEAM_ID || '' }}
+          AZURE_TENANT_ID: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_SECRET || '' }}
+        run: pnpm tauri build ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"}
+
+      # --- Check what was signed ------------------------------------------------
+      - name: Verify the Windows signatures
+        if: runner.os == 'Windows' && steps.signing.outputs.windows != 'none'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem src-tauri/target/release/bundle -Recurse -Include *.msi, *-setup.exe
+          if (-not $files) { throw "No installers were built" }
+          $bad = $files | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne "Valid" }
+          $bad | ForEach-Object { Write-Error "$($_.Name): $((Get-AuthenticodeSignature $_.FullName).Status)" }
+          if ($bad) { exit 1 }
+
+      - name: Verify the macOS signature and notarization
+        if: runner.os == 'macOS' && steps.signing.outputs.macos == 'sign'
+        shell: bash
+        run: |
+          app="$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app' | head -n 1)"
+          test -n "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [ "${{ steps.signing.outputs.notarize }}" = "true" ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prismatix-studio-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage

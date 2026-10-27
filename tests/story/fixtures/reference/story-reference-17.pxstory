@@ -1,0 +1,2 @@
+[image cg1 ev_park_01 x=-300 y=-616 zoom=0.35 anchor=960,947 z=10 duration=400ms]
+[image.hide cg1 400ms]
