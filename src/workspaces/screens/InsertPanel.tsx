@@ -10,6 +10,7 @@ import {openLibrary} from "@/components/library/store";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
+import {entryVersion} from "@/lib/project/file-versions";
 import {useProject} from "@/lib/project/store";
 import {nodeName, nodeSpecs, type NodeCategory, type NodeType, type StudioDocument} from "@/lib/screens/model";
 import {patternIds, type PatternId} from "@/lib/screens/library";
@@ -110,7 +111,6 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
   const [query, setQuery] = useState("");
   const root = useProject((state) => state.root) ?? "";
   const files = useProject((state) => state.files);
-  const revision = useProject((state) => state.revision);
   const lowered = query.trim().toLowerCase();
   const images = useMemo(() => files.filter((file) => file.kind === "file" && fileKind(file.path) === "image" && !file.path.includes("/.prismatix")), [files]);
   const shownImages = images.filter((file) => !lowered || file.path.toLowerCase().includes(lowered)).slice(0, 120);
@@ -205,12 +205,12 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                   key={file.path}
                   type="button"
                   disabled={!editable}
-                  onPointerDown={(event) => editable && startInsertDrag(event, {kind: "image", path: relative(file.path)}, {label: file.name, preview: fileUrl(file.path, revision)})}
+                  onPointerDown={(event) => editable && startInsertDrag(event, {kind: "image", path: relative(file.path)}, {label: file.name, preview: fileUrl(file.path, entryVersion(file))})}
                   onClick={() => !insertDragJustEnded() && onInsert({kind: "image", path: relative(file.path)})}
                   title={file.path.slice(root.length + 1)}
                   className={cn("checker group relative aspect-square overflow-hidden rounded-md border border-white/[0.06] transition-colors hover:border-white/25 disabled:pointer-events-none disabled:opacity-40")}
                 >
-                  <img src={fileUrl(file.path, revision)} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
+                  <img src={fileUrl(file.path, entryVersion(file))} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
                   <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-px text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100">{file.name}</span>
                 </button>
               ))}

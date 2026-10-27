@@ -1,6 +1,7 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject} from "react";
 import {Clapperboard, ImageIcon, ToggleLeft} from "lucide-react";
 import {fileUrl} from "@/lib/host/bridge";
+import {fileVersion} from "@/lib/project/file-versions";
 import {useProject} from "@/lib/project/store";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {defaultFontSize} from "@/lib/screens/resolve";
@@ -187,7 +188,7 @@ export interface RenderContext {
   interaction: "none" | "hover" | "pressed";
   /** Faint drawing of nodes hidden at start, while designing. */
   design: boolean;
-  /** Bumps file URLs when assets change on disk. */
+  /** Draws again when files change on disk (each file's URL carries its own version). */
   revision: number;
   /** A URL for a file the project does not have yet (a library preset's art and fonts). */
   resolveAsset?: (path: string) => string | undefined;
@@ -203,7 +204,7 @@ export function assetUrl(context: RenderContext, path: string | undefined): stri
   const bundled = context.resolveAsset?.(path);
   if (bundled) return bundled;
   const absolute = /^[A-Za-z]:|^\//u.test(path) ? path : `${context.root}/${path}`;
-  return fileUrl(absolute, context.revision);
+  return fileUrl(absolute, fileVersion(absolute));
 }
 
 function cssColor(value: JsonValue | undefined): string | undefined {

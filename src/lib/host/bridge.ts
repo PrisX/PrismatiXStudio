@@ -1,3 +1,4 @@
+import {buildFileUrl} from "./file-url";
 import {isTauri} from "./native";
 
 // The UI never touches the disk itself: every file, SDK and CLI operation is
@@ -32,6 +33,14 @@ export function endpoint(): Promise<BridgeEndpoint> {
 
 let syncEndpoint: BridgeEndpoint | null = null;
 void endpoint().then((value) => (syncEndpoint = value)).catch(() => undefined);
+
+/** URLs handed out before the endpoint was known (main.tsx waits for it before the first render). */
+let earlyUrls = 0;
+
+/** How many file URLs were made with a guessed endpoint, which the desktop app's bridge does not serve. */
+export function earlyFileUrls(): number {
+  return earlyUrls;
+}
 
 export class BridgeError extends Error {
   code: string;
@@ -112,11 +121,14 @@ async function readBytes(path: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-/** A URL that serves a project file's bytes, for <img>, <audio> and <video>. */
+/**
+ * A URL that serves a project file's bytes, for <img>, <audio> and <video>.
+ * `version` lets the browser keep them: pass the file's own version
+ * (`fileVersion`/`entryVersion` in lib/project/file-versions), not the revision.
+ */
 export function fileUrl(path: string, version?: number | string): string {
-  const current = syncEndpoint ?? {base: "/bridge", token: "dev"};
-  const v = version === undefined ? "" : `&v=${encodeURIComponent(String(version))}`;
-  return `${current.base}/file?token=${current.token}&path=${encodeURIComponent(path)}${v}`;
+  if (!syncEndpoint) earlyUrls += 1;
+  return buildFileUrl(syncEndpoint ?? {base: "/bridge", token: "dev"}, path, version);
 }
 
 type Listener = (data: never) => void;
