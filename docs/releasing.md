@@ -50,7 +50,10 @@ The installers are what `bundle.targets: "all"` produces: `.msi` and NSIS
 Each ships its own Node.js (`src-tauri/node-runtime/` copied to
 `<resources>/node/`). The engine is not inside these builds; the variant that
 bundles it (`src-tauri/tauri.engine.conf.json`, `scripts/bundle-engine.mjs`)
-needs the engine's npm tarballs and is built by hand.
+needs the engine's npm tarballs and is built by hand; pass `--preview <folder>`
+with the engine's packaged WASM Preview of the same version (`pnpm run
+build:wasm-preview -- --package <folder>` in the engine) so its engine view works
+without an engine checkout.
 
 ## Code signing
 
