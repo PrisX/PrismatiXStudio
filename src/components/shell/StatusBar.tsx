@@ -1,7 +1,8 @@
-import {Check, CircleDot, Loader2, Terminal} from "lucide-react";
+import {Check, CircleDot, FlaskConical, Loader2, Terminal} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
+import {play as playMessages} from "@/lib/i18n/messages/play";
 import {useDocumentStatus} from "@/lib/project/document-texts";
 import {useProject} from "@/lib/project/store";
 import {usePlay} from "@/lib/play";
@@ -11,9 +12,11 @@ import {useStatusSlot} from "./status-slot";
 
 export function StatusBar() {
   const t = useT(common);
+  const tp = useT(playMessages);
   const cliSource = useProject((state) => state.cliSource);
   const manifest = useProject((state) => state.manifest);
   const play = usePlay((state) => state.status);
+  const live = usePlay((state) => state.mode === "live");
   const at = useStoryCursor((state) => state.at);
   const slot = useStatusSlot((state) => state.content);
   const go = useNav((state) => state.go);
@@ -32,9 +35,19 @@ export function StatusBar() {
       {manifest?.defaultLocale && <span>{manifest.defaultLocale}</span>}
       {at && <span className="font-mono">{at}</span>}
       <div className="min-w-0 flex-1 truncate">{slot}</div>
-      {play === "running" && (
+      {play === "running" && live && (
+        // The live Preview answers only start, choices and checkpoint saves: say so, and offer the real game.
+        <span className="flex items-center gap-1.5 text-warning">
+          <FlaskConical className="size-3" />
+          {tp("live.status")}
+          <button type="button" onClick={() => void usePlay.getState().start()} className="font-medium text-foreground underline underline-offset-2 hover:text-foreground/80">
+            {tp("live.playReal")}
+          </button>
+        </span>
+      )}
+      {play === "running" && !live && (
         <button type="button" onClick={() => go("play")} className="flex items-center gap-1 text-success hover:underline">
-          <span className="size-1.5 rounded-full bg-success" /> Preview
+          <span className="size-1.5 rounded-full bg-success" /> {tp("status.game")}
         </button>
       )}
       <span className={cn("flex items-center gap-1", cliSource === null && "text-warning")}>

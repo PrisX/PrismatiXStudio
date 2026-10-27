@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
-import {Loader2, Play, RotateCcw, Square, SquareTerminal, TextCursor} from "lucide-react";
+import {FlaskConical, Loader2, Play, RotateCcw, Square, SquareTerminal, TextCursor} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
@@ -8,7 +8,7 @@ import {useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useStoryDocument} from "@/lib/story/document";
 import {Button} from "@/components/ui/button";
-import {IconButton} from "@/components/studio/primitives";
+import {IconButton, ShortcutKeys} from "@/components/studio/primitives";
 import {Picker} from "@/components/studio/fields";
 import {formatElapsed} from "@/lib/ship/tasks";
 
@@ -27,6 +27,7 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
   const t = useT(messages);
   const status = usePlay((state) => state.status);
   const at = usePlay((state) => state.at);
+  const live = usePlay((state) => state.mode === "live");
   const startedAt = usePlay((state) => state.startedAt);
   const exitCode = usePlay((state) => state.exitCode);
   const errors = usePlay((state) => state.log.filter((entry) => entry.level === "error").length);
@@ -55,7 +56,7 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             : status === "starting" ? "animate-pulse bg-warning"
             : status === "exited" && exitCode !== 0 && exitCode !== null ? "bg-danger" : "bg-white/20",
         )} />
-        <span className="text-xs font-medium text-foreground">{t("preview.title")}</span>
+        <span className="text-xs font-medium text-foreground">{live && running ? t("preview.live") : t("preview.title")}</span>
         <span className="text-2xs text-faint-foreground">{statusText}</span>
         {running && startedAt && <span className="ml-auto font-mono text-2xs tabular-nums text-faint-foreground">{formatElapsed(now - startedAt)}</span>}
       </div>
@@ -76,14 +77,20 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             </Button>
             <IconButton icon={SquareTerminal} label={t("nav.console")} onClick={onShowConsole} />
           </div>
-          <p className="text-2xs leading-snug text-faint-foreground">{t("preview.liveHint")}</p>
+          {live ? (
+            <p className="flex items-center gap-1.5 text-2xs leading-snug text-warning">
+              <FlaskConical className="size-3 shrink-0" />
+              <span className="min-w-0 flex-1">{t("live.status")}</span>
+              <button type="button" onClick={() => void start()} className="shrink-0 font-medium text-foreground underline underline-offset-2 hover:text-foreground/80">{t("live.playReal")}</button>
+            </p>
+          ) : <p className="text-2xs leading-snug text-faint-foreground">{t("preview.liveHint")}</p>}
         </>
       ) : (
         <>
           <Button size="sm" className="h-8 w-full text-xs" onClick={() => void start()}>
             <Play className="size-3.5 fill-current" />
             {t("preview.playTitle")}
-            <span className="ml-auto font-mono text-2xs opacity-55">⇧F5</span>
+            <ShortcutKeys shortcut="f5" className="ml-auto opacity-70" />
           </Button>
           <Button
             size="sm"
@@ -96,7 +103,18 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             <TextCursor className="size-3.5" strokeWidth={1.75} />
             <span className="truncate">{t("preview.playCursor")}</span>
             {cursor && <span className="ml-auto truncate font-mono text-2xs text-faint-foreground">{cursor}</span>}
-            <span className="font-mono text-2xs opacity-55">F5</span>
+            <ShortcutKeys shortcut="shift+f5" />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 w-full justify-start text-xs text-muted-foreground"
+            onClick={() => void start({mode: "live", at: cursor ?? undefined})}
+            title={t("preview.live.tip")}
+          >
+            <FlaskConical className="size-3.5" strokeWidth={1.75} />
+            <span className="truncate">{t("menu.live")}</span>
+            <span className="ml-auto truncate text-2xs text-faint-foreground">{t("menu.live.detail")}</span>
           </Button>
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground">{t("preview.fromScene")}</p>
