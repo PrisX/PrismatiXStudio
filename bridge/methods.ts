@@ -4,6 +4,7 @@ import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} fro
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
 export interface BridgeContext {
   emit(event: string, data: unknown): void;
@@ -241,21 +242,56 @@ function parseNdjson(text: string) {
 // Shell ---------------------------------------------------------------------
 
 /** `shown` for a program whose own window should appear: Explorer obeys windowsHide and opens invisibly. */
-function detached(command: string, args: string[], options: {shell?: boolean; shown?: boolean} = {}) {
+function detached(command: string, args: string[], options: {shown?: boolean} = {}) {
+  return launch({command, args}, options);
+}
+
+/**
+ * Starts a program and lets it run on its own. Never through a shell: see
+ * shell-safety.ts. With `wait`, resolves once the launcher exits, true when
+ * it succeeded (the ShellExecute script fails for a file that cannot open).
+ */
+function launch(invocation: Invocation, options: {shown?: boolean; wait?: boolean; cwd?: string} = {}) {
   return new Promise<boolean>((resolve) => {
-    const child = spawn(command, args, {detached: true, stdio: "ignore", windowsHide: !options.shown, shell: options.shell ?? false});
-    child.on("error", () => resolve(false));
-    child.on("spawn", () => {
-      child.unref();
-      resolve(true);
+    const child = spawn(invocation.command, invocation.args, {
+      detached: !options.wait,
+      stdio: "ignore",
+      windowsHide: !options.shown,
+      windowsVerbatimArguments: invocation.verbatim ?? false,
+      cwd: options.cwd,
+      env: invocation.env ? {...process.env, ...invocation.env} : process.env,
     });
+    child.on("error", () => resolve(false));
+    if (options.wait) {
+      const timer = setTimeout(() => resolve(true), 15_000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+    } else {
+      child.on("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    }
   });
 }
 
-function openWithDefault(target: string) {
-  if (isWindows) return detached("cmd", ["/c", "start", "", target]);
-  if (platform() === "darwin") return detached("open", [target]);
-  return detached("xdg-open", [target]);
+/** Opens a file, folder, program or URL with what the system uses for it; a program starts in its own folder. */
+async function openWithDefault(target: string) {
+  let cwd: string | undefined;
+  if (path.isAbsolute(target)) cwd = (await stat(target).catch(() => null))?.isDirectory() ? target : path.dirname(target);
+  return launch(openInvocation(target, platform(), {cwd}), {wait: isWindows});
+}
+
+/** The image or audio editor chosen in Preferences; any other program is refused. */
+async function chosenApplication(application: unknown): Promise<string> {
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  const chosen = [settings.imageApp, settings.audioApp].filter((value): value is string => typeof value === "string" && path.isAbsolute(value));
+  const same = (a: string, b: string) => isWindows ? path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase() : path.normalize(a) === path.normalize(b);
+  const match = typeof application === "string" ? chosen.find((value) => same(value, application)) : undefined;
+  if (!match) throw Object.assign(new Error("Only the image or audio editor chosen in Preferences can open files"), {code: "not-allowed"});
+  return path.normalize(match);
 }
 
 const editorCommands: Record<string, {command: string; goto: (file: string, line?: number, column?: number) => string[]}> = {
@@ -277,6 +313,7 @@ async function which(command: string) {
     child.on("close", () => resolve(out.trim()));
     child.on("error", () => resolve(""));
   });
+  if (isWindows) return pickWindowsExecutable(result);
   return result.split(/\r?\n/u)[0] || null;
 }
 
@@ -292,6 +329,8 @@ const maxWatchers = 2;
 
 interface StudioSettings {
   engineRoot?: string;
+  imageApp?: string;
+  audioApp?: string;
   recentProjects?: {root: string; name: string; opened: number}[];
   [key: string]: unknown;
 }
@@ -492,11 +531,8 @@ export const methods: Record<string, Handler> = {
     return {completions, schema, actorActions: sdk.storyActorActions ?? null, version: sdk.authoringSdkVersion ?? null};
   },
 
-  "shell.open": async (params: {path: string}) => openWithDefault(params.path),
-  "shell.openUrl": async (params: {url: string}) => {
-    if (!/^https?:\/\//u.test(params.url)) throw new Error("Only http(s) URLs open in the browser");
-    return openWithDefault(params.url);
-  },
+  "shell.open": async (params: {path: string}) => openWithDefault(requireAbsolute(params.path)),
+  "shell.openUrl": async (params: {url: string}) => openWithDefault(safeBrowserUrl(params.url)),
   "shell.reveal": async (params: {path: string}) => {
     const target = requireAbsolute(params.path);
     if (isWindows) return detached("explorer", [`/select,${target}`], {shown: true});
@@ -515,9 +551,15 @@ export const methods: Record<string, Handler> = {
   // application, or the system default.
   "shell.edit": async (params: {path: string; line?: number; column?: number; editor?: string; application?: string}) => {
     const file = requireAbsolute(params.path);
-    if (params.application) return detached(params.application, [file]);
-    const editor = params.editor ? editorCommands[params.editor] : undefined;
-    if (editor) return detached(editor.command, editor.goto(file, params.line, params.column), {shell: isWindows});
+    if (params.application) return launch(applicationInvocation(await chosenApplication(params.application), file, platform()), {shown: true});
+    const editor = params.editor && Object.hasOwn(editorCommands, params.editor) ? editorCommands[params.editor] : undefined;
+    if (editor) {
+      const executable = await which(editor.command);
+      if (!executable) throw Object.assign(new Error(`${editor.command} was not found on PATH`), {code: "no-editor"});
+      const line = Number.isInteger(params.line) ? params.line : undefined;
+      const column = Number.isInteger(params.column) ? params.column : undefined;
+      return launch(programInvocation(executable, editor.goto(file, line, column), platform()));
+    }
     return openWithDefault(file);
   },
 };
