@@ -142,6 +142,27 @@ export function onExternalChange(listener: (path: string) => void): () => void {
   return () => void reloadListeners.delete(listener);
 }
 
+// Editors that hold typing for a moment before writing it (the Story source and
+// line editors) register a flush here. It runs before every save-all and
+// before a change on disk is judged, so those edits count as unsaved edits
+// and are never replaced by, or written over, the file's new text.
+const pendingEditFlushes = new Set<() => void>();
+
+export function registerPendingEdits(flush: () => void): () => void {
+  pendingEditFlushes.add(flush);
+  return () => void pendingEditFlushes.delete(flush);
+}
+
+function flushPendingEdits() {
+  for (const flush of [...pendingEditFlushes]) {
+    try {
+      flush();
+    } catch (error) {
+      console.error("PrismatiX Studio: an editor could not flush its edits", error);
+    }
+  }
+}
+
 const lastProjectKey = "prismatix.lastProject";
 
 /** The project open when the Studio last closed, reopened on launch. */
@@ -400,6 +421,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 
   async saveAll() {
+    flushPendingEdits();
     await Promise.all(Object.keys(get().documents).map((path) => saveDocument(path)));
   },
 
@@ -612,6 +634,7 @@ async function handleExternalChange(path: string, exists: boolean) {
   const document = state.documents[path];
   if (document && exists) {
     const text = await fs.read(path).catch(() => null);
+    flushPendingEdits();
     const latest = useProject.getState().documents[path];
     if (text !== null && latest) {
       const decision = decideExternalChange(latest, text, writing.get(path));

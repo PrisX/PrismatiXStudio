@@ -2,7 +2,7 @@ import {create} from "zustand";
 import {toast} from "sonner";
 import {t as translate} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
-import {useProject} from "@/lib/project/store";
+import {registerPendingEdits, useProject} from "@/lib/project/store";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
@@ -202,6 +202,9 @@ export function registerFlush(flush: () => void): () => void {
 export function flushEdits() {
   for (const flush of [...flushers]) flush();
 }
+
+// Saving everything and judging a change on disk see the typing too (store.ts).
+registerPendingEdits(flushEdits);
 
 // Focus --------------------------------------------------------------------------
 
