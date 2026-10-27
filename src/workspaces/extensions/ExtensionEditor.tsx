@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
 import {CodeEditor, scriptLanguage, type EditorDiagnostic} from "@/components/studio/code-editor";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 import {Callout, IssueLine, ListEditor, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {Block, DeclarationEditor, SafetyEditor} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
@@ -476,6 +477,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
           ))}
         </ul>
       )}
+      <ConflictBanner path={active} />
       <div className="min-h-0 flex-1">
         {shownText === null ? (
           <div className="p-4 text-xs text-faint-foreground">{t("common.loading")}</div>

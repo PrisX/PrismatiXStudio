@@ -7,6 +7,7 @@ import {useProject} from "@/lib/project/store";
 import {EmptyState, SearchInput} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {CodeEditor, jsonErrorLocation} from "@/components/studio/code-editor";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 import {TextButton} from "@/components/studio/form-bits";
 
 const jsonExtensions = [
@@ -173,6 +174,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
           </span>
         </button>
       )}
+      <ConflictBanner path={path} />
       <div className="min-h-0 flex-1">
         {text === null ? (
           <div className="p-4 text-xs text-faint-foreground">{t("common.loading")}</div>

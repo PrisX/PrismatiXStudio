@@ -24,6 +24,7 @@ import {StatusBar} from "@/components/shell/StatusBar";
 import {CommandPalette} from "@/components/shell/CommandPalette";
 import {Home} from "@/components/shell/Home";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
+import {SaveGuard} from "@/components/shell/SaveGuard";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
@@ -207,8 +208,10 @@ export default function App() {
       stop?.();
     };
   }, []);
-  // Keep unsaved edits safe when the window closes.
+  // A browser tab saves what it can as it closes and asks to stay; the desktop
+  // window waits for its saves instead (SaveGuard).
   useEffect(() => {
+    if (isTauri()) return;
     const handler = (event: BeforeUnloadEvent) => {
       const dirty = Object.values(useProject.getState().documents).some((doc) => doc.text !== doc.saved);
       if (dirty) {
@@ -241,6 +244,7 @@ export default function App() {
         {root && <StatusBar />}
       </div>
       <AppCommands />
+      <SaveGuard />
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
