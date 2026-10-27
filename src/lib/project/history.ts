@@ -6,6 +6,7 @@ import {fs} from "@/lib/host/bridge";
 import {t, useLocale} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {StepStack, TextStack, type TextChange} from "./history-store";
+import type {RecentEdit} from "./undo-elsewhere";
 import {basename, missingFiles, onDocumentWrite, onExternalChange, useProject} from "./store";
 
 // Undo for everything the Studio writes. Two kinds of history live here:
@@ -417,6 +418,24 @@ export function canRedoEdit(scope: string): boolean {
 /** When the step Undo would undo next was recorded (0: none). */
 export function undoStepAt(scope: string): number {
   return scopes.get(scope)?.undo.last()?.at ?? 0;
+}
+
+/**
+ * The change Undo would undo next in each history, for pointing someone to a
+ * change made in another workspace (undo-hint.ts). A Story's text histories
+ * are per file: each is listed under "story" with its path.
+ */
+export function recentEdits(): RecentEdit[] {
+  const edits: RecentEdit[] = [];
+  for (const [scope, value] of scopes) {
+    const last = value.undo.last();
+    if (last) edits.push({scope, label: last.label, at: last.at});
+  }
+  for (const [path, value] of stacks) {
+    const last = value.undo.last();
+    if (last) edits.push({scope: "story", label: basename(path), at: last.at, path});
+  }
+  return edits;
 }
 
 export function nextUndoLabel(scope: string): string | null {

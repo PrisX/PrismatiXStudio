@@ -49,6 +49,9 @@ export const project = defineMessages({
     "history.failed": "「{label}」沒有完成：{message}",
     "history.useShortcut": "之後還有其他修改，請用 {keys} 依序復原",
     "history.settings": "專案設定",
+    "history.elsewhere.title": "這裡沒有可復原的步驟",
+    "history.elsewhere": "最近的修改在「{workspace}」：{label}",
+    "history.elsewhere.go": "前往並復原",
 
     "general.title": "一般",
     "general.description": "遊戲的名稱、版本、畫面大小與語言。這些設定寫在 prismatix.json，未填的欄位使用引擎預設值。",
@@ -554,6 +557,9 @@ export const project = defineMessages({
     "history.failed": "“{label}” did not finish: {message}",
     "history.useShortcut": "Newer edits came after this one; undo them in order with {keys}",
     "history.settings": "Project settings",
+    "history.elsewhere.title": "Nothing to undo here",
+    "history.elsewhere": "The last change was in {workspace}: {label}",
+    "history.elsewhere.go": "Go and undo",
 
     "general.title": "General",
     "general.description": "The game's name, versions, screen size and languages. Stored in prismatix.json; anything left empty uses the engine default.",

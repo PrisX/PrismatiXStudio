@@ -12,6 +12,7 @@ import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
+import {registerUndoElsewhere} from "@/lib/project/undo-hint";
 import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
@@ -203,6 +204,7 @@ export default function App() {
   const loading = useProject((state) => state.loading);
 
   useEffect(() => installGlobalShortcuts(), []);
+  useEffect(() => registerUndoElsewhere(), []);
   // Pick up where the author left off; a project that moved just shows Home.
   // `?project=<folder>&ws=<workspace>` opens a project directly (automation, docs
   // screenshots); otherwise the Studio picks up where the author left off.
