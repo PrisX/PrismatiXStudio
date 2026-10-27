@@ -6,7 +6,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {decodeValue, parseArgs, tokenize} from "../../src/lib/story/args.ts";
 import type {StoryArg, StoryBlock} from "../../src/lib/story/model.ts";
-import {parseStoryText} from "../../src/lib/story/parse.ts";
+import {parseStoryText, storySpeakerScopes} from "../../src/lib/story/parse.ts";
 
 export interface ViewNode {
   kind: "comment" | "label" | "speaker" | "dialogue" | "narration" | "command";
@@ -87,15 +87,18 @@ function speakerName(written: string): string {
 /** The nodes the SDK would report for a Studio parse. */
 export function studioView(source: string): ViewNode[] {
   const nodes: ViewNode[] = [];
+  const blocks = parseStoryText(source).blocks;
+  const scopes = storySpeakerScopes(blocks);
   let line = 1;
-  for (const block of parseStoryText(source).blocks) {
-    nodes.push(...blockView(block, line));
+  blocks.forEach((block, index) => {
+    nodes.push(...blockView(block, line, scopes[index] ?? null));
     line += block.lines.length;
-  }
+  });
   return nodes;
 }
 
-function blockView(block: StoryBlock, line: number): ViewNode[] {
+/** `speaker`: who says a narration block (a speaker goes on past commands, comments and labels). */
+function blockView(block: StoryBlock, line: number, speaker: string | null): ViewNode[] {
   switch (block.kind) {
     case "blank":
       return [];
@@ -104,7 +107,9 @@ function blockView(block: StoryBlock, line: number): ViewNode[] {
     case "label":
       return [{kind: "label", line, name: block.name}];
     case "narration":
-      return [{kind: "narration", line, text: block.text}];
+      return [speaker === null || block.lines[0]!.trim().startsWith("@")
+        ? {kind: "narration", line, text: block.text}
+        : {kind: "dialogue", line, name: speakerName(speaker), text: block.text}];
     case "dialogue":
       return [{
         kind: "dialogue", line, name: speakerName(block.speaker), text: block.text,

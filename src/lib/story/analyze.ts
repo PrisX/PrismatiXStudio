@@ -1,3 +1,4 @@
+import {storySpeakerScopes} from "./sdk/story-syntax.js";
 import {decodeValue} from "./args";
 import {readParam} from "./edit";
 import type {StoryBlock, StoryDocumentModel} from "./model";
@@ -74,7 +75,9 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
   };
   let line = 1;
   let depth = 0;
-  let activeSpeaker: string | null = null;
+  // Who says each prose block: the SDK's rule (a speaker goes on to the next blank line).
+  const scopes = storySpeakerScopes(model.blocks);
+  let index = 0;
   const speakers = new Set<string>();
   const layers = new Set<string>();
 
@@ -85,33 +88,27 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
     if (block.kind === "command" && (block.name === "if" || block.name === "else" || block.name === "elseif")) depth += 1;
 
     switch (block.kind) {
-      case "blank":
-        activeSpeaker = null;
-        break;
       case "label":
         facts.labels.push({name: block.name, blockId: block.id, line});
         break;
       case "speaker":
-        activeSpeaker = block.speaker;
         speakers.add(block.speaker);
         facts.speakerOf.set(block.id, block.speaker);
         facts.lines += block.texts.length;
         facts.characters += block.texts.join("").length;
         break;
       case "dialogue":
-        activeSpeaker = null;
         speakers.add(block.speaker);
         facts.speakerOf.set(block.id, block.speaker);
         facts.lines += 1;
         facts.characters += block.text.length;
         break;
       case "narration":
-        facts.speakerOf.set(block.id, activeSpeaker);
+        facts.speakerOf.set(block.id, scopes[index] ?? null);
         facts.lines += 1;
         facts.characters += block.text.length;
         break;
       case "choice":
-        activeSpeaker = null;
         block.items.forEach((item, index) => {
           if (!item.option) return;
           const target = parseFlowTarget(item.option.target);
@@ -120,10 +117,6 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
             condition: item.option.condition, conditional: depth > 0,
           });
         });
-        break;
-      case "macro":
-      case "credits":
-        activeSpeaker = null;
         break;
       case "command": {
         const name = block.name;
@@ -158,6 +151,7 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
         break;
     }
     line += block.lines.length;
+    index += 1;
   };
 
   for (const block of model.blocks) visit(block);

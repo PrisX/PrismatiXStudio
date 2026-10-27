@@ -3,8 +3,6 @@
 //   engine/       the engine's own samples, templates, test fixtures and golden files
 //   reference/    every ```pxstory block of the engine's docs
 //   edge/         hand-written edge cases (line endings, BOM, continuations, unicode, ...)
-//   known-gaps/   inputs the Studio does not yet write back byte for byte
-//   drift/        inputs where the Studio reads another command sequence than the SDK
 //   sdk-test-snippets.json   the sources the SDK's own tests parse, by test file
 //
 // Fixtures are read as UTF-8 text with the bytes untouched (tests/story/fixtures/.gitattributes).

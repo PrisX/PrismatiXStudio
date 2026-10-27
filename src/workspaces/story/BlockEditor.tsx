@@ -25,6 +25,7 @@ import {blockAtLine} from "@/lib/story/editor-ops";
 import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
 import {checkMerge, type MergeCheck} from "@/lib/story/line-options";
 import type {StoryBlock} from "@/lib/story/model";
+import {storySpeakerScopes} from "@/lib/story/parse";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
 } from "@/components/ui/context-menu";
@@ -120,16 +121,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const rowOfBlock = (index: number) => (draftRow >= 0 && index >= draftRow ? index + 1 : index);
 
   // Speaker scope that each empty line ends (for its subtle mark).
-  const scopeBefore = useMemo(() => {
-    const result: (string | null)[] = [];
-    let active: string | null = null;
-    for (const block of blocks) {
-      result.push(active);
-      if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choice" || block.kind === "macro" || block.kind === "credits") active = null;
-      else if (block.kind === "speaker") active = block.speaker;
-    }
-    return result;
-  }, [blocks]);
+  const scopeBefore = useMemo(() => storySpeakerScopes(blocks), [blocks]);
 
   // [show]/[act] lines that could be the options of the dialogue below them:
   // each such dialogue's check, and each command's check through its dialogue.
