@@ -40,7 +40,7 @@ export function useLiveCheck(path: string | null, text: string | null) {
     const ticket = ++sequence;
     const timer = setTimeout(() => {
       storyBridge.check(root, path, text, revision).then((result) => {
-        if (ticket !== sequence || result.status === "no-sdk") return;
+        if (ticket !== sequence || result.status === "no-sdk" || result.status === "superseded") return;
         const lower = path.toLowerCase();
         const live = result.diagnostics.filter((item) => item.severity !== "information").map((item) => toDiagnostic(root, path, item));
         useProject.setState((state) => state.root !== root ? state : {

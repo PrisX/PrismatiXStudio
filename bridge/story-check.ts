@@ -1,4 +1,4 @@
-import {existsSync, readdirSync, statSync} from "node:fs";
+import {existsSync, readdirSync, statSync, watch, type FSWatcher} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
@@ -10,6 +10,13 @@ import {pathToFileURL} from "node:url";
 // so cross-scene jumps resolve while a check stays a few milliseconds.
 // Loaded leniently, like the VS Code extension: a broken project document
 // only narrows what is checked.
+//
+// A check runs on every pause in typing, so it costs about one scene, not
+// one project: it runs in a worker (story-workers.ts) and keeps what the
+// other scenes contribute (their labels and [var] declarations), the project
+// model, the macro library and the portrait index until their files change.
+// The folders holding those files are watched, so a check stats nothing that
+// has not changed; a new file-list revision from the Studio re-stats them.
 
 type Sdk = Record<string, unknown> & {
   normalizeProject(input: object): {valid: boolean; value?: Normalized; diagnostics: SdkDiagnostic[]};
@@ -96,12 +103,136 @@ function safeVirtual(value: unknown): value is string {
 
 const toFs = (root: string, virtual: string) => path.join(root, ...virtual.split("/"));
 
-async function mtime(file: string): Promise<number> {
-  try {
-    return (await stat(file)).mtimeMs;
-  } catch {
-    return -1;
+// Files the check reads, by folder watch -----------------------------------------
+
+interface Stamp {
+  /** -1: missing. */
+  mtime: number;
+  size: number;
+  /**
+   * Changes the watch reported before this stamp was taken. Times can be
+   * coarse (exFAT and FAT keep two seconds), so a reported change counts even
+   * when time and size stayed the same.
+   */
+  seen: number;
+}
+
+const caseless = process.platform === "win32" || process.platform === "darwin";
+const fileKey = (file: string) => caseless ? path.resolve(file).toLowerCase() : path.resolve(file);
+const inside = (key: string, folder: string) => key.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep);
+/**
+ * Windows and macOS watch a project as one tree (one handle on its root, as
+ * the bridge's own watch does): a watch on a folder inside would stop that
+ * folder's parent from being renamed or moved to the trash on Windows. Linux
+ * watches each folder that holds a file the check reads (a recursive watch
+ * there is one inotify watch per folder, node_modules included).
+ */
+const watchTrees = process.platform === "win32" || process.platform === "darwin";
+const maxWatches = 64;
+
+/**
+ * Stamps (time and size) of the files a check reads. A stamp is trusted until
+ * the watch reports a change to that file or a folder above it, or loses
+ * track (a change without a name, an error); files no watch covers are
+ * stat'ed every time.
+ */
+class Stamps {
+  /** Watched folder (a project root, or on Linux a folder) -> its watch; null: it failed. */
+  private watches = new Map<string, FSWatcher | null>();
+  private stamps = new Map<string, Stamp>();
+  /** Counts reported changes per file, so a stat racing a change is not trusted. */
+  private changes = new Map<string, number>();
+  private trusted = new Set<string>();
+
+  private forget(key: string) {
+    this.trusted.delete(key);
+    this.changes.set(key, (this.changes.get(key) ?? 0) + 1);
   }
+
+  /** A changed path: that file, or a folder whose files all moved, went or came. */
+  private changed(key: string) {
+    this.forget(key);
+    for (const known of [...this.trusted]) if (inside(known, key)) this.forget(known);
+  }
+
+  private watch(folder: string, recursive: boolean): boolean {
+    if (this.watches.has(folder)) return this.watches.get(folder) !== null;
+    if (this.watches.size >= maxWatches) return false;
+    let watcher: FSWatcher | null = null;
+    try {
+      watcher = watch(folder, {persistent: false, recursive}, (_event, name) => {
+        if (typeof name === "string" && name.length > 0) this.changed(fileKey(path.join(folder, name)));
+        else this.changed(folder);
+      });
+      watcher.on("error", () => {
+        watcher?.close();
+        this.watches.set(folder, null);
+        this.changed(folder);
+      });
+    } catch {
+      watcher = null;
+    }
+    this.watches.set(folder, watcher);
+    return watcher !== null;
+  }
+
+  /** Watches a project's tree (Windows, macOS), closing the trees of projects checked before it. */
+  project(root: string) {
+    if (!watchTrees) return;
+    const key = fileKey(root);
+    if (this.watches.has(key)) return;
+    for (const [folder, watcher] of this.watches) {
+      watcher?.close();
+      this.watches.delete(folder);
+    }
+    this.trusted.clear();
+    this.watch(key, true);
+  }
+
+  private covered(key: string): boolean {
+    if (!watchTrees) return this.watch(path.dirname(key), false);
+    for (const [folder, watcher] of this.watches) if (watcher && inside(key, folder)) return true;
+    return false;
+  }
+
+  async stamp(file: string): Promise<Stamp> {
+    const key = fileKey(file);
+    const known = this.stamps.get(key);
+    if (known && this.trusted.has(key)) return known;
+    // Watch first, then stat: a change after the watch starts is reported.
+    const watching = this.covered(key);
+    const before = this.changes.get(key) ?? 0;
+    let value: Stamp;
+    try {
+      const info = await stat(file);
+      value = {mtime: info.mtimeMs, size: info.size, seen: before};
+    } catch {
+      value = {mtime: -1, size: 0, seen: before};
+    }
+    this.stamps.set(key, value);
+    if (watching && (this.changes.get(key) ?? 0) === before) this.trusted.add(key);
+    return value;
+  }
+
+  /** Every stamp is taken again (the file list changed; a failed watch may work now). */
+  distrust() {
+    this.trusted.clear();
+    for (const [folder, watcher] of this.watches) if (watcher === null) this.watches.delete(folder);
+  }
+
+  close() {
+    for (const watcher of this.watches.values()) watcher?.close();
+    this.watches.clear();
+    this.trusted.clear();
+    this.stamps.clear();
+  }
+}
+
+const stamps = new Stamps();
+const sameStamp = (a: Stamp | undefined, b: Stamp) => a !== undefined && a.mtime === b.mtime && a.size === b.size && a.seen === b.seen;
+
+async function mtime(file: string): Promise<number> {
+  return (await stamps.stamp(file)).mtime;
 }
 
 async function readJson(root: string, virtual: unknown, into: Record<string, unknown>) {
@@ -113,11 +244,16 @@ async function readJson(root: string, virtual: unknown, into: Record<string, unk
   }
 }
 
+let configMemo: {text: string; root: string; manifest: string; files: string[]} | undefined;
+
 /** The project documents whose change means a new model. */
 async function configFiles(root: string, manifest: string): Promise<string[]> {
+  const text = await sourceText(manifest);
+  if (text !== null && configMemo?.text === text && configMemo.root === root && configMemo.manifest === manifest) return configMemo.files;
   const files = [manifest];
   try {
-    const raw = object(JSON.parse(await readFile(manifest, "utf8")) as unknown) ?? {};
+    if (text === null) throw new Error("unreadable");
+    const raw = object(JSON.parse(text) as unknown) ?? {};
     for (const value of [raw.storyIndex ?? "Story/story.pxindex", raw.gameCatalog ?? "Content/game.pxgame"]) if (safeVirtual(value)) files.push(toFs(root, value));
     for (const value of Array.isArray(raw.extensions) ? raw.extensions : []) if (safeVirtual(value)) files.push(toFs(root, value));
     for (const value of Array.isArray(raw.characters) ? raw.characters : []) {
@@ -130,6 +266,7 @@ async function configFiles(root: string, manifest: string): Promise<string[]> {
   } catch {
     // An unreadable manifest is still keyed by its own time.
   }
+  if (text !== null) configMemo = {text, root, manifest, files};
   return files;
 }
 
@@ -279,13 +416,24 @@ async function load(root: string, sdk: Sdk, key: string): Promise<Model> {
 }
 
 const models = new Map<string, Promise<Model>>();
+const revisions = new Map<string, number>();
 
 async function modelFor(root: string, sdkPath: string, revision: number): Promise<Model> {
-  const manifest = manifestNames.map((name) => path.join(root, name)).find((file) => existsSync(file)) ?? path.join(root, manifestNames[0]!);
+  stamps.project(root);
+  if (revisions.get(root) !== revision) {
+    revisions.set(root, revision);
+    stamps.distrust();
+  }
+  let manifest = path.join(root, manifestNames[0]!);
+  for (const name of manifestNames) {
+    if ((await mtime(path.join(root, name))) < 0) continue;
+    manifest = path.join(root, name);
+    break;
+  }
   const files = await configFiles(root, manifest);
-  const times = await Promise.all(files.map(mtime));
+  const times = await Promise.all(files.map((file) => stamps.stamp(file)));
   // The file list revision covers assets coming and going.
-  const key = `${sdkPath}|${revision}|${files.map((file, at) => `${file}:${times[at]}`).join("|")}`;
+  const key = `${sdkPath}|${revision}|${files.map((file, at) => `${file}:${times[at]!.mtime}:${times[at]!.size}:${times[at]!.seen}`).join("|")}`;
   const cached = models.get(root);
   if (cached) {
     const model = await cached.catch(() => null);
@@ -294,19 +442,71 @@ async function modelFor(root: string, sdkPath: string, revision: number): Promis
   const sdk = await import(pathToFileURL(sdkPath).href) as Sdk;
   const pending = load(root, sdk, key);
   models.set(root, pending);
+  // One project is checked at a time; an earlier one's model goes.
+  for (const other of models.keys()) if (other !== root) models.delete(other);
   return pending;
 }
 
-// Other scenes, read from disk, kept by modification time.
-const sources = new Map<string, {mtime: number; text: string | null}>();
+// Files read from disk (the manifest, macros, portraits, identity maps), kept by stamp.
+const sources = new Map<string, {stamp: Stamp; text: string | null}>();
 
 async function sourceText(file: string): Promise<string | null> {
-  const time = await mtime(file);
+  const current = await stamps.stamp(file);
   const hit = sources.get(file);
-  if (hit && hit.mtime === time) return hit.text;
-  const text = time < 0 ? null : await readFile(file, "utf8").catch(() => null);
-  sources.set(file, {mtime: time, text});
+  if (hit && sameStamp(hit.stamp, current)) return hit.text;
+  const text = current.mtime < 0 ? null : await readFile(file, "utf8").catch(() => null);
+  sources.set(file, {stamp: current, text});
   return text;
+}
+
+type Collect = (files: object[]) => {declarations: unknown[]};
+
+/** What another scene adds to a check: its labels and its [var] declarations. */
+interface SceneFacts {
+  stamp: Stamp;
+  /** null: the file is missing or unreadable. */
+  stub: string | null;
+  declarations: unknown[];
+  /** Reading its declarations threw: the merge is left out, as it was for one call over every scene. */
+  failed: boolean;
+}
+
+const sceneFacts = new Map<string, SceneFacts>();
+
+async function otherScene(file: string, virtual: string, collect: Collect | undefined): Promise<SceneFacts> {
+  const current = await stamps.stamp(file);
+  const hit = sceneFacts.get(file);
+  if (hit && sameStamp(hit.stamp, current)) return hit;
+  const text = current.mtime < 0 ? null : await readFile(file, "utf8").catch(() => null);
+  let declarations: unknown[] = [];
+  let failed = false;
+  if (text !== null && collect) {
+    try {
+      declarations = collect([{path: virtual, source: text}]).declarations;
+    } catch {
+      failed = true;
+    }
+  }
+  const facts = {stamp: current, stub: text === null ? null : labelStub(text), declarations, failed};
+  sceneFacts.set(file, facts);
+  return facts;
+}
+
+let macroMemo: {model: Model; sources: string[]; library: unknown} | undefined;
+const portraitDocuments = new Map<string, {text: string; value: unknown}>();
+let portraitMemo: {model: Model; texts: (string | undefined)[]; index: unknown} | undefined;
+/** Whether the files a scene names exist, for one model (its key covers the file-list revision). */
+let existing: {model: Model; files: Map<string, boolean>} | undefined;
+
+/** Forgets every cached file and model, and stops watching (tests, a worker closing). */
+export function resetStoryCaches() {
+  stamps.close();
+  models.clear();
+  revisions.clear();
+  sources.clear();
+  sceneFacts.clear();
+  portraitDocuments.clear();
+  configMemo = macroMemo = portraitMemo = existing = undefined;
 }
 
 function labelStub(text: string): string {
@@ -372,7 +572,7 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
   // so an unsaved edit is not reported as a stale map.
   const files: Record<string, string> = Object.create(null) as Record<string, string>;
   files[virtual] = params.text;
-  const map = await readFile(`${path.resolve(params.path)}.pxids.json`, "utf8").catch(() => null);
+  const map = await sourceText(`${path.resolve(params.path)}.pxids.json`);
   if (map !== null) {
     const synchronize = sdk.synchronizeStoryIdentityMap as ((source: string, value: unknown, options: object) => {valid: boolean; map?: unknown}) | undefined;
     const serialize = sdk.serializeStoryIdentityMap as ((value: unknown) => string) | undefined;
@@ -386,24 +586,35 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     files[`${virtual}.pxids.json`] = renewed;
   }
 
-  // Every scene's declarations join the catalog, as in a build.
-  const declarations: {path: string; source: string}[] = [{path: virtual, source: params.text}];
-  if (scene && model.storyIndex) {
-    for (const other of model.storyIndex.scenes) {
-      const file = other.sources[locale];
-      if (!file || file === virtual) continue;
-      const text = await sourceText(toFs(root, file));
-      if (text === null) continue;
-      files[file] = labelStub(text);
-      declarations.push({path: file, source: text});
+  // Every scene's declarations join the catalog, as in a build. They are read
+  // scene by scene (collectStoryVariableDeclarations reads each file on its
+  // own), so another scene is parsed again only when its file changed.
+  let game = model.game;
+  const collect = sdk.collectStoryVariableDeclarations as Collect | undefined;
+  const merge = sdk.mergeStoryVariables as ((game: object, declarations: unknown[]) => {game: {variables: unknown[]}}) | undefined;
+  const declarations: unknown[] = [];
+  let collected = !!(game && collect && merge);
+  if (collected) {
+    try {
+      declarations.push(...collect!([{path: virtual, source: params.text}]).declarations);
+    } catch {
+      collected = false;
     }
   }
-  let game = model.game;
-  const collect = sdk.collectStoryVariableDeclarations as ((files: object[]) => {declarations: unknown[]}) | undefined;
-  const merge = sdk.mergeStoryVariables as ((game: object, declarations: unknown[]) => {game: {variables: unknown[]}}) | undefined;
-  if (game && collect && merge) {
+  if (scene && model.storyIndex) {
+    const others = model.storyIndex.scenes.map((other) => other.sources[locale]).filter((file): file is string => !!file && file !== virtual);
+    const facts = await Promise.all(others.map((file) => otherScene(toFs(root, file), file, collect)));
+    others.forEach((file, at) => {
+      const fact = facts[at]!;
+      if (fact.stub === null) return;
+      files[file] = fact.stub;
+      declarations.push(...fact.declarations);
+      if (fact.failed) collected = false;
+    });
+  }
+  if (game && collected && merge) {
     try {
-      game = merge(game, collect(declarations).declarations).game;
+      game = merge(game, declarations).game;
     } catch {
       // A conflicting declaration is reported by the compile below.
     }
@@ -414,20 +625,35 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
   let storyMacros: unknown;
   const macroLibrary = sdk.createStoryMacroLibrary as ((files: object[], extensions: unknown[]) => {library: unknown}) | undefined;
   if (model.storyMacroPaths.length > 0 && macroLibrary) {
-    const macroFiles = await Promise.all(model.storyMacroPaths.map(async (file) => ({path: file, source: (await read(file)) ?? ""})));
-    storyMacros = macroLibrary(macroFiles, model.extensions).library;
+    const macroSources = await Promise.all(model.storyMacroPaths.map(async (file) => (await read(file)) ?? ""));
+    if (macroMemo?.model === model && macroMemo.sources.every((source, at) => source === macroSources[at])) storyMacros = macroMemo.library;
+    else {
+      storyMacros = macroLibrary(model.storyMacroPaths.map((file, at) => ({path: file, source: macroSources[at]!})), model.extensions).library;
+      macroMemo = {model, sources: macroSources, library: storyMacros};
+    }
   }
   let portraits: unknown;
   const portraitIndex = sdk.createStoryPortraitIndex as ((documents: Record<string, unknown>) => unknown) | undefined;
   const parseDocument = sdk.parseDocument as ((contract: string, text: string, file: string) => {valid: boolean; value?: unknown}) | undefined;
   if (portraitIndex && parseDocument && /^[ \t]*\[\s*face\s/mu.test(params.text)) {
-    const documents: Record<string, unknown> = {};
-    for (const file of model.portraitPaths) {
-      const text = await read(file);
-      const parsed = text === undefined ? undefined : parseDocument("portrait", text, file);
-      if (parsed?.valid) documents[file] = parsed.value;
+    const texts = await Promise.all(model.portraitPaths.map(read));
+    if (portraitMemo?.model === model && portraitMemo.texts.every((text, at) => text === texts[at])) portraits = portraitMemo.index;
+    else {
+      const documents: Record<string, unknown> = {};
+      model.portraitPaths.forEach((file, at) => {
+        const text = texts[at];
+        if (text === undefined) return;
+        let known = portraitDocuments.get(file);
+        if (known?.text !== text) {
+          const parsed = parseDocument("portrait", text, file);
+          known = {text, value: parsed.valid ? parsed.value : undefined};
+          portraitDocuments.set(file, known);
+        }
+        if (known.value !== undefined) documents[file] = known.value;
+      });
+      portraits = portraitIndex(documents);
+      portraitMemo = {model, texts, index: portraits};
     }
-    portraits = portraitIndex(documents);
   }
 
   const shared = {
@@ -454,8 +680,15 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     else if (where === `${virtual}.pxids.json`) diagnostics.push(toChecked({...diagnostic, span: undefined}, idsMarkerLine(params.text)));
     else if (where === undefined) diagnostics.push(toChecked(diagnostic));
   }
+  if (existing?.model !== model) existing = {model, files: new Map()};
+  const known = existing.files;
+  const exists = (source: string) => {
+    let found = known.get(source);
+    if (found === undefined) known.set(source, found = existsSync(toFs(root, source)));
+    return found;
+  };
   for (const location of result.resourceLocations ?? []) {
-    if (location.span.path !== virtual || existsSync(toFs(root, location.source))) continue;
+    if (location.span.path !== virtual || exists(location.source)) continue;
     diagnostics.push(toChecked({severity: "error", code: "PXBUILD1044", message: `Project dependency source is missing: ${location.source}`, span: location.span}));
   }
   return {status: scene && model.valid ? "project" : "standalone", diagnostics, variables, ms: Math.round(performance.now() - started)};

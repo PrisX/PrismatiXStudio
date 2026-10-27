@@ -5,6 +5,7 @@ import {translate, useT, type Locale} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
+import {useFileVersions} from "@/lib/project/file-versions";
 import {useProject} from "@/lib/project/store";
 import {useScreenContract} from "@/lib/screens/client";
 import type {JsonValue} from "@/lib/screens/model";
@@ -37,7 +38,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
 }) {
   const t = useT(screens);
   const root = useProject((state) => state.root) ?? "";
-  const revision = useProject((state) => state.revision);
+  const version = useFileVersions();
   const images = useProjectFiles("image");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -55,7 +56,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
         <PopoverTrigger asChild>
           <button type="button" className={cn(inputClass, "flex items-center gap-2 text-left")}>
             <span className="checker flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-[4px] ring-1 ring-white/10">
-              {preview ? <img src={fileUrl(`${root}/${preview}`, revision)} alt="" className="size-full object-contain" /> : <ImageIcon className="size-3 text-faint-foreground" strokeWidth={1.75} />}
+              {preview ? <img src={fileUrl(`${root}/${preview}`, version(`${root}/${preview}`))} alt="" className="size-full object-contain" /> : <ImageIcon className="size-3 text-faint-foreground" strokeWidth={1.75} />}
             </span>
             <span className={cn("min-w-0 flex-1 truncate", !value && "text-faint-foreground")} title={value}>{value ? value.split("/").pop() : placeholder ?? t("field.chooseImage")}</span>
             <ChevronDown className="size-3 shrink-0 text-faint-foreground" />
@@ -93,7 +94,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
                 onClick={() => pick(path)}
                 className={cn("checker group relative aspect-square overflow-hidden rounded-md ring-1 ring-white/[0.06] hover:ring-white/30", (path === value || path === preview) && "ring-2 ring-blue")}
               >
-                <img src={fileUrl(`${root}/${path}`, revision)} alt="" loading="lazy" className="size-full object-contain" />
+                <img src={fileUrl(`${root}/${path}`, version(`${root}/${path}`))} alt="" loading="lazy" className="size-full object-contain" />
                 <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-[9px] text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
               </button>
             ))}

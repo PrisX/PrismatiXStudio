@@ -1,4 +1,6 @@
 import {useEffect, useMemo} from "react";
+import {useDocumentTexts} from "@/lib/project/document-texts";
+import {loadTexts} from "@/lib/project/load-texts";
 import {join, useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
 import {decodeValue} from "@/lib/story/args";
@@ -25,8 +27,6 @@ export function useProjectStories(): ProjectStory[] {
   const manifest = useProject((state) => state.manifest);
   const scenes = useProject((state) => state.scenes);
   const files = useProject((state) => state.files);
-  const documents = useProject((state) => state.documents);
-  const loadText = useProject((state) => state.loadText);
 
   const entries = useMemo(() => {
     if (!root) return [] as Omit<ProjectStory, "text">[];
@@ -50,10 +50,12 @@ export function useProjectStories(): ProjectStory[] {
   }, [root, manifest, scenes, files]);
 
   useEffect(() => {
-    for (const entry of entries) void loadText(entry.path).catch(() => undefined);
-  }, [entries, loadText]);
+    void loadTexts(entries.map((entry) => entry.path));
+  }, [entries]);
 
-  return useMemo(() => entries.map((entry) => ({...entry, text: documents[entry.path]?.text ?? null})), [entries, documents]);
+  const paths = useMemo(() => entries.map((entry) => entry.path), [entries]);
+  const texts = useDocumentTexts(paths);
+  return useMemo(() => entries.map((entry, at) => ({...entry, text: texts[at] ?? null})), [entries, texts]);
 }
 
 export interface Usage {

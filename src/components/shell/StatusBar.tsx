@@ -2,6 +2,7 @@ import {Check, CircleDot, Loader2, Terminal} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
+import {useDocumentStatus} from "@/lib/project/document-texts";
 import {useProject} from "@/lib/project/store";
 import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
@@ -10,7 +11,6 @@ import {useStatusSlot} from "./status-slot";
 
 export function StatusBar() {
   const t = useT(common);
-  const documents = useProject((state) => state.documents);
   const cliSource = useProject((state) => state.cliSource);
   const manifest = useProject((state) => state.manifest);
   const play = usePlay((state) => state.status);
@@ -18,9 +18,7 @@ export function StatusBar() {
   const slot = useStatusSlot((state) => state.content);
   const go = useNav((state) => state.go);
 
-  const docs = Object.values(documents);
-  const saving = docs.some((doc) => doc.saving);
-  const unsaved = docs.filter((doc) => doc.text !== doc.saved).length;
+  const {saving, unsaved} = useDocumentStatus();
 
   return (
     <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-2xs text-faint-foreground tabular-nums">

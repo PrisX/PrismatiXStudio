@@ -1,4 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
+import {useDocumentTexts} from "@/lib/project/document-texts";
+import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import type {StoryBlock, StoryDocumentModel} from "./model";
 import {parseStoryText, serializeStory} from "./parse";
@@ -21,7 +23,8 @@ export interface StoryDocumentHandle {
 }
 
 export function useStoryDocument(path: string | null | undefined): StoryDocumentHandle {
-  const document = useProject((state) => (path ? state.documents[path] : undefined));
+  // The text alone: saving flips flags on the document twice per save.
+  const text = useProject((state) => (path ? state.documents[path]?.text ?? null : null));
   const loadText = useProject((state) => state.loadText);
   const setProjectText = useProject((state) => state.setText);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +35,6 @@ export function useStoryDocument(path: string | null | undefined): StoryDocument
     loadText(path).catch((failure: Error) => setError(failure.message));
   }, [path, loadText]);
 
-  const text = document?.text ?? null;
   const parsed = useMemo(() => (path && text !== null ? storyFacts(path, text) : null), [path, text]);
 
   const setBlocks = useCallback((blocks: StoryBlock[]) => {
@@ -59,12 +61,12 @@ export function useStoryDocument(path: string | null | undefined): StoryDocument
 /** Reads every scene's Story (for Flow and project-wide search). */
 export function useAllStories(): {path: string; sceneId: string; text: string | null}[] {
   const scenes = useProject((state) => state.scenes);
-  const documents = useProject((state) => state.documents);
-  const loadText = useProject((state) => state.loadText);
+  const paths = useMemo(() => scenes.map((scene) => scene.path), [scenes]);
+  const texts = useDocumentTexts(paths);
   useEffect(() => {
-    for (const scene of scenes) if (scene.path) void loadText(scene.path).catch(() => undefined);
-  }, [scenes, loadText]);
-  return scenes.map((scene) => ({path: scene.path, sceneId: scene.id, text: documents[scene.path]?.text ?? null}));
+    void loadTexts(paths);
+  }, [paths]);
+  return useMemo(() => scenes.map((scene, at) => ({path: scene.path, sceneId: scene.id, text: texts[at] ?? null})), [scenes, texts]);
 }
 
 export {parseStoryText, serializeStory};

@@ -5,6 +5,7 @@ import {shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {fs} from "@/lib/host/bridge";
 import {t, useLocale} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
+import {StepStack, TextStack, type TextChange} from "./history-store";
 import {basename, missingFiles, onDocumentWrite, onExternalChange, useProject} from "./store";
 
 // Undo for everything the Studio writes. Two kinds of history live here:
@@ -22,6 +23,9 @@ import {basename, missingFiles, onDocumentWrite, onExternalChange, useProject} f
 // Undo writes the text back through the project store, so autosave puts it on
 // disk. A step whose files changed since (another workspace, an outside
 // editor) is refused rather than overwriting that change.
+//
+// The stacks keep only their newest entry's texts whole; older texts are
+// stored as splices against the next newer one (history-store.ts).
 
 const limit = 300;
 const mergeMs = 1200;
@@ -51,8 +55,8 @@ export interface HistoryEntry<S = unknown> {
 }
 
 interface Stack {
-  undo: HistoryEntry[];
-  redo: HistoryEntry[];
+  undo: TextStack<HistoryEntry>;
+  redo: TextStack<HistoryEntry>;
 }
 
 const stacks = new Map<string, Stack>();
@@ -60,7 +64,7 @@ const stacks = new Map<string, Stack>();
 function stack(path: string): Stack {
   let value = stacks.get(path);
   if (!value) {
-    value = {undo: [], redo: []};
+    value = {undo: new TextStack(), redo: new TextStack()};
     stacks.set(path, value);
   }
   return value;
@@ -70,20 +74,20 @@ function stack(path: string): Stack {
 export function recordChange<S>(path: string, before: string, options: {group?: string; state?: S} = {}) {
   const value = stack(path);
   const now = Date.now();
-  const last = value.undo[value.undo.length - 1];
+  const last = value.undo.last();
   if (options.group && last && last.group === options.group && now - last.at < mergeMs) {
     last.at = now;
   } else {
     value.undo.push({text: before, state: options.state, group: options.group, at: now});
     if (value.undo.length > limit) value.undo.shift();
   }
-  value.redo = [];
+  value.redo.clear();
   notify();
 }
 
 /** Ends the current merge group, so the next change starts a new step. */
 export function breakGroup(path: string) {
-  const last = stack(path).undo.at(-1);
+  const last = stack(path).undo.last();
   if (last) last.group = undefined;
 }
 
@@ -100,7 +104,7 @@ export function canRedo(path: string | null | undefined): boolean {
  * editor with both kinds of history can undo whichever came last.
  */
 export function textUndoAt(path: string | null | undefined): number {
-  return path ? stacks.get(path)?.undo.at(-1)?.at ?? 0 : 0;
+  return path ? stacks.get(path)?.undo.last()?.at ?? 0 : 0;
 }
 
 /** Steps back; returns the entry that was restored (its text is now the document's). */
@@ -147,12 +151,6 @@ export interface FileAction {
   redo(): Promise<unknown> | void;
 }
 
-interface TextChange {
-  /** null: the file did not exist. */
-  before: string | null;
-  after: string | null;
-}
-
 export interface EditStep {
   label: string;
   texts: Map<string, TextChange>;
@@ -163,8 +161,8 @@ export interface EditStep {
 }
 
 interface ScopeStack {
-  undo: EditStep[];
-  redo: EditStep[];
+  undo: StepStack<EditStep>;
+  redo: StepStack<EditStep>;
 }
 
 const scopes = new Map<string, ScopeStack>();
@@ -180,7 +178,7 @@ let pointerDown = false;
 function scopeStack(scope: string): ScopeStack {
   let value = scopes.get(scope);
   if (!value) {
-    value = {undo: [], redo: []};
+    value = {undo: new StepStack(), redo: new StepStack()};
     scopes.set(scope, value);
   }
   return value;
@@ -200,14 +198,14 @@ function push(scope: string, step: EditStep) {
   const value = scopeStack(scope);
   value.undo.push(step);
   if (value.undo.length > limit) value.undo.shift();
-  value.redo = [];
+  value.redo.clear();
   notify();
 }
 
 /** The last step stops absorbing writes: the next change is a step of its own. */
 function seal() {
   for (const value of scopes.values()) {
-    const last = value.undo.at(-1);
+    const last = value.undo.last();
     if (last) last.open = false;
   }
 }
@@ -231,12 +229,12 @@ function record(path: string, before: string | undefined, after: string) {
     return;
   }
   const value = scopeStack(scope);
-  const last = value.undo.at(-1);
+  const last = value.undo.last();
   const now = Date.now();
   if (last?.open && last.texts.size === 1 && last.actions.length === 0 && last.texts.has(path) && (pointerDown || now - last.at < mergeMs)) {
     last.texts.get(path)!.after = after;
     last.at = now;
-    value.redo = [];
+    value.redo.clear();
     notify();
     return;
   }
@@ -418,15 +416,15 @@ export function canRedoEdit(scope: string): boolean {
 
 /** When the step Undo would undo next was recorded (0: none). */
 export function undoStepAt(scope: string): number {
-  return scopes.get(scope)?.undo.at(-1)?.at ?? 0;
+  return scopes.get(scope)?.undo.last()?.at ?? 0;
 }
 
 export function nextUndoLabel(scope: string): string | null {
-  return scopes.get(scope)?.undo.at(-1)?.label ?? null;
+  return scopes.get(scope)?.undo.last()?.label ?? null;
 }
 
 export function nextRedoLabel(scope: string): string | null {
-  return scopes.get(scope)?.redo.at(-1)?.label ?? null;
+  return scopes.get(scope)?.redo.last()?.label ?? null;
 }
 
 /** For a toast's Undo button: undoes the step only while it is still the latest. */

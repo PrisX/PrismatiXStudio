@@ -3,6 +3,7 @@ import {ImageOff, Plus, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {fileUrl, fs} from "@/lib/host/bridge";
 import {isTauri, onFileDrop} from "@/lib/host/native";
+import {useDocumentTexts} from "@/lib/project/document-texts";
 import {join, useProject} from "@/lib/project/store";
 import {isIdentifier, isPortrait} from "@/lib/cast/character";
 import {parsePortrait, type PortraitDocument} from "@/lib/cast/portrait";
@@ -25,10 +26,11 @@ export function useFileExists(): (rel: string) => boolean {
 
 /** Reads `.pxportrait` files (open editor text wins over the file on disk). */
 export function usePortraitDocs(paths: readonly string[]): Record<string, PortraitDocument | null> {
-  const documents = useProject((state) => state.documents);
   const revision = useProject((state) => state.revision);
   const [disk, setDisk] = React.useState<Record<string, string | null>>({});
   const key = [...new Set(paths)].sort().join("\n");
+  const wanted = React.useMemo(() => (key ? key.split("\n") : []), [key]);
+  const open = useDocumentTexts(wanted);
   React.useEffect(() => {
     const wanted = key ? key.split("\n") : [];
     if (wanted.length === 0) return;
@@ -42,12 +44,12 @@ export function usePortraitDocs(paths: readonly string[]): Record<string, Portra
   }, [key, revision]);
   return React.useMemo(() => {
     const result: Record<string, PortraitDocument | null> = {};
-    for (const path of key ? key.split("\n") : []) {
-      const text = documents[path]?.text ?? disk[path];
+    wanted.forEach((path, at) => {
+      const text = open[at] ?? disk[path];
       result[path] = text == null ? null : parsePortrait(text).doc;
-    }
+    });
     return result;
-  }, [key, documents, disk]);
+  }, [wanted, open, disk]);
 }
 
 export interface FrameState {

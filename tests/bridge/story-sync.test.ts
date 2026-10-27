@@ -3,17 +3,19 @@
 // Run: pnpm test
 
 import assert from "node:assert/strict";
-import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
 import {methods} from "../../bridge/methods-story.ts";
+import {stopStoryWorkers} from "../../bridge/story-workers.ts";
 
+// The SDK runs in a worker thread: the stub counts its calls in a file.
 const sdkStub = `
-globalThis.storySyncCalls = (globalThis.storySyncCalls ?? 0);
+import {appendFileSync} from "node:fs";
 export const storyRequiresIdentityMap = () => true;
 export const synchronizeStoryIdentityMap = (_source, map) => {
-  globalThis.storySyncCalls += 1;
+  appendFileSync(new URL("./calls.log", import.meta.url), "x");
   return {valid: true, map, added: 0, removed: []};
 };
 export const serializeStoryIdentityMap = (map) => JSON.stringify(map);
@@ -34,19 +36,20 @@ test("an unchanged scene is not parsed again", async () => {
     await writeFile(`${story}.pxids.json`, JSON.stringify({format: "ids"}));
     const sync = (): Promise<{status: string}> =>
       methods["story.syncIds"]({projectRoot: root, path: story}, {emit: () => {}});
-    const calls = (): number => (globalThis as {storySyncCalls?: number}).storySyncCalls ?? 0;
+    const calls = async (): Promise<number> => (await readFile(path.join(sdk, "calls.log"), "utf8").catch(() => "")).length;
 
     assert.equal((await sync()).status, "unchanged");
-    const first = calls();
+    const first = await calls();
     assert.equal(first, 1);
     assert.equal((await sync()).status, "unchanged");
-    assert.equal(calls(), first);
+    assert.equal(await calls(), first);
 
     // Edited outside the Studio: synced again.
     await writeFile(story, "Hello again.\n");
     assert.equal((await sync()).status, "unchanged");
-    assert.equal(calls(), first + 1);
+    assert.equal(await calls(), first + 1);
   } finally {
+    await stopStoryWorkers();
     await rm(root, {recursive: true, force: true});
   }
 });

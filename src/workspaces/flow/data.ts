@@ -1,5 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {fs} from "@/lib/host/bridge";
+import {useDocumentTexts} from "@/lib/project/document-texts";
+import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import type {GameVariable, SceneInfo} from "@/lib/project/types";
 import {storyFacts} from "@/lib/story/analyze";
@@ -9,7 +11,6 @@ import {buildGraph, parsedScene, type FlowGraph, type ParsedScene} from "@/lib/f
 // one bridge call each, and parsing runs in short slices between frames. Text
 // that changes later (an edit here or in Story) is re-parsed on its own.
 
-const batchSize = 48;
 const sliceMs = 10;
 
 /** Loads the Story texts of `paths` into the project store, a batch per call. */
@@ -18,34 +19,9 @@ function useLoadTexts(paths: readonly string[]): {missing: Set<string>} {
   const key = paths.join("\n");
   useEffect(() => {
     let cancelled = false;
-    const wanted = paths.filter((path) => path && !useProject.getState().documents[path]);
-    (async () => {
-      const absent = new Set<string>();
-      for (let start = 0; start < wanted.length && !cancelled; start += batchSize) {
-        const batch = wanted.slice(start, start + batchSize);
-        let texts: Record<string, string | null>;
-        try {
-          texts = await fs.readMany(batch);
-        } catch {
-          texts = Object.fromEntries(batch.map((path) => [path, null]));
-        }
-        if (cancelled) return;
-        useProject.setState((state) => {
-          const documents = {...state.documents};
-          for (const path of batch) {
-            const text = texts[path];
-            if (text == null) {
-              absent.add(path);
-              continue;
-            }
-            // Someone else may have opened (and edited) it meanwhile.
-            if (!documents[path]) documents[path] = {text, saved: text, mtime: 0, saving: false, conflict: false};
-          }
-          return {documents};
-        });
-      }
+    void loadTexts(paths, () => cancelled).then((absent) => {
       if (!cancelled && absent.size > 0) setMissing(absent);
-    })();
+    });
     return () => {
       cancelled = true;
     };
@@ -67,7 +43,7 @@ function parse(path: string, text: string): ParsedScene {
 export function useParsedScenes(scenes: readonly SceneInfo[]): {parsed: Map<string, ParsedScene | null>; done: number; total: number; missing: Set<string>} {
   const paths = useMemo(() => scenes.map((scene) => scene.path), [scenes]);
   const {missing} = useLoadTexts(paths);
-  const documents = useProject((state) => state.documents);
+  const texts = useDocumentTexts(paths);
   const cache = useRef(new Map<string, CacheEntry>());
   const [tick, setTick] = useState(0);
 
@@ -75,9 +51,9 @@ export function useParsedScenes(scenes: readonly SceneInfo[]): {parsed: Map<stri
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending = scenes.filter((scene) => {
-      const text = documents[scene.path]?.text;
-      return text !== undefined && cache.current.get(scene.path)?.text !== text;
+    const pending = scenes.filter((scene, at) => {
+      const text = texts[at];
+      return text !== null && text !== undefined && cache.current.get(scene.path)?.text !== text;
     });
     if (pending.length === 0) return;
     let index = 0;
@@ -101,30 +77,30 @@ export function useParsedScenes(scenes: readonly SceneInfo[]): {parsed: Map<stri
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [scenes, documents]);
+  }, [scenes, texts]);
 
   const previous = useRef<{parsed: Map<string, ParsedScene | null>; done: number; total: number; missing: Set<string>} | null>(null);
   return useMemo(() => {
     const parsed = new Map<string, ParsedScene | null>();
     let done = 0;
-    for (const scene of scenes) {
+    scenes.forEach((scene, at) => {
       const entry = cache.current.get(scene.path);
-      const text = documents[scene.path]?.text;
+      const text = texts[at];
       // A small edit is parsed right away so the graph never shows stale facts for long.
-      if (text !== undefined && entry && entry.text !== text) {
+      if (text !== null && text !== undefined && entry && entry.text !== text) {
         const fresh = {text, parsed: parse(scene.path, text)};
         cache.current.set(scene.path, fresh);
         parsed.set(scene.id, fresh.parsed);
       } else parsed.set(scene.id, entry?.parsed ?? null);
       if (entry || missing.has(scene.path)) done += 1;
-    }
+    });
     // Keep the same map when nothing changed, so the graph is not rebuilt for unrelated writes.
     const last = previous.current;
     if (last && last.done === done && last.total === scenes.length && last.missing === missing && last.parsed.size === parsed.size &&
       [...parsed].every(([id, value]) => last.parsed.get(id) === value) && [...last.parsed.keys()].every((id, i) => scenes[i]?.id === id)) return last;
     previous.current = {parsed, done, total: scenes.length, missing};
     return previous.current;
-  }, [scenes, documents, tick, missing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scenes, texts, tick, missing]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Variables from the project's game catalog (manifest.gameCatalog), if any. */

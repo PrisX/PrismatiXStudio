@@ -4,6 +4,7 @@ import {Braces, FilePlus2, Languages, Plus, Trash2, Type} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
+import {useDocumentTexts} from "@/lib/project/document-texts";
 import {useProject} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {fileUrl} from "@/lib/host/bridge";
@@ -25,7 +26,6 @@ function useLocaleDocuments(): LocaleState[] {
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const files = useProject((state) => state.files);
-  const documents = useProject((state) => state.documents);
   const loadText = useProject((state) => state.loadText);
   const locales = React.useMemo(() => {
     if (!root) return [];
@@ -40,15 +40,17 @@ function useLocaleDocuments(): LocaleState[] {
   React.useEffect(() => {
     for (const state of states) if (state.exists) void loadText(state.path).catch(() => undefined);
   }, [states, loadText]);
-  return React.useMemo(() => states.map((state) => {
-    const text = documents[state.path]?.text;
-    if (text === undefined) return {...state, doc: null, error: null};
+  const paths = React.useMemo(() => states.map((state) => state.path), [states]);
+  const texts = useDocumentTexts(paths);
+  return React.useMemo(() => states.map((state, at) => {
+    const text = texts[at];
+    if (text === null || text === undefined) return {...state, doc: null, error: null};
     try {
       return {...state, doc: JSON.parse(text) as LocaleDocument, error: null};
     } catch (error) {
       return {...state, doc: null, error: (error as Error).message};
     }
-  }), [states, documents]);
+  }), [states, texts]);
 }
 
 type Tab = "strings" | "fonts" | "resources";

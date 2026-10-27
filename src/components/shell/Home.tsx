@@ -13,7 +13,6 @@ import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/st
 import {Card, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 import {library} from "@/lib/i18n/messages/library";
-import {findItem} from "@/lib/library/catalog";
 import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
 
 interface Recent {
@@ -87,7 +86,8 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
       }
       onOpenChange(false);
       await openProject(folder);
-      const set = look === "builtin" ? undefined : findItem(`set-${look}`);
+      // The library's catalog is large and only needed here: loaded on demand.
+      const set = look === "builtin" ? undefined : (await import("@/lib/library/catalog")).findItem(`set-${look}`);
       if (set) {
         const {addLibraryItem} = await import("@/components/library/apply");
         await addLibraryItem(set);
