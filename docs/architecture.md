@@ -23,6 +23,7 @@ PrismatiXStudio/
 ├── src/
 │   ├── App.tsx             shell: title bar, rail, workspace, status bar
 │   ├── components/
+│   │   ├── preview/        PreviewSurface: the engine's own frame over the Studio's sketch
 │   │   ├── ui/             shadcn/ui primitives (do not restyle per use)
 │   │   ├── studio/         Studio primitives: Panel, IconButton, fields, colour picker
 │   │   ├── shell/          title bar, rail, status bar, palette, home
@@ -31,6 +32,7 @@ PrismatiXStudio/
 │   │   ├── host/           bridge client (fs, cli, shell, app) and native (Tauri) helpers
 │   │   ├── project/        project store (manifest, files, characters, scenes, docs, validation)
 │   │   ├── story/          Story model: parse/serialize, catalog, edit, analyze, stage simulation
+│   │   ├── preview/        engine view: the WASM Preview in a worker, its protocol, versions
 │   │   ├── i18n/           defineMessages/useT and one message table per area
 │   │   ├── commands.ts     command registry + global shortcuts
 │   │   ├── workspace-tiers.ts  Simple/Full workspace sets, shortcut table and aliases (pure)
@@ -86,10 +88,38 @@ log to `studio.log` in the app log folder (`%LOCALAPPDATA%\com.prismatix.studio\
 Acrylic on Windows 10) and uses the overlay title bar with vibrancy on macOS.
 The desktop window's CSP (`src-tauri/tauri.conf.json`) allows scripts from the
 app and `blob:` plus inline ones (extension sandboxes are `srcdoc` frames, which
-inherit it), connections to the bridge (`http://127.0.0.1:*`) and Tauri IPC,
+inherit it), WebAssembly compilation (`'wasm-unsafe-eval'`, for the engine view),
+workers from the app and `blob:`, connections to the bridge (`http://127.0.0.1:*`) and Tauri IPC,
 images from https, and nothing framed. Add an origin there before loading from it.
 The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
 src-tauri/icons/app-icon.png`.
+
+## Engine view
+
+The Story stage, Play's Live preview and the Screens editor's engine view show
+what the engine itself draws: the engine's WASM Preview (`PrismatiXPreviewWasm`,
+built in the engine with `pnpm run build:wasm-preview`) running the project's
+compiled game. `PreviewSurface` (`components/preview`) shows the Studio's own
+sketch at once and the engine's frame over it once drawn; the badge says which.
+
+- **Where the module comes from**: `preview.runtime` (`bridge/methods-preview.ts`)
+  looks in `PRISMATIX_PREVIEW_DIR`, then the engine checkout of the project's CLI
+  (`out/build/wasm-preview/PrismatiXEngine`, then `out/package/wasm-preview`),
+  then `<resources>/engine/preview` (`scripts/bundle-engine.mjs --preview`). Its
+  `preview-contract.json` must speak this Studio's protocol, have the `memory`
+  surface and name the project CLI's engine version; otherwise the badge names
+  the mismatch and the fix, and the sketch stays.
+- **What it loads**: `preview.build` runs `prismatix build --artifact-only` into
+  `<project>/.prismatix/studio-preview` (again only after the watch saw a change).
+  The host fetches each file by its content hash and applies the Runtime IR.
+- **Where it runs**: `lib/preview/worker.ts`, a Web Worker that owns the canvas
+  (OffscreenCanvas); the same host (`core.ts`) runs on the main thread where that
+  is unavailable (or with `localStorage["prismatix.preview.worker"] = "off"`). The
+  module is compiled once per page and handed to each worker. A view is disposed
+  when its surface unmounts.
+- **Protocol**: `lib/preview/protocol.ts` (envelopes, events), `seek.ts` (a Story
+  line to an operation, and the choice paths to it, as `prismatix dev --at`).
+  `window.__pxPreview` keeps each view's first-frame timings and seek times.
 
 ## Conventions
 

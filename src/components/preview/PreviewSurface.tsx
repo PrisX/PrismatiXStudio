@@ -1,0 +1,177 @@
+import {useEffect, useRef, useState, type ReactNode} from "react";
+import {AlertTriangle, Loader2} from "lucide-react";
+import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {preview} from "@/lib/i18n/messages/preview";
+import {useProject} from "@/lib/project/store";
+import {EngineView, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
+import type {PreviewEvent} from "@/lib/preview/protocol";
+import {problemMessage} from "@/lib/preview/version";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+
+// The engine's own picture of the game (the WASM Preview, src/lib/preview),
+// over a placeholder the caller draws (the Studio's sketch of the same
+// thing). The placeholder shows until the engine's first frame and whenever
+// the engine view is unavailable; the badge says which one is on screen.
+
+/** After a save, how long to wait for more saves before rebuilding. */
+const refreshDelayMs = 400;
+
+export function PreviewSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true}: {
+  target: ViewTarget;
+  /** Shown under the engine's picture until it draws, and instead of it when it cannot. */
+  placeholder?: ReactNode;
+  className?: string;
+  /** Clicks go to the engine (advance, choices); otherwise the picture is inert. */
+  interactive?: boolean;
+  /** Keep running frames (typewriter, transitions); otherwise draw once per change. */
+  animate?: boolean;
+  onView?: (view: EngineView | null) => void;
+  onEvents?: (events: PreviewEvent[]) => void;
+  badge?: boolean;
+}) {
+  const root = useProject((state) => state.root);
+  const resolution = useProject((state) => state.manifest?.resolution);
+  const editedAt = useProject((state) => state.editedAt);
+  const width = resolution?.width ?? 1920;
+  const height = resolution?.height ?? 1080;
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EngineView | null>(null);
+  const [status, setStatus] = useState<ViewStatus>({kind: "loading", step: "runtime"});
+  const [drawn, setDrawn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const onEventsRef = useRef(onEvents);
+  onEventsRef.current = onEvents;
+  const onViewRef = useRef(onView);
+  onViewRef.current = onView;
+
+  // One engine per mount (a canvas can be handed to a worker only once).
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!root || !host) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = "absolute inset-0 size-full";
+    host.appendChild(canvas);
+    const view = new EngineView(root, canvas, {width, height});
+    viewRef.current = view;
+    setDrawn(false);
+    const offStatus = view.onStatus((next) => {
+      setStatus(next);
+      if (next.kind === "ready") setDrawn(true);
+    });
+    const offEvents = view.onEvents((events) => onEventsRef.current?.(events));
+    const rect = host.getBoundingClientRect();
+    view.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+    void view.start(targetRef.current);
+    onViewRef.current?.(view);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) view.resize(entry.contentRect.width, entry.contentRect.height, window.devicePixelRatio || 1);
+    });
+    observer.observe(host);
+    return () => {
+      observer.disconnect();
+      offStatus();
+      offEvents();
+      onViewRef.current?.(null);
+      view.dispose();
+      viewRef.current = null;
+      canvas.remove();
+    };
+  }, [root, width, height]);
+
+  // What to draw changed (callers keep `target` the same object until it does): seek or show the screen.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || view.current.kind !== "ready") return;
+    let live = true;
+    setBusy(true);
+    void view.show(targetRef.current).finally(() => live && setBusy(false));
+    return () => { live = false; };
+  }, [target]);
+
+  // A save: rebuild the game and draw the same target again.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || editedAt === 0) return;
+    const timer = window.setTimeout(() => {
+      setBusy(true);
+      void view.refresh().finally(() => setBusy(false));
+    }, refreshDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [editedAt]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || status.kind !== "ready") return;
+    if (!animate) return;
+    view.animate(true);
+    const visibility = () => view.animate(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      view.animate(false);
+    };
+  }, [animate, status.kind]);
+
+  const showEngine = drawn && status.kind !== "unavailable";
+  return (
+    <div className={cn("relative overflow-hidden bg-black", className)}>
+      {!showEngine && placeholder}
+      <div
+        ref={hostRef}
+        className={cn("absolute inset-0 transition-opacity duration-200", showEngine ? "opacity-100" : "opacity-0", interactive ? "cursor-pointer" : "pointer-events-none")}
+        onPointerDown={interactive ? (event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          void viewRef.current?.pointer(event.clientX - rect.left, event.clientY - rect.top);
+        } : undefined}
+      />
+      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
+    </div>
+  );
+}
+
+function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean}) {
+  const t = useT(preview);
+  let label: string;
+  let detail: string;
+  let tone: "engine" | "sketch" | "warning" = "sketch";
+  if (status.kind === "unavailable") {
+    const message = problemMessage(status.problem);
+    label = t("sketch");
+    detail = `${t(message.key, message.values)}. ${t(`${message.key}.hint` as typeof message.key)}`;
+    tone = "warning";
+  } else if (status.kind === "error") {
+    label = drawn ? t("engine") : t("sketch");
+    detail = status.message === "build" ? t("error.build") : `${t("error.title")}: ${status.diagnostics[0]?.message ?? status.message}`;
+    tone = "warning";
+  } else if (status.kind === "loading" && !drawn) {
+    label = t("sketch");
+    detail = `${t(`loading.${status.step}`)} ${t("sketch.hint")}`;
+  } else {
+    label = t("engine");
+    detail = buildProblems ? t("buildProblems") : t("engine.hint");
+    tone = buildProblems ? "warning" : "engine";
+  }
+  const loading = busy || (status.kind === "loading");
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-preview-status={status.kind}
+          className={cn(
+            "absolute top-1.5 left-1.5 inline-flex h-[18px] items-center gap-1 rounded-full border px-1.5 text-2xs font-medium backdrop-blur-sm",
+            tone === "engine" && "border-white/15 bg-black/55 text-white/80",
+            tone === "sketch" && "border-white/10 bg-black/45 text-white/55",
+            tone === "warning" && "border-warning/30 bg-black/60 text-warning",
+          )}
+        >
+          {loading ? <Loader2 className="size-2.5 animate-spin" strokeWidth={2} /> : tone === "warning" ? <AlertTriangle className="size-2.5" strokeWidth={2} /> : <span className={cn("size-1.5 rounded-full", tone === "engine" ? "bg-success" : "bg-white/40")} />}
+          {label}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-72 text-xs leading-snug">{detail}</TooltipContent>
+    </Tooltip>
+  );
+}

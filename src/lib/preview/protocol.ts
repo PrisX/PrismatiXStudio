@@ -1,0 +1,148 @@
+// The engine's Preview protocol as the Studio speaks it to the WASM Preview
+// (PrismatiXEngine Engine/Preview/PreviewProtocol.*): request envelopes,
+// the events the module drains, and what they mean for a host. Pure: no DOM,
+// no bridge, so the worker, the main-thread fallback and tests share it.
+
+export const protocolName = "PrismatiXPreviewProtocol";
+export const protocolVersion = 1;
+export const schemaRevision = 1;
+
+export interface PreviewIdentity {
+  sessionId: string;
+  documentId: string;
+  revision: number;
+}
+
+export interface PreviewEnvelope extends PreviewIdentity {
+  protocol: typeof protocolName;
+  schemaRevision: number;
+  protocolVersion: number;
+  type: "apply" | "patch" | "control";
+  requestId: string;
+  payload: Record<string, unknown>;
+}
+
+let requestCounter = 0;
+
+export function envelope(type: PreviewEnvelope["type"], identity: PreviewIdentity, payload: Record<string, unknown>): PreviewEnvelope {
+  requestCounter += 1;
+  return {
+    protocol: protocolName, schemaRevision, protocolVersion, type,
+    sessionId: identity.sessionId, requestId: `studio-${requestCounter}`,
+    documentId: identity.documentId, revision: identity.revision, payload,
+  };
+}
+
+/** `apply` for a compiled game: its Runtime IR text, and a UI scene to show instead of the story. */
+export function applyEnvelope(identity: PreviewIdentity, input: {runtimeIr: string; uiScene?: unknown; uiComponents?: unknown[]}): PreviewEnvelope {
+  return envelope("apply", identity, {
+    runtimeIr: input.runtimeIr,
+    ...(input.uiScene ? {uiScene: input.uiScene, uiComponents: input.uiComponents ?? []} : {}),
+  });
+}
+
+export function controlEnvelope(identity: PreviewIdentity, command: string, payload: Record<string, unknown> = {}): PreviewEnvelope {
+  return envelope("control", identity, {...payload, command});
+}
+
+/** The identity a Runtime IR document carries: the apply must repeat it. */
+export function runtimeIdentity(runtimeIr: string, sessionId: string): PreviewIdentity {
+  const parsed = JSON.parse(runtimeIr) as {documentId?: unknown; committedRevision?: unknown};
+  if (typeof parsed.documentId !== "string" || typeof parsed.committedRevision !== "number")
+    throw new Error("The compiled Runtime IR has no documentId or committedRevision");
+  return {sessionId, documentId: parsed.documentId, revision: parsed.committedRevision};
+}
+
+// Events -----------------------------------------------------------------------
+
+export interface PreviewDiagnostic {
+  severity: "info" | "warning" | "error" | "fatal" | string;
+  code: string;
+  message: string;
+  category?: string;
+  suggestion?: string;
+  source?: {documentId?: string; blockId?: string; path?: string; line?: number};
+}
+
+/** One drained event: the envelope fields plus the event's own. */
+export interface PreviewEvent {
+  type: string;
+  requestId?: string;
+  status?: string;
+  reason?: string;
+  diagnostics?: PreviewDiagnostic[];
+  [key: string]: unknown;
+}
+
+export function parseEvents(json: string): PreviewEvent[] {
+  try {
+    const value = JSON.parse(json) as unknown;
+    return Array.isArray(value) ? value.filter((item): item is PreviewEvent => !!item && typeof item === "object" && typeof (item as PreviewEvent).type === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function diagnosticsOf(events: readonly PreviewEvent[]): PreviewDiagnostic[] {
+  return events.flatMap((event) => event.type === "diagnostics" || event.type === "unsupported" ? event.diagnostics ?? [] : []);
+}
+
+export function errorCodes(events: readonly PreviewEvent[]): string[] {
+  return diagnosticsOf(events).filter((item) => item.severity === "error" || item.severity === "fatal").map((item) => item.code);
+}
+
+/** The module could not start (no SDL, bad options): nothing else will work. */
+export function crashOf(events: readonly PreviewEvent[]): {code: string; message: string} | null {
+  const crash = events.find((event) => event.type === "crashed");
+  return crash ? {code: String(crash.code ?? "PXWASM"), message: String(crash.message ?? "")} : null;
+}
+
+/** Where the story stands after a step: the last `runtimeFocus` of the batch. */
+export interface RuntimeFocus {
+  vmState: string;
+  blockId: string;
+  line: number;
+  operationIndex: number;
+  operationTotal: number;
+}
+
+export function lastFocus(events: readonly PreviewEvent[]): RuntimeFocus | null {
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index]!;
+    if (event.type !== "runtimeFocus") continue;
+    return {
+      vmState: String(event.vmState ?? ""),
+      blockId: String(event.blockId ?? ""),
+      line: Number(event.line ?? 0),
+      operationIndex: Number(event.operationIndex ?? -1),
+      operationTotal: Number(event.operationTotal ?? 0),
+    };
+  }
+  return null;
+}
+
+// Story seek: choice paths a seek may retry with (see seek.ts). The codes are
+// PreviewSession's (Engine/Preview/PreviewSession.cpp).
+export const retryableSeekCodes = new Set(["PXPREVIEW1103", "PXPREVIEW1104", "PXPREVIEW1107"]);
+
+export function seekRetryable(events: readonly PreviewEvent[]): boolean {
+  return errorCodes(events).some((code) => retryableSeekCodes.has(code));
+}
+
+// Pointer input ---------------------------------------------------------------
+
+/**
+ * A point on the surface (CSS pixels from its top-left) in the game's logical
+ * coordinates, as the engine letterboxes the logical screen into the window;
+ * null outside the picture.
+ */
+export function toLogical(point: {x: number; y: number}, surface: {width: number; height: number}, logical: {width: number; height: number}): {x: number; y: number} | null {
+  if (!(surface.width > 0 && surface.height > 0 && logical.width > 0 && logical.height > 0)) return null;
+  const scale = Math.min(surface.width / logical.width, surface.height / logical.height);
+  const left = (surface.width - logical.width * scale) / 2;
+  const top = (surface.height - logical.height * scale) / 2;
+  const x = (point.x - left) / scale;
+  const y = (point.y - top) / scale;
+  if (x < 0 || y < 0 || x > logical.width || y > logical.height) return null;
+  return {x, y};
+}
