@@ -1,9 +1,12 @@
 import {create} from "zustand";
 import {useNav, type WorkspaceId} from "@/lib/nav";
+import {useWorkspaceMode} from "@/lib/workspace-mode";
+import {inMode} from "@/lib/workspace-tiers";
 
 // Help surfaces: the keyboard cheatsheet and the guided tour. The tour walks
 // the workspaces in pipeline order, spotlighting one part of the window per
-// step; steps whose target is not on screen are skipped.
+// step; steps whose target is not on screen are skipped, and so are the
+// workspaces the Simple mode hides.
 
 export interface TourStep {
   /** Message keys are `tour.<id>.title` and `tour.<id>.body`. */
@@ -53,7 +56,9 @@ export function markTourOffered() {
 
 interface HelpState {
   cheatsheetOpen: boolean;
-  /** Index into tourSteps while the tour runs. */
+  /** The steps of the tour that is running: tourSteps minus the workspaces the mode hides. */
+  steps: TourStep[];
+  /** Index into `steps` while the tour runs. */
   step: number | null;
   /** Workspace to return to when the tour ends. */
   returnTo: WorkspaceId | null;
@@ -65,6 +70,7 @@ interface HelpState {
 
 export const useHelp = create<HelpState>((set, get) => ({
   cheatsheetOpen: false,
+  steps: tourSteps,
   step: null,
   returnTo: null,
   setCheatsheetOpen(open) {
@@ -73,15 +79,21 @@ export const useHelp = create<HelpState>((set, get) => ({
   startTour() {
     markTourOffered();
     useNav.getState().setPaletteOpen(false);
-    set({cheatsheetOpen: false, step: 0, returnTo: useNav.getState().workspace});
+    const mode = useWorkspaceMode.getState().mode;
+    set({
+      cheatsheetOpen: false,
+      steps: tourSteps.filter((step) => !step.workspace || inMode(step.workspace, mode)),
+      step: 0,
+      returnTo: useNav.getState().workspace,
+    });
   },
   goTo(step) {
     if (step < 0) return;
-    if (step >= tourSteps.length) {
+    if (step >= get().steps.length) {
       get().endTour();
       return;
     }
-    const workspace = tourSteps[step]!.workspace;
+    const workspace = get().steps[step]!.workspace;
     if (workspace && useNav.getState().workspace !== workspace) useNav.getState().go(workspace);
     set({step});
   },

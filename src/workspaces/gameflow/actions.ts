@@ -16,7 +16,7 @@ import {
   type SplashEntry,
 } from "@/lib/gameflow/model";
 
-// Everything Game flow writes, each edit one step of its history (Ctrl+Z):
+// Everything Screen flow writes, each edit one step of its history (Ctrl+Z):
 // a screen's button action (its layout and generated TSX, as Screens writes
 // them), prismatix.json's routes and player.* settings, game.pxgame's input
 // actions and the story index's entry scene.

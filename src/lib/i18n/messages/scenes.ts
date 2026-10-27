@@ -1,6 +1,6 @@
 import {defineMessages} from "@/lib/i18n";
 
-// Deleting a scene, from Story or Flow.
+// Deleting a scene, from Story or the Story map.
 
 export const sceneMessages = defineMessages({
   zh: {

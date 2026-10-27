@@ -1,4 +1,4 @@
-import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useAppearance} from "@/lib/appearance";
+import {useWorkspaceMode} from "@/lib/workspace-mode";
 import {useHelp} from "@/lib/help";
 import {help} from "@/lib/i18n/messages/help";
 import {library} from "@/lib/i18n/messages/library";
@@ -54,6 +55,7 @@ export function TitleBar() {
   const play = usePlay();
   const cursor = useStoryCursor((state) => state.at);
   const {ambient, setAmbient} = useAppearance();
+  const {mode, setMode} = useWorkspaceMode();
   const running = play.status === "running" || play.status === "starting";
   const native = isTauri();
   const mac = platform === "macos";
@@ -79,6 +81,17 @@ export function TitleBar() {
                 <Copy /> {t("action.copyPath")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => useNav.getState().go("project")}>
+                <Settings2 /> {t("action.openProject")}
+                <ShortcutKeys shortcut="mod+," className="ml-auto" />
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={(event) => {
+                event.preventDefault();
+                setMode(mode === "full" ? "simple" : "full");
+              }}>
+                <LayoutGrid /> {t("mode.full")}
+                {mode === "full" && <Check className="ml-auto" />}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setLocale(locale === "en" ? "zh-TW" : "en")}>
                 <Languages /> {t("action.switchLanguage")}
               </DropdownMenuItem>

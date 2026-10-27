@@ -1,5 +1,5 @@
 import {lazy, Suspense, useEffect, useState} from "react";
-import {BookOpen, Compass, Database, GraduationCap, Keyboard, Languages, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, Compass, Database, GraduationCap, Keyboard, Languages, LayoutGrid, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
@@ -9,8 +9,10 @@ import {help} from "@/lib/i18n/messages/help";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
-import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
+import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {useNav, type WorkspaceId} from "@/lib/nav";
+import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
+import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
@@ -48,6 +50,7 @@ function AppCommands() {
   const tl = useT(library);
   const tt = useT(tutorial);
   const root = useProject((state) => state.root);
+  const mode = useWorkspaceMode((state) => state.mode);
   // First project ever opened: offer the tour once, without getting in the way.
   useEffect(() => {
     if (!root || tourOffered()) return;
@@ -81,6 +84,17 @@ function AppCommands() {
       icon: entry.icon,
       run: () => useNav.getState().go(entry.id),
     })),
+    // Shortcuts of the previous release that no workspace has taken over (lib/workspace-tiers.ts).
+    ...legacyAliases().map(({shortcut, workspace}) => ({
+      id: `workspace.legacy.${workspace}`,
+      title: t(`ws.${workspace}` as const),
+      shortcut,
+      allowInInput: true,
+      hidden: true,
+      run: () => useNav.getState().go(workspace),
+    })),
+    {id: "workspace.mode", title: t(mode === "full" ? "mode.simple" : "mode.full"), icon: LayoutGrid, keywords: "simple full basic more all workspaces 基本 全部 更多 精簡 工作區",
+      group: t("palette.group.general"), run: () => useWorkspaceMode.getState().setMode(mode === "full" ? "simple" : "full")},
     {id: "library.open", title: tl("open"), icon: Library, keywords: tl("open.keywords"), group: t("palette.group.project"),
       enabled: () => root !== null, run: () => openLibrary()},
     {id: "project.save", title: t("action.saveAll"), icon: Save, shortcut: "mod+s", allowInInput: true, group: t("palette.group.project"),
@@ -106,7 +120,40 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, tl, tt, root]);
+  ], [t, th, tl, tt, root, mode]);
+  return null;
+}
+
+/**
+ * Loads the saved Simple/Full mode, tells a returning user once that the
+ * shortcuts moved, and offers to show every workspace when a hidden one opens
+ * (from its shortcut, the palette or a link).
+ */
+function WorkspaceTiers() {
+  const t = useT(common);
+  const mode = useWorkspaceMode((state) => state.mode);
+  const active = useNav((state) => state.workspace);
+  useEffect(() => {
+    void loadWorkspaceMode().then(({firstStartAfterUpdate}) => {
+      if (!firstStartAfterUpdate) return;
+      const moved = movedShortcuts();
+      if (moved.length === 0) return;
+      const keys = `${shortcutKeys("mod+1").join("+")}…5`;
+      toast(t("mode.notice"), {
+        description: t("mode.notice.body", {keys}),
+        duration: 15_000,
+        action: {label: t("mode.notice.action"), onClick: () => useHelp.getState().setCheatsheetOpen(true)},
+      });
+    });
+  }, [t]);
+  useEffect(() => {
+    if (!offersFull(active, mode)) return;
+    toast(t("mode.offer", {name: t(`ws.${active}` as const)}), {
+      id: "workspace-tier",
+      duration: 7000,
+      action: {label: t("mode.offer.action"), onClick: () => useWorkspaceMode.getState().setMode("full")},
+    });
+  }, [active, mode, t]);
   return null;
 }
 
@@ -244,6 +291,7 @@ export default function App() {
         {root && <StatusBar />}
       </div>
       <AppCommands />
+      <WorkspaceTiers />
       <SaveGuard />
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}

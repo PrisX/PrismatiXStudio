@@ -4,7 +4,7 @@ import {ArrowLeft, ArrowRight} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {help} from "@/lib/i18n/messages/help";
-import {tourSteps, useHelp} from "@/lib/help";
+import {useHelp} from "@/lib/help";
 import {PrismMark} from "./TitleBar";
 
 // The guided tour: one part of the window lit at a time, everything else
@@ -81,6 +81,7 @@ function TourStep({index}: {index: number}) {
   const t = useT(help);
   const goTo = useHelp((state) => state.goTo);
   const endTour = useHelp((state) => state.endTour);
+  const tourSteps = useHelp((state) => state.steps);
   const step = tourSteps[index]!;
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [cardHeight, setCardHeight] = useState(200);

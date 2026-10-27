@@ -4,7 +4,7 @@ import type {Point} from "@/lib/flow/layout";
 
 // Node positions the author placed, kept per project in
 // <project>/.prismatix-studio/flow.json (Studio metadata, safe to delete).
-// Game flow keeps its own in gameflow.json the same way.
+// Screen flow keeps its own in gameflow.json the same way.
 
 interface FlowFile {
   format: "PrismatiXStudioFlow";

@@ -1,17 +1,7 @@
 import {create} from "zustand";
+import type {WorkspaceId} from "./workspace-tiers";
 
-export type WorkspaceId =
-  | "story"
-  | "flow"
-  | "cast"
-  | "assets"
-  | "screens"
-  | "gameflow"
-  | "motion"
-  | "play"
-  | "ship"
-  | "extensions"
-  | "project";
+export type {WorkspaceId};
 
 /** A place in the project another workspace asks to show. */
 export interface Reveal {

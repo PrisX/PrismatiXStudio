@@ -21,11 +21,11 @@ import {GameFlowCanvas} from "./canvas/GameFlowCanvas";
 import {Inspector} from "./Inspector";
 import {NewScreenDialog} from "./dialogs";
 
-// Game flow: how the game goes from launch through its startup screens and
+// Screen flow: how the game goes from launch through its startup screens and
 // title to every menu, into the Story and out again. The Player's defaults
 // are drawn too (dashed, marked "default") until the project changes them;
 // everything here is read from and written back to the files the engine
-// reads. The Story's own branching is Story flow's.
+// reads. The Story's own branching is Story map's.
 
 function Legend() {
   const t = useT(gameflowMessages);

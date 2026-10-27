@@ -1,7 +1,7 @@
 import {create} from "zustand";
 import type {Point} from "@/lib/gameflow/model";
 
-// Game flow's view state, shared by the canvas and the inspector. None of it
+// Screen flow's view state, shared by the canvas and the inspector. None of it
 // is project data: positions live in .prismatix-studio/gameflow.json.
 
 export type Selection = {type: "node"; id: string} | {type: "edge"; id: string};
