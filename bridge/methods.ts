@@ -5,6 +5,7 @@ import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat} from "node:fs/
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {fileAccess} from "./access.ts";
 import {isTemporaryPath, writeAtomic} from "./atomic.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
@@ -132,7 +133,10 @@ async function detectProject(start: string) {
   for (;;) {
     for (const name of manifestNames) {
       const candidate = path.join(directory, name);
-      if (existsSync(candidate)) return {root: toPosix(directory), manifest: toPosix(candidate), kind: name};
+      if (existsSync(candidate)) {
+        fileAccess.allow(directory);
+        return {root: toPosix(directory), manifest: toPosix(candidate), kind: name};
+      }
     }
     const parent = path.dirname(directory);
     if (parent === directory) return null;
@@ -353,6 +357,35 @@ interface StudioSettings {
   [key: string]: unknown;
 }
 
+// File access (access.ts) --------------------------------------------------------
+
+/** The bridge's own scratch folder: fs.tempFile and transfers of dropped files. */
+export const bridgeTemporaryDirectory = path.join(tmpdir(), "prismatix-studio");
+
+let settingsRoots: {at: number; roots: string[]} | null = null;
+
+/** Folders GET /bridge/file always serves, besides those opened or granted this session. */
+async function standingRoots(): Promise<string[]> {
+  if (settingsRoots && Date.now() - settingsRoots.at < 2000) return settingsRoots.roots;
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  const roots = [
+    studioRoot,
+    bundledEngine,
+    bridgeTemporaryDirectory,
+    ...engineRootCandidates(settings),
+    ...(settings.recentProjects ?? []).map((item) => item?.root).filter((root): root is string => typeof root === "string"),
+    // Folders native extensions' user files are looked up in (relative ones are not servable).
+    ...(process.env.PRISMATIX_NATIVE_USER_FILES ?? "").split(path.delimiter).filter((item) => path.isAbsolute(item)),
+  ];
+  settingsRoots = {at: Date.now(), roots};
+  return roots;
+}
+
+/** Whether GET /bridge/file may serve `file`. */
+export async function fileServable(file: string): Promise<boolean> {
+  return fileAccess.allows(file) || fileAccess.allows(file, await standingRoots());
+}
+
 export const methods: Record<string, Handler> = {
   "app.info": async () => {
     const settings = await readJson<StudioSettings>(settingsFile, {});
@@ -483,13 +516,14 @@ export const methods: Record<string, Handler> = {
   // dropped .pxext in a browser session), written with PUT /bridge/fs/write.
   "fs.tempFile": async (params: {name: string}) => {
     const name = path.basename(String(params.name ?? "")).replace(/[^A-Za-z0-9._-]+/gu, "-").replace(/^[.-]+/u, "") || "file";
-    const directory = path.join(tmpdir(), "prismatix-studio", `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    const directory = path.join(bridgeTemporaryDirectory, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     await mkdir(directory, {recursive: true});
     return {path: toPosix(path.join(directory, name))};
   },
   "fs.watch": async (params: {root: string}, context) => {
     const root = requireAbsolute(params.root, "root");
     const id = toPosix(root);
+    fileAccess.allow(root);
     if (watchers.has(id)) {
       // Re-opened: move it to the newest position.
       const existing = watchers.get(id)!;

@@ -4,7 +4,11 @@
 //   GET  /bridge/events     server-sent events (process output, file changes)
 //   GET  /bridge/file?path= the bytes of a file, for <img>/<audio>/<video>
 //   PUT  /bridge/fs/write   raw bytes into a file (bridge/transfer.ts)
-// Every request carries the session token (header or `token` query).
+// Every request carries the session token (header or `token` query), is
+// addressed to 127.0.0.1/localhost (no DNS rebinding), and a request that
+// changes something comes from the Studio's own page or from no page at all
+// (bridge/http-guard.ts). /bridge/file serves only the folders in
+// bridge/access.ts.
 //
 // The Node.js running this file comes first on PATH for everything it starts
 // (the prismatix CLI, pnpm/npm, test-play), so they all share one runtime: the
@@ -20,7 +24,8 @@ import {stat} from "node:fs/promises";
 import path from "node:path";
 import {readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {methods, type BridgeContext} from "./methods.ts";
+import {hostAllowed, originAllowedForChange, parseRange, studioOriginAllowed, tokensEqual} from "./http-guard.ts";
+import {fileServable, methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
 import {receiveFile} from "./transfer.ts";
 
@@ -73,7 +78,7 @@ function cors(request: IncomingMessage, response: ServerResponse) {
   // answer the second.
   response.setHeader("Vary", "Origin");
   // Tauri serves the UI from tauri://localhost (macOS) or http://tauri.localhost (Windows).
-  if (origin && /^(tauri:\/\/localhost|https?:\/\/tauri\.localhost|http:\/\/(localhost|127\.0\.0\.1):\d+)$/u.test(origin)) {
+  if (origin && studioOriginAllowed(origin)) {
     response.setHeader("Access-Control-Allow-Origin", origin);
     response.setHeader("Access-Control-Allow-Headers", "content-type, x-bridge-token, x-bridge-path");
     response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
@@ -81,7 +86,7 @@ function cors(request: IncomingMessage, response: ServerResponse) {
 }
 
 function authorized(request: IncomingMessage, url: URL) {
-  return request.headers["x-bridge-token"] === token || url.searchParams.get("token") === token;
+  return tokensEqual(request.headers["x-bridge-token"], token) || tokensEqual(url.searchParams.get("token") ?? undefined, token);
 }
 
 async function readBody(request: IncomingMessage): Promise<string | null> {
@@ -99,6 +104,10 @@ async function serveFile(url: URL, request: IncomingMessage, response: ServerRes
   const file = url.searchParams.get("path");
   if (!file || !path.isAbsolute(file)) {
     response.writeHead(400).end();
+    return;
+  }
+  if (!(await fileServable(file))) {
+    response.writeHead(403).end();
     return;
   }
   let info;
@@ -128,19 +137,31 @@ async function serveFile(url: URL, request: IncomingMessage, response: ServerRes
     response.writeHead(304, headers).end();
     return;
   }
-  if (range) {
-    const match = /bytes=(\d*)-(\d*)/u.exec(range);
-    const start = match?.[1] ? Number(match[1]) : 0;
-    const end = match?.[2] ? Number(match[2]) : info.size - 1;
+  const head = request.method === "HEAD";
+  const answer = parseRange(range, info.size);
+  if (answer.kind === "unsatisfiable") {
+    response.writeHead(416, {...headers, "Content-Range": `bytes */${info.size}`, "Content-Length": 0}).end();
+    return;
+  }
+  if (answer.kind === "partial") {
+    const {start, end} = answer;
     response.writeHead(206, {...headers, "Content-Range": `bytes ${start}-${end}/${info.size}`, "Content-Length": end - start + 1});
-    createReadStream(file, {start, end}).pipe(response);
+    if (head) response.end();
+    else createReadStream(file, {start, end}).pipe(response);
     return;
   }
   response.writeHead(200, {...headers, "Content-Length": info.size});
-  createReadStream(file).pipe(response);
+  if (head) response.end();
+  else createReadStream(file).pipe(response);
 }
 
+let listeningPort = requestedPort;
+
 const server = createServer(async (request, response) => {
+  if (!hostAllowed(request.headers.host, listeningPort, dev)) {
+    response.writeHead(421, {"Content-Type": "text/plain", Connection: "close"}).end("Misdirected request");
+    return;
+  }
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   cors(request, response);
   if (request.method === "OPTIONS") {
@@ -149,6 +170,11 @@ const server = createServer(async (request, response) => {
   }
   if (!authorized(request, url)) {
     response.writeHead(401).end();
+    return;
+  }
+  const changes = request.method !== "GET" && request.method !== "HEAD";
+  if (changes && !originAllowedForChange(request.headers.origin)) {
+    response.writeHead(403, {"Content-Type": "text/plain"}).end("Origin not allowed");
     return;
   }
   const route = url.pathname.replace(/^\/bridge/u, "");
@@ -211,6 +237,7 @@ const server = createServer(async (request, response) => {
 server.listen(requestedPort, "127.0.0.1", () => {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : requestedPort;
+  listeningPort = port;
   // The Tauri shell reads this line to learn where the bridge listens.
   process.stdout.write(`PRISMATIX_BRIDGE ${JSON.stringify({port, token})}\n`);
 });
