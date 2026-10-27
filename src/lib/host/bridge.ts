@@ -220,9 +220,9 @@ export interface StoryCheckDiagnostic {
 export const story = {
   /** Bring a Story's save-identity sidecar in line with its saved text. */
   syncIds: (projectRoot: string, path: string) => call<StoryIdsSync>("story.syncIds", {projectRoot, path}),
-  /** Compile one scene's unsaved text with the project's SDK (live diagnostics). */
+  /** Compile one scene's unsaved text with the project's SDK (live diagnostics); "superseded": a newer check of the scene replaced it. */
   check: (projectRoot: string, path: string, text: string, revision: number) =>
-    call<{status: "project" | "standalone" | "no-sdk"; diagnostics: StoryCheckDiagnostic[]; variables: string[]; ms: number}>(
+    call<{status: "project" | "standalone" | "no-sdk" | "superseded"; diagnostics: StoryCheckDiagnostic[]; variables: string[]; ms: number}>(
       "story.check", {projectRoot, path, text, revision}),
 };
 

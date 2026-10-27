@@ -11,7 +11,9 @@ PrismatiXStudio/
 │   ├── server.ts           routes /bridge/rpc, /bridge/events (SSE), /bridge/file
 │   ├── transfer.ts         PUT /bridge/fs/write: raw file bytes, streamed to disk
 │   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
-│   └── methods-<area>.ts   optional per-area methods, merged automatically
+│   ├── methods-<area>.ts   optional per-area methods, merged automatically
+│   ├── story-check.ts      live Story check, cached per scene (runs in the Story worker)
+│   └── story-workers.ts    Story worker threads (story-worker.ts): SDK work off the HTTP thread
 ├── src-tauri/              Rust shell: window, dialogs, starts the bridge
 ├── src/
 │   ├── App.tsx             shell: title bar, rail, workspace, status bar
