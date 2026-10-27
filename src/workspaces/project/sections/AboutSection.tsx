@@ -5,6 +5,7 @@ import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {app, cli, fs, shell} from "@/lib/host/bridge";
 import {appVersion} from "@/lib/host/native";
+import {bundledStorySyntax, storySyntaxSkew} from "@/lib/story/sdk-version";
 import {dirname, join, useProject} from "@/lib/project/store";
 import {PrismMark} from "@/components/shell/TitleBar";
 import {Pill} from "@/components/studio/primitives";
@@ -24,6 +25,7 @@ interface AboutInfo {
   cliSource: "project" | "engine" | null;
   sdk: string | null;
   cliVersion: string | null;
+  sdkVersion: string | null;
 }
 
 async function versionAt(path: string | null): Promise<string | null> {
@@ -49,6 +51,7 @@ export function AboutSection() {
         studioVersion: (await versionAt(join(base.studioRoot, "package.json"))) ?? (await appVersion()),
         engineVersion: await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null),
         cliVersion: await versionAt(packageOf(located.cli)),
+        sdkVersion: await versionAt(packageOf(located.sdk)),
         node: base.node,
         nodePath: base.nodePath ?? null,
         nodeSource: base.nodeSource ?? null,
@@ -117,6 +120,16 @@ export function AboutSection() {
         </Row>
         {pathRow(t("about.cliPath"), info?.cli ?? null)}
         {pathRow(t("about.sdkPath"), info?.sdk ?? null)}
+        <Row label={t("about.storyParser")} hint={t("about.storyParser.hint")}>
+          <span className="flex items-center gap-2">
+            <code className="font-mono text-2xs text-muted-foreground">@prismatix/authoring-sdk {bundledStorySyntax.version}</code>
+            {info && storySyntaxSkew(bundledStorySyntax.version, info.sdkVersion) === "material" && (
+              <span title={t("about.storyParser.skewHint")}>
+                <Pill tone="warning">{t("about.storyParser.skew", {version: info.sdkVersion ?? ""})}</Pill>
+              </span>
+            )}
+          </span>
+        </Row>
         {pathRow(t("about.engineRoot"), info?.engineRoot ?? null, t("about.engineRoot.hint"))}
       </Group>
       <Group title={t("about.locations")} footer={false}>
