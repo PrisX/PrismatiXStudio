@@ -1,5 +1,6 @@
 import {create} from "zustand";
-import {app, call, cli, fs, on, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
+import {app, BridgeError, call, cli, fs, on, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
+import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
   CharacterDocument,
   CharacterInfo,
@@ -10,7 +11,10 @@ import type {
 
 // The open project: its manifest, file list, characters and scenes, plus the
 // text documents being edited. Editors write through `setText`, which marks
-// the document dirty and saves it shortly after typing stops.
+// the document dirty and saves it shortly after typing stops. Saves of one
+// document never overlap, a failed save stays unsaved and is retried, and a
+// file changed on disk under unsaved edits is not overwritten: the document
+// waits in `conflict` until the author keeps one version (save-queue.ts).
 
 export const join = (...parts: string[]) =>
   parts.filter(Boolean).join("/").replaceAll("\\", "/").replace(/\/{2,}/gu, "/");
@@ -41,10 +45,25 @@ export function extension(path: string): string {
 
 interface OpenDocument {
   text: string;
+  /** The text last read from or written to the file. */
   saved: string;
   mtime: number;
   saving: boolean;
+  /**
+   * The file changed on disk while this document had unsaved edits. It is
+   * not saved until the author keeps one version (`resolveConflict`).
+   */
   conflict: boolean;
+  /** The file's text on disk when the conflict was found, for comparing. */
+  disk?: string;
+  /**
+   * False while `saved` is not known to be the file's content (a document
+   * created by a first write); its save then overwrites whatever is there.
+   * Otherwise saves are refused by the bridge when the file changed since.
+   */
+  onDisk?: boolean;
+  /** Why the last save failed; the document stays unsaved and is retried. */
+  error?: string | null;
 }
 
 export interface Diagnostic extends CliRecord {
@@ -88,6 +107,12 @@ export interface ProjectState {
   /** Drops a document without saving it (its file was removed). */
   forget(path: string): void;
   saveAll(): Promise<void>;
+  /** Saves every document now; returns the paths still unsaved (failed or in conflict). */
+  flush(): Promise<string[]>;
+  /** Ends a conflict: write the editor's text over the file, or take the file's text. */
+  resolveConflict(path: string, keep: "mine" | "disk"): Promise<void>;
+  /** Retries every failed save now. */
+  retrySaves(): Promise<void>;
   writeJson(path: string, value: unknown): Promise<void>;
   updateManifest(update: (manifest: ProjectManifest) => ProjectManifest): Promise<void>;
   validate(): Promise<void>;
@@ -295,6 +320,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     }
     for (const timer of saveTimers.values()) clearTimeout(timer);
     saveTimers.clear();
+    for (const path of [...retryTimers.keys()]) clearRetry(path);
     unwatch?.();
     unwatch = null;
     if (watchId) void fs.unwatch(watchId).catch(() => undefined);
@@ -304,6 +330,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       storyIndex: null, scenes: [], locales: [], documents: {}, diagnostics: [],
       validation: {state: "idle", at: null, valid: null}, cliSource: null,
     });
+    notifySaveProblems();
   },
 
   async reload() {
@@ -337,7 +364,7 @@ export const useProject = create<ProjectState>((set, get) => ({
       const root = get().root;
       read = (async () => {
         const [text, info] = await Promise.all([fs.read(path), fs.stat(path)]);
-        await addRead(root, path, {text, saved: text, mtime: info.mtime ?? 0, saving: false, conflict: false});
+        await addRead(root, path, {text, saved: text, mtime: info.mtime ?? 0, saving: false, conflict: false, onDisk: true});
         return get().documents[path]?.text ?? text;
       })().finally(() => reading.delete(path));
       reading.set(path, read);
@@ -348,25 +375,68 @@ export const useProject = create<ProjectState>((set, get) => ({
   setText(path, text, options) {
     const current = get().documents[path];
     if (current?.text !== text) for (const listener of writeListeners) listener(path, current?.text, text, options ?? {});
+    // A save in flight, a conflict and a failure all outlive the edit.
     set((state) => ({
-      documents: {...state.documents, [path]: {text, saved: current?.saved ?? "", mtime: current?.mtime ?? 0, saving: false, conflict: false}},
+      documents: {...state.documents, [path]: current ? {...current, text} : {text, saved: "", mtime: 0, saving: false, conflict: false, onDisk: false}},
     }));
     clearTimeout(saveTimers.get(path));
+    saveTimers.delete(path);
+    // While the file conflicts with the editor nothing is written until the author chooses.
+    if (current?.conflict) return;
     saveTimers.set(path, setTimeout(() => void saveDocument(path), options?.immediate ? 0 : 700));
   },
 
   forget(path) {
     clearTimeout(saveTimers.get(path));
     saveTimers.delete(path);
+    clearRetry(path);
+    saves.cancel(path);
     if (!(path in get().documents)) return;
     set((state) => {
       const {[path]: _removed, ...documents} = state.documents;
       return {documents};
     });
+    notifySaveProblems();
   },
 
   async saveAll() {
     await Promise.all(Object.keys(get().documents).map((path) => saveDocument(path)));
+  },
+
+  async flush() {
+    await get().saveAll();
+    return Object.entries(get().documents).filter(([, doc]) => doc.text !== doc.saved || doc.conflict).map(([path]) => path);
+  },
+
+  async resolveConflict(path, keep) {
+    const document = get().documents[path];
+    if (!document?.conflict) return;
+    if (keep === "disk") {
+      const text = await fs.read(path).catch(() => document.disk ?? document.saved);
+      set((state) => {
+        const latest = state.documents[path];
+        if (!latest) return state;
+        return {documents: {...state.documents, [path]: {...latest, text, saved: text, onDisk: true, conflict: false, disk: undefined, error: null}}};
+      });
+      for (const listener of reloadListeners) listener(path);
+    } else {
+      // Keep mine: the next save overwrites the file whatever it holds now.
+      set((state) => {
+        const latest = state.documents[path];
+        if (!latest) return state;
+        return {documents: {...state.documents, [path]: {...latest, saved: latest.disk ?? latest.saved, conflict: false, disk: undefined, onDisk: false}}};
+      });
+      await saveDocument(path);
+    }
+    notifySaveProblems();
+  },
+
+  async retrySaves() {
+    const failed = Object.entries(get().documents).filter(([, doc]) => doc.error && !doc.conflict).map(([path]) => path);
+    await Promise.all(failed.map((path) => {
+      clearRetry(path);
+      return saveDocument(path);
+    }));
   },
 
   async writeJson(path, value) {
@@ -404,28 +474,111 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 }));
 
-async function saveDocument(path: string) {
-  const state = useProject.getState();
-  const document = state.documents[path];
-  if (!document || document.text === document.saved || document.saving) return;
+// Saves of one document run one at a time (save-queue.ts): a save asked for
+// while one is in flight runs once more after it, with the newest text.
+const saves = createSerialRunner<string>(runSave);
+/** The text each save in flight is writing; its change event is not an outside edit. */
+const writing = new Map<string, string>();
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const retryAttempts = new Map<string, number>();
+
+function clearRetry(path: string) {
+  clearTimeout(retryTimers.get(path));
+  retryTimers.delete(path);
+  retryAttempts.delete(path);
+}
+
+function scheduleRetry(path: string) {
+  clearTimeout(retryTimers.get(path));
+  const attempt = (retryAttempts.get(path) ?? 0) + 1;
+  retryAttempts.set(path, attempt);
+  retryTimers.set(path, setTimeout(() => {
+    retryTimers.delete(path);
+    void saveDocument(path);
+  }, retryDelay(attempt)));
+}
+
+type SaveProblemListener = (problems: {failed: string[]; conflicts: string[]}) => void;
+const saveProblemListeners = new Set<SaveProblemListener>();
+
+/** Called whenever the set of documents that failed to save or conflict with the disk may have changed. */
+export function onSaveProblems(listener: SaveProblemListener): () => void {
+  saveProblemListeners.add(listener);
+  return () => void saveProblemListeners.delete(listener);
+}
+
+function notifySaveProblems() {
+  const documents = useProject.getState().documents;
+  const failed = Object.keys(documents).filter((path) => documents[path]!.error && !documents[path]!.conflict);
+  const conflicts = Object.keys(documents).filter((path) => documents[path]!.conflict);
+  for (const listener of saveProblemListeners) listener({failed, conflicts});
+}
+
+function patchDocument(path: string, change: Partial<OpenDocument>) {
+  useProject.setState((current) => {
+    const latest = current.documents[path];
+    if (!latest) return current;
+    return {documents: {...current.documents, [path]: {...latest, ...change}}};
+  });
+}
+
+function saveDocument(path: string): Promise<void> {
   clearTimeout(saveTimers.get(path));
   saveTimers.delete(path);
+  const document = useProject.getState().documents[path];
+  if (!document || document.conflict || (document.text === document.saved && !saves.busy(path))) return Promise.resolve();
+  return saves.request(path);
+}
+
+/** Puts a file the Studio wrote into the file list, so a new file shows up without listing the project. */
+function noteWritten(path: string, size: number, mtime: number) {
+  const {root, files} = useProject.getState();
+  if (!root) return;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const exists = files.some((file) => file.path === path);
+  if (exists) return;
+  const next = patchFileList(files, root, [{path, entry: {path, name, kind: "file", size, mtime}}]);
+  if (next) useProject.setState((state) => ({files: [...next], revision: state.revision + 1}));
+  else void useProject.getState().refreshFiles();
+}
+
+async function runSave(path: string) {
+  const state = useProject.getState();
+  const document = state.documents[path];
+  if (!document || document.conflict || document.text === document.saved) return;
   const text = document.text;
-  useProject.setState((current) => ({documents: {...current.documents, [path]: {...current.documents[path]!, saving: true}}}));
+  writing.set(path, text);
+  patchDocument(path, {saving: true});
   try {
-    const written = await fs.write(path, text);
-    useProject.setState((current) => {
-      const latest = current.documents[path];
-      if (!latest) return current;
-      return {documents: {...current.documents, [path]: {...latest, saved: text, mtime: written.mtime, saving: false}}};
-    });
+    // Conditional on the file still holding what this document last read or wrote.
+    const expectedHash = document.onDisk === false ? undefined : await textHash(document.saved);
+    const written = await fs.write(path, text, {expectedHash});
     selfWrites.set(path, Date.now());
+    clearRetry(path);
+    const hadError = !!document.error;
+    patchDocument(path, {saved: text, mtime: written.mtime, saving: false, onDisk: true, error: null});
+    if (hadError) notifySaveProblems();
     useProject.setState({editedAt: Date.now()});
+    noteWritten(path, written.size, written.mtime);
     const root = state.root;
     if (root && path.endsWith(".pxstory")) await syncStoryIds(root, path);
     if (root && (path === state.manifestPath || path.endsWith(".pxcharacter") || path.endsWith(".pxindex"))) await useProject.getState().reload();
-  } catch {
-    useProject.setState((current) => ({documents: {...current.documents, [path]: {...current.documents[path]!, saving: false}}}));
+  } catch (error) {
+    if (error instanceof BridgeError && error.code === "conflict") {
+      // Changed on disk since it was loaded (another editor, git): keep both until the author chooses.
+      const disk = await fs.read(path).catch(() => undefined);
+      const latest = useProject.getState().documents[path];
+      if (latest && disk !== undefined && disk === latest.text) patchDocument(path, {saving: false, saved: disk, error: null});
+      else patchDocument(path, {saving: false, conflict: true, disk, error: null});
+      clearRetry(path);
+      for (const listener of reloadListeners) listener(path);
+    } else {
+      patchDocument(path, {saving: false, error: (error as Error).message || String(error)});
+      scheduleRetry(path);
+    }
+    notifySaveProblems();
+  } finally {
+    writing.delete(path);
   }
 }
 
@@ -450,6 +603,8 @@ const selfWrites = new Map<string, number>();
 const generatedPath = /^\/(?:dist|out|release)(?:\/|$)|\/(?:\.prismatix[^/]*|\.git|node_modules)(?:\/|$)/u;
 
 async function handleExternalChange(path: string, exists: boolean) {
+  // An atomic write's temporary file (ours or another tool's): the rename reports the real change.
+  if (isTemporaryFile(path)) return;
   const writtenAt = selfWrites.get(path);
   if (writtenAt && Date.now() - writtenAt < 1500) return;
   const state = useProject.getState();
@@ -457,27 +612,73 @@ async function handleExternalChange(path: string, exists: boolean) {
   const document = state.documents[path];
   if (document && exists) {
     const text = await fs.read(path).catch(() => null);
-    if (text === null || text === document.saved) return;
-    if (document.text === document.saved) {
-      useProject.setState((current) => ({documents: {...current.documents, [path]: {...document, text, saved: text}}}));
-    } else {
-      useProject.setState((current) => ({documents: {...current.documents, [path]: {...document, conflict: true}}}));
+    const latest = useProject.getState().documents[path];
+    if (text !== null && latest) {
+      const decision = decideExternalChange(latest, text, writing.get(path));
+      if (decision === "ignore" && latest.conflict && text === latest.saved) {
+        // The outside change was undone: the edits can be saved again.
+        patchDocument(path, {conflict: false, disk: undefined});
+        notifySaveProblems();
+        void saveDocument(path);
+      } else if (decision === "mark-saved") {
+        patchDocument(path, {saved: text, onDisk: true, error: null, conflict: false, disk: undefined});
+        if (latest.conflict) notifySaveProblems();
+      } else if (decision === "reload") {
+        patchDocument(path, {text, saved: text, onDisk: true, conflict: false, disk: undefined});
+        for (const listener of reloadListeners) listener(path);
+      } else if (decision === "conflict") {
+        // No autosave until the author keeps one version (see resolveConflict).
+        clearTimeout(saveTimers.get(path));
+        saveTimers.delete(path);
+        clearRetry(path);
+        patchDocument(path, {conflict: true, disk: text});
+        for (const listener of reloadListeners) listener(path);
+        notifySaveProblems();
+      }
     }
-    for (const listener of reloadListeners) listener(path);
   }
   // A Story edited in another editor (or by git) keeps its save-identity map in step too.
   if (exists && path.endsWith(".pxstory") && state.root) await syncStoryIds(state.root, path);
   scheduleRefresh(path);
 }
 
+// Changes arriving close together are applied at once. Structural files
+// (manifest, characters, story index) reload the project; other files patch
+// the file list when they can, and list the project again when they cannot.
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+const pendingChanges = new Set<string>();
+const structuralPath = /\.(?:json|pxcharacter|pxindex|pxproject)$/u;
+/** More changes than this at once (a git checkout) list the project again. */
+const patchLimit = 64;
+
 function scheduleRefresh(path: string) {
+  pendingChanges.add(path);
   clearTimeout(refreshTimer);
-  const structural = path.endsWith(".json") || path.endsWith(".pxcharacter") || path.endsWith(".pxindex") || path.endsWith(".pxproject");
   refreshTimer = setTimeout(() => {
+    const paths = [...pendingChanges];
+    pendingChanges.clear();
     const store = useProject.getState();
-    void (structural ? store.reload() : store.refreshFiles());
+    if (paths.some((item) => structuralPath.test(item))) void store.reload();
+    else if (paths.length > patchLimit) void store.refreshFiles();
+    else void applyFileChanges(paths);
   }, 250);
+}
+
+async function applyFileChanges(paths: string[]) {
+  const root = useProject.getState().root;
+  if (!root) return;
+  const changes: {path: string; entry: FileEntry | null}[] = await Promise.all(paths.map(async (path) => {
+    const info = await fs.stat(path).catch(() => ({exists: false} as const));
+    if (!info.exists) return {path, entry: null};
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    return {path, entry: {path, name, kind: info.kind ?? "file", size: info.size ?? 0, mtime: info.mtime ?? 0} satisfies FileEntry};
+  }));
+  const state = useProject.getState();
+  if (state.root !== root) return;
+  const next = patchFileList(state.files, root, changes);
+  if (next === null) return void state.refreshFiles();
+  // Views refresh on `revision`; bump it even when only file contents changed.
+  useProject.setState((current) => ({files: next === current.files ? current.files : [...next], revision: current.revision + 1}));
 }
 
 export function useDocument(path: string | null | undefined) {

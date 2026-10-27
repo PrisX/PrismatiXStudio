@@ -168,8 +168,13 @@ export const fs = {
   read: (path: string) => call<{content: string}>("fs.read", {path}).then((result) => result.content),
   readBytes,
   readMany: (paths: string[]) => call<Record<string, string | null>>("fs.readMany", {paths}),
-  /** A text file (UTF-8), written atomically. */
-  write: (path: string, content: string) => call<{mtime: number; size: number}>("fs.write", {path, content}),
+  /**
+   * A text file (UTF-8), written atomically. With `expectedHash` (SHA-256 of
+   * the text last read or written) it fails with code `conflict` instead when
+   * the file changed on disk since.
+   */
+  write: (path: string, content: string, options: {expectedHash?: string} = {}) =>
+    call<{mtime: number; size: number}>("fs.write", {path, content, ...options}),
   writeBytes,
   list: (path: string, options: {recursive?: boolean; depth?: number; hidden?: boolean} = {}) =>
     call<FileEntry[]>("fs.list", {path, ...options}),
