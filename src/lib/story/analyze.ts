@@ -1,7 +1,7 @@
 import {decodeValue} from "./args";
 import {readParam} from "./edit";
 import type {StoryBlock, StoryDocumentModel} from "./model";
-import {parseStoryText} from "./parse";
+import {reparseStory} from "./incremental";
 
 // Facts about a Story the editors need without compiling: labels, where each
 // block jumps, variables, image layers, and who speaks each line.
@@ -168,11 +168,16 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
 
 const cache = new Map<string, {text: string; model: StoryDocumentModel; facts: StoryFacts}>();
 
-/** Parses and analyses a Story text, reusing the last result for the same path and text. */
+/**
+ * Parses and analyses a Story text, reusing the last result for the same path
+ * and text; every view of a scene shares it. A new text of the same path is
+ * parsed around its change only (incremental.ts), so unchanged blocks keep
+ * their objects and memoised rows skip them.
+ */
 export function storyFacts(path: string, text: string): {model: StoryDocumentModel; facts: StoryFacts} {
   const hit = cache.get(path);
   if (hit && hit.text === text) return hit;
-  const model = parseStoryText(text);
+  const model = reparseStory(hit, text);
   const entry = {text, model, facts: analyzeStory(model)};
   cache.set(path, entry);
   return entry;
