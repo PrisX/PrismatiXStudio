@@ -76,47 +76,25 @@ test("the engine's samples and the docs' examples are valid Story, so every one 
   assert.deepEqual(noisy, []);
 });
 
-// Drift: valid or recoverable Story the Studio reads differently. Each of these
-// is a todo until the Studio's parser follows the SDK; one that starts passing
-// is fixed (move it to edge/ and drop the todo).
+// Cases where the Studio once read another command sequence than the SDK
+// (when it had a parser of its own); kept by name so each stays checked.
+const formerDrift = [
+  "speaker-continues-past-id", "sdk-generated-id-before-dialogue", "speaker-then-id-then-choice-wait",
+  "speaker-continues-past-command", "speaker-continues-past-comment", "speaker-continues-past-label",
+  "speaker-options-without-text", "speaker-invalid-literal-name", "macro-malformed-header", "speaker-unterminated-quote",
+].map((name) => `edge/${name}.pxstory`);
 
-const driftReasons: Record<string, string> = {
-  "drift/speaker-continues-past-id.pxstory":
-    "after `@alias`, the SDK keeps the speaker for every prose line up to the next blank line, whatever comes between " +
-    "(an [id] directive, a command, a comment, a label); the Studio ends the speaker block at the first line that is not prose, " +
-    "so the lines after an `[id auto.…]` that `ids --sync` writes read as narration",
-  "drift/sdk-generated-id-before-dialogue.pxstory": "same: the SDK's own `[id auto.…]` output, between `@hero` and its line",
-  "drift/speaker-then-id-then-choice-wait.pxstory": "same: a quoted speaker, an [id] line, then prose",
-  "drift/speaker-continues-past-command.pxstory": "same, with a command between the speaker and the prose",
-  "drift/speaker-continues-past-comment.pxstory": "same, with a comment between two lines of one speaker",
-  "drift/speaker-continues-past-label.pxstory": "same, with a label between the speaker and the prose",
-  "drift/speaker-options-without-text.pxstory":
-    "`@alias[options]` with no text: the SDK reports PXSTORY1018 and still opens a speaker block; the Studio reads an empty dialogue line " +
-    "and the next line is narration (invalid Story, recovery differs)",
-  "drift/speaker-invalid-literal-name.pxstory":
-    "a speaker name the SDK rejects (a control character, an empty quoted name, more than 512 bytes): PXSTORY1015, and the " +
-    "line after it is narration; the Studio keeps the odd name and reads dialogue (invalid Story, recovery differs)",
-  "drift/macro-malformed-header.pxstory":
-    "a [macro]/[credits] header the SDK cannot tokenize (PXSTORY1012/1013) is skipped and the lines after it read as ordinary Story; " +
-    "the Studio still opens a macro block and takes every line up to [endmacro], or the end of the file, as its body (invalid Story)",
-  "drift/speaker-unterminated-quote.pxstory":
-    "`@\"Name` with no closing quote: the SDK reports an error and reads the next line as narration; the Studio makes " +
-    "the next line dialogue spoken by `\"Name`",
-};
-
-for (const item of folder("drift")) {
-  test(`drift: ${item.name}`, {skip, todo: driftReasons[item.name] ?? "the Studio and the SDK read this differently"}, () => {
+for (const name of formerDrift) {
+  test(`once drift, now the same: ${name}`, {skip}, () => {
+    const item = folder("edge").find((fixture) => fixture.name === name);
+    assert.ok(item, name);
     const problem = divergence(sdk!, item);
     if (problem !== undefined) assert.fail(problem);
   });
 }
 
-test("every drift fixture has its reason written down", () => {
-  assert.deepEqual(folder("drift").map((item) => item.name).filter((name) => driftReasons[name] === undefined), []);
-});
-
 test("CRLF does not hide or create a divergence", {skip}, () => {
-  for (const item of folder("drift")) {
+  for (const item of folder("edge").filter((fixture) => formerDrift.includes(fixture.name))) {
     const crlf = {name: item.name, source: withCrlf(item.source)};
     assert.equal(divergence(sdk!, crlf) === undefined, divergence(sdk!, item) === undefined, item.name);
   }

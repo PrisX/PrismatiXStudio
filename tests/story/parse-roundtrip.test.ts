@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readParam, writeParam} from "../../src/lib/story/edit.ts";
 import type {CommandBlock, StoryBlock, StoryBlockKind, StoryDocumentModel} from "../../src/lib/story/model.ts";
-import {parseStoryText, renderBlock, serializeStory, withChanges} from "../../src/lib/story/parse.ts";
+import {parseStoryText, renderBlock, serializeStory, storySpeakerScopes, withChanges} from "../../src/lib/story/parse.ts";
 import {corpus, folder, snippets, variants, withBom, withCrlf, withoutFinalNewline, type Fixture} from "./corpus.ts";
 
 const roundTrip = (source: string): string => serializeStory(parseStoryText(source));
 const kinds = (source: string): StoryBlockKind[] => parseStoryText(source).blocks.map((block) => block.kind);
 const fixture = (name: string): string => {
-  const found = [...folder("engine"), ...folder("edge"), ...folder("drift")].find((item) => item.name.endsWith(`/${name}.pxstory`));
+  const found = [...folder("engine"), ...folder("edge")].find((item) => item.name.endsWith(`/${name}.pxstory`));
   assert.ok(found, name);
   return found.source;
 };
@@ -38,7 +38,7 @@ test("the corpus is there", () => {
   assert.ok(snippets().length >= 600, "SDK test snippets");
 });
 
-for (const group of ["engine", "reference", "edge", "drift"]) {
+for (const group of ["engine", "reference", "edge"]) {
   test(`${group} fixtures: serializeStory(parseStoryText(x)) === x`, () => {
     assert.deepEqual(roundTripFailures(folder(group)), []);
   });
@@ -104,20 +104,32 @@ test("an empty file and a lone line break are one blank line each; n line breaks
   assert.deepEqual(kinds("\n\n"), ["blank", "blank"]);
 });
 
-for (const item of folder("known-gaps")) {
-  test(`${item.name} comes back unchanged`, {
-    todo: "a file with mixed line endings is written back with one kind of line ending throughout " +
-      "(parse.ts picks one eol per document), so the first save rewrites the others",
-  }, () => {
-    assert.equal(roundTrip(item.source), item.source);
-  });
-}
+const mixedEndings = ["mixed-eol-final-lf-only", "mixed-eol-mostly-crlf", "mixed-eol-mostly-lf"];
 
-test("mixed line endings: the content survives, only the endings are unified", () => {
-  for (const item of folder("known-gaps")) {
-    const back = roundTrip(item.source);
-    assert.equal(back.replace(/\r\n/gu, "\n"), item.source.replace(/\r\n/gu, "\n"), item.name);
+test("a file with mixed line endings comes back with every line's own ending", () => {
+  for (const name of mixedEndings) assert.equal(roundTrip(fixture(name)), fixture(name), name);
+});
+
+test("editing one block of a file with mixed line endings leaves the other lines' endings alone", () => {
+  for (const name of mixedEndings) {
+    const source = fixture(name);
+    const model = parseStoryText(source);
+    const target = model.blocks.find((block) => block.kind === "narration" || block.kind === "dialogue" || block.kind === "command");
+    assert.ok(target, name);
+    const next = edit(target)!;
+    const text = edited(model, target, next);
+    const endings = (value: string) => value.match(/\r?\n/gu) ?? [];
+    const start = model.blocks.slice(0, model.blocks.indexOf(target)).reduce((sum, block) => sum + block.lines.length, 0);
+    const before = endings(source);
+    const after = endings(text);
+    assert.equal(after.length, before.length - target.lines.length + next.lines.length, name);
+    assert.deepEqual(after.slice(0, start), before.slice(0, start), `${name}: endings before the block`);
+    assert.deepEqual(after.slice(start + next.lines.length), before.slice(start + target.lines.length), `${name}: endings after it`);
   }
+  const model = parseStoryText("[bg a]\r\n[bg b]\n[bg c]\r\n");
+  const middle = model.blocks[1] as CommandBlock;
+  assert.equal(edited(model, middle, withChanges(middle, {args: writeParam(middle, "duration", "2s")})),
+    "[bg a]\r\n[bg b duration=2s]\n[bg c]\r\n");
 });
 
 // Blocks -----------------------------------------------------------------------------
@@ -313,6 +325,45 @@ test("a very long line is one block", () => {
 test("a stray closer, a dash line and an arrow line are not special outside their block", () => {
   assert.deepEqual(kinds(fixture("stray-closers")), ["command", "command", "command", "command"]);
   assert.deepEqual(kinds(fixture("dash-and-arrow-outside-choice")), ["narration", "narration", "narration"]);
+});
+
+test("after @alias, prose stays the speaker's up to a blank line, past [id] lines, commands, comments and labels", () => {
+  const scopes = (source: string) => storySpeakerScopes(parseStoryText(source).blocks);
+  assert.deepEqual(scopes("@mira\n[id auto.1]\nHello.\n[wait 1s]\nStill mira.\n; note\n*mid\nAnd mira.\n\nNarrator.\n"),
+    [null, "mira", "mira", "mira", "mira", "mira", "mira", "mira", "mira", null]);
+  const model = parseStoryText(fixture("sdk-generated-id-before-dialogue"));
+  const hello = model.blocks.findIndex((block) => block.kind === "narration" && block.text === "Hello.");
+  assert.equal(storySpeakerScopes(model.blocks)[hello], "hero");
+});
+
+test("a speaker line that names no speaker stays editable text and ends the speaker", () => {
+  for (const source of ["@\"Mira\nHello.\n", "@\"\"\nAnd this?\n", "@mira\u0001x\nWhose line is this?\n"]) {
+    const model = parseStoryText(source);
+    assert.deepEqual(model.blocks.map((block) => block.kind), ["narration", "narration"], JSON.stringify(source));
+    assert.deepEqual(storySpeakerScopes(model.blocks), [null, null]);
+    assert.equal(serializeStory(model), source);
+  }
+  // Within a speaker's lines, a malformed one ends them.
+  assert.deepEqual(storySpeakerScopes(parseStoryText("@mira\nOne.\n@\"bad\nTwo.\n").blocks), [null, "mira", null]);
+});
+
+test("@alias[options] without text is a line of dialogue to finish, and the lines under it are the speaker's", () => {
+  const model = parseStoryText(fixture("speaker-options-without-text"));
+  assert.deepEqual(model.blocks.map((block) => block.kind), ["dialogue", "narration"]);
+  const [dialogue] = model.blocks;
+  assert.deepEqual(dialogue!.kind === "dialogue" && [dialogue!.text, dialogue!.options], ["", [{name: "face", raw: "smile"}]]);
+  assert.deepEqual(storySpeakerScopes(model.blocks), [null, "mira"]);
+});
+
+test("a [macro], [credits] or [choice] header that does not parse opens no block and swallows nothing", () => {
+  assert.deepEqual(kinds(fixture("macro-malformed-header")), ["command", "narration", "command"]);
+  assert.deepEqual(kinds("[macro pair']\nText.\n[endmacro]\n[bg room]\n"), ["command", "narration", "command", "command"]);
+  assert.deepEqual(kinds("[credits size='1]\nAlice\n"), ["command", "narration"]);
+  assert.deepEqual(kinds("[choice\n- a -> b\n[endchoice]\n"), ["command", "narration", "command"]);
+  // The broken header stays a command to fix, written back as it was.
+  const [header] = parseStoryText("[macro pair']\n").blocks;
+  assert.equal(header!.kind === "command" && header!.name, "macro");
+  assert.equal(roundTrip("[macro pair']\nText.\n"), "[macro pair']\nText.\n");
 });
 
 // Editing ------------------------------------------------------------------------------
