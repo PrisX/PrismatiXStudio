@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {fs} from "@/lib/host/bridge";
 import {useDocumentTexts} from "@/lib/project/document-texts";
+import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import type {GameVariable, SceneInfo} from "@/lib/project/types";
 import {storyFacts} from "@/lib/story/analyze";
@@ -10,7 +11,6 @@ import {buildGraph, parsedScene, type FlowGraph, type ParsedScene} from "@/lib/f
 // one bridge call each, and parsing runs in short slices between frames. Text
 // that changes later (an edit here or in Story) is re-parsed on its own.
 
-const batchSize = 48;
 const sliceMs = 10;
 
 /** Loads the Story texts of `paths` into the project store, a batch per call. */
@@ -19,34 +19,9 @@ function useLoadTexts(paths: readonly string[]): {missing: Set<string>} {
   const key = paths.join("\n");
   useEffect(() => {
     let cancelled = false;
-    const wanted = paths.filter((path) => path && !useProject.getState().documents[path]);
-    (async () => {
-      const absent = new Set<string>();
-      for (let start = 0; start < wanted.length && !cancelled; start += batchSize) {
-        const batch = wanted.slice(start, start + batchSize);
-        let texts: Record<string, string | null>;
-        try {
-          texts = await fs.readMany(batch);
-        } catch {
-          texts = Object.fromEntries(batch.map((path) => [path, null]));
-        }
-        if (cancelled) return;
-        useProject.setState((state) => {
-          const documents = {...state.documents};
-          for (const path of batch) {
-            const text = texts[path];
-            if (text == null) {
-              absent.add(path);
-              continue;
-            }
-            // Someone else may have opened (and edited) it meanwhile.
-            if (!documents[path]) documents[path] = {text, saved: text, mtime: 0, saving: false, conflict: false};
-          }
-          return {documents};
-        });
-      }
+    void loadTexts(paths, () => cancelled).then((absent) => {
       if (!cancelled && absent.size > 0) setMissing(absent);
-    })();
+    });
     return () => {
       cancelled = true;
     };

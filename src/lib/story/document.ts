@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import {useDocumentTexts} from "@/lib/project/document-texts";
+import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import type {StoryBlock, StoryDocumentModel} from "./model";
 import {parseStoryText, serializeStory} from "./parse";
@@ -62,10 +63,9 @@ export function useAllStories(): {path: string; sceneId: string; text: string | 
   const scenes = useProject((state) => state.scenes);
   const paths = useMemo(() => scenes.map((scene) => scene.path), [scenes]);
   const texts = useDocumentTexts(paths);
-  const loadText = useProject((state) => state.loadText);
   useEffect(() => {
-    for (const scene of scenes) if (scene.path) void loadText(scene.path).catch(() => undefined);
-  }, [scenes, loadText]);
+    void loadTexts(paths);
+  }, [paths]);
   return useMemo(() => scenes.map((scene, at) => ({path: scene.path, sceneId: scene.id, text: texts[at] ?? null})), [scenes, texts]);
 }
 
