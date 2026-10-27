@@ -29,15 +29,15 @@ export function useStoryboardSource(): {source: StoryboardSource; loading: boole
   }, [manifest?.gameCatalog, abs]);
 
   // Rebuilt only when a Story text or the scene list changes (parsing is cached per text).
-  const documents = useProject((state) => state.documents);
   const source = useMemo<StoryboardSource>(() => ({
-    scenes: scenes.flatMap((scene) => {
-      const text = scene.path ? documents[scene.path]?.text : undefined;
-      if (text === undefined) return [];
-      return [{id: scene.id, title: scene.title, path: scene.path, model: storyFacts(scene.path, text).model}];
+    // useAllStories lists the scenes in their order.
+    scenes: stories.flatMap((story, at) => {
+      const scene = scenes[at];
+      if (!scene || scene.id !== story.sceneId || !story.path || story.text === null) return [];
+      return [{id: scene.id, title: scene.title, path: scene.path, model: storyFacts(scene.path, story.text).model}];
     }),
     variables: catalog,
-  }), [documents, scenes, catalog]);
+  }), [stories, scenes, catalog]);
 
   return {source, loading: stories.some((story) => story.text === null)};
 }

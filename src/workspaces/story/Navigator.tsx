@@ -1,4 +1,4 @@
-import {memo, useCallback, useMemo, useState} from "react";
+import {memo, useCallback, useMemo, useRef, useState} from "react";
 import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -150,6 +150,11 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
   const ts = useT(sceneMessages);
   // The scene row the shared context menu was opened on.
   const [menuScene, setMenuScene] = useState<{id: string; path: string} | null>(null);
+  // Rows are memoised: hand them callbacks that never change.
+  const handlers = useRef({onOpen, onDeleteScene});
+  handlers.current = {onOpen, onDeleteScene};
+  const open = useCallback((path: string) => handlers.current.onOpen(path), []);
+  const remove = useCallback((id: string) => handlers.current.onDeleteScene(id), []);
   return (
     <ContextMenu onOpenChange={(open) => !open && setMenuScene(null)}>
       <ContextMenuTrigger asChild>
@@ -184,40 +189,18 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                 )}
                 {!closed && group.scenes.map((scene) => {
                   const path = scenePath(scene, locale);
-                  const active = currentPath?.toLowerCase() === path.toLowerCase();
-                  const count = problemCount.get(path.toLowerCase()) ?? 0;
                   return (
-                    <div key={scene.id} className="group/scene relative" data-scene-id={scene.id} data-scene-path={path}>
-                      <button
-                        type="button"
-                        onClick={() => onOpen(path)}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Delete" && event.key !== "Backspace") return;
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onDeleteScene(scene.id);
-                        }}
-                        title={scene.id}
-                        className={cn(
-                          "flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors group-focus-within/scene:pr-8 group-hover/scene:pr-8",
-                          active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
-                        )}
-                      >
-                        <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
-                        <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
-                        {scene.title !== scene.id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{scene.id}</span>}
-                        {count > 0 && <Pill tone="warning">{count}</Pill>}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={ts("delete.action")}
-                        title={ts("delete.action")}
-                        onClick={() => onDeleteScene(scene.id)}
-                        className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-faint-foreground opacity-0 transition-[opacity,color,background-color] duration-100 group-focus-within/scene:opacity-100 group-hover/scene:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
-                      >
-                        <Trash2 className="size-3.5" strokeWidth={1.75} />
-                      </button>
-                    </div>
+                    <SceneRow
+                      key={scene.id}
+                      id={scene.id}
+                      title={scene.title}
+                      path={path}
+                      active={currentPath?.toLowerCase() === path.toLowerCase()}
+                      problems={problemCount.get(path.toLowerCase()) ?? 0}
+                      deleteLabel={ts("delete.action")}
+                      onOpen={open}
+                      onDelete={remove}
+                    />
                   );
                 })}
               </div>
@@ -258,6 +241,52 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
         </ContextMenuContent>
       )}
     </ContextMenu>
+  );
+});
+
+/** One scene in the list; memoised, so a list of hundreds renders only the rows that changed. */
+const SceneRow = memo(function SceneRow({id, title, path, active, problems, deleteLabel, onOpen, onDelete}: {
+  id: string;
+  title: string;
+  path: string;
+  active: boolean;
+  problems: number;
+  deleteLabel: string;
+  onOpen(path: string): void;
+  onDelete(id: string): void;
+}) {
+  return (
+    <div className="group/scene relative" data-scene-id={id} data-scene-path={path}>
+      <button
+        type="button"
+        onClick={() => onOpen(path)}
+        onKeyDown={(event) => {
+          if (event.key !== "Delete" && event.key !== "Backspace") return;
+          event.preventDefault();
+          event.stopPropagation();
+          onDelete(id);
+        }}
+        title={id}
+        className={cn(
+          "flex h-8 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors group-focus-within/scene:pr-8 group-hover/scene:pr-8",
+          active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+        )}
+      >
+        <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
+        <span className="min-w-0 flex-1 truncate text-xs">{title}</span>
+        {title !== id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{id}</span>}
+        {problems > 0 && <Pill tone="warning">{problems}</Pill>}
+      </button>
+      <button
+        type="button"
+        aria-label={deleteLabel}
+        title={deleteLabel}
+        onClick={() => onDelete(id)}
+        className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-faint-foreground opacity-0 transition-[opacity,color,background-color] duration-100 group-focus-within/scene:opacity-100 group-hover/scene:opacity-100 hover:bg-danger/15 hover:text-danger focus-visible:opacity-100"
+      >
+        <Trash2 className="size-3.5" strokeWidth={1.75} />
+      </button>
+    </div>
   );
 });
 

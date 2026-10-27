@@ -5,6 +5,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {app, fs, shell} from "@/lib/host/bridge";
+import {useDocumentTexts} from "@/lib/project/document-texts";
 import {join, useProject} from "@/lib/project/store";
 import {openExternally, OpenExternalButton} from "@/components/studio/open-external";
 import {EmptyState, IconButton, SearchInput, Segmented} from "@/components/studio/primitives";
@@ -55,7 +56,6 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const files = useProject((state) => state.files);
-  const documents = useProject((state) => state.documents);
   const engine = useEngineDocs();
   const ownDocs = React.useMemo(() => projectDocs(root, files), [root, files]);
   const allDocs = React.useMemo(() => [...engine.docs, ...ownDocs], [engine.docs, ownDocs]);
@@ -76,6 +76,9 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
 
   const current = location ? allDocs.find((doc) => doc.path === location.path) ?? {path: location.path, title: location.path, group: "engine" as const, editable: location.path.startsWith(root)} : null;
   const editable = current?.group === "project" || (current?.path.startsWith(`${root}/`) ?? false);
+  const ownPaths = React.useMemo(() => ownDocs.map((doc) => doc.path), [ownDocs]);
+  const ownTexts = useDocumentTexts(ownPaths);
+  const currentText = useProject((state) => (current && editable ? state.documents[current.path]?.text ?? null : null));
   React.useEffect(() => {
     if (current && editable) void useProject.getState().loadText(current.path).catch(() => undefined);
     if (!editable) setMode("read");
@@ -83,7 +86,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
 
   const [looseText, setLooseText] = React.useState<Record<string, string>>({});
   const text = current
-    ? editable ? documents[current.path]?.text ?? null : engine.texts[current.path] ?? looseText[current.path] ?? null
+    ? editable ? currentText : engine.texts[current.path] ?? looseText[current.path] ?? null
     : null;
   React.useEffect(() => {
     if (!current || editable || text !== null) return;
@@ -94,10 +97,10 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
   const hits = React.useMemo(() => {
     const searchable = [
       ...engine.docs.map((doc) => ({path: doc.path, text: engine.texts[doc.path] ?? ""})),
-      ...ownDocs.map((doc) => ({path: doc.path, text: documents[doc.path]?.text ?? ""})),
+      ...ownDocs.map((doc, at) => ({path: doc.path, text: ownTexts[at] ?? ""})),
     ];
     return searchDocs(searchable, query);
-  }, [engine, ownDocs, documents, query]);
+  }, [engine, ownDocs, ownTexts, query]);
 
   const go = React.useCallback((path: string, anchor?: string) => {
     setHistory((stack) => (location ? [...stack, location].slice(-50) : stack));

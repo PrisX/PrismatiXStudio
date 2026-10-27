@@ -10,6 +10,7 @@ import {useRegisterCommands} from "@/lib/commands";
 import {isTauri, onFileDrop} from "@/lib/host/native";
 import {useNav} from "@/lib/nav";
 import {useEditHistory} from "@/lib/project/history";
+import {useDocumentTextsWhere} from "@/lib/project/document-texts";
 import {useProject} from "@/lib/project/store";
 import {libraryCategories, type LibraryCategory} from "@/lib/assets/classify";
 import {formatBytes} from "@/lib/assets/format";
@@ -36,10 +37,12 @@ import {isFolderKey, useAssetsUi} from "./state";
 // authors think (backgrounds, sprites, music, voice...), with bulk import,
 // safe renames and moves, and a health check of what Story uses.
 
+const isStory = (path: string) => path.endsWith(".pxstory");
+
 function useScanTriggers() {
   const root = useProject((state) => state.root);
   const revision = useProject((state) => state.revision);
-  const storyTexts = useProject((state) => Object.entries(state.documents).filter(([path]) => path.endsWith(".pxstory")).map(([, doc]) => doc.text.length).join(","));
+  const storyTexts = useDocumentTextsWhere(isStory);
   useEffect(() => {
     if (useAssetScan.getState().root && useAssetScan.getState().root !== root) useAssetScan.getState().reset();
     void useAssetTags.getState().load();
