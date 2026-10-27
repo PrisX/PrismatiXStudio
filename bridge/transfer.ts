@@ -7,17 +7,17 @@
 //   -> {result: {path, size, mtime}} | {error: {code, message}}
 //
 // The body streams into a temporary file beside the target, which is renamed
-// over it once complete (the same atomic write as fs.write), so memory stays
+// over it once complete (the same atomic write as fs.write, bridge/atomic.ts), so memory stays
 // flat however large the file. `mode=unique` never overwrites: a taken name
 // becomes name-2. Reading is GET /bridge/file (server.ts), also streamed.
 
-import {randomBytes} from "node:crypto";
 import {createWriteStream} from "node:fs";
-import {mkdir, rename, rm, stat} from "node:fs/promises";
+import {mkdir, rm, stat} from "node:fs/promises";
 import type {IncomingMessage, ServerResponse} from "node:http";
 import path from "node:path";
 import {Transform} from "node:stream";
 import {pipeline} from "node:stream/promises";
+import {renameWithRetry, temporaryPathFor} from "./atomic.ts";
 import {toPosix, uniqueDestination} from "./methods.ts";
 
 /** Largest file one PUT may write (PRISMATIX_BRIDGE_MAX_UPLOAD_BYTES overrides). */
@@ -54,7 +54,7 @@ export async function receiveFile(url: URL, request: IncomingMessage, response: 
     if (declared > maxUploadBytes) throw fail(413, "too-large", `${target} is larger than ${maxUploadBytes} bytes`);
 
     await mkdir(path.dirname(target), {recursive: true});
-    temporary = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+    temporary = temporaryPathFor(target);
     let received = 0;
     const limit = new Transform({
       transform(chunk: Buffer, _encoding, done) {
@@ -67,7 +67,7 @@ export async function receiveFile(url: URL, request: IncomingMessage, response: 
     if (Number.isFinite(declared) && received !== declared) throw fail(400, "incomplete", `Received ${received} of ${declared} bytes`);
 
     const destination = url.searchParams.get("mode") === "unique" ? await uniqueDestination(target) : target;
-    await rename(temporary, destination);
+    await renameWithRetry(temporary, destination);
     temporary = null;
     const info = await stat(destination);
     reply(response, 200, {result: {path: toPosix(destination), size: info.size, mtime: info.mtimeMs}});

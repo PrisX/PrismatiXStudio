@@ -22,6 +22,7 @@ import {StoryLine, useMotionT} from "../shared";
 import {motionHistory, useMotionHistory} from "../history";
 import {useMotionUi} from "../state";
 import {CodeEditor} from "./CodeEditor";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 
 // .pxeffect descriptors and their HLSL: the descriptor's identity, target
 // layer and uniforms (checked as the SDK checks them when packing), the
@@ -179,7 +180,12 @@ function ShaderPane({path, shaders}: {path: string; shaders: string[]}) {
   if (error) return <EmptyState icon={CircleAlert} title={t("effects.shaderUnreadable")} description={error} />;
   if (!entry) return <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>;
   // The code editor keeps its own undo while typing.
-  return <CodeEditor value={entry.text} language="hlsl" onChange={(text) => useProject.getState().setText(path, text, {history: false})} className="min-h-0 flex-1 overflow-hidden" />;
+  return (
+    <>
+      <ConflictBanner path={path} />
+      <CodeEditor value={entry.text} language="hlsl" onChange={(text) => useProject.getState().setText(path, text, {history: false})} className="min-h-0 flex-1 overflow-hidden" />
+    </>
+  );
 }
 
 function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {

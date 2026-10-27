@@ -9,6 +9,7 @@ import {useStoryDocument} from "@/lib/story/document";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
 import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 import {bindDoc, doc, resetForPath, revealLabel, revealLine, storySceneHistory, useEditor} from "./controller";
 import {togglePanel, useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
@@ -227,7 +228,11 @@ export default function StoryWorkspace() {
             </button>
           </EmptyState>
         ) : path ? (
-          <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
+          <>
+            {/* Block and source modes alike: autosave waits while the file conflicts. */}
+            <ConflictBanner path={path} />
+            <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
+          </>
         ) : (
           <EmptyState icon={PenLine} title={t("empty.pick")} description={t("empty.pickHint")} />
         )}

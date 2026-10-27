@@ -12,6 +12,7 @@ import {
   listEngineDocs, projectDocs, searchDocs, tableOfContents, type DocEntry, type LinkTarget,
 } from "@/lib/project-settings/docs";
 import {CodeEditor} from "@/components/studio/code-editor";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 import {Markdown} from "../ui/Markdown";
 import {TextButton} from "@/components/studio/form-bits";
 
@@ -259,14 +260,17 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
             {[70, 92, 84, 60].map((width) => <div key={width} className="h-3 animate-pulse rounded bg-white/[0.05]" style={{width: `${width}%`}} />)}
           </div>
         ) : mode === "edit" && editable ? (
-          <div className="grid min-h-0 flex-1 grid-cols-2">
-            <div className="min-h-0 border-r border-white/[0.05]">
-              <CodeEditor value={text} language="markdown" onChange={(next) => useProject.getState().setText(current.path, next, {history: false})} className="h-full" ariaLabel={current.title} />
+          <>
+            <ConflictBanner path={current.path} />
+            <div className="grid min-h-0 flex-1 grid-cols-2">
+              <div className="min-h-0 border-r border-white/[0.05]">
+                <CodeEditor value={text} language="markdown" onChange={(next) => useProject.getState().setText(current.path, next, {history: false})} className="h-full" ariaLabel={current.title} />
+              </div>
+              <div className="min-h-0 overflow-auto px-8 py-6">
+                <Markdown source={text} path={current.path} onLink={onLink} />
+              </div>
             </div>
-            <div className="min-h-0 overflow-auto px-8 py-6">
-              <Markdown source={text} path={current.path} onLink={onLink} />
-            </div>
-          </div>
+          </>
         ) : (
           <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
             <div className="mx-auto max-w-[52rem] px-10 py-8">

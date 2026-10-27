@@ -77,9 +77,10 @@ pub fn stop(app: &AppHandle) {
     let Some(mut process) = state.process.lock().ok().and_then(|mut slot| slot.take()) else {
         return;
     };
-    // Closing stdin lets the bridge exit on its own; give it a moment.
+    // Closing stdin lets the bridge exit on its own once the writes in flight
+    // have landed (it waits up to 3 s for them); give it a little longer.
     drop(process.stdin.take());
-    let deadline = Instant::now() + Duration::from_millis(1500);
+    let deadline = Instant::now() + Duration::from_millis(4000);
     while Instant::now() < deadline {
         if let Ok(Some(_)) = process.child.try_wait() {
             applog::line("bridge stopped");

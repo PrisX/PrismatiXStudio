@@ -1,9 +1,15 @@
 import {spawn, type ChildProcess} from "node:child_process";
+import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
-import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
+import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {fileAccess} from "./access.ts";
+import {isTemporaryPath, writeAtomic} from "./atomic.ts";
+import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
+
+export {writeAtomic};
 
 export interface BridgeContext {
   emit(event: string, data: unknown): void;
@@ -40,11 +46,25 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
   }
 }
 
-export async function writeAtomic(file: string, data: string | Buffer) {
-  await mkdir(path.dirname(file), {recursive: true});
-  const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(temporary, data);
-  await rename(temporary, file);
+/** SHA-256 of text as UTF-8, hex; the UI hashes the text it last loaded or saved the same way. */
+export function textHash(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+// Writes to one file run one after another, so a check of what is on disk
+// and the write that follows it are never interleaved with another write.
+const fileQueues = new Map<string, Promise<unknown>>();
+
+export function serializedByFile<T>(file: string, run: () => Promise<T>): Promise<T> {
+  const key = isWindows ? file.toLowerCase() : file;
+  const previous = fileQueues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(run);
+  const settled = next.catch(() => undefined);
+  fileQueues.set(key, settled);
+  void settled.then(() => {
+    if (fileQueues.get(key) === settled) fileQueues.delete(key);
+  });
+  return next;
 }
 
 export async function uniqueDestination(file: string) {
@@ -75,7 +95,7 @@ async function listDirectory(root: string, recursive: boolean, depth: number, in
       return;
     }
     for (const entry of entries) {
-      if (ignoredNames.has(entry.name)) continue;
+      if (ignoredNames.has(entry.name) || isTemporaryPath(entry.name)) continue;
       if (!includeHidden && entry.name.startsWith(".") && entry.name !== ".prismatix-studio") continue;
       // Build output and the Studio trash are not project content.
       if (level === 0 && entry.isDirectory() && skippedAtRoot.has(entry.name)) continue;
@@ -113,7 +133,10 @@ async function detectProject(start: string) {
   for (;;) {
     for (const name of manifestNames) {
       const candidate = path.join(directory, name);
-      if (existsSync(candidate)) return {root: toPosix(directory), manifest: toPosix(candidate), kind: name};
+      if (existsSync(candidate)) {
+        fileAccess.allow(directory);
+        return {root: toPosix(directory), manifest: toPosix(candidate), kind: name};
+      }
     }
     const parent = path.dirname(directory);
     if (parent === directory) return null;
@@ -241,21 +264,56 @@ function parseNdjson(text: string) {
 // Shell ---------------------------------------------------------------------
 
 /** `shown` for a program whose own window should appear: Explorer obeys windowsHide and opens invisibly. */
-function detached(command: string, args: string[], options: {shell?: boolean; shown?: boolean} = {}) {
+function detached(command: string, args: string[], options: {shown?: boolean} = {}) {
+  return launch({command, args}, options);
+}
+
+/**
+ * Starts a program and lets it run on its own. Never through a shell: see
+ * shell-safety.ts. With `wait`, resolves once the launcher exits, true when
+ * it succeeded (the ShellExecute script fails for a file that cannot open).
+ */
+function launch(invocation: Invocation, options: {shown?: boolean; wait?: boolean; cwd?: string} = {}) {
   return new Promise<boolean>((resolve) => {
-    const child = spawn(command, args, {detached: true, stdio: "ignore", windowsHide: !options.shown, shell: options.shell ?? false});
-    child.on("error", () => resolve(false));
-    child.on("spawn", () => {
-      child.unref();
-      resolve(true);
+    const child = spawn(invocation.command, invocation.args, {
+      detached: !options.wait,
+      stdio: "ignore",
+      windowsHide: !options.shown,
+      windowsVerbatimArguments: invocation.verbatim ?? false,
+      cwd: options.cwd,
+      env: invocation.env ? {...process.env, ...invocation.env} : process.env,
     });
+    child.on("error", () => resolve(false));
+    if (options.wait) {
+      const timer = setTimeout(() => resolve(true), 15_000);
+      child.on("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+    } else {
+      child.on("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    }
   });
 }
 
-function openWithDefault(target: string) {
-  if (isWindows) return detached("cmd", ["/c", "start", "", target]);
-  if (platform() === "darwin") return detached("open", [target]);
-  return detached("xdg-open", [target]);
+/** Opens a file, folder, program or URL with what the system uses for it; a program starts in its own folder. */
+async function openWithDefault(target: string) {
+  let cwd: string | undefined;
+  if (path.isAbsolute(target)) cwd = (await stat(target).catch(() => null))?.isDirectory() ? target : path.dirname(target);
+  return launch(openInvocation(target, platform(), {cwd}), {wait: isWindows});
+}
+
+/** The image or audio editor chosen in Preferences; any other program is refused. */
+async function chosenApplication(application: unknown): Promise<string> {
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  const chosen = [settings.imageApp, settings.audioApp].filter((value): value is string => typeof value === "string" && path.isAbsolute(value));
+  const same = (a: string, b: string) => isWindows ? path.normalize(a).toLowerCase() === path.normalize(b).toLowerCase() : path.normalize(a) === path.normalize(b);
+  const match = typeof application === "string" ? chosen.find((value) => same(value, application)) : undefined;
+  if (!match) throw Object.assign(new Error("Only the image or audio editor chosen in Preferences can open files"), {code: "not-allowed"});
+  return path.normalize(match);
 }
 
 const editorCommands: Record<string, {command: string; goto: (file: string, line?: number, column?: number) => string[]}> = {
@@ -277,6 +335,7 @@ async function which(command: string) {
     child.on("close", () => resolve(out.trim()));
     child.on("error", () => resolve(""));
   });
+  if (isWindows) return pickWindowsExecutable(result);
   return result.split(/\r?\n/u)[0] || null;
 }
 
@@ -292,8 +351,39 @@ const maxWatchers = 2;
 
 interface StudioSettings {
   engineRoot?: string;
+  imageApp?: string;
+  audioApp?: string;
   recentProjects?: {root: string; name: string; opened: number}[];
   [key: string]: unknown;
+}
+
+// File access (access.ts) --------------------------------------------------------
+
+/** The bridge's own scratch folder: fs.tempFile and transfers of dropped files. */
+export const bridgeTemporaryDirectory = path.join(tmpdir(), "prismatix-studio");
+
+let settingsRoots: {at: number; roots: string[]} | null = null;
+
+/** Folders GET /bridge/file always serves, besides those opened or granted this session. */
+async function standingRoots(): Promise<string[]> {
+  if (settingsRoots && Date.now() - settingsRoots.at < 2000) return settingsRoots.roots;
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  const roots = [
+    studioRoot,
+    bundledEngine,
+    bridgeTemporaryDirectory,
+    ...engineRootCandidates(settings),
+    ...(settings.recentProjects ?? []).map((item) => item?.root).filter((root): root is string => typeof root === "string"),
+    // Folders native extensions' user files are looked up in (relative ones are not servable).
+    ...(process.env.PRISMATIX_NATIVE_USER_FILES ?? "").split(path.delimiter).filter((item) => path.isAbsolute(item)),
+  ];
+  settingsRoots = {at: Date.now(), roots};
+  return roots;
+}
+
+/** Whether GET /bridge/file may serve `file`. */
+export async function fileServable(file: string): Promise<boolean> {
+  return fileAccess.allows(file) || fileAccess.allows(file, await standingRoots());
 }
 
 export const methods: Record<string, Handler> = {
@@ -341,12 +431,26 @@ export const methods: Record<string, Handler> = {
     }));
     return result;
   },
-  "fs.write": async (params: {path: string; content: string; encoding?: string}) => {
+  // `expectedHash` (textHash of the text the editor last loaded or saved)
+  // makes the write conditional: when the file on disk has changed since,
+  // nothing is written and the call fails with `conflict`. A file that is
+  // gone is written again.
+  "fs.write": async (params: {path: string; content: string; encoding?: string; expectedHash?: string}) => {
     binaryElsewhere(params.encoding, "written with PUT /bridge/fs/write");
     const file = requireAbsolute(params.path);
-    await writeAtomic(file, params.content);
-    const info = await stat(file);
-    return {mtime: info.mtimeMs, size: info.size};
+    return serializedByFile(file, async () => {
+      if (typeof params.expectedHash === "string") {
+        const current = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        });
+        if (current !== null && textHash(current) !== params.expectedHash)
+          throw Object.assign(new Error(`${toPosix(file)} changed on disk since it was loaded`), {code: "conflict"});
+      }
+      await writeAtomic(file, params.content);
+      const info = await stat(file);
+      return {mtime: info.mtimeMs, size: info.size};
+    });
   },
   "fs.list": async (params: {path: string; recursive?: boolean; depth?: number; hidden?: boolean}) =>
     listDirectory(requireAbsolute(params.path), params.recursive ?? false, params.depth ?? 32, params.hidden ?? false),
@@ -412,13 +516,14 @@ export const methods: Record<string, Handler> = {
   // dropped .pxext in a browser session), written with PUT /bridge/fs/write.
   "fs.tempFile": async (params: {name: string}) => {
     const name = path.basename(String(params.name ?? "")).replace(/[^A-Za-z0-9._-]+/gu, "-").replace(/^[.-]+/u, "") || "file";
-    const directory = path.join(tmpdir(), "prismatix-studio", `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    const directory = path.join(bridgeTemporaryDirectory, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     await mkdir(directory, {recursive: true});
     return {path: toPosix(path.join(directory, name))};
   },
   "fs.watch": async (params: {root: string}, context) => {
     const root = requireAbsolute(params.root, "root");
     const id = toPosix(root);
+    fileAccess.allow(root);
     if (watchers.has(id)) {
       // Re-opened: move it to the newest position.
       const existing = watchers.get(id)!;
@@ -439,6 +544,8 @@ export const methods: Record<string, Handler> = {
       // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
       const parts = relative.split("/");
       if (parts.some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio") || skippedAtRoot.has(parts[0]!)) return;
+      // An atomic write's temporary file: the rename that follows reports the real change.
+      if (isTemporaryPath(relative)) return;
       clearTimeout(pending.get(relative));
       pending.set(relative, setTimeout(() => {
         pending.delete(relative);
@@ -492,11 +599,8 @@ export const methods: Record<string, Handler> = {
     return {completions, schema, actorActions: sdk.storyActorActions ?? null, version: sdk.authoringSdkVersion ?? null};
   },
 
-  "shell.open": async (params: {path: string}) => openWithDefault(params.path),
-  "shell.openUrl": async (params: {url: string}) => {
-    if (!/^https?:\/\//u.test(params.url)) throw new Error("Only http(s) URLs open in the browser");
-    return openWithDefault(params.url);
-  },
+  "shell.open": async (params: {path: string}) => openWithDefault(requireAbsolute(params.path)),
+  "shell.openUrl": async (params: {url: string}) => openWithDefault(safeBrowserUrl(params.url)),
   "shell.reveal": async (params: {path: string}) => {
     const target = requireAbsolute(params.path);
     if (isWindows) return detached("explorer", [`/select,${target}`], {shown: true});
@@ -515,9 +619,15 @@ export const methods: Record<string, Handler> = {
   // application, or the system default.
   "shell.edit": async (params: {path: string; line?: number; column?: number; editor?: string; application?: string}) => {
     const file = requireAbsolute(params.path);
-    if (params.application) return detached(params.application, [file]);
-    const editor = params.editor ? editorCommands[params.editor] : undefined;
-    if (editor) return detached(editor.command, editor.goto(file, params.line, params.column), {shell: isWindows});
+    if (params.application) return launch(applicationInvocation(await chosenApplication(params.application), file, platform()), {shown: true});
+    const editor = params.editor && Object.hasOwn(editorCommands, params.editor) ? editorCommands[params.editor] : undefined;
+    if (editor) {
+      const executable = await which(editor.command);
+      if (!executable) throw Object.assign(new Error(`${editor.command} was not found on PATH`), {code: "no-editor"});
+      const line = Number.isInteger(params.line) ? params.line : undefined;
+      const column = Number.isInteger(params.column) ? params.column : undefined;
+      return launch(programInvocation(executable, editor.goto(file, line, column), platform()));
+    }
     return openWithDefault(file);
   },
 };

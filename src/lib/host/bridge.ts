@@ -168,8 +168,13 @@ export const fs = {
   read: (path: string) => call<{content: string}>("fs.read", {path}).then((result) => result.content),
   readBytes,
   readMany: (paths: string[]) => call<Record<string, string | null>>("fs.readMany", {paths}),
-  /** A text file (UTF-8), written atomically. */
-  write: (path: string, content: string) => call<{mtime: number; size: number}>("fs.write", {path, content}),
+  /**
+   * A text file (UTF-8), written atomically. With `expectedHash` (SHA-256 of
+   * the text last read or written) it fails with code `conflict` instead when
+   * the file changed on disk since.
+   */
+  write: (path: string, content: string, options: {expectedHash?: string} = {}) =>
+    call<{mtime: number; size: number}>("fs.write", {path, content, ...options}),
   writeBytes,
   list: (path: string, options: {recursive?: boolean; depth?: number; hidden?: boolean} = {}) =>
     call<FileEntry[]>("fs.list", {path, ...options}),
@@ -236,9 +241,29 @@ export const cli = {
   kill: (id: string) => call<boolean>("proc.kill", {id}),
 };
 
+/**
+ * Opens an http(s) link in the browser: through the opener plugin in the
+ * desktop app, else through the bridge. Never a shell command line.
+ */
+async function openUrl(url: string): Promise<boolean> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new BridgeError("bad-url", "Only http(s) URLs open in the browser");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new BridgeError("bad-url", "Only http(s) URLs open in the browser");
+  if (isTauri()) {
+    const opener = await import("@tauri-apps/plugin-opener");
+    await opener.openUrl(parsed.href);
+    return true;
+  }
+  return call<boolean>("shell.openUrl", {url: parsed.href});
+}
+
 export const shell = {
   open: (path: string) => call<boolean>("shell.open", {path}),
-  openUrl: (url: string) => call<boolean>("shell.openUrl", {url}),
+  openUrl,
   reveal: (path: string) => call<boolean>("shell.reveal", {path}),
   editors: () => call<{id: string; command: string; path: string}[]>("shell.editors"),
   edit: (path: string, options: {line?: number; column?: number; editor?: string; application?: string} = {}) =>

@@ -10,7 +10,7 @@ import {lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@co
 import {useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
-import {doc, useEditor, writeText} from "./controller";
+import {doc, registerFlush, useEditor, writeText} from "./controller";
 import {setSourceSearch} from "./find-state";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
 
@@ -81,11 +81,14 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       }),
     });
     view.current = instance;
+    // Typing waits 250 ms before it reaches the store; saves and disk changes flush it first.
+    const unregisterFlush = registerFlush(() => flush(instance.state.doc.toString()));
     setSourceSearch(() => {
       instance.focus();
       openSearchPanel(instance);
     });
     return () => {
+      unregisterFlush();
       flush(instance.state.doc.toString());
       setSourceSearch(null);
       instance.destroy();

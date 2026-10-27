@@ -8,6 +8,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
 import {app, cli, fileUrl, shell} from "@/lib/host/bridge";
+import {grantFileAccess} from "@/lib/host/access";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {useTasks, type Task} from "@/lib/ship/tasks";
@@ -432,9 +433,16 @@ function IconPreview({path}: {path: string}) {
   const t = useT(messages);
   const [size, setSize] = useState<{width: number; height: number} | null>(null);
   const [failed, setFailed] = useState(false);
+  // An icon outside the project is served once granted (lib/host/access.ts).
+  const [granted, setGranted] = useState<string | null>(null);
   useEffect(() => {
     setSize(null);
     setFailed(false);
+    let live = true;
+    void grantFileAccess([path]).catch(() => undefined).then(() => live && setGranted(path));
+    return () => {
+      live = false;
+    };
   }, [path]);
   const png = path.toLowerCase().endsWith(".png");
   const warning = failed ? t("targets.desktop.iconUnreadable")
@@ -446,7 +454,7 @@ function IconPreview({path}: {path: string}) {
       <span />
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-end gap-2 rounded-md border border-edge bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-[length:8px_8px] p-2">
-          {[48, 32, 16].map((side) => (
+          {granted === path && [48, 32, 16].map((side) => (
             <img
               key={side}
               src={fileUrl(path)}

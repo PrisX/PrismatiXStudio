@@ -18,6 +18,7 @@ import {Picker} from "@/components/studio/fields";
 import {Pill} from "@/components/studio/primitives";
 import {openExternally} from "@/components/studio/open-external";
 import {CodeEditor} from "@/components/studio/code-editor";
+import {ConflictBanner} from "@/components/studio/document-conflict";
 import {CellInput, IssueLine, MiniButton, Snippet, TextButton} from "@/components/studio/form-bits";
 import {Block, UsageList} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
@@ -126,6 +127,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-5">
+      <ConflictBanner path={macro.path} className="rounded-md border" />
       <div className="space-y-2">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1">
