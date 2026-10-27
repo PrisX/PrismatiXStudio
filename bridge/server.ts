@@ -28,6 +28,7 @@ import path from "node:path";
 import {readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {hostAllowed, originAllowedForChange, parseRange, studioOriginAllowed, tokensEqual} from "./http-guard.ts";
+import {stopCliWorkers} from "./cli-workers.ts";
 import {fileServable, methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
 import {receiveFile} from "./transfer.ts";
@@ -285,6 +286,8 @@ async function stop() {
   for (const client of clients) client.end();
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, exitGraceMs).unref());
   await Promise.race([whenIdle(), timeout]);
+  // Commands running in a CLI worker are asked to stop (a pack closes its tools).
+  await stopCliWorkers();
   process.exit(0);
 }
 
