@@ -60,8 +60,10 @@ function isDescendant(scene: ResolvedScene, id: string, ancestor: string): boole
   return false;
 }
 
-export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks}: {
+export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks, overlay}: {
   scene: ResolvedScene;
+  /** Drawn over the screen in screen space (the engine view), under the grid and edit handles. */
+  overlay?: ReactNode;
   context: RenderContext;
   /** The click-target view: the game's control tree and what a click does in this state. */
   clicks?: {tree: HitTree; context: ClickContext} | null;
@@ -586,6 +588,11 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
             {backgroundImage && <img src={backgroundImage} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />}
             <SceneLayer scene={scene} context={context} />
           </div>
+          {overlay && (
+            <div className="pointer-events-none absolute" style={{left: panX, top: panY, width: scene.width * zoom, height: scene.height * zoom}}>
+              {overlay}
+            </div>
+          )}
           {clicks && <ClickMapLayer tree={clicks.tree} context={clicks.context} />}
 
           {/* Grid in screen space so lines stay one pixel. */}

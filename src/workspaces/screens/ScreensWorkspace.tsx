@@ -3,12 +3,13 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
+  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
+import {preview} from "@/lib/i18n/messages/preview";
 import {fs} from "@/lib/host/bridge";
 import {imageSize} from "@/lib/cast/host";
 import {useRegisterCommands} from "@/lib/commands";
@@ -56,6 +57,7 @@ import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
+import {EngineOverlay} from "./EngineOverlay";
 import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
@@ -129,6 +131,28 @@ const layoutEditor = {
 };
 
 /** The Undo/Redo state for the editor toolbar (layout edits first, then the workspace's). */
+const engineViewKey = "prismatix.screens.engineView";
+
+/** Whether the engine view is laid over the canvas; remembered per computer. */
+function useEngineViewSetting(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(engineViewKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = (next: boolean) => {
+    setOn(next);
+    try {
+      localStorage.setItem(engineViewKey, next ? "1" : "0");
+    } catch {
+      // Not remembered; harmless.
+    }
+  };
+  return [on, set];
+}
+
 function useScreensHistory(): EditHistoryHandle {
   const workspace = useHistoryHandle(screensHistory);
   useScreenEditor((state) => `${state.editable}|${state.past.length}|${state.future.length}`);
@@ -438,6 +462,8 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
   const {doc, editable, selection, settings} = editor;
   const history = useScreensHistory();
   const [left, setLeft] = useState<LeftTab>("layers");
+  const tp = useT(preview);
+  const [engineView, setEngineView] = useEngineViewSetting();
   const tsxPath = tsxPathFor(entry.path);
   const owned = status === "studio";
   // Timers and compiles finish after renders; they must see the screen's status now.
@@ -1109,6 +1135,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
           <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"}
             onClick={() => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"})} />
           <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} shortcut={clickViewKey} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
+          <IconButton icon={ScanEye} label={`${tp("screen.engine")} · ${tp("screen.engineHint")}`} active={engineView} data-testid="engine-view-toggle" onClick={() => setEngineView(!engineView)} />
           <div className="ml-auto flex items-center gap-0.5">
             <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
             <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
@@ -1169,6 +1196,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             background={settings.background}
             menu={menu}
             clicks={clicks}
+            overlay={engineView && status !== "missing" ? <EngineOverlay path={entry.path} /> : undefined}
             onInsert={(payload, at, parentId) => insert(payload, at, parentId)}
             onEditText={(box) => {
               const props = box.node.props;
