@@ -47,7 +47,8 @@ pnpm tauri build   # installers in src-tauri/target/release/bundle/
 
 `http://localhost:1420/?project=<folder>&ws=<workspace>` opens a project directly;
 `node scripts/capture-screens.mjs <folder>` captures every workspace.
-`pnpm sync:sdk-schema` refreshes the SDK's Story command schema copy.
+`pnpm sync:sdk` refreshes the copies of the engine SDK's Story command schema and
+Story syntax (`src/lib/story/sdk/`).
 
 See [docs/architecture.md](docs/architecture.md) for how the pieces fit and the
 conventions every workspace follows.

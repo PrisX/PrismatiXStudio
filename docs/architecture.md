@@ -30,6 +30,7 @@ PrismatiXStudio/
 │   │   ├── host/           bridge client (fs, cli, shell, app) and native (Tauri) helpers
 │   │   ├── project/        project store (manifest, files, characters, scenes, docs, validation)
 │   │   ├── story/          Story model: parse/serialize, catalog, edit, analyze, stage simulation
+│   │   │   └── sdk/        the Authoring SDK's Story syntax, copied by `pnpm sync:sdk` (do not edit)
 │   │   ├── i18n/           defineMessages/useT and one message table per area
 │   │   ├── commands.ts     command registry + global shortcuts
 │   │   ├── nav.ts          active workspace and cross-workspace "reveal"
@@ -47,7 +48,7 @@ pnpm dev             # Vite on :1420, proxies /bridge to the bridge
 pnpm tauri dev       # the desktop app (starts Vite if needed, and its own bridge)
 pnpm tauri build     # installers in src-tauri/target/release/bundle
 pnpm fetch-node      # the bundled Node.js (tauri dev/build run it themselves)
-pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the engine SDK
+pnpm sync:sdk        # refresh the engine SDK copies: the Story command schema and Story syntax
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
@@ -87,6 +88,33 @@ images from https, and nothing framed. Add an origin there before loading from i
 The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
 src-tauri/icons/app-icon.png`.
 
+## Story syntax from the Authoring SDK
+
+The Studio does not parse Story itself. Its Story model (`src/lib/story/model.ts`,
+`parse.ts`, `args.ts`, `edit.ts`, `incremental.ts`) is a thin layer over the
+Authoring SDK's lossless Story syntax, `@prismatix/authoring-sdk/story-syntax`:
+the blocks the editor shows, byte-for-byte printing (BOM and each line's own
+ending kept), argument edits that keep the author's spelling, the incremental
+re-parse around an edit, and who speaks each prose block. The SDK's own
+`parseStory` reads its nodes from the same blocks, so the block editor, the
+live check and the build cannot disagree about what a line is.
+
+The module is browser-safe, and the Studio bundles it: `pnpm sync:sdk`
+(`scripts/sync-sdk-schema.mjs`) copies its built JavaScript and type
+declarations from the engine checkout (`--engine`, `PRISMATIX_ENGINE_ROOT` or
+`../PrismatiXEngine`, after `pnpm --filter @prismatix/authoring-sdk run build`)
+into `src/lib/story/sdk/`, together with `sdk-schema.generated.json`, each file
+stamped with the SDK version. The copy is checked in, so a release build needs
+no engine checkout and no package that has not been published yet; Vite and the
+Node test runner load it as plain ES modules. `--check` fails when a copy is
+stale, and `tests/story/sdk-version.test.ts` runs it whenever a built engine
+checkout is around. Never edit `src/lib/story/sdk/`; change the SDK and sync.
+
+Validation, Play and builds use the project's own SDK (through the bridge), which
+may be another version than the bundled syntax. Project → About shows the
+bundled version and warns when the project's SDK differs materially (another
+major version, or another minor version before 1.0; `src/lib/story/sdk-version.ts`).
+
 ## Conventions
 
 - **Files are the truth.** Read and write project files through `useProject`
@@ -112,7 +140,8 @@ src-tauri/icons/app-icon.png`.
 - **Story text** is edited through `useStoryDocument(path)` (blocks) or as text;
   `parseStoryText`/`serializeStory` round-trip byte for byte. Change one block with
   `withChanges(block, fields)`; read and write command arguments with
-  `readParam`/`writeParam` so authored spelling is kept.
+  `readParam`/`writeParam` so authored spelling is kept. Who says a narration
+  block comes from `storySpeakerScopes` (a speaker goes on to the next blank line).
 - **Strings** live in `src/lib/i18n/messages/<area>.ts` (`defineMessages`, zh + en
   columns, identical keys). Never hard-code UI text in components.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
