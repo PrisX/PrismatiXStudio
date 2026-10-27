@@ -10,6 +10,9 @@
 // (bridge/http-guard.ts). /bridge/file serves only the folders in
 // bridge/access.ts.
 //
+// When the shell exits (stdin closes) the bridge stops taking requests and
+// exits once the ones in flight (a save, a transfer) have finished.
+//
 // The Node.js running this file comes first on PATH for everything it starts
 // (the prismatix CLI, pnpm/npm, test-play), so they all share one runtime: the
 // one bundled with the desktop app, or yours under `pnpm bridge`.
@@ -155,6 +158,29 @@ async function serveFile(url: URL, request: IncomingMessage, response: ServerRes
   else createReadStream(file).pipe(response);
 }
 
+// Requests that may write (RPC calls, transfers) still running; the bridge
+// waits for them before it exits.
+let inFlight = 0;
+let stopping = false;
+const idleWaiters: (() => void)[] = [];
+
+function track(response: ServerResponse) {
+  inFlight += 1;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    inFlight -= 1;
+    if (inFlight === 0) for (const resolve of idleWaiters.splice(0)) resolve();
+  };
+  response.on("finish", finish);
+  response.on("close", finish);
+}
+
+function whenIdle(): Promise<void> {
+  return inFlight === 0 ? Promise.resolve() : new Promise((resolve) => idleWaiters.push(resolve));
+}
+
 let listeningPort = requestedPort;
 
 const server = createServer(async (request, response) => {
@@ -177,6 +203,12 @@ const server = createServer(async (request, response) => {
     response.writeHead(403, {"Content-Type": "text/plain"}).end("Origin not allowed");
     return;
   }
+  if (changes && stopping) {
+    response.writeHead(503, {"Content-Type": "application/json", Connection: "close"});
+    response.end(JSON.stringify({error: {code: "stopping", message: "The Studio bridge is shutting down"}}));
+    return;
+  }
+  if (changes) track(response);
   const route = url.pathname.replace(/^\/bridge/u, "");
   try {
     if (route === "/rpc" && request.method === "POST") {
@@ -242,8 +274,24 @@ server.listen(requestedPort, "127.0.0.1", () => {
   process.stdout.write(`PRISMATIX_BRIDGE ${JSON.stringify({port, token})}\n`);
 });
 
-// When the shell that started us exits (its pipe closes), so do we.
+/** Longest a save or transfer still running may hold up the exit. */
+const exitGraceMs = 3000;
+
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  server.close();
+  server.closeIdleConnections();
+  for (const client of clients) client.end();
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, exitGraceMs).unref());
+  await Promise.race([whenIdle(), timeout]);
+  process.exit(0);
+}
+
+// When the shell that started us exits (its pipe closes), so do we, after
+// the writes in flight have landed.
 if (!dev) {
-  process.stdin.on("end", () => process.exit(0));
+  process.stdin.on("end", () => void stop());
   process.stdin.resume();
 }
+process.on("SIGTERM", () => void stop());

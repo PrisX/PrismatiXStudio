@@ -1,6 +1,6 @@
 // The bridge's HTTP server end to end (bridge/server.ts): Host, token and
-// Origin checks, the /bridge/file allowlist and byte ranges, and conditional
-// fs.write.
+// Origin checks, the /bridge/file allowlist and byte ranges, conditional
+// fs.write, and finishing a write in flight when the shell goes away.
 // Run: pnpm test
 
 import assert from "node:assert/strict";
@@ -137,4 +137,29 @@ test("fs.write with the hash of what was loaded refuses to overwrite a file chan
   // Without a hash (keep mine) it writes.
   assert.ok((JSON.parse((await rpc("fs.write", {path: file, content: "mine 3\n"})).body) as {result?: unknown}).result);
   assert.equal(await readFile(file, "utf8"), "mine 3\n");
+});
+
+test("when the shell goes away, a write in flight still lands before the bridge exits", async () => {
+  const {child, port: ownPort} = await start();
+  const file = path.join(project, "closing.pxstory");
+  const content = "x".repeat(200_000);
+  const body = JSON.stringify({method: "fs.write", params: {path: file, content}});
+  const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
+  const reply = new Promise<number>((resolve, reject) => {
+    const req = httpRequest({host: "127.0.0.1", port: ownPort, method: "POST", path: "/bridge/rpc",
+      headers: {host: `127.0.0.1:${ownPort}`, "content-type": "application/json", "content-length": Buffer.byteLength(body), "x-bridge-token": token}}, (res) => {
+      res.resume();
+      res.on("end", () => resolve(res.statusCode ?? 0));
+    });
+    req.on("error", reject);
+    // Half the body, then the shell exits, then the rest.
+    req.write(body.slice(0, 1000));
+    setTimeout(() => {
+      child.stdin.end();
+      setTimeout(() => req.end(body.slice(1000)), 300);
+    }, 300);
+  });
+  assert.equal(await reply, 200);
+  assert.equal(await exited, 0);
+  assert.equal(await readFile(file, "utf8"), content);
 });
