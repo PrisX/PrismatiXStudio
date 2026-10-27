@@ -6,6 +6,7 @@ import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
+import {startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {isTemporaryPath, writeAtomic} from "./atomic.ts";
 import {feedChange, feedWatching, ignoredNames, isIgnoredWatchPath, skippedAtRoot} from "./watch-feed.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
@@ -188,38 +189,106 @@ function sdkEntry(projectRoot: string) {
 
 // Processes -----------------------------------------------------------------
 
+// A command runs in a CLI worker thread (cli-workers.ts) when its CLI offers
+// the API and the command does not start native programs; otherwise `node
+// cli.js` runs it in a process, as every command did before. Output, exit and
+// stop look the same either way.
+
 interface Running {
   id: string;
-  child: ChildProcess;
   args: string[];
   started: number;
+  /** Asks the command to stop (a worker: abort, then terminate; a process: kill it and what it started). */
+  stop(): void;
 }
 const processes = new Map<string, Running>();
 let processCounter = 0;
 
-function spawnCli(cli: string, args: string[], cwd: string, context: BridgeContext, label?: string) {
+type LocatedCli = {cli: string; sdk?: string | null};
+
+function killProcess(child: ChildProcess) {
+  if (isWindows && child.pid) spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {windowsHide: true});
+  else child.kill("SIGTERM");
+}
+
+function startCli(located: LocatedCli, args: string[], cwd: string, context: BridgeContext, label?: string) {
   const id = `p${++processCounter}`;
-  const child = spawn(process.execPath, [cli, ...args], {
-    cwd,
-    env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
-  processes.set(id, {id, child, args, started: Date.now()});
-  context.emit("proc.start", {id, args, label: label ?? args[0], started: Date.now()});
-  child.stdout?.setEncoding("utf8");
-  child.stderr?.setEncoding("utf8");
-  child.stdout?.on("data", (chunk: string) => context.emit("proc.output", {id, stream: "stdout", chunk}));
-  child.stderr?.on("data", (chunk: string) => context.emit("proc.output", {id, stream: "stderr", chunk}));
-  child.on("error", (error) => context.emit("proc.output", {id, stream: "stderr", chunk: `${error.message}\n`}));
-  child.on("close", (code, signal) => {
+  const running: Running = {id, args, started: Date.now(), stop: () => undefined};
+  processes.set(id, running);
+  context.emit("proc.start", {id, args, label: label ?? args[0], started: running.started});
+  const output = (stream: "stdout" | "stderr", chunk: string) => context.emit("proc.output", {id, stream, chunk});
+  const exit = (code: number | null, signal: NodeJS.Signals | null) => {
     processes.delete(id);
     context.emit("proc.exit", {id, code, signal});
+  };
+  const asProcess = () => {
+    const child = spawn(process.execPath, [located.cli, ...args], {
+      cwd,
+      env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    running.stop = () => killProcess(child);
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => output("stdout", chunk));
+    child.stderr?.on("data", (chunk: string) => output("stderr", chunk));
+    child.on("error", (error) => output("stderr", `${error.message}
+`));
+    child.on("close", exit);
+  };
+  const job = startCliJob(located, args, cwd, output);
+  if (!job) {
+    asProcess();
+    return id;
+  }
+  let stopped = false;
+  running.stop = () => {
+    stopped = true;
+    job.abort();
+  };
+  job.done.then((outcome) => {
+    if (outcome.kind === "exit") exit(outcome.code, null);
+    else if (outcome.kind === "killed") exit(null, "SIGKILL");
+    // The api would not load after all.
+    else if (stopped) exit(null, "SIGTERM");
+    else asProcess();
+  }, (error: Error) => {
+    output("stderr", `${error.message}
+`);
+    exit(1, null);
   });
   return id;
 }
 
-function execCli(cli: string, args: string[], cwd: string, timeoutMs = 300_000) {
+async function execCli(located: LocatedCli, args: string[], cwd: string, timeoutMs = 300_000) {
+  let stdout = "";
+  let stderr = "";
+  const job = startCliJob(located, args, cwd, (stream, text) => {
+    if (stream === "stdout") stdout += text;
+    else stderr += text;
+  });
+  if (job) {
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      job.abort();
+    }, timeoutMs);
+    try {
+      const outcome = await job.done;
+      if (outcome.kind !== "unavailable")
+        return {code: outcome.kind === "exit" && !timedOut ? outcome.code : null, stdout, stderr};
+    } catch (error) {
+      // Like a process that could not run: the call answers, with what it printed.
+      return {code: -1, stdout, stderr: `${stderr}${(error as Error).message}`};
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return execProcess(located.cli, args, cwd, timeoutMs);
+}
+
+function execProcess(cli: string, args: string[], cwd: string, timeoutMs: number) {
   return new Promise<{code: number | null; stdout: string; stderr: string}>((resolve) => {
     const child = spawn(process.execPath, [cli, ...args], {
       cwd,
@@ -569,27 +638,31 @@ export const methods: Record<string, Handler> = {
 
   "project.detect": async (params: {path: string}) => detectProject(requireAbsolute(params.path)),
 
-  "cli.locate": async (params: {projectRoot?: string}) => locateCli(params.projectRoot),
+  "cli.locate": async (params: {projectRoot?: string}) => {
+    const located = await locateCli(params.projectRoot);
+    // The first command of a project should not wait for a worker to start.
+    if (located.cli) warmCliWorker({cli: located.cli, sdk: located.sdk});
+    return located;
+  },
   // Starts a CLI command and streams its output as proc.* events.
   "cli.run": async (params: {projectRoot?: string; cwd?: string; args: string[]; label?: string}, context) => {
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
     const cwd = params.cwd ?? params.projectRoot ?? homedir();
-    const id = spawnCli(located.cli, params.args, cwd, context, params.label);
+    const id = startCli({cli: located.cli, sdk: located.sdk}, params.args, cwd, context, params.label);
     return {id, source: located.source};
   },
   // Runs a CLI command to completion and returns its NDJSON records.
   "cli.exec": async (params: {projectRoot?: string; cwd?: string; args: string[]; timeoutMs?: number}) => {
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
-    const result = await execCli(located.cli, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
+    const result = await execCli({cli: located.cli, sdk: located.sdk}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
     return {...result, records: [...parseNdjson(result.stdout), ...parseNdjson(result.stderr)]};
   },
   "proc.kill": async (params: {id: string}) => {
     const running = processes.get(params.id);
     if (!running) return false;
-    if (isWindows && running.child.pid) spawn("taskkill", ["/pid", String(running.child.pid), "/t", "/f"], {windowsHide: true});
-    else running.child.kill("SIGTERM");
+    running.stop();
     return true;
   },
   "proc.list": async () => [...processes.values()].map(({id, args, started}) => ({id, args, started})),
