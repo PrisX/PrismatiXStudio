@@ -1,0 +1,3 @@
+[var hero="湊" type=string scope=profile]
+[input var=hero prompt="名前を入力してください" default=湊 max=8]
+@hero 俺は{hero}だ。

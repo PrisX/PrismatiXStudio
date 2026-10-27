@@ -1,0 +1,5 @@
+[act guide nod]
+[act guide jump size=30 time=250ms loop=2]
+[act guide float loop=-1]
+@guide[act=hop] わっ！
+[act guide stop]

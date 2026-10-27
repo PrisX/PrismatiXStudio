@@ -1,0 +1,12 @@
+*top
+[var player=Alex type=string]
+[bg room_day]
+[show hero smile left]
+@hero Good morning.
+[input var=player prompt="Your name?"]
+@hero Nice to meet you, {player}.
+
+[choice]
+- Go outside -> outside
+- Stay in -> stay
+[endchoice]

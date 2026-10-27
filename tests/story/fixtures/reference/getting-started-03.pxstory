@@ -1,0 +1,5 @@
+[var affection=0]
+[set affection=1]
+[if affection > 0]
+白音記得這個約定。
+[endif]

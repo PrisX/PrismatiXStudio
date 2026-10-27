@@ -1,0 +1,10 @@
+[hud visible=false]
+[bg black]
+[credits duration=60s skippable=false size=32 color=#FFFFFF]
+# シナリオ
+Owen Liu
+
+# 原画
+[image logo]
+[endcredits]
+[hud visible=true]

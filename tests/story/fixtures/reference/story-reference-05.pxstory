@@ -1,0 +1,5 @@
+@guide 立ち絵がないので、既定の表情の顔。
+[show guide sad center]
+@guide 顔は立ち絵に合わせて sad になる。
+@guide[face=smile] この一行だけ smile の顔。
+@guide[face=none] この一行は顔なし。

@@ -1,0 +1,10 @@
+; Story/_macros.pxstory
+[macro scene_change bg rule=083r time=1000ms]
+[image.hide all]
+[hud visible=false]
+[bg black rule=%rule duration=%time]
+[wait %time]
+[hide all transition=false]
+[bg %bg transition=false]
+[transition %time rule=%rule]
+[endmacro]

@@ -1,0 +1,8 @@
+@湊「ふう……少し歩きすぎたか……」
+@guide 今天想去哪裡呢？
+@guide[smile left voice=g0042] 一起去吧！
+今日は朝から雨が降っていた。\
+傘を忘れたと気づいたのは、駅に着いてからだった。
+[show guide smile right]
+[bg street rule=083r duration=1000ms vague=40]
+[bgm bgm004]

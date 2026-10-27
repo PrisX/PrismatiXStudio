@@ -1,0 +1,13 @@
+[if affection > 5]
+「ずっと一緒にいたい」
+[elseif affection > 2]
+「また明日ね」
+[else]
+「……じゃあ」
+[endif]
+
+[choice]
+- 一起看看星星 -> stars
+- 告白する -> confess if affection > 3
+- 次の日へ -> scene=day2
+[endchoice]

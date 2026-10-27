@@ -1,0 +1,2 @@
+[shake 630ms 6 dir=r]
+[shake 330ms 4 dir=h count=5 target=window]

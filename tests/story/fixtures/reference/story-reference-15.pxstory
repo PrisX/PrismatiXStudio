@@ -1,0 +1,7 @@
+[se rain channel=2 loop=true fade=500ms volume=40]
+[se door channel=1 volume=60]
+; the knock cuts the door off
+[se knock channel=1]
+; the rain only, then everything (pool and channels)
+[se.stop channel=2 fade=1s]
+[se.stop]

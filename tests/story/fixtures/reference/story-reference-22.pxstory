@@ -1,0 +1,7 @@
+[bg Assets/garden.png]
+[bgm Assets/evening-loop.wav intro=Assets/evening-intro.wav fade=250ms]
+[ambience Assets/rain.wav loop=false fade=100ms]
+[se Assets/bell.wav]
+[voice Assets/greeting.wav]
+@guide
+歡迎回來。
