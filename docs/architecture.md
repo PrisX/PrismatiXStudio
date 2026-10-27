@@ -15,6 +15,7 @@ PrismatiXStudio/
 │   ├── http-guard.ts       Host/Origin/token checks and byte ranges for every request
 │   ├── access.ts           which folders /bridge/file serves (projects, Studio, engine, grants)
 │   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
+│   ├── cli-workers.ts      CLI worker threads (cli-worker.ts): `cli.exec` / `cli.run` without a Node process per call
 │   ├── story-check.ts      live Story check, cached per scene (runs in the Story worker)
 │   ├── story-workers.ts    Story worker threads (story-worker.ts): SDK work off the HTTP thread
 │   ├── watch-feed.ts       the one recursive project watch (fs.watch) and the feed the Story worker follows
@@ -54,8 +55,46 @@ pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the 
 pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and build run it)
 ```
 
-The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
-falls back to the sibling `../PrismatiXEngine` workspace (or `PRISMATIX_ENGINE_ROOT`).
+The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first,
+then the engine checkout (`PRISMATIX_ENGINE_ROOT`, the Preferences setting, the
+sibling `../PrismatiXEngine`), then the engine bundled in a build.
+
+### CLI commands: worker threads or processes
+
+Starting `node cli.js` costs about 350 ms before the command does anything, and
+the Studio runs many short commands (`validate` on open, `ids --check`, `add`,
+`extension ...` from the workspaces). `cli.exec` and `cli.run` therefore run a
+command in a long-lived worker thread (`bridge/cli-workers.ts`,
+`bridge/cli-worker.ts`) that imports the located CLI's own
+`@prismatix/cli/api` (`runCommand`: its own output, `--json` setting, working
+directory and stop signal per call, no `process.chdir` or `process.exit`, never
+re-launches a pinned CLI), so a command runs with exactly the CLI code the
+process would have run. Requests, responses and the `proc.start`,
+`proc.output`, `proc.exit` events are the same either way; `proc.kill` aborts
+the command like Ctrl+C.
+
+| Command line | Runs in | Why |
+| --- | --- | --- |
+| `dev` | process | Starts the PreviewHost and watches the project until stopped; a terminated worker would leave the host behind. |
+| `run` / `play` (without `--prepare`) | process | Starts the native Player and ties its life to the process (`PRISMATIX_EXIT_WITH_PROCESS` is a pid, which a thread shares with the bridge); the Player log of a run without `--json` goes to the worker's stdout instead of the command's output. |
+| `test` | process | Starts the Player and waits for journeys the same way. |
+| `run --dev --prepare`, and every other command (`validate`, `ids`, `add`, `build`, `pack`, `extension`, `eject`, ...) | worker | Short or I/O-bound; abort closes what a command started (pack tools, package managers). |
+| any command, when the CLI has no `api.js` (a project pinned to 0.1.0 before the API), when its api failed to import (until its files change), or when the command line does not start with a command | process | The same `node cli.js` call as before. |
+
+A worker belongs to one CLI (the real path of its `api.js`; at most two CLIs
+keep workers, two workers each, a busy one takes more commands since they
+overlap safely). It is replaced when the CLI's files change (the api, its
+build stamp, `package.json`, the SDK's entry and stamp: an engine rebuild, a
+`pnpm install` repointing the project's pin), after 300 commands, when its
+heap is above 768 MB after a command, and after 5 minutes idle. A command that
+is told to stop is aborted; a worker whose command ignores that for 5 s is
+terminated and replaced (a child process the command had started is not
+killed with it). If a worker crashes, the commands it was running fail with
+"The PrismatiX CLI worker stopped unexpectedly" (`cli.exec` answers `code -1`
+with that text in `stderr`, like a process that could not start; `cli.run`
+exits 1) and the next command starts a new worker. `cli.locate` starts a
+worker ahead of the first command, and the bridge asks running commands to stop
+when it exits. `scripts/bench-cli-exec.mjs` measures it.
 
 The desktop shell (`src-tauri/`) needs Rust and Node.js 24+ to build. On start it
 runs `node bridge/server.ts --port 0` (from the repo in development, from the
