@@ -25,10 +25,17 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
     }
     let path = dir.join("studio.log");
     // Start over when the log grows large; the previous run is kept once.
-    if fs::metadata(&path).map(|meta| meta.len() > MAX_BYTES).unwrap_or(false) {
+    if fs::metadata(&path)
+        .map(|meta| meta.len() > MAX_BYTES)
+        .unwrap_or(false)
+    {
         let _ = fs::rename(&path, dir.join("studio.previous.log"));
     }
-    let file = OpenOptions::new().create(true).append(true).open(&path).ok();
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .ok();
     let _ = FILE.set(Mutex::new(file));
     let _ = PATH.set(path);
 }
@@ -52,7 +59,10 @@ pub fn line(message: impl AsRef<str>) {
 
 /// UTC "YYYY-MM-DD HH:MM:SS" without a date library.
 fn timestamp() -> String {
-    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let (days, rest) = ((seconds / 86_400) as i64, seconds % 86_400);
     // Howard Hinnant's civil_from_days.
     let z = days + 719_468;

@@ -98,9 +98,6 @@ jobs:
 
       - name: Rust format
         working-directory: src-tauri
-        # src-tauri/src was never run through rustfmt, so this reports a diff
-        # today. Run `cargo fmt` in src-tauri once, then drop continue-on-error.
-        continue-on-error: true
         run: cargo fmt --check
 
       - name: Rust lint
