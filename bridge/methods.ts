@@ -1,10 +1,14 @@
 import {spawn, type ChildProcess} from "node:child_process";
+import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
-import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from "node:fs/promises";
+import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {isTemporaryPath, writeAtomic} from "./atomic.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
+
+export {writeAtomic};
 
 export interface BridgeContext {
   emit(event: string, data: unknown): void;
@@ -41,11 +45,25 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
   }
 }
 
-export async function writeAtomic(file: string, data: string | Buffer) {
-  await mkdir(path.dirname(file), {recursive: true});
-  const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(temporary, data);
-  await rename(temporary, file);
+/** SHA-256 of text as UTF-8, hex; the UI hashes the text it last loaded or saved the same way. */
+export function textHash(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+// Writes to one file run one after another, so a check of what is on disk
+// and the write that follows it are never interleaved with another write.
+const fileQueues = new Map<string, Promise<unknown>>();
+
+export function serializedByFile<T>(file: string, run: () => Promise<T>): Promise<T> {
+  const key = isWindows ? file.toLowerCase() : file;
+  const previous = fileQueues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(run);
+  const settled = next.catch(() => undefined);
+  fileQueues.set(key, settled);
+  void settled.then(() => {
+    if (fileQueues.get(key) === settled) fileQueues.delete(key);
+  });
+  return next;
 }
 
 export async function uniqueDestination(file: string) {
@@ -76,7 +94,7 @@ async function listDirectory(root: string, recursive: boolean, depth: number, in
       return;
     }
     for (const entry of entries) {
-      if (ignoredNames.has(entry.name)) continue;
+      if (ignoredNames.has(entry.name) || isTemporaryPath(entry.name)) continue;
       if (!includeHidden && entry.name.startsWith(".") && entry.name !== ".prismatix-studio") continue;
       // Build output and the Studio trash are not project content.
       if (level === 0 && entry.isDirectory() && skippedAtRoot.has(entry.name)) continue;
@@ -380,12 +398,26 @@ export const methods: Record<string, Handler> = {
     }));
     return result;
   },
-  "fs.write": async (params: {path: string; content: string; encoding?: string}) => {
+  // `expectedHash` (textHash of the text the editor last loaded or saved)
+  // makes the write conditional: when the file on disk has changed since,
+  // nothing is written and the call fails with `conflict`. A file that is
+  // gone is written again.
+  "fs.write": async (params: {path: string; content: string; encoding?: string; expectedHash?: string}) => {
     binaryElsewhere(params.encoding, "written with PUT /bridge/fs/write");
     const file = requireAbsolute(params.path);
-    await writeAtomic(file, params.content);
-    const info = await stat(file);
-    return {mtime: info.mtimeMs, size: info.size};
+    return serializedByFile(file, async () => {
+      if (typeof params.expectedHash === "string") {
+        const current = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        });
+        if (current !== null && textHash(current) !== params.expectedHash)
+          throw Object.assign(new Error(`${toPosix(file)} changed on disk since it was loaded`), {code: "conflict"});
+      }
+      await writeAtomic(file, params.content);
+      const info = await stat(file);
+      return {mtime: info.mtimeMs, size: info.size};
+    });
   },
   "fs.list": async (params: {path: string; recursive?: boolean; depth?: number; hidden?: boolean}) =>
     listDirectory(requireAbsolute(params.path), params.recursive ?? false, params.depth ?? 32, params.hidden ?? false),
@@ -478,6 +510,8 @@ export const methods: Record<string, Handler> = {
       // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
       const parts = relative.split("/");
       if (parts.some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio") || skippedAtRoot.has(parts[0]!)) return;
+      // An atomic write's temporary file: the rename that follows reports the real change.
+      if (isTemporaryPath(relative)) return;
       clearTimeout(pending.get(relative));
       pending.set(relative, setTimeout(() => {
         pending.delete(relative);
