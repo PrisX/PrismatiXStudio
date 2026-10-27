@@ -14,11 +14,21 @@ export const platform: "windows" | "macos" | "linux" = (() => {
 
 export const modKey = platform === "macos" ? "⌘" : "Ctrl";
 
+/** Lets the bridge serve what the user picked or dropped (lib/host/access.ts); loaded late, bridge.ts imports this module. */
+async function grant(paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return paths;
+  const {grantFileAccess} = await import("./access");
+  await grantFileAccess(paths).catch((error: unknown) => console.error("PrismatiX Studio: could not grant file access", error));
+  return paths;
+}
+
 export async function pickFolder(title?: string): Promise<string | null> {
   if (!isTauri()) return null;
   const {open} = await import("@tauri-apps/plugin-dialog");
   const result = await open({directory: true, multiple: false, title});
-  return typeof result === "string" ? result.replaceAll("\\", "/") : null;
+  if (typeof result !== "string") return null;
+  const [folder] = await grant([result.replaceAll("\\", "/")]);
+  return folder ?? null;
 }
 
 export async function pickFiles(options: {title?: string; extensions?: string[]; name?: string; directory?: boolean} = {}): Promise<string[]> {
@@ -31,7 +41,7 @@ export async function pickFiles(options: {title?: string; extensions?: string[];
     filters: options.extensions ? [{name: options.name ?? "Files", extensions: options.extensions}] : undefined,
   });
   if (result === null) return [];
-  return (Array.isArray(result) ? result : [result]).map((item) => String(item).replaceAll("\\", "/"));
+  return grant((Array.isArray(result) ? result : [result]).map((item) => String(item).replaceAll("\\", "/")));
 }
 
 /** The desktop app's own version; installed builds have no package.json. */
@@ -59,7 +69,8 @@ export async function onFileDrop(handler: (paths: string[], position: {x: number
     else if (event.payload.type === "leave") hover?.(false);
     else if (event.payload.type === "drop") {
       hover?.(false);
-      handler(event.payload.paths.map((item) => item.replaceAll("\\", "/")), event.payload.position);
+      const {position} = event.payload;
+      void grant(event.payload.paths.map((item) => item.replaceAll("\\", "/"))).then((paths) => handler(paths, position));
     }
   });
 }
