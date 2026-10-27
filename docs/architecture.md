@@ -49,6 +49,7 @@ pnpm tauri dev       # the desktop app (starts Vite if needed, and its own bridg
 pnpm tauri build     # installers in src-tauri/target/release/bundle
 pnpm fetch-node      # the bundled Node.js (tauri dev/build run it themselves)
 pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the engine SDK
+pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and build run it)
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
