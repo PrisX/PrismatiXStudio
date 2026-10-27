@@ -1,0 +1,113 @@
+name: CI
+
+# Typecheck, test and build the UI, then format-check, lint and type-check the
+# Rust shell, on the three desktop platforms the Studio ships for.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The story parity tests compare with the engine's Authoring SDK and skip
+  # themselves when there is none; CI has no engine checkout on purpose.
+  PRISMATIX_ENGINE_ROOT: ""
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            # clippy -D warnings was checked clean on Windows; the other
+            # platforms compile different #[cfg] code, so for now their
+            # warnings are reported without failing the job.
+            clippy-strict: true
+          - name: macOS (arm64)
+            os: macos-latest
+            clippy-strict: false
+          - name: Linux
+            os: ubuntu-22.04
+            clippy-strict: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm's version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build the UI
+        run: pnpm build
+
+      # The Tauri shell, from here on.
+      - name: Install Tauri's Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config file patchelf libssl-dev libxdo-dev \
+            libwebkit2gtk-4.1-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # tauri-build refuses to start when a bundled resource is missing, so the
+      # Node.js runtime has to be fetched; this also checks scripts/fetch-node.mjs
+      # (pinned SHA-256, archive layout) on every platform.
+      - name: Cache the Node.js runtime download
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/prismatix-node
+          key: prismatix-node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-node.mjs') }}
+
+      - name: Fetch the bundled Node.js
+        run: node scripts/fetch-node.mjs
+
+      - name: Rust format
+        working-directory: src-tauri
+        # src-tauri/src was never run through rustfmt, so this reports a diff
+        # today. Run `cargo fmt` in src-tauri once, then drop continue-on-error.
+        continue-on-error: true
+        run: cargo fmt --check
+
+      - name: Rust lint
+        working-directory: src-tauri
+        continue-on-error: ${{ !matrix.clippy-strict }}
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Rust check
+        working-directory: src-tauri
+        run: cargo check --locked --all-targets
