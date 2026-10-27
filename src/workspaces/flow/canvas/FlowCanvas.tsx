@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent} from "react";
 import {
-  Background, BackgroundVariant, MiniMap, ReactFlow, SelectionMode, applyNodeChanges, useNodesInitialized, useReactFlow,
+  Background, BackgroundVariant, MiniMap, ReactFlow, SelectionMode, applyNodeChanges, useNodesInitialized, useReactFlow, useStore, useUpdateNodeInternals,
   type FinalConnectionState, type NodeChange, type Viewport,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
@@ -8,6 +8,7 @@ import "../flow.css";
 import {toast} from "sonner";
 import {ArrowRight, Asterisk, ClipboardPaste, FilePlus2, FileText, Flag, FolderPlus, Play, X} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {isLowDetail, lowDetailHandle} from "@/lib/flow/lod";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {shortcutKeys, useRegisterCommands} from "@/lib/commands";
@@ -257,6 +258,24 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   }, [saved.ready, ready, graph, labelGraph, labelPositions, chapters, scenePositions, expanded, selection, group, highlight, faces, uiEntries, missingFiles, matches, t]);
 
   const [nodes, setNodes] = useState<FlowNode[]>([]);
+
+  // Far zoomed out, scenes are drawn as title and colour only (lib/flow/lod.ts) and
+  // connect at their own in/out; the per-label handles of an expanded one are not drawn.
+  const lowDetail = useStore((state) => isLowDetail(state.transform[2]));
+  const updateNodeInternals = useUpdateNodeInternals();
+  const edges = useMemo(() => {
+    if (!lowDetail || labelScene) return built.edges;
+    return built.edges.map((edge) => ({...edge, sourceHandle: lowDetailHandle(edge.sourceHandle), targetHandle: lowDetailHandle(edge.targetHandle)}));
+  }, [built.edges, lowDetail, labelScene]);
+  const lowDetailSeen = useRef(lowDetail);
+  useEffect(() => {
+    if (lowDetailSeen.current === lowDetail) return;
+    lowDetailSeen.current = lowDetail;
+    // A node that never showed its other face has not measured that face's handles.
+    const frame = requestAnimationFrame(() => updateNodeInternals(nodes.filter((node) => node.type === "scene").map((node) => node.id)));
+    return () => cancelAnimationFrame(frame);
+  }, [lowDetail]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const framesFor = useCallback((list: FlowNode[], drop: string | null) => {
     if (labelScene) return list;
     const previous = new Map<string, ChapterFlowNode>();
@@ -1002,7 +1021,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
         >
           <ReactFlow<FlowNode, StoryFlowEdge>
             nodes={nodes}
-            edges={built.edges}
+            edges={edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
