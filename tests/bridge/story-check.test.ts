@@ -16,6 +16,7 @@ import {test} from "node:test";
 import {checkStory as uncached} from "./story-check-reference.ts";
 import {checkStory as cached, resetStoryCaches} from "../../bridge/story-check.ts";
 import {checkStoryInWorker, stopStoryWorkers, syncIdsInWorker} from "../../bridge/story-workers.ts";
+import {feedChange, feedWatching} from "../../bridge/watch-feed.ts";
 
 const studio = path.resolve(import.meta.dirname, "..", "..");
 const sdkPath = [process.env.PRISMATIX_ENGINE_ROOT, path.resolve(studio, "..", "PrismatiXEngine"), path.resolve(studio, "..", "..", "PrismatiXEngine")]
@@ -170,6 +171,30 @@ test("an edit that keeps a scene's size and time is still seen", {skip: !sdkPath
     const {variables} = await check();
     assert.ok(variables.includes("seen9") && !variables.includes("seen2"), variables.join());
   } finally {
+    await stopStoryWorkers();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test("a worker fed by the bridge's watch sees an edit that keeps size and time", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+  const root = await project();
+  try {
+    const check = () => checkStoryInWorker({projectRoot: root, path: path.join(root, "Story", "s0.pxstory"), text: scene(0), revision: 1}, sdkPath!);
+    // The bridge announces its watch before the first check, as fs.watch does.
+    feedWatching(root, true);
+    assert.ok((await check()).variables.includes("seen2"));
+    const file = path.join(root, "Story", "s2.pxstory");
+    const {mtime} = await stat(file);
+    await writeFile(file, scene(2).replace("seen2", "seen9"));
+    await utimes(file, mtime, mtime);
+    // Not reported yet: the worker has no watch of its own to notice.
+    await settle();
+    assert.ok((await check()).variables.includes("seen2"));
+    feedChange(root, "Story/s2.pxstory");
+    const {variables} = await check();
+    assert.ok(variables.includes("seen9") && !variables.includes("seen2"), variables.join());
+  } finally {
+    feedWatching(root, false);
     await stopStoryWorkers();
     await rm(root, {recursive: true, force: true});
   }

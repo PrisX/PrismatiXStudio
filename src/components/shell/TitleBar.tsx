@@ -1,20 +1,20 @@
-import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Loader2, Minus, Play, Square, X, Copy, FolderOpen, LogOut} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Minus, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useNav} from "@/lib/nav";
-import {usePlay} from "@/lib/play";
 import {useProject} from "@/lib/project/store";
 import {isTauri, platform, windowAction} from "@/lib/host/native";
 import {shell} from "@/lib/host/bridge";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ValidationPill} from "./ValidationPill";
+import {PlayButton} from "./PlayButton";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {useStoryCursor} from "@/lib/story/cursor";
 import {useAppearance} from "@/lib/appearance";
+import {useWorkspaceMode} from "@/lib/workspace-mode";
 import {useHelp} from "@/lib/help";
 import {help} from "@/lib/i18n/messages/help";
 import {library} from "@/lib/i18n/messages/library";
@@ -51,10 +51,8 @@ export function TitleBar() {
   const root = useProject((state) => state.root);
   const close = useProject((state) => state.close);
   const setPaletteOpen = useNav((state) => state.setPaletteOpen);
-  const play = usePlay();
-  const cursor = useStoryCursor((state) => state.at);
   const {ambient, setAmbient} = useAppearance();
-  const running = play.status === "running" || play.status === "starting";
+  const {mode, setMode} = useWorkspaceMode();
   const native = isTauri();
   const mac = platform === "macos";
 
@@ -79,6 +77,17 @@ export function TitleBar() {
                 <Copy /> {t("action.copyPath")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => useNav.getState().go("project")}>
+                <Settings2 /> {t("action.openProject")}
+                <ShortcutKeys shortcut="mod+," className="ml-auto" />
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={(event) => {
+                event.preventDefault();
+                setMode(mode === "full" ? "simple" : "full");
+              }}>
+                <LayoutGrid /> {t("mode.full")}
+                {mode === "full" && <Check className="ml-auto" />}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setLocale(locale === "en" ? "zh-TW" : "en")}>
                 <Languages /> {t("action.switchLanguage")}
               </DropdownMenuItem>
@@ -117,22 +126,7 @@ export function TitleBar() {
         {root && <ValidationPill />}
         {root && <LibraryButton />}
         <HelpMenu />
-        {root && (
-          <button
-            type="button"
-            onClick={() => (running ? void play.stop() : void play.start())}
-            data-tour="play"
-            title={running ? t("action.stop") : cursor ? `${t("action.play")} · ${t("action.playHere")}: Shift+F5 (${cursor})` : t("action.play")}
-            className={cn(
-              "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors duration-150",
-              running ? "border border-edge-strong bg-surface text-foreground hover:bg-surface-3" : "bg-primary text-primary-foreground hover:bg-[#cfcfcf]",
-            )}
-          >
-            {play.status === "starting" ? <Loader2 className="size-3.5 animate-spin" /> : running ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 fill-current" />}
-            {running ? t("action.stop") : t("action.play")}
-            <span className="ml-0.5 font-mono text-2xs opacity-55">F5</span>
-          </button>
-        )}
+        {root && <PlayButton />}
         {native && !mac && (
           <div className="ml-1 flex items-center">
             <button type="button" aria-label={t("window.minimize")} onClick={() => void windowAction("minimize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">

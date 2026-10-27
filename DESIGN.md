@@ -283,7 +283,7 @@ Each family is applied as a set: full-strength text, a 10 to 13% fill behind the
 
 ## Layout
 
-The window is a column: a 44px title bar (project menu, centred command palette trigger up to 420px wide with a field look, validation pill, Play), then a row of a 60px activity rail and the workspace, then a 28px status bar. The rail lists workspaces in pipeline order (Write, Flow, Cast, Assets, Screens, Motion, Play, Ship), with Extensions and Project pinned at the bottom under a short divider.
+The window is a column: a 44px title bar (project menu, centred command palette trigger up to 420px wide with a field look, validation pill, Play), then a row of a 60px activity rail and the workspace, then a 28px status bar. The rail lists the workspaces a first game needs (Story, Cast, Assets, Play, Ship) and, in Full mode, the rest below a short divider (Story map, Screens, Screen flow, Motion); a More / Less button at the foot switches. Extensions and Project stay pinned at the bottom.
 
 A workspace is a row (or column) of Panels separated by an 8px gutter of black ground, 8px to the right edge. Panel headers are 44px tall with 12px side padding and a 1px `edge` rule below; a second toolbar row under a header is 40px. Tabs inside a panel header are underline tabs: white text with a 2px white bar for the current tab.
 

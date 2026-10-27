@@ -18,6 +18,7 @@ import {Inspector} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
 import {stopPreview} from "./media";
 import {TutorialOffer, TutorialPanel} from "./TutorialPanel";
+import {WriteHint} from "./WriteHint";
 
 // 劇本: scene navigator | block editor | inspector with a live stage. Three
 // glass panels on the 8px gutter; the side panels resize and collapse. While
@@ -231,6 +232,7 @@ export default function StoryWorkspace() {
           <>
             {/* Block and source modes alike: autosave waits while the file conflicts. */}
             <ConflictBanner path={path} />
+            <WriteHint />
             <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
           </>
         ) : (

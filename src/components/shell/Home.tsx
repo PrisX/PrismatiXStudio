@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {ArrowRight, Clock, FolderOpen, Loader2, Plus} from "lucide-react";
+import {ArrowRight, ChevronRight, Clock, FolderOpen, Loader2, Plus} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -50,6 +50,8 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
   const [look, setLook] = useState<StyleId | "builtin">("builtin");
   const tl = useT(library);
   const english = useLocale((state) => state.locale) === "en";
+  // A first project needs a name and nothing else: the rest has defaults.
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,87 +108,111 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
           <DialogTitle>{t("create.title")}</DialogTitle>
           <DialogDescription>{t("home.newHint")}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-1">
-          <Field label={t("create.name")}>
+        <form
+          id="create-project"
+          className="space-y-3 py-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && effectiveId) void create();
+          }}
+          // The fields blur on Enter, which swallows the form's own submit.
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing && (event.target as HTMLElement).tagName === "INPUT") event.currentTarget.requestSubmit();
+          }}
+        >
+          <Field label={t("create.name")} hint={<span className="font-mono break-all">{folder}</span>}>
             <TextInput value={name} live autoFocus placeholder={t("create.namePlaceholder")} onCommit={setName} />
           </Field>
-          <Field label={t("create.id")} hint={t("create.idHint")}>
-            <TextInput value={effectiveId} live mono onCommit={(value) => {
-              setIdTouched(true);
-              setId(slug(value));
-            }} />
-          </Field>
-          <Field label={t("create.location")} hint={<span className="font-mono">{folder}</span>}>
-            <div className="flex gap-1.5">
-              <TextInput value={location} mono onCommit={setLocation} />
-              {isTauri() && (
-                <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
-                  const picked = await pickFolder(t("create.location"));
-                  if (picked) setLocation(picked);
-                }}>
-                  {t("create.choose")}
-                </Button>
-              )}
+          <button
+            type="button"
+            onClick={() => setMore((value) => !value)}
+            aria-expanded={more}
+            className="flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ChevronRight className={cn("size-3.5 transition-transform duration-150", more && "rotate-90")} strokeWidth={1.75} />
+            {t("create.more")}
+          </button>
+          {more && (
+            <div className="space-y-3 border-l border-edge pl-3">
+            <Field label={t("create.id")} hint={t("create.idHint")}>
+              <TextInput value={effectiveId} live mono onCommit={(value) => {
+                setIdTouched(true);
+                setId(slug(value));
+              }} />
+            </Field>
+            <Field label={t("create.location")} hint={<span className="font-mono">{folder}</span>}>
+              <div className="flex gap-1.5">
+                <TextInput value={location} mono onCommit={setLocation} />
+                {isTauri() && (
+                  <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
+                    const picked = await pickFolder(t("create.location"));
+                    if (picked) setLocation(picked);
+                  }}>
+                    {t("create.choose")}
+                  </Button>
+                )}
+              </div>
+            </Field>
+            <Field label={tl("home.look")} hint={tl("home.look.hint")} stacked>
+              <Segmented<StyleId | "builtin">
+                value={look}
+                onChange={setLook}
+                options={[
+                  {value: "builtin", label: tl("home.look.default")},
+                  ...styleIds.map((id) => ({value: id, label: (
+                    <><span className="size-2 rounded-full border border-white/25" style={{background: styleInfo[id].swatch}} />{english ? styleInfo[id].name.en : styleInfo[id].name.zh}</>
+                  )})),
+                ]}
+              />
+            </Field>
+            <Field label={t("create.template")} stacked className={cn(look !== "builtin" && "pointer-events-none opacity-40")}>
+              <div className="grid grid-cols-2 gap-2">
+                {(["minimal", "adv"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setTemplate(value)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2.5 text-left transition-colors",
+                      template === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
+                    )}
+                  >
+                    <span className="block text-xs font-medium text-foreground">{t(`create.template.${value}`)}</span>
+                    <span className="mt-0.5 block text-2xs leading-snug text-muted-foreground">{t(`create.template.${value}.hint`)}</span>
+                  </button>
+                ))}
+              </div>
+            </Field>
+            <Field label={t("create.sample")} hint={t("create.sampleHint")}>
+              <SwitchInput value={sample} onCommit={setSample} />
+            </Field>
+            <Field label={t("create.resolution")}>
+              <Segmented
+                value={resolution}
+                onChange={setResolution}
+                options={[{value: "1280x720", label: "1280×720"}, {value: "1920x1080", label: "1920×1080"}, {value: "2560x1440", label: "2560×1440"}]}
+              />
+            </Field>
+            <Field label={t("create.locale")}>
+              <Picker
+                value={locale}
+                onCommit={(value) => value && setLocale(value)}
+                options={[
+                  {value: "zh-TW", label: "繁體中文", detail: "zh-TW"},
+                  {value: "ja-JP", label: "日本語", detail: "ja-JP"},
+                  {value: "en-US", label: "English", detail: "en-US"},
+                  {value: "zh-CN", label: "简体中文", detail: "zh-CN"},
+                  {value: "ko-KR", label: "한국어", detail: "ko-KR"},
+                ]}
+              />
+            </Field>
             </div>
-          </Field>
-          <Field label={tl("home.look")} hint={tl("home.look.hint")} stacked>
-            <Segmented<StyleId | "builtin">
-              value={look}
-              onChange={setLook}
-              options={[
-                {value: "builtin", label: tl("home.look.default")},
-                ...styleIds.map((id) => ({value: id, label: (
-                  <><span className="size-2 rounded-full border border-white/25" style={{background: styleInfo[id].swatch}} />{english ? styleInfo[id].name.en : styleInfo[id].name.zh}</>
-                )})),
-              ]}
-            />
-          </Field>
-          <Field label={t("create.template")} stacked className={cn(look !== "builtin" && "pointer-events-none opacity-40")}>
-            <div className="grid grid-cols-2 gap-2">
-              {(["minimal", "adv"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setTemplate(value)}
-                  className={cn(
-                    "rounded-lg border px-3 py-2.5 text-left transition-colors",
-                    template === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
-                  )}
-                >
-                  <span className="block text-xs font-medium text-foreground">{t(`create.template.${value}`)}</span>
-                  <span className="mt-0.5 block text-2xs leading-snug text-muted-foreground">{t(`create.template.${value}.hint`)}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label={t("create.sample")} hint={t("create.sampleHint")}>
-            <SwitchInput value={sample} onCommit={setSample} />
-          </Field>
-          <Field label={t("create.resolution")}>
-            <Segmented
-              value={resolution}
-              onChange={setResolution}
-              options={[{value: "1280x720", label: "1280×720"}, {value: "1920x1080", label: "1920×1080"}, {value: "2560x1440", label: "2560×1440"}]}
-            />
-          </Field>
-          <Field label={t("create.locale")}>
-            <Picker
-              value={locale}
-              onCommit={(value) => value && setLocale(value)}
-              options={[
-                {value: "zh-TW", label: "繁體中文", detail: "zh-TW"},
-                {value: "ja-JP", label: "日本語", detail: "ja-JP"},
-                {value: "en-US", label: "English", detail: "en-US"},
-                {value: "zh-CN", label: "简体中文", detail: "zh-CN"},
-                {value: "ko-KR", label: "한국어", detail: "ko-KR"},
-              ]}
-            />
-          </Field>
+          )}
           {error && <p className="rounded-md bg-danger/10 px-3 py-2 font-mono text-2xs whitespace-pre-wrap text-danger">{error}</p>}
-        </div>
+        </form>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>{t("action.cancel")}</Button>
-          <Button onClick={() => void create()} disabled={busy || !effectiveId}>
+          <Button type="submit" form="create-project" disabled={busy || !effectiveId}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />}
             {busy ? t("create.creating") : t("action.create")}
           </Button>
@@ -199,7 +225,8 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
 export function Home() {
   const t = useT(common);
   const openProject = useProject((state) => state.open);
-  const [recent, setRecent] = useState<Recent[]>([]);
+  // null until the settings are read, so the layout does not jump.
+  const [recent, setRecent] = useState<Recent[] | null>(null);
   const [engineRoot, setEngineRoot] = useState<string | null | undefined>(undefined);
   const [home, setHome] = useState("");
   const [creating, setCreating] = useState(false);
@@ -209,7 +236,7 @@ export function Home() {
   const locale = document.documentElement.lang || "zh-TW";
 
   useEffect(() => {
-    void app.readSettings().then((settings) => setRecent((settings.recentProjects as Recent[] | undefined) ?? [])).catch(() => undefined);
+    void app.readSettings().then((settings) => setRecent((settings.recentProjects as Recent[] | undefined) ?? [])).catch(() => setRecent([]));
     void app.info().then((info) => {
       setEngineRoot(info.engineRoot);
       setHome(info.home);
@@ -239,7 +266,8 @@ export function Home() {
 
   return (
     <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 pb-10">
-      <div className="grid w-full max-w-[880px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-12">
+      {/* Nothing opened yet: no empty list, just the two ways in. */}
+      <div className={cn("grid w-full gap-12", recent?.length === 0 ? "max-w-[420px]" : "max-w-[880px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
         <div className="flex flex-col justify-center">
           <PrismMark className="mb-6 size-10" />
           <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{t("home.title")}</h1>
@@ -294,11 +322,10 @@ export function Home() {
           </p>
         </div>
 
-        <Card className="min-h-[420px] rounded-xl">
-          <CardHeader icon={Clock} title={t("home.recent")} meta={recent.length > 0 ? <Pill>{recent.length}</Pill> : undefined} />
+        {recent?.length !== 0 && <Card className="min-h-[420px] rounded-xl">
+          <CardHeader icon={Clock} title={t("home.recent")} meta={recent ? <Pill>{recent.length}</Pill> : undefined} />
           <div className="flex-1 divide-y divide-edge overflow-y-auto">
-            {recent.length === 0 && <p className="px-4 py-5 text-xs text-muted-foreground">{t("home.recentEmpty")}</p>}
-            {recent.map((item) => (
+            {(recent ?? []).map((item) => (
               <button
                 key={item.root}
                 type="button"
@@ -318,7 +345,7 @@ export function Home() {
               </button>
             ))}
           </div>
-        </Card>
+        </Card>}
       </div>
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
     </div>

@@ -17,7 +17,7 @@ Tauri 2 (Rust shell) + React + TypeScript + Vite, Tailwind CSS and shadcn/ui com
 - First-time game makers who have never shipped a game: they want to write a story, drop in pictures and music, and play it without learning file formats or a terminal.
 - Experienced authors and commercial studios shipping large visual novels (tens of thousands of lines, many locales, many routes): they need speed (keyboard-first writing), scale (bulk import, search, structure), and full access to every engine capability, including extensions and release tooling.
 
-Both groups use the same tool; depth is revealed progressively, never hidden behind a "pro mode".
+Both groups use the same tool; depth is revealed progressively. The one switch is how many workspaces the rail shows (Simple: the five a first game needs; Full: all), and every hidden workspace stays one shortcut or palette entry away. Nothing else changes between the two.
 
 ## Product Purpose
 

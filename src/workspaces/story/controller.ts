@@ -13,6 +13,7 @@ import {
 } from "@/lib/story/editor-ops";
 import {breakGroup, canRedo, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
 import {canRedoEdit, canUndoEdit, redoEdit, textUndoAt, undoEdit, undoStepAt} from "@/lib/project/history";
+import {suggestUndoElsewhere} from "@/lib/project/undo-hint";
 import {
   applyMerges, checkMerge, mergeTargetOf, scanMerges, scopeContinues, splitOutLine, withOption, type CharacterResolver, type LineOptionKind,
 } from "@/lib/story/line-options";
@@ -1480,7 +1481,8 @@ export function undo() {
   const entry = historyUndo<{anchor: number; focus: number}>(doc.path, doc.text, selectionState());
   lastTextUndo = Date.now();
   if (!entry) {
-    toast(translate(story, "action.nothingToUndo"));
+    // Another workspace may have made the last change.
+    if (!suggestUndoElsewhere("story")) toast(translate(story, "action.nothingToUndo"));
     return;
   }
   restore(entry.state);

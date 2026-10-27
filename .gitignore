@@ -10,3 +10,5 @@ src-tauri/node-runtime
 .impeccable/config.local.json
 !examples/**/dist/
 src-tauri/engine-bundle
+# Built by scripts/subset-fonts.mjs
+src/lib/library/assets/fonts/*.preview.woff2

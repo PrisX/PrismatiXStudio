@@ -265,7 +265,7 @@ const logoNotice = `# PrismatiX logo
 screen (Content/UI/Splash.tsx), where it is shown on a black background.
 
 You may show it unmodified in a game made with PrismatiX, replace it with your
-own logo, or remove the startup screen (Game flow, or Project settings >
+own logo, or remove the startup screen (Screen flow, or Project settings >
 Startup screens). Do not alter it or use it to suggest that PrismatiX endorses
 your game.
 `;

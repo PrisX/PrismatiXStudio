@@ -7,7 +7,7 @@ import {libraryAssetKey, type LibraryContext, type LibraryItem} from "@/lib/libr
 import {defaultMock} from "@/lib/screens/mock";
 import {resolveScene} from "@/lib/screens/resolve";
 import {SceneLayer, type RenderContext} from "@/workspaces/screens/render";
-import {libraryAssetUrl} from "./assets";
+import {libraryAssetUrl, libraryPreviewUrl} from "./assets";
 
 // A library item drawn small: its screen with sample data as the Player
 // would fill it (live, from the same document the item adds), or the lines
@@ -16,10 +16,10 @@ import {libraryAssetUrl} from "./assets";
 
 const stage = "linear-gradient(168deg, #2a2236 0%, #6d4a52 38%, #c88a5e 62%, #3a2a2c 100%)";
 
-/** The preset's art and fonts come from the library until they are added to the project. */
+/** The preset's art and fonts come from the library until they are added to the project (a font as its small preview subset). */
 const bundled = (path: string) => {
   const key = libraryAssetKey(path);
-  return key ? libraryAssetUrl(key) : undefined;
+  return key ? libraryPreviewUrl(key) : undefined;
 };
 
 /** Draws only once scrolled into view: a grid of seventy live screens stays light. */

@@ -7,6 +7,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
 import {isTemporaryPath, writeAtomic} from "./atomic.ts";
+import {feedChange, feedWatching, ignoredNames, isIgnoredWatchPath, skippedAtRoot} from "./watch-feed.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
 export {writeAtomic};
@@ -21,9 +22,6 @@ const studioRoot = path.resolve(import.meta.dirname, "..");
 const settingsDirectory = path.join(homedir(), ".prismatix-studio");
 const settingsFile = path.join(settingsDirectory, "settings.json");
 const isWindows = platform() === "win32";
-
-const ignoredNames = new Set(["node_modules", ".git", ".DS_Store", "Thumbs.db"]);
-const skippedAtRoot = new Set(["dist", "out", "release"]);
 
 export function toPosix(value: string) {
   return value.replaceAll("\\", "/");
@@ -535,17 +533,22 @@ export const methods: Record<string, Handler> = {
       const [oldest, watcher] = watchers.entries().next().value!;
       watcher.close();
       watchers.delete(oldest);
+      feedWatching(oldest, false);
     }
     const pending = new Map<string, NodeJS.Timeout>();
     const watcher = watch(root, {recursive: true}, (_event, filename) => {
-      if (!filename) return;
+      // The Story worker's cached file stamps follow this same watch, as it
+      // happens (the debounce below is for the page): it has none of its own.
+      if (!filename) {
+        feedChange(id, null);
+        return;
+      }
       const relative = toPosix(filename.toString());
       // Like the listing, only the game's build output (`dist/` at the root) is skipped: an
       // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
-      const parts = relative.split("/");
-      if (parts.some((part) => ignoredNames.has(part) || part === ".prismatix" || part === ".prismatix-studio") || skippedAtRoot.has(parts[0]!)) return;
-      // An atomic write's temporary file: the rename that follows reports the real change.
-      if (isTemporaryPath(relative)) return;
+      // An atomic write's temporary file is skipped too: the rename that follows reports the real change.
+      if (isIgnoredWatchPath(relative)) return;
+      feedChange(id, relative);
       clearTimeout(pending.get(relative));
       pending.set(relative, setTimeout(() => {
         pending.delete(relative);
@@ -554,11 +557,13 @@ export const methods: Record<string, Handler> = {
       }, 120));
     });
     watchers.set(id, watcher);
+    feedWatching(id, true);
     return {id};
   },
   "fs.unwatch": async (params: {id: string}) => {
     watchers.get(params.id)?.close();
     watchers.delete(params.id);
+    feedWatching(params.id, false);
     return true;
   },
 

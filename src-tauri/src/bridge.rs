@@ -57,7 +57,11 @@ pub struct BridgeState {
 /// Where the bridge listens, or null while it is still starting.
 #[tauri::command]
 pub fn bridge_endpoint(state: State<'_, BridgeState>) -> Option<BridgeEndpoint> {
-    state.endpoint.lock().ok().and_then(|endpoint| endpoint.clone())
+    state
+        .endpoint
+        .lock()
+        .ok()
+        .and_then(|endpoint| endpoint.clone())
 }
 
 pub fn start(app: AppHandle) {
@@ -95,7 +99,10 @@ pub fn stop(app: &AppHandle) {
 
 enum Problem {
     NodeMissing,
-    NodeOutdated { version: String, path: PathBuf },
+    NodeOutdated {
+        version: String,
+        path: PathBuf,
+    },
     /// PRISMATIX_NODE names something that does not run as Node.js.
     NodeUnusable(PathBuf),
     /// A release without its <resources>/node runtime.
@@ -110,9 +117,14 @@ impl Problem {
         match self {
             Problem::NodeMissing => "Node.js was not found".into(),
             Problem::NodeOutdated { version, path } => {
-                format!("Node.js {version} at {} is older than {MIN_NODE_MAJOR}", path.display())
+                format!(
+                    "Node.js {version} at {} is older than {MIN_NODE_MAJOR}",
+                    path.display()
+                )
             }
-            Problem::NodeUnusable(path) => format!("PRISMATIX_NODE={} is not a usable Node.js", path.display()),
+            Problem::NodeUnusable(path) => {
+                format!("PRISMATIX_NODE={} is not a usable Node.js", path.display())
+            }
             Problem::BundledNodeMissing => "the bundled Node.js (resources/node) is missing".into(),
             Problem::BridgeMissing => "bridge/server.ts was not found".into(),
             Problem::Spawn(error) => format!("could not start node: {error}"),
@@ -203,14 +215,21 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
     if !ready {
         // stdout closed: the process is gone. Give stderr a moment to flush.
         thread::sleep(Duration::from_millis(200));
-        let detail = recent.lock().map(|lines| lines.join("\n")).unwrap_or_default();
+        let detail = recent
+            .lock()
+            .map(|lines| lines.join("\n"))
+            .unwrap_or_default();
         if let Ok(mut slot) = app.state::<BridgeState>().process.lock() {
             if let Some(mut process) = slot.take() {
                 let _ = process.child.kill();
                 let _ = process.child.wait();
             }
         }
-        return Err(Problem::Exited(if detail.is_empty() { "no output".into() } else { detail }));
+        return Err(Problem::Exited(if detail.is_empty() {
+            "no output".into()
+        } else {
+            detail
+        }));
     }
 
     // Keep draining stdout so the bridge never blocks on a full pipe.
@@ -230,12 +249,16 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
 /// PRISMATIX_BRIDGE_DIR overrides both.
 fn bridge_directory(app: &AppHandle) -> Option<PathBuf> {
     let has_server = |dir: &Path| dir.join("server.ts").is_file();
-    if let Some(dir) = env::var_os("PRISMATIX_BRIDGE_DIR").map(|dir| without_verbatim_prefix(PathBuf::from(dir))) {
+    if let Some(dir) =
+        env::var_os("PRISMATIX_BRIDGE_DIR").map(|dir| without_verbatim_prefix(PathBuf::from(dir)))
+    {
         if has_server(&dir) {
             return Some(dir);
         }
     }
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(|repo| repo.join("bridge"));
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|repo| repo.join("bridge"));
     if tauri::is_dev() {
         if let Some(dir) = source.as_ref().filter(|dir| has_server(dir)) {
             return Some(dir.clone());
@@ -310,7 +333,11 @@ fn find_node(app: &AppHandle) -> Result<Node, Problem> {
         if major(&version) < MIN_NODE_MAJOR {
             return Err(Problem::NodeOutdated { version, path });
         }
-        return Ok(Node { path, version, source: NodeSource::Explicit });
+        return Ok(Node {
+            path,
+            version,
+            source: NodeSource::Explicit,
+        });
     }
     let wants_system = env::var_os(SYSTEM_NODE_VAR).is_some_and(|value| value == "1");
     if !wants_system {
@@ -319,21 +346,38 @@ fn find_node(app: &AppHandle) -> Result<Node, Problem> {
                 continue;
             }
             match node_version(&path) {
-                Some(version) => return Ok(Node { path, version, source: NodeSource::Bundled }),
-                None => applog::line(format!("bridge: bundled node at {} does not run", path.display())),
+                Some(version) => {
+                    return Ok(Node {
+                        path,
+                        version,
+                        source: NodeSource::Bundled,
+                    })
+                }
+                None => applog::line(format!(
+                    "bridge: bundled node at {} does not run",
+                    path.display()
+                )),
             }
         }
     }
     if wants_system || tauri::is_dev() {
         let (path, version) = find_system_node()?;
-        return Ok(Node { path, version, source: NodeSource::System });
+        return Ok(Node {
+            path,
+            version,
+            source: NodeSource::System,
+        });
     }
     Err(Problem::BundledNodeMissing)
 }
 
 /// <resources>/node, and in development the fetched copy in src-tauri/node-runtime.
 fn bundled_node_candidates(app: &AppHandle) -> Vec<PathBuf> {
-    let executable = if cfg!(windows) { PathBuf::from("node.exe") } else { Path::new("bin").join("node") };
+    let executable = if cfg!(windows) {
+        PathBuf::from("node.exe")
+    } else {
+        Path::new("bin").join("node")
+    };
     let mut roots: Vec<PathBuf> = Vec::new();
     if let Ok(resources) = app.path().resource_dir() {
         roots.push(without_verbatim_prefix(resources.join("node")));
@@ -341,7 +385,10 @@ fn bundled_node_candidates(app: &AppHandle) -> Vec<PathBuf> {
     if tauri::is_dev() {
         roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("node-runtime"));
     }
-    roots.into_iter().map(|root| root.join(&executable)).collect()
+    roots
+        .into_iter()
+        .map(|root| root.join(&executable))
+        .collect()
 }
 
 /// The first Node.js >= 24 on PATH or in a usual install location. Apps started
@@ -360,7 +407,10 @@ fn find_system_node() -> Result<(PathBuf, String), Problem> {
             if major(&version) >= MIN_NODE_MAJOR {
                 return Some((candidate, version));
             }
-            if outdated.as_ref().map_or(true, |(best, _)| major(&version) > major(best)) {
+            if outdated
+                .as_ref()
+                .map_or(true, |(best, _)| major(&version) > major(best))
+            {
                 outdated = Some((version, candidate));
             }
             None
@@ -383,7 +433,9 @@ fn find_system_node() -> Result<(PathBuf, String), Problem> {
 /// their profile (nvm, fnm and friends set PATH there).
 #[cfg(not(windows))]
 fn login_shell_node() -> Option<PathBuf> {
-    let shell = env::var_os("SHELL").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/bin/zsh"));
+    let shell = env::var_os("SHELL")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/bin/zsh"));
     let output = Command::new(shell)
         .args(["-ilc", "command -v node"])
         .stdin(Stdio::null())
@@ -391,12 +443,19 @@ fn login_shell_node() -> Option<PathBuf> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
-    text.lines().map(str::trim).filter(|line| line.starts_with('/')).last().map(PathBuf::from)
+    text.lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with('/'))
+        .last()
+        .map(PathBuf::from)
 }
 
 fn node_version(node: &Path) -> Option<String> {
     let mut command = Command::new(node);
-    command.arg("--version").stdin(Stdio::null()).stderr(Stdio::null());
+    command
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -408,14 +467,26 @@ fn node_version(node: &Path) -> Option<String> {
 }
 
 fn major(version: &str) -> u32 {
-    version.trim_start_matches('v').split('.').next().and_then(|part| part.parse().ok()).unwrap_or(0)
+    version
+        .trim_start_matches('v')
+        .split('.')
+        .next()
+        .and_then(|part| part.parse().ok())
+        .unwrap_or(0)
 }
 
 /// Highest-versioned child directory named like `v24.1.0` / `24.1.0`.
 fn newest_version_dir(parent: &Path) -> Option<PathBuf> {
     let key = |name: &str| -> Option<(u32, u32, u32)> {
-        let mut parts = name.trim_start_matches('v').split('.').map(|part| part.parse::<u32>().ok());
-        Some((parts.next()??, parts.next().flatten().unwrap_or(0), parts.next().flatten().unwrap_or(0)))
+        let mut parts = name
+            .trim_start_matches('v')
+            .split('.')
+            .map(|part| part.parse::<u32>().ok());
+        Some((
+            parts.next()??,
+            parts.next().flatten().unwrap_or(0),
+            parts.next().flatten().unwrap_or(0),
+        ))
     };
     std::fs::read_dir(parent)
         .ok()?
@@ -446,7 +517,9 @@ fn node_candidates() -> Vec<PathBuf> {
         if let Some(dir) = var("NVM_SYMLINK") {
             candidates.push(dir.join(executable));
         }
-        if let Some(dir) = var("NVM_HOME").or_else(|| var("APPDATA").map(|appdata| appdata.join("nvm"))) {
+        if let Some(dir) =
+            var("NVM_HOME").or_else(|| var("APPDATA").map(|appdata| appdata.join("nvm")))
+        {
             if let Some(newest) = newest_version_dir(&dir) {
                 candidates.push(newest.join(executable));
             }
@@ -454,14 +527,32 @@ fn node_candidates() -> Vec<PathBuf> {
         if let Some(local) = var("LOCALAPPDATA") {
             candidates.push(local.join("Programs").join("nodejs").join(executable));
             candidates.push(local.join("Volta").join("bin").join(executable));
-            candidates.push(local.join("fnm").join("aliases").join("default").join(executable));
+            candidates.push(
+                local
+                    .join("fnm")
+                    .join("aliases")
+                    .join("default")
+                    .join(executable),
+            );
         }
         if let Some(appdata) = var("APPDATA") {
-            candidates.push(appdata.join("fnm").join("aliases").join("default").join(executable));
+            candidates.push(
+                appdata
+                    .join("fnm")
+                    .join("aliases")
+                    .join("default")
+                    .join(executable),
+            );
         }
         if let Some(home) = var("USERPROFILE") {
             for app in ["nodejs", "nodejs-lts"] {
-                candidates.push(home.join("scoop").join("apps").join(app).join("current").join(executable));
+                candidates.push(
+                    home.join("scoop")
+                        .join("apps")
+                        .join(app)
+                        .join("current")
+                        .join(executable),
+                );
             }
             candidates.push(home.join("scoop").join("shims").join(executable));
         }
@@ -472,15 +563,27 @@ fn node_candidates() -> Vec<PathBuf> {
 
     #[cfg(not(windows))]
     {
-        for dir in ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/usr/bin", "/snap/bin"] {
+        for dir in [
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "/opt/local/bin",
+            "/usr/bin",
+            "/snap/bin",
+        ] {
             candidates.push(Path::new(dir).join(executable));
         }
         if let Some(home) = var("HOME") {
             candidates.push(home.join(".volta/bin").join(executable));
             candidates.push(home.join(".asdf/shims").join(executable));
             candidates.push(home.join(".local/share/mise/shims").join(executable));
-            candidates.push(home.join(".local/share/fnm/aliases/default/bin").join(executable));
-            candidates.push(home.join("Library/Application Support/fnm/aliases/default/bin").join(executable));
+            candidates.push(
+                home.join(".local/share/fnm/aliases/default/bin")
+                    .join(executable),
+            );
+            candidates.push(
+                home.join("Library/Application Support/fnm/aliases/default/bin")
+                    .join(executable),
+            );
             if let Some(newest) = newest_version_dir(&home.join(".nvm/versions/node")) {
                 candidates.push(newest.join("bin").join(executable));
             }
@@ -492,7 +595,9 @@ fn node_candidates() -> Vec<PathBuf> {
 // Telling the user ---------------------------------------------------------------
 
 fn report(app: &AppHandle, problem: Problem) {
-    let log_hint = applog::path().map(|path| format!("\n\nDetails are in {}", path.display())).unwrap_or_default();
+    let log_hint = applog::path()
+        .map(|path| format!("\n\nDetails are in {}", path.display()))
+        .unwrap_or_default();
     let (title, message, offer_download) = match &problem {
         Problem::NodeMissing => (
             "Node.js is required",

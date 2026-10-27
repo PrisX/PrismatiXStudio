@@ -7,6 +7,8 @@ import {flowMessages} from "@/lib/i18n/messages/flow";
 import {useProject} from "@/lib/project/store";
 import type {GraphScene, LabelNodeInfo} from "@/lib/flow/graph";
 import {sceneWidth, labelNodeWidth, labelHasBadges, labelHeight} from "@/lib/flow/layout";
+import {isLowDetail} from "@/lib/flow/lod";
+import {estimateSceneSize} from "./build";
 import {useFlowUi} from "../ui";
 import {openInStory, playFrom, renameChapterTitle, retitleScene} from "../actions";
 
@@ -221,7 +223,44 @@ function HoverTools({id, kind, onOpen, onPlay}: {id: string; kind: "scene" | "la
   );
 }
 
-export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<SceneFlowNode>) {
+const lowDetail = (state: {transform: [number, number, number]}) => isLowDetail(state.transform[2]);
+
+/**
+ * A scene far zoomed out (the whole of a big project in view): its title and
+ * kind colour on a card of the same size, with just the two anchors its
+ * connections attach to. A third of the elements of the full face.
+ */
+function SceneNodeLow({data, selected}: NodeProps<SceneFlowNode>) {
+  const {scene, expanded, emphasis} = data;
+  const problem = scene.missingRequired.length > 0 || data.missingFile;
+  const tint = scene.entry ? "var(--cat-flow)" : scene.endsStory ? "var(--cat-effect)" : data.uiEntry ? "var(--cat-system)" : undefined;
+  return (
+    <div
+      className={cn(
+        "relative flex items-center rounded-lg border px-5 text-left",
+        selected ? nodeSelected : problem ? "border-danger/55" : tint ? "" : "border-edge-strong",
+        !tint && "bg-surface-2",
+        emphasisClass[emphasis],
+      )}
+      style={{
+        width: sceneWidth,
+        height: estimateSceneSize(scene, expanded, data.missingFile).height,
+        ...(tint && !selected && !problem ? {background: `color-mix(in oklab, ${tint} 16%, #0a0a0a)`, borderColor: `color-mix(in oklab, ${tint} 42%, transparent)`} : undefined),
+      }}
+    >
+      <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: headerHandleTop}} />
+      <span className="min-w-0 flex-1 truncate text-[34px] leading-[44px] font-semibold tracking-[-0.01em] text-foreground">{scene.title}</span>
+      <Handle type="source" position={Position.Right} id="out" style={{top: headerHandleTop}} />
+    </div>
+  );
+}
+
+export const SceneNode = memo(function SceneNode(props: NodeProps<SceneFlowNode>) {
+  const low = useStore(lowDetail);
+  return low ? <SceneNodeLow {...props} /> : <SceneNodeFull {...props} />;
+});
+
+function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
   const t = useT(flowMessages);
   const {scene, expanded, emphasis, rows} = data;
   const toggleExpanded = useFlowUi((state) => state.toggleExpanded);
@@ -317,7 +356,7 @@ export const SceneNode = memo(function SceneNode({data, selected}: NodeProps<Sce
       <Handle type="source" position={Position.Right} id="out" style={{top: headerHandleTop}} />
     </div>
   );
-});
+}
 
 export const ChapterNode = memo(function ChapterNode({data, selected, width, height}: NodeProps<ChapterFlowNode>) {
   const t = useT(flowMessages);

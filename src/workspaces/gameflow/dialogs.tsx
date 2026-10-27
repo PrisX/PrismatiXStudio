@@ -14,7 +14,7 @@ import {useGameflowUi} from "./ui";
 import {createFlowScreen, freeRoute} from "./actions";
 import {rowOf, setRowTarget} from "./connect";
 
-// A new screen from Game flow: the same Studio screen the Screens workspace
+// A new screen from Screen flow: the same Studio screen the Screens workspace
 // makes (layout, generated TSX, registered route), optionally added as a
 // startup screen or reached from the row it was dragged from, all as one step.
 

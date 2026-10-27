@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {isMainThread, parentPort} from "node:worker_threads";
-import {checkStory, resetStoryCaches} from "./story-check.ts";
+import {checkStory, feedStoryChange, resetStoryCaches, setStoryFeed} from "./story-check.ts";
 
 // The worker behind story-workers.ts: Story work that parses or compiles
 // whole scenes with the Authoring SDK runs here, off the bridge's one thread,
@@ -55,9 +55,16 @@ export type Job =
   | {id: number; kind: "check"; params: Parameters<typeof checkStory>[0]; sdkPath: string}
   | {id: number; kind: "sync"; params: SyncParams; sdkPath: string};
 
+/** What the bridge tells the worker about the project files it watches (watch-feed.ts). */
+export type WorkerMessage =
+  | {kind: "feed-watching"; root: string; on: boolean}
+  | {kind: "feed-change"; root: string; relative: string | null};
+
 if (!isMainThread && parentPort) {
   const port = parentPort;
-  port.on("message", async (job: Job) => {
+  port.on("message", async (job: Job | WorkerMessage) => {
+    if (job.kind === "feed-watching") return setStoryFeed(job.root, job.on);
+    if (job.kind === "feed-change") return feedStoryChange(job.root, job.relative);
     try {
       const result = job.kind === "check" ? await checkStory(job.params, job.sdkPath) : await computeIdsSync(job.params, job.sdkPath);
       port.postMessage({id: job.id, result});

@@ -17,6 +17,7 @@ PrismatiXStudio/
 │   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
 │   ├── story-check.ts      live Story check, cached per scene (runs in the Story worker)
 │   ├── story-workers.ts    Story worker threads (story-worker.ts): SDK work off the HTTP thread
+│   ├── watch-feed.ts       the one recursive project watch (fs.watch) and the feed the Story worker follows
 │   └── methods-<area>.ts   optional per-area methods, merged automatically
 ├── src-tauri/              Rust shell: window, dialogs, starts the bridge
 ├── src/
@@ -32,6 +33,8 @@ PrismatiXStudio/
 │   │   ├── story/          Story model: parse/serialize, catalog, edit, analyze, stage simulation
 │   │   ├── i18n/           defineMessages/useT and one message table per area
 │   │   ├── commands.ts     command registry + global shortcuts
+│   │   ├── workspace-tiers.ts  Simple/Full workspace sets, shortcut table and aliases (pure)
+│   │   ├── workspace-mode.ts   the saved mode (Studio settings.json)
 │   │   ├── nav.ts          active workspace and cross-workspace "reveal"
 │   │   └── play.ts         native Preview process (prismatix dev)
 │   └── workspaces/<id>/    one folder per workspace, lazy-loaded
@@ -48,6 +51,7 @@ pnpm tauri dev       # the desktop app (starts Vite if needed, and its own bridg
 pnpm tauri build     # installers in src-tauri/target/release/bundle
 pnpm fetch-node      # the bundled Node.js (tauri dev/build run it themselves)
 pnpm sync:sdk-schema # refresh src/lib/story/sdk-schema.generated.json from the engine SDK
+pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and build run it)
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first and
@@ -117,7 +121,10 @@ src-tauri/icons/app-icon.png`.
   columns, identical keys). Never hard-code UI text in components.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
-  Global keys already taken: mod+1…9, mod+shift+5, mod+, (workspaces), mod+k, mod+shift+p,
+  Global keys already taken: mod+1…9, mod+shift+9, mod+, (workspaces: Story, Cast,
+  Assets, Play, Ship, Story map, Screens, Screen flow, Motion, Extensions, Project;
+  `lib/workspace-tiers.ts` is the table, and mod+shift+5 stays an alias of the Screen
+  flow for one release), mod+k, mod+shift+p,
   mod+s, mod+shift+b (validate), F5 / shift+F5 (play). A workspace may reuse a
   global key only while focus is inside its own canvas (Screens uses mod+1 for
   100% zoom on its canvas); plain-letter shortcuts likewise act only when the

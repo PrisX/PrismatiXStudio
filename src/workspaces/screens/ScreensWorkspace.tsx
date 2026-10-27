@@ -1119,7 +1119,7 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
             <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
             <ToolbarDivider />
             <OpenExternalButton path={tsxPath} line={selectedLine} label={t("cmd.openTsx")} />
-            <IconButton icon={Play} label={entry.route ? `${t("cmd.play")} · ${entry.route}` : t("cmd.playTitle")} active={play.status === "running"}
+            <IconButton icon={Play} label={entry.route ? `${t("cmd.playLive")} · ${entry.route}` : t("cmd.playTitle")} active={play.status === "running"}
               onClick={() => void (play.status === "running" ? play.stop() : play.start(entry.route ? {route: entry.route} : {}))} />
           </div>
         </header>

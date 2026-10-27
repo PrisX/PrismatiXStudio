@@ -2,6 +2,7 @@ import {existsSync, readdirSync, statSync, watch, type FSWatcher} from "node:fs"
 import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
+import {isIgnoredWatchPath} from "./watch-feed.ts";
 
 // Live diagnostics for one Story while it is being written. The scene is
 // compiled the way the CLI compiles it (compileStoryProject with the
@@ -121,8 +122,9 @@ const caseless = process.platform === "win32" || process.platform === "darwin";
 const fileKey = (file: string) => caseless ? path.resolve(file).toLowerCase() : path.resolve(file);
 const inside = (key: string, folder: string) => key.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep);
 /**
- * Windows and macOS watch a project as one tree (one handle on its root, as
- * the bridge's own watch does): a watch on a folder inside would stop that
+ * Without the bridge's feed (a script, a test, a project the page has not
+ * asked the bridge to watch), Windows and macOS watch a project as one tree
+ * (one handle on its root): a watch on a folder inside would stop that
  * folder's parent from being renamed or moved to the trash on Windows. Linux
  * watches each folder that holds a file the check reads (a recursive watch
  * there is one inotify watch per folder, node_modules included).
@@ -135,10 +137,18 @@ const maxWatches = 64;
  * the watch reports a change to that file or a folder above it, or loses
  * track (a change without a name, an error); files no watch covers are
  * stat'ed every time.
+ *
+ * In the bridge the watch is the bridge's own, one recursive watch per open
+ * project, whose events arrive through `feed` and `setFed` (watch-feed.ts):
+ * it covers the project except what `isIgnoredWatchPath` skips. Only a project
+ * without that feed gets watches of this class's own.
  */
-class Stamps {
+export class Stamps {
   /** Watched folder (a project root, or on Linux a folder) -> its watch; null: it failed. */
   private watches = new Map<string, FSWatcher | null>();
+  /** Projects whose changes the bridge feeds in: root key -> the root as given. */
+  private fed = new Map<string, string>();
+  private current: string | null = null;
   private stamps = new Map<string, Stamp>();
   /** Counts reported changes per file, so a stat racing a change is not trusted. */
   private changes = new Map<string, number>();
@@ -153,6 +163,34 @@ class Stamps {
   private changed(key: string) {
     this.forget(key);
     for (const known of [...this.trusted]) if (inside(known, key)) this.forget(known);
+  }
+
+  /** The bridge started (or stopped) watching a project; its changes now arrive through `feed`. */
+  setFed(root: string, on: boolean) {
+    const key = fileKey(root);
+    if (on === this.fed.has(key)) return;
+    if (on) {
+      this.fed.set(key, root);
+      // This class's own watches of that project are no longer needed.
+      for (const [folder, watcher] of this.watches) {
+        if (folder !== key && !inside(folder, key)) continue;
+        watcher?.close();
+        this.watches.delete(folder);
+      }
+      if (this.current === key) this.current = null;
+    } else {
+      this.fed.delete(key);
+      if (this.current === key) this.current = null;
+    }
+    // Changes before the switch were reported to the other watch.
+    this.changed(key);
+  }
+
+  /** A change the bridge's watch reported; null: it lost track of what changed. */
+  feed(root: string, relative: string | null) {
+    const key = fileKey(root);
+    if (!this.fed.has(key)) return;
+    this.changed(relative === null || relative === "" ? key : fileKey(path.join(root, ...relative.split("/"))));
   }
 
   private watch(folder: string, recursive: boolean): boolean {
@@ -178,18 +216,33 @@ class Stamps {
 
   /** Watches a project's tree (Windows, macOS), closing the trees of projects checked before it. */
   project(root: string) {
-    if (!watchTrees) return;
     const key = fileKey(root);
+    if (this.fed.has(key)) {
+      // Fed projects need no watch of ours; an earlier project's tree can go.
+      if (this.current !== key) this.closeWatches();
+      this.current = key;
+      return;
+    }
+    if (!watchTrees) return;
     if (this.watches.has(key)) return;
+    this.closeWatches();
+    this.current = key;
+    this.watch(key, true);
+  }
+
+  private closeWatches() {
     for (const [folder, watcher] of this.watches) {
       watcher?.close();
       this.watches.delete(folder);
     }
     this.trusted.clear();
-    this.watch(key, true);
   }
 
-  private covered(key: string): boolean {
+  private covered(key: string, file: string): boolean {
+    for (const [folder, root] of this.fed) {
+      if (!inside(key, folder)) continue;
+      return !isIgnoredWatchPath(path.relative(root, file).split(path.sep).join("/"));
+    }
     if (!watchTrees) return this.watch(path.dirname(key), false);
     for (const [folder, watcher] of this.watches) if (watcher && inside(key, folder)) return true;
     return false;
@@ -200,7 +253,7 @@ class Stamps {
     const known = this.stamps.get(key);
     if (known && this.trusted.has(key)) return known;
     // Watch first, then stat: a change after the watch starts is reported.
-    const watching = this.covered(key);
+    const watching = this.covered(key, file);
     const before = this.changes.get(key) ?? 0;
     let value: Stamp;
     try {
@@ -223,6 +276,8 @@ class Stamps {
   close() {
     for (const watcher of this.watches.values()) watcher?.close();
     this.watches.clear();
+    this.fed.clear();
+    this.current = null;
     this.trusted.clear();
     this.stamps.clear();
   }
@@ -497,6 +552,16 @@ const portraitDocuments = new Map<string, {text: string; value: unknown}>();
 let portraitMemo: {model: Model; texts: (string | undefined)[]; index: unknown} | undefined;
 /** Whether the files a scene names exist, for one model (its key covers the file-list revision). */
 let existing: {model: Model; files: Map<string, boolean>} | undefined;
+
+/** The bridge started or stopped watching a project: its changes now come through `feedStoryChange`. */
+export function setStoryFeed(root: string, on: boolean) {
+  stamps.setFed(root, on);
+}
+
+/** A change the bridge's watch reported in a project (a path relative to it; null: it lost track). */
+export function feedStoryChange(root: string, relative: string | null) {
+  stamps.feed(root, relative);
+}
 
 /** Forgets every cached file and model, and stops watching (tests, a worker closing). */
 export function resetStoryCaches() {
