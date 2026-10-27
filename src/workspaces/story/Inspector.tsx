@@ -17,6 +17,7 @@ import type {
 import {withChanges} from "@/lib/story/parse";
 import {simulateStage} from "@/lib/story/stage";
 import {StageView} from "@/components/stage/StageView";
+import {PreviewSurface} from "@/components/preview/PreviewSurface";
 import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/primitives";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -132,40 +133,45 @@ export function Inspector({path}: {path: string | null}) {
           </div>
         )}
       </div>
-      <StageThumbnail blocks={blocks} index={index} line={lineStart + 1} />
+      <StageThumbnail path={path} blocks={blocks} index={index} line={lineStart + 1} />
     </div>
     </TabPicks>
   );
 }
 
-function StageThumbnail({blocks, index, line}: {blocks: StoryBlock[]; index: number; line: number}) {
+function StageThumbnail({path, blocks, index, line}: {path: string; blocks: StoryBlock[]; index: number; line: number}) {
   const t = useT(story);
   const resolve = useResolveStoryAsset();
+  const rel = useProject((state) => state.rel);
   const state = useMemo(() => simulateStage(blocks, index), [blocks, index]);
   // Nothing drawable at this line (no background, layer, character or text):
   // say so in the frame instead of showing a bare black box.
   const empty = !(state.background && resolve("bg", state.background.asset)) &&
     !state.images.some((image) => resolve("bg", image.asset)) &&
     state.characters.length === 0 && !state.dialogue && !(state.nvl && state.nvl.length > 0);
+  const target = useMemo(() => ({story: {sourceUri: rel(path), line}}), [rel, path, line]);
+  // The engine draws the line itself; the Studio's sketch shows at once and
+  // stays when the engine view is unavailable.
+  const sketch = empty ? (
+    <div className="well flex size-full flex-col items-center justify-center gap-2 px-4 text-center">
+      <span className="flex size-8 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
+        <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
+      </span>
+      <div className="space-y-0.5">
+        <p className="text-xs font-medium text-foreground">{t("inspector.stageEmpty", {line})}</p>
+        <p className="text-2xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
+      </div>
+    </div>
+  ) : (
+    <StageView state={state} className="size-full" />
+  );
   return (
     <div data-tour="story-stage" className="hairline-t shrink-0 p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-xs font-semibold text-foreground">{t("inspector.stage")}</span>
         <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
-      {empty ? (
-        <div className="well flex aspect-video w-full flex-col items-center justify-center gap-2 rounded-md px-4 text-center">
-          <span className="flex size-8 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
-            <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
-          </span>
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-foreground">{t("inspector.stageEmpty", {line})}</p>
-            <p className="text-2xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
-          </div>
-        </div>
-      ) : (
-        <StageView state={state} className="aspect-video w-full overflow-hidden rounded-md bg-black/60 ring-1 ring-white/10" />
-      )}
+      <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
     </div>
   );
 }
