@@ -11,6 +11,10 @@ PrismatiXStudio/
 │   ├── server.ts           routes /bridge/rpc, /bridge/events (SSE), /bridge/file
 │   ├── transfer.ts         PUT /bridge/fs/write: raw file bytes, streamed to disk
 │   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
+│   ├── atomic.ts           atomic writes (hidden .pxtmp temp file, rename retried while locked)
+│   ├── http-guard.ts       Host/Origin/token checks and byte ranges for every request
+│   ├── access.ts           which folders /bridge/file serves (projects, Studio, engine, grants)
+│   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
 │   └── methods-<area>.ts   optional per-area methods, merged automatically
 ├── src-tauri/              Rust shell: window, dialogs, starts the bridge
 ├── src/
@@ -74,6 +78,10 @@ and Project → About show which Node runs, from where.
 log to `studio.log` in the app log folder (`%LOCALAPPDATA%\com.prismatix.studio\logs`,
 `~/Library/Logs/com.prismatix.studio`). The window is frameless on Windows (Mica,
 Acrylic on Windows 10) and uses the overlay title bar with vibrancy on macOS.
+The desktop window's CSP (`src-tauri/tauri.conf.json`) allows scripts from the
+app and `blob:` plus inline ones (extension sandboxes are `srcdoc` frames, which
+inherit it), connections to the bridge (`http://127.0.0.1:*`) and Tauri IPC,
+images from https, and nothing framed. Add an origin there before loading from it.
 The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
 src-tauri/icons/app-icon.png`.
 
@@ -82,6 +90,18 @@ src-tauri/icons/app-icon.png`.
 - **Files are the truth.** Read and write project files through `useProject`
   (`loadText`, `setText` autosaves after 700 ms, `writeJson`, `updateManifest`).
   Never keep a second copy of project state that can drift; derive views.
+  Saves of one document never overlap; a failed save stays dirty and is
+  retried; a file changed on disk under unsaved edits is in `conflict` and is
+  not autosaved until the author keeps one version (`ConflictBanner` above a
+  document editor, `resolveConflict`). An editor that holds typing before
+  calling `setText` registers its flush with `registerPendingEdits`.
+- **File URLs** (`fileUrl`, `fs.readBytes`) are served only from open and recent
+  projects, the Studio and engine folders and paths granted with
+  `grantFileAccess` (`pickFiles`, `pickFolder` and `onFileDrop` grant what they
+  return). Grant a path from a setting before showing it.
+- **Opening things**: `shell.openUrl` (http/https only), `shell.open`,
+  `shell.edit`. Never build a command line for cmd.exe in the bridge; use
+  `bridge/shell-safety.ts`.
 - **Structural project changes go through the CLI** when the CLI has a command
   for them (`add scene`, `add character`, `eject ui`, `ids --sync`), via
   `cli.exec` / `cli.run`, then `useProject.getState().reload()`.
