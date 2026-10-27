@@ -24,6 +24,7 @@ import {createServer, type IncomingMessage, type ServerResponse} from "node:http
 import {randomBytes} from "node:crypto";
 import {createReadStream} from "node:fs";
 import {stat} from "node:fs/promises";
+import {pipeline} from "node:stream/promises";
 import path from "node:path";
 import {readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
@@ -151,12 +152,25 @@ async function serveFile(url: URL, request: IncomingMessage, response: ServerRes
     const {start, end} = answer;
     response.writeHead(206, {...headers, "Content-Range": `bytes ${start}-${end}/${info.size}`, "Content-Length": end - start + 1});
     if (head) response.end();
-    else createReadStream(file, {start, end}).pipe(response);
+    else await sendFile(createReadStream(file, {start, end}), response);
     return;
   }
   response.writeHead(200, {...headers, "Content-Length": info.size});
   if (head) response.end();
-  else createReadStream(file).pipe(response);
+  else await sendFile(createReadStream(file), response);
+}
+
+/**
+ * Streams a file into a response and closes it however the response ends: a
+ * request the page abandons (a worker that is stopped mid-load) must not keep
+ * the file open, or Windows refuses to move or delete its folder.
+ */
+async function sendFile(stream: ReturnType<typeof createReadStream>, response: ServerResponse) {
+  try {
+    await pipeline(stream, response);
+  } catch {
+    stream.destroy();
+  }
 }
 
 // Requests that may write (RPC calls, transfers) still running; the bridge

@@ -1,0 +1,48 @@
+// The messages between the page and the engine host (core.ts), in both
+// directions. Types only, so tests and the worker share them without the DOM.
+
+import type {PreviewDiagnostic, PreviewEvent, RuntimeFocus} from "./protocol.ts";
+
+/** A file of the compiled game: where it goes under /project and where to fetch it. */
+export interface CoreFile {
+  path: string;
+  url: string;
+  sha256: string;
+}
+
+export type CoreRequest =
+  // wasm: a compiled WebAssembly.Module (or its bytes); canvas: an OffscreenCanvas
+  // (in a worker) or an HTMLCanvasElement. Typed loosely so this file needs no DOM types.
+  | {op: "boot"; moduleText: string; wasm: object; logical: {width: number; height: number}; canvas?: object}
+  | {op: "load"; files: CoreFile[]; runtimeIr: string; sourceMap: string}
+  | {op: "apply"; uiScene?: unknown; uiComponents?: unknown[]}
+  | {op: "seek"; sourceUri: string; line: number; play?: boolean}
+  | {op: "control"; command: string; payload?: Record<string, unknown>}
+  | {op: "pointer"; x: number; y: number}
+  | {op: "resize"; width: number; height: number; dpr: number}
+  | {op: "render"}
+  | {op: "animate"; on: boolean}
+  | {op: "dispose"};
+
+export interface CoreReply {
+  ok: boolean;
+  events: PreviewEvent[];
+  diagnostics: PreviewDiagnostic[];
+  focus: RuntimeFocus | null;
+  /** The last frame drawn, when this request drew one. */
+  frame?: {serial: number; width: number; height: number; ms: number};
+  /** Milliseconds this request took inside the host. */
+  ms: number;
+  /** Why it failed, when not a Preview diagnostic. */
+  error?: string;
+  /** seek: the operation and the choices that reached it. */
+  operationIndex?: number;
+  branchPath?: number[];
+  /** seek: the line comes before the story's first stop, so this is the story's start. */
+  startedOver?: boolean;
+  /** load: files fetched (not already in place) and their bytes. */
+  fetched?: {files: number; bytes: number};
+  /** load: whether the game's pictures, sounds or fonts changed (the host must start again). */
+  restart?: boolean;
+}
+

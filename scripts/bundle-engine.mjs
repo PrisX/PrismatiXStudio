@@ -1,7 +1,7 @@
 // Puts a PrismatiX engine inside the Studio, for a build whose users install
 // nothing else (a test build for friends, before the packages are on npm):
 //
-//   node scripts/bundle-engine.mjs --packages <folder of the engine's npm tarballs>
+//   node scripts/bundle-engine.mjs --packages <folder of the engine's npm tarballs> [--preview <folder>]
 //   pnpm tauri build --config src-tauri/tauri.engine.conf.json
 //
 // The tarballs come from the engine's `node scripts/assemble-release.mjs
@@ -13,20 +13,28 @@
 //              project's tools from them instead of the registry.
 //   tools/     those packages installed (with their npm dependencies), the CLI
 //              the Studio runs when no project has one yet (create).
+//   preview/   with --preview: the engine's WASM Preview of the same version
+//              (prismatix-preview.mjs/.wasm and preview-contract.json, from the
+//              engine's `pnpm run build:wasm-preview -- --package <folder>`), which
+//              draws the Studio's engine view (bridge/methods-preview.ts).
 // The install uses the Node and npm the Studio ships (scripts/fetch-node.mjs).
 
 import {spawnSync} from "node:child_process";
-import {copyFile, mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {copyFile, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import path from "node:path";
 
 const repo = path.resolve(import.meta.dirname, "..");
 const output = path.join(repo, "src-tauri", "engine-bundle");
 const nodeRoot = path.join(repo, "src-tauri", "node-runtime");
 
-const flag = process.argv.indexOf("--packages");
-const source = flag >= 0 ? process.argv[flag + 1] : undefined;
+const option = (name) => {
+  const index = process.argv.indexOf(`--${name}`);
+  return index >= 0 ? process.argv[index + 1] : undefined;
+};
+const source = option("packages");
+const previewSource = option("preview");
 if (!source) {
-  console.error("usage: node scripts/bundle-engine.mjs --packages <folder of prismatix-*.tgz>");
+  console.error("usage: node scripts/bundle-engine.mjs --packages <folder of prismatix-*.tgz> [--preview <WASM Preview folder>]");
   process.exit(2);
 }
 
@@ -52,7 +60,20 @@ await writeFile(path.join(tools, "package.json"), `${JSON.stringify({
   name: "prismatix-studio-engine", private: true,
   dependencies: Object.fromEntries(wanted.map((name, index) => [`@prismatix/${name}`, `file:../packages/${names[index]}`])),
 }, null, 2)}\n`);
+if (previewSource) {
+  // The engine view must be the same engine version as the CLI it ships with.
+  const contract = JSON.parse(await readFile(path.join(previewSource, "preview-contract.json"), "utf8"));
+  if (contract.engineVersion !== version)
+    throw new Error(`${previewSource} is the WASM Preview of engine ${contract.engineVersion ?? "(unknown)"}, not ${version}`);
+  if (!contract.surfaces?.includes("memory"))
+    throw new Error(`${previewSource} is a WASM Preview without the memory surface the Studio draws with`);
+  const preview = path.join(output, "preview");
+  await mkdir(preview, {recursive: true});
+  for (const name of ["prismatix-preview.mjs", "prismatix-preview.wasm", "preview-contract.json"])
+    await copyFile(path.join(previewSource, name), path.join(preview, name));
+}
+
 const install = spawnSync(node, [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--no-package-lock"],
   {cwd: tools, stdio: "inherit"});
 if (install.status !== 0) throw new Error(`npm install failed (${install.status ?? install.signal})`);
-console.log(`Bundled PrismatiX ${version} (${host}) into ${path.relative(repo, output)}`);
+console.log(`Bundled PrismatiX ${version} (${host})${previewSource ? " with its WASM Preview" : ""} into ${path.relative(repo, output)}`);

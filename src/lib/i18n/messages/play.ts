@@ -4,6 +4,8 @@ export const play = defineMessages({
   zh: {
     "title": "試玩",
 
+    "nav.live": "即時預覽",
+    "nav.live.hint": "引擎在 Studio 裡直接播放，存檔即重載",
     "nav.storyboard": "分鏡試玩",
     "nav.storyboard.hint": "在 Studio 裡逐行播放、拖曳時間軸",
     "nav.console": "預覽主控台",
@@ -210,6 +212,8 @@ export const play = defineMessages({
   en: {
     "title": "Play",
 
+    "nav.live": "Live preview",
+    "nav.live.hint": "The engine plays it inside the Studio; reloads on save",
     "nav.storyboard": "Storyboard",
     "nav.storyboard.hint": "Play line by line in the Studio and scrub",
     "nav.console": "Preview console",

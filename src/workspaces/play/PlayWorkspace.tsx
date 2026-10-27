@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from "react";
-import {Clapperboard, FlaskConical, Save, SquareTerminal, type LucideIcon} from "lucide-react";
+import {Clapperboard, FlaskConical, MonitorPlay, Save, SquareTerminal, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
@@ -11,21 +11,23 @@ import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitive
 import {PreviewControl} from "./PreviewControl";
 import {ConsoleView} from "./ConsoleView";
 import {StoryboardView} from "./StoryboardView";
+import {LiveView} from "./LiveView";
 import {JourneysView} from "./JourneysView";
 import {SavesView} from "./SavesView";
 import {useStoryboardTarget} from "./state";
 
-// Play: run the game natively (Preview), scrub through it in the Studio
-// (storyboard), run automated journeys against a QA build, and read saves.
+// Play: run the game natively (Preview), play it with the engine inside the
+// Studio (live), scrub through it (storyboard), run automated journeys
+// against a QA build, and read saves.
 
-export type PlayView = "storyboard" | "console" | "journeys" | "saves";
+export type PlayView = "live" | "storyboard" | "console" | "journeys" | "saves";
 
 const viewKey = "prismatix.play.view";
 
 function initialView(): PlayView {
   try {
     const stored = localStorage.getItem(viewKey);
-    if (stored === "storyboard" || stored === "console" || stored === "journeys" || stored === "saves") return stored;
+    if (stored === "live" || stored === "storyboard" || stored === "console" || stored === "journeys" || stored === "saves") return stored;
   } catch {
     // Storage is optional.
   }
@@ -54,7 +56,7 @@ export default function PlayWorkspace() {
   // Other workspaces open a view ("console", "journeys"...) or a Story place on the storyboard.
   useEffect(() => {
     if (!reveal || reveal.workspace !== "play") return;
-    if (reveal.item === "console" || reveal.item === "journeys" || reveal.item === "saves" || reveal.item === "storyboard") setView(reveal.item);
+    if (reveal.item === "live" || reveal.item === "console" || reveal.item === "journeys" || reveal.item === "saves" || reveal.item === "storyboard") setView(reveal.item);
     if (reveal.path && reveal.path.endsWith(".pxstory")) {
       const scene = useProject.getState().scenes.find((item) => Object.values(item.sources).includes(reveal.path!) || item.path === reveal.path);
       if (scene) {
@@ -68,6 +70,7 @@ export default function PlayWorkspace() {
   const journeys = files.filter((file) => file.kind === "file" && root && file.path.startsWith(`${root}/tests/journeys/`) && /\.(ts|js|mjs)$/u.test(file.path)).length;
 
   const items: {id: PlayView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
+    {id: "live", icon: MonitorPlay, label: t("nav.live"), hint: t("nav.live.hint")},
     {id: "storyboard", icon: Clapperboard, label: t("nav.storyboard"), hint: t("nav.storyboard.hint")},
     {id: "console", icon: SquareTerminal, label: t("nav.console"), hint: t("nav.console.hint"),
       badge: problems > 0 ? <Pill tone="danger">{problems}</Pill> : undefined},
@@ -109,6 +112,7 @@ export default function PlayWorkspace() {
           </nav>
         </PanelBody>
       </Panel>
+      {view === "live" && <LiveView />}
       {view === "storyboard" && <StoryboardView />}
       {view === "console" && <ConsoleView />}
       {view === "journeys" && <JourneysView />}
