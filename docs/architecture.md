@@ -17,6 +17,7 @@ PrismatiXStudio/
 │   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
 │   ├── story-check.ts      live Story check, cached per scene (runs in the Story worker)
 │   ├── story-workers.ts    Story worker threads (story-worker.ts): SDK work off the HTTP thread
+│   ├── watch-feed.ts       the one recursive project watch (fs.watch) and the feed the Story worker follows
 │   └── methods-<area>.ts   optional per-area methods, merged automatically
 ├── src-tauri/              Rust shell: window, dialogs, starts the bridge
 ├── src/

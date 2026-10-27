@@ -2,7 +2,8 @@ import {statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
 import type {CheckResult} from "./story-check.ts";
-import type {Job, SyncOutcome, SyncParams} from "./story-worker.ts";
+import type {Job, SyncOutcome, SyncParams, WorkerMessage} from "./story-worker.ts";
+import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 
 // Runs Story checks and identity syncs in a worker thread (story-worker.ts),
 // one per Authoring SDK, so the bridge's own thread only queues them. Jobs
@@ -10,6 +11,9 @@ import type {Job, SyncOutcome, SyncParams} from "./story-worker.ts";
 // check of the same scene arrives is answered "superseded" and never runs.
 // The SDK's folder is watched: after a rebuild the next job starts a fresh
 // worker, which imports the new SDK (a module, once imported, never reloads).
+// The workers keep no watch of the project's files: the bridge's own watch is
+// forwarded to them (watch-feed.ts), a new worker first told which projects
+// are watched.
 
 type CheckParams = {projectRoot: string; path: string; text: string; revision?: number};
 export type StoryCheckResult = CheckResult | (Omit<CheckResult, "status"> & {status: "superseded"});
@@ -82,7 +86,13 @@ class Pool {
     worker.on("exit", (code) => lost(new Error(`Story worker stopped (${code})`)));
     worker.unref();
     this.worker = worker;
+    for (const root of watchedRoots()) worker.postMessage({kind: "feed-watching", root, on: true} satisfies WorkerMessage);
     return worker;
+  }
+
+  /** Passes the bridge's file watch on to the worker, which has no watch of the project of its own. */
+  forward(message: WorkerMessage) {
+    this.worker?.postMessage(message);
   }
 
   run<T>(job: Job, key?: string): Promise<T> {
@@ -126,6 +136,15 @@ class Pool {
 
 const pools = new Map<string, Pool>();
 let jobs = 0;
+
+subscribeWatchFeed({
+  change: (root, relative) => {
+    for (const item of pools.values()) item.forward({kind: "feed-change", root, relative});
+  },
+  watching: (root, on) => {
+    for (const item of pools.values()) item.forward({kind: "feed-watching", root, on});
+  },
+});
 
 function pool(sdkPath: string): Pool {
   let found = pools.get(sdkPath);
