@@ -226,6 +226,16 @@ describe("reload", () => {
     ]);
   });
 
+  test("a story index missing its chapters, scenes or sources still opens the project", async () => {
+    h.project({"Story/story.pxindex": "{}", "Story/main.pxstory": "x"});
+    await h.open();
+    assert.equal(state().root, h.root);
+    assert.deepEqual(state().scenes, []);
+    h.bridge.seed(`${h.root}/Story/story.pxindex`, JSON.stringify({scenes: [{id: "a"}], chapters: [{id: "c", scenes: ["a"]}, {id: "d"}]}));
+    await state().reload();
+    assert.deepEqual(state().scenes.map((scene) => [scene.id, scene.chapterId, scene.path]), [["a", "c", ""]]);
+  });
+
   test("an unreadable manifest falls back to defaults rather than failing", async () => {
     h.project({"Story/main.pxstory": "one"});
     h.bridge.seed(manifestPath, "{ not json");

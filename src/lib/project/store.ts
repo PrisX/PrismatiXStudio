@@ -228,15 +228,18 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
 function sceneList(root: string, manifest: ProjectManifest, index: StoryIndexDocument | null, files: FileEntry[], locales: string[]): SceneInfo[] {
   const defaultLocale = manifest.defaultLocale ?? locales[0] ?? "zh-TW";
   if (index) {
+    // A hand-edited or half-merged index may lack either list; it still opens.
+    const chapters = index.chapters ?? [];
+    const indexed = index.scenes ?? [];
     const chapterOf = new Map<string, string>();
-    for (const chapter of index.chapters) for (const scene of chapter.scenes) chapterOf.set(scene, chapter.id);
-    const order = [...index.chapters.flatMap((chapter) => chapter.scenes)];
-    for (const scene of index.scenes) if (!order.includes(scene.id)) order.push(scene.id);
+    for (const chapter of chapters) for (const scene of chapter.scenes ?? []) chapterOf.set(scene, chapter.id);
+    const order = [...chapters.flatMap((chapter) => chapter.scenes ?? [])];
+    for (const scene of indexed) if (!order.includes(scene.id)) order.push(scene.id);
     return order
-      .map((id) => index.scenes.find((scene) => scene.id === id))
+      .map((id) => indexed.find((scene) => scene.id === id))
       .filter((scene): scene is StoryIndexDocument["scenes"][number] => scene !== undefined)
       .map((scene) => {
-        const sources = Object.fromEntries(Object.entries(scene.sources).map(([locale, path]) => [locale, join(root, path)]));
+        const sources = Object.fromEntries(Object.entries(scene.sources ?? {}).map(([locale, path]) => [locale, join(root, path)]));
         return {
           id: scene.id,
           title: scene.title ?? scene.id,
