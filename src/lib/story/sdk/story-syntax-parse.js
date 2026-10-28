@@ -364,12 +364,19 @@ function choiceItem(line) {
  * The blocks of `lines[from, to)`, as if the text ended at `to`. Each block
  * is decided by its own lines and the ones after it, never the ones before.
  */
-function buildBlocks(lines, ends, from, to, eol) {
+function buildBlocks(lines, ends, from, to, eol, heads) {
+    // Given `heads`, only what parseStory reads is built, and the head each
+    // `@` or `[` block was classified by is kept at the block's index.
+    const extentsOnly = heads !== undefined;
     const blocks = [];
     const add = (block, start, end) => {
         const item = block;
-        item.id = newStoryBlockId();
+        item.id = extentsOnly ? "" : newStoryBlockId();
         item.lines = lines.slice(start, end);
+        if (extentsOnly) {
+            blocks.push(item);
+            return;
+        }
         for (let at = start; at < end; at += 1) {
             const ending = ends[at];
             if (ending !== "" && ending !== eol) {
@@ -397,6 +404,8 @@ function buildBlocks(lines, ends, from, to, eol) {
         if (first === "@") {
             const prose = readStoryProse(lines, index, to);
             const head = readStorySpeakerHead(prose.text);
+            if (heads)
+                heads[blocks.length] = head;
             let end = prose.end;
             if (head.error !== undefined) {
                 // Not a speaker: kept as text so nothing is lost; parseStory reports it.
@@ -416,7 +425,7 @@ function buildBlocks(lines, ends, from, to, eol) {
             }
             else {
                 add({ kind: "dialogue", speaker: head.speaker,
-                    options: head.optionTokens === undefined ? null : storyArgs(head.optionTokens),
+                    options: head.optionTokens === undefined || extentsOnly ? null : storyArgs(head.optionTokens),
                     text: head.rest, gap: head.gap }, index, prose.end + 1);
             }
             index = end;
@@ -424,6 +433,8 @@ function buildBlocks(lines, ends, from, to, eol) {
         }
         if (first === "[" && !leadingTextTag.test(trimmed)) {
             const command = readStoryCommandHead(trimmed);
+            if (heads)
+                heads[blocks.length] = command;
             const rest = command.tokens.slice(1);
             if (command.error === undefined && command.name === "choice" && rest.length === 0 &&
                 startsChoiceBlock(lines, index + 1, to)) {
@@ -432,7 +443,8 @@ function buildBlocks(lines, ends, from, to, eol) {
                 for (; end < to; end += 1) {
                     if (lines[end].trim() === "[endchoice]")
                         break;
-                    items.push(choiceItem(lines[end]));
+                    if (!extentsOnly)
+                        items.push(choiceItem(lines[end]));
                 }
                 const closed = end < to;
                 add({ kind: "choice", items }, index, closed ? end + 1 : end);
@@ -445,12 +457,13 @@ function buildBlocks(lines, ends, from, to, eol) {
                 while (end < to && lines[end].trim() !== close)
                     end += 1;
                 const closed = end < to;
-                add({ kind: command.name, args: storyArgs(rest), body: lines.slice(index + 1, end), closed }, index, closed ? end + 1 : end);
+                add({ kind: command.name, args: extentsOnly ? [] : storyArgs(rest),
+                    body: extentsOnly ? [] : lines.slice(index + 1, end), closed }, index, closed ? end + 1 : end);
                 index = closed ? end : end - 1;
                 continue;
             }
             add({ kind: "command", name: command.name,
-                args: storyArgs(rest, storyCommandTakesNames(command.name)) }, index, index + 1);
+                args: extentsOnly ? [] : storyArgs(rest, storyCommandTakesNames(command.name)) }, index, index + 1);
             continue;
         }
         const prose = readStoryProse(lines, index, to);
@@ -498,6 +511,20 @@ export function parseStoryCst(source) {
     layouts.set(document, { lines, ends, offsets: lineOffsets(lines, ends, bom ? 1 : 0),
         starts: blockStarts(document.blocks), crlf, lf });
     return document;
+}
+/**
+ * What parseStory needs of a source: its lines and each block's kind and
+ * lines, classified exactly as parseStoryCst does. The blocks have no ids,
+ * arguments, choice items, macro or credits bodies, or per-line endings, and
+ * cannot be edited, printed or re-parsed; parseStory reads those from the
+ * lines itself, and reuses the heads instead of reading each line twice.
+ */
+export function parseStoryBlockExtents(source) {
+    const { lines, ends, finalNewline } = splitStoryLines(source);
+    const { crlf, lf } = countEndings(ends);
+    const heads = [];
+    return { blocks: buildBlocks(lines, ends, 0, lines.length, dominantEnding(crlf, lf, ends[0]), heads),
+        heads, lines, ends, finalNewline };
 }
 /** The ending written after line `line` of `block`. */
 function endingOf(document, block, line) {

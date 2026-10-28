@@ -220,6 +220,21 @@ export interface StoryLines {
 export declare function splitStoryLines(source: string): StoryLines;
 /** Parses a Story source into its blocks; nothing of the source is lost. */
 export declare function parseStoryCst(source: string): StorySyntaxDocument;
+/**
+ * What parseStory needs of a source: its lines and each block's kind and
+ * lines, classified exactly as parseStoryCst does. The blocks have no ids,
+ * arguments, choice items, macro or credits bodies, or per-line endings, and
+ * cannot be edited, printed or re-parsed; parseStory reads those from the
+ * lines itself, and reuses the heads instead of reading each line twice.
+ */
+export declare function parseStoryBlockExtents(source: string): {
+    readonly blocks: readonly StoryBlock[];
+    /** The head an `@` block (speaker) or a `[` block (command) was read with, by block index. */
+    readonly heads: readonly (StoryCommandHead | StorySpeakerHead | undefined)[];
+    readonly lines: readonly string[];
+    readonly ends: readonly ("" | StoryLineEnding)[];
+    readonly finalNewline: boolean;
+};
 /** Each source line of `document` with the ending written after it ("" for a last line without one). */
 export declare function storyCstLines(document: StorySyntaxDocument): {
     readonly lines: readonly string[];
