@@ -10,6 +10,7 @@ import {
 } from "./protocol.ts";
 import {operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "./seek.ts";
 import type {CoreReply, CoreRequest} from "./messages.ts";
+import {FramePacer, sameFrame} from "./pacing.ts";
 
 export type {CoreFile, CoreReply, CoreRequest} from "./messages.ts";
 
@@ -91,6 +92,10 @@ export class PreviewCore {
   private animating = false;
   private timer: ReturnType<typeof setTimeout> | number | null = null;
   private lastFrame: CoreReply["frame"];
+  /** The pixels last put on the canvas, to skip a frame that shows the same picture. */
+  private shown: Uint8ClampedArray | null = null;
+  private changed = true;
+  private readonly pacer = new FramePacer();
   private readonly sessionId = `studio-${Math.random().toString(36).slice(2, 10)}`;
 
   /** Events the host produced on its own (an animated frame's), for the client. */
@@ -115,6 +120,8 @@ export class PreviewCore {
   }
 
   private async run(request: CoreRequest): Promise<CoreReply> {
+    // Anything but a frame of its own is the author at work: draw every frame again.
+    if (request.op !== "render" && request.op !== "animate") this.wakeAnimation();
     switch (request.op) {
       case "boot": return this.start(request);
       case "load": return this.load(request);
@@ -349,35 +356,61 @@ export class PreviewCore {
     if (!width || !height || !pointer) return false;
     if (this.context) {
       const canvas = this.context.canvas;
-      if (canvas.width !== width || canvas.height !== height) {
+      const resized = canvas.width !== width || canvas.height !== height;
+      if (resized) {
         canvas.width = width;
         canvas.height = height;
       }
-      // A copy: ImageData does not take a view of growable wasm memory.
-      const pixels = new Uint8ClampedArray(width * height * 4);
-      pixels.set(this.module.HEAPU8.subarray(pointer, pointer + pixels.length));
-      this.context.putImageData(new ImageData(pixels, width, height), 0, 0);
+      const source = this.module.HEAPU8.subarray(pointer, pointer + width * height * 4);
+      this.changed = resized || !sameFrame(this.shown, source);
+      if (this.changed) {
+        // A copy: ImageData does not take a view of growable wasm memory.
+        const pixels = new Uint8ClampedArray(source.length);
+        pixels.set(source);
+        this.context.putImageData(new ImageData(pixels, width, height), 0, 0);
+        this.shown = pixels;
+      }
     }
     this.lastFrame = {serial, width, height, ms: now() - started};
     return true;
   }
 
+  /** Whether the pending frame waits on a timer (a still picture) rather than the display. */
+  private slow = false;
+
+  /** Every frame while the picture changes; a few a second while it stays the same (pacing.ts). */
   private animate(on: boolean) {
     this.animating = on;
-    if (this.timer !== null) {
-      if (frames) frames.cancel(this.timer as number);
-      else clearTimeout(this.timer as ReturnType<typeof setTimeout>);
-      this.timer = null;
-    }
+    this.cancelFrame();
     if (!on) return;
-    const step = () => {
-      this.timer = null;
-      if (!this.animating) return;
-      this.draw();
-      const events = this.drain();
-      if (events.length > 0) this.emit(events, this.lastFrame);
-      this.timer = frames ? frames.request(step) : setTimeout(step, 16);
-    };
-    step();
+    this.pacer.wake(now());
+    this.step();
+  }
+
+  private cancelFrame() {
+    if (this.timer === null) return;
+    if (frames && !this.slow) frames.cancel(this.timer as number);
+    else clearTimeout(this.timer as ReturnType<typeof setTimeout>);
+    this.timer = null;
+  }
+
+  private readonly step = () => {
+    this.timer = null;
+    if (!this.animating) return;
+    const drew = this.draw();
+    const events = this.drain();
+    if (events.length > 0) this.emit(events, this.lastFrame);
+    const wait = this.pacer.next(drew && this.changed, now());
+    this.slow = wait > 0 || !frames;
+    this.timer = wait > 0 ? setTimeout(this.step, wait) : frames ? frames.request(this.step) : setTimeout(this.step, 16);
+  };
+
+  private wakeAnimation() {
+    this.pacer.wake(now());
+    if (this.animating && this.slow && this.timer !== null) {
+      this.cancelFrame();
+      this.slow = false;
+      this.timer = frames ? frames.request(this.step) : setTimeout(this.step, 16);
+    }
   }
 }

@@ -56,6 +56,7 @@ pnpm tauri build     # installers in src-tauri/target/release/bundle
 pnpm fetch-node      # the bundled Node.js (tauri dev/build run it themselves)
 pnpm sync:sdk        # refresh the engine SDK copies: the Story command schema and Story syntax
 pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and build run it)
+node scripts/measure-resources.mjs --suite <steps.json>   # CPU/GPU/memory per Studio process (Windows)
 ```
 
 The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first,
@@ -183,7 +184,10 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
   (OffscreenCanvas); the same host (`core.ts`) runs on the main thread where that
   is unavailable (or with `localStorage["prismatix.preview.worker"] = "off"`). The
   module is compiled once per page and handed to each worker. A view is disposed
-  when its surface unmounts.
+  when its surface unmounts. An animated view (Play's Live preview) draws every
+  display frame only while its picture changes or the author acts; a picture
+  that stays the same for a second is drawn four times a second, and a frame
+  identical to the last is not put on the canvas (`lib/preview/pacing.ts`).
 - **Protocol**: `lib/preview/protocol.ts` (envelopes, events), `seek.ts` (a Story
   line to an operation, and the choice paths to it, as `prismatix dev --at`).
   `window.__pxPreview` keeps each view's first-frame timings and seek times.
@@ -258,7 +262,11 @@ Mono for numbers and source; base text 13px (`text-sm`), labels 12px
 (`text-xs`), meta 11px (`text-2xs`); titles 600 with slight negative tracking.
 Lucide icons at `strokeWidth={1.75}`, 14–16px. Motion 150–250 ms, state changes
 only. A faint prism light sits on the ground (toggle in the project menu); do
-not add other background gradients. Tokens live in `src/styles/globals.css`;
+not add other background gradients, and keep it free of per-frame work: the
+beam is a canvas drawn once and stepped once a second while someone uses the
+window (`lib/ambient-light.ts`, `lib/page-activity.ts`). Continuous UI work
+(clocks, previews, blinking) waits while the page is hidden; the shell marks
+the WebView hidden while the window is minimized. Tokens live in `src/styles/globals.css`;
 rules in `DESIGN.md`.
 
 Use `Panel`/`PanelHeader`/`PanelBody`, `Card`/`CardHeader`/`CardFooter` and
