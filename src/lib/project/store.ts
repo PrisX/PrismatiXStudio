@@ -176,6 +176,12 @@ export function lastProject(): string | null {
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+// Bumped by every open and every close. Work that was started for a project
+// (opening it, reloading it, listing its files) and finishes after it was
+// closed sees the number has moved and drops its result instead of filling
+// the closed store, reopening it for the next launch or leaving a watcher.
+let session = 0;
+
 // Documents read close together land in one store update: a ported game
 // reads hundreds of scenes when Story opens, and every component reading
 // `documents` would otherwise re-render once per scene. A read's promise
@@ -312,11 +318,19 @@ export const useProject = create<ProjectState>((set, get) => ({
     const detected = await app.detectProject(target);
     if (!detected) throw new Error("not-a-project");
     get().close({keepLast: true});
+    const mine = session;
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
     await get().reload();
+    if (session !== mine) return;
     const located = await cli.locate(detected.root).catch(() => null);
+    if (session !== mine) return;
     set({cliSource: located?.source ?? null, loading: false});
     const watched = await fs.watch(detected.root).catch(() => null);
+    if (session !== mine) {
+      // Closed while the watch was being set up: nothing is left watching.
+      if (watched) void fs.unwatch(watched.id).catch(() => undefined);
+      return;
+    }
     watchId = watched?.id ?? null;
     unwatch = on<{root: string; path: string; exists: boolean}>("fs.change", (change) => {
       if (change.root !== get().root) return;
@@ -332,6 +346,7 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 
   close(options?: {keepLast?: boolean}) {
+    session += 1;
     if (!options?.keepLast && get().root) {
       try {
         localStorage.removeItem(lastProjectKey);
@@ -349,7 +364,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     set({
       root: null, manifestPath: null, manifestKind: null, manifest: null, files: [], characters: [],
       storyIndex: null, scenes: [], locales: [], documents: {}, diagnostics: [],
-      validation: {state: "idle", at: null, valid: null}, cliSource: null,
+      validation: {state: "idle", at: null, valid: null}, cliSource: null, loading: false,
     });
     notifySaveProblems();
   },
@@ -357,12 +372,14 @@ export const useProject = create<ProjectState>((set, get) => ({
   async reload() {
     const {root, manifestPath} = get();
     if (!root || !manifestPath) return;
+    const mine = session;
     const manifest = (await readJsonFile<ProjectManifest>(manifestPath)) ?? {};
     const files = await fs.list(root, {recursive: true});
     const indexPath = join(root, manifest.storyIndex ?? "Story/story.pxindex");
     const storyIndex = files.some((file) => file.path === indexPath) ? await readJsonFile<StoryIndexDocument>(indexPath) : null;
     const locales = [...new Set([manifest.defaultLocale ?? "zh-TW", ...(manifest.supportedLocales ?? [])])];
     const characters = await loadCharacters(root, manifest, files);
+    if (session !== mine) return;
     set((state) => ({
       manifest, files, storyIndex, locales, characters,
       scenes: sceneList(root, manifest, storyIndex, files, locales),
@@ -373,7 +390,9 @@ export const useProject = create<ProjectState>((set, get) => ({
   async refreshFiles() {
     const {root} = get();
     if (!root) return;
+    const mine = session;
     const files = await fs.list(root, {recursive: true});
+    if (session !== mine) return;
     set((state) => ({files, revision: state.revision + 1}));
   },
 

@@ -152,6 +152,53 @@ describe("close", () => {
   });
 });
 
+describe("closing while the project is still opening", () => {
+  test("the closed project is not remembered, watched or left open", async () => {
+    h.project({"Story/main.pxstory": "one"});
+    h.bridge.latency("cli.locate", 100);
+    const opening = state().open(h.root);
+    await h.clock.advance(50);
+    state().close();
+    await h.clock.advance(500);
+    await opening;
+    assert.equal(state().root, null, "stays closed");
+    assert.equal(lastProject(), null, "not reopened at the next launch");
+    assert.equal(h.bridge.watches.size, 0, "nothing keeps watching");
+    assert.equal(state().cliSource, null);
+    assert.equal(state().loading, false);
+  });
+});
+
+
+describe("reload racing close", () => {
+  test("a reload in flight when the project closes does not fill the closed store", async () => {
+    h.project({"Story/main.pxstory": "one"});
+    await h.open();
+    h.bridge.latency("fs.list", 50);
+    const reloading = state().reload();
+    await h.clock.advance(10);
+    state().close();
+    await h.clock.advance(100);
+    await reloading;
+    assert.equal(state().root, null);
+    assert.equal(state().manifest, null);
+    assert.deepEqual(state().files, []);
+    assert.deepEqual(state().scenes, []);
+  });
+
+  test("a file list in flight when the project closes does not fill the closed store", async () => {
+    h.project({"Story/main.pxstory": "one"});
+    await h.open();
+    h.bridge.latency("fs.list", 50);
+    const refreshing = state().refreshFiles();
+    await h.clock.advance(10);
+    state().close();
+    await h.clock.advance(100);
+    await refreshing;
+    assert.deepEqual(state().files, []);
+  });
+});
+
 describe("reload", () => {
   test("reads the manifest, files, characters and story index again", async () => {
     h.project({"Story/main.pxstory": "one"}, {name: "A", defaultLocale: "en"});
