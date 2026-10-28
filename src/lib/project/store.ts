@@ -567,7 +567,17 @@ function saveDocument(path: string): Promise<void> {
   clearTimeout(saveTimers.get(path));
   saveTimers.delete(path);
   const document = useProject.getState().documents[path];
-  if (!document || document.conflict || (document.text === document.saved && !saves.busy(path))) return Promise.resolve();
+  if (!document || document.conflict) return Promise.resolve();
+  if (document.text === document.saved && !saves.busy(path)) {
+    // Back at the saved text (the edit that could not be saved was undone):
+    // nothing is unsaved any more, so nothing has failed.
+    if (document.error) {
+      clearRetry(path);
+      patchDocument(path, {error: null});
+      notifySaveProblems();
+    }
+    return Promise.resolve();
+  }
   return saves.request(path);
 }
 
@@ -663,8 +673,9 @@ async function handleExternalChange(path: string, exists: boolean) {
         notifySaveProblems();
         void saveDocument(path);
       } else if (decision === "mark-saved") {
+        clearRetry(path);
         patchDocument(path, {saved: text, onDisk: true, error: null, conflict: false, disk: undefined});
-        if (latest.conflict) notifySaveProblems();
+        if (latest.conflict || latest.error) notifySaveProblems();
       } else if (decision === "reload") {
         patchDocument(path, {text, saved: text, onDisk: true, conflict: false, disk: undefined});
         for (const listener of reloadListeners) listener(path);

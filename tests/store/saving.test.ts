@@ -319,6 +319,23 @@ describe("a failed save", () => {
     assert.equal(writeCalls().length, 0);
   });
 
+  test("typing the saved text back after a failure clears the failure", async () => {
+    await openScene("one");
+    const reports: {failed: string[]; conflicts: string[]}[] = [];
+    const stop = onSaveProblems((problems) => void reports.push(problems));
+    h.bridge.failUntilStopped("fs.write", eperm);
+    state().setText(storyPath, "two", {immediate: true});
+    await h.clock.advance(0);
+    assert.match(doc().error ?? "", /EPERM/u);
+    // The author types the old text back: there is nothing left to save.
+    state().setText(storyPath, "one");
+    await h.clock.advance(60_000);
+    stop();
+    assert.equal(doc().text, doc().saved);
+    assert.equal(doc().error, null, "nothing is unsaved, so nothing has failed");
+    assert.deepEqual(reports.at(-1), {failed: [], conflicts: []});
+  });
+
   test("a close cancels the retry", async () => {
     await openScene();
     h.bridge.failUntilStopped("fs.write", eperm);

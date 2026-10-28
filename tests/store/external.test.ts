@@ -123,6 +123,21 @@ describe("a change while the document has unsaved edits", () => {
     assert.equal(writes(), 0, "no write is needed");
   });
 
+  test("a failed save whose text then appears on disk stops failing", async () => {
+    await openScene("one");
+    h.bridge.failUntilStopped("fs.write", {code: "EPERM"});
+    state().setText(storyPath, "mine", {immediate: true});
+    await h.clock.advance(0);
+    assert.ok(doc().error);
+    const reports: {failed: string[]; conflicts: string[]}[] = [];
+    const stop = onSaveProblems((problems) => void reports.push(problems));
+    h.bridge.edit(storyPath, "mine");
+    await h.clock.advance(0);
+    stop();
+    assert.equal(doc().error, null);
+    assert.deepEqual(reports.at(-1), {failed: [], conflicts: []});
+  });
+
   test("undoing the outside change lets the edits be saved again", async () => {
     await openScene("one");
     state().setText(storyPath, "mine");
