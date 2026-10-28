@@ -209,7 +209,7 @@ PrismatiX Studio is a production tool for long writing sessions in a dim room. T
 
 Everything is quiet so the author's work can be loud: block rows that show their result (background thumbnails, timing bars, character faces, colour swatches) carry the colour, and the chrome stays monochrome. The system is dense on purpose: 13px base text, 28px controls, 44px panel headers, an 8px gutter, and a tooltip with name and shortcut on every icon control. White is the action colour. Six muted family hues tag Story commands so a script reads by kind at a glance.
 
-Behind everything, an optional prism field (two blurred conic-gradient lights drifting over 48s and 64s) colours the ground. The user approved it as an appearance setting (`html[data-ambient="off"]` hides it). Docked panels are opaque, so they read crisp over it; it shows in the gutters, the title bar and through floating glass.
+Behind everything, an optional prism field (one cool spotlight from the upper left, a soft beam falling from it, and film grain) lights the ground. The beam is drawn once into a canvas and drifts by a fraction of a degree once a second, only while the window is visible, focused and in use, on mains power; it never animates per frame. The user approved it as an appearance setting (`html[data-ambient="off"]` hides it). Docked panels are opaque, so they read crisp over it; it shows in the gutters, the title bar and through floating glass.
 
 **Key Characteristics:**
 - Pure black ground; opaque `#0a0a0a` panels; `#111` cards; 1px borders (`#1f1f1f` for structure, `#2e2e2e` for controls) do the separating.
@@ -305,7 +305,7 @@ Depth comes from surface steps and borders, not shadow or blur. Docked panels ar
 ### Named Rules
 **The Glass Floats Rule.** Glass (`.glass`, `.glass-strong`, `bg-popover`) is for layers above the workspace. A docked panel, sidebar, inspector, sticky table header or timeline gutter is opaque.
 
-**The One Light Rule.** The prism field is the only background gradient. It is optional (appearance toggle, default on) and stops drifting under reduced motion.
+**The One Light Rule.** The prism field is the only background gradient. It is optional (appearance toggle, default on), stops drifting under reduced motion, on battery, and while the window is hidden, unfocused or idle, and is never animated per display frame (no CSS animation, filter or blend mode on it).
 
 ## Shapes
 
