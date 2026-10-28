@@ -452,6 +452,23 @@ export function undoLatest(scope: string, label: string) {
   else toast(t(messages, "history.useShortcut", {keys: shortcutKeys("mod+z").join("+")}), {id: "edit-history"});
 }
 
+/**
+ * Makes `scope` the history that records document writes until the returned
+ * function is called (`useEditHistory` does this while its component is
+ * mounted). The innermost scope entered records.
+ */
+export function enterEditScope(scope: string, options: {toasts?: boolean; describe?: (path: string) => string | undefined} = {}): () => void {
+  activeScopes.push(scope);
+  if (options.toasts !== false) toastScopes.add(scope);
+  else toastScopes.delete(scope);
+  describers.set(scope, (path) => options.describe?.(path));
+  return () => {
+    const at = activeScopes.lastIndexOf(scope);
+    if (at >= 0) activeScopes.splice(at, 1);
+    seal();
+  };
+}
+
 export interface EditHistoryOptions {
   /** Palette group of the commands. */
   group?: string;
@@ -487,17 +504,10 @@ export function useEditHistory(scope: string, options: EditHistoryOptions = {}):
   optionsRef.current = options;
   const locale = useLocale((state) => state.locale);
 
-  useEffect(() => {
-    activeScopes.push(scope);
-    if (optionsRef.current.toasts !== false) toastScopes.add(scope);
-    else toastScopes.delete(scope);
-    describers.set(scope, (path) => optionsRef.current.describe?.(path));
-    return () => {
-      const at = activeScopes.lastIndexOf(scope);
-      if (at >= 0) activeScopes.splice(at, 1);
-      seal();
-    };
-  }, [scope]);
+  useEffect(
+    () => enterEditScope(scope, {toasts: optionsRef.current.toasts, describe: (path) => optionsRef.current.describe?.(path)}),
+    [scope],
+  );
 
   useSyncExternalStore(subscribeHistory, () => version);
   const editor = () => optionsRef.current.editor;
