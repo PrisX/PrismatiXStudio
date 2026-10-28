@@ -11,8 +11,8 @@ interface Timer {
   order: number;
 }
 
-/** Lets every promise continuation that can run now run (a real macrotask: setImmediate is not replaced). */
-export async function settle(rounds = 3): Promise<void> {
+/** Lets every promise continuation that can run now run (real macrotasks: setImmediate is not replaced; Response bodies need several). */
+export async function settle(rounds = 15): Promise<void> {
   for (let round = 0; round < rounds; round += 1) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 

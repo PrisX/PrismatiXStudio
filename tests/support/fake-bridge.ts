@@ -95,6 +95,8 @@ export class FakeBridge {
   settings: Record<string, unknown> = {};
   /** Report the Studio's own writes as change events (the real watcher does), with their temporary file. */
   echoWrites = true;
+  /** When those events arrive: "after" the write's reply (a millisecond later), or "before" it. */
+  echoTiming: "after" | "before" = "after";
 
   private clock: FakeClock;
   private lastMtime = 0;
@@ -300,9 +302,13 @@ export class FakeBridge {
     this.writes.push({path, text});
     if (this.echoWrites) {
       // An atomic write: a temporary file next to the target, renamed over it.
-      this.emitChange(`${path}.4242.a1b2.tmp`, true);
-      this.emitChange(`${path}.4242.a1b2.tmp`, false);
-      this.emitChange(path, true);
+      const echo = () => {
+        this.emitChange(`${path}.4242.a1b2.tmp`, true);
+        this.emitChange(`${path}.4242.a1b2.tmp`, false);
+        this.emitChange(path, true);
+      };
+      if (this.echoTiming === "before") echo();
+      else void this.clock.sleep(1).then(echo);
     }
     const file = this.files.get(path)!;
     return {mtime: file.mtime, size: Buffer.byteLength(text)};
