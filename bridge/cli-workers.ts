@@ -19,14 +19,18 @@ import type {CliWorkerData, FromWorker, ToWorker} from "./cli-worker.ts";
 //                                                  until stopped: a worker that is terminated
 //                                                  leaves the host running, and a process dies
 //                                                  with everything it started
-//   run, play (not --prepare)            process   starts the native Player and ties its life to
-//                                                  the process (PRISMATIX_EXIT_WITH_PROCESS is
+//   run, play (not --prepare or          process   starts the native Player and ties its life to
+//   --reuse-only)                                  the process (PRISMATIX_EXIT_WITH_PROCESS is
 //                                                  the pid, which a thread shares with the whole
 //                                                  bridge); the Player log of a run without
 //                                                  --json goes to the worker's stdout, not the
 //                                                  command's output
 //   test                                 process   starts the Player and waits for journeys the
 //                                                  same way
+//   run --dev --reuse-only               worker    reloads the game an earlier run (a process,
+//                                                  which owns it) left open, through its
+//                                                  development session, or exits with 3; it never
+//                                                  starts a Player, so nothing outlives it
 //   run --dev --prepare, every other     worker    short or I/O-bound work; stops through abort,
 //   command (validate, ids, add, build,            which closes what the command started (pack,
 //   pack, extension, eject, ...)                   package managers, transcoders)
@@ -87,7 +91,7 @@ const programsInProcess = new Set(["dev", "run", "play", "test"]);
 export function runsInWorker(args: readonly string[]): boolean {
   const command = args[0];
   if (command === undefined || command.startsWith("-")) return false;
-  if (command === "run" || command === "play") return args.includes("--prepare");
+  if (command === "run" || command === "play") return args.includes("--prepare") || args.includes("--reuse-only");
   return !programsInProcess.has(command);
 }
 

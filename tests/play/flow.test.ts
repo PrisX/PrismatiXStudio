@@ -1,0 +1,55 @@
+// What Play does next (src/lib/play/flow.ts): start the real game kept open,
+// reload it in place on the next Play, start a new one when it cannot take
+// the change, and follow its window.
+// Run: pnpm test
+
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, reuseUnavailable, windowChange} from "../../src/lib/play/flow.ts";
+
+test("the real game starts kept open, at the cursor when there is one", () => {
+  assert.deepEqual(playArgs("P", {mode: "game"}), ["run", "P", "--dev", "--keep-open", "--json"]);
+  assert.deepEqual(playArgs("P", {mode: "game", at: "main:4"}), ["run", "P", "--dev", "--keep-open", "--at", "main:4", "--json"]);
+  // The live Preview is unchanged: a route wins over a position.
+  assert.deepEqual(playArgs("P", {mode: "live", at: "main:4"}), ["dev", "P", "--at", "main:4"]);
+  assert.deepEqual(playArgs("P", {mode: "live", route: "save", at: "main:4"}), ["dev", "P", "--route", "save"]);
+});
+
+test("the next Play reloads the open game and never starts a Player itself", () => {
+  assert.deepEqual(reloadArgs("P"), ["run", "P", "--dev", "--reuse-only", "--json"]);
+  assert.deepEqual(reloadArgs("P", "main:9"), ["run", "P", "--dev", "--reuse-only", "--at", "main:9", "--json"]);
+});
+
+test("only the real game this Studio keeps open is reloaded", () => {
+  const open = {mode: "game" as const, status: "running" as const, processId: "7"};
+  assert.equal(canReload(open, {mode: "game"}), true);
+  assert.equal(canReload({...open, status: "ready"}, {mode: "game", at: "main:2"}), true);
+  // Nothing open, still starting, ended, or the live Preview: start afresh.
+  assert.equal(canReload({...open, processId: null}, {mode: "game"}), false);
+  assert.equal(canReload({...open, status: "starting"}, {mode: "game"}), false);
+  assert.equal(canReload({...open, status: "exited"}, {mode: "game"}), false);
+  assert.equal(canReload({...open, mode: "live"}, {mode: "game"}), false);
+  assert.equal(canReload(open, {mode: "live"}), false);
+});
+
+test("a reload that cannot take the change starts a new game; a failed build keeps the open one", () => {
+  assert.equal(reuseUnavailable, 3);
+  assert.equal(reloadOutcome(0), "reloaded");
+  assert.equal(reloadOutcome(3), "restart");
+  assert.equal(reloadOutcome(1), "failed");
+  assert.equal(reloadOutcome(null), "failed");
+});
+
+test("the open game's window is followed through the CLI's run.player records", () => {
+  assert.equal(windowChange(JSON.stringify({event: "run.player", phase: "hidden", code: "PXCLI1322"})), "hidden");
+  assert.equal(windowChange(JSON.stringify({event: "run.player", phase: "shown"})), "shown");
+  assert.equal(windowChange(JSON.stringify({event: "run.player", phase: "start", pid: 4})), null);
+  assert.equal(windowChange(JSON.stringify({event: "run.build", phase: "hidden"})), null);
+  assert.equal(windowChange("[info] Development session: window hidden \"run.player\""), null);
+  assert.equal(windowChange("plain text"), null);
+});
+
+test("Play is brought up to date in the background unless a game is being built or reloaded", () => {
+  assert.equal(prepareAllowed("starting"), false);
+  for (const status of ["idle", "running", "ready", "exited"] as const) assert.equal(prepareAllowed(status), true, status);
+});

@@ -113,9 +113,9 @@ async function withProject<T>(api: string | null, body: (project: Awaited<Return
 // Which commands run where -------------------------------------------------------
 
 test("only commands that start native programs run in a process", () => {
-  for (const args of [["validate", "p", "--json"], ["ids", "p", "--check"], ["add", "scene", "x"], ["build", "p"], ["run", "p", "--dev", "--prepare", "--json"], ["extension", "types", "a"]])
+  for (const args of [["validate", "p", "--json"], ["ids", "p", "--check"], ["add", "scene", "x"], ["build", "p"], ["run", "p", "--dev", "--prepare", "--json"], ["run", "p", "--dev", "--reuse-only", "--at", "main:3", "--json"], ["extension", "types", "a"]])
     assert.equal(runsInWorker(args), true, args.join(" "));
-  for (const args of [["dev", "p"], ["dev", "p", "--once"], ["run", "p", "--dev", "--json"], ["run", "p", "--dev", "--at", "main:3"], ["play", "p"], ["test", "j"], [], ["--json", "validate"]])
+  for (const args of [["dev", "p"], ["dev", "p", "--once"], ["run", "p", "--dev", "--json"], ["run", "p", "--dev", "--at", "main:3"], ["run", "p", "--dev", "--keep-open", "--json"], ["run", "p", "--dev", "--reuse"], ["play", "p"], ["test", "j"], [], ["--json", "validate"]])
     assert.equal(runsInWorker(args), false, args.join(" "));
 });
 
