@@ -14,6 +14,12 @@ import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 // The workers keep no watch of the project's files: the bridge's own watch is
 // forwarded to them (watch-feed.ts), a new worker first told which projects
 // are watched.
+//
+// A worker that has had no job for `storyLimits.idleMs` ends, and its caches
+// (the project model, every other scene's labels and declarations) with it:
+// they cost the bridge memory for as long as it runs, and the next check
+// starts a worker again and pays one cold check (about half a second on a
+// 300-scene project) to rebuild them.
 
 type CheckParams = {projectRoot: string; path: string; text: string; revision?: number};
 export type StoryCheckResult = CheckResult | (Omit<CheckResult, "status"> & {status: "superseded"});
@@ -29,11 +35,17 @@ interface Pending {
 const superseded: StoryCheckResult = {status: "superseded", diagnostics: [], variables: [], ms: 0};
 const maxPools = 2;
 
+/** Tuning, exported so tests can shorten it. */
+export const storyLimits = {
+  idleMs: 90_000,
+};
+
 class Pool {
   private worker: Worker | null = null;
   private queue: Pending[] = [];
   private running: Pending | null = null;
   private stale = false;
+  private idleTimer: NodeJS.Timeout | undefined;
   private watcher: FSWatcher | null = null;
   /** Without a folder watch: the SDK entry's time when the worker started. */
   private startedWith = 0;
@@ -95,6 +107,23 @@ class Pool {
     this.worker?.postMessage(message);
   }
 
+  /** Ends an idle worker after `storyLimits.idleMs`; the next job starts another. */
+  private armIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      const worker = this.worker;
+      if (!worker || this.running || this.queue.length > 0) return;
+      this.worker = null;
+      void worker.terminate().catch(() => undefined);
+    }, storyLimits.idleMs);
+    this.idleTimer.unref();
+  }
+
+  /** Whether a worker is running now (tests). */
+  get alive() {
+    return this.worker !== null;
+  }
+
   run<T>(job: Job, key?: string): Promise<T> {
     if (this.closed) return Promise.reject(new Error("Story worker closed"));
     return new Promise<T>((resolve, reject) => {
@@ -113,8 +142,10 @@ class Pool {
     if (!next) {
       // Idle: the worker must not keep a script (a test, a benchmark) alive.
       this.worker?.unref();
+      if (this.worker) this.armIdle();
       return;
     }
+    clearTimeout(this.idleTimer);
     const sdkChanged = this.stale || (!this.watcher && this.worker !== null && this.sdkTime() !== this.startedWith);
     const worker = this.worker && !sdkChanged ? this.worker : this.start();
     worker.ref();
@@ -124,6 +155,7 @@ class Pool {
 
   async close() {
     this.closed = true;
+    clearTimeout(this.idleTimer);
     this.watcher?.close();
     for (const item of this.queue.splice(0)) item.reject(new Error("Story worker closed"));
     const worker = this.worker;
@@ -185,4 +217,9 @@ export async function stopStoryWorkers() {
   const all = [...pools.values()];
   pools.clear();
   await Promise.all(all.map((item) => item.close()));
+}
+
+/** How many Story workers are running (tests). */
+export function storyWorkerCount(): number {
+  return [...pools.values()].filter((item) => item.alive).length;
 }
