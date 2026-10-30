@@ -41,6 +41,34 @@ export function applyEnvelope(identity: PreviewIdentity, input: {runtimeIr: stri
   });
 }
 
+/**
+ * `patch`: the next revision of the applied game. When only the text of Story
+ * lines changed the engine swaps it in where the story stands, keeping the
+ * position and everything played so far; otherwise it starts the story again.
+ */
+export function patchEnvelope(identity: PreviewIdentity, runtimeIr: string): PreviewEnvelope {
+  return envelope("patch", identity, {runtimeIr});
+}
+
+/**
+ * Whether two compiled games have the same Story structure: the same
+ * operations, in order, of the same kinds and Story lines. Only then can a
+ * patch keep the story where it is (the engine checks again).
+ */
+export function sameStoryStructure(before: {operations: readonly {kind: string; sourceId?: string}[]},
+  after: {operations: readonly {kind: string; sourceId?: string}[]}): boolean {
+  if (before.operations.length !== after.operations.length) return false;
+  return before.operations.every((operation, index) => {
+    const next = after.operations[index]!;
+    return operation.kind === next.kind && operation.sourceId !== undefined && operation.sourceId === next.sourceId;
+  });
+}
+
+/** Whether an apply patched the running story in place (its state event says so). */
+export function patchedInPlace(events: readonly PreviewEvent[]): boolean {
+  return events.some((event) => event.type === "state" && event.reloadPlan === "inPlaceRuntimeIrPatch");
+}
+
 export function controlEnvelope(identity: PreviewIdentity, command: string, payload: Record<string, unknown> = {}): PreviewEnvelope {
   return envelope("control", identity, {...payload, command});
 }

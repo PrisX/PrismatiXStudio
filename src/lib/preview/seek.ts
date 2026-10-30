@@ -5,6 +5,8 @@
 
 export interface IrOperation {
   operationId: string;
+  /** The Story line's stable identity: the same across edits of its text. */
+  sourceId?: string;
   kind: string;
   sourceLine?: number;
   arguments: Record<string, string>;

@@ -9,8 +9,8 @@ import {test} from "node:test";
 import {PreviewClient, localPort, type PreviewPort} from "../../src/lib/preview/client.ts";
 import type {CoreReply, CoreRequest} from "../../src/lib/preview/messages.ts";
 import {
-  applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, lastFocus, parseEvents, protocolName, protocolVersion, runtimeIdentity,
-  schemaRevision, seekRetryable, toLogical, type PreviewEvent,
+  applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, lastFocus, parseEvents, patchedInPlace, patchEnvelope, protocolName,
+  protocolVersion, runtimeIdentity, sameStoryStructure, schemaRevision, seekRetryable, toLogical, type PreviewEvent,
 } from "../../src/lib/preview/protocol.ts";
 
 function reply(extra: Partial<CoreReply> = {}): CoreReply {
@@ -161,4 +161,24 @@ test("a click on the letterboxed picture is mapped to game coordinates", () => {
   assert.ok(Math.abs(point.x - 960) < 1e-6 && Math.abs(point.y - 540) < 1e-6);
   assert.equal(toLogical({x: 2, y: 2}, {width: 1600, height: 700}, {width: 1920, height: 1080}), null);
   assert.equal(toLogical({x: 2, y: 2}, {width: 0, height: 0}, {width: 1920, height: 1080}), null);
+});
+
+test("an edit of Story text patches the played story in place; any other change starts it again", () => {
+  const identity = {sessionId: "s", documentId: "main", revision: 4};
+  const patch = patchEnvelope(identity, "{\"documentId\":\"main\"}");
+  assert.equal(patch.type, "patch");
+  assert.equal(patch.revision, 4);
+  assert.deepEqual(patch.payload, {runtimeIr: "{\"documentId\":\"main\"}"});
+  const before = {operations: [{kind: "label", sourceId: "a"}, {kind: "dialogue", sourceId: "b"}]};
+  // Same lines, new text: the same structure.
+  assert.equal(sameStoryStructure(before, {operations: [{kind: "label", sourceId: "a"}, {kind: "dialogue", sourceId: "b"}]}), true);
+  // A line added, removed, reordered or changed to another command is structure.
+  assert.equal(sameStoryStructure(before, {operations: [...before.operations, {kind: "dialogue", sourceId: "c"}]}), false);
+  assert.equal(sameStoryStructure(before, {operations: [before.operations[1]!, before.operations[0]!]}), false);
+  assert.equal(sameStoryStructure(before, {operations: [{kind: "label", sourceId: "a"}, {kind: "choice", sourceId: "b"}]}), false);
+  // Without stable line identities nothing can be matched.
+  assert.equal(sameStoryStructure({operations: [{kind: "label"}]}, {operations: [{kind: "label"}]}), false);
+  assert.equal(patchedInPlace([{type: "state", reloadPlan: "inPlaceRuntimeIrPatch"}]), true);
+  assert.equal(patchedInPlace([{type: "state", reloadPlan: "structuralRuntimeRestart"}]), false);
+  assert.equal(patchedInPlace([{type: "runtimeFocus"}]), false);
 });
