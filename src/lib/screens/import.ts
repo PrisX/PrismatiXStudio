@@ -206,6 +206,22 @@ interface Context {
   byIndex: Map<number, string>;
   indexOf: Map<string, number>;
   notes: string[];
+  /** Nodes the screen's own animations target by id (kept so the preview and the layout find them). */
+  animated?: Set<string>;
+}
+
+/** The node ids a document's `animations` tracks name (TSX `animate`/`exit` compile to these). */
+function animatedNodeIds(animations: unknown): Set<string> {
+  const ids = new Set<string>();
+  const clips = animations && typeof animations === "object" && Array.isArray((animations as {clips?: unknown}).clips) ? (animations as {clips: unknown[]}).clips : [];
+  for (const clip of clips) {
+    const tracks = clip && typeof clip === "object" && Array.isArray((clip as {tracks?: unknown}).tracks) ? (clip as {tracks: unknown[]}).tracks : [];
+    for (const track of tracks) {
+      const nodeId = track && typeof track === "object" ? (track as {nodeId?: unknown}).nodeId : undefined;
+      if (typeof nodeId === "string") ids.add(nodeId);
+    }
+  }
+  return ids;
 }
 
 function typeFor(node: CanonicalNode, children: CanonicalTree[]): NodeType {
@@ -283,7 +299,7 @@ function importNode(tree: CanonicalTree, ctx: Context, containerOwned: boolean, 
   const rp: Record<string, JsonValue> = {...(node.runtimeProperties ?? {})};
   const props: Props = {name: node.name};
   const seed = ctx.options.seeds?.[tree.index];
-  if (ctx.options.keepIds) props.id = node.id;
+  if (ctx.options.keepIds || ctx.animated?.has(node.id)) props.id = node.id;
   else if (seed !== undefined && seed !== node.name) {
     if (uuidPattern.test(seed) && seed.toLowerCase() === node.id) props.id = node.id;
     else props.stableId = seed;
@@ -493,7 +509,8 @@ function importNode(tree: CanonicalTree, ctx: Context, containerOwned: boolean, 
 
 export function importCanonical(document: CanonicalDocument, options: ImportOptions = {}): ImportResult {
   const tree = canonicalTree(document);
-  const ctx: Context = {document, options, byIndex: new Map(), indexOf: new Map(), notes: []};
+  const ctx: Context = {document, options, byIndex: new Map(), indexOf: new Map(), notes: [],
+    animated: document.format === "PrismatiXUIScene" ? animatedNodeIds(document.animations) : undefined};
   const behaviours = (document.behaviorGraph?.nodes.length ?? 0) + (document.behaviorTriggers?.length ?? 0) + (document.visualStateGroups?.length ?? 0) > 0;
   // Behaviour graphs and component interfaces refer to node ids. A canonical
   // .pxui has authored ids rather than seeds, so it keeps them too.

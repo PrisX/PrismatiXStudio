@@ -147,7 +147,7 @@ export async function convertWithUndo(entry: ScreenEntry, label: string): Promis
   });
 }
 
-export function ConvertDialog({entry, onClose, onConverted}: {entry: ScreenEntry; onClose(): void; onConverted(): void}) {
+export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: ScreenEntry; animated?: boolean; onClose(): void; onConverted(): void}) {
   const t = useT(screens);
   const [busy, setBusy] = useState(false);
   const canonical = /\.(?:pxui|pxuicomponent)$/iu.test(entry.path);
@@ -183,6 +183,7 @@ export function ConvertDialog({entry, onClose, onConverted}: {entry: ScreenEntry
             <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.gain")}</li>
             <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.same")}</li>
             <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{canonical ? t("convert.lossCanonical") : t("convert.loss")}</li>
+            {animated && <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{t("convert.lossAnimation")}</li>}
             <li className="flex gap-2"><RotateCcw className="mt-[3px] size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />{t("convert.backupNote")}</li>
           </ul>
         </div>

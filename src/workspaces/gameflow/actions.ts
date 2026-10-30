@@ -8,7 +8,7 @@ import {useProject} from "@/lib/project/store";
 import {setEntryScene} from "@/lib/flow/index-edit";
 import {manifestDefaults, patchManifest, patchSetting, settingOf} from "@/lib/project-settings/manifest";
 import {catalogPath, emptyCatalog, type GameCatalog} from "@/lib/project-settings/game";
-import {listScreens, type ScreenEntry} from "@/lib/screens/files";
+import {listScreens, usesAuthoredAnimation, type ScreenEntry} from "@/lib/screens/files";
 import {convertScreen, createScreen, ejectStock, writeStudioScreen, type Starter} from "@/lib/screens/project";
 import {isStudioDocument} from "@/lib/screens/model";
 import {
@@ -117,10 +117,19 @@ export async function createFlowScreen(options: CreateOptions): Promise<boolean>
   });
 }
 
-/** Converts a hand-written screen to a Studio layout; undo puts the original back. */
-export function convertToStudio(route: string) {
+/**
+ * Converts a hand-written screen to a Studio layout; undo puts the original
+ * back. A screen written with animate/exit/states opens in Screens instead,
+ * whose convert dialog says what the conversion would turn into keyframes.
+ */
+export async function convertToStudio(route: string) {
   const entry = screenEntry(route);
-  if (!entry) return Promise.resolve(false);
+  if (!entry) return false;
+  if (/\.[jt]sx$/iu.test(entry.path) && usesAuthoredAnimation(await project().loadText(entry.path).catch(() => null))) {
+    useNav.getState().show({workspace: "screens", item: route});
+    toast(tr("toast.animatedScreen"));
+    return false;
+  }
   return edit(tr("history.converted", {route}), async () => {
     let conversion = await untracked(() => convertScreen(entry));
     addFileAction({

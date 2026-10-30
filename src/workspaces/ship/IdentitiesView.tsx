@@ -43,7 +43,6 @@ export function IdentitiesView() {
   const saveVersion = Number(manifest?.saveVersion ?? 1);
   const recorded = lineage?.lineage;
   const versionChanged = recorded && (recorded.contentVersion !== contentVersion || recorded.saveVersion !== saveVersion);
-  const compatible = recorded?.compatibleSaveFingerprints?.length ?? 0;
 
   return (
     <>
@@ -147,12 +146,13 @@ export function IdentitiesView() {
                 [t("lineage.game"), recorded.gameId ?? "—"],
                 [t("lineage.fingerprint"), <span className="font-mono">{shortHash(recorded.packageFingerprint, 16)}</span>],
                 [t("lineage.version"), `${recorded.contentVersion ?? "—"} / ${recorded.saveVersion ?? "—"}`],
-                [t("lineage.compatible"), t("lineage.compatibleCount", {count: compatible})],
                 [t("lineage.updated"), lineage?.mtime ? new Date(lineage.mtime).toLocaleString() : "—"],
               ]} />
-              {compatible > 48 && <p className="rounded-md bg-warning/10 px-2.5 py-2 text-2xs leading-relaxed text-warning">{t("lineage.nearLimit")}</p>}
-              {versionChanged && <p className="rounded-md bg-warning/10 px-2.5 py-2 text-2xs leading-relaxed text-warning">{t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}</p>}
-              <div className="rounded-md bg-white/[0.05] px-2.5 py-2 text-2xs leading-relaxed text-foreground">{t("lineage.commit")}</div>
+              {versionChanged && (
+                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-2xs leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
+                  {t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}
+                </p>
+              )}
               <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => lineage && void shell.reveal(lineage.path)}>{t("lineage.reveal")}</Button>
             </>
           ) : (

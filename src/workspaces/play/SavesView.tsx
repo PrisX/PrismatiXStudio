@@ -197,7 +197,7 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
     [t("saves.field.fingerprint"), (
       <span className="flex items-center gap-2">
         <span className="font-mono">{shortHash(typeof fingerprint === "string" ? fingerprint : undefined, 16)}</span>
-        {packageInfo && (matches ? <Pill tone="success">{t("saves.matches")}</Pill> : <Pill tone="warning">{t("saves.otherBuild")}</Pill>)}
+        {packageInfo && (matches ? <Pill tone="success">{t("saves.matches")}</Pill> : <span title={t("saves.otherBuildHint")}><Pill>{t("saves.otherBuild")}</Pill></span>)}
       </span>
     )],
     [t("saves.field.time"), formatTimestamp(field("timestamp"))],
@@ -208,7 +208,6 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
   return (
     <div className="space-y-5">
       <Facts rows={rows} />
-      {!matches && packageInfo && <p className="rounded-md bg-warning/10 px-3 py-2 text-2xs leading-relaxed text-warning">{t("saves.otherBuildHint")}</p>}
       {anchor && typeof anchor === "object" && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">

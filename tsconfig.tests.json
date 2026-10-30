@@ -4,5 +4,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tests.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/vite-env.d.ts", "tests/store", "tests/support", "tests/flow/stable-build.test.ts", "tests/preview/runtime-cache.test.ts"]
+  "include": ["src/vite-env.d.ts", "tests/store", "tests/support", "tests/flow/stable-build.test.ts", "tests/preview/runtime-cache.test.ts", "tests/ship/pipeline.test.ts", "tests/screens/tsx-splash.test.ts"]
 }

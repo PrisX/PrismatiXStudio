@@ -14,7 +14,7 @@ import {
   type BindingKind, type JsonValue, type TimelineDoc, type TimelineTrack,
 } from "@/lib/motion/timeline";
 import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
-import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Section, ToolbarDivider} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -109,19 +109,19 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
   const t = useMotionT();
   const root = useProject((state) => state.root);
   const files = useProject((state) => state.files);
-  const [kind, setKind] = React.useState<"timeline" | "animation">("timeline");
   const [name, setName] = React.useState("");
+  const [loop, setLoop] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const id = name.trim() || (kind === "timeline" ? "intro" : "breathe");
-  const rel = `Content/Motion/${id}.${kind === "timeline" ? "pxtimeline" : "pxanim"}`;
+  const id = name.trim() || "intro";
+  // New timelines are always .pxtimeline, the one timeline format (it loops too).
+  const rel = `Content/Motion/${id}.pxtimeline`;
   const exists = root ? files.some((file) => file.path === join(root, rel)) : false;
   const error = !identifierPattern.test(id) ? t("new.badId") : exists ? t("new.exists") : null;
   const create = async () => {
     if (!root || error) return;
     setBusy(true);
     try {
-      const doc = newTimeline(kind, kind === "timeline" ? id : uuid());
-      doc.name = id;
+      const doc = newTimeline(id, loop);
       const project = useProject.getState();
       // One undo step: the file and its catalog entry.
       await historyStep(motionHistory, t("history.newTimeline", {name: id}), async () => {
@@ -129,7 +129,7 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
         await project.saveAll();
         await project.updateManifest((current) => ({
           ...current,
-          assets: [...(current.assets ?? []), {id: kind === "animation" ? doc.id : uuid(), name: id, kind, source: rel}],
+          assets: [...(current.assets ?? []), {id: uuid(), name: id, kind: "timeline", source: rel}],
         }));
       });
       useMotionUi.getState().openTimeline(join(root, rel));
@@ -146,12 +146,12 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
           <DialogDescription className="text-xs">{t("timelines.newDescription")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Segmented value={kind} className="w-full" options={[{value: "timeline", label: ".pxtimeline"}, {value: "animation", label: ".pxanim"}]} onChange={(value) => setKind(value as typeof kind)} />
           <label className="block space-y-1.5">
             <span className="text-xs text-muted-foreground">{t("new.name")}</span>
             <input autoFocus value={name} placeholder={id} spellCheck={false} onChange={(event) => setName(event.target.value)} className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")} />
             <p className={cn("text-2xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? rel}</p>
           </label>
+          <SwitchInput value={loop} onCommit={setLoop} label={t("clip.loop")} />
           <p className="text-2xs text-faint-foreground">{t("timelines.registerNote")}</p>
         </div>
         <DialogFooter>
@@ -291,7 +291,7 @@ function TimelineEditor({path}: {path: string}) {
             </Field>
             <Field label={t("timelines.name")}><TextInput value={doc.name} onCommit={(name) => commit({...doc, name})} /></Field>
             <Field label={t("clip.duration")}><NumberInput value={doc.duration} min={0} max={86400} step={0.1} unit="s" onCommit={(value) => value !== undefined && commit({...doc, duration: value})} /></Field>
-            {doc.kind === "animation" && <Field label={t("clip.loop")}><SwitchInput value={doc.loop ?? false} onCommit={(loop) => commit({...doc, loop})} /></Field>}
+            <Field label={t("clip.loop")}><SwitchInput value={doc.loop ?? false} onCommit={(loop) => commit({...doc, loop})} /></Field>
           </Section>
           <Section title={t("timelines.tracks")} actions={
             <button type="button" onClick={() => {

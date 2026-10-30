@@ -182,6 +182,51 @@ function userDataDirectory(gameId: string): string {
   return path.join(process.env.XDG_DATA_HOME ?? path.join(homedir(), ".local", "share"), "PrismatiXEngine", leaf);
 }
 
+// Installed updates and optional packs --------------------------------------------
+
+/**
+ * The folder of a distribution that holds `Package/`: the distribution itself
+ * (flat layout, Linux), its Windows engine folder (`Engine/` by default, any
+ * name), or a macOS app's `Contents/Resources`.
+ */
+export async function distributionDataRoot(directory: string): Promise<string | null> {
+  const holds = (folder: string) => exists(path.join(folder, "Package", "manifest.json"));
+  if (await holds(directory)) return directory;
+  const entries = await readdir(directory, {withFileTypes: true}).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    const candidate = /\.app$/iu.test(entry.name) ? path.join(directory, entry.name, "Contents", "Resources") : path.join(directory, entry.name);
+    if (await holds(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** The `.pdx` files in a distribution's `Package/updates/` and the packs this computer's player enabled. */
+export async function installedOverlays(directory: string, gameId?: string) {
+  const dataRoot = await distributionDataRoot(directory);
+  if (!dataRoot) return {dataRoot: null, updatesDirectory: null, gameId: gameId ?? null, files: [], enabled: null, preference: null};
+  let id = gameId;
+  try {
+    const manifest = JSON.parse(await readFile(path.join(dataRoot, "Package", "manifest.json"), "utf8")) as Record<string, unknown>;
+    if (typeof manifest.gameId === "string" && manifest.gameId) id = manifest.gameId;
+  } catch {
+    // The project's id stands in.
+  }
+  const updatesDirectory = path.join(dataRoot, "Package", "updates");
+  const entries = await readdir(updatesDirectory, {withFileTypes: true}).catch(() => []);
+  const files = await Promise.all(entries.filter((entry) => entry.isFile() && /\.pdx$/iu.test(entry.name)).map(async (entry) => {
+    const info = await stat(path.join(updatesDirectory, entry.name)).catch(() => null);
+    return {name: entry.name, size: info?.size ?? 0, mtime: info?.mtimeMs ?? 0};
+  }));
+  // optional-pack.txt in the game's per-user folder: one enabled pack ID per line.
+  const preference = id ? path.join(userDataDirectory(id), "optional-pack.txt") : null;
+  const enabled = preference ? await readFile(preference, "utf8").catch(() => null) : null;
+  return {
+    dataRoot: toPosix(dataRoot), updatesDirectory: toPosix(updatesDirectory), gameId: id ?? null, files,
+    enabled, preference: preference ? toPosix(preference) : null,
+  };
+}
+
 export const methods: Record<string, Handler> = {
   /** Size, kind, executable and package identity of build output folders. */
   "ship.outputs": async (params: {paths: string[]}) => {
@@ -225,6 +270,10 @@ export const methods: Record<string, Handler> = {
     }));
     return {directory: toPosix(directory), saveDirectory: toPosix(saveDirectory), exists: await exists(directory), saves};
   },
+
+  /** A distribution's installed update and optional packs, and the packs enabled on this computer (raw optional-pack.txt). */
+  "ship.overlays": async (params: {distribution: string; gameId?: string}) =>
+    installedOverlays(requireAbsolute(params.distribution, "distribution"), typeof params.gameId === "string" && params.gameId ? params.gameId : undefined),
 
   /** Serves a Web export on 127.0.0.1 with COOP/COEP, as the engine's serve script does. */
   "ship.serveWeb": async (params: {directory: string; port?: number}) => {

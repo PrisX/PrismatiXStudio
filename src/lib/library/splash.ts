@@ -1,6 +1,10 @@
-// Startup (splash) screens. The PrismatiX one is also what `prismatix create`
-// puts in every new project (packages/cli/src/starter.ts writes the same
-// layout), so the two stay in step.
+// Startup (splash) screens, written as Studio layouts. The PrismatiX one shows
+// what `prismatix create` puts in every new project, which is now hand-owned
+// TSX with the typed animation API (`animate={fadeIn(600)}`, `exit=`) and no
+// Splash.studio.json. The two play the same (opacity 0 to 1 in 0.6 s, 1 to 0
+// in 0.7 s, linear). The Studio previews and keeps such a TSX screen as code
+// (lib/screens/files.ts usesAuthoredAnimation); installing this preset writes
+// a new file beside it, never over it.
 
 import type {JsonValue} from "../screens/model.ts";
 import {node, ornament, picture, px, say, screenDocument, show, text, type Ctx} from "./kit.ts";

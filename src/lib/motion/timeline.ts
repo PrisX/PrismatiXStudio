@@ -6,6 +6,12 @@ import {prettyJson} from "./model.ts";
 // keyframes, named markers and nested clips. The two spellings differ
 // (`keyframes`/`easing` vs `keys`/`curve`, `nestedClips` vs `nested`), so the
 // model keeps the file's own kind and writes it back the same way.
+//
+// .pxtimeline is the one timeline format: it takes an optional `loop` and is
+// versioned by `schemaRevision` alone, so new timelines are always
+// .pxtimeline. A .pxanim from 0.1.0 still plays and is still edited here; its
+// `version` (always 4) may be left out, and is written back only when the
+// file had it.
 
 export type BindingKind = "stage" | "ui" | "camera" | "text" | "audio" | "shader";
 export const bindingKinds: BindingKind[] = ["stage", "ui", "camera", "text", "audio", "shader"];
@@ -42,12 +48,15 @@ export interface TimelineDoc {
   id: string;
   name?: string;
   duration: number;
+  /** Whether it repeats. A .pxtimeline leaves it out when the file did (it is optional there). */
   loop?: boolean;
   tracks: TimelineTrack[];
   markers: TimelineMarker[];
   nested: NestedClip[];
   /** Fields this editor does not model, written back unchanged. */
   extra: Record<string, unknown>;
+  /** A .pxanim's `version` field was present (written back only then). */
+  animationVersion?: boolean;
 }
 
 const known = new Set(["format", "schemaRevision", "version", "id", "name", "duration", "loop", "tracks", "markers", "nestedClips", "nested"]);
@@ -70,7 +79,8 @@ export function parseTimeline(text: string, path: string): {doc: TimelineDoc | n
       id: typeof raw.id === "string" ? raw.id : "",
       ...(typeof raw.name === "string" ? {name: raw.name} : {}),
       duration: typeof raw.duration === "number" ? raw.duration : 0,
-      ...(kind === "animation" ? {loop: raw.loop === true} : {}),
+      ...(kind === "animation" || typeof raw.loop === "boolean" ? {loop: raw.loop === true} : {}),
+      ...(kind === "animation" && raw.version !== undefined ? {animationVersion: true} : {}),
       tracks: tracks.map((track) => {
         const keys = ((kind === "timeline" ? track.keyframes : track.keys) ?? track.keys ?? track.keyframes ?? []) as Record<string, unknown>[];
         return {
@@ -95,11 +105,11 @@ export function serializeTimeline(doc: TimelineDoc): string {
   const value: Record<string, unknown> = {
     format: timeline ? "PrismatiXTimeline" : "PrismatiXAnimation",
     schemaRevision: 1,
-    ...(timeline ? {} : {version: 4}),
+    ...(!timeline && doc.animationVersion ? {version: 4} : {}),
     id: doc.id,
     ...(doc.name !== undefined ? {name: doc.name} : {}),
     duration: doc.duration,
-    ...(timeline ? {} : {loop: doc.loop ?? false}),
+    ...(timeline ? (doc.loop !== undefined ? {loop: doc.loop} : {}) : {loop: doc.loop ?? false}),
     tracks: doc.tracks.map((track) => timeline
       ? {id: track.id ?? "track", binding: track.binding, keyframes: track.keys.map((key) => ({time: key.time, value: key.value, easing: key.curve}))}
       : {binding: track.binding, keys: track.keys.map((key) => ({time: key.time, value: key.value, curve: key.curve}))}),
@@ -137,8 +147,9 @@ export function trackLabel(track: TimelineTrack): string {
   return `${track.binding.kind}:${track.binding.target}.${track.binding.property}`;
 }
 
-export function newTimeline(kind: "timeline" | "animation", id: string): TimelineDoc {
-  return {kind, id, name: id, duration: 2, ...(kind === "animation" ? {loop: false} : {}), tracks: [], markers: [], nested: [], extra: {}};
+/** A new .pxtimeline (the format new timelines use; .pxanim is only read and edited). */
+export function newTimeline(id: string, loop = false): TimelineDoc {
+  return {kind: "timeline", id, name: id, duration: 2, loop, tracks: [], markers: [], nested: [], extra: {}};
 }
 
 /** RFC 4122 v4 id, as .pxanim requires. */

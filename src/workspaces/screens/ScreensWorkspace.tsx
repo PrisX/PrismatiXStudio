@@ -23,7 +23,7 @@ import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, useDocument, useProject} from "@/lib/project/store";
 import {uiDataOf, useCompiledScreens, useScreenContract, type ScreenDiagnostic} from "@/lib/screens/client";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
-import {listScreens, screenStatus, tsxPathFor, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
+import {listScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
 import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
@@ -84,6 +84,8 @@ function useScreenEntries() {
   const entries = useMemo(() => listScreens(root, manifest, files), [root, manifest, files]);
   // The first line of each TSX says whether the Studio owns it.
   const [heads, setHeads] = useState<Record<string, string | null>>({});
+  // Hand-written screens using animate/exit/states (the Studio keeps them as code).
+  const [animated, setAnimated] = useState<Record<string, boolean>>({});
   const [layouts, setLayouts] = useState<Record<string, StudioDocument | null>>({});
   const revision = useProject((state) => state.revision);
   useEffect(() => {
@@ -94,6 +96,7 @@ function useScreenEntries() {
     void fs.readMany([...tsx, ...studio]).then((texts) => {
       if (cancelled) return;
       setHeads(Object.fromEntries(tsx.map((path) => [path, texts[path]?.slice(0, 200) ?? null])));
+      setAnimated(Object.fromEntries(tsx.map((path) => [path, usesAuthoredAnimation(texts[path])])));
       setLayouts(Object.fromEntries(studio.map((path) => {
         try {
           const parsed = JSON.parse(texts[path] ?? "null") as unknown;
@@ -108,7 +111,8 @@ function useScreenEntries() {
     };
   }, [entries, revision]);
   const status = useCallback((entry: ScreenEntry): ScreenStatus => screenStatus(entry, /\.[jt]sx$/iu.test(entry.path) ? heads[entry.path] : undefined), [heads]);
-  return {entries, status, layouts};
+  const animatedOf = useCallback((entry: ScreenEntry) => animated[entry.path] === true, [animated]);
+  return {entries, status, layouts, animatedOf};
 }
 
 /**
@@ -208,7 +212,7 @@ export default function ScreensWorkspace() {
   useEditHistory(screensHistory, {group: t("cmd.group"), editor: layoutEditor});
   useFileDropOnCanvas();
   const root = useProject((state) => state.root) ?? "";
-  const {entries, status, layouts} = useScreenEntries();
+  const {entries, status, layouts, animatedOf} = useScreenEntries();
   const [activeKey, setActiveKey] = useState<string | null>(() => {
     try {
       return localStorage.getItem(`prismatix.screens.active:${root}`);
@@ -275,6 +279,7 @@ export default function ScreensWorkspace() {
           entries={entries}
           status={status(active)}
           statusOf={status}
+          animated={animatedOf(active)}
           onOpen={open}
           onNew={() => setCreating(true)}
           onConvert={() => setConverting(active)}
@@ -284,7 +289,7 @@ export default function ScreensWorkspace() {
         <ScreensHome entries={entries} status={status} layouts={layouts} onOpen={open} onNew={() => setCreating(true)} />
       )}
       {creating && <NewScreenDialog onClose={() => setCreating(false)} onCreated={onCreated} />}
-      {converting && <ConvertDialog entry={converting} onClose={() => setConverting(null)} onConverted={() => setActiveKey(converting.key)} />}
+      {converting && <ConvertDialog entry={converting} animated={animatedOf(converting)} onClose={() => setConverting(null)} onConverted={() => setActiveKey(converting.key)} />}
     </>
   );
 }
@@ -329,6 +334,8 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
   const diagnostics = useProject((state) => state.diagnostics);
   const routes = entries.filter((entry) => entry.route);
   const components = entries.filter((entry) => entry.component);
+  // Startup screens play through player.splashes, without a route.
+  const startup = entries.filter((entry) => entry.startup && !entry.route && !entry.component);
   const others = entries.filter((entry) => !entry.registered);
   const card = (entry: ScreenEntry) => {
     const state = status(entry);
@@ -382,6 +389,12 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.routes")}</h2>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{routes.map(card)}</div>
+              </section>
+            )}
+            {startup.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.startup")}</h2>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{startup.map(card)}</div>
               </section>
             )}
             {components.length > 0 && (
@@ -441,11 +454,13 @@ function measureText(text: string, fontSize: number) {
   return {w: Math.max(...lines.map((line) => context.measureText(line).width)) + 4, h: lines.length * fontSize * 1.35};
 }
 
-function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onConvert, revealLine}: {
+function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, onNew, onConvert, revealLine}: {
   entry: ScreenEntry;
   entries: ScreenEntry[];
   status: ScreenStatus;
   statusOf(entry: ScreenEntry): ScreenStatus;
+  /** A hand-written screen using animate/exit/states: kept as code. */
+  animated: boolean;
   onOpen(key: string | null): void;
   onNew(): void;
   onConvert(): void;
@@ -1152,13 +1167,13 @@ function ScreenEditorView({entry, entries, status, statusOf, onOpen, onNew, onCo
         </header>
         {!owned && status !== "missing" && (
           <Banner tone={status === "detached" ? "warning" : "neutral"}>
-            <span className="min-w-0 flex-1">{status === "detached" ? t("banner.detached") : status === "canonical" ? t("banner.canonical") : t("banner.code")}</span>
+            <span className="min-w-0 flex-1">{status === "detached" ? t("banner.detached") : status === "canonical" ? t("banner.canonical") : animated ? t("banner.codeAnimated") : t("banner.code")}</span>
             {status === "detached" && (
               <Button size="xs" variant="ghost" onClick={() => void regenerate(entry).then((trashed) => {
                 toast.success(t("banner.regenerated"), {description: trashed ? t("convert.backup") : undefined});
               })}>{t("banner.useLayout")}</Button>
             )}
-            <Button size="xs" onClick={onConvert}><ArrowRightLeft />{status === "detached" ? t("banner.reconvert") : t("banner.convert")}</Button>
+            <Button size="xs" variant={animated ? "ghost" : "default"} onClick={onConvert}><ArrowRightLeft />{status === "detached" ? t("banner.reconvert") : t("banner.convert")}</Button>
           </Banner>
         )}
         {!entry.registered && entry.kind === "scene" && (

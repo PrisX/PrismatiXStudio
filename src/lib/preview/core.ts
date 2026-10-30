@@ -50,7 +50,7 @@ type Draw2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 /** Files the engine keeps decoded once loaded (textures, fonts, sounds): a change needs a fresh instance. */
 export function coldFile(path: string): boolean {
-  return !/\.(pxir|pxmap|pxstory|pxindex|pxids\.json|pxgame|pxproject|pxcharacter|pxui|pxuicomponent|pxmotion|pxtimeline|json|md|txt)$/iu.test(path);
+  return !/\.(pxir|pxmap|pxstory|pxindex|pxids\.json|pxgame|pxproject|pxcharacter|pxui|pxuicomponent|pxmotion|pxtimeline|pxanim|json|md|txt)$/iu.test(path);
 }
 
 /** How long the host waits, idle after an apply, before it packs the Runtime IR it keeps. */
