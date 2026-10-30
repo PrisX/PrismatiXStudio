@@ -3,6 +3,8 @@
 // the events the module drains, and what they mean for a host. Pure: no DOM,
 // no bridge, so the worker, the main-thread fallback and tests share it.
 
+import {binaryIdentity, isBinaryDocument} from "./compiled.ts";
+
 export const protocolName = "PrismatiXPreviewProtocol";
 export const protocolVersion = 1;
 export const schemaRevision = 1;
@@ -73,9 +75,13 @@ export function controlEnvelope(identity: PreviewIdentity, command: string, payl
   return envelope("control", identity, {...payload, command});
 }
 
-/** The identity a Runtime IR document carries: the apply must repeat it. */
-export function runtimeIdentity(runtimeIr: string, sessionId: string): PreviewIdentity {
-  const parsed = JSON.parse(runtimeIr) as {documentId?: unknown; committedRevision?: unknown};
+/** The identity a Runtime IR document carries, binary or JSON: the apply must repeat it. */
+export function runtimeIdentity(runtimeIr: string | Uint8Array, sessionId: string): PreviewIdentity {
+  if (typeof runtimeIr !== "string" && isBinaryDocument(runtimeIr)) {
+    const {documentId, committedRevision} = binaryIdentity(runtimeIr);
+    return {sessionId, documentId, revision: committedRevision};
+  }
+  const parsed = JSON.parse(typeof runtimeIr === "string" ? runtimeIr : new TextDecoder().decode(runtimeIr)) as {documentId?: unknown; committedRevision?: unknown};
   if (typeof parsed.documentId !== "string" || typeof parsed.committedRevision !== "number")
     throw new Error("The compiled Runtime IR has no documentId or committedRevision");
   return {sessionId, documentId: parsed.documentId, revision: parsed.committedRevision};

@@ -1,5 +1,6 @@
 // What the engine host keeps of a compiled game between requests: the
-// Runtime IR as compact UTF-8 (to apply again), and only the little a seek
+// Runtime IR to apply again (the binary file as it is, or compact UTF-8 JSON
+// from an older CLI; compiled.ts reads either), and only the little a seek
 // and a patch need (each operation's kind and target, where each Story line
 // is, a fingerprint of the story's structure). Not the parsed IR and source
 // map: on a large game (100k lines) those are hundreds of MB of JS objects.
@@ -28,7 +29,7 @@ export interface StoryIndex {
   files: Map<string, FileLines>;
 }
 
-const noArguments: {target?: string} = Object.freeze({});
+export const noArguments: {target?: string} = Object.freeze({});
 
 export function sourceKey(sourceUri: string): string {
   return sourceUri.replaceAll("\\", "/").toLowerCase();
@@ -40,24 +41,58 @@ export function sourceKey(sourceUri: string): string {
  * FNV-1a hashes and the count; the engine checks the structure again.
  */
 export function storyStructure(operations: readonly {kind: string; sourceId?: string}[]): string | null {
-  let first = 0x811c9dc5;
-  let second = 0x01000193 ^ operations.length;
-  const add = (text: string) => {
-    for (let index = 0; index < text.length; index += 1) {
-      const code = text.charCodeAt(index);
-      first = Math.imul(first ^ code, 0x01000193);
-      second = Math.imul(second ^ code, 0x5bd1e995);
-      second ^= second >>> 15;
-    }
-    first = Math.imul(first ^ 0xffff, 0x01000193);
-    second = Math.imul(second ^ 0xffff, 0x5bd1e995);
-  };
+  const hash = new StructureHash(operations.length);
   for (const operation of operations) {
     if (operation.sourceId === undefined) return null;
-    add(operation.kind);
-    add(operation.sourceId);
+    hash.text(operation.kind);
+    hash.end();
+    hash.text(operation.sourceId);
+    hash.end();
   }
-  return `${operations.length}:${(first >>> 0).toString(16)}:${(second >>> 0).toString(16)}`;
+  return hash.result();
+}
+
+/**
+ * storyStructure's hash, fed a piece at a time: compiled.ts feeds it a
+ * binary identity's prefix and hex digits without making the string.
+ */
+export class StructureHash {
+  private first = 0x811c9dc5;
+  private second: number;
+  private readonly count: number;
+
+  constructor(count: number) {
+    this.count = count;
+    this.second = 0x01000193 ^ count;
+  }
+
+  private unit(code: number) {
+    this.first = Math.imul(this.first ^ code, 0x01000193);
+    this.second = Math.imul(this.second ^ code, 0x5bd1e995);
+    this.second ^= this.second >>> 15;
+  }
+
+  text(text: string) {
+    for (let index = 0; index < text.length; index += 1) this.unit(text.charCodeAt(index));
+  }
+
+  /** A 32-bit word as 8 lowercase hex digits. */
+  hex(word: number) {
+    for (let shift = 28; shift >= 0; shift -= 4) {
+      const digit = (word >>> shift) & 15;
+      this.unit(digit < 10 ? 48 + digit : 87 + digit);
+    }
+  }
+
+  /** The end of one string. */
+  end() {
+    this.first = Math.imul(this.first ^ 0xffff, 0x01000193);
+    this.second = Math.imul(this.second ^ 0xffff, 0x5bd1e995);
+  }
+
+  result(): string {
+    return `${this.count}:${(this.first >>> 0).toString(16)}:${(this.second >>> 0).toString(16)}`;
+  }
 }
 
 /** Where each Story line is (seek.ts operationAtLine reads it). */

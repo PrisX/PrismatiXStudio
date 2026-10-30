@@ -261,6 +261,13 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
 - **What it loads**: `preview.build` runs `prismatix build --artifact-only` into
   `<project>/.prismatix/studio-preview` (again only after the watch saw a change).
   The host fetches each file by its content hash and applies the Runtime IR.
+  `Runtime/main.pxir` and `main.pxmap` are binary (format revision 2; JSON,
+  revision 1, from an older CLI still loads, told apart by the first byte):
+  `lib/preview/compiled.ts` reads the seek index straight from their bytes
+  and the host stages the `.pxir` into the module as it is
+  (`px_preview_stage_runtime_ir`), restamping only its `committedRevision`.
+  A damaged file fails the load with its path and the SDK's code
+  (`PXSDKIR1030`, `PXSDKMAP1130`).
 - **Where it runs**: `lib/preview/worker.ts`, a Web Worker that owns the canvas
   (OffscreenCanvas); the same host (`core.ts`) runs on the main thread where that
   is unavailable (or with `localStorage["prismatix.preview.worker"] = "off"`). The
