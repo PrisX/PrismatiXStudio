@@ -8,7 +8,7 @@ import "../flow.css";
 import {toast} from "sonner";
 import {ArrowRight, Asterisk, ClipboardPaste, FilePlus2, FileText, Flag, FolderPlus, Play, X} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {isLowDetail, lowDetailHandle} from "@/lib/flow/lod";
+import {isLowDetail} from "@/lib/flow/lod";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {shortcutKeys, useRegisterCommands} from "@/lib/commands";
@@ -16,7 +16,7 @@ import {undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {buildLabelGraph, routeThrough, topKey, type FlowGraph} from "@/lib/flow/graph";
 import {
-  chapterKey, contains, layoutLabels, layoutScenes, placeMissing, sceneWidth, unlistedChapter, type Point, type Rect,
+  chapterKey, contains, layoutLabels, layoutScenes, placeMissing, sceneWidth, unlistedChapter, type ChapterLayout, type Point, type Rect,
 } from "@/lib/flow/layout";
 import type {ConnectionKind} from "@/lib/flow/story-edit";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
@@ -31,7 +31,8 @@ import {
 } from "../actions";
 import type {VariableOption} from "../panels/ConditionInput";
 import {
-  buildLabelNodes, buildSceneGraph, chapterFrames, estimateSceneSize, labelKey, sceneKey, type Highlight,
+  buildLabelNodes, buildSceneGraph, chapterFrames, estimateSceneSize, labelKey, lowDetailEdges, sceneKey, stableEdges, stableNodes,
+  type Highlight,
 } from "./build";
 import {nodeTypes, type ChapterFlowNode, type CharacterFace, type FlowNode, type SceneNodeData} from "./nodes";
 import {edgeTypes, type StoryFlowEdge} from "./edges";
@@ -146,6 +147,12 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   /** The last step taken along a connection, so the opposite arrow goes back the same way. */
   const trail = useRef<{from: string; to: string; forward: boolean} | null>(null);
   const dataCache = useRef(new Map<string, SceneNodeData>());
+  // The last build's nodes and edges, handed back where nothing changed (build.ts stableNodes, stableEdges).
+  const nodeCache = useRef(new Map<string, FlowNode>());
+  const edgeCache = useRef(new Map<string, StoryFlowEdge>());
+  const lowDetailCache = useRef(new WeakMap<StoryFlowEdge, StoryFlowEdge>());
+  /** Each chapter's automatic layout, kept while its scenes, sizes and connections stay the same. */
+  const layoutCache = useRef(new Map<string, ChapterLayout>());
   const fitted = useRef(false);
   /** The view follows the whole graph until the author pans or zooms. */
   const autoFit = useRef(false);
@@ -172,7 +179,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     return `${chapterOrder.join(",")}|${parts.join(";")}`;
   }, [graph, sizeOf, chapterOrder, labelScene, ready]);
   const autoScenes = useMemo(
-    () => (labelScene || !structure ? new Map<string, Point>() : layoutScenes(graph, chapterOrder, sizeOf)),
+    () => (labelScene || !structure ? new Map<string, Point>() : layoutScenes(graph, chapterOrder, sizeOf, layoutCache.current)),
     [structure], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -250,11 +257,13 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   const built = useMemo(() => {
     // Wait for every scene and the saved positions, so nothing jumps into place.
     if (!saved.ready || !ready) return {nodes: [] as FlowNode[], edges: [] as StoryFlowEdge[]};
-    if (labelGraph) return buildLabelNodes(labelGraph.nodes, labelGraph.edges, labelPositions, selection, matches, group);
-    return buildSceneGraph({
-      graph, chapters, unlistedTitle: t("chapter.unlisted"), positions: scenePositions, expanded, selection, group, highlight,
-      faces, uiEntries, missingFiles, cache: dataCache.current,
-    });
+    const result = labelGraph
+      ? buildLabelNodes(labelGraph.nodes, labelGraph.edges, labelPositions, selection, matches, group)
+      : buildSceneGraph({
+        graph, chapters, unlistedTitle: t("chapter.unlisted"), positions: scenePositions, expanded, selection, group, highlight,
+        faces, uiEntries, missingFiles, cache: dataCache.current,
+      });
+    return {nodes: stableNodes(result.nodes, nodeCache.current), edges: stableEdges(result.edges, edgeCache.current)};
   }, [saved.ready, ready, graph, labelGraph, labelPositions, chapters, scenePositions, expanded, selection, group, highlight, faces, uiEntries, missingFiles, matches, t]);
 
   const [nodes, setNodes] = useState<FlowNode[]>([]);
@@ -263,10 +272,10 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
   // connect at their own in/out; the per-label handles of an expanded one are not drawn.
   const lowDetail = useStore((state) => isLowDetail(state.transform[2]));
   const updateNodeInternals = useUpdateNodeInternals();
-  const edges = useMemo(() => {
-    if (!lowDetail || labelScene) return built.edges;
-    return built.edges.map((edge) => ({...edge, sourceHandle: lowDetailHandle(edge.sourceHandle), targetHandle: lowDetailHandle(edge.targetHandle)}));
-  }, [built.edges, lowDetail, labelScene]);
+  const edges = useMemo(
+    () => (!lowDetail || labelScene ? built.edges : lowDetailEdges(built.edges, lowDetailCache.current)),
+    [built.edges, lowDetail, labelScene],
+  );
   const lowDetailSeen = useRef(lowDetail);
   useEffect(() => {
     if (lowDetailSeen.current === lowDetail) return;
@@ -293,12 +302,20 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
     return [...frames, ...others];
   }, [labelScene, chapters, highlight, selection, t]);
 
+  // The nodes on the canvas also carry what React Flow measured. A node the
+  // build handed back unchanged stays the very object on the canvas (with its
+  // size), so React Flow does not draw it again.
+  const lastBuilt = useRef(new Map<string, FlowNode>());
   useEffect(() => {
+    const before = lastBuilt.current;
+    lastBuilt.current = new Map(built.nodes.map((node) => [node.id, node]));
     setNodes((previous) => {
-      const measured = new Map(previous.map((node) => [node.id, node.measured]));
+      const shown = new Map(previous.map((node) => [node.id, node]));
       const next = built.nodes.map((node) => {
-        const size = measured.get(node.id);
-        return size ? {...node, measured: size} : node;
+        const current = shown.get(node.id);
+        if (!current) return node;
+        if (before.get(node.id) === node && current.position.x === node.position.x && current.position.y === node.position.y) return current;
+        return current.measured ? {...node, measured: current.measured} : node;
       });
       return framesFor(next, dropChapter);
     });

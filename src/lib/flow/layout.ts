@@ -116,22 +116,55 @@ function layeredLayout(ids: readonly string[], edges: readonly [string, string][
   return result;
 }
 
-/** Positions (top-left) for every scene, chapters stacked in reading order. */
-export function layoutScenes(graph: FlowGraph, chapterOrder: readonly string[], size: (id: string) => Size): Map<string, Point> {
+/** One chapter's layout on its own (before it is stacked), and what it was made from. */
+export interface ChapterLayout {
+  key: string;
+  local: Map<string, Point>;
+}
+
+/**
+ * Positions (top-left) for every scene, chapters stacked in reading order.
+ * With `cache`, a chapter whose scenes, sizes and connections are what they
+ * were keeps its earlier layout: expanding one scene, or adding a jump in
+ * one chapter, lays out that chapter again and only moves the ones below it.
+ */
+export function layoutScenes(graph: FlowGraph, chapterOrder: readonly string[], size: (id: string) => Size, cache?: Map<string, ChapterLayout>): Map<string, Point> {
   const positions = new Map<string, Point>();
+  const chapterOf = new Map<string, string>();
+  const groups = chapterGroups(graph, chapterOrder);
+  for (const group of groups) for (const id of group.scenes) chapterOf.set(id, group.id);
+  // Each chapter's own connections, in the graph's order.
+  const chapterEdges = new Map<string, [string, string][]>();
+  for (const edge of graph.edges) {
+    if (edge.target === null || edge.internal || edge.broken === "scene") continue;
+    const chapter = chapterOf.get(edge.sceneId);
+    if (chapter === undefined || chapterOf.get(edge.target) !== chapter) continue;
+    const list = chapterEdges.get(chapter);
+    if (list) list.push([edge.sceneId, edge.target]);
+    else chapterEdges.set(chapter, [[edge.sceneId, edge.target]]);
+  }
+  const used = new Set<string>();
   let top = 0;
-  for (const group of chapterGroups(graph, chapterOrder)) {
+  for (const group of groups) {
     if (group.scenes.length === 0) {
       top += framePadding.top + framePadding.bottom + 80 + chapterGap;
       continue;
     }
-    const members = new Set(group.scenes);
-    const edges: [string, string][] = [];
-    for (const edge of graph.edges) {
-      if (edge.target === null || edge.internal || edge.broken === "scene") continue;
-      if (members.has(edge.sceneId) && members.has(edge.target)) edges.push([edge.sceneId, edge.target]);
-    }
-    const local = layeredLayout(group.scenes, edges, size);
+    const edges = chapterEdges.get(group.id) ?? [];
+    let local: Map<string, Point>;
+    if (cache) {
+      const key = `${group.scenes.map((id) => {
+        const box = size(id);
+        return `${id}:${box.width}x${box.height}`;
+      }).join(";")}|${edges.map(([a, b]) => `${a}>${b}`).join(";")}`;
+      const kept = cache.get(group.id);
+      if (kept?.key === key) local = kept.local;
+      else {
+        local = layeredLayout(group.scenes, edges, size);
+        cache.set(group.id, {key, local});
+      }
+      used.add(group.id);
+    } else local = layeredLayout(group.scenes, edges, size);
     let height = 0;
     for (const [id, point] of local) {
       positions.set(id, {x: point.x + framePadding.side, y: top + framePadding.top + point.y});
@@ -139,6 +172,8 @@ export function layoutScenes(graph: FlowGraph, chapterOrder: readonly string[], 
     }
     top += framePadding.top + height + framePadding.bottom + chapterGap;
   }
+  // Chapters that are gone take their layouts with them.
+  if (cache) for (const chapter of [...cache.keys()]) if (!used.has(chapter)) cache.delete(chapter);
   return positions;
 }
 

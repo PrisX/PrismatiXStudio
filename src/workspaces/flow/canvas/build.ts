@@ -1,12 +1,13 @@
 import {MarkerType} from "@xyflow/react";
 import type {FlowGraph, GraphEdge, GraphScene, LabelEdgeInfo, LabelNodeInfo} from "@/lib/flow/graph";
 import {sectionKey, topKey} from "@/lib/flow/graph";
+import {lowDetailHandle} from "@/lib/flow/lod";
 import {
   chapterKey, frameAround, labelHeight, labelNodeHeight, labelNodeWidth, sceneHeight, sceneWidth, unlistedChapter,
   type Point, type Rect, type Size,
 } from "@/lib/flow/layout";
 import type {Selection} from "../ui";
-import {markerColor, type EdgeEmphasis, type StoryEdgeData, type StoryFlowEdge} from "./edges";
+import {markerColor, type EdgeEmphasis, type StoryEdgeData, type StoryFlowEdge} from "./edge-style";
 import type {
   ChapterFlowNode, CharacterFace, Emphasis, FlowNode, GhostFlowNode, LabelFlowNode, SceneFlowNode, SceneNodeData, SectionRow,
 } from "./nodes";
@@ -262,4 +263,106 @@ export function buildLabelNodes(
     });
   }
   return {nodes: [...nodes, ...ghosts.values()], edges: flowEdges};
+}
+
+// Keeping what did not change --------------------------------------------------------
+// React Flow renders an edge or node again whenever its object is a new one.
+// The builders above make new objects on every run (a click selects a scene,
+// a search dims others, a drag saves a position), so these hand back the
+// previous object wherever the new one is equal: only the connections and
+// scenes that look different are drawn again, not every one of a large map.
+
+function sameMarker(a: StoryFlowEdge["markerEnd"], b: StoryFlowEdge["markerEnd"]): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a === "string" || typeof b === "string") return false;
+  return a.type === b.type && a.color === b.color && a.width === b.width && a.height === b.height && a.strokeWidth === b.strokeWidth &&
+    a.markerUnits === b.markerUnits && a.orient === b.orient;
+}
+
+function sameEdgeData(a: StoryEdgeData | undefined, b: StoryEdgeData | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind && a.next === b.next && a.text === b.text && a.condition === b.condition && a.conditional === b.conditional &&
+    a.broken === b.broken && a.loop === b.loop && a.emphasis === b.emphasis;
+}
+
+/** Whether two edges draw the same: every field React Flow reads. */
+export function sameEdge(a: StoryFlowEdge, b: StoryFlowEdge): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof StoryFlowEdge>;
+  for (const key of keys) {
+    if (key === "data") {
+      if (!sameEdgeData(a.data, b.data)) return false;
+    } else if (key === "markerEnd" || key === "markerStart") {
+      if (!sameMarker(a[key], b[key])) return false;
+    } else if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+/**
+ * `edges` with each one equal to the last run's edge of the same id replaced
+ * by that earlier object; `cache` holds the last run (and is updated).
+ */
+export function stableEdges(edges: readonly StoryFlowEdge[], cache: Map<string, StoryFlowEdge>): StoryFlowEdge[] {
+  const result = edges.map((edge) => {
+    const previous = cache.get(edge.id);
+    return previous && sameEdge(previous, edge) ? previous : edge;
+  });
+  cache.clear();
+  for (const edge of result) cache.set(edge.id, edge);
+  return result;
+}
+
+function shallowEqual(a: object, b: object): boolean {
+  if (a === b) return true;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every((key) => Object.is(left[key], right[key]));
+}
+
+/** Whether two built nodes draw the same: position by value, data field by field, the rest as is. */
+export function sameNode(a: FlowNode, b: FlowNode): boolean {
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof FlowNode>;
+  for (const key of keys) {
+    if (key === "position") {
+      if (a.position.x !== b.position.x || a.position.y !== b.position.y) return false;
+    } else if (key === "data") {
+      if (!shallowEqual(a.data, b.data)) return false;
+    } else if (!Object.is(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+/** `nodes` with each one equal to the last run's node of the same id replaced by that earlier object. */
+export function stableNodes(nodes: readonly FlowNode[], cache: Map<string, FlowNode>): FlowNode[] {
+  const result = nodes.map((node) => {
+    const previous = cache.get(node.id);
+    return previous && sameNode(previous, node) ? previous : node;
+  });
+  cache.clear();
+  for (const node of result) cache.set(node.id, node);
+  return result;
+}
+
+/**
+ * The edges as a low-detail map draws them (every connection at its scene's
+ * own in and out). The same edge always gives the same low-detail object, so
+ * zooming across the threshold and back redraws nothing that did not change.
+ */
+export function lowDetailEdges(edges: readonly StoryFlowEdge[], cache: WeakMap<StoryFlowEdge, StoryFlowEdge>): StoryFlowEdge[] {
+  return edges.map((edge) => {
+    const sourceHandle = lowDetailHandle(edge.sourceHandle);
+    const targetHandle = lowDetailHandle(edge.targetHandle);
+    if (sourceHandle === edge.sourceHandle && targetHandle === edge.targetHandle) return edge;
+    let simple = cache.get(edge);
+    if (!simple) {
+      simple = {...edge, sourceHandle, targetHandle};
+      cache.set(edge, simple);
+    }
+    return simple;
+  });
 }

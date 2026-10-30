@@ -180,6 +180,24 @@ on open (the catalog, Flow, Cast, the Story scan) share one read of each.
 (was about 430 ms), in 20 requests and 5.1 MB, 4.2 MB of which are the Story
 texts.
 
+## The Story map on a large project
+
+React Flow draws a node or edge again whenever its object is a new one, and
+the map's builders (`workspaces/flow/canvas/build.ts`) make new objects on
+every run: a click, a search, a drag that saves a position. `stableNodes` and
+`stableEdges` hand back the last run's object wherever the new one is equal
+(field by field), `lowDetailEdges` maps an edge to the same low-detail copy
+every time, and the canvas keeps a node it shows (with React Flow's
+measurements) when the build handed it back unchanged. The automatic layout
+(dagre) runs per chapter and keeps a chapter's result while its scenes, their
+sizes and its connections are the same (`layoutScenes` with a cache), so
+expanding a scene lays out its chapter alone. Past 120 nodes React Flow draws
+only what is in view. `scripts/bench-story-map.mjs <project>` counts what is
+drawn again: on the 300-scene bench project (899 edges) selecting a scene
+redraws 6 edges and 1 node (was all 899 and 300), zooming across the
+low-detail threshold none (was 899), and the layout after expanding a scene
+takes about 2 ms (was about 45 ms).
+
 ## Story syntax from the Authoring SDK
 
 The Studio does not parse Story itself. Its Story model (`src/lib/story/model.ts`,
