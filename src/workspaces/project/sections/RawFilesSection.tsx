@@ -11,7 +11,7 @@ import {ConflictBanner} from "@/components/studio/document-conflict";
 import {TextButton} from "@/components/studio/form-bits";
 
 const jsonExtensions = [
-  ".json", ".pxextension", ".pxgame", ".pxindex", ".pxcharacter", ".pxportrait", ".pxmotion", ".pxtimeline", ".pxeffect",
+  ".json", ".pxextension", ".pxgame", ".pxindex", ".pxcharacter", ".pxportrait", ".pxmotion", ".pxtimeline", ".pxanim", ".pxeffect",
   ".pxui", ".pxuicomponent", ".pxproject", ".pxsave-migration",
 ];
 
