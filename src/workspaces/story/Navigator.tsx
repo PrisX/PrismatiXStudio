@@ -4,6 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {sceneMessages} from "@/lib/i18n/messages/scenes";
 import {story} from "@/lib/i18n/messages/story";
+import {useProblemCounts} from "@/lib/project/diagnostics";
 import {useProject} from "@/lib/project/store";
 import type {SceneInfo} from "@/lib/project/types";
 import {readParam} from "@/lib/story/edit";
@@ -62,19 +63,9 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
   const index = useProject((state) => state.storyIndex);
   const files = useProject((state) => state.files);
   const root = useProject((state) => state.root) ?? "";
-  const diagnostics = useProject((state) => state.diagnostics);
+  const problemCount = useProblemCounts();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-
-  const problemCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const diagnostic of diagnostics) {
-      if (!diagnostic.file) continue;
-      const key = diagnostic.file.toLowerCase();
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return counts;
-  }, [diagnostics]);
 
   const groups = useMemo(() => {
     const trimmed = query.trim();
@@ -142,7 +133,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
   onToggle(id: string): void;
   currentPath: string | null;
   locale: string | null;
-  problemCount: Map<string, number>;
+  problemCount: Readonly<Record<string, number>>;
   onOpen(path: string): void;
   onDeleteScene(sceneId: string): void;
 }) {
@@ -196,7 +187,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                       title={scene.title}
                       path={path}
                       active={currentPath?.toLowerCase() === path.toLowerCase()}
-                      problems={problemCount.get(path.toLowerCase()) ?? 0}
+                      problems={problemCount[path.toLowerCase()] ?? 0}
                       deleteLabel={ts("delete.action")}
                       onOpen={open}
                       onDelete={remove}

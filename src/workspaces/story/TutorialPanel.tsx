@@ -9,6 +9,7 @@ import {runCommand, useCommands} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useNav} from "@/lib/nav";
 import {storyAssetNames} from "@/lib/project/assets";
+import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useProject} from "@/lib/project/store";
 import {parseStoryText} from "@/lib/story/parse";
 import type {TutorialWorld} from "@/lib/story/tutorial/checks";
@@ -74,7 +75,7 @@ function useWorld(practice: Practice | null): TutorialWorld | null {
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const files = useProject((state) => state.files);
-  const diagnostics = useProject((state) => state.diagnostics);
+  const diagnostics = useFileDiagnostics(path);
   const mode = useEditor((state) => state.mode);
   const events = useTutorial((state) => state.events);
 

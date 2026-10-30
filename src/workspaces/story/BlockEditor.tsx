@@ -18,10 +18,12 @@ import {usePlay} from "@/lib/play";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {useTutorial} from "@/lib/story/tutorial/store";
+import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import type {SceneInfo} from "@/lib/project/types";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
+import {problemsByBlock} from "@/lib/story/block-problems";
 import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
 import {checkMerge, type MergeCheck} from "@/lib/story/line-options";
 import type {StoryBlock} from "@/lib/story/model";
@@ -38,7 +40,7 @@ import {
 } from "./controller";
 import {editFocused, openCheatsheet, togglePanel} from "./commands";
 import {FindBar} from "./FindBar";
-import {useLiveCheck} from "./live-check";
+import {LiveCheck} from "./live-check";
 import {useQuietBlocks} from "./problems";
 import {useFind, useHighlight, openFind} from "./find-state";
 import {BlockRow, DraftRow} from "./Rows";
@@ -84,7 +86,6 @@ export function BlockEditor({path, text, scene, loading, error}: {
 }) {
   const t = useT(story);
   bindDoc(path, text);
-  useLiveCheck(path, text);
   const model = doc?.path === path ? doc.model : null;
   const facts = doc?.path === path ? doc.facts : null;
   const blocks = useMemo(() => model?.blocks ?? [], [model]);
@@ -98,7 +99,8 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const findOpen = useFind((state) => state.open);
   const findActive = useFind((state) => state.active);
   const highlight = useHighlight();
-  const diagnostics = useProject((state) => state.diagnostics);
+  // This scene's problems only: a check of another file, or one that finds nothing new, renders nothing here.
+  const diagnostics = useFileDiagnostics(path);
   const characters = useProject((state) => state.characters);
   const quiet = useQuietBlocks();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -139,15 +141,11 @@ export function BlockEditor({path, text, scene, loading, error}: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocks, characters]);
 
+  // Rows keep their problem lists (and the toolbar its map) while the problems are the same objects.
+  const lastProblems = useRef<Map<number, Diagnostic[]> | null>(null);
   const problems = useMemo(() => {
-    const map = new Map<number, Diagnostic[]>();
-    const normalized = path.toLowerCase();
-    for (const diagnostic of diagnostics) {
-      if (!diagnostic.file || diagnostic.file.toLowerCase() !== normalized || !diagnostic.line) continue;
-      const index = blockAtLine(starts, diagnostic.line - 1);
-      if (index < 0) continue;
-      map.set(index, [...(map.get(index) ?? []), diagnostic]);
-    }
+    const map = problemsByBlock(diagnostics, path, starts, lastProblems.current);
+    lastProblems.current = map;
     return map;
   }, [diagnostics, path, starts]);
 
@@ -254,6 +252,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <LiveCheck path={path} text={text} />
       <EditorToolbar
         scene={scene}
         path={path}

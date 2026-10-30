@@ -12,6 +12,7 @@ PrismatiXStudio/
 │   ├── transfer.ts         PUT /bridge/fs/write: raw file bytes, streamed to disk
 │   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
 │   ├── atomic.ts           atomic writes (hidden .pxtmp temp file, rename retried while locked)
+│   ├── list.ts             fs.list: the project listing, its stats run concurrently
 │   ├── http-guard.ts       Host/Origin/token checks and byte ranges for every request
 │   ├── access.ts           which folders /bridge/file serves (projects, Studio, engine, grants)
 │   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
@@ -158,6 +159,63 @@ images from https, and nothing framed. Add an origin there before loading from i
 The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
 src-tauri/icons/app-icon.png`.
 
+## Opening a large project
+
+Opening a project (`useProject.open`) costs a handful of bridge calls whatever
+its size: `project.detect`, the manifest, the recursive `fs.list`, the story
+index, the characters (`fs.readMany`), `cli.locate` and `fs.watch`. The listing
+starts at once and runs while the manifest and the index it names are read,
+and the CLI is located meanwhile; the bridge stats the listing's entries
+concurrently (at most 48 file system calls at once, `bridge/list.ts`), in the
+order a sequential walk gives. Then every Story file is read into the store
+(the macro catalog wants them all) through `loadTexts`
+(`lib/project/load-texts.ts`): 48 files per `fs.readMany`, three batches in
+flight, every path claimed up front, so the views that ask for the same files
+on open (the catalog, Flow, Cast, the Story scan) share one read of each.
+
+`scripts/bench-open.mjs <project>` measures it with the real bridge and store
+(milestones, requests, bytes per method). On the 300-scene bench project
+(3,464 files listed, warm disk cache) the workspace replaces Home after about
+60 ms (was about 280 ms) and every Story is in the store after about 120 ms
+(was about 430 ms), in 20 requests and 5.1 MB, 4.2 MB of which are the Story
+texts.
+
+## The Story map on a large project
+
+React Flow draws a node or edge again whenever its object is a new one, and
+the map's builders (`workspaces/flow/canvas/build.ts`) make new objects on
+every run: a click, a search, a drag that saves a position. `stableNodes` and
+`stableEdges` hand back the last run's object wherever the new one is equal
+(field by field), `lowDetailEdges` maps an edge to the same low-detail copy
+every time, and the canvas keeps a node it shows (with React Flow's
+measurements) when the build handed it back unchanged. The automatic layout
+(dagre) runs per chapter and keeps a chapter's result while its scenes, their
+sizes and its connections are the same (`layoutScenes` with a cache), so
+expanding a scene lays out its chapter alone. Past 120 nodes React Flow draws
+only what is in view. `scripts/bench-story-map.mjs <project>` counts what is
+drawn again: on the 300-scene bench project (899 edges) selecting a scene
+redraws 6 edges and 1 node (was all 899 and 300), zooming across the
+low-detail threshold none (was 899), and the layout after expanding a scene
+takes about 2 ms (was about 45 ms).
+
+## Live diagnostics while typing
+
+The live check (`workspaces/story/live-check.ts`, `story.check` after a 350 ms
+pause) puts the scene's problems back into the project's list. When they are
+what the list already has, nothing changes (`replaceFileDiagnostics` in
+`lib/project/diagnostics.ts`), and a problem that is still there keeps its
+object. The Story views read the list narrowly: the block editor, Inspector,
+source editor and tutorial take one file's problems (`useFileDiagnostics`),
+the navigator the counts per file (`useProblemCounts`), each compared
+shallowly; the block editor's rows keep their problem arrays while those are
+the same objects (`lib/story/block-problems.ts`), and the check runs in its own
+`LiveCheck` component so the editor does not render again when the revision or
+validation time moves. `tests/store/live-check-renders.test.ts` counts the
+renders these subscriptions cause: twenty pauses that find the same problems
+cost the five views (block editor, Inspector, source editor, navigator, status
+bar) 100 renders before and none now. Read problems through these hooks rather
+than `useProject((state) => state.diagnostics)`.
+
 ## Story syntax from the Authoring SDK
 
 The Studio does not parse Story itself. Its Story model (`src/lib/story/model.ts`,
@@ -206,7 +264,15 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
 - **Where it runs**: `lib/preview/worker.ts`, a Web Worker that owns the canvas
   (OffscreenCanvas); the same host (`core.ts`) runs on the main thread where that
   is unavailable (or with `localStorage["prismatix.preview.worker"] = "off"`). The
-  module is compiled once per page and handed to each worker. A view is disposed
+  module is compiled once per page and handed to each worker: every view after
+  the first (the same view mounted again, another workspace's, another project
+  on the same engine) reuses it (`loadRuntime`, keyed by the files' path and
+  version). The bridge serves `.wasm` as `application/wasm`, so it compiles
+  while it downloads (`compileStreaming`). Since the bridge's port and token
+  change every launch, the browser's HTTP cache never sees the same module URL
+  twice; the bytes are also kept in Cache Storage (`prismatix-preview-modules`,
+  keyed by path and version, older versions of a file dropped, a damaged copy
+  replaced) and the next launch compiles from there. A view is disposed
   when its surface unmounts. An animated view (Play's Live preview) draws every
   display frame only while its picture changes or the author acts; a picture
   that stays the same for a second is drawn four times a second, and a frame

@@ -8,8 +8,10 @@ import {engineReadsFile} from "./story.ts";
 import {contractProblem, lookupProblem, type PreviewContract, type RuntimeLookup, type VersionProblem} from "./version.ts";
 
 export class PreviewUnavailable extends Error {
-  constructor(readonly problem: VersionProblem) {
+  readonly problem: VersionProblem;
+  constructor(problem: VersionProblem) {
     super(`WASM Preview unavailable: ${problem.kind}`);
+    this.problem = problem;
   }
 }
 
@@ -23,7 +25,89 @@ export interface LoadedRuntime {
   ms: number;
 }
 
+// Compiled modules by the files' path and version, for the life of the page:
+// every engine view after the first (another workspace's, the same one
+// mounted again, another project on the same engine) reuses the compiled
+// module instead of fetching and compiling 18 MB again.
 const runtimes = new Map<string, Promise<LoadedRuntime>>();
+
+/** Drops the compiled modules this page holds (as a new launch starts without them; for tests). */
+export function forgetRuntimes() {
+  runtimes.clear();
+}
+
+/** How modules were compiled so far, and how many came from the copy kept across launches (Studio diagnostics and tests). */
+export const compileStats = {streamed: 0, buffered: 0, kept: 0};
+
+// Across launches. The bridge listens on another port with another token
+// every launch, so the browser's HTTP cache (and the compiled code Chromium
+// keeps beside a streamed response) never sees the same module URL twice.
+// The module's bytes are therefore also kept in Cache Storage under a key
+// made of the files' version alone, and compiled from there while they are
+// read (Chromium may keep compiled code beside such an entry too, sparing the
+// compile as well as the fetch). A compiled module itself cannot be stored:
+// Chromium's IndexedDB no longer takes one.
+const storeName = "prismatix-preview-modules";
+
+/** The key the module's bytes are kept under: its path and version, never the bridge's address. */
+export function moduleCacheKey(lookup: {wasm: string; wasmBytes: number; mtime: number}): string {
+  const base = typeof location !== "undefined" && /^https?:$/u.test(location.protocol) ? location.origin : "https://studio.prismatix.invalid";
+  return `${base}/__prismatix-preview/${encodeURIComponent(lookup.wasm)}?v=${lookup.wasmBytes.toString(36)}-${Math.floor(lookup.mtime).toString(36)}`;
+}
+
+async function moduleStore(): Promise<Cache | null> {
+  try {
+    return typeof caches === "undefined" ? null : await caches.open(storeName);
+  } catch {
+    // No Cache Storage here (an insecure context, storage turned off): compile from the bridge each launch.
+    return null;
+  }
+}
+
+/** Compiles the kept copy of this version, or the bridge's (keeping a copy, and dropping older versions of the same file). */
+async function compileModule(lookup: Extract<RuntimeLookup, {ok: true}>, version: string): Promise<WebAssembly.Module> {
+  const store = await moduleStore();
+  const key = moduleCacheKey(lookup);
+  if (store) {
+    const kept = await store.match(key).catch(() => undefined);
+    if (kept) {
+      try {
+        const wasm = await compileResponse(kept);
+        compileStats.kept += 1;
+        return wasm;
+      } catch {
+        // A damaged copy: forget it and take the bridge's.
+        await store.delete(key).catch(() => false);
+      }
+    }
+  }
+  const response = await fetch(fileUrl(lookup.wasm, version));
+  if (store && response.ok) {
+    const prefix = key.slice(0, key.indexOf("?"));
+    void store.put(key, response.clone())
+      .then(() => store.keys())
+      .then((requests) => Promise.all(requests.filter((request) => request.url.startsWith(`${prefix}?`) && request.url !== key).map((request) => store.delete(request))))
+      .catch(() => undefined);
+  }
+  return compileResponse(response);
+}
+
+/**
+ * Compiles the module from a fetched response: while it downloads where the
+ * bridge serves it as application/wasm and the browser can (the compiled code
+ * is then also eligible for the browser's own code cache), from the whole
+ * file otherwise (an older bridge's octet-stream).
+ */
+export async function compileResponse(response: Response): Promise<WebAssembly.Module> {
+  if (!response.ok) throw new Error(`prismatix-preview.wasm: ${response.status}`);
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (typeof WebAssembly.compileStreaming === "function" && type === "application/wasm") {
+    compileStats.streamed += 1;
+    return WebAssembly.compileStreaming(response);
+  }
+  compileStats.buffered += 1;
+  return WebAssembly.compile(await response.arrayBuffer());
+}
 
 /** The Preview module for a project, loaded once per version of its files. */
 export async function loadRuntime(root: string): Promise<LoadedRuntime> {
@@ -36,16 +120,18 @@ export async function loadRuntime(root: string): Promise<LoadedRuntime> {
     pending = (async () => {
       const started = performance.now();
       const version = String(Math.floor(lookup.mtime));
-      const [moduleText, bytes, contractText] = await Promise.all([
+      // The module compiles while it is read, beside the glue and the contract.
+      const compiling = compileModule(lookup, version);
+      compiling.catch(() => undefined);
+      const [moduleText, contractText] = await Promise.all([
         fetch(fileUrl(lookup.module, version)).then((response) => response.ok ? response.text() : Promise.reject(new Error(`prismatix-preview.mjs: ${response.status}`))),
-        fetch(fileUrl(lookup.wasm, version)).then((response) => response.ok ? response.arrayBuffer() : Promise.reject(new Error(`prismatix-preview.wasm: ${response.status}`))),
         fs.read(`${lookup.dir}/preview-contract.json`),
       ]);
       // The files may have been rebuilt since the bridge looked: check what was loaded.
       const contract = JSON.parse(contractText) as PreviewContract;
       const changed = contractProblem(contract, lookup.engineVersion, lookup.dir);
       if (changed) throw new PreviewUnavailable(changed);
-      const wasm = await WebAssembly.compile(bytes);
+      const wasm = await compiling;
       return {moduleText, wasm, contract, source: lookup.source, dir: lookup.dir, ms: performance.now() - started};
     })();
     runtimes.set(key, pending);
