@@ -14,7 +14,9 @@ export type CoreRequest =
   // wasm: a compiled WebAssembly.Module (or its bytes); canvas: an OffscreenCanvas
   // (in a worker) or an HTMLCanvasElement. Typed loosely so this file needs no DOM types.
   | {op: "boot"; moduleText: string; wasm: object; logical: {width: number; height: number}; canvas?: object}
-  | {op: "load"; files: CoreFile[]; runtimeIr: string; sourceMap: string}
+  // runtimeIr, sourceMap: the compiled story, fetched and read by the host (never
+  // a string on the page: a large game's are tens of MB). files: what goes under /project.
+  | {op: "load"; files: CoreFile[]; runtimeIr: CoreFile; sourceMap: CoreFile}
   | {op: "apply"; uiScene?: unknown; uiComponents?: unknown[]}
   | {op: "seek"; sourceUri: string; line: number; play?: boolean}
   | {op: "control"; command: string; payload?: Record<string, unknown>}

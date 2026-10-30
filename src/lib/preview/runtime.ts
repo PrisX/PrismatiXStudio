@@ -4,6 +4,7 @@
 // (`prismatix build --artifact-only`, rebuilt after edits).
 
 import {call, fileUrl, fs} from "@/lib/host/bridge";
+import {engineReadsFile} from "./story.ts";
 import {contractProblem, lookupProblem, type PreviewContract, type RuntimeLookup, type VersionProblem} from "./version.ts";
 
 export class PreviewUnavailable extends Error {
@@ -71,43 +72,44 @@ export interface PreviewBuild {
 
 export interface LoadedGame {
   build: PreviewBuild;
-  runtimeIr: string;
-  sourceMap: string;
 }
 
-const games = new Map<string, {generation: number; game: Promise<LoadedGame>}>();
 const building = new Map<string, Promise<LoadedGame | null>>();
 
 /**
  * The project's compiled game, built again when something changed since the
  * last build. A failed build keeps the last good game (with the failure's
- * diagnostics); null when there has never been one.
+ * diagnostics); null when there has never been one. Only where its files
+ * are: the engine host fetches them (the page never holds the Runtime IR).
  */
 export function loadGame(root: string): Promise<LoadedGame | null> {
   const running = building.get(root);
   if (running) return running;
   const pending = (async () => {
     const build = await call<PreviewBuild>("preview.build", {projectRoot: root});
-    if (!build.runtimeIr) return null;
-    const cached = games.get(root);
-    if (cached && cached.generation === build.generation) {
-      const game = await cached.game;
-      return {...game, build};
-    }
-    const game = Promise.all([fs.read(`${build.output}/${build.runtimeIr}`), fs.read(`${build.output}/${build.sourceMap}`)])
-      .then(([runtimeIr, sourceMap]) => ({build, runtimeIr, sourceMap}));
-    games.set(root, {generation: build.generation, game});
-    game.catch(() => games.delete(root));
-    return game;
+    return build.runtimeIr ? {build} : null;
   })();
   building.set(root, pending);
   void pending.finally(() => building.delete(root)).catch(() => undefined);
   return pending;
 }
 
-/** The files the host puts under /project, each fetched by its content hash (cached for good). */
+/** The files the host puts under /project (those the engine reads), each fetched by its content hash (cached for good). */
 export function gameFiles(game: LoadedGame) {
-  return game.build.files.map((file) => ({path: file.path, sha256: file.sha256, url: absoluteUrl(fileUrl(`${game.build.output}/${file.path}`, file.sha256))}));
+  return game.build.files.filter((file) => engineReadsFile(file.path)).map((file) => buildFile(game, file.path, file.sha256));
+}
+
+/** The compiled story: its Runtime IR and source map, for the host to fetch. */
+export function storyFiles(game: LoadedGame) {
+  const sha = (path: string) => game.build.files.find((file) => file.path === path)?.sha256 ?? String(game.build.generation);
+  return {
+    runtimeIr: buildFile(game, game.build.runtimeIr, sha(game.build.runtimeIr)),
+    sourceMap: buildFile(game, game.build.sourceMap, sha(game.build.sourceMap)),
+  };
+}
+
+function buildFile(game: LoadedGame, path: string, sha256: string) {
+  return {path, sha256, url: absoluteUrl(fileUrl(`${game.build.output}/${path}`, sha256))};
 }
 
 /** Workers resolve relative URLs against their own script: make bridge URLs absolute. */

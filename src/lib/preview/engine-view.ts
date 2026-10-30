@@ -6,7 +6,7 @@
 import {PreviewClient, localPort, type PreviewPort} from "./client.ts";
 import {PreviewCore, type CoreReply, type CoreRequest} from "./core.ts";
 import type {PreviewDiagnostic, PreviewEvent, RuntimeFocus} from "./protocol.ts";
-import {gameFiles, loadGame, loadRuntime, PreviewUnavailable, type LoadedGame} from "./runtime.ts";
+import {gameFiles, loadGame, loadRuntime, PreviewUnavailable, storyFiles, type LoadedGame} from "./runtime.ts";
 import type {VersionProblem} from "./version.ts";
 
 export type ViewStatus =
@@ -177,7 +177,7 @@ export class EngineView {
     this.buildDiagnostics = game.build.diagnostics;
     this.set({kind: "loading", step: "files"});
     const filesStarted = performance.now();
-    const loaded = await this.request({op: "load", files: gameFiles(game), runtimeIr: game.runtimeIr, sourceMap: game.sourceMap});
+    const loaded = await this.request({op: "load", files: gameFiles(game), ...storyFiles(game)});
     if (timing) {
       timing.filesMs = performance.now() - filesStarted;
       timing.fetchedBytes = loaded.fetched?.bytes ?? 0;

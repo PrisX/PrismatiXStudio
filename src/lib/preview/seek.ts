@@ -3,6 +3,8 @@
 // `prismatix dev --at` (packages/cli/src/preview-target.ts) so the Studio
 // seeks the WASM Preview exactly as the native one is seeked. Pure.
 
+import {fileLines, lineOperation} from "./story.ts";
+
 export interface IrOperation {
   operationId: string;
   /** The Story line's stable identity: the same across edits of its text. */
@@ -18,6 +20,11 @@ export interface RuntimeIr {
   operations: IrOperation[];
 }
 
+/** What a seek walks: each operation's kind and the label it goes to. */
+export interface SeekGraph {
+  operations: readonly {kind: string; arguments?: {target?: string}}[];
+}
+
 export interface SourceMap {
   mappings: {operationId: string; sourceUri: string; startLine: number}[];
 }
@@ -29,21 +36,8 @@ export interface SourceMap {
  * has no compiled operations.
  */
 export function operationAtLine(ir: RuntimeIr, map: SourceMap, sourceUri: string, line: number): number {
-  const wanted = sourceUri.replaceAll("\\", "/").toLowerCase();
-  const lines = new Map<string, number>();
-  for (const mapping of map.mappings)
-    if (mapping.sourceUri.toLowerCase() === wanted) lines.set(mapping.operationId, mapping.startLine);
-  let before = {index: -1, line: -Infinity};
-  let after = {index: -1, line: Infinity};
-  ir.operations.forEach((operation, index) => {
-    const start = lines.get(operation.operationId);
-    if (start === undefined) return;
-    // Labels mark positions; the Stage is what the commands around them made.
-    if (operation.kind === "label") return;
-    if (start <= line && start >= before.line) before = {index, line: start};
-    else if (start > line && start < after.line) after = {index, line: start};
-  });
-  return before.index >= 0 ? before.index : after.index;
+  // The host keeps only the line index (story.ts), and asks it the same way.
+  return lineOperation(fileLines(ir, map), sourceUri, line);
 }
 
 /**
@@ -52,7 +46,7 @@ export function operationAtLine(ir: RuntimeIr, map: SourceMap, sourceUri: string
  * conditions (both ways) and fragment calls, so it may list paths a
  * condition rules out at run time; the Preview verifies each one.
  */
-export function choicePaths(ir: RuntimeIr, operationIndex: number, options: {maxDepth?: number; maxPaths?: number} = {}): number[][] {
+export function choicePaths(ir: SeekGraph, operationIndex: number, options: {maxDepth?: number; maxPaths?: number} = {}): number[][] {
   const operations = ir.operations;
   const maxDepth = options.maxDepth ?? 8;
   const maxPaths = options.maxPaths ?? 16;
@@ -129,7 +123,7 @@ export function choicePaths(ir: RuntimeIr, operationIndex: number, options: {max
  * The paths a seek tries, in order: none, those the control flow allows,
  * then first options breadth-first (for options a condition hides).
  */
-export function seekPlan(ir: RuntimeIr, operationIndex: number, maxAttempts = 40): number[][] {
+export function seekPlan(ir: SeekGraph, operationIndex: number, maxAttempts = 40): number[][] {
   const plan: number[][] = [];
   const tried = new Set<string>();
   const add = (path: number[]) => {

@@ -109,7 +109,7 @@ test("the same-thread port runs requests one at a time, in order", async () => {
   const client = new PreviewClient(port);
   const heard: PreviewEvent[][] = [];
   client.onEvents((events) => heard.push(events));
-  await Promise.all([client.request({op: "load", files: [], runtimeIr: "{}", sourceMap: "{}"}), client.request({op: "render"})]);
+  await Promise.all([client.request({op: "load", files: [], runtimeIr: {path: "Runtime/main.pxir", url: "", sha256: "a"}, sourceMap: {path: "Runtime/main.pxmap", url: "", sha256: "b"}}), client.request({op: "render"})]);
   assert.deepEqual(order, ["start load", "end load", "start render", "end render"]);
   emit!([{type: "state", status: "running"}]);
   assert.equal(heard.length, 1);
