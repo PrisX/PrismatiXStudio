@@ -21,6 +21,7 @@ import {OpenExternalButton} from "@/components/studio/open-external";
 import {isIdentifier, isPortrait, lookupKeys, slugify, uniqueKey} from "@/lib/cast/character";
 import {changeCharacter, characterFolder, type CharacterHandle} from "@/lib/cast/edit";
 import {imageSize, imageSizes, portraitText} from "@/lib/cast/host";
+import {usePageActivity} from "@/lib/use-page-activity";
 import {
   definePortrait, fileStem, layerBounds, validatePortrait, type PortraitDocument, type PortraitFrame, type PortraitLayer,
   type PortraitRole,
@@ -158,8 +159,10 @@ function usePreviewFrames(doc: PortraitDocument | null, autoBlink: boolean, talk
     });
   }, []);
 
+  // Blinking and lip-sync are for someone watching: they wait while the window is hidden.
+  const visible = usePageActivity((state) => state.visible);
   React.useEffect(() => {
-    if (!autoBlink) return;
+    if (!autoBlink || !visible) return;
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(() => {
@@ -169,13 +172,14 @@ function usePreviewFrames(doc: PortraitDocument | null, autoBlink: boolean, talk
     };
     schedule();
     return () => clearTimeout(timer);
-  }, [autoBlink, blink]);
+  }, [autoBlink, blink, visible]);
 
   React.useEffect(() => {
     if (!talking) {
       setFrames((current) => Object.fromEntries(Object.entries(current).map(([key, value]) => [key, {...value, mouth: undefined}])));
       return;
     }
+    if (!visible) return;
     let level = 0;
     const interval = setInterval(() => {
       const target = Math.random() < 0.28 ? 0 : Math.random();
@@ -193,7 +197,7 @@ function usePreviewFrames(doc: PortraitDocument | null, autoBlink: boolean, talk
       });
     }, 90);
     return () => clearInterval(interval);
-  }, [talking]);
+  }, [talking, visible]);
 
   React.useEffect(() => () => {
     for (const timer of blinkTimers.current) clearTimeout(timer);

@@ -1,0 +1,150 @@
+[
+ {
+  "label": "Start, idle",
+  "goto": "",
+  "window": "foreground",
+  "settle": 8,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Start, ambient off",
+  "eval": "document.documentElement.dataset.ambient='off'",
+  "window": "foreground",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Start, unfocused",
+  "eval": "document.documentElement.dataset.ambient='on'",
+  "window": "background",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Start, minimized",
+  "window": "minimize",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Story, idle",
+  "goto": "?project={project}&ws=story",
+  "window": "foreground",
+  "settle": 15,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Story, typing",
+  "eval": "(() => { const el = [...document.querySelectorAll('[data-story-surface] *')].find(e => e.childElementCount === 0 && e.textContent.startsWith('窗外的天空')); const r = el.getBoundingClientRect(); const o = {bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 5, button: 0}; for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, o)); let n = 0; const timer = setInterval(() => { const a = document.activeElement; if (a && a.tagName === 'TEXTAREA') document.execCommand('insertText', false, n % 12 === 11 ? '。' : '字'); if (++n > 200) clearInterval(timer); }, 160); return 'typing'; })()",
+  "window": "foreground",
+  "settle": 2,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Story, unfocused",
+  "window": "background",
+  "settle": 8,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Story, minimized",
+  "window": "minimize",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Cast, idle",
+  "goto": "?project={project}&ws=cast",
+  "window": "foreground",
+  "settle": 10,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Screens, idle",
+  "goto": "?project={project}&ws=screens",
+  "window": "foreground",
+  "settle": 10,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Play, Live preview visible",
+  "goto": "?project={project}&ws=play",
+  "window": "foreground",
+  "settle": 25,
+  "seconds": 20,
+  "trace": 4,
+  "before": "localStorage.setItem('prismatix.play.view','live')"
+ },
+ {
+  "label": "Play, Live preview unfocused",
+  "window": "background",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Play, Live preview minimized",
+  "window": "minimize",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Play, storyboard (Live hidden)",
+  "goto": "?project={project}&ws=play",
+  "window": "foreground",
+  "settle": 10,
+  "seconds": 20,
+  "trace": 4,
+  "before": "localStorage.setItem('prismatix.play.view','storyboard')"
+ },
+ {
+  "label": "Ship, idle",
+  "goto": "?project={project}&ws=ship",
+  "window": "foreground",
+  "settle": 10,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Bench Story (300 scenes), idle",
+  "goto": "?project={bench}&ws=story",
+  "window": "foreground",
+  "settle": 30,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Bench Story map, idle",
+  "goto": "?project={bench}&ws=flow",
+  "window": "foreground",
+  "settle": 20,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Bench Assets (3000 files), idle",
+  "goto": "?project={bench}&ws=assets",
+  "window": "foreground",
+  "settle": 15,
+  "seconds": 20,
+  "trace": 4
+ },
+ {
+  "label": "Bench Assets, minimized",
+  "window": "minimize",
+  "settle": 4,
+  "seconds": 20,
+  "trace": 4
+ }
+]

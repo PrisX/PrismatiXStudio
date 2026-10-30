@@ -24,6 +24,14 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(bridge::BridgeState::default())
+        .on_window_event(|window, event| {
+            #[cfg(target_os = "windows")]
+            if let tauri::WindowEvent::Resized(_) = event {
+                follow_minimized(window);
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = (window, event);
+        })
         .invoke_handler(tauri::generate_handler![bridge::bridge_endpoint])
         .setup(|app| {
             applog::init(app.handle());
@@ -66,6 +74,25 @@ fn register_links(app: &tauri::App) {
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     let _ = app;
+}
+
+/// WebView2 keeps drawing a minimized window as if it were on screen (its
+/// page stays "visible", animations and timers run at full rate) unless the
+/// host says otherwise. Hidden while minimized, the page gets
+/// `visibilitychange` and the browser stops producing frames for it.
+#[cfg(target_os = "windows")]
+fn follow_minimized(window: &tauri::Window) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static HIDDEN: AtomicBool = AtomicBool::new(false);
+    let minimized = window.is_minimized().unwrap_or(false);
+    if HIDDEN.swap(minimized, Ordering::SeqCst) == minimized {
+        return;
+    }
+    if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+        let _ = webview.with_webview(move |platform| unsafe {
+            let _ = platform.controller().SetIsVisible(!minimized);
+        });
+    }
 }
 
 /// Windows 11 gets Mica behind the translucent UI, Windows 10 gets Acrylic;

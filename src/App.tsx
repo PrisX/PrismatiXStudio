@@ -26,6 +26,7 @@ import {ActivityRail} from "@/components/shell/ActivityRail";
 import {StatusBar} from "@/components/shell/StatusBar";
 import {CommandPalette} from "@/components/shell/CommandPalette";
 import {Home} from "@/components/shell/Home";
+import {AmbientLight} from "@/components/shell/AmbientLight";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
@@ -274,10 +275,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={350} skipDelayDuration={150}>
-      <div className="prism-field" aria-hidden>
-        <div className="prism-beam" />
-        <div className="prism-grain" />
-      </div>
+      <AmbientLight />
       <div className="relative flex h-full flex-col">
         <TitleBar />
         {root && !loading ? (
