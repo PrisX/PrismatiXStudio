@@ -6,10 +6,13 @@
 
 import {
   applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, errorCodes, lastFocus, parseEvents, patchEnvelope, patchedInPlace,
-  runtimeIdentity, sameStoryStructure, seekRetryable, toLogical, type PreviewEvent, type PreviewIdentity,
+  seekRetryable, toLogical, type PreviewEvent, type PreviewIdentity,
 } from "./protocol.ts";
-import {operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "./seek.ts";
-import type {CoreReply, CoreRequest} from "./messages.ts";
+import {seekPlan, type RuntimeIr, type SourceMap} from "./seek.ts";
+import {lineOperation, restamp, runtimeIrBytes, storyIndex, type StoryIndex} from "./story.ts";
+import {heapString, sendWithRuntimeIr, type StageRuntimeIr} from "./heap.ts";
+import {canPack, pack, unpack} from "./pack.ts";
+import type {CoreFile, CoreReply, CoreRequest} from "./messages.ts";
 import {FramePacer, sameFrame} from "./pacing.ts";
 
 export type {CoreFile, CoreReply, CoreRequest} from "./messages.ts";
@@ -18,7 +21,7 @@ interface EmscriptenModule {
   cwrap(name: string, returns: string | null, args: string[]): (...args: unknown[]) => unknown;
   FS: {
     mkdirTree(path: string): void;
-    writeFile(path: string, data: Uint8Array | string): void;
+    writeFile(path: string, data: Uint8Array | string, options?: {canOwn?: boolean}): void;
     unlink(path: string): void;
     analyzePath(path: string): {exists: boolean};
   };
@@ -28,31 +31,14 @@ interface EmscriptenModule {
   _free(pointer: number): void;
 }
 
-const encoder = new TextEncoder();
-
-/**
- * Passes the text argument through the heap: cwrap's "string" copies it onto
- * the 1 MiB wasm stack, and a large game's Runtime IR is bigger than that.
- */
-function heapString(module: EmscriptenModule, call: (...args: unknown[]) => unknown): (handle: number, text: string) => number {
-  return (handle, text) => {
-    const bytes = encoder.encode(text);
-    const pointer = module._malloc(bytes.length + 1);
-    if (!pointer) throw new Error(`The engine could not allocate ${bytes.length} bytes`);
-    try {
-      module.HEAPU8.set(bytes, pointer);
-      module.HEAPU8[pointer + bytes.length] = 0;
-      return call(handle, pointer) as number;
-    } finally {
-      module._free(pointer);
-    }
-  };
-}
+const decoder = new TextDecoder();
 
 interface Exports {
   create(options: string): number;
-  apply(handle: number, envelope: string): number;
-  patch(handle: number, envelope: string): number;
+  /** px_preview_stage_runtime_ir, in modules that have it. */
+  stage: StageRuntimeIr | null;
+  apply(handle: number, envelope: number): number;
+  patch(handle: number, envelope: number): number;
   control(handle: number, envelope: string): number;
   resize(handle: number, width: number, height: number, dpr: number, visible: number): number;
   tick(handle: number, now: number): number;
@@ -66,6 +52,19 @@ type Draw2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 /** Files the engine keeps decoded once loaded (textures, fonts, sounds): a change needs a fresh instance. */
 export function coldFile(path: string): boolean {
   return !/\.(pxir|pxmap|pxstory|pxindex|pxids\.json|pxgame|pxproject|pxcharacter|pxui|pxuicomponent|pxmotion|pxtimeline|json|md|txt)$/iu.test(path);
+}
+
+/** How long the host waits, idle after an apply, before it packs the Runtime IR it keeps. */
+export const packDelayMs = 5000;
+
+/** The loaded story: its Runtime IR (compact UTF-8, packed while not in use) at `revision`, and what a seek needs. */
+interface LoadedStory {
+  index: StoryIndex;
+  bytes: Uint8Array | null;
+  packed: Uint8Array | null;
+  revision: number;
+  runtimeIrSha: string;
+  sourceMapSha: string;
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -83,14 +82,13 @@ export class PreviewCore {
   private boot: Extract<CoreRequest, {op: "boot"}> | null = null;
   private context: Draw2D | null = null;
   private placed = new Map<string, string>();
-  private ir: RuntimeIr | null = null;
-  private irText = "";
-  private map: SourceMap | null = null;
+  private story: LoadedStory | null = null;
+  private packTimer: ReturnType<typeof setTimeout> | null = null;
   private identity: PreviewIdentity | null = null;
   private applied = false;
   private revision = 0;
   /** The story the engine plays (not a screen), at this revision and structure. */
-  private appliedStory: {revision: number; ir: RuntimeIr} | null = null;
+  private appliedStory: {revision: number; structure: string | null} | null = null;
   private size = {width: 640, height: 360, dpr: 1};
   private animating = false;
   private timer: ReturnType<typeof setTimeout> | number | null = null;
@@ -173,8 +171,11 @@ export class PreviewCore {
     this.module = module;
     this.exports = {
       create: module.cwrap("px_preview_create", "number", ["string"]) as Exports["create"],
-      apply: heapString(module, module.cwrap("px_preview_apply", "number", ["number", "number"])),
-      patch: heapString(module, module.cwrap("px_preview_patch", "number", ["number", "number"])),
+      stage: typeof (module as unknown as Record<string, unknown>)._px_preview_stage_runtime_ir === "function"
+        ? module.cwrap("px_preview_stage_runtime_ir", "number", ["number", "number"]) as NonNullable<Exports["stage"]>
+        : null,
+      apply: module.cwrap("px_preview_apply", "number", ["number", "number"]) as Exports["apply"],
+      patch: module.cwrap("px_preview_patch", "number", ["number", "number"]) as Exports["patch"],
       control: heapString(module, module.cwrap("px_preview_control", "number", ["number", "number"])),
       resize: module.cwrap("px_preview_resize", "number", ["number", "number", "number", "number", "number"]) as Exports["resize"],
       tick: module.cwrap("px_preview_tick", "number", ["number", "number"]) as Exports["tick"],
@@ -200,6 +201,9 @@ export class PreviewCore {
 
   private dispose() {
     this.release();
+    if (this.packTimer !== null) clearTimeout(this.packTimer);
+    this.packTimer = null;
+    this.story = null;
     this.boot = null;
     this.context = null;
   }
@@ -234,23 +238,82 @@ export class PreviewCore {
         bytes += data.byteLength;
         const target = `/project/${file.path}`;
         module.FS.mkdirTree(target.slice(0, target.lastIndexOf("/")));
-        module.FS.writeFile(target, data);
+        // The file system keeps this array (no copy of every picture and sound).
+        module.FS.writeFile(target, data, {canOwn: true});
         this.placed.set(file.path, file.sha256);
       }
     };
     await Promise.all(Array.from({length: Math.min(8, queue.length)}, worker));
     // A build for later packing (`build --artifact-only`) commits revision 0;
     // a Preview applies revisions from 1 up, one per load of this host.
-    this.ir = JSON.parse(request.runtimeIr) as RuntimeIr;
     this.revision += 1;
-    this.ir.committedRevision = this.revision;
-    this.irText = JSON.stringify(this.ir);
-    this.map = JSON.parse(request.sourceMap) as SourceMap;
+    await this.readStory(request.runtimeIr, request.sourceMap);
     if (!this.instance) {
       const created = this.create();
       if (!created.ok) return created;
     }
     return this.result(true, [], {fetched: {files: missing.length, bytes}, restart});
+  }
+
+  /**
+   * Fetches and reads the compiled story, keeping its Runtime IR as compact
+   * bytes and an index for seeks; the parsed documents are let go. The same
+   * story again (only other files changed) is only given the new revision.
+   */
+  private async readStory(runtimeIr: CoreFile, sourceMap: CoreFile) {
+    const previous = this.story;
+    if (previous && previous.runtimeIrSha === runtimeIr.sha256 && previous.sourceMapSha === sourceMap.sha256) {
+      this.story = {...previous, bytes: restamp(await this.storyBytes(previous), this.revision), packed: null, revision: this.revision};
+      return;
+    }
+    this.story = null;
+    const read = async (file: CoreFile) => {
+      const response = await fetch(file.url);
+      if (!response.ok) throw new Error(`${file.path}: ${response.status} ${response.statusText}`);
+      return JSON.parse(decoder.decode(await response.arrayBuffer())) as unknown;
+    };
+    const ir = await read(runtimeIr) as RuntimeIr;
+    if (typeof ir?.documentId !== "string" || !Array.isArray(ir.operations)) throw new Error("The compiled Runtime IR has no documentId or operations");
+    const map = await read(sourceMap) as SourceMap;
+    this.story = {
+      index: storyIndex(ir, {mappings: Array.isArray(map?.mappings) ? map.mappings : []}),
+      bytes: runtimeIrBytes(ir, this.revision), packed: null,
+      revision: this.revision, runtimeIrSha: runtimeIr.sha256, sourceMapSha: sourceMap.sha256,
+    };
+  }
+
+  /** The story's Runtime IR bytes, unpacked if they were packed (and kept so until packed again). */
+  private async storyBytes(story: LoadedStory): Promise<Uint8Array> {
+    if (!story.bytes) story.bytes = await unpack(story.packed!);
+    return story.bytes;
+  }
+
+  /**
+   * Packs the Runtime IR once the host has been idle a while after an
+   * apply: it is needed again only for another apply of the same build
+   * (a screen, Play), while a large story's takes tens of MB unpacked.
+   */
+  private schedulePack() {
+    if (this.packTimer !== null) clearTimeout(this.packTimer);
+    this.packTimer = null;
+    const story = this.story;
+    if (!story?.bytes || !canPack()) return;
+    this.packTimer = setTimeout(() => {
+      this.packTimer = null;
+      const bytes = story.bytes;
+      if (!bytes) return;
+      // Unpacked to be applied again: the packed copy is still the same bytes.
+      if (story.packed) {
+        story.bytes = null;
+        return;
+      }
+      void pack(bytes).then((packed) => {
+        // Unless the story was replaced, or unpacked and used, meanwhile.
+        if (this.story !== story || story.bytes !== bytes || this.packTimer !== null) return;
+        story.packed = packed;
+        story.bytes = null;
+      }, () => undefined);
+    }, packDelayMs);
   }
 
   private create(): CoreReply {
@@ -272,26 +335,31 @@ export class PreviewCore {
 
   // Protocol -----------------------------------------------------------------
 
-  private apply(request: Extract<CoreRequest, {op: "apply"}>): CoreReply {
-    if (!this.exports || !this.instance || !this.irText || !this.ir) return this.result(false, [], {error: "Nothing is loaded"});
-    this.identity = runtimeIdentity(this.irText, this.sessionId);
+  private async apply(request: Extract<CoreRequest, {op: "apply"}>): Promise<CoreReply> {
+    const story = this.story;
+    if (!this.exports || !this.instance || !this.module || !story) return this.result(false, [], {error: "Nothing is loaded"});
+    const bytes = await this.storyBytes(story);
+    if (this.story !== story || !this.exports || !this.instance || !this.module) return this.result(false, [], {error: "Nothing is loaded"});
+    this.schedulePack();
+    const identity: PreviewIdentity = {sessionId: this.sessionId, documentId: story.index.documentId, revision: story.revision};
+    this.identity = identity;
     // The next revision of the story being played, with the same structure:
     // patch it, so an edit of a line's text keeps the story's place.
     const previous = this.appliedStory;
-    if (this.applied && !request.uiScene && previous && previous.revision + 1 === this.revision &&
-        sameStoryStructure(previous.ir, this.ir)) {
-      const patched = this.exports.patch(this.instance, JSON.stringify(patchEnvelope(this.identity, this.irText))) === 1;
+    if (this.applied && !request.uiScene && previous && previous.revision + 1 === story.revision &&
+        previous.structure !== null && previous.structure === story.index.structure) {
+      const patched = sendWithRuntimeIr(this.module, this.exports.stage, this.exports.patch, this.instance, (runtimeIr) => patchEnvelope(identity, runtimeIr), bytes) === 1;
       const events = this.drain();
       if (patched) {
-        this.appliedStory = {revision: this.revision, ir: this.ir};
+        this.appliedStory = {revision: story.revision, structure: story.index.structure};
         return this.result(true, events, {inPlace: patchedInPlace(events)});
       }
     }
-    const accepted = this.exports.apply(this.instance, JSON.stringify(applyEnvelope(this.identity, {
-      runtimeIr: this.irText, uiScene: request.uiScene, uiComponents: request.uiComponents,
-    }))) === 1;
+    const accepted = sendWithRuntimeIr(this.module, this.exports.stage, this.exports.apply, this.instance, (runtimeIr) => applyEnvelope(identity, {
+      runtimeIr, uiScene: request.uiScene, uiComponents: request.uiComponents,
+    }), bytes) === 1;
     this.applied = accepted;
-    this.appliedStory = accepted && !request.uiScene ? {revision: this.revision, ir: this.ir} : null;
+    this.appliedStory = accepted && !request.uiScene ? {revision: story.revision, structure: story.index.structure} : null;
     const events = this.drain();
     return this.result(accepted, events);
   }
@@ -310,11 +378,12 @@ export class PreviewCore {
 
   /** Seeks to a Story line, trying the choice paths that lead there; draws the frame. */
   private seek(request: Extract<CoreRequest, {op: "seek"}>): CoreReply {
-    if (!this.ir || !this.map) return this.result(false, [], {error: "Nothing is loaded"});
-    const operationIndex = operationAtLine(this.ir, this.map, request.sourceUri, request.line);
+    const story = this.story;
+    if (!story) return this.result(false, [], {error: "Nothing is loaded"});
+    const operationIndex = lineOperation(story.index.files, request.sourceUri, request.line);
     if (operationIndex < 0) return this.result(false, [], {error: `${request.sourceUri} has no compiled Story operations`, operationIndex});
     const events: PreviewEvent[] = [];
-    for (const branchPath of seekPlan(this.ir, operationIndex)) {
+    for (const branchPath of seekPlan(story.index, operationIndex)) {
       const sent = this.send("seekStory", {operation: operationIndex, branchPath});
       events.push(...sent.events);
       if (sent.ok) {
