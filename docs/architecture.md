@@ -198,6 +198,24 @@ redraws 6 edges and 1 node (was all 899 and 300), zooming across the
 low-detail threshold none (was 899), and the layout after expanding a scene
 takes about 2 ms (was about 45 ms).
 
+## Live diagnostics while typing
+
+The live check (`workspaces/story/live-check.ts`, `story.check` after a 350 ms
+pause) puts the scene's problems back into the project's list. When they are
+what the list already has, nothing changes (`replaceFileDiagnostics` in
+`lib/project/diagnostics.ts`), and a problem that is still there keeps its
+object. The Story views read the list narrowly: the block editor, Inspector,
+source editor and tutorial take one file's problems (`useFileDiagnostics`),
+the navigator the counts per file (`useProblemCounts`), each compared
+shallowly; the block editor's rows keep their problem arrays while those are
+the same objects (`lib/story/block-problems.ts`), and the check runs in its own
+`LiveCheck` component so the editor does not render again when the revision or
+validation time moves. `tests/store/live-check-renders.test.ts` counts the
+renders these subscriptions cause: twenty pauses that find the same problems
+cost the five views (block editor, Inspector, source editor, navigator, status
+bar) 100 renders before and none now. Read problems through these hooks rather
+than `useProject((state) => state.diagnostics)`.
+
 ## Story syntax from the Authoring SDK
 
 The Studio does not parse Story itself. Its Story model (`src/lib/story/model.ts`,

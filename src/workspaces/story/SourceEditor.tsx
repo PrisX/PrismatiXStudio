@@ -7,7 +7,7 @@ import {defaultKeymap, history, historyKeymap} from "@codemirror/commands";
 import {bracketMatching, indentOnInput} from "@codemirror/language";
 import {highlightSelectionMatches, openSearchPanel, search, searchKeymap} from "@codemirror/search";
 import {lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@codemirror/lint";
-import {useProject} from "@/lib/project/store";
+import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import {doc, registerFlush, useEditor, writeText} from "./controller";
@@ -24,7 +24,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
   const view = useRef<EditorView | null>(null);
   const written = useRef(text);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const diagnostics = useProject((state) => state.diagnostics);
+  const diagnostics = useFileDiagnostics(path);
   const reveal = useEditor((state) => state.sourceReveal);
 
   useEffect(() => {

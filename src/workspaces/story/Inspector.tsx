@@ -3,6 +3,7 @@ import {AlignLeft, ArrowDown, ArrowUp, Asterisk, Braces, Clapperboard, CopyPlus,
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useResolveStoryAsset} from "@/lib/project/assets";
 import {parseFlowTarget} from "@/lib/story/analyze";
@@ -68,7 +69,7 @@ export function Inspector({path}: {path: string | null}) {
   const focus = useEditor((state) => state.focus);
   const anchor = useEditor((state) => state.anchor);
   const draft = useEditor((state) => state.draft);
-  const diagnostics = useProject((state) => state.diagnostics);
+  const diagnostics = useFileDiagnostics(path);
   // Like the row: the block being written shows its problems once it is left.
   const quiet = useQuietBlocks().includes(focus);
   bindDoc(path, text);
