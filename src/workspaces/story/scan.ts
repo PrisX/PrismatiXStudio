@@ -1,9 +1,9 @@
 import {useEffect, useState} from "react";
-import {fs} from "@/lib/host/bridge";
+import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import {decodeValue, parseArgs, tokenize} from "@/lib/story/args";
 
-// A quick read of every Story in the project (one bridge call), for things the
+// A quick read of every Story in the project (through the store), for things the
 // editor needs across scenes: declared variables and each scene's labels.
 // Open documents are read from the store so unsaved edits count.
 
@@ -55,22 +55,22 @@ export function scanText(sceneId: string, text: string, into: ProjectScan) {
   into.labels.set(sceneId, labels);
 }
 
-async function runScan(key: string): Promise<ProjectScan> {
-  const {scenes, documents} = useProject.getState();
-  const paths = scenes.map((scene) => scene.path).filter(Boolean);
-  const missing = paths.filter((path) => documents[path] === undefined);
-  const read = missing.length > 0 ? await fs.readMany(missing).catch(() => ({} as Record<string, string | null>)) : {};
+async function runScan(): Promise<ProjectScan> {
+  const {scenes} = useProject.getState();
+  // Through the store, sharing reads under way (the macro catalog reads every scene on open).
+  await loadTexts(scenes.map((scene) => scene.path).filter(Boolean)).catch(() => undefined);
   const result: ProjectScan = {variables: [], labels: new Map(), texts: new Map()};
   const latest = useProject.getState().documents;
   for (const scene of scenes) {
-    const text = latest[scene.path]?.text ?? read[scene.path] ?? null;
+    const text = latest[scene.path]?.text ?? null;
     if (text === null) continue;
     result.texts.set(scene.path, text);
     scanText(scene.id, text, result);
   }
   const seen = new Set<string>();
   result.variables = result.variables.filter((variable) => (seen.has(variable.name) ? false : (seen.add(variable.name), true)));
-  cached = {key, value: result};
+  // The scenes read just now are open documents: the key includes them.
+  cached = {key: scanKey(), value: result};
   return result;
 }
 
@@ -84,7 +84,7 @@ function scanKey(): string {
 export function scanProject(): Promise<ProjectScan> {
   const key = scanKey();
   if (cached?.key === key) return Promise.resolve(cached.value);
-  pending ??= runScan(key).finally(() => {
+  pending ??= runScan().finally(() => {
     pending = null;
   });
   return pending;

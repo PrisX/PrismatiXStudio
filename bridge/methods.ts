@@ -1,14 +1,15 @@
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
-import {copyFile, cp, mkdir, readdir, readFile, rename, rm, stat} from "node:fs/promises";
+import {copyFile, cp, mkdir, readFile, rename, rm, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
 import {startCliJob, warmCliWorker} from "./cli-workers.ts";
-import {isTemporaryPath, writeAtomic} from "./atomic.ts";
-import {feedChange, feedWatching, ignoredNames, isIgnoredWatchPath, skippedAtRoot} from "./watch-feed.ts";
+import {writeAtomic} from "./atomic.ts";
+import {listDirectory} from "./list.ts";
+import {feedChange, feedWatching, isIgnoredWatchPath} from "./watch-feed.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
 export {writeAtomic};
@@ -74,48 +75,6 @@ export async function uniqueDestination(file: string) {
     const candidate = `${stem}-${index}${extension}`;
     if (!existsSync(candidate)) return candidate;
   }
-}
-
-interface ListEntry {
-  path: string;
-  name: string;
-  kind: "file" | "directory";
-  size: number;
-  mtime: number;
-}
-
-async function listDirectory(root: string, recursive: boolean, depth: number, includeHidden: boolean): Promise<ListEntry[]> {
-  const result: ListEntry[] = [];
-  async function walk(directory: string, level: number) {
-    let entries;
-    try {
-      entries = await readdir(directory, {withFileTypes: true});
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (ignoredNames.has(entry.name) || isTemporaryPath(entry.name)) continue;
-      if (!includeHidden && entry.name.startsWith(".") && entry.name !== ".prismatix-studio") continue;
-      // Build output and the Studio trash are not project content.
-      if (level === 0 && entry.isDirectory() && skippedAtRoot.has(entry.name)) continue;
-      if (entry.name === "trash" && path.basename(directory) === ".prismatix-studio") continue;
-      const full = path.join(directory, entry.name);
-      const kind = entry.isDirectory() ? "directory" : "file";
-      let size = 0;
-      let mtime = 0;
-      try {
-        const info = await stat(full);
-        size = info.size;
-        mtime = info.mtimeMs;
-      } catch {
-        continue;
-      }
-      result.push({path: toPosix(full), name: entry.name, kind, size, mtime});
-      if (kind === "directory" && recursive && level < depth) await walk(full, level + 1);
-    }
-  }
-  await walk(root, 0);
-  return result;
 }
 
 // Projects ------------------------------------------------------------------

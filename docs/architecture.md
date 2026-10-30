@@ -12,6 +12,7 @@ PrismatiXStudio/
 │   ├── transfer.ts         PUT /bridge/fs/write: raw file bytes, streamed to disk
 │   ├── methods.ts          core methods (fs.*, cli.*, shell.*, project.*, sdk.*)
 │   ├── atomic.ts           atomic writes (hidden .pxtmp temp file, rename retried while locked)
+│   ├── list.ts             fs.list: the project listing, its stats run concurrently
 │   ├── http-guard.ts       Host/Origin/token checks and byte ranges for every request
 │   ├── access.ts           which folders /bridge/file serves (projects, Studio, engine, grants)
 │   ├── shell-safety.ts     starting programs and opening links without cmd.exe parsing
@@ -157,6 +158,27 @@ workers from the app and `blob:`, connections to the bridge (`http://127.0.0.1:*
 images from https, and nothing framed. Add an origin there before loading from it.
 The app icon comes from `node scripts/render-icon.mjs` + `pnpm tauri icon
 src-tauri/icons/app-icon.png`.
+
+## Opening a large project
+
+Opening a project (`useProject.open`) costs a handful of bridge calls whatever
+its size: `project.detect`, the manifest, the recursive `fs.list`, the story
+index, the characters (`fs.readMany`), `cli.locate` and `fs.watch`. The listing
+starts at once and runs while the manifest and the index it names are read,
+and the CLI is located meanwhile; the bridge stats the listing's entries
+concurrently (at most 48 file system calls at once, `bridge/list.ts`), in the
+order a sequential walk gives. Then every Story file is read into the store
+(the macro catalog wants them all) through `loadTexts`
+(`lib/project/load-texts.ts`): 48 files per `fs.readMany`, three batches in
+flight, every path claimed up front, so the views that ask for the same files
+on open (the catalog, Flow, Cast, the Story scan) share one read of each.
+
+`scripts/bench-open.mjs <project>` measures it with the real bridge and store
+(milestones, requests, bytes per method). On the 300-scene bench project
+(3,464 files listed, warm disk cache) the workspace replaces Home after about
+60 ms (was about 280 ms) and every Story is in the store after about 120 ms
+(was about 430 ms), in 20 requests and 5.1 MB, 4.2 MB of which are the Story
+texts.
 
 ## Story syntax from the Authoring SDK
 

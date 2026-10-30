@@ -234,9 +234,17 @@ function sceneList(root: string, manifest: ProjectManifest, index: StoryIndexDoc
     const chapterOf = new Map<string, string>();
     for (const chapter of chapters) for (const scene of chapter.scenes ?? []) chapterOf.set(scene, chapter.id);
     const order = [...chapters.flatMap((chapter) => chapter.scenes ?? [])];
-    for (const scene of indexed) if (!order.includes(scene.id)) order.push(scene.id);
+    const ordered = new Set(order);
+    for (const scene of indexed) {
+      if (ordered.has(scene.id)) continue;
+      ordered.add(scene.id);
+      order.push(scene.id);
+    }
+    // The first descriptor of an id, as a search from the start finds it.
+    const byId = new Map<string, StoryIndexDocument["scenes"][number]>();
+    for (const scene of indexed) if (!byId.has(scene.id)) byId.set(scene.id, scene);
     return order
-      .map((id) => indexed.find((scene) => scene.id === id))
+      .map((id) => byId.get(id))
       .filter((scene): scene is StoryIndexDocument["scenes"][number] => scene !== undefined)
       .map((scene) => {
         const sources = Object.fromEntries(Object.entries(scene.sources ?? {}).map(([locale, path]) => [locale, join(root, path)]));
@@ -323,9 +331,11 @@ export const useProject = create<ProjectState>((set, get) => ({
     get().close({keepLast: true});
     const mine = session;
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
+    // Finding the CLI (which also starts its worker) does not wait for the listing.
+    const locating = cli.locate(detected.root).catch(() => null);
     await get().reload();
     if (session !== mine) return;
-    const located = await cli.locate(detected.root).catch(() => null);
+    const located = await locating;
     if (session !== mine) return;
     set({cliSource: located?.source ?? null, loading: false});
     const watched = await fs.watch(detected.root).catch(() => null);
@@ -376,10 +386,15 @@ export const useProject = create<ProjectState>((set, get) => ({
     const {root, manifestPath} = get();
     if (!root || !manifestPath) return;
     const mine = session;
+    // The listing (thousands of entries) runs while the manifest and what it
+    // names are read; the index counts only when the listing has it.
+    const listing = fs.list(root, {recursive: true});
+    listing.catch(() => undefined);
     const manifest = (await readJsonFile<ProjectManifest>(manifestPath)) ?? {};
-    const files = await fs.list(root, {recursive: true});
     const indexPath = join(root, manifest.storyIndex ?? "Story/story.pxindex");
-    const storyIndex = files.some((file) => file.path === indexPath) ? await readJsonFile<StoryIndexDocument>(indexPath) : null;
+    const indexRead = readJsonFile<StoryIndexDocument>(indexPath);
+    const files = await listing;
+    const storyIndex = files.some((file) => file.path === indexPath) ? await indexRead : null;
     const locales = [...new Set([manifest.defaultLocale ?? "zh-TW", ...(manifest.supportedLocales ?? [])])];
     const characters = await loadCharacters(root, manifest, files);
     if (session !== mine) return;
