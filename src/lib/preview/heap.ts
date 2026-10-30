@@ -37,11 +37,12 @@ export function heapString(module: HeapModule, call: (...args: unknown[]) => unk
 }
 
 /**
- * Sends an apply or patch whose Runtime IR is `runtimeIr` (compact UTF-8),
- * never as a JS string (twice its UTF-8 size for CJK text). With
- * px_preview_stage_runtime_ir the bytes go straight into the engine's own
- * buffer and the envelope leaves them out; with an older module the envelope
- * is written into the heap around the escaped bytes.
+ * Sends an apply or patch whose Runtime IR is `runtimeIr`, never as a JS
+ * string (twice its UTF-8 size for CJK text). With
+ * px_preview_stage_runtime_ir the bytes (binary, or compact UTF-8 JSON) go
+ * straight into the engine's own buffer and the envelope leaves them out;
+ * with an older module the envelope is written into the heap around the
+ * escaped bytes, which must then be compact JSON.
  */
 export function sendWithRuntimeIr(module: HeapModule, stage: StageRuntimeIr | null, call: (handle: number, pointer: number) => unknown,
   handle: number, envelope: (runtimeIr: string) => PreviewEnvelope, runtimeIr: Uint8Array): number {

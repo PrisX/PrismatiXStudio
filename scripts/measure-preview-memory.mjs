@@ -20,22 +20,38 @@ import v8 from "node:v8";
 import vm from "node:vm";
 import {isMainThread, parentPort, Worker, workerData} from "node:worker_threads";
 import {engineReadsFile} from "../src/lib/preview/story.ts";
+import {decodeRuntimeIr, encodeRuntimeIr} from "../src/lib/story/sdk/runtime-binary.js";
 
 // The page's side (runtime.ts gameFiles, storyFiles): what it sends for a build.
 // --legacy: as the Studio did before the host fetched the story itself (the
 // page read both texts with fs.read, kept them and posted them), with --core.
 const kept = new Map();
-const editedFile = path.join(tmpdir(), `measure-preview-${process.pid}.pxir`);
+const editedFile = (edit) => path.join(tmpdir(), `measure-preview-${process.pid}-${edit}.pxir`);
+/**
+ * A text edit, written before it is timed: the Runtime IR with one line's
+ * text changed and the story's structure the same (the patch path). Binary
+ * (revision 2) through the SDK's codec, JSON (revision 1) by its text.
+ */
+function prepareEdit(build, edit) {
+  const source = readFileSync(path.join(build.output, build.runtimeIr));
+  if (source[0] === 0x89) {
+    const document = decodeRuntimeIr(source);
+    let changed = false;
+    const operations = document.operations.map((operation) => {
+      if (changed || typeof operation.arguments.text !== "string") return operation;
+      changed = true;
+      const text = `${operation.arguments.text} (edit ${edit})`;
+      return {...operation, text: operation.text === operation.arguments.text ? text : operation.text, arguments: {...operation.arguments, text}};
+    });
+    writeFileSync(editedFile(edit), encodeRuntimeIr({...document, operations}));
+  } else {
+    writeFileSync(editedFile(edit), source.toString("utf8").replace(/"text": "([^"]*)"/u, (_, line) => `"text": "${line} (edit ${edit})"`));
+  }
+}
 async function gameRequest(build, {edit = 0, legacy = false} = {}) {
   const url = (file, sha) => `${pathToFileURL(file).href}?v=${sha}`;
   const sha = (file) => build.files.find((item) => item.path === file)?.sha256 ?? "";
-  // A text edit: one line's text changed, the story's structure the same (the patch path).
-  const change = (text) => edit ? text.replace(/"text": "([^"]*)"/u, (_, line) => `"text": "${line} (edit ${edit})"`) : text;
-  let runtimeIrPath = path.join(build.output, build.runtimeIr);
-  if (edit) {
-    writeFileSync(editedFile, change(readFileSync(runtimeIrPath, "utf8")));
-    runtimeIrPath = editedFile;
-  }
+  const runtimeIrPath = edit ? editedFile(edit) : path.join(build.output, build.runtimeIr);
   if (legacy) {
     const read = (file) => JSON.parse(JSON.stringify({content: readFileSync(file, "utf8")})).content;
     const runtimeIr = read(runtimeIrPath);
@@ -126,6 +142,7 @@ if (isMainThread) {
     // Text edits: the same game, one line's text changed (the patch path).
     const editTimes = [];
     for (let edit = 1; edit <= edits; edit += 1) {
+      prepareEdit(build, edit);
       const editStarted = performance.now();
       const edited = await gameRequest({...build, generation: 1 + edit}, {edit, legacy});
       note(`edit ${edit} load`, await ask(edited));
@@ -141,7 +158,7 @@ if (isMainThread) {
     await ask({op: "dispose"});
     await worker.terminate();
   }
-  if (existsSync(editedFile)) rmSync(editedFile);
+  for (let edit = 1; edit <= edits; edit += 1) if (existsSync(editedFile(edit))) rmSync(editedFile(edit));
   if (args.includes("--json")) {
     console.log(JSON.stringify(results, null, 2));
   } else {

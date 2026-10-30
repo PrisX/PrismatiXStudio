@@ -26,7 +26,7 @@ export interface SeekGraph {
 }
 
 export interface SourceMap {
-  mappings: {operationId: string; sourceUri: string; startLine: number}[];
+  mappings: readonly {operationId: string; sourceUri: string; startLine: number}[];
 }
 
 /**

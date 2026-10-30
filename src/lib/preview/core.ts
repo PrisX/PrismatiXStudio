@@ -8,8 +8,9 @@ import {
   applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, errorCodes, lastFocus, parseEvents, patchEnvelope, patchedInPlace,
   seekRetryable, toLogical, type PreviewEvent, type PreviewIdentity,
 } from "./protocol.ts";
-import {seekPlan, type RuntimeIr, type SourceMap} from "./seek.ts";
-import {lineOperation, restamp, runtimeIrBytes, storyIndex, type StoryIndex} from "./story.ts";
+import {seekPlan} from "./seek.ts";
+import {lineOperation, type StoryIndex} from "./story.ts";
+import {jsonRuntimeIr, readCompiledStory, restampStory} from "./compiled.ts";
 import {heapString, sendWithRuntimeIr, type StageRuntimeIr} from "./heap.ts";
 import {canPack, pack, unpack} from "./pack.ts";
 import type {CoreFile, CoreReply, CoreRequest} from "./messages.ts";
@@ -30,8 +31,6 @@ interface EmscriptenModule {
   _malloc(size: number): number;
   _free(pointer: number): void;
 }
-
-const decoder = new TextDecoder();
 
 interface Exports {
   create(options: string): number;
@@ -57,11 +56,16 @@ export function coldFile(path: string): boolean {
 /** How long the host waits, idle after an apply, before it packs the Runtime IR it keeps. */
 export const packDelayMs = 5000;
 
-/** The loaded story: its Runtime IR (compact UTF-8, packed while not in use) at `revision`, and what a seek needs. */
+/**
+ * The loaded story: its Runtime IR at `revision` (the binary file, or compact
+ * UTF-8 JSON from an older CLI; packed while not in use), and what a seek needs.
+ */
 interface LoadedStory {
   index: StoryIndex;
   bytes: Uint8Array | null;
   packed: Uint8Array | null;
+  /** Where a binary Runtime IR's committedRevision is; null for JSON. */
+  revisionAt: number | null;
   revision: number;
   runtimeIrSha: string;
   sourceMapSha: string;
@@ -256,30 +260,25 @@ export class PreviewCore {
   }
 
   /**
-   * Fetches and reads the compiled story, keeping its Runtime IR as compact
-   * bytes and an index for seeks; the parsed documents are let go. The same
-   * story again (only other files changed) is only given the new revision.
+   * Fetches and reads the compiled story (compiled.ts: binary or JSON),
+   * keeping its Runtime IR as bytes and an index for seeks. The same story
+   * again (only other files changed) is only given the new revision.
    */
   private async readStory(runtimeIr: CoreFile, sourceMap: CoreFile) {
     const previous = this.story;
     if (previous && previous.runtimeIrSha === runtimeIr.sha256 && previous.sourceMapSha === sourceMap.sha256) {
-      this.story = {...previous, bytes: restamp(await this.storyBytes(previous), this.revision), packed: null, revision: this.revision};
+      this.story = {...previous, bytes: restampStory(await this.storyBytes(previous), previous.revisionAt, this.revision), packed: null, revision: this.revision};
       return;
     }
     this.story = null;
     const read = async (file: CoreFile) => {
       const response = await fetch(file.url);
       if (!response.ok) throw new Error(`${file.path}: ${response.status} ${response.statusText}`);
-      return JSON.parse(decoder.decode(await response.arrayBuffer())) as unknown;
+      return {path: file.path, bytes: new Uint8Array(await response.arrayBuffer())};
     };
-    const ir = await read(runtimeIr) as RuntimeIr;
-    if (typeof ir?.documentId !== "string" || !Array.isArray(ir.operations)) throw new Error("The compiled Runtime IR has no documentId or operations");
-    const map = await read(sourceMap) as SourceMap;
-    this.story = {
-      index: storyIndex(ir, {mappings: Array.isArray(map?.mappings) ? map.mappings : []}),
-      bytes: runtimeIrBytes(ir, this.revision), packed: null,
-      revision: this.revision, runtimeIrSha: runtimeIr.sha256, sourceMapSha: sourceMap.sha256,
-    };
+    const ir = await read(runtimeIr);
+    const story = readCompiledStory(ir, await read(sourceMap), this.revision);
+    this.story = {...story, packed: null, revision: this.revision, runtimeIrSha: runtimeIr.sha256, sourceMapSha: sourceMap.sha256};
   }
 
   /** The story's Runtime IR bytes, unpacked if they were packed (and kept so until packed again). */
@@ -338,9 +337,12 @@ export class PreviewCore {
   private async apply(request: Extract<CoreRequest, {op: "apply"}>): Promise<CoreReply> {
     const story = this.story;
     if (!this.exports || !this.instance || !this.module || !story) return this.result(false, [], {error: "Nothing is loaded"});
-    const bytes = await this.storyBytes(story);
+    const kept = await this.storyBytes(story);
     if (this.story !== story || !this.exports || !this.instance || !this.module) return this.result(false, [], {error: "Nothing is loaded"});
     this.schedulePack();
+    // Staged, the binary Runtime IR goes into the engine as it is; an
+    // envelope can only carry it as JSON text.
+    const bytes = this.exports.stage ? kept : jsonRuntimeIr(kept, story.revisionAt);
     const identity: PreviewIdentity = {sessionId: this.sessionId, documentId: story.index.documentId, revision: story.revision};
     this.identity = identity;
     // The next revision of the story being played, with the same structure:
