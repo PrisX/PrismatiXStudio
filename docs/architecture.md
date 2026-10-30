@@ -264,7 +264,15 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
 - **Where it runs**: `lib/preview/worker.ts`, a Web Worker that owns the canvas
   (OffscreenCanvas); the same host (`core.ts`) runs on the main thread where that
   is unavailable (or with `localStorage["prismatix.preview.worker"] = "off"`). The
-  module is compiled once per page and handed to each worker. A view is disposed
+  module is compiled once per page and handed to each worker: every view after
+  the first (the same view mounted again, another workspace's, another project
+  on the same engine) reuses it (`loadRuntime`, keyed by the files' path and
+  version). The bridge serves `.wasm` as `application/wasm`, so it compiles
+  while it downloads (`compileStreaming`). Since the bridge's port and token
+  change every launch, the browser's HTTP cache never sees the same module URL
+  twice; the bytes are also kept in Cache Storage (`prismatix-preview-modules`,
+  keyed by path and version, older versions of a file dropped, a damaged copy
+  replaced) and the next launch compiles from there. A view is disposed
   when its surface unmounts. An animated view (Play's Live preview) draws every
   display frame only while its picture changes or the author acts; a picture
   that stays the same for a second is drawn four times a second, and a frame
