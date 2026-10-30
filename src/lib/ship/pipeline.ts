@@ -7,7 +7,7 @@ import {useTasks, type Task, type TaskLine, type TaskProgress} from "./tasks";
 
 // The release pipeline: Check (validate) -> Build (compiled artifact) ->
 // Pack (desktop distribution) -> Verify (every archive hash) -> Release
-// (lineage recorded, ready to ship). Each step can run on its own; the
+// (the release recorded, ready to ship). Each step can run on its own; the
 // one-click Release runs `prismatix release`, whose output is split back
 // into the same steps by phase.
 
@@ -21,16 +21,15 @@ export interface ShipOptions {
   archiveShards: number | undefined;
   encrypt: boolean;
   publisherKey: string;
-  previousPackage: string;
   noTranscode: boolean;
   ignoreDiskSpace: boolean;
 }
 
 export const useShipOptions = create<ShipOptions & {set(patch: Partial<ShipOptions>): void; reset(): void}>((set) => ({
-  output: "", compression: "", archiveShards: undefined, encrypt: false, publisherKey: "", previousPackage: "",
+  output: "", compression: "", archiveShards: undefined, encrypt: false, publisherKey: "",
   noTranscode: false, ignoreDiskSpace: false,
   set: (patch) => set(patch),
-  reset: () => set({output: "", compression: "", archiveShards: undefined, encrypt: false, publisherKey: "", previousPackage: "", noTranscode: false, ignoreDiskSpace: false}),
+  reset: () => set({output: "", compression: "", archiveShards: undefined, encrypt: false, publisherKey: "", noTranscode: false, ignoreDiskSpace: false}),
 }));
 
 export function distribution(manifest: ProjectManifest | null): Record<string, unknown> {
@@ -61,7 +60,6 @@ function packFlags(root: string, options: ShipOptions): string[] {
   if (options.archiveShards !== undefined) flags.push("--archive-shards", String(options.archiveShards));
   if (options.encrypt) flags.push("--encrypt");
   if (options.publisherKey.trim()) flags.push("--publisher-key", absolute(root, options.publisherKey.trim()));
-  if (options.previousPackage.trim()) flags.push("--previous-package", absolute(root, options.previousPackage.trim()));
   if (options.noTranscode) flags.push("--no-transcode");
   if (options.ignoreDiskSpace) flags.push("--ignore-disk-space");
   return flags;
@@ -179,8 +177,7 @@ export async function release(): Promise<Task | null> {
     key: taskKey("release"), args: [studioRelease], processId: null, status: "success", startedAt, endedAt: Date.now(), exitCode: 0,
     lines: [{stream: "studio", at: Date.now(), text: reused.length > 0
       ? `Reused ${reused.join(", ")} from earlier runs; nothing changed since.` : "Ran every step."},
-    {stream: "studio", at: Date.now(), text: `Release ready: ${String(packed.output ?? "")}`},
-    {stream: "studio", at: Date.now(), text: "Commit .prismatix-release/lineage.json so later releases keep loading these saves."}],
+    {stream: "studio", at: Date.now(), text: `Release ready: ${String(packed.output ?? "")}`}],
     diagnostics: [], progress: null, result, stdout: "", error: null,
   };
   useTasks.setState((state) => ({tasks: {...state.tasks, [task.key]: task}}));
@@ -193,14 +190,14 @@ export const studioRelease = "studio:release";
 // Splitting a `release` run back into steps -----------------------------------
 
 const checkPhases = new Set(["load", "story-parse", "story-compile", "compile"]);
-const buildPhases = new Set(["publish", "copy", "fingerprint-output", "transcode-scan", "transcode", "verify-existing", "clone-existing",
-  "compare-unchanged", "reuse-artifact", "verify-before-publish", "verify-reuse-source"]);
+const buildPhases = new Set(["publish", "copy", "fingerprint-output", "transcode-scan", "transcode", "clone-existing",
+  "compare-unchanged", "reuse-artifact", "verify-reuse-source"]);
 
 export function releaseStageOf(record: CliRecord): StageId | null {
   const code = record.code;
   if (code === "PXCLI1230" || code === "PXCLI1210") return "verify";
   if (record.released) return "release";
-  if (code === "PXCLI1212" || code === "PXCLI1211" || code === "PXCLI1222" || code === "PXCLI1223" || code === "PXCLI1224") return "pack";
+  if (code === "PXCLI1212" || code === "PXCLI1211" || code === "PXCLI1223" || code === "PXCLI1224") return "pack";
   if (record.protocolVersion !== undefined) return "pack";
   if (code === "PXCLI1102" || code === "PXCLI1103") {
     const phase = String(record.phase ?? "");
@@ -289,14 +286,15 @@ export function deriveStages(tasks: Record<string, Task>): Record<StageId, Stage
 
 // Release lineage ---------------------------------------------------------------
 
+/** `.prismatix-release/lineage.json`: what the last release shipped. It no
+ * longer decides which saves load (every release loads earlier saves); a file
+ * 0.1.0 wrote may still list compatibleSaveFingerprints, which is ignored. */
 export interface Lineage {
   format?: string;
   gameId?: string;
   packageFingerprint?: string;
   contentVersion?: string;
   saveVersion?: number;
-  compatibleSaveFingerprints?: string[];
-  legacyReaders?: unknown[];
 }
 
 export async function readLineage(root: string): Promise<{path: string; lineage: Lineage | null; mtime: number | null}> {

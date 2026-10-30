@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState} from "react";
 import {
-  ArrowRight, FolderOpen, GitCommitHorizontal, Hammer, ListChecks, Loader2, Package, Play, Rocket, Settings2, ShieldCheck,
+  ArrowRight, FolderOpen, Hammer, ListChecks, Loader2, Package, Play, Rocket, Settings2, ShieldCheck,
   Square, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -17,7 +17,6 @@ import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/prim
 import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
-import {useLineage} from "./ShipWorkspace";
 
 const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
 
@@ -32,7 +31,6 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
   const [stepping, setStepping] = useState(false);
   const running = stages.some((stage) => views[stage].status === "running") || stepping;
   const now = useNow(running, 250);
-  const lineage = useLineage();
 
   // Follow the step that is running.
   useEffect(() => {
@@ -115,13 +113,6 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             <Button size="xs" variant="secondary" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
             {player && <Button size="xs" variant="secondary" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
-            {lineage?.lineage && (
-              <p className="flex basis-full items-center gap-1.5 text-2xs text-muted-foreground">
-                <GitCommitHorizontal className="size-3 text-muted-foreground" strokeWidth={1.75} />
-                {t("pipeline.commitLineage")}
-                <button type="button" className="text-blue hover:underline" onClick={() => onShow("identities")}>{t("pipeline.aboutLineage")}</button>
-              </p>
-            )}
           </div>
         ) : null}
 
@@ -214,7 +205,7 @@ function OptionsButton() {
   const t = useT(messages);
   const options = useShipOptions();
   const set = options.set;
-  const changed = !!(options.output || options.compression || options.archiveShards !== undefined || options.encrypt || options.publisherKey || options.previousPackage || options.noTranscode || options.ignoreDiskSpace);
+  const changed = !!(options.output || options.compression || options.archiveShards !== undefined || options.encrypt || options.publisherKey || options.noTranscode || options.ignoreDiskSpace);
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -241,9 +232,6 @@ function OptionsButton() {
         </Field>
         <Field label={t("options.shards")} hint={t("options.shardsHint")}>
           <NumberInput value={options.archiveShards} min={1} max={64} placeholder="1" onCommit={(value) => set({archiveShards: value})} />
-        </Field>
-        <Field label={t("options.previous")} hint={t("options.previousHint")}>
-          <PathField value={options.previousPackage} onChange={(value) => set({previousPackage: value})} placeholder="release/v1" />
         </Field>
         <Field label={t("options.publisherKey")} hint={t("options.publisherKeyHint")}>
           <PathField mode="file" value={options.publisherKey} onChange={(value) => set({publisherKey: value})} placeholder="public-key.txt" />

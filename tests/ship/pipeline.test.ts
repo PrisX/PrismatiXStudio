@@ -1,0 +1,31 @@
+// The release pipeline's command lines and how a `prismatix release` run is
+// split back into steps (src/lib/ship/pipeline.ts). Saves load across every
+// build of a game, so no step names a previous build any more.
+// Run: pnpm test
+
+import assert from "node:assert/strict";
+import {test} from "node:test";
+// The browser globals the bridge client reads when it loads.
+import "../support/project-env.ts";
+import {releaseStageOf, stageArgs, type ShipOptions} from "../../src/lib/ship/pipeline.ts";
+
+const options: ShipOptions = {
+  output: "release/v2", compression: "balanced", archiveShards: 2, encrypt: true, publisherKey: "keys/public.txt",
+  noTranscode: false, ignoreDiskSpace: false,
+};
+
+test("release passes the Ship options and nothing about earlier builds", async () => {
+  assert.deepEqual(await stageArgs("release", "C:/game", null, options), [
+    "release", "C:/game", "--output", "C:/game/release/v2", "--compression", "balanced", "--archive-shards", "2", "--encrypt",
+    "--publisher-key", "C:/game/keys/public.txt", "--json",
+  ]);
+});
+
+test("a release run's records land on their steps", () => {
+  assert.equal(releaseStageOf({code: "PXCLI1102", phase: "story-compile"}), "check");
+  assert.equal(releaseStageOf({code: "PXCLI1102", phase: "copy"}), "build");
+  // The version-change hint is information from Pack, not a refusal.
+  assert.equal(releaseStageOf({code: "PXCLI1223", severity: "information"}), "pack");
+  assert.equal(releaseStageOf({code: "PXCLI1230"}), "verify");
+  assert.equal(releaseStageOf({released: true}), "release");
+});

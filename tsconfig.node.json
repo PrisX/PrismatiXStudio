@@ -15,5 +15,5 @@
     "strict": true
   },
   "include": ["vite.config.ts", "bridge", "tests"],
-  "exclude": ["tests/store", "tests/support", "tests/flow/stable-build.test.ts", "tests/preview/runtime-cache.test.ts"]
+  "exclude": ["tests/store", "tests/support", "tests/flow/stable-build.test.ts", "tests/preview/runtime-cache.test.ts", "tests/ship/pipeline.test.ts"]
 }

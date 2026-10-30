@@ -30,6 +30,17 @@ export interface UserData {
   saves: {path: string; name: string; size: number; mtime: number}[];
 }
 
+export interface InstalledOverlays {
+  /** The folder holding Package/, or null when the folder is no distribution. */
+  dataRoot: string | null;
+  updatesDirectory: string | null;
+  gameId: string | null;
+  files: {name: string; size: number; mtime: number}[];
+  /** This computer's optional-pack.txt as written (null: none). */
+  enabled: string | null;
+  preference: string | null;
+}
+
 export function missingMethod(error: unknown): boolean {
   return error instanceof BridgeError && error.code === "unknown-method";
 }
@@ -111,6 +122,15 @@ export const shipHost = {
         directory, saveDirectory, exists: (await fs.stat(directory).catch(() => null))?.exists ?? false,
         saves: entries.filter((entry) => entry.kind === "file").map((entry) => ({path: entry.path, name: entry.name, size: entry.size, mtime: entry.mtime})),
       };
+    }
+  },
+  /** Null while the running bridge predates the method (it learns it on restart). */
+  async overlays(distribution: string, gameId?: string): Promise<InstalledOverlays | null> {
+    try {
+      return await call<InstalledOverlays>("ship.overlays", {distribution, gameId});
+    } catch (error) {
+      if (missingMethod(error)) return null;
+      throw error;
     }
   },
   serveWeb: (directory: string, port?: number) => call<{id: string; url: string}>("ship.serveWeb", {directory, port}),
