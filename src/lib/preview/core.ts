@@ -5,8 +5,8 @@
 // messages. Pure of the DOM: it draws into whatever 2D canvas it is given.
 
 import {
-  applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, errorCodes, lastFocus, parseEvents, runtimeIdentity, seekRetryable,
-  toLogical, type PreviewEvent, type PreviewIdentity,
+  applyEnvelope, controlEnvelope, crashOf, diagnosticsOf, errorCodes, lastFocus, parseEvents, patchEnvelope, patchedInPlace,
+  runtimeIdentity, sameStoryStructure, seekRetryable, toLogical, type PreviewEvent, type PreviewIdentity,
 } from "./protocol.ts";
 import {operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "./seek.ts";
 import type {CoreReply, CoreRequest} from "./messages.ts";
@@ -52,6 +52,7 @@ function heapString(module: EmscriptenModule, call: (...args: unknown[]) => unkn
 interface Exports {
   create(options: string): number;
   apply(handle: number, envelope: string): number;
+  patch(handle: number, envelope: string): number;
   control(handle: number, envelope: string): number;
   resize(handle: number, width: number, height: number, dpr: number, visible: number): number;
   tick(handle: number, now: number): number;
@@ -88,6 +89,8 @@ export class PreviewCore {
   private identity: PreviewIdentity | null = null;
   private applied = false;
   private revision = 0;
+  /** The story the engine plays (not a screen), at this revision and structure. */
+  private appliedStory: {revision: number; ir: RuntimeIr} | null = null;
   private size = {width: 640, height: 360, dpr: 1};
   private animating = false;
   private timer: ReturnType<typeof setTimeout> | number | null = null;
@@ -171,6 +174,7 @@ export class PreviewCore {
     this.exports = {
       create: module.cwrap("px_preview_create", "number", ["string"]) as Exports["create"],
       apply: heapString(module, module.cwrap("px_preview_apply", "number", ["number", "number"])),
+      patch: heapString(module, module.cwrap("px_preview_patch", "number", ["number", "number"])),
       control: heapString(module, module.cwrap("px_preview_control", "number", ["number", "number"])),
       resize: module.cwrap("px_preview_resize", "number", ["number", "number", "number", "number", "number"]) as Exports["resize"],
       tick: module.cwrap("px_preview_tick", "number", ["number", "number"]) as Exports["tick"],
@@ -180,6 +184,7 @@ export class PreviewCore {
     };
     this.placed.clear();
     this.applied = false;
+    this.appliedStory = null;
     return this.result(true, []);
   }
 
@@ -268,12 +273,25 @@ export class PreviewCore {
   // Protocol -----------------------------------------------------------------
 
   private apply(request: Extract<CoreRequest, {op: "apply"}>): CoreReply {
-    if (!this.exports || !this.instance || !this.irText) return this.result(false, [], {error: "Nothing is loaded"});
+    if (!this.exports || !this.instance || !this.irText || !this.ir) return this.result(false, [], {error: "Nothing is loaded"});
     this.identity = runtimeIdentity(this.irText, this.sessionId);
+    // The next revision of the story being played, with the same structure:
+    // patch it, so an edit of a line's text keeps the story's place.
+    const previous = this.appliedStory;
+    if (this.applied && !request.uiScene && previous && previous.revision + 1 === this.revision &&
+        sameStoryStructure(previous.ir, this.ir)) {
+      const patched = this.exports.patch(this.instance, JSON.stringify(patchEnvelope(this.identity, this.irText))) === 1;
+      const events = this.drain();
+      if (patched) {
+        this.appliedStory = {revision: this.revision, ir: this.ir};
+        return this.result(true, events, {inPlace: patchedInPlace(events)});
+      }
+    }
     const accepted = this.exports.apply(this.instance, JSON.stringify(applyEnvelope(this.identity, {
       runtimeIr: this.irText, uiScene: request.uiScene, uiComponents: request.uiComponents,
     }))) === 1;
     this.applied = accepted;
+    this.appliedStory = accepted && !request.uiScene ? {revision: this.revision, ir: this.ir} : null;
     const events = this.drain();
     return this.result(accepted, events);
   }

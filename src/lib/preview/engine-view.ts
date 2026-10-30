@@ -204,6 +204,12 @@ export class EngineView {
     const applied = await this.request({op: "apply", ...(screen ? {uiScene: screen.document, uiComponents: screen.components ?? []} : {})});
     if (!applied.ok) return {reply: applied, seekMs: 0};
     const story = this.target.story;
+    // A game being played (Live) whose edit changed only Story text keeps
+    // its place and progress: draw it as it stands instead of starting over.
+    if (applied.inPlace && !screen && (this.target.play || story?.play)) {
+      const drawn = await this.request({op: "render"});
+      return {reply: drawn.ok ? drawn : {...drawn, ok: true}, seekMs: 0};
+    }
     if (story && !screen) {
       const reply = await this.request({op: "seek", ...story});
       this.focus = reply.focus ?? this.focus;

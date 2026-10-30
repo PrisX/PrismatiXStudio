@@ -44,5 +44,7 @@ export interface CoreReply {
   fetched?: {files: number; bytes: number};
   /** load: whether the game's pictures, sounds or fonts changed (the host must start again). */
   restart?: boolean;
+  /** apply: only Story text changed, and the story kept its place and progress. */
+  inPlace?: boolean;
 }
 
