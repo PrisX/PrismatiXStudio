@@ -31,6 +31,8 @@ export interface ScreenEntry {
   hasStudio: boolean;
   exists: boolean;
   registered: boolean;
+  /** Shown by `player.splashes` (a startup screen); such a screen needs no route to be used. */
+  startup?: boolean;
   kind: "scene" | "component";
   label: string;
 }
@@ -67,6 +69,10 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
     if (!component?.source) continue;
     add({key: `component:${component.id}`, component: {id: component.id, name: component.name}, source: component.source, registered: true, kind: "component", label: component.name ?? component.id});
   }
+  // Startup screens are used through player.splashes, without a route.
+  const splashes = Array.isArray(manifest?.settings?.["player.splashes"]) ? manifest.settings["player.splashes"] as unknown[] : [];
+  const startup = new Set(splashes.map((entry) => (entry && typeof entry === "object" && typeof (entry as {scene?: unknown}).scene === "string" ? (entry as {scene: string}).scene : null)).filter((scene) => scene !== null));
+  for (const entry of entries) if (startup.has(entry.source)) entry.startup = true;
   // Unregistered screens in Content/UI (helpers such as Shared.tsx are listed
   // too; they open as code and can be registered with one click).
   for (const file of files) {
@@ -74,7 +80,8 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
     const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
     if (!rel.startsWith("Content/UI/")) continue;
     const stem = rel.split("/").pop()!.replace(uiFile, "");
-    add({key: `file:${rel}`, source: rel, registered: false, kind: /\.pxuicomponent$/iu.test(rel) ? "component" : "scene", label: stem});
+    const shown = startup.has(rel);
+    add({key: `file:${rel}`, source: rel, registered: shown, ...(shown ? {startup: true} : {}), kind: /\.pxuicomponent$/iu.test(rel) ? "component" : "scene", label: stem});
   }
   return entries;
 }
@@ -86,6 +93,19 @@ export function screenStatus(entry: ScreenEntry, tsxText: string | null | undefi
   if (!entry.hasStudio) return "code";
   if (tsxText === undefined) return "studio";
   return tsxText !== null && tsxText.replace(/^﻿/u, "").startsWith(generatedPrefix) ? "studio" : "detached";
+}
+
+/**
+ * Whether a TSX screen uses the typed animation and behaviour API
+ * (`animate={fadeIn()}`, `exit=`, `states=`, `on=`, `stateMachine({...})`,
+ * docs/ui-animation.md). The Studio previews such a screen as written but
+ * cannot keep that short form in a layout: converting it would turn the
+ * animations into keyframe data, so it stays hand-owned code.
+ */
+export function usesAuthoredAnimation(tsx: string | null | undefined): boolean {
+  if (!tsx) return false;
+  const code = tsx.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/(^|[^:"'`])\/\/.*$/gmu, "$1");
+  return /\s(?:animate|exit|states|on)=\{/u.test(code) || /\bstateMachine\s*\(/u.test(code);
 }
 
 /** Route ids are lower-case words; files are PascalCase. */
