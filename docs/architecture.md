@@ -90,8 +90,8 @@ A worker belongs to one CLI (the real path of its `api.js`; at most two CLIs
 keep workers, two workers each, a busy one takes more commands since they
 overlap safely). It is replaced when the CLI's files change (the api, its
 build stamp, `package.json`, the SDK's entry and stamp: an engine rebuild, a
-`pnpm install` repointing the project's pin), after 300 commands, when its
-heap is above 768 MB after a command, and after 5 minutes idle. A command that
+`pnpm install` repointing the project's pin), after 300 commands, and when its
+heap is still above 768 MB once collected (see below). A command that
 is told to stop is aborted; a worker whose command ignores that for 5 s is
 terminated and replaced (a child process the command had started is not
 killed with it). If a worker crashes, the commands it was running fail with
@@ -100,6 +100,28 @@ with that text in `stderr`, like a process that could not start; `cli.run`
 exits 1) and the next command starts a new worker. `cli.locate` starts a
 worker ahead of the first command, and the bridge asks running commands to stop
 when it exits. `scripts/bench-cli-exec.mjs` measures it.
+
+Memory. A command's work now lives in the bridge process instead of a process
+that exits, so the workers give it back themselves:
+
+- **After a command.** A CLI worker that has been idle for 1 s after a command
+  that left more than 64 MB in its heap is told to run a full garbage
+  collection that also returns the freed pages to the system (V8's
+  `last-resort` flavor, through a `gc` exposed only to the worker). A
+  `validate` of the 300-scene bench project leaves about 600 MB of garbage,
+  which V8 would otherwise keep for tens of seconds. The worker stays warm.
+- **After a quiet period.** A CLI worker closes after 90 s without a command,
+  and a Story worker (`bridge/story-workers.ts`) after 90 s without a check or
+  sync, taking its caches with it (the project model, every other scene's
+  labels and declarations). The next call starts a worker again and pays the
+  cold cost once. On the bench project that is about +0.4 s for `validate`
+  (about 1.6 s warm) and about 0.35 s for the first `story.check` (about 30 ms
+  warm). On a small project it is about 0.33 s for `validate` (about 30 ms
+  warm).
+
+The bench project's idle bridge falls from about 230 MB to about 100 MB, and
+the small project's from about 185 MB to about 80 MB. Tuning is in `limits`
+(`cli-workers.ts`) and `storyLimits` (`story-workers.ts`).
 
 The desktop shell (`src-tauri/`) needs Rust and Node.js 24+ to build. On start it
 runs `node bridge/server.ts --port 0` (from the repo in development, from the

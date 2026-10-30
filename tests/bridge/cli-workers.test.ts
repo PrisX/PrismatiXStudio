@@ -13,7 +13,7 @@ import {mkdir, mkdtemp, rm, utimes, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {afterEach, test} from "node:test";
-import {limits, runsInWorker, stopCliWorkers, workerCount} from "../../bridge/cli-workers.ts";
+import {limits, runsInWorker, stopCliWorkers, workerCount, workerHeaps} from "../../bridge/cli-workers.ts";
 import {methods} from "../../bridge/methods.ts";
 
 interface Event {
@@ -77,6 +77,14 @@ export async function runCommand(args, {cwd, onOutput, signal}) {
     case "crash": process.exit(3);
     case "throw": throw new Error("boom");
     case "slow": await new Promise((resolve) => setTimeout(resolve, Number(value))); onOutput("stdout", JSON.stringify({via: "worker", threadId, cwd}) + "\\n"); return {exitCode: 0};
+    case "garbage": {
+      // Leaves about 200 MB of garbage behind, like a validate of a large project.
+      let held = [];
+      for (let at = 0; at < 200; at += 1) held.push(new Array(128 * 1024).fill(at));
+      held = null;
+      onOutput("stdout", JSON.stringify({via: "worker", threadId}) + "\\n");
+      return {exitCode: 0};
+    }
     default: return {exitCode: 2};
   }
 }
@@ -99,6 +107,14 @@ async function fakeProject(api: string | null = apiSource("v1")): Promise<{root:
 }
 
 const lastRecord = (result: Exec) => result.records.find((record) => "via" in record)!;
+
+async function waitFor(done: () => boolean | Promise<boolean>, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await done())) {
+    if (Date.now() > deadline) throw new Error("timed out waiting");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 
 async function withProject<T>(api: string | null, body: (project: Awaited<ReturnType<typeof fakeProject>>) => Promise<T>): Promise<T> {
   const project = await fakeProject(api);
@@ -314,19 +330,68 @@ test("a worker is replaced after its command budget", () => withProject(apiSourc
   assert.notEqual(threads[3], threads[4]);
 }));
 
-test("a worker is replaced when its heap is large after a command", () => withProject(apiSource("v1"), async ({root}) => {
+test("a worker is replaced when its heap is still large once collected", () => withProject(apiSource("v1"), async ({root}) => {
   limits.maxHeapMb = 0;
+  limits.collectMs = 0;
   const first = lastRecord(await exec(root, ["info"])).threadId;
+  await waitFor(() => workerCount() === 0);
   assert.notEqual(lastRecord(await exec(root, ["info"])).threadId, first);
 }));
 
-test("an idle worker is closed", () => withProject(apiSource("v1"), async ({root}) => {
+test("a large heap right after a command is not a reason to replace the worker", () => withProject(apiSource("v1"), async ({root}) => {
+  limits.maxHeapMb = 100;
+  limits.collectMs = 0;
+  const first = lastRecord(await exec(root, ["garbage"])).threadId;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(lastRecord(await exec(root, ["info"])).threadId, first);
+}));
+
+test("a worker that goes idle hands the garbage of its last command back", () => withProject(apiSource("v1"), async ({root}) => {
+  limits.collectMs = 50;
+  limits.collectAboveMb = 32;
+  const first = lastRecord(await exec(root, ["garbage"])).threadId;
+  // Collected and returned to the system, not just freed inside the heap.
+  await waitFor(async () => (await workerHeaps())[0]!.total < 64 * 1024 * 1024);
+  // Still the same warm worker.
+  assert.equal(lastRecord(await exec(root, ["info"])).threadId, first);
+}));
+
+test("a worker is not collected while it runs a command", () => withProject(apiSource("v1"), async ({root}) => {
+  limits.collectMs = 0;
+  limits.collectAboveMb = 0;
+  await exec(root, ["garbage"]);
+  // The collection was due at once; the command that started meanwhile runs undisturbed.
+  const slow = exec(root, ["slow", "200"]);
+  assert.equal(lastRecord(await slow).via, "worker");
+  assert.equal(workerCount(), 1);
+}));
+
+test("an idle worker is closed, and the next command starts another", () => withProject(apiSource("v1"), async ({root}) => {
   limits.idleMs = 100;
-  await exec(root, ["info"]);
+  const first = lastRecord(await exec(root, ["info"])).threadId;
   assert.equal(workerCount(), 1);
   await new Promise((resolve) => setTimeout(resolve, 400));
   assert.equal(workerCount(), 0);
-  assert.equal(lastRecord(await exec(root, ["info"])).via, "worker");
+  const next = lastRecord(await exec(root, ["info"]));
+  assert.equal(next.via, "worker");
+  assert.notEqual(next.threadId, first);
+  assert.equal(workerCount(), 1);
+}));
+
+test("a busy worker is not closed for being idle", () => withProject(apiSource("v1"), async ({root}) => {
+  limits.idleMs = 150;
+  await exec(root, ["info"]);
+  const first = lastRecord(await exec(root, ["slow", "300"])).threadId;
+  assert.equal(lastRecord(await exec(root, ["info"])).threadId, first);
+}));
+
+test("the idle time starts again with every command", () => withProject(apiSource("v1"), async ({root}) => {
+  limits.idleMs = 500;
+  const first = lastRecord(await exec(root, ["info"])).threadId;
+  for (let at = 0; at < 4; at += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(lastRecord(await exec(root, ["info"])).threadId, first);
+  }
 }));
 
 // The engine's own CLI ------------------------------------------------------------------

@@ -41,9 +41,13 @@ import type {CliWorkerData, FromWorker, ToWorker} from "./cli-worker.ts";
 //
 // A worker belongs to one CLI. It is replaced when that CLI's files change
 // (a rebuild of the engine, `pnpm install` repointing the project's pin: see
-// identity), after `maxCommands` commands or when its heap is large after
-// one (`maxHeapMb`), and after sitting idle for `idleMs`; it is replaced
-// after a crash too, which fails the commands it was running. Up to
+// identity), after `maxCommands` commands or when its heap is still large
+// once collected (`maxHeapMb`), and it closes after sitting idle for `idleMs`
+// (the next command starts a new one); it is replaced after a crash too, which
+// fails the commands it was running. A worker that has just gone idle is asked
+// for a full garbage collection after `collectMs` (when its last command left
+// more than `collectAboveMb` in its heap): a large project's validate leaves
+// hundreds of MB that V8 would otherwise keep for tens of seconds. Up to
 // `maxWorkers` workers per CLI take commands (an idle one first; a busy one
 // takes more, since commands overlap safely) and at most `maxCLIs` CLIs keep
 // workers. A command that is told to stop is aborted (like Ctrl+C); if it
@@ -56,7 +60,10 @@ export const limits = {
   shareDepth: 3,
   maxCommands: 300,
   maxHeapMb: 768,
-  idleMs: 5 * 60_000,
+  /** Long enough for a working session's pauses; the first command after it starts a worker again. */
+  idleMs: 90_000,
+  collectMs: 1000,
+  collectAboveMb: 64,
   stopGraceMs: 5000,
 };
 
@@ -149,6 +156,9 @@ class Slot {
   private ready = false;
   closed = false;
   private idleTimer: NodeJS.Timeout | undefined;
+  private collectTimer: NodeJS.Timeout | undefined;
+  /** Heap in use after the last command (garbage included). */
+  private heapUsed = 0;
 
   private readonly pool: Pool;
 
@@ -194,15 +204,20 @@ class Slot {
       this.pool.brokenReason = message.message;
       this.close();
       for (const job of this.drain()) job.resolve({kind: "unavailable", reason: message.message});
+    } else if (message.kind === "collected") {
+      this.heapUsed = message.heapUsed;
+      // What is left after a collection is what the CLI keeps: too much, start afresh.
+      if (message.heapUsed > limits.maxHeapMb * 1024 * 1024) this.retire();
     } else if (message.kind === "output") {
       this.jobs.get(message.id)?.onOutput(message.stream, message.text);
     } else {
       const job = this.jobs.get(message.id);
       if (!job) return;
       if (message.kind === "failed") job.onOutput("stderr", `${message.message}\n`);
-      this.finish(job, {kind: "exit", code: message.kind === "done" ? message.exitCode : 1});
+      this.heapUsed = message.heapUsed;
       this.commands += 1;
-      if (this.commands >= limits.maxCommands || message.heapUsed > limits.maxHeapMb * 1024 * 1024) this.retire();
+      if (this.commands >= limits.maxCommands) this.retiring = true;
+      this.finish(job, {kind: "exit", code: message.kind === "done" ? message.exitCode : 1});
     }
   }
 
@@ -213,13 +228,26 @@ class Slot {
     if (this.jobs.size > 0) return;
     this.worker.unref();
     if (this.retiring) this.close();
-    else this.armIdle();
+    else {
+      this.armIdle();
+      this.armCollect();
+    }
   }
 
   private armIdle() {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.close(), limits.idleMs);
     this.idleTimer.unref();
+  }
+
+  /** Once idle for `collectMs`, the garbage of the last commands goes back. */
+  private armCollect() {
+    clearTimeout(this.collectTimer);
+    if (this.heapUsed <= Math.min(limits.collectAboveMb, limits.maxHeapMb) * 1024 * 1024) return;
+    this.collectTimer = setTimeout(() => {
+      if (!this.closed && !this.busy) this.worker.postMessage({kind: "collect"} satisfies ToWorker);
+    }, limits.collectMs);
+    this.collectTimer.unref();
   }
 
   private drain(): Job[] {
@@ -255,12 +283,14 @@ class Slot {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.idleTimer);
+    clearTimeout(this.collectTimer);
     this.pool.slots.delete(this);
     this.worker.terminate().catch(() => undefined);
   }
 
   start(args: string[], cwd: string, onOutput: Job["onOutput"]): CliJob {
     clearTimeout(this.idleTimer);
+    clearTimeout(this.collectTimer);
     this.worker.ref();
     const id = ++jobCounter;
     let job!: Job;
@@ -295,6 +325,7 @@ class Slot {
     while (this.busy && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     this.closed = true;
     clearTimeout(this.idleTimer);
+    clearTimeout(this.collectTimer);
     for (const job of this.drain()) job.reject(new CliWorkerError("The Studio bridge is shutting down"));
     await this.worker.terminate().catch(() => undefined);
   }
@@ -409,4 +440,11 @@ export async function stopCliWorkers(graceMs = 1000) {
 /** For tests: how many workers there are, per CLI api (real path). */
 export function workerCount(): number {
   return [...pools.values()].reduce((total, pool) => total + pool.slots.size, 0);
+}
+
+/** For tests and measurements: each worker's heap (bytes in use, bytes committed). */
+export async function workerHeaps(): Promise<{used: number; total: number}[]> {
+  const slots = [...pools.values()].flatMap((pool) => [...pool.slots]);
+  const heaps = await Promise.all(slots.map((slot) => slot.worker.getHeapStatistics().catch(() => null)));
+  return heaps.filter((heap) => heap !== null).map((heap) => ({used: heap.used_heap_size, total: heap.total_heap_size}));
 }
