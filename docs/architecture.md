@@ -40,7 +40,7 @@ PrismatiXStudio/
 │   │   ├── workspace-tiers.ts  Simple/Full workspace sets, shortcut table and aliases (pure)
 │   │   ├── workspace-mode.ts   the saved mode (Studio settings.json)
 │   │   ├── nav.ts          active workspace and cross-workspace "reveal"
-│   │   └── play.ts         native Preview process (prismatix dev)
+│   │   └── play.ts         the real game (kept open, reloaded in place) and the native Preview
 │   └── workspaces/<id>/    one folder per workspace, lazy-loaded
 └── docs/
 ```
@@ -79,8 +79,9 @@ the command like Ctrl+C.
 | Command line | Runs in | Why |
 | --- | --- | --- |
 | `dev` | process | Starts the PreviewHost and watches the project until stopped; a terminated worker would leave the host behind. |
-| `run` / `play` (without `--prepare`) | process | Starts the native Player and ties its life to the process (`PRISMATIX_EXIT_WITH_PROCESS` is a pid, which a thread shares with the bridge); the Player log of a run without `--json` goes to the worker's stdout instead of the command's output. |
+| `run` / `play` (without `--prepare` or `--reuse-only`) | process | Starts the native Player and ties its life to the process (`PRISMATIX_EXIT_WITH_PROCESS` is a pid, which a thread shares with the bridge); the Player log of a run without `--json` goes to the worker's stdout instead of the command's output. |
 | `test` | process | Starts the Player and waits for journeys the same way. |
+| `run --dev --reuse-only` | worker | Reloads the game an earlier run (a process, which owns it) left open, through its development session, or exits with 3; it never starts a Player. |
 | `run --dev --prepare`, and every other command (`validate`, `ids`, `add`, `build`, `pack`, `extension`, `eject`, ...) | worker | Short or I/O-bound; abort closes what a command started (pack tools, package managers). |
 | any command, when the CLI has no `api.js` (a project pinned to 0.1.0 before the API), when its api failed to import (until its files change), or when the command line does not start with a command | process | The same `node cli.js` call as before. |
 
