@@ -1,4 +1,5 @@
-import {getHeapStatistics} from "node:v8";
+import {getHeapStatistics, setFlagsFromString} from "node:v8";
+import {runInNewContext} from "node:vm";
 import {isMainThread, parentPort, workerData} from "node:worker_threads";
 
 // The worker behind cli-workers.ts: it imports one CLI's `@prismatix/cli/api`
@@ -6,6 +7,11 @@ import {isMainThread, parentPort, workerData} from "node:worker_threads";
 // work and not a new Node process (about 350 ms of startup and module loading).
 // Output, the working directory and stop requests belong to one command each
 // (the API never uses process.chdir or process.exit), so commands may overlap.
+//
+// What a command leaves behind (a validate of a 300-scene project leaves
+// about 600 MB of garbage) would stay in this thread's heap until V8 gets
+// round to it, tens of seconds later: when the bridge sees the worker idle it
+// asks for a full collection ("collect"), which hands the memory back.
 
 /** The part of `@prismatix/cli/api` used here. */
 interface CliApi {
@@ -20,7 +26,9 @@ interface CliApi {
 /** What the bridge sends. */
 export type ToWorker =
   | {kind: "run"; id: number; args: string[]; cwd: string}
-  | {kind: "abort"; id: number};
+  | {kind: "abort"; id: number}
+  /** Nothing is running: collect the garbage the last commands left. */
+  | {kind: "collect"};
 
 /** What the worker answers; a command's output always precedes its `done`. */
 export type FromWorker =
@@ -29,15 +37,37 @@ export type FromWorker =
   | {kind: "output"; id: number; stream: "stdout" | "stderr"; text: string}
   | {kind: "done"; id: number; exitCode: number; heapUsed: number}
   /** The command threw instead of returning an exit code. */
-  | {kind: "failed"; id: number; message: string; heapUsed: number};
+  | {kind: "failed"; id: number; message: string; heapUsed: number}
+  /** The answer to "collect": the heap in use after it (without a collector, as it was). */
+  | {kind: "collected"; heapUsed: number};
 
 export interface CliWorkerData {
   /** A file: URL of the CLI's api.js. */
   api: string;
 }
 
+/**
+ * A full garbage collection that also hands the freed pages back to the
+ * system ("last-resort": a plain gc() leaves them committed), or null. `gc`
+ * is only exposed to contexts made while the flag is set (the way Jest gets
+ * it), so it is set for this one context and cleared again.
+ */
+function collector(): (() => void) | null {
+  try {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as unknown;
+    if (typeof gc !== "function") return null;
+    return () => (gc as (options: object) => void)({type: "major", execution: "sync", flavor: "last-resort"});
+  } catch {
+    return null;
+  } finally {
+    setFlagsFromString("--no-expose-gc");
+  }
+}
+
 if (!isMainThread && parentPort) {
   const port = parentPort;
+  const gc = collector();
   const data = workerData as CliWorkerData;
   const send = (message: FromWorker) => port.postMessage(message);
   const controllers = new Map<number, AbortController>();
@@ -55,6 +85,11 @@ if (!isMainThread && parentPort) {
   port.on("message", async (message: ToWorker) => {
     if (message.kind === "abort") {
       controllers.get(message.id)?.abort();
+      return;
+    }
+    if (message.kind === "collect") {
+      if (controllers.size === 0) gc?.();
+      send({kind: "collected", heapUsed: getHeapStatistics().used_heap_size});
       return;
     }
     const controller = new AbortController();
