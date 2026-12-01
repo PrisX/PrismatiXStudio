@@ -1,10 +1,19 @@
-// Starts and owns the Node bridge (bridge/server.ts).
+// Starts, watches and owns the Node bridge (bridge/server.ts).
 //
 // The bridge prints `PRISMATIX_BRIDGE {"port":N,"token":"..."}` once it
 // listens; the UI asks for that endpoint with the `bridge_endpoint` command
 // (it retries until the value is there). The bridge's stdin stays open for
 // the life of the app: when the shell exits the pipe closes and the bridge
-// exits too, and on a normal exit we also stop it explicitly.
+// exits too, and on a normal exit we also stop it explicitly. What the bridge
+// starts ends with it, even when the Studio is killed (process_tree.rs).
+//
+// A bridge that stops on its own is started again, after 0.5, 1, 2, 4 and
+// 8 seconds; after five restarts within two minutes it stays stopped until the
+// UI asks for another try (`bridge_restart`). Every start listens on a new
+// port with a new token. The UI follows the bridge through the
+// `bridge-status` event (and `bridge_status`): restarting, then ready with
+// the new endpoint, or failed. A first start that fails is reported in a
+// dialog and quits, as nothing in the Studio works without the bridge.
 //
 // Node.js comes with the app: scripts/fetch-node.mjs puts a pinned runtime in
 // <resources>/node/ (node.exe + npm on Windows, bin/node + lib/node_modules/npm
@@ -17,67 +26,166 @@ use std::env;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::applog;
+use crate::process_tree::{self, TreeGuard};
 
 /// The oldest Node.js the bridge supports (it runs TypeScript directly).
 const MIN_NODE_MAJOR: u32 = 24;
 /// Set to 1 to use the system Node.js instead of the bundled one.
 const SYSTEM_NODE_VAR: &str = "PRISMATIX_SYSTEM_NODE";
 const HANDSHAKE: &str = "PRISMATIX_BRIDGE ";
+/// The token a restarted bridge is asked to keep (bridge/server.ts).
+const TOKEN_VAR: &str = "PRISMATIX_BRIDGE_TOKEN";
 const NODE_DOWNLOAD: &str = "https://nodejs.org/en/download";
+/// The event the UI listens to for the bridge's state (a BridgeStatus).
+const STATUS_EVENT: &str = "bridge-status";
+/// Waits before each restart; there are as many restarts as delays.
+const RESTART_DELAYS_MS: [u64; 5] = [500, 1000, 2000, 4000, 8000];
+/// Restarts older than this no longer count against the limit.
+const RESTART_WINDOW: Duration = Duration::from_secs(120);
+
+/// The bridge's stdout after its handshake.
+type Output = LossyLines<BufReader<ChildStdout>>;
+
+/// The lines of a pipe, decoded leniently: a line that is not valid UTF-8
+/// comes through with replacement characters instead of ending the reading,
+/// so the pipe keeps draining and the process writing to it never blocks.
+struct LossyLines<R>(R);
+
+impl<R: BufRead> Iterator for LossyLines<R> {
+    type Item = String;
+
+    fn next(&mut self) -> Option<String> {
+        let mut bytes = Vec::new();
+        match self.0.read_until(b'\n', &mut bytes) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => {
+                if bytes.last() == Some(&b'\n') {
+                    bytes.pop();
+                }
+                if bytes.last() == Some(&b'\r') {
+                    bytes.pop();
+                }
+                Some(String::from_utf8_lossy(&bytes).into_owned())
+            }
+        }
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BridgeEndpoint {
     port: u16,
     token: String,
+    /// Which start of the bridge this is (1, 2, ...); not part of the handshake.
+    #[serde(default)]
+    generation: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Phase {
+    Starting,
+    Ready,
+    Restarting,
+    Failed,
+}
+
+#[derive(Clone, Serialize)]
+pub struct BridgeStatus {
+    state: Phase,
+    /// Set while ready.
+    endpoint: Option<BridgeEndpoint>,
+    /// Grows with every change, so the UI can drop an answer older than an
+    /// event it already has.
+    sequence: u64,
+}
+
+impl Default for BridgeStatus {
+    fn default() -> Self {
+        BridgeStatus {
+            state: Phase::Starting,
+            endpoint: None,
+            sequence: 0,
+        }
+    }
 }
 
 struct BridgeProcess {
     child: Child,
     // Held, never written: closing it is how the bridge learns we are gone.
     stdin: Option<ChildStdin>,
+    tree: TreeGuard,
 }
 
 #[derive(Default)]
 pub struct BridgeState {
-    endpoint: Mutex<Option<BridgeEndpoint>>,
+    status: Mutex<BridgeStatus>,
+    /// The last bridge that became ready: a restarted one gets its token and,
+    /// when it is free, its port, so the UI's file URLs keep working.
+    previous: Mutex<Option<BridgeEndpoint>>,
     process: Mutex<Option<BridgeProcess>>,
+    /// Set once the app is exiting: a bridge that stops then is not restarted.
+    stopping: AtomicBool,
+    generation: AtomicU32,
+    /// `bridge_restart` sets the flag after the restarts ran out; stopping
+    /// the app wakes the waiter too.
+    retry: (Mutex<bool>, Condvar),
 }
 
-/// Where the bridge listens, or null while it is still starting.
+/// Where the bridge listens, or null while it is starting or restarting.
 #[tauri::command]
 pub fn bridge_endpoint(state: State<'_, BridgeState>) -> Option<BridgeEndpoint> {
     state
-        .endpoint
+        .status
         .lock()
         .ok()
-        .and_then(|endpoint| endpoint.clone())
+        .and_then(|status| status.endpoint.clone())
+}
+
+/// The bridge's state, as the `bridge-status` event last reported it.
+#[tauri::command]
+pub fn bridge_status(state: State<'_, BridgeState>) -> BridgeStatus {
+    state
+        .status
+        .lock()
+        .map(|status| status.clone())
+        .unwrap_or_default()
+}
+
+/// Tries again after the restarts ran out; does nothing otherwise.
+#[tauri::command]
+pub fn bridge_restart(state: State<'_, BridgeState>) {
+    let (flag, signal) = &state.retry;
+    if let Ok(mut asked) = flag.lock() {
+        *asked = true;
+    }
+    signal.notify_all();
 }
 
 pub fn start(app: AppHandle) {
     thread::Builder::new()
-        .name("bridge-start".into())
-        .spawn(move || {
-            if let Err(problem) = launch(&app) {
-                applog::line(format!("bridge: {}", problem.log_text()));
-                report(&app, problem);
-            }
-        })
+        .name("bridge".into())
+        .spawn(move || supervise(app))
         .expect("could not start the bridge thread");
 }
 
 pub fn stop(app: &AppHandle) {
     let state = app.state::<BridgeState>();
+    state.stopping.store(true, Ordering::SeqCst);
+    // Taken so a waiter is either before its check of `stopping` or waiting.
+    drop(state.retry.0.lock());
+    state.retry.1.notify_all();
     let Some(mut process) = state.process.lock().ok().and_then(|mut slot| slot.take()) else {
         return;
     };
@@ -85,16 +193,205 @@ pub fn stop(app: &AppHandle) {
     // have landed (it waits up to 3 s for them); give it a little longer.
     drop(process.stdin.take());
     let deadline = Instant::now() + Duration::from_millis(4000);
+    let mut stopped = false;
     while Instant::now() < deadline {
         if let Ok(Some(_)) = process.child.try_wait() {
-            applog::line("bridge stopped");
-            return;
+            stopped = true;
+            break;
         }
         thread::sleep(Duration::from_millis(50));
     }
-    let _ = process.child.kill();
-    let _ = process.child.wait();
-    applog::line("bridge killed");
+    if !stopped {
+        let _ = process.child.kill();
+        let _ = process.child.wait();
+    }
+    process.tree.end();
+    applog::line(if stopped { "bridge stopped" } else { "bridge killed" });
+}
+
+fn set_status(app: &AppHandle, state: Phase, endpoint: Option<BridgeEndpoint>) {
+    let bridge = app.state::<BridgeState>();
+    let Ok(mut slot) = bridge.status.lock() else {
+        return;
+    };
+    let status = BridgeStatus {
+        state,
+        endpoint,
+        sequence: slot.sequence + 1,
+    };
+    *slot = status.clone();
+    // Sent under the lock, so events leave in sequence order.
+    if let Err(error) = app.emit(STATUS_EVENT, status) {
+        applog::line(format!("bridge: could not tell the UI ({error})"));
+    }
+}
+
+fn stopping(app: &AppHandle) -> bool {
+    app.state::<BridgeState>().stopping.load(Ordering::SeqCst)
+}
+
+/// Starts the bridge, then starts it again whenever it stops on its own.
+fn supervise(app: AppHandle) {
+    let mut output = match launch(&app, 0, None) {
+        Ok(output) => output,
+        Err(problem) => {
+            applog::line(format!("bridge: {}", problem.log_text()));
+            if !stopping(&app) {
+                report(&app, problem);
+            }
+            return;
+        }
+    };
+    let mut restarts: Vec<Instant> = Vec::new();
+    loop {
+        let Some(reason) = watch(&app, output) else {
+            return;
+        };
+        if stopping(&app) {
+            return;
+        }
+        applog::line(format!("bridge: stopped unexpectedly ({reason}); restarting"));
+        set_status(&app, Phase::Restarting, None);
+        output = match restart(&app, &mut restarts) {
+            Some(output) => output,
+            None => return,
+        };
+    }
+}
+
+/// Starts the bridge again, waiting longer before each try. None once the app
+/// is exiting.
+fn restart(app: &AppHandle, restarts: &mut Vec<Instant>) -> Option<Output> {
+    loop {
+        restarts.retain(|at| at.elapsed() < RESTART_WINDOW);
+        if restarts.len() >= RESTART_DELAYS_MS.len() {
+            applog::line("bridge: too many restarts; waiting for the UI to ask again");
+            // Only a request made after the UI hears of the failure counts.
+            if let Ok(mut asked) = app.state::<BridgeState>().retry.0.lock() {
+                *asked = false;
+            }
+            set_status(app, Phase::Failed, None);
+            if !wait_for_retry(app) {
+                return None;
+            }
+            applog::line("bridge: trying again");
+            restarts.clear();
+            set_status(app, Phase::Restarting, None);
+        }
+        if !pause(app, Duration::from_millis(RESTART_DELAYS_MS[restarts.len()])) {
+            return None;
+        }
+        restarts.push(Instant::now());
+        match relaunch(app) {
+            Ok(output) => return Some(output),
+            Err(problem) => applog::line(format!("bridge: restart failed: {}", problem.log_text())),
+        }
+        if stopping(app) {
+            return None;
+        }
+    }
+}
+
+/// Starts a bridge with the last one's token, on its port when that is still
+/// free and on another one otherwise.
+fn relaunch(app: &AppHandle) -> Result<Output, Problem> {
+    let previous = app
+        .state::<BridgeState>()
+        .previous
+        .lock()
+        .ok()
+        .and_then(|previous| previous.clone());
+    let Some(previous) = previous else {
+        return launch(app, 0, None);
+    };
+    match launch(app, previous.port, Some(&previous.token)) {
+        Err(Problem::Exited(detail)) if !stopping(app) => {
+            applog::line(format!(
+                "bridge: did not start on port {} ({detail}); trying another port",
+                previous.port
+            ));
+            launch(app, 0, Some(&previous.token))
+        }
+        result => result,
+    }
+}
+
+/// Sleeps for `delay`; false when the app started exiting meanwhile.
+fn pause(app: &AppHandle, delay: Duration) -> bool {
+    let state = app.state::<BridgeState>();
+    let (flag, signal) = &state.retry;
+    let deadline = Instant::now() + delay;
+    let Ok(mut guard) = flag.lock() else {
+        return false;
+    };
+    while !state.stopping.load(Ordering::SeqCst) {
+        let now = Instant::now();
+        if now >= deadline {
+            return true;
+        }
+        guard = match signal.wait_timeout(guard, deadline - now) {
+            Ok((guard, _)) => guard,
+            Err(_) => return false,
+        };
+    }
+    false
+}
+
+/// Blocks until `bridge_restart` (true) or the app exits (false).
+fn wait_for_retry(app: &AppHandle) -> bool {
+    let state = app.state::<BridgeState>();
+    let (flag, signal) = &state.retry;
+    let Ok(mut asked) = flag.lock() else {
+        return false;
+    };
+    while !*asked {
+        if state.stopping.load(Ordering::SeqCst) {
+            return false;
+        }
+        asked = match signal.wait(asked) {
+            Ok(asked) => asked,
+            Err(_) => return false,
+        };
+    }
+    *asked = false;
+    !state.stopping.load(Ordering::SeqCst)
+}
+
+/// Waits for the bridge to end, forwarding its output to the log meanwhile.
+/// Returns why it ended, or None when `stop` took it.
+fn watch(app: &AppHandle, lines: Output) -> Option<String> {
+    // Drained apart from the wait: the bridge must never block on a full
+    // pipe, and on Windows a program it started can keep the pipe open after
+    // the bridge itself is gone.
+    thread::Builder::new()
+        .name("bridge-stdout".into())
+        .spawn(move || {
+            for line in lines {
+                applog::line(format!("[bridge] {line}"));
+            }
+            applog::line("bridge: output closed");
+        })
+        .ok();
+    let state = app.state::<BridgeState>();
+    loop {
+        thread::sleep(Duration::from_millis(250));
+        if state.stopping.load(Ordering::SeqCst) {
+            return None;
+        }
+        let mut slot = state.process.lock().ok()?;
+        let process = slot.as_mut()?;
+        let reason = match process.child.try_wait() {
+            Ok(None) => continue,
+            Ok(Some(status)) => status.to_string(),
+            Err(error) => format!("cannot be waited for: {error}"),
+        };
+        let mut process = slot.take()?;
+        drop(slot);
+        let _ = process.child.kill();
+        let _ = process.child.wait();
+        process.tree.end();
+        return Some(reason);
+    }
 }
 
 enum Problem {
@@ -133,7 +430,13 @@ impl Problem {
     }
 }
 
-fn launch(app: &AppHandle) -> Result<(), Problem> {
+/// Starts the bridge (on `port`, 0 for any) and waits for its handshake.
+/// Returns its remaining output, which the caller reads until the bridge ends.
+/// `token` asks the bridge to accept that token instead of making one; it
+/// travels in the environment (PRISMATIX_BRIDGE_TOKEN), which other users
+/// cannot read, unlike the command line. The handshake says what the bridge
+/// actually uses.
+fn launch(app: &AppHandle, port: u16, token: Option<&str>) -> Result<Output, Problem> {
     let node = find_node(app)?;
     let directory = bridge_directory(app).ok_or(Problem::BridgeMissing)?;
     applog::line(format!(
@@ -148,7 +451,8 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
     command
         .arg("--disable-warning=ExperimentalWarning")
         .arg(directory.join("server.ts"))
-        .args(["--port", "0"])
+        .arg("--port")
+        .arg(port.to_string())
         .current_dir(&directory)
         .env("PATH", path_with(node.path.parent()))
         .env("PRISMATIX_STUDIO_SHELL", "tauri")
@@ -156,18 +460,26 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(token) = token {
+        command.env(TOKEN_VAR, token);
+    } else {
+        command.env_remove(TOKEN_VAR);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    process_tree::prepare(&mut command);
 
     let mut child = command.spawn().map_err(Problem::Spawn)?;
+    let tree = process_tree::guard(&child);
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
     let stdin = child.stdin.take();
-    applog::line(format!("bridge: started (pid {})", child.id()));
+    let pid = child.id();
+    applog::line(format!("bridge: started (pid {pid})"));
 
     // Keep the most recent stderr lines for an error message.
     let recent = Arc::new(Mutex::new(Vec::<String>::new()));
@@ -176,7 +488,7 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
         thread::Builder::new()
             .name("bridge-stderr".into())
             .spawn(move || {
-                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                for line in LossyLines(BufReader::new(stderr)) {
                     applog::line(format!("[bridge] {line}"));
                     if let Ok(mut lines) = recent.lock() {
                         lines.push(line);
@@ -188,21 +500,34 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
             .ok();
     }
 
-    if let Ok(mut slot) = app.state::<BridgeState>().process.lock() {
-        *slot = Some(BridgeProcess { child, stdin });
+    {
+        let state = app.state::<BridgeState>();
+        let mut process = BridgeProcess { child, stdin, tree };
+        let Ok(mut slot) = state.process.lock() else {
+            let _ = process.child.kill();
+            process.tree.end();
+            return Err(Problem::Exited("the bridge state is unusable".into()));
+        };
+        // `stop` ran while this one was starting: it found nothing to stop.
+        if state.stopping.load(Ordering::SeqCst) {
+            drop(slot);
+            let _ = process.child.kill();
+            let _ = process.child.wait();
+            process.tree.end();
+            return Err(Problem::Exited("the Studio is closing".into()));
+        }
+        *slot = Some(process);
     }
+    let handshake_timer = handshake_timeout(app.clone(), pid);
 
-    let mut lines = BufReader::new(stdout).lines();
-    let mut ready = false;
-    for line in lines.by_ref().map_while(Result::ok) {
+    let mut lines = LossyLines(BufReader::new(stdout));
+    let mut ready = None;
+    for line in lines.by_ref() {
         if let Some(json) = line.strip_prefix(HANDSHAKE) {
             match serde_json::from_str::<BridgeEndpoint>(json.trim()) {
                 Ok(endpoint) => {
                     applog::line(format!("bridge: listening on 127.0.0.1:{}", endpoint.port));
-                    if let Ok(mut slot) = app.state::<BridgeState>().endpoint.lock() {
-                        *slot = Some(endpoint);
-                    }
-                    ready = true;
+                    ready = Some(endpoint);
                     break;
                 }
                 Err(error) => applog::line(format!("bridge: unreadable handshake ({error})")),
@@ -211,8 +536,9 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
             applog::line(format!("[bridge] {line}"));
         }
     }
+    handshake_timer.store(true, Ordering::SeqCst);
 
-    if !ready {
+    let Some(mut endpoint) = ready else {
         // stdout closed: the process is gone. Give stderr a moment to flush.
         thread::sleep(Duration::from_millis(200));
         let detail = recent
@@ -220,9 +546,12 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
             .map(|lines| lines.join("\n"))
             .unwrap_or_default();
         if let Ok(mut slot) = app.state::<BridgeState>().process.lock() {
-            if let Some(mut process) = slot.take() {
-                let _ = process.child.kill();
-                let _ = process.child.wait();
+            if slot.as_ref().is_some_and(|process| process.child.id() == pid) {
+                if let Some(mut process) = slot.take() {
+                    let _ = process.child.kill();
+                    let _ = process.child.wait();
+                    process.tree.end();
+                }
             }
         }
         return Err(Problem::Exited(if detail.is_empty() {
@@ -230,19 +559,44 @@ fn launch(app: &AppHandle) -> Result<(), Problem> {
         } else {
             detail
         }));
-    }
+    };
 
-    // Keep draining stdout so the bridge never blocks on a full pipe.
+    let state = app.state::<BridgeState>();
+    endpoint.generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    if let Ok(mut previous) = state.previous.lock() {
+        *previous = Some(endpoint.clone());
+    }
+    set_status(app, Phase::Ready, Some(endpoint));
+    Ok(lines)
+}
+
+/// Kills bridge `pid` when it has not answered within a minute, which ends
+/// the wait for its handshake. Set the returned flag once it has answered.
+fn handshake_timeout(app: AppHandle, pid: u32) -> Arc<AtomicBool> {
+    let answered = Arc::new(AtomicBool::new(false));
+    let flag = answered.clone();
     thread::Builder::new()
-        .name("bridge-stdout".into())
+        .name("bridge-handshake".into())
         .spawn(move || {
-            for line in lines.map_while(Result::ok) {
-                applog::line(format!("[bridge] {line}"));
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while Instant::now() < deadline {
+                if flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(250));
             }
-            applog::line("bridge: output closed");
+            if flag.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Ok(mut slot) = app.state::<BridgeState>().process.lock() {
+                if let Some(process) = slot.as_mut().filter(|process| process.child.id() == pid) {
+                    applog::line("bridge: no handshake within 60 s; stopping it");
+                    let _ = process.child.kill();
+                }
+            }
         })
         .ok();
-    Ok(())
+    answered
 }
 
 /// bridge/ next to the sources in development, the bundled copy otherwise.

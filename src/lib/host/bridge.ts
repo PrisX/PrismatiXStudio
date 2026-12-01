@@ -11,28 +11,253 @@ export interface BridgeEndpoint {
   token: string;
 }
 
-let endpointPromise: Promise<BridgeEndpoint> | null = null;
+/** What the desktop shell reports (src-tauri/src/bridge.rs). */
+interface ShellEndpoint {
+  port: number;
+  token: string;
+  /** Which start of the bridge it is: a restarted bridge has a new one. */
+  generation?: number;
+}
 
-async function resolveEndpoint(): Promise<BridgeEndpoint> {
-  if (isTauri()) {
-    const {invoke} = await import("@tauri-apps/api/core");
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const endpoint = await invoke<{port: number; token: string} | null>("bridge_endpoint");
-      if (endpoint) return {base: `http://127.0.0.1:${endpoint.port}/bridge`, token: endpoint.token};
-      await new Promise((resolve) => setTimeout(resolve, 100));
+interface ShellStatus {
+  state: "starting" | "ready" | "restarting" | "failed";
+  endpoint: ShellEndpoint | null;
+  /** Grows with every change, so an answer that arrives late can be told from a newer one. */
+  sequence?: number;
+}
+
+const fromShell = (endpoint: ShellEndpoint): BridgeEndpoint => ({base: `http://127.0.0.1:${endpoint.port}/bridge`, token: endpoint.token});
+
+let endpointPromise: Promise<BridgeEndpoint> | null = null;
+/** Settles the calls waiting for the bridge (the first start, or a restart). */
+let waiting: {resolve(value: BridgeEndpoint): void; reject(error: Error): void} | null = null;
+
+/**
+ * The desktop app's endpoint, once the shell reports the bridge ready. There
+ * is no time limit: the shell itself reports a bridge that does not start
+ * (and a first start that fails ends the app with a message).
+ */
+function followShellUntilReady(): Promise<BridgeEndpoint> {
+  const first = new Promise<BridgeEndpoint>((resolve, reject) => (waiting = {resolve, reject}));
+  first.catch(() => undefined);
+  void (async () => {
+    // Listen first, then ask: a change between the two arrives as an event.
+    await followShell().catch(() => undefined);
+    await checkShell();
+    // Until the bridge is there, ask again now and then in case an event went missing.
+    while (!syncEndpoint && connection !== "failed") {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await checkShell();
     }
-    throw new Error("The Studio bridge did not start");
-  }
-  return {base: "/bridge", token: "dev"};
+  })();
+  return first;
 }
 
 export function endpoint(): Promise<BridgeEndpoint> {
-  endpointPromise ??= resolveEndpoint();
+  endpointPromise ??= isTauri() ? followShellUntilReady() : Promise.resolve({base: "/bridge", token: "dev"});
   return endpointPromise;
 }
 
 let syncEndpoint: BridgeEndpoint | null = null;
-void endpoint().then((value) => (syncEndpoint = value)).catch(() => undefined);
+/** The desktop bridge's generation that `syncEndpoint` belongs to (0 in a browser session). */
+let generation = 0;
+void endpoint().then((value) => (syncEndpoint ??= value)).catch(() => undefined);
+
+// Endpoint changes ------------------------------------------------------------------
+// A file URL (fileUrl) carries the endpoint it was made with. The shell gives a
+// restarted bridge the same token and, when it is free, the same port, so URLs
+// stay valid; when they cannot, the version below changes and a component
+// that keeps file URLs can subscribe to draw them again.
+
+let endpointVersion = 0;
+const endpointListeners = new Set<() => void>();
+
+/** Changes whenever file URLs made before would point somewhere else. */
+export function bridgeEndpointVersion(): number {
+  return endpointVersion;
+}
+
+/** For useSyncExternalStore(onBridgeEndpoint, bridgeEndpointVersion). */
+export function onBridgeEndpoint(listener: () => void): () => void {
+  endpointListeners.add(listener);
+  return () => endpointListeners.delete(listener);
+}
+
+function endpointChanged() {
+  endpointVersion += 1;
+  for (const listener of [...endpointListeners]) listener();
+}
+
+// Restarts ------------------------------------------------------------------------
+// The desktop shell restarts a bridge that stopped (src-tauri/src/bridge.rs).
+// The new one knows nothing of this page. Calls made meanwhile wait for it;
+// what the old bridge held for the page (file access grants, project watches)
+// is given to the new one; the processes the old one ran are reported as
+// ended as soon as it goes. Nothing in the page's own state (unsaved edits
+// included) is touched.
+
+export type BridgeConnection = "connected" | "reconnecting" | "reconnected" | "failed";
+
+let connection: BridgeConnection = "connected";
+const connectionListeners = new Set<(state: BridgeConnection) => void>();
+
+export function bridgeConnection(): BridgeConnection {
+  return connection;
+}
+
+export function onBridgeConnection(listener: (state: BridgeConnection) => void): () => void {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+
+function setConnection(next: BridgeConnection) {
+  if (next === connection) return;
+  connection = next;
+  for (const listener of [...connectionListeners]) listener(next);
+}
+
+function bridgeDown() {
+  if (!waiting) {
+    const next = new Promise<BridgeEndpoint>((resolve, reject) => (waiting = {resolve, reject}));
+    next.catch(() => undefined);
+    endpointPromise = next;
+  }
+  closeStream();
+  endProcesses();
+  setConnection("reconnecting");
+}
+
+function bridgeFailed() {
+  const error = new BridgeError("bridge-down", "The Studio bridge stopped and could not be restarted");
+  const failed = Promise.reject<BridgeEndpoint>(error);
+  failed.catch(() => undefined);
+  endpointPromise = failed;
+  waiting?.reject(error);
+  waiting = null;
+  closeStream();
+  endProcesses();
+  setConnection("failed");
+}
+
+/** Takes the shell's endpoint for bridge `next`; a newer generation is a restarted bridge. */
+function adopt(at: BridgeEndpoint, next: number) {
+  if (syncEndpoint && next < generation) return;
+  const previous = syncEndpoint;
+  const restarted = previous !== null && next !== generation;
+  syncEndpoint = at;
+  generation = next;
+  // URLs made with another endpoint, or with the guess used before the first one was known.
+  if (previous ? previous.base !== at.base || previous.token !== at.token : earlyUrls > 0) endpointChanged();
+  if (waiting) {
+    waiting.resolve(at);
+    waiting = null;
+  }
+  endpointPromise = Promise.resolve(at);
+  if (restarted) {
+    closeStream();
+    endProcesses();
+    void giveBack();
+  }
+  if (streamWanted && !stream) openStream();
+  if (restarted || connection === "reconnecting" || connection === "failed") setConnection("reconnected");
+}
+
+async function followShell() {
+  const {listen} = await import("@tauri-apps/api/event");
+  await listen<ShellStatus>("bridge-status", (event) => applyShellStatus(event.payload));
+}
+
+/** The newest status applied; an older one (a late answer to `bridge_status`) is ignored. */
+let lastSequence = -1;
+
+function applyShellStatus(status: ShellStatus) {
+  if (typeof status.sequence === "number") {
+    if (status.sequence <= lastSequence) return;
+    lastSequence = status.sequence;
+  }
+  if (status.state === "ready" && status.endpoint) adopt(fromShell(status.endpoint), status.endpoint.generation ?? 0);
+  else if (status.state === "restarting") bridgeDown();
+  else if (status.state === "failed") bridgeFailed();
+}
+
+let checking = false;
+
+/** Asks the shell how the bridge is: at start, and after a sign that it may be gone. */
+async function checkShell() {
+  if (!isTauri() || checking) return;
+  checking = true;
+  try {
+    const {invoke} = await import("@tauri-apps/api/core");
+    applyShellStatus(await invoke<ShellStatus>("bridge_status"));
+  } catch {
+    // The shell's event reports the same once it knows.
+  } finally {
+    checking = false;
+  }
+}
+
+/** Starts the bridge again after the shell gave up restarting it. */
+export async function restartBridge(): Promise<void> {
+  if (!isTauri()) return;
+  const {invoke} = await import("@tauri-apps/api/core");
+  await invoke("bridge_restart");
+}
+
+// What the bridge holds for this page: paths it may serve (access.grant) and
+// the project folders it watches (fs.watch, by the id it answered).
+const grantedPaths = new Set<string>();
+const watchedRoots = new Map<string, string>();
+
+function remember(method: string, params: unknown, result: unknown) {
+  const given = (params ?? {}) as {paths?: unknown; root?: unknown; id?: unknown};
+  if (method === "access.grant" && Array.isArray(given.paths))
+    for (const path of given.paths) if (typeof path === "string") grantedPaths.add(path);
+  if (method === "fs.watch" && typeof given.root === "string" && typeof (result as {id?: unknown} | null)?.id === "string")
+    watchedRoots.set((result as {id: string}).id, given.root);
+  if (method === "fs.unwatch" && typeof given.id === "string") watchedRoots.delete(given.id);
+}
+
+/** Gives a restarted bridge what the old one held for this page. */
+async function giveBack() {
+  if (grantedPaths.size > 0) await call("access.grant", {paths: [...grantedPaths]}).catch(() => undefined);
+  for (const root of new Set(watchedRoots.values())) await call("fs.watch", {root}).catch(() => undefined);
+}
+
+/** Processes the bridge reported started and not yet ended. */
+const runningProcesses = new Set<string>();
+
+/** The old bridge's processes ended with it (process_tree.rs); say so, as it cannot. */
+function endProcesses() {
+  const ended = [...runningProcesses];
+  runningProcesses.clear();
+  for (const id of ended) dispatch("proc.exit", {id, code: null, signal: "SIGKILL"});
+}
+
+// Every bridge numbers its processes from p1, so a restarted bridge's p1 is
+// not the old one's. The page sees a restarted bridge's ids prefixed with its
+// generation ("2:p1"); the first bridge's (and a browser session's) stay as they are.
+const processMethods = new Set(["cli.run", "proc.kill", "proc.list"]);
+
+function pageProcessId(id: string, of: number): string {
+  return of > 1 ? `${of}:${id}` : id;
+}
+
+/** The id bridge `of` knows for a page's process id, or null when the process belonged to another bridge. */
+function bridgeProcessId(id: string, of: number): string | null {
+  const match = /^(\d+):(.*)$/u.exec(id);
+  const owner = match ? Number(match[1]) : 1;
+  return owner === Math.max(of, 1) ? (match ? match[2]! : id) : null;
+}
+
+function withPageIds<T>(method: string, result: T, of: number): T {
+  if (method === "cli.run") {
+    const run = result as {id?: unknown};
+    if (typeof run?.id === "string") return {...run, id: pageProcessId(run.id, of)} as T;
+  }
+  if (method === "proc.list" && Array.isArray(result))
+    return result.map((item: {id: string}) => ({...item, id: pageProcessId(item.id, of)})) as T;
+  return result;
+}
 
 /** URLs handed out before the endpoint was known (main.tsx waits for it before the first render). */
 let earlyUrls = 0;
@@ -58,15 +283,31 @@ async function failure(response: Response): Promise<BridgeError> {
 
 export async function call<T = unknown>(method: string, params?: unknown): Promise<T> {
   const {base, token} = await endpoint();
-  const response = await fetch(`${base}/rpc`, {
-    method: "POST",
-    headers: {"content-type": "application/json", "x-bridge-token": token},
-    body: JSON.stringify({method, params}),
-  });
+  const of = generation;
+  let sent = params;
+  if (method === "proc.kill") {
+    const id = bridgeProcessId(String((params as {id?: unknown} | null)?.id ?? ""), of);
+    // A process of a bridge that has stopped ended with it.
+    if (id === null) return false as T;
+    sent = {...(params as object), id};
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${base}/rpc`, {
+      method: "POST",
+      headers: {"content-type": "application/json", "x-bridge-token": token},
+      body: JSON.stringify({method, params: sent}),
+    });
+  } catch (error) {
+    // No answer at all: the bridge may be gone.
+    void checkShell();
+    throw error;
+  }
   if (!response.ok) throw await failure(response);
   const body = (await response.json()) as {result?: T; error?: {code: string; message: string}};
   if (body.error) throw new BridgeError(body.error.code, body.error.message);
-  return body.result as T;
+  remember(method, params, body.result);
+  return (processMethods.has(method) ? withPageIds(method, body.result, of) : body.result) as T;
 }
 
 // Raw bytes ----------------------------------------------------------------------
@@ -133,32 +374,99 @@ export function fileUrl(path: string, version?: number | string): string {
 
 type Listener = (data: never) => void;
 const listeners = new Map<string, Set<Listener>>();
-const knownEvents = ["proc.start", "proc.output", "proc.exit", "fs.change"];
+/**
+ * `fs.watchState` {root, state: "lost" | "restored" | "stopped", code?, message?}: a project watch failed,
+ * came back or was given up. `bridge.fault` {kind, message}: the bridge caught an error outside any call and kept running.
+ */
+const knownEvents = ["proc.start", "proc.output", "proc.exit", "fs.change", "fs.watchState", "bridge.fault"];
+
+function dispatch(name: string, data: unknown) {
+  const id = (data as {id?: unknown} | null)?.id;
+  if (name === "proc.start" && typeof id === "string") runningProcesses.add(id);
+  if (name === "proc.exit" && typeof id === "string") runningProcesses.delete(id);
+  if (name === "bridge.fault") console.error("PrismatiX Studio: the bridge caught an error", data);
+  for (const listener of [...(listeners.get(name) ?? [])]) listener(data as never);
+}
 
 // Exactly one event stream per page. Browsers allow six connections per host:
 // every extra open stream takes one away from bridge calls, and with a few of
 // them requests queue forever. Listeners registered before the endpoint
-// resolves share the same pending connection.
-let connecting: Promise<EventSource> | null = null;
+// resolves share the same pending connection. A restarted bridge gets a new
+// stream (the old one points at a port nobody listens on any more).
+let stream: EventSource | null = null;
+let streamWanted = false;
+let opening = false;
+/** The stream failed: the browser is retrying it. */
+let streamLost = false;
 
-function connect(): Promise<EventSource> {
-  connecting ??= endpoint().then(({base, token}) => {
-    const source = new EventSource(`${base}/events?token=${token}`);
-    for (const name of knownEvents) {
-      source.addEventListener(name, (event) => {
-        const data = JSON.parse((event as MessageEvent<string>).data) as never;
-        for (const listener of listeners.get(name) ?? []) listener(data);
-      });
-    }
-    // A module reload during development must not leave the old stream open.
-    import.meta.hot?.dispose(() => source.close());
-    return source;
-  });
-  return connecting;
+function openStream() {
+  if (stream || opening) return;
+  opening = true;
+  void endpoint().then(
+    (at) => {
+      opening = false;
+      if (stream || !streamWanted) return;
+      const {base, token} = syncEndpoint ?? at;
+      const of = generation;
+      const source = new EventSource(`${base}/events?token=${token}`);
+      for (const name of knownEvents) {
+        source.addEventListener(name, (event) => {
+          const data = JSON.parse((event as MessageEvent<string>).data) as {id?: unknown} | null;
+          const process = name.startsWith("proc.") && typeof data?.id === "string";
+          dispatch(name, process ? {...data, id: pageProcessId(data.id as string, of)} : data);
+        });
+      }
+      source.addEventListener("error", () => streamFailed(source));
+      source.addEventListener("open", () => streamOpened(source));
+      stream = source;
+    },
+    () => {
+      opening = false;
+    },
+  );
 }
 
+function closeStream() {
+  stream?.close();
+  stream = null;
+  streamLost = false;
+}
+
+function streamFailed(source: EventSource) {
+  if (source !== stream) return;
+  streamLost = true;
+  if (isTauri()) {
+    void checkShell();
+    // The browser gives up on a stream that answered with an error; open another while the same bridge runs.
+    if (source.readyState === 2) {
+      setTimeout(() => {
+        if (stream !== source) return;
+        closeStream();
+        openStream();
+      }, 1000);
+    }
+  } else {
+    // A browser session has no shell to ask: the stream retrying is the only sign.
+    setConnection("reconnecting");
+  }
+}
+
+function streamOpened(source: EventSource) {
+  if (source !== stream || !streamLost) return;
+  streamLost = false;
+  if (!isTauri()) {
+    // The development bridge may have been restarted by hand; giving back is harmless if it was not.
+    void giveBack();
+    setConnection("reconnected");
+  }
+}
+
+// A module reload during development must not leave the old stream open.
+import.meta.hot?.dispose(() => closeStream());
+
 export function on<T>(event: string, listener: (data: T) => void): () => void {
-  void connect();
+  streamWanted = true;
+  openStream();
   const set = listeners.get(event) ?? new Set();
   set.add(listener as Listener);
   listeners.set(event, set);
@@ -237,6 +545,9 @@ export interface StoryCheckDiagnostic {
 export const story = {
   /** Bring a Story's save-identity sidecar in line with its saved text. */
   syncIds: (projectRoot: string, path: string) => call<StoryIdsSync>("story.syncIds", {projectRoot, path}),
+  /** syncIds for many Stories in one call, answered by path; one that fails does not stop the others. */
+  syncIdsMany: (projectRoot: string, paths: string[]) =>
+    call<Record<string, StoryIdsSync | {status: "error"; code: string; message: string}>>("story.syncIdsMany", {projectRoot, paths}),
   /** Compile one scene's unsaved text with the project's SDK (live diagnostics); "superseded": a newer check of the scene replaced it. */
   check: (projectRoot: string, path: string, text: string, revision: number) =>
     call<{status: "project" | "standalone" | "no-sdk" | "superseded"; diagnostics: StoryCheckDiagnostic[]; variables: string[]; ms: number}>(
@@ -251,6 +562,20 @@ export const cli = {
   exec: (args: string[], options: {projectRoot?: string; cwd?: string; timeoutMs?: number} = {}) =>
     call<{code: number | null; stdout: string; stderr: string; records: CliRecord[]}>("cli.exec", {args, ...options}),
   kill: (id: string) => call<boolean>("proc.kill", {id}),
+};
+
+export const project = {
+  /**
+   * Moves the folder that a cancelled or failed `create` run (its page process
+   * id) made to the system trash. `removed: false` when the bridge refuses (the
+   * folder was there before, the run is still going, or it ran under a bridge
+   * that has since restarted).
+   */
+  discardCreated: async (processId: string): Promise<{removed: boolean}> => {
+    const id = bridgeProcessId(processId, generation);
+    if (id === null) return {removed: false};
+    return call<{removed: boolean}>("project.discardCreated", {processId: id});
+  },
 };
 
 /**

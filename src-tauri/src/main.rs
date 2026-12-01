@@ -6,6 +6,7 @@
 
 mod applog;
 mod bridge;
+mod process_tree;
 
 use tauri::{Manager, RunEvent};
 
@@ -32,7 +33,11 @@ fn main() {
             #[cfg(not(target_os = "windows"))]
             let _ = (window, event);
         })
-        .invoke_handler(tauri::generate_handler![bridge::bridge_endpoint])
+        .invoke_handler(tauri::generate_handler![
+            bridge::bridge_endpoint,
+            bridge::bridge_status,
+            bridge::bridge_restart
+        ])
         .setup(|app| {
             applog::init(app.handle());
             applog::line(format!(
