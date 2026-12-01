@@ -27,7 +27,9 @@ import {contractKey, normalizeContract} from "@/lib/extensions/host-actions";
 import {settingOf} from "@/lib/project-settings/manifest";
 import {EmptyState, NewButton, Panel, PanelBody, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
-import {Callout, Snippet, TextButton} from "@/components/studio/form-bits";
+import {Callout, Disclosure, Snippet, TextButton} from "@/components/studio/form-bits";
+import {InfoTip} from "@/components/studio/info-tip";
+import {common} from "@/lib/i18n/messages/common";
 import {ExtensionEditor, type DeclarationRef, type ExtensionTab, type ScriptReveal} from "./ExtensionEditor";
 import {MacroEditor} from "./MacroEditor";
 import {HostActionsEditor} from "./HostActionsEditor";
@@ -225,7 +227,7 @@ export default function ExtensionsWorkspace() {
 
   return (
     <>
-      <Panel className="w-[208px] xl:w-[280px] shrink-0" {...browserDrop}>
+      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0" {...browserDrop}>
         <PanelHeader title={t("ws.title")}>
           <HistoryButtons history={history} />
           <NewButton tooltip={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")}>{t("list.new")}</NewButton>
@@ -249,7 +251,7 @@ export default function ExtensionsWorkspace() {
                   <Zap className={cn("size-3.5 shrink-0", active ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-xs text-foreground">{entry.manifest?.id ?? entry.rel}</span>
-                    <span className="block truncate text-2xs text-faint-foreground">
+                    <span className="block truncate text-xs text-faint-foreground">
                       {!entry.manifest ? entry.rel
                         : typeof entry.manifest.entry !== "string" && entry.manifest.studio ? ts("side.studioOnly")
                         : t("list.extension.summary", {commands: (entry.manifest.commands ?? []).length, actions: (entry.manifest.actions ?? []).length})}
@@ -273,7 +275,7 @@ export default function ExtensionsWorkspace() {
                 </button>
               );
             })}
-            {entries.length === 0 && <p className="px-2 py-1 text-2xs leading-snug text-faint-foreground">{t("list.extensions.empty")}</p>}
+            {entries.length === 0 && <p className="px-2 py-1 text-xs leading-snug text-faint-foreground">{t("list.extensions.empty")}</p>}
           </ListGroup>
 
           <ListGroup title={t("list.macros")} hint={t("list.macros.hint")} onAdd={() => setDialog("macro")} addLabel={t("cmd.newMacro")}>
@@ -288,7 +290,7 @@ export default function ExtensionsWorkspace() {
             </button>
             {macroGroups.map((group) => (
               <div key={group.path} className="pt-1">
-                <p className="flex items-center gap-1 truncate px-2 py-0.5 font-mono text-2xs text-faint-foreground" title={group.rel}>
+                <p className="flex items-center gap-1 truncate px-2 py-0.5 font-mono text-xs text-faint-foreground" title={group.rel}>
                   <FileText className="size-3 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">{group.rel}</span>
                   {group.shared && <Pill className="ml-auto">{t("macro.shared")}</Pill>}
@@ -303,7 +305,7 @@ export default function ExtensionsWorkspace() {
                       className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
                     >
                       <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{macro.name}</span>
-                      <span className="text-2xs text-faint-foreground tabular-nums">{macro.params.length}</span>
+                      <span className="text-xs text-faint-foreground tabular-nums">{macro.params.length}</span>
                     </button>
                   );
                 })}
@@ -319,7 +321,8 @@ export default function ExtensionsWorkspace() {
             >
               <PackageOpen className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{tp("list.open")}</span>
-              <Pill>{installed.items.length}</Pill>
+              {/* Not trusted: the list is not read, so there is no count to show. */}
+              {!installed.paused && <Pill>{installed.items.length}</Pill>}
             </button>
           </ListGroup>
 
@@ -371,6 +374,7 @@ export default function ExtensionsWorkspace() {
           <PackagesView
             installed={installed.items}
             loading={installed.loading}
+            paused={installed.paused}
             refresh={installed.refresh}
             flow={flow}
             onOpenExtension={(rel) => {
@@ -493,6 +497,7 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
   onOpen(macro: MacroDefinition): void;
 }) {
   const t = useT(messages);
+  const tc = useT(common);
   // The example calls the macro with this project's own backgrounds (not character sprites).
   const backgrounds = useStoryAssetNames("bg");
   const characters = useProject((state) => state.characters);
@@ -517,16 +522,23 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
   });
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-6 py-6">
-      <div className="space-y-2">
+      <div className="flex items-center gap-1">
         <h2 className="text-base font-medium text-foreground">{t("macros.title")}</h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("macros.description")}</p>
-        <Snippet>{t("macros.sample", sampleBackgrounds)}</Snippet>
+        <InfoTip label={t("macros.title")}>{t("macros.description")}</InfoTip>
       </div>
+      {sharedCount === 0 && (
+        <p className="flex items-center gap-1 text-sm text-muted-foreground">
+          {t("macros.noShared.short")}
+          <InfoTip label={t("macros.noShared.short")}>{t("macros.noShared")}</InfoTip>
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <TextButton icon={FilePlus2} tone="primary" onClick={onNewFile}>{t("cmd.newMacroFile")}</TextButton>
-        <TextButton icon={Plus} onClick={onNewMacro}>{t("cmd.newMacro")}</TextButton>
+        <TextButton icon={FilePlus2} tone={sharedCount === 0 ? "primary" : "default"} onClick={onNewFile}>{t("cmd.newMacroFile")}</TextButton>
+        <TextButton icon={Plus} tone={sharedCount === 0 ? "default" : "primary"} onClick={onNewMacro}>{t("cmd.newMacro")}</TextButton>
       </div>
-      {sharedCount === 0 && <Callout>{t("macros.noShared")}</Callout>}
+      <Disclosure label={tc("ui.example")}>
+        <Snippet>{t("macros.sample", sampleBackgrounds)}</Snippet>
+      </Disclosure>
       {strays.map((stray) => (
         <Callout key={stray.rel} tone="danger">{t("macros.stray", {path: stray.rel, lines: stray.lines.slice(0, 8).join(", ")})}</Callout>
       ))}
@@ -537,14 +549,14 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
               key={`${macro.path}-${macro.name}-${macro.line}`}
               type="button"
               onClick={() => onOpen(macro)}
-              className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_80px] items-center gap-3 px-3 py-2 text-left hover:bg-white/[0.03]"
+              className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5rem] items-center gap-3 px-3 py-2 text-left hover:bg-white/[0.03]"
             >
               <span className="min-w-0">
                 <span className="block truncate font-mono text-xs text-foreground">{macro.name}</span>
-                <span className="block truncate font-mono text-2xs text-faint-foreground">{macro.params.map((param) => (param.defaultRaw === undefined ? param.name : `${param.name}=${param.defaultRaw}`)).join(" ") || "—"}</span>
+                <span className="block truncate font-mono text-xs text-faint-foreground">{macro.params.map((param) => (param.defaultRaw === undefined ? param.name : `${param.name}=${param.defaultRaw}`)).join(" ") || "—"}</span>
               </span>
-              <span className="truncate font-mono text-2xs text-faint-foreground">{macro.rel}:{macro.line}</span>
-              <span className="text-right text-2xs text-muted-foreground">{t("macros.calls", {count: counts.get(`${macro.path}#${macro.name}`) ?? 0})}</span>
+              <span className="truncate font-mono text-xs text-faint-foreground">{macro.rel}:{macro.line}</span>
+              <span className="text-right text-xs text-muted-foreground">{t("macros.calls", {count: counts.get(`${macro.path}#${macro.name}`) ?? 0})}</span>
             </button>
           ))}
         </div>

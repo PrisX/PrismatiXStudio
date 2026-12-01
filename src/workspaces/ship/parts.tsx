@@ -55,12 +55,12 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
         <span className="min-w-0 flex-1">
           <span className="selectable block text-xs leading-snug break-words text-foreground">{diagnosticHeadline(record)}</span>
           <DiagnosticHintLine record={record} className="selectable break-words" />
-          <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+          <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
             {record.code}{location ? ` · ${location}` : ""}
           </span>
         </span>
       </button>
-      {!compact && <DiagnosticFix record={record} className="mb-1.5 ml-[30px]" />}
+      {!compact && <DiagnosticFix record={record} className="mb-1.5 ml-[1.875rem]" />}
     </div>
   );
 }
@@ -80,11 +80,11 @@ function summarise(record: Record<string, unknown>): string {
 
 function LogRow({line}: {line: TaskLine}) {
   const record = line.record;
-  if (line.stream === "studio") return <div className="px-3 pt-1.5 pb-0.5 font-mono text-[11.5px] text-foreground">{line.text}</div>;
+  if (line.stream === "studio") return <div className="px-3 pt-1.5 pb-0.5 font-mono text-xs text-foreground">{line.text}</div>;
   if (record && (record.severity === "error" || record.severity === "warning")) {
     const location = locationOf(record);
     return (
-      <div className={cn("flex items-start gap-2 px-3 py-[3px] font-mono text-[11.5px] leading-[18px]", record.severity === "error" ? "bg-danger/[0.06]" : "bg-warning/[0.04]")}>
+      <div className={cn("flex items-start gap-2 px-3 py-[3px] font-mono text-xs leading-[1.125rem]", record.severity === "error" ? "bg-danger/[0.06]" : "bg-warning/[0.04]")}>
         {record.severity === "error" ? <CircleX className="mt-[3px] size-3 shrink-0 text-danger" /> : <AlertTriangle className="mt-[3px] size-3 shrink-0 text-warning" />}
         <span className="min-w-0 flex-1">
           <span className={record.severity === "error" ? "text-danger" : "text-warning"}>{record.code}</span>{" "}
@@ -99,7 +99,7 @@ function LogRow({line}: {line: TaskLine}) {
     const message = typeof record.message === "string" ? record.message : null;
     const result = !message && !record.event && !record.protocolVersion;
     return (
-      <div className="flex items-start gap-2 px-3 py-[3px] font-mono text-[11.5px] leading-[18px]">
+      <div className="flex items-start gap-2 px-3 py-[3px] font-mono text-xs leading-[1.125rem]">
         {result ? <CheckCircle2 className="mt-[3px] size-3 shrink-0 text-success" /> : <Info className="mt-[3px] size-3 shrink-0 text-faint-foreground/60" />}
         <span className={cn("selectable min-w-0 flex-1 break-words", result ? "text-foreground" : "text-muted-foreground")}>
           {record.code && <span className="mr-2 text-faint-foreground">{record.code}</span>}
@@ -109,7 +109,7 @@ function LogRow({line}: {line: TaskLine}) {
     );
   }
   return (
-    <div className={cn("selectable px-3 py-[3px] pl-8 font-mono text-[11.5px] leading-[18px] break-words whitespace-pre-wrap", line.stream === "stderr" ? "text-muted-foreground" : "text-foreground")}>
+    <div className={cn("selectable px-3 py-[3px] pl-8 font-mono text-xs leading-[1.125rem] break-words whitespace-pre-wrap", line.stream === "stderr" ? "text-muted-foreground" : "text-foreground")}>
       {line.text}
     </div>
   );
@@ -164,7 +164,7 @@ export function ProgressLine({progress, running}: {progress: TaskProgress | null
           ? <div className="h-full w-1/3 animate-pulse rounded-full bg-blue/60" />
           : <div className={cn("h-full rounded-full transition-[width] duration-200", running ? "bg-blue" : "bg-success/70")} style={{width: `${Math.max(2, ratio * 100)}%`}} />}
       </div>
-      <p className="truncate text-2xs text-faint-foreground" title={progress.message}>{progress.message}</p>
+      <p className="truncate text-xs text-faint-foreground" title={progress.message}>{progress.message}</p>
     </div>
   );
 }

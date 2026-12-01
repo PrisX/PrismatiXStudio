@@ -95,11 +95,11 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
         </div>
       </Field>
       {issues.map((issue, at) => (
-        <p key={at} className={cn("flex items-start gap-1.5 text-2xs", issue.severity === "error" ? "text-danger" : "text-warning")}>
+        <p key={at} className={cn("flex items-start gap-1.5 text-xs", issue.severity === "error" ? "text-danger" : "text-warning")}>
           <AlertTriangle className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />{t(issue.key, issue.values)}
         </p>
       ))}
-      <p className="text-2xs leading-relaxed text-faint-foreground">
+      <p className="text-xs leading-relaxed text-faint-foreground">
         {t("nameStyle.hint")}{" "}
         {hud && <button type="button" className="text-blue hover:underline" onClick={() => useNav.getState().show({workspace: "screens", item: "hud"})}>{t("nameStyle.editHud")}</button>}
       </p>
@@ -186,7 +186,7 @@ function NamePreview({doc, hud}: {doc: CharacterDocument; hud: StudioDocument | 
           </div>
         )}
       </div>
-      <p className="text-2xs text-faint-foreground">{view.own ? t("nameStyle.previewHud") : t("nameStyle.previewNeutral")}</p>
+      <p className="text-xs text-faint-foreground">{view.own ? t("nameStyle.previewHud") : t("nameStyle.previewNeutral")}</p>
     </div>
   );
 }

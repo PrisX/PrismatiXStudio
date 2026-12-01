@@ -63,7 +63,7 @@ function NodeMenu({flow, id}: {flow: GameFlow; id: string}) {
     const exists = screen.status !== "missing" && screen.status !== "stock";
     return (
       <ContextMenuContent className={contentClass}>
-        <ContextMenuLabel className="font-mono text-2xs font-normal text-faint-foreground">{screen.route}</ContextMenuLabel>
+        <ContextMenuLabel className="font-mono text-xs font-normal text-faint-foreground">{screen.route}</ContextMenuLabel>
         {exists && <Item icon={ExternalLink} label={t("menu.open")} shortcut="enter" onSelect={() => openScreen(screen.route)} />}
         {node.start
           ? <Item icon={Play} label={t("inspector.playGame")} shortcut="shift+f5" onSelect={playGame} />
@@ -84,7 +84,7 @@ function NodeMenu({flow, id}: {flow: GameFlow; id: string}) {
     const count = splashes().length;
     return (
       <ContextMenuContent className={contentClass}>
-        <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t("node.splash", {n: node.index + 1})}</ContextMenuLabel>
+        <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t("node.splash", {n: node.index + 1})}</ContextMenuLabel>
         {node.route && <Item icon={ExternalLink} label={t("menu.open")} shortcut="enter" onSelect={() => openScreen(node.route!)} />}
         {node.route && <Item icon={Play} label={t("menu.preview")} shortcut="shift+f5" onSelect={() => previewScreen(node.route!)} />}
         <ContextMenuSeparator />
@@ -116,7 +116,7 @@ function NodeMenu({flow, id}: {flow: GameFlow; id: string}) {
     const row = rowOf(flow, "ending", "after");
     return (
       <ContextMenuContent className={contentClass}>
-        <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t("node.ending")}</ContextMenuLabel>
+        <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t("node.ending")}</ContextMenuLabel>
         <Item icon={Spline} label={t("menu.retarget")} onSelect={() => {
           useGameflowUi.getState().select({type: "node", id});
           useGameflowUi.getState().pick({source: "ending", handle: "after"});
@@ -127,7 +127,7 @@ function NodeMenu({flow, id}: {flow: GameFlow; id: string}) {
   }
   return (
     <ContextMenuContent className={contentClass}>
-      <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t("node.quit")}</ContextMenuLabel>
+      <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t("node.quit")}</ContextMenuLabel>
       <Item icon={node.asks ? Check : undefined} label={t("inspector.asksQuit")} onSelect={() => void setConfirmation("exit", !node.asks)} />
     </ContextMenuContent>
   );
@@ -142,7 +142,7 @@ function EdgeMenu({flow, id}: {flow: GameFlow; id: string}) {
   const editable = row.kind !== "fixed" && (row.kind !== "button" || row.editable);
   return (
     <ContextMenuContent className={contentClass}>
-      <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t(`origin.${edge.origin}` as const)}</ContextMenuLabel>
+      <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t(`origin.${edge.origin}` as const)}</ContextMenuLabel>
       <Item icon={Spline} label={t("menu.retarget")} disabled={!editable} onSelect={() => {
         ui().select({type: "edge", id});
         ui().pick({source: edge.source, handle: edge.sourceHandle});

@@ -86,9 +86,9 @@ function OptionsGroup() {
         <p className="px-3 py-4 text-xs text-faint-foreground">{t("player.options.empty")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-xs">
+          <table className="w-full min-w-[47.5rem] text-xs">
             <thead>
-              <tr className="text-left text-2xs text-faint-foreground">
+              <tr className="text-left text-xs text-faint-foreground">
                 <th className="px-2 py-2 font-medium">{t("player.options.name")}</th>
                 <th className="w-20 px-1 py-2 font-medium">{t("player.options.default")}</th>
                 <th className="w-20 px-1 py-2 font-medium">{t("player.options.min")}</th>
@@ -147,7 +147,7 @@ function OptionsGroup() {
                       <tr>
                         <td colSpan={9} className="px-3 pb-2">
                           {option.binds && (
-                            <p className="text-2xs text-faint-foreground">
+                            <p className="text-xs text-faint-foreground">
                               {t("player.options.receives", {bind: option.binds, what: t(`player.bind.${option.binds}`)})}
                               {option.default !== undefined && ` · ${t("player.options.effective", {value: option.default * (option.scale ?? 1) + (option.offset ?? 0)})}`}
                             </p>
@@ -188,12 +188,12 @@ function ConfirmationsGroup() {
           const listed = entry !== undefined;
           const missingOption = entry?.dontAskOption && !optionNames.includes(entry.dontAskOption);
           return (
-            <div key={operation} className="grid grid-cols-[minmax(170px,220px)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-3 py-1.5">
+            <div key={operation} className="grid grid-cols-[minmax(10.625rem,13.75rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-3 py-1.5">
               <label className="flex items-center gap-2">
                 <Switch checked={listed} onCheckedChange={(on) => write(operation, on ? {} : null)} className="scale-90" />
                 <span className="min-w-0">
                   <span className="block font-mono text-xs text-foreground">{operation}</span>
-                  <span className="block truncate text-2xs text-faint-foreground">{t(`player.confirm.${operation}`)}</span>
+                  <span className="block truncate text-xs text-faint-foreground">{t(`player.confirm.${operation}`)}</span>
                 </span>
               </label>
               {listed ? (
@@ -221,7 +221,7 @@ function ConfirmationsGroup() {
                   </div>
                 </>
               ) : (
-                <span className="col-span-2 text-2xs text-faint-foreground">{t("player.confirmations.runsAtOnce")}</span>
+                <span className="col-span-2 text-xs text-faint-foreground">{t("player.confirmations.runsAtOnce")}</span>
               )}
             </div>
           );
@@ -332,10 +332,10 @@ function TitleBgmGroup() {
         </Row>
       ) : (
         <div className="space-y-1.5 p-3">
-          <p className="text-2xs text-faint-foreground">{t("player.titleBgm.rules.hint")}</p>
+          <p className="text-xs text-faint-foreground">{t("player.titleBgm.rules.hint")}</p>
           {rules.map((rule, index) => (
-            <div key={index} className="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1.3fr)_28px] items-start gap-2">
-              <span className="pt-1.5 text-right font-mono text-2xs text-faint-foreground">{index + 1}</span>
+            <div key={index} className="grid grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1.3fr)_1.75rem] items-start gap-2">
+              <span className="pt-1.5 text-right font-mono text-xs text-faint-foreground">{index + 1}</span>
               <ConditionInput
                 value={rule.when}
                 placeholder={t("player.titleBgm.always")}
@@ -453,7 +453,7 @@ function SplashesGroup() {
         return (
           <div key={index} className="space-y-2 px-3 py-3">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-2xs text-faint-foreground">#{index + 1}</span>
+              <span className="font-mono text-xs text-faint-foreground">#{index + 1}</span>
               <PathPicker
                 value={splash.scene}
                 filter={(path) => /\.(tsx|pxui)$/u.test(path)}
@@ -518,7 +518,7 @@ function SplashesGroup() {
 function MiniField({label, children}: {label: React.ReactNode; children: React.ReactNode}) {
   return (
     <div className="min-w-0 space-y-1">
-      <span className="block text-2xs text-faint-foreground">{label}</span>
+      <span className="block text-xs text-faint-foreground">{label}</span>
       {children}
     </div>
   );
@@ -575,7 +575,7 @@ function TransitionsGroup() {
         <div className="space-y-1.5">
           {overrides.map((item, index) => (
             <div key={index}>
-              <div className="grid grid-cols-[minmax(0,1fr)_14px_minmax(0,1fr)_minmax(0,1fr)_96px_28px] items-center gap-1.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_0.875rem_minmax(0,1fr)_minmax(0,1fr)_6rem_1.75rem] items-center gap-1.5">
                 <Picker value={item.from} allowCustom options={routeOptions} onCommit={(value) => value && writeOverride(index, {from: value})} className="font-mono" />
                 <ArrowRight className="size-3.5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
                 <Picker value={item.to} allowCustom options={routeOptions} onCommit={(value) => value && writeOverride(index, {to: value})} className="font-mono" />
@@ -640,7 +640,7 @@ function ProfileUiDataGroup() {
                   if (next === "flag" && cases) write(key, (rule as CasesRule).cases[0]?.when ?? "flag");
                 }}
               />
-              <span className="flex-1 truncate text-2xs text-faint-foreground">
+              <span className="flex-1 truncate text-xs text-faint-foreground">
                 {cases ? t("player.profileUi.casesBinds", {key}) : t("player.profileUi.flagBinds", {key})}
               </span>
               <MiniButton icon={Trash2} tone="danger" label={t("ui.remove")} onClick={() => write(key, null)} />
@@ -650,7 +650,7 @@ function ProfileUiDataGroup() {
             ) : (
               <div className="space-y-1 pl-4">
                 {(rule as CasesRule).cases.map((item, index) => (
-                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_96px_28px] items-start gap-2">
+                  <div key={index} className="grid grid-cols-[minmax(0,1fr)_6rem_1.75rem] items-start gap-2">
                     <ConditionInput
                       value={item.when}
                       onCommit={(when) => when !== undefined && write(key, {...(rule as CasesRule), cases: (rule as CasesRule).cases.map((other, at) => (at === index ? {...other, when} : other))})}
@@ -667,7 +667,7 @@ function ProfileUiDataGroup() {
                 ))}
                 <div className="flex items-center gap-2">
                   <TextButton icon={Plus} onClick={() => write(key, {...(rule as CasesRule), cases: [...(rule as CasesRule).cases, {when: "flag", value: (rule as CasesRule).cases.length + 1}]})}>{t("player.profileUi.addCase")}</TextButton>
-                  <span className="ml-auto text-2xs text-faint-foreground">{t("player.profileUi.default")}</span>
+                  <span className="ml-auto text-xs text-faint-foreground">{t("player.profileUi.default")}</span>
                   <NumberInput
                     value={(rule as CasesRule).default}
                     placeholder="0"

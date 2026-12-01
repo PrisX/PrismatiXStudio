@@ -23,7 +23,7 @@ export function JumpDialog({onOpenScene}: {onOpenScene(path: string): void}) {
   const open = useEditor((state) => state.jumpOpen);
   return (
     <Dialog open={open} onOpenChange={(value) => useEditor.setState({jumpOpen: value})}>
-      <DialogContent className="glass-strong max-w-[560px] gap-0 overflow-hidden border-white/10 bg-popover p-0">
+      <DialogContent className="glass-strong max-w-[35rem] gap-0 overflow-hidden border-white/10 bg-popover p-0">
         <DialogTitle className="sr-only">{t("action.jumpLabel")}</DialogTitle>
         <DialogDescription className="sr-only">{t("jump.placeholder")}</DialogDescription>
         <JumpList onOpenScene={onOpenScene} />
@@ -49,7 +49,7 @@ function JumpList({onOpenScene}: {onOpenScene(path: string): void}) {
         search: `${item.kind} ${item.title} ${item.line}`,
         icon: item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split,
         iconClassName: "text-cat-flow",
-        end: <span className="font-mono text-2xs text-faint-foreground">{item.line}</span>,
+        end: <span className="font-mono text-xs text-faint-foreground">{item.line}</span>,
         onSelect: () => {
           close();
           requestAnimationFrame(() => revealLine(item.line));
@@ -63,7 +63,7 @@ function JumpList({onOpenScene}: {onOpenScene(path: string): void}) {
         title: scene.title,
         search: `scene ${scene.title} ${scene.id}`,
         icon: FileText,
-        end: <span className="font-mono text-2xs text-faint-foreground">{scene.id}</span>,
+        end: <span className="font-mono text-xs text-faint-foreground">{scene.id}</span>,
         onSelect: () => {
           close();
           onOpenScene(scene.path);
@@ -72,7 +72,7 @@ function JumpList({onOpenScene}: {onOpenScene(path: string): void}) {
     }
     return list;
   }, [scenes, t, onOpenScene]);
-  return <VirtualPalette items={items} placeholder={t("jump.placeholder")} empty={t("jump.empty")} label={t("action.jumpLabel")} listClassName="max-h-[380px]" />;
+  return <VirtualPalette items={items} placeholder={t("jump.placeholder")} empty={t("jump.empty")} label={t("action.jumpLabel")} listClassName="max-h-[23.75rem]" />;
 }
 
 export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; onOpenChange(open: boolean): void; onCreated(sceneId: string): void}) {
@@ -128,7 +128,7 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong max-w-[420px] gap-0 border-white/10 bg-popover p-0 sm:max-w-[420px]">
+      <DialogContent className="glass-strong max-w-[26.25rem] gap-0 border-white/10 bg-popover p-0 sm:max-w-[26.25rem]">
         <DialogHeader className="hairline-b px-5 py-4 text-left">
           <DialogTitle className="text-sm font-medium">{t("newScene.title")}</DialogTitle>
           <DialogDescription className="text-xs">{t("newScene.description")}</DialogDescription>

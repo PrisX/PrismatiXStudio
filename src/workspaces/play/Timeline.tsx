@@ -251,7 +251,7 @@ export function Timeline({trace, layout, time, playing, current, zoom, onZoom, o
         <canvas ref={canvasRef} className="pointer-events-none sticky left-0 block" style={{width: view.width, height: timelineHeight}} />
         {markers.map((marker) => <MarkerChip key={marker.key} marker={marker} onChoice={onChoice} />)}
         <div className="pointer-events-none absolute top-0 bottom-0 w-px bg-blue" style={{left: headX}}>
-          <div className="absolute -top-px -left-[5px] h-2.5 w-[11px] rounded-b-[3px] bg-blue" />
+          <div className="absolute -top-px -left-[0.3125rem] h-2.5 w-[0.6875rem] rounded-b-[3px] bg-blue" />
         </div>
       </div>
     </div>
@@ -268,7 +268,7 @@ function MarkerChip({marker, onChoice}: {marker: Marker; onChoice(step: number):
         title={marker.text}
         onClick={() => onChoice(marker.step)}
         className={cn(
-          "absolute flex h-[18px] max-w-40 -translate-x-px items-center gap-1 rounded-[4px] px-1 text-[10px] leading-none whitespace-nowrap transition-colors",
+          "absolute flex h-[1.125rem] max-w-40 -translate-x-px items-center gap-1 rounded-[4px] px-1 text-xs leading-none whitespace-nowrap transition-colors",
           marker.waiting ? "bg-cat-flow text-black" : marker.decided ? "bg-cat-flow/25 text-cat-flow ring-1 ring-cat-flow/50" : "bg-black/70 text-cat-flow/90 ring-1 ring-cat-flow/30 hover:bg-black/85",
         )}
         style={{left: marker.x, top: trackTop + 11}}
@@ -286,7 +286,7 @@ function MarkerChip({marker, onChoice}: {marker: Marker; onChoice(step: number):
     <span
       data-marker
       title={marker.text}
-      className={cn("pointer-events-none absolute flex items-center gap-0.5 text-[10px] leading-none whitespace-nowrap", tone, !iconOnly && "max-w-36")}
+      className={cn("pointer-events-none absolute flex items-center gap-0.5 text-xs leading-none whitespace-nowrap", tone, !iconOnly && "max-w-36")}
       style={{left: marker.x + (iconOnly ? -1 : 2), top}}
     >
       {Icon && <Icon className="size-2.5 shrink-0" strokeWidth={2} />}

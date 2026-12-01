@@ -1,3 +1,4 @@
+import {InfoTip} from "@/components/studio/info-tip";
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from "react";
 import {ChevronDown, ChevronUp, Clapperboard, ClipboardPaste, Copy, Gauge, Pause, Play, Repeat, RotateCcw, Square, TriangleAlert, Volume2} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -429,7 +430,7 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
           ]}
           onChange={(mode) => preview.setMode(mode)}
         />
-        <span className="ml-2 font-mono text-2xs text-muted-foreground tabular-nums">
+        <span className="ml-2 font-mono text-xs text-muted-foreground tabular-nums">
           {Math.min(preview.time, preview.duration).toFixed(2)} / {preview.duration.toFixed(2)} s
         </span>
         {preview.scope && preview.active && <Pill tone="blue">{t("motion.scoped", {count: preview.scope.length})}</Pill>}
@@ -457,10 +458,10 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
         </div>
       </div>
       {preview.timelineOpen && (
-        <div className="max-h-[220px] overflow-y-auto hairline-t">
+        <div className="max-h-[13.75rem] overflow-y-auto hairline-t">
           {/* The time ruler: press or drag to scrub. */}
           <div className="sticky top-0 z-10 flex h-6 bg-surface">
-            <div className="flex shrink-0 items-center px-3 text-2xs text-faint-foreground" style={{width: labelWidth}}>
+            <div className="flex shrink-0 items-center px-3 text-xs text-faint-foreground" style={{width: labelWidth}}>
               {rows.length > 0 ? t("motion.rows", {count: rows.length}) : null}
             </div>
             <div ref={trackRef} className="relative min-w-0 flex-1 cursor-col-resize select-none" onPointerDown={scrub}>
@@ -469,7 +470,7 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
                 return (
                   <div key={value} className="absolute top-0 bottom-0" style={{left: x(value)}}>
                     <div className={cn("absolute bottom-0 w-px", major ? "h-2 bg-white/25" : "h-1 bg-white/12")} />
-                    {major && <span className="absolute top-0.5 left-1 font-mono text-[10px] text-faint-foreground tabular-nums">{value}s</span>}
+                    {major && <span className="absolute top-0.5 left-1 font-mono text-xs text-faint-foreground tabular-nums">{value}s</span>}
                   </div>
                 );
               })}
@@ -477,7 +478,10 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
             </div>
           </div>
           {rows.length === 0 ? (
-            <p className="px-3 py-4 text-xs text-faint-foreground">{t(`motion.empty.${preview.mode}`)}</p>
+            <p className="flex items-center gap-1 px-3 py-3 text-sm text-muted-foreground">
+              {t("motion.empty.short")}
+              <InfoTip label={t("motion.empty.short")}>{t(`motion.empty.${preview.mode}`)}</InfoTip>
+            </p>
           ) : rows.map((row) => {
             const selected = row.screen ? selection.length === 0 : selection.includes(row.box.id);
             return (
@@ -491,7 +495,7 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
                 >
                   {row.screen && <Clapperboard className="size-3 shrink-0 text-blue" strokeWidth={1.75} />}
                   <span className="truncate">{row.label}</span>
-                  {row.items && <span className="shrink-0 text-2xs text-faint-foreground">{t("motion.items")}</span>}
+                  {row.items && <span className="shrink-0 text-xs text-faint-foreground">{t("motion.items")}</span>}
                 </button>
                 <div className="relative min-w-0 flex-1">
                   {showPlayhead && <div className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-blue/60" style={{left: x(Math.min(preview.time, span))}} />}

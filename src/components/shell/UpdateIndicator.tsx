@@ -79,8 +79,8 @@ function UpdateDetails({release}: {release: Release}) {
   return (
     <div>
       <div className="hairline-b px-3 py-2.5">
-        <p className="text-[13px] font-medium text-foreground">PrismatiX Studio {release.version}</p>
-        <p className="text-2xs text-faint-foreground tabular-nums">
+        <p className="text-sm font-medium text-foreground">PrismatiX Studio {release.version}</p>
+        <p className="text-xs text-faint-foreground tabular-nums">
           {t("current", {version: support?.current ?? "…"})}{date && ` · ${date}`}
         </p>
       </div>
@@ -88,7 +88,7 @@ function UpdateDetails({release}: {release: Release}) {
         {notes.lines.length > 0 && (
           <ul className="space-y-1 text-xs leading-snug text-muted-foreground">
             {notes.lines.map((line, index) => (
-              <li key={index} className="flex gap-2"><span className="mt-[7px] size-1 shrink-0 rounded-full bg-faint-foreground" />{line}</li>
+              <li key={index} className="flex gap-2"><span className="mt-[0.4375rem] size-1 shrink-0 rounded-full bg-faint-foreground" />{line}</li>
             ))}
           </ul>
         )}
@@ -106,7 +106,7 @@ function UpdateDetails({release}: {release: Release}) {
           {action.busy && <Loader2 className="animate-spin" />}
           {action.label}
         </Button>
-        {hint && <p className="text-center text-2xs text-faint-foreground">{hint}</p>}
+        {hint && <p className="text-center text-xs text-faint-foreground">{hint}</p>}
       </div>
     </div>
   );

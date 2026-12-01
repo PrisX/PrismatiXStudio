@@ -79,7 +79,7 @@ export function OutputView() {
                       {item.name === "qa" && <Pill tone="warning">QA</Pill>}
                       {verifyTask && <TaskStatusIcon status={verifyTask.status} />}
                     </div>
-                    <p className="mt-0.5 truncate font-mono text-2xs text-faint-foreground">
+                    <p className="mt-0.5 truncate font-mono text-xs text-faint-foreground">
                       {relative} · {formatBytes(item.bytes)} · {t("output.files", {count: item.files})} · {formatDate(item.mtime, useLocale.getState().locale)}
                       {item.manifest?.packageFingerprint ? ` · ${shortHash(item.manifest.packageFingerprint, 10)} · v${item.manifest.contentVersion ?? "?"}/${item.manifest.saveVersion ?? "?"}` : ""}
                     </p>
@@ -97,7 +97,7 @@ export function OutputView() {
                 </div>
               );
             })}
-            <p className="pt-1 text-2xs leading-relaxed text-faint-foreground">{t("output.note")}</p>
+            <p className="pt-1 text-xs leading-relaxed text-faint-foreground">{t("output.note")}</p>
           </div>
         )}
       </PanelBody>

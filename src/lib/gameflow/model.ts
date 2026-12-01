@@ -289,6 +289,8 @@ export interface ScreenInfo {
   /** null while the screen is still being read. */
   buttons: FlowButton[] | null;
   error?: string;
+  /** A hand-written screen not read because the project is not trusted (lib/project/trust.ts): paused, not an error. */
+  paused?: boolean;
 }
 
 /** Keys and gestures during the game. */

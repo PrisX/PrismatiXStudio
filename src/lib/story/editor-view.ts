@@ -19,11 +19,14 @@ export const maxWidth = 2400;
 
 export const defaultView: EditorView = {width: widthPresets.medium, density: "comfortable"};
 
-/** Row padding and prose line height per density (CSS custom properties on the block list). */
+/**
+ * Row padding (px at 100 % interface size) and prose line height per density
+ * (CSS custom properties on the block list). Chinese prose needs at least 1.6.
+ */
 export const densityMetrics: Record<Density, {rowPadding: number; leading: number}> = {
-  compact: {rowPadding: 1, leading: 1.5},
-  comfortable: {rowPadding: 3, leading: 1.7},
-  spacious: {rowPadding: 6, leading: 1.9},
+  compact: {rowPadding: 1, leading: 1.6},
+  comfortable: {rowPadding: 3, leading: 1.75},
+  spacious: {rowPadding: 6, leading: 1.95},
 };
 
 export function clampWidth(width: number): number {

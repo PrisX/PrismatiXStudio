@@ -64,7 +64,7 @@ function Row({active, depth = 0, icon, label, count, tone, onClick, onToggle, op
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {count !== undefined && (
         <span className={cn(
-          "shrink-0 font-mono text-2xs tabular-nums",
+          "shrink-0 font-mono text-xs tabular-nums",
           tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-faint-foreground",
         )}>
           {count}
@@ -223,7 +223,7 @@ export function Sidebar() {
           {t("sidebar.folders")}
         </SectionTitle>
         {library.tree.children.length === 0 ? (
-          <p className="px-3 py-2 text-2xs leading-relaxed text-faint-foreground">{t("folders.empty")}</p>
+          <p className="px-3 py-2 text-xs leading-relaxed text-faint-foreground">{t("folders.empty")}</p>
         ) : (
           <FolderRows node={library.tree} depth={0} />
         )}

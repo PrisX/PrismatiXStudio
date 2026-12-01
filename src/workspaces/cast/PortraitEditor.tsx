@@ -81,10 +81,10 @@ export function LayersView({info, handle, portraits}: {
           {linked.map((item) => (
             <PortraitRow key={item.path} path={item.path} label={item.name} active={item.path === current} doc={portraits[item.path] ?? null} />
           ))}
-          {linked.length === 0 && <p className="px-2 py-3 text-2xs leading-relaxed text-faint-foreground">{t("layers.noneLinked")}</p>}
+          {linked.length === 0 && <p className="px-2 py-3 text-xs leading-relaxed text-faint-foreground">{t("layers.noneLinked")}</p>}
           {loose.length > 0 && (
             <>
-              <p className="px-2 pt-3 pb-1 text-2xs text-faint-foreground">{t("layers.loose")}</p>
+              <p className="px-2 pt-3 pb-1 text-xs text-faint-foreground">{t("layers.loose")}</p>
               {loose.map((path) => (
                 <PortraitRow
                   key={path}
@@ -133,7 +133,7 @@ function PortraitRow({path, label, active, doc, action}: {path: string; label: s
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs">{label}</span>
-        <span className="block truncate font-mono text-2xs text-faint-foreground">{basename(path)}</span>
+        <span className="block truncate font-mono text-xs text-faint-foreground">{basename(path)}</span>
       </span>
       {action}
     </div>
@@ -307,8 +307,8 @@ function PortraitCanvas({path}: {path: string}) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <div className="hairline-b flex h-10 shrink-0 items-center gap-1.5 px-3">
-        <span className="truncate font-mono text-2xs text-muted-foreground" title={path}>{basename(path)}</span>
-        <span className="font-mono text-2xs text-faint-foreground tabular-nums">{width}×{height}</span>
+        <span className="truncate font-mono text-xs text-muted-foreground" title={path}>{basename(path)}</span>
+        <span className="font-mono text-xs text-faint-foreground tabular-nums">{width}×{height}</span>
         <div className="ml-auto flex items-center gap-1">
           {hasBlink && <IconButton icon={ScanEye} label={t("layers.blinkOnce")} onClick={blink} />}
           {hasBlink && <IconButton icon={Eye} label={t("layers.autoBlink")} active={autoBlink} onClick={() => setAutoBlink((value) => !value)} />}
@@ -352,7 +352,7 @@ function PortraitCanvas({path}: {path: string}) {
           </div>
         </div>
         {drag && (
-          <div className="pointer-events-none absolute top-2 left-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-2xs text-foreground tabular-nums">
+          <div className="pointer-events-none absolute top-2 left-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-xs text-foreground tabular-nums">
             {drag.x}, {drag.y}
           </div>
         )}
@@ -385,7 +385,7 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
 
   if (!path || !doc) {
     return (
-      <Panel className="w-[260px] xl:w-80 shrink-0">
+      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <PanelHeader title={t("layers.inspector")} icon={Layers} />
         <EmptyState title={t("layers.pickPortrait")} />
       </Panel>
@@ -432,7 +432,7 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
 
   const displayOrder = doc.layers.map((_, index) => index).reverse();
   return (
-    <Panel className="w-[260px] xl:w-80 shrink-0">
+    <Panel className="w-[16.25rem] xl:w-80 shrink-0">
       <PanelHeader title={basename(path)} icon={Layers}>
         <OpenExternalButton path={path} />
       </PanelHeader>
@@ -514,7 +514,7 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
                 <FrameList kind="mouth" layer={layer} folder={folder} onCommit={(frames) => setLayer(selected, {mouth: frames})} />
               </>
             ) : (
-              <p className="text-2xs text-faint-foreground">{t("layers.framesNeedExpression")}</p>
+              <p className="text-xs text-faint-foreground">{t("layers.framesNeedExpression")}</p>
             )}
           </Section>
         )}
@@ -523,13 +523,13 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
             <ul className="space-y-1">
               {issues.map((issue, at) => (
                 <li key={at}>
-                  <button type="button" onClick={() => issue.layer !== undefined && ui.set({layer: issue.layer})} className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-2xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
+                  <button type="button" onClick={() => issue.layer !== undefined && ui.set({layer: issue.layer})} className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground">
                     <TriangleAlert className="mt-0.5 size-3 shrink-0 text-danger" strokeWidth={1.75} />{t(issue.key, issue.values)}
                   </button>
                 </li>
               ))}
               {sdk?.diagnostics.map((diagnostic, at) => (
-                <li key={`sdk-${at}`} className="flex items-start gap-1.5 px-1 py-0.5 text-2xs text-muted-foreground">
+                <li key={`sdk-${at}`} className="flex items-start gap-1.5 px-1 py-0.5 text-xs text-muted-foreground">
                   <TriangleAlert className="mt-0.5 size-3 shrink-0 text-danger" strokeWidth={1.75} />
                   <span><span className="font-mono text-faint-foreground">{diagnostic.code}</span> {diagnostic.message}{diagnostic.details ? ` (${diagnostic.details})` : ""}</span>
                 </li>
@@ -586,7 +586,7 @@ function LayerRow({index, layer, selected, hidden, issue, onSelect, onToggle, on
       <span className={cn("min-w-0 flex-1 truncate text-xs", issue ? "text-danger" : selected ? "text-foreground" : "text-muted-foreground")} title={layer.path}>
         {fileStem(layer.path)}
       </span>
-      {frames > 0 && <span className="font-mono text-2xs text-faint-foreground" title={t("layers.frameCount")}>+{frames}</span>}
+      {frames > 0 && <span className="font-mono text-xs text-faint-foreground" title={t("layers.frameCount")}>+{frames}</span>}
       <button
         type="button"
         onClick={(event) => {
@@ -594,7 +594,7 @@ function LayerRow({index, layer, selected, hidden, issue, onSelect, onToggle, on
           onRole(layer.role === "base" ? "expression" : "base");
         }}
         className={cn(
-          "h-5 rounded px-1.5 text-2xs font-medium",
+          "h-5 rounded px-1.5 text-xs font-medium",
           layer.role === "base" ? "bg-cat-stage/15 text-cat-stage" : layer.role === "expression" ? "bg-cat-effect/15 text-cat-effect" : "bg-white/[0.06] text-faint-foreground",
         )}
         title={t("layers.roleHint")}
@@ -631,14 +631,14 @@ function FrameList({kind, layer, folder, onCommit}: {kind: "blink" | "mouth"; la
     <div className="space-y-1.5 pt-1">
       <div className="flex items-center gap-1">
         <span className="text-xs text-muted-foreground">{kind === "blink" ? t("layers.blink") : t("layers.mouth")}</span>
-        <span className="text-2xs text-faint-foreground">{kind === "blink" ? t("layers.blinkHint") : t("layers.mouthHint")}</span>
+        <span className="text-xs text-faint-foreground">{kind === "blink" ? t("layers.blinkHint") : t("layers.mouthHint")}</span>
         <span className="ml-auto"><ImportButton folder={folder} onImported={(rels) => void add(rels)} label={t("layers.importFrames")} /></span>
       </div>
       {frames.map((frame, index) => (
         <div key={index} className="well space-y-1 rounded-md p-1.5">
           <div className="flex items-center gap-1">
             <span className="checker size-6 shrink-0 overflow-hidden rounded-[3px]"><img src={fileUrl(join(root, frame.path))} alt="" className="size-full object-contain" /></span>
-            <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={frame.path}>{index + 1}. {fileStem(frame.path)}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={frame.path}>{index + 1}. {fileStem(frame.path)}</span>
             <IconButton icon={ArrowUp} label={t("layers.frameUp")} disabled={index === 0} onClick={() => set(arrayMove(frames, index, index - 1))} />
             <IconButton icon={ArrowDown} label={t("layers.frameDown")} disabled={index === frames.length - 1} onClick={() => set(arrayMove(frames, index, index + 1))} />
             <IconButton icon={Trash2} tone="danger" label={t("action.delete")} onClick={() => set(frames.filter((_, at) => at !== index))} />

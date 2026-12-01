@@ -12,6 +12,7 @@ import {IconButton, ShortcutKeys} from "@/components/studio/primitives";
 import {Picker} from "@/components/studio/fields";
 import {formatElapsed} from "@/lib/ship/tasks";
 import {usePageActivity} from "@/lib/use-page-activity";
+import {InfoTip} from "@/components/studio/info-tip";
 
 /** The time, ticking every `every` ms while `active` and the window is visible. */
 export function useNow(active: boolean, every = 1000) {
@@ -37,6 +38,11 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
   const errors = usePlay((state) => state.log.filter((entry) => entry.level === "error").length);
   const {start, stop, restart} = usePlay.getState();
   const cursor = useStoryCursor((state) => state.at);
+  // "main:12" as the author says it: "main, line 12" ("main:start" stays a label).
+  const placeLabel = (place: string) => {
+    const match = /^(.*):(\d+)$/u.exec(place);
+    return match ? t("preview.place", {scene: match[1]!, line: match[2]!}) : place.replace(":", " · ");
+  };
   const scenes = useProject((state) => state.scenes);
   const [sceneId, setSceneId] = useState<string | undefined>();
   const [label, setLabel] = useState<string | undefined>();
@@ -61,14 +67,14 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             : status === "exited" && exitCode !== 0 && exitCode !== null ? "bg-danger" : "bg-white/20",
         )} />
         <span className="text-xs font-medium text-foreground">{live && running ? t("preview.live") : t("preview.title")}</span>
-        <span className="text-2xs text-faint-foreground">{statusText}</span>
-        {running && startedAt && <span className="ml-auto font-mono text-2xs tabular-nums text-faint-foreground">{formatElapsed(now - startedAt)}</span>}
+        <span className="text-xs text-faint-foreground">{statusText}</span>
+        {running && startedAt && <span className="ml-auto font-mono text-xs tabular-nums text-faint-foreground">{formatElapsed(now - startedAt)}</span>}
       </div>
 
       {running ? (
         <>
-          <p className="truncate font-mono text-2xs text-muted-foreground" title={at ?? undefined}>
-            {at ? `--at ${at}` : t("preview.fromTitle")}
+          <p className="truncate font-mono text-xs text-muted-foreground" title={at ?? undefined}>
+            {at ? placeLabel(at) : t("preview.fromTitle")}
           </p>
           <div className="flex items-center gap-1.5">
             <Button size="sm" variant="secondary" className="h-7 flex-1 text-xs" onClick={() => void restart()}>
@@ -82,12 +88,12 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             <IconButton icon={SquareTerminal} label={t("nav.console")} onClick={onShowConsole} />
           </div>
           {live ? (
-            <p className="flex items-center gap-1.5 text-2xs leading-snug text-warning">
+            <p className="flex items-center gap-1.5 text-xs leading-snug text-warning">
               <FlaskConical className="size-3 shrink-0" />
               <span className="min-w-0 flex-1">{t("live.status")}</span>
               <button type="button" onClick={() => void start()} className="shrink-0 font-medium text-foreground underline underline-offset-2 hover:text-foreground/80">{t("live.playReal")}</button>
             </p>
-          ) : <p className="text-2xs leading-snug text-faint-foreground">{t("preview.liveHint")}</p>}
+          ) : <p className="text-xs leading-snug text-faint-foreground">{t("preview.liveHint")}</p>}
         </>
       ) : (
         <>
@@ -104,22 +110,22 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             onClick={() => cursor && void start({at: cursor})}
             title={cursor ? undefined : t("preview.noCursor")}
           >
-            <TextCursor className="size-3.5" strokeWidth={1.75} />
-            <span className="truncate">{t("preview.playCursor")}</span>
-            {cursor && <span className="ml-auto truncate font-mono text-2xs text-faint-foreground">{cursor}</span>}
-            <ShortcutKeys shortcut="shift+f5" />
+            <TextCursor className="size-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="min-w-0 truncate">{t("preview.playCursor")}</span>
+            {cursor && <span className="ml-auto min-w-0 truncate text-xs text-faint-foreground" title={cursor}>{placeLabel(cursor)}</span>}
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 w-full justify-start text-xs text-muted-foreground"
-            onClick={() => void start({mode: "live", at: cursor ?? undefined})}
-            title={t("preview.live.tip")}
-          >
-            <FlaskConical className="size-3.5" strokeWidth={1.75} />
-            <span className="truncate">{t("menu.live")}</span>
-            <span className="ml-auto truncate text-2xs text-faint-foreground">{t("menu.live.detail")}</span>
-          </Button>
+          <div className="flex items-center gap-0.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 min-w-0 flex-1 justify-start text-xs text-muted-foreground"
+              onClick={() => void start({mode: "live", at: cursor ?? undefined})}
+            >
+              <FlaskConical className="size-3.5" strokeWidth={1.75} />
+              <span className="truncate">{t("menu.live")}</span>
+            </Button>
+            <InfoTip label={t("menu.live")}>{t("preview.live.tip")}</InfoTip>
+          </div>
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground">{t("preview.fromScene")}</p>
             <Picker
@@ -150,7 +156,7 @@ export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {
             </div>
           </div>
           {status === "exited" && errors > 0 && (
-            <button type="button" onClick={onShowConsole} className="w-full rounded-md bg-danger/10 px-2 py-1.5 text-left text-2xs text-danger hover:bg-danger/15">
+            <button type="button" onClick={onShowConsole} className="w-full rounded-md bg-danger/10 px-2 py-1.5 text-left text-xs text-danger hover:bg-danger/15">
               {t("preview.errorsInLog", {count: errors})}
             </button>
           )}

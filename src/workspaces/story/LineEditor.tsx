@@ -31,7 +31,7 @@ import {tutorialEvent} from "@/lib/story/tutorial/events";
 // with its tags tinted. It commits while typing (debounced), on leaving, and
 // before any other editor action, and owns the writing keys.
 
-export const proseClass = "block w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-sm leading-[var(--story-leading,1.7)] tracking-normal";
+export const proseClass = "block w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-sans text-prose leading-[var(--story-leading,1.75)] tracking-normal";
 
 type Caret = "start" | "end" | "all" | number | undefined;
 
@@ -580,7 +580,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
 
   return (
     <div ref={setHost} className={cn("relative min-w-0", className)}>
-      <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[calc(var(--story-leading,1.7)*1em)] text-foreground")}>
+      <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[calc(var(--story-leading,1.75)*1em)] text-foreground")}>
         {local.length === 0 && placeholder ? (
           <span className="text-faint-foreground">{placeholder}</span>
         ) : trigger ? (
@@ -627,7 +627,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
       )}
       {focused && recent.length > 0 && !trigger && (
-        <p className="pointer-events-none absolute top-full right-0 z-10 mt-0.5 flex items-center gap-2 font-mono text-[10px] text-faint-foreground/80">
+        <p className="pointer-events-none absolute top-full right-0 z-10 mt-0.5 flex items-center gap-2 font-mono text-xs text-faint-foreground">
           {recent.map((name, at) => (
             <span key={name}>Alt+{at + 1} <span className="font-sans">{unquote(name)}</span></span>
           ))}
@@ -768,7 +768,7 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
       )}
       {popover("ruby",
         <button type="button" title={t("markup.ruby")} className="flex h-7 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
-          <ruby>字<rt className="text-[7px]">じ</rt></ruby>
+          <ruby>字<rt className="text-meta">じ</rt></ruby>
         </button>,
         <form
           className="flex w-56 items-center gap-1.5 p-1"

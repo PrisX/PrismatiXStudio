@@ -19,7 +19,7 @@ export function CommandPalette() {
   const setOpen = useNav((state) => state.setPaletteOpen);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="glass-strong max-w-[600px] gap-0 overflow-hidden border-white/10 bg-popover p-0">
+      <DialogContent className="glass-strong max-w-[37.5rem] gap-0 overflow-hidden border-white/10 bg-popover p-0">
         <DialogTitle className="sr-only">{t("palette.open")}</DialogTitle>
         <DialogDescription className="sr-only">{t("palette.placeholder")}</DialogDescription>
         <PaletteList />
@@ -77,7 +77,7 @@ function PaletteList() {
         title: scene.title,
         search: `scene ${scene.id} ${scene.title}`,
         icon: FileText,
-        end: <span className="font-mono text-2xs text-faint-foreground">{scene.id}</span>,
+        end: <span className="font-mono text-xs text-faint-foreground">{scene.id}</span>,
         onSelect: run(() => show({workspace: "story", path: scene.path})),
       });
     }
@@ -88,7 +88,7 @@ function PaletteList() {
         title: character.displayName,
         search: `character ${character.alias} ${character.displayName}`,
         icon: UserRound,
-        end: <span className="font-mono text-2xs text-faint-foreground">{character.alias}</span>,
+        end: <span className="font-mono text-xs text-faint-foreground">{character.alias}</span>,
         onSelect: run(() => show({workspace: "cast", item: character.alias})),
       });
     }

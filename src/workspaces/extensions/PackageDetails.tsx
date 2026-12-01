@@ -94,9 +94,9 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <h2 className="text-base font-semibold tracking-tight text-foreground">{details.displayName ?? details.id}</h2>
-                <span className="font-mono text-2xs text-faint-foreground">{details.latestVersion}</span>
+                <span className="font-mono text-xs text-faint-foreground">{details.latestVersion}</span>
               </div>
-              <p className="font-mono text-2xs text-faint-foreground">{details.id}</p>
+              <p className="font-mono text-xs text-faint-foreground">{details.id}</p>
               {details.description && <p className="text-xs leading-relaxed text-muted-foreground">{details.description}</p>}
               <ExtensionBadges result={details} />
             </div>
@@ -105,12 +105,12 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                 ? <Pill tone="success">{t("explore.installedVersion", {version: installedVersion})}</Pill>
                 : <Button size="sm" disabled={details.compatibleVersion === null} onClick={() => onInstall(details.id)}><Download /> {t("explore.install")}</Button>}
               {details.compatibleVersion
-                ? <span className="text-2xs text-faint-foreground">{t("details.installs", {version: details.compatibleVersion})}</span>
-                : <span className="max-w-56 text-right text-2xs text-warning">{details.problem ?? t("details.noCompatible")}</span>}
+                ? <span className="text-xs text-faint-foreground">{t("details.installs", {version: details.compatibleVersion})}</span>
+                : <span className="max-w-56 text-right text-xs text-warning">{details.problem ?? t("details.noCompatible")}</span>}
             </div>
           </header>
 
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-edge bg-surface px-4 py-3 text-2xs sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-edge bg-surface px-4 py-3 text-xs sm:grid-cols-4">
             <Meta label={t("details.publisher")}>{details.publisher?.name ?? details.publisher?.owner ?? details.owner}</Meta>
             <Meta label={t("details.license")}>{details.license ?? "—"}</Meta>
             <Meta label={t("details.platforms")}>{details.platforms?.length ? details.platforms.map(platformLabel(t)).join(", ") : t("badge.allPlatforms")}</Meta>
@@ -128,7 +128,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
 
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-foreground">{t("details.sides")}</h3>
-            <ul className="space-y-1 text-2xs text-muted-foreground">
+            <ul className="space-y-1 text-xs text-muted-foreground">
               {(details.sides ?? ["game"]).includes("game")
                 ? <li>{t("details.side.game")}</li>
                 : <li>{t("details.studioOnly")}</li>}
@@ -142,8 +142,8 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {details.capabilities.map((capability) => (
                   <li key={capability} className="rounded-md border border-edge bg-surface px-2.5 py-1.5">
-                    <span className="block font-mono text-2xs text-foreground">{capability}</span>
-                    <span className="block text-2xs leading-snug text-muted-foreground">{t(`cap.${capability}` as "cap.runtime")}</span>
+                    <span className="block font-mono text-xs text-foreground">{capability}</span>
+                    <span className="block text-xs leading-snug text-muted-foreground">{t(`cap.${capability}` as "cap.runtime")}</span>
                   </li>
                 ))}
               </ul>
@@ -168,14 +168,14 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                   <ProseStyles />
                   <div className="px-prose selectable" onClick={onReadmeClick} dangerouslySetInnerHTML={{__html: readme}} />
                 </div>
-              : <p className="text-2xs text-faint-foreground">{t("details.noReadme")}</p>}
+              : <p className="text-xs text-faint-foreground">{t("details.noReadme")}</p>}
           </section>
 
           <section className="space-y-2">
             <h3 className="text-xs font-medium text-foreground">{t("details.versions")}</h3>
             <ul className="divide-y divide-edge rounded-lg border border-edge bg-surface">
               {details.versions.map((version) => (
-                <li key={version.version} className="flex items-center gap-3 px-3 py-1.5 text-2xs">
+                <li key={version.version} className="flex items-center gap-3 px-3 py-1.5 text-xs">
                   <span className="w-20 font-mono text-foreground">{version.version}</span>
                   <span className="flex-1 font-mono text-faint-foreground">{t("explore.engine", {range: version.requiredEngineVersion})}</span>
                   {version.version === details.latestVersion && <Pill tone="blue">{t("details.latest")}</Pill>}

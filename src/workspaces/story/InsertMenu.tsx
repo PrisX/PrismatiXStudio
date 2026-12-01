@@ -119,7 +119,7 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
   let lastGroup: string | null = null;
   return (
     <FloatingPanel anchor={anchor} width={320} className="overflow-hidden p-1" tour="story-insert-menu">
-      <div ref={list} className="max-h-[340px] overflow-y-auto overscroll-contain" role="listbox">
+      <div ref={list} className="max-h-[21.25rem] overflow-y-auto overscroll-contain" role="listbox">
         {items.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("insert.empty")}</p>}
         {items.map((item, index) => {
           const showGroup = !query.trim() && item.group !== lastGroup;
@@ -152,16 +152,16 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
                     <span className="truncate text-xs text-foreground">{item.label}</span>
-                    <span className="truncate font-mono text-2xs text-faint-foreground">{item.name}</span>
+                    <span className="truncate font-mono text-xs text-faint-foreground">{item.name}</span>
                   </span>
-                  {item.hint && <span className="block truncate text-2xs text-muted-foreground">{item.hint}</span>}
+                  {item.hint && <span className="block truncate text-xs text-muted-foreground">{item.hint}</span>}
                 </span>
               </button>
             </div>
           );
         })}
       </div>
-      <p className="hairline-t px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("insert.navigate")}</p>
+      <p className="hairline-t px-2 pt-1.5 pb-1 text-xs text-faint-foreground">{t("insert.navigate")}</p>
     </FloatingPanel>
   );
 }

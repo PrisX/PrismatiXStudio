@@ -34,7 +34,7 @@ export class WorkspaceBoundary extends Component<{children: ReactNode; name: str
           description={
             <>
               {t(common, "crash.description")}
-              <code className="selectable mt-3 block max-h-32 overflow-auto rounded-md bg-black/40 p-2 text-left font-mono text-2xs whitespace-pre-wrap text-danger">
+              <code className="selectable mt-3 block max-h-32 overflow-auto rounded-md bg-black/40 p-2 text-left font-mono text-xs whitespace-pre-wrap text-danger">
                 {error.message}
               </code>
             </>

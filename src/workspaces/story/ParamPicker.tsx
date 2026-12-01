@@ -56,7 +56,7 @@ export interface PickerBehavior {
 }
 
 export function Hint({children, tone}: {children: ReactNode; tone?: "warning"}) {
-  return <span className={cn("text-2xs leading-snug", tone === "warning" ? "text-warning" : "text-faint-foreground")}>{children}</span>;
+  return <span className={cn("text-xs leading-snug", tone === "warning" ? "text-warning" : "text-faint-foreground")}>{children}</span>;
 }
 
 function rangeOf(kind: ParamKind, defaultValue?: string): NumberRange | null {
@@ -297,7 +297,7 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         const hexOf = (value: string) => (rgba ? rgbaToHex(value) ?? normalizeHex(value, alpha) : normalizeHex(value, alpha));
         const tile = (color: string) => ({
           value: rgba ? hexToRgba(color)! : color,
-          label: <span className="font-mono text-[10px]">{color.slice(1)}</span>,
+          label: <span className="font-mono text-xs">{color.slice(1)}</span>,
           icon: <Swatch color={color} className="size-5 rounded-[4px]" />,
           keywords: color,
         });

@@ -87,9 +87,9 @@ export function NewScreenDialog({flow}: {flow: GameFlow}) {
                 className="field h-8 w-44 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
                 aria-invalid={Boolean(error)}
               />
-              <span className="truncate font-mono text-2xs text-faint-foreground">Content/UI/{routeFileName(trimmed)}.tsx</span>
+              <span className="truncate font-mono text-xs text-faint-foreground">Content/UI/{routeFileName(trimmed)}.tsx</span>
             </div>
-            {error && trimmed ? <p className="text-2xs text-danger">{error}</p> : <p className="text-2xs text-faint-foreground">{t("dialog.newScreen.routeHint")}</p>}
+            {error && trimmed ? <p className="text-xs text-danger">{error}</p> : <p className="text-xs text-faint-foreground">{t("dialog.newScreen.routeHint")}</p>}
           </label>
           <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">{t("dialog.newScreen.starter")}</span>

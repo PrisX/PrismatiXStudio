@@ -25,7 +25,7 @@ export function SpeakerOverrides() {
     return fields.length > 0 ? [{alias: character.alias, name: character.displayName, fields}] : [];
   });
   return (
-    <div className="space-y-1.5 rounded-md border border-edge bg-surface px-2.5 py-2 text-2xs leading-relaxed">
+    <div className="space-y-1.5 rounded-md border border-edge bg-surface px-2.5 py-2 text-xs leading-relaxed">
       <p className="flex items-start gap-1.5 text-muted-foreground"><Users className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />{t("speaker.base")}</p>
       {styled.length === 0 ? <p className="text-faint-foreground">{t("speaker.none")}</p> : (
         <ul className="space-y-0.5">

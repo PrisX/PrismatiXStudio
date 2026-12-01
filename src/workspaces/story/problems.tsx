@@ -100,8 +100,8 @@ function ProblemTip({diagnostics}: {diagnostics: Diagnostic[]}) {
     <>
       {diagnostics.map((diagnostic, at) => (
         <p key={at} className="text-xs">
-          {diagnosticHeadline(diagnostic)} <span className="font-mono text-2xs opacity-60">{diagnostic.code}</span>
-          {diagnosticTitle(diagnostic) && <span className="block text-2xs whitespace-pre-line opacity-70">{diagnosticTitle(diagnostic)}</span>}
+          {diagnosticHeadline(diagnostic)} <span className="font-mono text-xs opacity-60">{diagnostic.code}</span>
+          {diagnosticTitle(diagnostic) && <span className="block text-xs whitespace-pre-line opacity-70">{diagnosticTitle(diagnostic)}</span>}
         </p>
       ))}
     </>
@@ -246,11 +246,11 @@ export function runQuickFix() {
 export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; block: StoryBlock; index: number}) {
   const t = useT(story);
   return (
-    <div className="flex flex-col gap-0.5 pb-1.5 pl-[120px]" data-no-select="">
+    <div className="flex flex-col gap-0.5 pb-1.5 pl-[7.5rem]" data-no-select="">
       {problems.slice(0, 3).map((problem, at) => {
         const fixes = quickFixes(problem, block, index);
         return (
-          <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
+          <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
             <span className="min-w-0" title={diagnosticTitle(problem)}>{diagnosticHeadline(problem) || t("toolbar.problems")} <span className="font-mono opacity-60">{problem.code}</span></span>
             {fixes.map((fix) => (
               <button
@@ -260,7 +260,7 @@ export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; 
                   event.stopPropagation();
                   fix.run();
                 }}
-                className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-foreground/90 transition-colors hover:bg-white/[0.11]"
+                className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground/90 transition-colors hover:bg-white/[0.11]"
               >
                 <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
               </button>

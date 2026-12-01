@@ -3,6 +3,7 @@ import type {CliRecord} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import {execJson} from "./tasks";
 import {requireEngine} from "@/lib/engine-missing";
+import {loadWithCode, pausedFor, requireTrust} from "@/lib/project/trust";
 
 // Save identities (`prismatix ids`): every executable Story line keeps a
 // stable id in the `.pxids.json` sidecar beside its Story, so saves made at
@@ -45,7 +46,8 @@ export interface IdsSyncReport {
   backup?: string;
 }
 
-export type IdsStatus = "unknown" | "checking" | "ok" | "changed" | "missing" | "problem";
+/** "paused": the project is not trusted, so nothing was checked (lib/project/trust.ts); not a problem. */
+export type IdsStatus = "unknown" | "checking" | "ok" | "changed" | "missing" | "problem" | "paused";
 
 interface IdsState {
   status: IdsStatus;
@@ -57,8 +59,9 @@ interface IdsState {
   busy: "check" | "sync" | "write" | "assign" | null;
   check(): Promise<void>;
   review(): Promise<void>;
-  write(acceptRemovals: boolean): Promise<{ok: boolean; backup?: string; diagnostics: CliRecord[]}>;
-  assign(): Promise<{ok: boolean; diagnostics: CliRecord[]}>;
+  /** `paused`: the project is not trusted; nothing ran and one calm line said so (no error to show). */
+  write(acceptRemovals: boolean): Promise<{ok: boolean; backup?: string; diagnostics: CliRecord[]; paused?: boolean}>;
+  assign(): Promise<{ok: boolean; diagnostics: CliRecord[]; paused?: boolean}>;
 }
 
 const changeCodes = new Set(["PXSTORY1405", "PXSTORY1408", "PXSTORY1409", "PXSTORY1418"]);
@@ -75,10 +78,21 @@ export const useIds = create<IdsState>((set, get) => ({
   async check() {
     const root = useProject.getState().root;
     if (!root || get().busy) return;
+    // Ship opens with this check: while the project is not trusted it is paused, calmly (no toast, no error state).
+    const paused = () => set({status: "paused", reports: [], diagnostics: [], checkedAt: null});
+    if (pausedFor(root)) {
+      paused();
+      return;
+    }
     await useProject.getState().saveAll();
     set({busy: "check", status: "checking"});
     try {
-      const result = await execJson(["ids", root, "--check", "--json"], root);
+      const loaded = await loadWithCode(root, () => execJson(["ids", root, "--check", "--json"], root));
+      if (loaded.paused) {
+        paused();
+        return;
+      }
+      const result = loaded.value;
       const value = result.value as {reports?: IdsCheckReport[]; diagnostics?: CliRecord[]} | null;
       const diagnostics = [...result.diagnostics, ...(value?.diagnostics ?? [])].filter((record, index, all) =>
         all.findIndex((other) => other.code === record.code && other.message === record.message && other.path === record.path) === index);
@@ -98,7 +112,7 @@ export const useIds = create<IdsState>((set, get) => ({
 
   async review() {
     const root = useProject.getState().root;
-    if (!root || get().busy || !await requireEngine()) return;
+    if (!root || get().busy || !requireTrust(() => void get().review()) || !await requireEngine()) return;
     await useProject.getState().saveAll();
     set({busy: "sync"});
     try {
@@ -121,6 +135,7 @@ export const useIds = create<IdsState>((set, get) => ({
   async write(acceptRemovals) {
     const root = useProject.getState().root;
     if (!root) return {ok: false, diagnostics: []};
+    if (!requireTrust()) return {ok: false, diagnostics: [], paused: true};
     await useProject.getState().saveAll();
     set({busy: "write"});
     try {
@@ -145,6 +160,7 @@ export const useIds = create<IdsState>((set, get) => ({
   async assign() {
     const root = useProject.getState().root;
     if (!root) return {ok: false, diagnostics: []};
+    if (!requireTrust()) return {ok: false, diagnostics: [], paused: true};
     await useProject.getState().saveAll();
     set({busy: "assign"});
     try {

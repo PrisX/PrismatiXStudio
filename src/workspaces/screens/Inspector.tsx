@@ -92,7 +92,7 @@ function useEditApi(nodes: StudioNode[]): EditApi {
 
 function MixedNote({value}: {value: Value}) {
   const t = useT(screens);
-  return value === mixed ? <span className="text-2xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
+  return value === mixed ? <span className="text-xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
 }
 
 export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips}: {
@@ -178,17 +178,17 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
           {inTemplate && <Pill>{t("inspector.inTemplate")}</Pill>}
         </div>
         {required && (
-          <p className="text-2xs leading-relaxed text-muted-foreground">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {t("inspector.playerNameHint", {role: t(`role.${playerNameRoles[name] ?? "generic"}` as "role.generic")})}
           </p>
         )}
         {typeMismatch && (
-          <p className="flex gap-1.5 text-2xs leading-relaxed text-warning">
+          <p className="flex gap-1.5 text-xs leading-relaxed text-warning">
             <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             {t("inspector.typeMismatch", {types: required!.types.join(" / ")})}
           </p>
         )}
-        {!editable && <p className="text-2xs leading-relaxed text-faint-foreground">{t("inspector.readOnly")}</p>}
+        {!editable && <p className="text-xs leading-relaxed text-faint-foreground">{t("inspector.readOnly")}</p>}
       </div>
 
       {single && hud && isTopLayer(doc, single.id) && <LayerRoleSection node={single.node} doc={doc} editable={editable} />}
@@ -249,7 +249,7 @@ function LayerRoleSection({node, doc, editable}: {node: StudioNode; doc: StudioD
           aria-pressed={!explicit}
           title={t("layerRole.autoHint", {role: t(`layerRole.${derived}`)})}
           onClick={() => pick(null)}
-          className={cn("h-6 shrink-0 rounded-md border px-2 text-2xs transition-colors", !explicit ? "border-edge-strong bg-surface-3 text-foreground" : "border-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+          className={cn("h-6 shrink-0 rounded-md border px-2 text-xs transition-colors", !explicit ? "border-edge-strong bg-surface-3 text-foreground" : "border-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
         >
           {t("layerRole.auto")}
         </button>
@@ -259,19 +259,19 @@ function LayerRoleSection({node, doc, editable}: {node: StudioNode; doc: StudioD
       <Field label={t("layerRole.shows")}>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
           <span className="truncate">{t(`layers.section.${section}`)}</span>
-          {condition && <span className="truncate font-mono text-2xs text-faint-foreground" title={condition}>{condition}</span>}
+          {condition && <span className="truncate font-mono text-xs text-faint-foreground" title={condition}>{condition}</span>}
         </span>
       </Field>
       <Field label={t("layerRole.sets")}>
-        <span className="block text-2xs leading-snug text-muted-foreground">{t(`layerRole.sets.${role === "swap" ? "base" : role}`)}</span>
+        <span className="block text-xs leading-snug text-muted-foreground">{t(`layerRole.sets.${role === "swap" ? "base" : role}`)}</span>
       </Field>
       {role === "swap" && (
         <Field label={t("layerRole.swap")}>
-          <span className="block truncate text-2xs text-muted-foreground">{partner ? t("layerRole.partner", {name: nodeName(partner)}) : t("layerRole.noPartner")}</span>
+          <span className="block truncate text-xs text-muted-foreground">{partner ? t("layerRole.partner", {name: nodeName(partner)}) : t("layerRole.noPartner")}</span>
         </Field>
       )}
       <Field label={t("layerRole.band")}>
-        <span className="block text-2xs leading-snug text-muted-foreground">{t(`layerRole.band.${band}` as "layerRole.band.0")}</span>
+        <span className="block text-xs leading-snug text-muted-foreground">{t(`layerRole.band.${band}` as "layerRole.band.0")}</span>
       </Field>
       {drift.length > 0 && (
         <RoleWarning
@@ -292,10 +292,10 @@ function LayerRoleSection({node, doc, editable}: {node: StudioNode; doc: StudioD
 
 function RoleWarning({text, action}: {text: string; action?: {label: string; run(): void}}) {
   return (
-    <div className="flex items-start gap-1.5 rounded-md bg-warning/[0.07] px-2 py-1.5 text-2xs leading-relaxed text-warning" data-testid="role-warning">
+    <div className="flex items-start gap-1.5 rounded-md bg-warning/[0.07] px-2 py-1.5 text-xs leading-relaxed text-warning" data-testid="role-warning">
       <TriangleAlert className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1">{text}</span>
-      {action && <Button size="xs" variant="ghost" className="-my-0.5 h-5 shrink-0 px-1.5 text-2xs text-warning hover:text-warning" onClick={action.run}>{action.label}</Button>}
+      {action && <Button size="xs" variant="ghost" className="-my-0.5 h-5 shrink-0 px-1.5 text-xs text-warning hover:text-warning" onClick={action.run}>{action.label}</Button>}
     </div>
   );
 }
@@ -395,7 +395,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
             <Scan />{t("layout.originalSize")}
           </Button>
           {single && originals.get(single.id) && (
-            <span className="ml-auto font-mono text-2xs text-faint-foreground tabular-nums">{originals.get(single.id)!.width} × {originals.get(single.id)!.height}</span>
+            <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">{originals.get(single.id)!.width} × {originals.get(single.id)!.height}</span>
           )}
         </div>
       )}
@@ -433,7 +433,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
             <button
               type="button"
               onClick={() => update((doc) => setAnchor(doc, scene, single.id, anchorOf(edit.props) === "fill" ? null : "fill"))}
-              className={cn("h-7 rounded-md px-2 text-2xs transition-colors", anchorOf(edit.props) === "fill" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground")}
+              className={cn("h-7 rounded-md px-2 text-xs transition-colors", anchorOf(edit.props) === "fill" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.06] hover:text-foreground")}
             >
               {t("anchor.fill")}
             </button>
@@ -442,7 +442,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
       )}
       {single && (
         <details className="group/advanced">
-          <summary className="cursor-pointer list-none text-2xs text-faint-foreground hover:text-foreground">{t("layout.more")}</summary>
+          <summary className="cursor-pointer list-none text-xs text-faint-foreground hover:text-foreground">{t("layout.more")}</summary>
           <div className="mt-2 space-y-2">
             <Field label={t("layout.pivot")}><PairField value={pair(edit.props.pivot as JsonValue)} labels={["x", "y"]} step={0.05} onCommit={(value) => edit.set("pivot", value)} /></Field>
             <Field label={t("layout.margin")}><NumberInput value={val(edit.props.margin, isNum)} onCommit={(value) => edit.set("margin", value)} /></Field>
@@ -591,7 +591,7 @@ function ContentPaddingField({edit, boxes}: {edit: EditApi; boxes: Box[]}) {
     <Field label={t("text.padding")} hint={offered ? (
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <span>{t("text.paddingUneven", {top: offered.top, bottom: offered.bottom})}</span>
-        <Button size="xs" variant="ghost" className="h-5 px-1.5 text-2xs" title={t("text.paddingFromImageTitle")}
+        <Button size="xs" variant="ghost" className="h-5 px-1.5 text-xs" title={t("text.paddingFromImageTitle")}
           onClick={() => write(([left, , right]) => [left, offered.top, right, offered.bottom])}>
           {t("text.paddingFromImage")}
         </Button>
@@ -754,7 +754,7 @@ function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | n
       {gradient && <Field label={t("look.gradientTo")}><ColorField value={color("gradientColor")} onCommit={(value) => edit.setStyle("gradientColor", value)} /></Field>}
       <Field label={t("look.radius")}><NumberInput value={val(style.cornerRadius, isNum)} placeholder="0" min={0} unit="px" onCommit={(value) => edit.setStyle("cornerRadius", value, true)} /></Field>
       <Field label={t("look.border")}>
-        <div className="grid grid-cols-[64px_1fr] gap-1.5">
+        <div className="grid grid-cols-[4rem_1fr] gap-1.5">
           <NumberInput value={val(style.borderWidth, isNum)} placeholder="0" min={0} onCommit={(value) => edit.setStyle("borderWidth", value, true)} />
           <ColorField value={color("borderColor")} onCommit={(value) => edit.setStyle("borderColor", value)} />
         </div>
@@ -769,7 +769,7 @@ function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | n
         })} />
       </Field>
       {style.shadowColor !== undefined && style.shadowColor !== mixed && (
-        <div className="grid grid-cols-3 gap-1.5 pl-[96px]">
+        <div className="grid grid-cols-3 gap-1.5 pl-[6rem]">
           <NumberInput value={val(style.shadowBlur, isNum)} unit={t("look.blur")} min={0} onCommit={(value) => edit.setStyle("shadowBlur", value, true)} />
           <NumberInput value={val(style.shadowOffsetX, isNum)} unit="x" onCommit={(value) => edit.setStyle("shadowOffsetX", value, true)} />
           <NumberInput value={val(style.shadowOffsetY, isNum)} unit="y" onCommit={(value) => edit.setStyle("shadowOffsetY", value, true)} />
@@ -778,7 +778,7 @@ function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | n
       <Field label={t("look.opacity")}><NumberInput value={val(style.opacity, isNum)} placeholder="1" min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("opacity", value, true)} /></Field>
       {interactive && (
         <details open={style.hoverBackgroundColor !== undefined || style.hoverBorderColor !== undefined}>
-          <summary className="cursor-pointer list-none text-2xs text-faint-foreground hover:text-foreground">{t("look.states")}</summary>
+          <summary className="cursor-pointer list-none text-xs text-faint-foreground hover:text-foreground">{t("look.states")}</summary>
           <div className="mt-2 space-y-2">
             <Field label={t("look.hoverFill")}><ColorField value={color("hoverBackgroundColor")} onCommit={(value) => edit.setStyle("hoverBackgroundColor", value)} /></Field>
             <Field label={t("look.hoverBorder")}><ColorField value={color("hoverBorderColor")} onCommit={(value) => edit.setStyle("hoverBorderColor", value)} /></Field>
@@ -859,7 +859,7 @@ function MediaSection({edit, type, boxes, scene}: {edit: EditApi; type: string; 
         {(["normalPath", "hoverPath", "pressedPath", "disabledPath"] as const).map((key) => (
           <Field key={key} label={t(`media.${key}`)}><ImagePathField value={path(key)} onCommit={(value) => edit.set(key, value)} /></Field>
         ))}
-        {stem && <button type="button" onClick={fillStates} className="text-2xs text-blue hover:underline">{t("media.fillStates", {stem: stem[1]!.split("/").pop() ?? ""})}</button>}
+        {stem && <button type="button" onClick={fillStates} className="text-xs text-blue hover:underline">{t("media.fillStates", {stem: stem[1]!.split("/").pop() ?? ""})}</button>}
         <Hint>{t("media.skinHint")}</Hint>
         {scale}
         {type !== "TextureButton" && (
@@ -1124,7 +1124,7 @@ function JsonField({label, value, onCommit}: {label: string; value: JsonValue | 
             event.target.reportValidity();
           }
         }}
-        className={cn(inputClass, "h-auto min-h-20 resize-y py-1.5 font-mono text-2xs leading-relaxed")}
+        className={cn(inputClass, "h-auto min-h-20 resize-y py-1.5 font-mono text-xs leading-relaxed")}
       />
     </Field>
   );
@@ -1179,7 +1179,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
     <fieldset className="min-w-0">
       <div className="hairline-b space-y-1 px-3 py-3">
         <p className="text-xs font-medium text-foreground">{doc.scene.name}</p>
-        <p className="text-2xs text-faint-foreground">{route ? t("screen.route", {route}) : t("screen.component")}</p>
+        <p className="text-xs text-faint-foreground">{route ? t("screen.route", {route}) : t("screen.component")}</p>
       </div>
       <Section title={t("section.screen")}>
         <Field label={t("screen.name")}>
@@ -1189,7 +1189,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
           <span className="font-mono text-xs text-muted-foreground tabular-nums">{doc.scene.width} × {doc.scene.height}</span>
         </Field>
         {mismatch && editable && (
-          <div className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-2xs text-warning">
+          <div className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs text-warning">
             <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             <div className="space-y-1">
               <p>{t("screen.sizeMismatch", {width: resolution!.width, height: resolution!.height})}</p>
@@ -1199,13 +1199,13 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
         )}
         <Field label={t("screen.file")}>
           <div className="flex min-w-0 items-center gap-1">
-            <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={tsxPath}>{tsxPath.slice(root.length + 1)}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={tsxPath}>{tsxPath.slice(root.length + 1)}</span>
             <OpenExternalButton path={tsxPath} />
           </div>
         </Field>
         {studioPath && (
           <Field label={t("screen.layoutFile")}>
-            <span className="block truncate font-mono text-2xs text-muted-foreground" title={studioPath}>{studioPath.slice(root.length + 1)}</span>
+            <span className="block truncate font-mono text-xs text-muted-foreground" title={studioPath}>{studioPath.slice(root.length + 1)}</span>
           </Field>
         )}
       </Section>
@@ -1221,7 +1221,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
                 <li key={name} className="flex items-center gap-2 text-xs">
                   {box ? wrongType ? <TriangleAlert className="size-3.5 text-warning" strokeWidth={1.75} /> : <CircleCheck className="size-3.5 text-success" strokeWidth={1.75} /> : <CircleDashed className="size-3.5 text-faint-foreground" strokeWidth={1.75} />}
                   <button type="button" disabled={!box} onClick={() => box && useScreenEditor.getState().select([box.id])} className={cn("font-mono", box ? "text-foreground hover:underline" : "text-faint-foreground")}>{name}</button>
-                  <span className="ml-auto truncate text-2xs text-faint-foreground">{t(`role.${playerNameRoles[name] ?? "generic"}` as "role.generic")}</span>
+                  <span className="ml-auto truncate text-xs text-faint-foreground">{t(`role.${playerNameRoles[name] ?? "generic"}` as "role.generic")}</span>
                 </li>
               );
             })}
@@ -1256,7 +1256,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
                 <li key={index} className="flex items-center gap-2 text-xs">
                   <span className="checker size-4 overflow-hidden rounded-[4px] ring-1 ring-white/15"><span className="block size-full" style={{background: String(item.value)}} /></span>
                   <span className="text-foreground">{String(item.name ?? item.id)}</span>
-                  <span className="ml-auto font-mono text-2xs text-faint-foreground">{String(item.value)}</span>
+                  <span className="ml-auto font-mono text-xs text-faint-foreground">{String(item.value)}</span>
                 </li>
               );
             })}

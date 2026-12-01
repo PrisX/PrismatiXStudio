@@ -45,8 +45,8 @@ function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon
         <Icon className="size-3.5" strokeWidth={1.75} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{title}</p>
-        {subtitle && <p className="truncate text-2xs text-faint-foreground">{subtitle}</p>}
+        <p className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</p>
+        {subtitle && <p className="truncate text-xs text-faint-foreground">{subtitle}</p>}
       </div>
       <div className="flex shrink-0 items-center">{children}</div>
     </div>
@@ -108,7 +108,7 @@ export function Inspector({path}: {path: string | null}) {
                 {problems.map((problem, at) => (
                   <div key={at} className="space-y-1">
                     <p className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
-                      <span className="font-mono text-2xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}
+                      <span className="font-mono text-xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}
                     </p>
                     {quickFixes(problem, block, index).map((fix) => (
                       <button
@@ -125,12 +125,12 @@ export function Inspector({path}: {path: string | null}) {
               </Section>
             )}
             <Section title={t("inspector.raw")} defaultOpen={block.kind === "command" && !commandSpec(block.name) || isMalformed(block)}>
-              <pre className="well max-h-48 overflow-auto rounded-md px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground selectable">
+              <pre className="well max-h-48 overflow-auto rounded-md px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground selectable">
                 {block.lines.map((line, at) => (
                   <span key={at} className="block"><span className="mr-2 inline-block w-6 text-right text-faint-foreground select-none">{lineStart + at + 1}</span>{line || " "}</span>
                 ))}
               </pre>
-              <p className="text-2xs text-faint-foreground">{t("inspector.rawHint")}</p>
+              <p className="text-xs text-faint-foreground">{t("inspector.rawHint")}</p>
             </Section>
           </div>
         )}
@@ -161,7 +161,7 @@ function StageThumbnail({path, blocks, index, line}: {path: string; blocks: Stor
       </span>
       <div className="space-y-0.5">
         <p className="text-xs font-medium text-foreground">{t("inspector.stageEmpty", {line})}</p>
-        <p className="text-2xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
+        <p className="text-xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
       </div>
     </div>
   ) : (
@@ -171,7 +171,7 @@ function StageThumbnail({path, blocks, index, line}: {path: string; blocks: Stor
     <div data-tour="story-stage" className="hairline-t shrink-0 p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-xs font-semibold text-foreground">{t("inspector.stage")}</span>
-        <span className="truncate text-2xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+        <span className="truncate text-xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
       <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
     </div>
@@ -255,7 +255,7 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
       </div>
       <TextStyleSection index={index} text={block.text} />
       <Section title={t("inspector.lineOptions")}>
-        {!look.character && <p className="text-2xs text-faint-foreground">{t("inspector.optionsNeedCharacter")}</p>}
+        {!look.character && <p className="text-xs text-faint-foreground">{t("inspector.optionsNeedCharacter")}</p>}
         <Field label={t("inspector.expression")} stacked onReset={read("expression") ? () => write("expression", undefined) : undefined}>
           <ExpressionGrid character={block.speaker} value={read("expression")} onChange={(value) => write("expression", value)} />
         </Field>
@@ -307,14 +307,14 @@ function NarrationInspector({block, index, where}: {block: NarrationBlock; index
     <>
       <Header icon={AlignLeft} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={t("block.narration")} subtitle={where}><BlockActions /></Header>
       <div className="space-y-2.5 px-3 py-3">
-        {scope && <p className="text-2xs text-muted-foreground">{t("inspector.narrationScope", {speaker: look.label})}</p>}
+        {scope && <p className="text-xs text-muted-foreground">{t("inspector.narrationScope", {speaker: look.label})}</p>}
         <Field label={t("inspector.text")} stacked>
           <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={4} />
         </Field>
         <Field label={t("inspector.convertDialogue")}>
           <CharacterField value={undefined} onChange={(value) => value && applySpeaker(value, index)} />
         </Field>
-        {scope && <p className="text-2xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>}
+        {scope && <p className="text-xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>}
       </div>
       <TextStyleSection index={index} text={block.text} />
     </>
@@ -342,7 +342,7 @@ function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: nu
             <TextArea value={text} onChange={(value) => commitText(index, sub, value ?? "", true)} rows={2} />
           </Field>
         ))}
-        <p className="text-2xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>
       </div>
       {block.texts.length > 0 && (
         <TextStyleSection
@@ -365,7 +365,7 @@ function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[])
   const update = (at: number, change: Partial<StoryArg>) => onChange(args.map((arg, index) => (index === at ? {...arg, ...change} : arg)));
   return (
     <div className="space-y-1.5">
-      <p className="text-2xs font-medium text-muted-foreground">{t("inspector.otherArgs")}</p>
+      <p className="text-xs font-medium text-muted-foreground">{t("inspector.otherArgs")}</p>
       {args.map((arg, at) => (
         <div key={at} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] items-center gap-1">
           <TextInput value={arg.name ?? ""} mono placeholder="—" onCommit={(value) => update(at, {name: value.trim() || undefined})} />
@@ -376,7 +376,7 @@ function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[])
       <button
         type="button"
         onClick={() => onChange([...args, {name: "key", raw: "value"}])}
-        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
       >
         <Plus className="size-3" strokeWidth={2} /> {t("inspector.addArg")}
       </button>
@@ -420,7 +420,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   return (
     <>
       {header}
-      {hint && <p className="px-3 pt-2.5 text-2xs leading-relaxed text-faint-foreground">{hint}</p>}
+      {hint && <p className="px-3 pt-2.5 text-xs leading-relaxed text-faint-foreground">{hint}</p>}
       <div className="space-y-2.5 px-3 py-3">
         {block.name === "if" || block.name === "elseif" ? (
           <Field label={paramLabel(t, "condition")} stacked>
@@ -434,7 +434,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
           main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
         )}
         {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "chapter" && (
-          <p className="text-2xs text-faint-foreground">{t("inspector.none")}</p>
+          <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
         {merge && <MergeCallout check={merge} from="command" />}
       </div>
@@ -598,7 +598,7 @@ function LabelInspector({block, index, where}: {block: LabelBlock; index: number
             {t("inspector.renameRefs", {count: references})}
           </label>
         )}
-        <p className="text-2xs leading-relaxed text-faint-foreground">{t("inspector.references", {count: references})} · {t("inspector.label", {name: block.name})}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("inspector.references", {count: references})} · {t("inspector.label", {name: block.name})}</p>
       </div>
     </>
   );

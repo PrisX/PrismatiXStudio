@@ -78,7 +78,7 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
       return (
         <span className="flex items-center gap-2">
           <SwitchInput value={(value ?? placeholder) === "true"} onCommit={(next) => onChange(String(next))} />
-          {value === undefined && placeholder !== undefined && <span className="text-2xs text-faint-foreground">{t("inspector.default", {value: valueLabel(t, placeholder)})}</span>}
+          {value === undefined && placeholder !== undefined && <span className="text-xs text-faint-foreground">{t("inspector.default", {value: valueLabel(t, placeholder)})}</span>}
         </span>
       );
     case "enum":
@@ -210,7 +210,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
             <ChevronDown className="size-3 shrink-0 text-faint-foreground" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="end" className={cn("glass-strong border-white/10 p-1.5", images ? "w-[420px]" : "w-80")}>
+        <PopoverContent align="end" className={cn("glass-strong border-white/10 p-1.5", images ? "w-[26.25rem]" : "w-80")}>
           <input
             autoFocus
             value={query}
@@ -258,7 +258,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
                     ) : (
                       <span className="flex aspect-video items-center justify-center bg-white/[0.04]"><ImageIcon className="size-4 text-faint-foreground" /></span>
                     )}
-                    <span className={cn("block truncate px-1.5 py-1 font-mono text-[10px] group-hover/asset:text-foreground", index === active ? "text-foreground" : "text-muted-foreground")}>{asset.name}</span>
+                    <span className={cn("block truncate px-1.5 py-1 font-mono text-xs group-hover/asset:text-foreground", index === active ? "text-foreground" : "text-muted-foreground")}>{asset.name}</span>
                   </button>
                 ))}
               </div>
@@ -275,7 +275,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
                   {audio && <AudioButton path={asset.path} />}
                   <button type="button" onClick={() => choose(asset.name)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{asset.name}</span>
-                    {asset.rel !== asset.name && <span className="truncate text-2xs text-faint-foreground">{asset.rel}</span>}
+                    {asset.rel !== asset.name && <span className="truncate text-xs text-faint-foreground">{asset.rel}</span>}
                     {asset.name === value && <Check className="size-3 text-blue" />}
                   </button>
                 </div>
@@ -350,7 +350,7 @@ function OptionsField({kind, value, onChange, read, placeholder}: {
     return (
       <div className="min-w-0 space-y-1">
         <TextInput value={shown} onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />
-        {note && <p className="text-2xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
+        {note && <p className="text-xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
       </div>
     );
   }
@@ -407,7 +407,7 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
           <span className={cn("truncate", !value && "text-faint-foreground")} style={{color: nameColorOf(current?.doc)}}>
             {value === "all" ? t("inspector.allCharacters") : current?.displayName ?? (value ? unquote(value) : "—")}
           </span>
-          {current && current.alias !== value && <span className="truncate font-mono text-2xs text-faint-foreground">{value}</span>}
+          {current && current.alias !== value && <span className="truncate font-mono text-xs text-faint-foreground">{value}</span>}
         </span>
       )}
     />
@@ -423,7 +423,7 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
   const [all, setAll] = useState(false);
   const character: CharacterInfo | undefined = alias ? findCharacter(characters, unquote(alias)) : undefined;
   const expressions = character?.doc?.expressions ?? [];
-  if (!alias) return <p className="text-2xs text-faint-foreground">{t("inspector.pickCharacterFirst")}</p>;
+  if (!alias) return <p className="text-xs text-faint-foreground">{t("inspector.pickCharacterFirst")}</p>;
   if (expressions.length === 0) return <TextInput value={value} mono onCommit={(next) => onChange(next || undefined)} placeholder={t("inspector.noExpressions")} />;
   const matches = (expression: (typeof expressions)[number]) => value !== undefined && (expression.name === value || expression.aliases.includes(value) || expression.id === value);
   // The chosen expression stays in view when the rest are folded away.
@@ -444,12 +444,12 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
             className={cn("group/expr overflow-hidden rounded-md border text-left transition", selected ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
           >
             <ExpressionThumb character={character} expression={written} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-[10px] group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{written}</span>
+            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-xs group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{written}</span>
           </button>
         );
       })}
       {shown.length < expressions.length && (
-        <button type="button" onClick={() => setAll(true)} className="col-span-4 h-7 rounded-md text-2xs text-blue hover:bg-white/[0.04]">
+        <button type="button" onClick={() => setAll(true)} className="col-span-4 h-7 rounded-md text-xs text-blue hover:bg-white/[0.04]">
           {t("inspector.allExpressions", {count: expressions.length})}
         </button>
       )}
@@ -580,7 +580,7 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => complete(variable.name)}
               className={cn(
-                "inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-mono text-2xs text-cat-system",
+                "inline-flex h-5 items-center gap-1 rounded-[5px] px-1.5 font-mono text-xs text-cat-system",
                 index === active ? "bg-cat-system/25 ring-1 ring-cat-system/50" : "bg-cat-system/10 hover:bg-cat-system/20",
               )}
             >
@@ -590,7 +590,7 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
           ))}
         </div>
       )}
-      {focused && scan.variables.length === 0 && <p className="text-2xs text-faint-foreground">{t("inspector.noVariables")}</p>}
+      {focused && scan.variables.length === 0 && <p className="text-xs text-faint-foreground">{t("inspector.noVariables")}</p>}
     </div>
   );
 }

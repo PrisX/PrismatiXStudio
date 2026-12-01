@@ -35,7 +35,7 @@ export function PlayButton() {
       >
         {status === "starting" ? <Loader2 className="size-3.5 animate-spin" /> : running ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 fill-current" />}
         {running ? t("action.stop") : t("action.play")}
-        <span className="ml-0.5 font-mono text-2xs opacity-55">F5</span>
+        <span className="ml-0.5 font-mono text-xs opacity-55">F5</span>
       </button>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -47,12 +47,12 @@ export function PlayButton() {
         <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuItem onSelect={() => void start()}>
             <Play /> {tp("menu.game")}
-            <span className="ml-auto text-2xs text-faint-foreground">{tp("menu.game.detail")}</span>
+            <span className="ml-auto text-xs text-faint-foreground">{tp("menu.game.detail")}</span>
             <ShortcutKeys shortcut="f5" />
           </DropdownMenuItem>
           <DropdownMenuItem disabled={!cursor} onSelect={() => cursor && void start({at: cursor})} title={cursor ? undefined : tp("preview.noCursor")}>
             <TextCursor /> {tp("menu.here")}
-            {cursor && <span className="ml-auto max-w-28 truncate font-mono text-2xs text-faint-foreground">{cursor}</span>}
+            {cursor && <span className="ml-auto max-w-28 truncate font-mono text-xs text-faint-foreground">{cursor}</span>}
             <ShortcutKeys shortcut="shift+f5" className={cursor ? undefined : "ml-auto"} />
           </DropdownMenuItem>
           <Tooltip>
@@ -68,7 +68,7 @@ export function PlayButton() {
             <TooltipTrigger asChild>
               <DropdownMenuItem onSelect={() => void start({mode: "live", at: cursor ?? undefined})}>
                 <FlaskConical /> {tp("menu.live")}
-                <span className="ml-auto text-2xs text-faint-foreground">{tp("menu.live.detail")}</span>
+                <span className="ml-auto text-xs text-faint-foreground">{tp("menu.live.detail")}</span>
               </DropdownMenuItem>
             </TooltipTrigger>
             <TooltipContent side="left" className="max-w-64">{tp("menu.live.tip")}</TooltipContent>

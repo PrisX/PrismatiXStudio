@@ -372,7 +372,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
         )}
       </div>
       {focusNode && (
-        <div className="mx-2 mb-1 flex h-7 items-center gap-1.5 rounded-md bg-blue/[0.08] pr-1 pl-2 text-2xs text-blue">
+        <div className="mx-2 mb-1 flex h-7 items-center gap-1.5 rounded-md bg-blue/[0.08] pr-1 pl-2 text-xs text-blue">
           <Focus className="size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate">{t("layers.focusOnly", {name: nodeName(focusNode)})}</span>
           <button type="button" onClick={onExitFocus} title={t("focus.exitHint")} className="flex h-5 items-center gap-1 rounded px-1.5 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
@@ -404,8 +404,8 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
             return (
               <div key={`section:${row.section}`} data-section={row.section} className="group/section flex h-7 items-center gap-1.5 pt-1.5 pr-1 pl-2 first:pt-0">
                 <span className={cn("size-1.5 shrink-0 rounded-full", active ? "bg-blue" : "bg-white/15")} />
-                <span className={cn("truncate text-2xs font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t(`layers.section.${row.section}`)}</span>
-                <span className="text-2xs text-faint-foreground tabular-nums">{row.count}</span>
+                <span className={cn("truncate text-xs font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t(`layers.section.${row.section}`)}</span>
+                <span className="text-xs text-faint-foreground tabular-nums">{row.count}</span>
                 {state && onPreviewSection && (
                   <Tooltip>
                     <TooltipTrigger asChild>

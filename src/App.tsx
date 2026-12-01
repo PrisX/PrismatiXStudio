@@ -13,6 +13,7 @@ import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {usePromptTurn} from "@/lib/onboarding";
 import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
+import {uiScaleCommands} from "@/lib/ui-scale";
 import {useNav} from "@/lib/nav";
 import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
 import {registerUndoElsewhere} from "@/lib/project/undo-hint";
@@ -113,6 +114,7 @@ function AppCommands() {
       run: () => openWhatsNew()},
     {id: "window.fullscreen", title: t("window.fullscreen"), icon: Maximize, shortcut: platform === "macos" ? "mod+ctrl+f" : "f11", allowInInput: true,
       group: t("palette.group.general"), run: () => void toggleFullscreen()},
+    ...uiScaleCommands({larger: t("uiScale.larger"), smaller: t("uiScale.smaller"), reset: t("uiScale.reset")}, t("palette.group.general")),
     {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
       run: () => useNav.getState().setPaletteOpen(true)},
     {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,

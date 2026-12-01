@@ -545,9 +545,17 @@ export const useProject = create<ProjectState>((set, get) => ({
       const diagnostics = result.records
         .filter((record) => record.severity === "error" || record.severity === "warning")
         .map((record) => toDiagnostic(root, record));
+      // Another project by now, or trust taken back meanwhile (checks are paused): this check no longer counts.
+      if (get().root !== root || get().codeTrust !== "trusted") {
+        if (get().root === root) set({validation: {state: "idle", at: null, valid: null}});
+        return;
+      }
       set({diagnostics, validation: {state: "done", at: Date.now(), valid: summary?.valid ?? !diagnostics.some((item) => item.severity === "error")}});
     } catch {
-      set((state) => ({validation: {...state.validation, state: "failed", at: Date.now()}}));
+      if (get().root !== root) return;
+      // Refused because the project is not trusted (any more): paused, not failed.
+      if (get().codeTrust !== "trusted") set({validation: {state: "idle", at: null, valid: null}});
+      else set((state) => ({validation: {...state.validation, state: "failed", at: Date.now()}}));
     }
   },
 }));

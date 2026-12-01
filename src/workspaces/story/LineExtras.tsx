@@ -131,7 +131,7 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggle}
               className={cn(
-                "inline-flex h-5 max-w-[160px] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-white/[0.1] hover:text-foreground",
+                "inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.1] hover:text-foreground",
                 kind === "expression" && "pl-0.5",
                 kind === "act" && "text-cat-stage",
                 open?.kind === kind && "bg-blue/15 text-blue ring-1 ring-blue/40",
@@ -197,7 +197,7 @@ export function DraftExtras({speaker, options}: {speaker: string; options: Story
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => kind && openLineExtras(kind)}
-            className="inline-flex h-5 max-w-[160px] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-2xs text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
+            className="inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-xs text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
           >
             {kind === "expression" && <ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />}
             <span className="truncate">{kind === "act" ? actLabel(tm, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : value}</span>
@@ -394,7 +394,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
             <button
               type="button"
               onClick={() => pick(undefined)}
-              className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
+              className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-xs text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
             >
               <X className="size-3" strokeWidth={2} />{t("extras.clear")}
             </button>
@@ -402,7 +402,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
           <ShortcutKeys shortcut={meta.shortcut} />
         </div>
         {form !== "dialogue" && !unavailable && (
-          <p className="flex gap-1.5 rounded-md bg-white/[0.04] px-2 py-1.5 text-2xs leading-snug text-muted-foreground">
+          <p className="flex gap-1.5 rounded-md bg-white/[0.04] px-2 py-1.5 text-xs leading-snug text-muted-foreground">
             <Split className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             {t("extras.splitNote", {speaker: look.label, written: speaker})}
           </p>
@@ -419,7 +419,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                   <>
                     <PositionGlyph value={item.value} className="scale-125" />
                     <span className="text-xs">{valueLabel(t, item.value)}</span>
-                    <span className="font-mono text-[10px] text-faint-foreground">{at + 1}</span>
+                    <span className="font-mono text-xs text-faint-foreground">{at + 1}</span>
                   </>
                 ), "flex h-14 flex-col items-center justify-center gap-1.5 rounded-md border"))}
               </div>
@@ -450,7 +450,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                       return option(item, at, (
                         <>
                           <ExpressionThumb character={character} expression={item.value} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-                          <span className="block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-[10px]">{item.value}</span>
+                          <span className="block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-xs">{item.value}</span>
                         </>
                       ), "overflow-hidden rounded-md border text-left");
                     }
@@ -458,7 +458,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                       return option(item, at, (
                         <>
                           <span className="min-w-0 flex-1 truncate">{actLabel(tm, item.value)}</span>
-                          <span className="truncate font-mono text-[10px] text-faint-foreground">{item.value}</span>
+                          <span className="truncate font-mono text-xs text-faint-foreground">{item.value}</span>
                         </>
                       ), "flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-xs");
                     }
@@ -493,10 +493,10 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                 </div>
               </>
             )}
-            <p className="px-1 text-2xs leading-snug text-faint-foreground">{hint}</p>
+            <p className="px-1 text-xs leading-snug text-faint-foreground">{hint}</p>
           </>
         )}
-        <p className="hairline-t px-1 pt-1.5 text-[10px] text-faint-foreground/80">{t("extras.keys")}</p>
+        <p className="hairline-t px-1 pt-1.5 text-xs text-faint-foreground">{t("extras.keys")}</p>
       </div>
     </FloatingPanel>
   );

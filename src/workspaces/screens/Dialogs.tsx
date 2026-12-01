@@ -64,7 +64,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
       <span className={cn("mt-0.5", selected ? "text-blue" : "text-muted-foreground")}>{icon}</span>
       <span className="min-w-0 space-y-0.5">
         <span className="block text-xs text-foreground">{title}</span>
-        <span className="block text-2xs leading-snug text-faint-foreground">{hint}</span>
+        <span className="block text-xs leading-snug text-faint-foreground">{hint}</span>
       </span>
     </button>
   );
@@ -91,7 +91,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
               <div className="grid grid-cols-4 gap-2">
                 {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}`), stock))}
               </div>
-              <p className="text-2xs leading-relaxed text-faint-foreground">{t("new.stockHint")}</p>
+              <p className="text-xs leading-relaxed text-faint-foreground">{t("new.stockHint")}</p>
             </section>
           )}
           {choice.kind === "starter" ? (
@@ -106,16 +106,16 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
                   className="field h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
                   aria-invalid={Boolean(error)}
                 />
-                <span className="font-mono text-2xs text-faint-foreground">Content/UI/{routeFileName(effectiveRoute)}.tsx</span>
+                <span className="font-mono text-xs text-faint-foreground">Content/UI/{routeFileName(effectiveRoute)}.tsx</span>
               </div>
-              {error ? <p className="text-2xs text-danger">{error}</p> : <p className="text-2xs text-faint-foreground">{t("new.routeHint")}</p>}
+              {error ? <p className="text-xs text-danger">{error}</p> : <p className="text-xs text-faint-foreground">{t("new.routeHint")}</p>}
             </label>
           ) : (
             <label className="flex items-start gap-2 text-xs text-muted-foreground">
               <Checkbox checked={visual} onCheckedChange={(value) => setVisual(value === true)} className="mt-0.5" />
               <span>
                 {t("new.visual")}
-                <span className="block text-2xs text-faint-foreground">{t("new.visualHint")}</span>
+                <span className="block text-xs text-faint-foreground">{t("new.visualHint")}</span>
               </span>
             </label>
           )}
@@ -176,7 +176,7 @@ export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: S
       <DialogContent className={cn(dialogClass, "sm:max-w-lg")}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("convert.title")}</DialogTitle>
-          <DialogDescription className="font-mono text-2xs">{entry.source}</DialogDescription>
+          <DialogDescription className="font-mono text-xs">{entry.source}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-xs leading-relaxed text-muted-foreground">
           <p>{t("convert.what")}</p>

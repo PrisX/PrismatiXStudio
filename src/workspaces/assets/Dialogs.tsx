@@ -35,15 +35,15 @@ export function PlanPreview({plan, root}: {plan: MovePlan; root: string}) {
   const characters = plan.jsonEdits.filter((edit) => edit.kind === "character");
   const portraits = plan.jsonEdits.filter((edit) => edit.kind === "portrait");
   const nothing = lines.length === 0 && plan.jsonEdits.length === 0 && plan.manifestChanges.length === 0 && plan.uiWarnings.length === 0;
-  if (nothing) return <p className="text-2xs leading-relaxed text-faint-foreground">{t("plan.nothing")}</p>;
+  if (nothing) return <p className="text-xs leading-relaxed text-faint-foreground">{t("plan.nothing")}</p>;
   return (
     <div className="space-y-2.5">
       {lines.length > 0 && (
         <div className="space-y-1">
-          <p className="text-2xs text-muted-foreground">{t("plan.storyLines", {count: lines.length, files: plan.storyEdits.size})}</p>
+          <p className="text-xs text-muted-foreground">{t("plan.storyLines", {count: lines.length, files: plan.storyEdits.size})}</p>
           <div className="well max-h-48 overflow-y-auto rounded-md p-1">
             {lines.slice(0, 120).map((line, index) => (
-              <div key={index} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)] gap-2 px-1.5 py-1 text-2xs">
+              <div key={index} className="grid grid-cols-[minmax(0,8.75rem)_minmax(0,1fr)] gap-2 px-1.5 py-1 text-xs">
                 <span className="truncate text-faint-foreground" title={rel(line.file)}>{rel(line.file).split("/").pop()}:{line.line}</span>
                 <span className="min-w-0 font-mono">
                   <span className="block truncate text-danger/80 line-through decoration-danger/40">{line.before}</span>
@@ -51,29 +51,29 @@ export function PlanPreview({plan, root}: {plan: MovePlan; root: string}) {
                 </span>
               </div>
             ))}
-            {lines.length > 120 && <p className="px-1.5 py-1 text-2xs text-faint-foreground">{t("health.more", {count: lines.length - 120})}</p>}
+            {lines.length > 120 && <p className="px-1.5 py-1 text-xs text-faint-foreground">{t("health.more", {count: lines.length - 120})}</p>}
           </div>
         </div>
       )}
       {(characters.length > 0 || portraits.length > 0) && (
-        <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <FileJson className="size-3 text-faint-foreground" />
           {t("plan.json", {characters: characters.length, portraits: portraits.length})}
         </p>
       )}
       {plan.manifestChanges.length > 0 && (
         <div className="space-y-0.5">
-          <p className="text-2xs text-muted-foreground">{t("plan.manifest")}</p>
+          <p className="text-xs text-muted-foreground">{t("plan.manifest")}</p>
           {plan.manifestChanges.slice(0, 12).map((change, index) => (
-            <p key={index} className="truncate font-mono text-2xs text-faint-foreground">{change.key}: {change.before} → {change.after}</p>
+            <p key={index} className="truncate font-mono text-xs text-faint-foreground">{change.key}: {change.before} → {change.after}</p>
           ))}
         </div>
       )}
       {plan.uiWarnings.length > 0 && (
         <div className="space-y-0.5 rounded-md border border-warning/25 bg-warning/8 p-2">
-          <p className="flex items-center gap-1.5 text-2xs text-warning"><AlertTriangle className="size-3" /> {t("plan.ui")}</p>
+          <p className="flex items-center gap-1.5 text-xs text-warning"><AlertTriangle className="size-3" /> {t("plan.ui")}</p>
           {plan.uiWarnings.slice(0, 8).map((warning, index) => (
-            <p key={index} className="truncate font-mono text-2xs text-muted-foreground">{rel(warning.file)} · {warning.literal}</p>
+            <p key={index} className="truncate font-mono text-xs text-muted-foreground">{rel(warning.file)} · {warning.literal}</p>
           ))}
         </div>
       )}
@@ -125,7 +125,7 @@ function RenameDialog({model, keyValue, onClose}: {model: AssetsModel; keyValue:
       <DialogContent className={cn(dialogClass, "sm:max-w-xl")}>
         <DialogHeader>
           <DialogTitle>{folder ? t("rename.folderTitle") : t("rename.title")}</DialogTitle>
-          <DialogDescription className="truncate font-mono text-2xs">{rel}</DialogDescription>
+          <DialogDescription className="truncate font-mono text-xs">{rel}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="flex items-center gap-0">
@@ -142,7 +142,7 @@ function RenameDialog({model, keyValue, onClose}: {model: AssetsModel; keyValue:
             />
             {extension && <span className="well flex h-8 items-center rounded-r-md border-l-0 px-2 font-mono text-xs text-faint-foreground">{extension}</span>}
           </div>
-          {error && !unchanged && <p className="text-2xs text-danger">{error}</p>}
+          {error && !unchanged && <p className="text-xs text-danger">{error}</p>}
           {plan && (
             <div className="space-y-2">
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -185,7 +185,7 @@ function MoveDialog({model, plan, label, onClose}: {model: AssetsModel; plan: Mo
           <DialogDescription>{label}</DialogDescription>
         </DialogHeader>
         {plan.conflicts.length > 0 && (
-          <p className="rounded-md bg-danger/10 px-3 py-2 text-2xs text-danger">{t("move.conflicts", {names: plan.conflicts.slice(0, 4).join(", ")})}</p>
+          <p className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">{t("move.conflicts", {names: plan.conflicts.slice(0, 4).join(", ")})}</p>
         )}
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox checked={update} onCheckedChange={(value) => setUpdate(value === true)} />
@@ -236,11 +236,11 @@ function DeleteDialog({model, keys, onClose}: {model: AssetsModel; keys: string[
           <DialogDescription>{t("delete.body", {files: summary.files})}</DialogDescription>
         </DialogHeader>
         <div className="well max-h-32 overflow-y-auto rounded-md p-2">
-          {keys.slice(0, 40).map((key) => <p key={key} className="truncate font-mono text-2xs text-muted-foreground">{relOf(model, key)}{isFolderKey(key) ? "/" : ""}</p>)}
-          {keys.length > 40 && <p className="text-2xs text-faint-foreground">{t("health.more", {count: keys.length - 40})}</p>}
+          {keys.slice(0, 40).map((key) => <p key={key} className="truncate font-mono text-xs text-muted-foreground">{relOf(model, key)}{isFolderKey(key) ? "/" : ""}</p>)}
+          {keys.length > 40 && <p className="text-xs text-faint-foreground">{t("health.more", {count: keys.length - 40})}</p>}
         </div>
         {summary.used > 0 && (
-          <p className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/8 px-3 py-2 text-2xs leading-relaxed text-muted-foreground">
+          <p className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/8 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
             {t("delete.used", {files: summary.used, places: summary.places})}
           </p>
@@ -295,8 +295,8 @@ function NewFolderDialog({model, parent, onClose}: {model: AssetsModel; parent: 
             }}
             className="field h-8 w-full rounded-md px-2.5 text-sm text-foreground outline-none placeholder:text-faint-foreground"
           />
-          {error && <p className="text-2xs text-danger">{error}</p>}
-          {name.trim() && !error && <p className="truncate font-mono text-2xs text-faint-foreground">{target}</p>}
+          {error && <p className="text-xs text-danger">{error}</p>}
+          {name.trim() && !error && <p className="truncate font-mono text-xs text-faint-foreground">{target}</p>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>{t("action.cancel")}</Button>
@@ -355,8 +355,8 @@ function RootList({items, onChange, options, missing, placeholder}: {
     <div className="space-y-1">
       {items.map((item, index) => (
         <div key={`${item}-${index}`} className="group flex h-7 items-center gap-1 rounded-md bg-white/[0.03] pr-0.5 pl-2">
-          <span className="w-4 shrink-0 font-mono text-2xs text-faint-foreground tabular-nums">{index + 1}</span>
-          <span className={cn("min-w-0 flex-1 truncate font-mono text-2xs", missing(item) ? "text-danger" : "text-muted-foreground")} title={missing(item) ? t("roots.missingFolder") : item}>{item}</span>
+          <span className="w-4 shrink-0 font-mono text-xs text-faint-foreground tabular-nums">{index + 1}</span>
+          <span className={cn("min-w-0 flex-1 truncate font-mono text-xs", missing(item) ? "text-danger" : "text-muted-foreground")} title={missing(item) ? t("roots.missingFolder") : item}>{item}</span>
           <IconButton icon={ArrowUp} label={t("roots.up")} disabled={index === 0} onClick={() => move(index, -1)} className="size-6" />
           <IconButton icon={ArrowDown} label={t("roots.down")} disabled={index === items.length - 1} onClick={() => move(index, 1)} className="size-6" />
           <IconButton icon={X} label={t("roots.remove")} onClick={() => onChange(items.filter((_, position) => position !== index))} className="size-6" />
@@ -400,7 +400,7 @@ function RootsDialog({model, onClose}: {model: AssetsModel; onClose(): void}) {
   const section = (title: ReactNode, body: ReactNode, hint?: string) => (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">{title}</div>
-      {hint && <p className="text-2xs leading-relaxed text-faint-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-relaxed text-faint-foreground">{hint}</p>}
       {body}
     </div>
   );
@@ -419,7 +419,7 @@ function RootsDialog({model, onClose}: {model: AssetsModel; onClose(): void}) {
                   <>
                     <CategoryGlyph category={category} />
                     <span className="text-xs text-foreground">{t(`category.${category}`)}</span>
-                    <code className="font-mono text-2xs text-faint-foreground">storyAssets.{category}</code>
+                    <code className="font-mono text-xs text-faint-foreground">storyAssets.{category}</code>
                   </>,
                   <RootList items={roots[category] ?? []} onChange={(list) => setRoots({...roots, [category]: list})} options={folders} missing={missing} placeholder={t("roots.add")} />,
                 )}
@@ -430,7 +430,7 @@ function RootsDialog({model, onClose}: {model: AssetsModel; onClose(): void}) {
             {section(
               <>
                 <span className="text-xs text-foreground">{t("roots.includes")}</span>
-                <code className="font-mono text-2xs text-faint-foreground">resourceIncludes</code>
+                <code className="font-mono text-xs text-faint-foreground">resourceIncludes</code>
                 {includes.length > 0 && <Pill>{includes.length}</Pill>}
               </>,
               <RootList items={includes} onChange={setIncludes} options={folders} missing={missing} placeholder={t("roots.addInclude")} />,

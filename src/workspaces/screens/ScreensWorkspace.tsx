@@ -3,8 +3,8 @@ import {showError} from "@/components/studio/error-toast";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
-  Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
+  Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, PenLine, Play, Plus,
+  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -23,7 +23,10 @@ import {usePlay} from "@/lib/play";
 import {useEditHistory, useHistoryHandle, type EditHistoryHandle} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
 import {basename, useDocument, useProject} from "@/lib/project/store";
-import {uiDataOf, useCompiledScreens, useScreenContract, type ScreenDiagnostic} from "@/lib/screens/client";
+import {isRestrictedScreen, uiDataOf, useCompiledScreens, useScreenContract, type ScreenDiagnostic} from "@/lib/screens/client";
+import {shownDiagnostics} from "@/lib/project/trust";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {PausedState} from "@/components/studio/paused-state";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
 import {listScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
 import {generateTsx} from "@/lib/screens/generate";
@@ -54,6 +57,10 @@ import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSh
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
+import {InfoTip} from "@/components/studio/info-tip";
+import {historyStep} from "@/lib/project/history";
+import {ejectStock} from "@/lib/screens/project";
+import {stockRoutes, type StockRoute} from "@/lib/screens/files";
 import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
@@ -288,7 +295,7 @@ export default function ScreensWorkspace() {
           revealLine={revealLine}
         />
       ) : (
-        <ScreensHome entries={entries} status={status} layouts={layouts} onOpen={open} onNew={() => setCreating(true)} />
+        <ScreensHome entries={entries} status={status} layouts={layouts} onOpen={open} onNew={() => setCreating(true)} onCreated={onCreated} />
       )}
       {creating && <NewScreenDialog onClose={() => setCreating(false)} onCreated={onCreated} />}
       {converting && <ConvertDialog entry={converting} animated={animatedOf(converting)} onClose={() => setConverting(null)} onConverted={() => setActiveKey(converting.key)} />}
@@ -304,6 +311,7 @@ function StatusPill({status}: {status: ScreenStatus}) {
 }
 
 function EntryThumbnail({entry, status, layout}: {entry: ScreenEntry; status: ScreenStatus; layout: StudioDocument | null | undefined}) {
+  const tp = useT(appBasics);
   const root = useProject((state) => state.root) ?? "";
   const revision = useProject((state) => state.revision);
   const compiled = useCompiledScreens((state) => state.entries[entry.path]);
@@ -318,22 +326,67 @@ function EntryThumbnail({entry, status, layout}: {entry: ScreenEntry; status: Sc
     return document ? importCanonical(document).document : null;
   }, [status, layout, compiled]);
   if (doc) return <ScreenThumbnail doc={doc} />;
+  // Not trusted: drawn once it is (the screen opens on the paused line), not a broken screen.
+  const paused = !compiled?.loading && isRestrictedScreen(compiled?.result);
   return (
-    <div className="checker flex aspect-video w-full items-center justify-center">
-      {compiled?.loading ? <Loader2 className="size-4 animate-spin text-faint-foreground" /> : <TriangleAlert className="size-4 text-faint-foreground" strokeWidth={1.75} />}
+    <div className="checker flex aspect-video w-full items-center justify-center" title={paused ? tp("restricted.screen") : undefined}>
+      {compiled?.loading ? <Loader2 className="size-4 animate-spin text-faint-foreground" />
+        : paused ? <ShieldAlert className="size-4 text-faint-foreground" strokeWidth={1.75} />
+        : <TriangleAlert className="size-4 text-faint-foreground" strokeWidth={1.75} />}
     </div>
   );
 }
 
-function ScreensHome({entries, status, layouts, onOpen, onNew}: {
+/** A built-in screen the project does not have yet: one click makes it the project's own (`prismatix eject ui <route>`). */
+function BuiltinCard({route, onCreated}: {route: StockRoute; onCreated(path: string, convert: boolean): void}) {
+  const t = useT(screens);
+  const [busy, setBusy] = useState(false);
+  const customize = async () => {
+    setBusy(true);
+    try {
+      const result = await historyStep(screensHistory, t("history.created", {route}), () => ejectStock(route));
+      if (result.error) throw new Error(result.error);
+      onCreated(result.path, true);
+    } catch (failure) {
+      showError(t("convert.failed"), failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card flex flex-col overflow-hidden rounded-lg">
+      <div className="flex h-12 w-full items-center gap-2.5 border-b border-edge px-3">
+        <IconTile icon={LayoutTemplate} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{t(`stock.${route}` as "stock.title")}</span>
+          <span className="block truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">{route}</span>
+        </span>
+        <Pill>{t("home.builtin.pill")}</Pill>
+      </div>
+      <div className="flex items-center justify-center p-3">
+        <Button size="sm" variant="secondary" className="w-full" disabled={busy} onClick={() => void customize()}>
+          {busy ? <Loader2 className="animate-spin" /> : <PenLine />}
+          {busy ? t("home.customizing") : t("home.customize")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
   entries: ScreenEntry[];
   status(entry: ScreenEntry): ScreenStatus;
   layouts: Record<string, StudioDocument | null>;
   onOpen(key: string): void;
   onNew(): void;
+  onCreated(path: string, convert: boolean): void;
 }) {
   const t = useT(screens);
-  const diagnostics = useProject((state) => state.diagnostics);
+  const manifest = useProject((state) => state.manifest);
+  const registered = Object.keys(manifest?.uiEntryPoints ?? {});
+  const builtin = stockRoutes.filter((route) => !registered.includes(route));
+  // None while checks are paused (not trusted): no count from before.
+  const diagnostics = useProject((state) => shownDiagnostics(state));
   const routes = entries.filter((entry) => entry.route);
   const components = entries.filter((entry) => entry.component);
   // Startup screens play through player.splashes, without a route.
@@ -353,8 +406,8 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
         <div className="flex h-12 w-full items-center gap-2.5 border-b border-edge px-3">
           <IconTile icon={entry.component ? Puzzle : LayoutTemplate} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{entry.route ? t(`stock.${entry.route}` as "stock.title") === `stock.${entry.route}` ? entry.label : t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
-            <span className="block truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">{entry.route ?? entry.source}</span>
+            <span className="block truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{entry.route ? t(`stock.${entry.route}` as "stock.title") === `stock.${entry.route}` ? entry.label : t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
+            <span className="block truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">{entry.route ?? entry.source}</span>
           </span>
           <StatusPill status={state} />
         </div>
@@ -362,7 +415,7 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
           {entry.exists ? <EntryThumbnail entry={entry} status={state} layout={layouts[entry.studioPath]} /> : <div className="checker aspect-video" />}
         </div>
         {problems.length > 0 && (
-          <div className="flex h-9 w-full items-center gap-2 border-t border-edge bg-surface px-3 text-2xs text-faint-foreground">
+          <div className="flex h-9 w-full items-center gap-2 border-t border-edge bg-surface px-3 text-xs text-faint-foreground">
             {errors > 0 && <Pill tone="danger"><CircleAlert className="size-3" />{errors}</Pill>}
             {errors === 0 && problems.length > 0 && <Pill tone="warning"><TriangleAlert className="size-3" />{problems.length}</Pill>}
           </div>
@@ -386,29 +439,42 @@ function ScreensHome({entries, status, layouts, onOpen, onNew}: {
           </EmptyState>
         ) : (
           <div className="mx-auto max-w-6xl space-y-8 px-6 py-6">
-            <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{t("home.intro")}</p>
             {routes.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.routes")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{routes.map(card)}</div>
+                <div className="flex items-center gap-1">
+                  <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.routes")}</h2>
+                  <InfoTip label={t("home.routes")}>{t("home.intro")}</InfoTip>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">{routes.map(card)}</div>
+              </section>
+            )}
+            {builtin.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-1">
+                  <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.builtin")}</h2>
+                  <InfoTip label={t("home.builtin")}>{t("home.builtin.hint")}</InfoTip>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
+                  {builtin.map((route) => <BuiltinCard key={route} route={route} onCreated={onCreated} />)}
+                </div>
               </section>
             )}
             {startup.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.startup")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{startup.map(card)}</div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">{startup.map(card)}</div>
               </section>
             )}
             {components.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.components")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{components.map(card)}</div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">{components.map(card)}</div>
               </section>
             )}
             {others.length > 0 && (
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.unregistered")}</h2>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] items-start gap-3">{others.map(card)}</div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">{others.map(card)}</div>
               </section>
             )}
           </div>
@@ -469,11 +535,12 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   revealLine: {line: number; nonce: number} | null;
 }) {
   const t = useT(screens);
+  const ta = useT(appBasics);
   const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root) ?? "";
   const manifest = useProject((state) => state.manifest);
   const revision = useProject((state) => state.revision);
-  const projectDiagnostics = useProject((state) => state.diagnostics);
+  const projectDiagnostics = useProject((state) => shownDiagnostics(state));
   const contract = useScreenContract((state) => state.contract);
   const editor = useScreenEditor();
   const {doc, editable, selection, settings} = editor;
@@ -779,7 +846,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
       (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
     const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined, ...(typeof item.hint === "string" ? {hint: item.hint} : {})}));
-    const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item));
+    // The paused stand-in (not trusted) is said once, on the canvas: it is not a problem of the screen.
+    const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item) &&
+      !isRestrictedScreen({diagnostics: [item]}));
     return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems] as ProblemItem[];
   }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems]);
 
@@ -1086,7 +1155,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   return (
     <>
       {/* Left: layers, insert, screens. */}
-      <Panel className="w-[236px] xl:w-[280px] shrink-0">
+      <Panel className="w-[14.75rem] xl:w-[17.5rem] shrink-0">
         <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
           <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
           <Segmented
@@ -1127,7 +1196,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         {/* On a small window the toolbar scrolls sideways instead of squeezing its buttons. */}
         <header className="hairline-b flex h-11 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
           <div className="flex min-w-0 items-center gap-2 pr-1">
-            <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{entry.route ?? entry.label}</span>
+            <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{entry.route ?? entry.label}</span>
             <StatusPill status={status} />
           </div>
           <ToolbarDivider />
@@ -1159,7 +1228,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
             <ToolbarDivider />
             <IconButton icon={ZoomOut} label={t("cmd.zoomOut")} shortcut="mod+-" onClick={() => useCanvasView.getState().zoomAt(0.8)} />
-            <button type="button" onClick={() => useCanvasView.getState().fit()} title={t("cmd.fit")} className="h-7 w-12 rounded-md font-mono text-2xs text-muted-foreground tabular-nums hover:bg-white/[0.07] hover:text-foreground">{Math.round(zoom * 100)}%</button>
+            <button type="button" onClick={() => useCanvasView.getState().fit()} title={t("cmd.fit")} className="h-7 w-12 rounded-md font-mono text-xs text-muted-foreground tabular-nums hover:bg-white/[0.07] hover:text-foreground">{Math.round(zoom * 100)}%</button>
             <IconButton icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onClick={() => useCanvasView.getState().zoomAt(1.25)} />
             <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
             <ToolbarDivider />
@@ -1224,6 +1293,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
           />
         ) : status === "missing" ? (
           <EmptyState icon={TriangleAlert} title={t("editor.missingTitle")} description={t("editor.missingBody", {file: entry.source})} />
+        ) : !compileState.loading && !doc && isRestrictedScreen(compileState) ? (
+          // Not trusted: a hand-written screen is drawn once it is (lib/project/trust.ts) - paused, not "compiling".
+          <div className="flex flex-1 items-center justify-center"><PausedState message={ta("restricted.screen")} /></div>
         ) : compileState.loading || !doc ? (
           compileState.diagnostics.some((item) => item.severity === "error") ? (
             <EmptyState icon={CircleAlert} title={t("editor.compileFailed")} description={t("editor.compileFailedBody")}>
@@ -1254,7 +1326,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       </Panel>
 
       {/* Right: inspector. */}
-      <Panel className="w-[248px] xl:w-[300px] shrink-0">
+      <Panel className="w-[15.5rem] xl:w-[18.75rem] shrink-0">
         <PanelHeader title={t("inspector.title")} subtitle={selection.length > 0 ? t("inspector.selected", {count: selection.length}) : undefined}>
           {selectedLine !== undefined && <IconButton icon={Code2} label={t("cmd.openAtLine")} onClick={() => void openExternally(tsxPath, selectedLine)} />}
         </PanelHeader>
@@ -1306,7 +1378,7 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
   const validation = useProject((state) => state.validation);
   return (
     <div className="hairline-t shrink-0">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-7 w-full items-center gap-2 px-3 text-2xs text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-7 w-full items-center gap-2 px-3 text-xs text-muted-foreground hover:text-foreground">
         {validation.state === "running" ? <Loader2 className="size-3 animate-spin" /> : diagnostics.length === 0 ? <span className="size-1.5 rounded-full bg-success" /> : null}
         {diagnostics.length === 0 ? t("problems.none") : (
           <>
@@ -1315,7 +1387,7 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
             <span>{t("problems.title")}</span>
           </>
         )}
-        <span className="ml-auto">{t("problems.hint")}</span>
+        {open && diagnostics.length > 0 && <span className="ml-auto">{t("problems.hint")}</span>}
       </button>
       {open && diagnostics.length > 0 && (
         <ul className="max-h-40 overflow-y-auto pb-1">
@@ -1324,19 +1396,19 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
               {item.severity === "error" ? <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" /> : <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warning" />}
               <button type="button" onClick={() => onPick(item)} className="min-w-0 flex-1 text-left">
                 <span className="text-foreground">{diagnosticHeadline(item)}</span>
-                {(diagnosticHint(item) ?? item.details) && <span className="block truncate text-2xs text-faint-foreground" title={item.details}>{diagnosticHint(item) ?? item.details}</span>}
+                {(diagnosticHint(item) ?? item.details) && <span className="block truncate text-xs text-faint-foreground" title={item.details}>{diagnosticHint(item) ?? item.details}</span>}
               </button>
               {item.fix && (
-                <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-2xs text-blue hover:bg-blue-soft">
+                <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-xs text-blue hover:bg-blue-soft">
                   <Wrench className="size-3" strokeWidth={1.75} />{item.fix.label}
                 </button>
               )}
               {item.reveal && (
-                <button type="button" onClick={item.reveal} className="flex shrink-0 items-center gap-0.5 text-2xs text-faint-foreground hover:text-foreground">
+                <button type="button" onClick={item.reveal} className="flex shrink-0 items-center gap-0.5 text-xs text-faint-foreground hover:text-foreground">
                   {t("action.openExtension")}<ArrowUpRight className="size-3" />
                 </button>
               )}
-              <button type="button" onClick={() => onOpenLine(item.line)} className="shrink-0 font-mono text-2xs text-faint-foreground hover:text-foreground">{item.code}{item.line ? `:${item.line}` : ""}</button>
+              <button type="button" onClick={() => onOpenLine(item.line)} className="shrink-0 font-mono text-xs text-faint-foreground hover:text-foreground">{item.code}{item.line ? `:${item.line}` : ""}</button>
             </li>
           ))}
         </ul>
@@ -1376,10 +1448,10 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="h-7 rounded-md px-2 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
+        <button type="button" className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
       </PopoverTrigger>
       <PopoverContent className="w-80 space-y-3 p-3" align="start">
-        <p className="text-2xs leading-relaxed text-faint-foreground">{t("preview.popoverHint")}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("preview.popoverHint")}</p>
         {paths.conditions.length === 0 && paths.texts.length === 0 && <p className="text-xs text-faint-foreground">{t("preview.nothing")}</p>}
         {paths.conditions.length > 0 && (
           <div className="space-y-1">
@@ -1388,7 +1460,7 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
               const on = current === undefined ? true : current === true || (typeof current === "number" && current !== 0);
               return (
                 <div key={path} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={path}>{path}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={path}>{path}</span>
                   <SwitchInput value={on} onCommit={(next) => setMock(path, next)} />
                 </div>
               );
@@ -1397,7 +1469,7 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
         )}
         {paths.texts.map((path) => (
           <label key={path} className="block space-y-1">
-            <span className="block truncate font-mono text-2xs text-muted-foreground">{path}</span>
+            <span className="block truncate font-mono text-xs text-muted-foreground">{path}</span>
             <input
               defaultValue={String(value(path) ?? "")}
               onBlur={(event) => setMock(path, event.target.value)}
@@ -1406,7 +1478,7 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
           </label>
         ))}
         {Object.keys(overrides).length > 0 && (
-          <button type="button" className="text-2xs text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
+          <button type="button" className="text-xs text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
         )}
       </PopoverContent>
     </Popover>

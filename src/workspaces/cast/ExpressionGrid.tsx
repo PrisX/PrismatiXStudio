@@ -112,7 +112,7 @@ export function ExpressionGrid({path, handle, usage, portraits, issues, onAddFil
         <div data-cast-search className="min-w-0 shrink">
           <SearchInput value={ui.expressionQuery} onChange={(value) => ui.set({expressionQuery: value})} placeholder={t("expressions.search")} className="w-56 max-w-full" />
         </div>
-        <span className="min-w-0 truncate whitespace-nowrap text-2xs text-faint-foreground tabular-nums">
+        <span className="min-w-0 truncate whitespace-nowrap text-xs text-faint-foreground tabular-nums">
           {query ? t("expressions.filtered", {shown: visible.length, total: doc.expressions.length}) : t("expressions.count", {count: doc.expressions.length})}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -167,7 +167,7 @@ export function ExpressionGrid({path, handle, usage, portraits, issues, onAddFil
             <button
               type="button"
               onClick={onAdd}
-              className="flex aspect-[3/4] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/12 text-2xs text-faint-foreground transition-colors hover:border-white/25 hover:text-foreground"
+              className="flex aspect-[3/4] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/12 text-xs text-faint-foreground transition-colors hover:border-white/25 hover:text-foreground"
             >
               <Plus className="size-4" strokeWidth={1.75} />
               {t("expressions.addTile")}
@@ -244,7 +244,7 @@ function ExpressionCard({index, expression, portraits, selected, primary, isDefa
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs text-foreground" title={expression.name}>{expression.name}</p>
               {size !== "s" && (
-                <p className="truncate font-mono text-2xs text-faint-foreground" title={expression.aliases.join(", ")}>
+                <p className="truncate font-mono text-xs text-faint-foreground" title={expression.aliases.join(", ")}>
                   {aliases.length > 0 ? aliases.join(" · ") : " "}
                 </p>
               )}

@@ -190,7 +190,7 @@ function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; 
         <span
           data-preview-status={status.kind}
           className={cn(
-            "absolute top-1.5 left-1.5 inline-flex h-[18px] items-center gap-1 rounded-full border px-1.5 text-2xs font-medium backdrop-blur-sm",
+            "absolute top-1.5 left-1.5 inline-flex h-[1.125rem] items-center gap-1 rounded-full border px-1.5 text-xs font-medium backdrop-blur-sm",
             tone === "engine" && "border-white/15 bg-black/55 text-white/80",
             tone === "sketch" && "border-white/10 bg-black/45 text-white/55",
             tone === "warning" && "border-warning/30 bg-black/60 text-warning",

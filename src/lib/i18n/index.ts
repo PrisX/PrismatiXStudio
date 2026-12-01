@@ -149,6 +149,15 @@ export function t<K extends string>(table: MessageTable<K>, key: K, values?: Rec
   return translate(table, useLocale.getState().locale, key, values);
 }
 
+/** A locale code in the Studio's language: "zh-TW" → 中文（台灣） / Chinese (Taiwan). */
+export function localeName(locale: string): string {
+  try {
+    return new Intl.DisplayNames([typeof document !== "undefined" && document.documentElement.lang || "zh-TW"], {type: "language"}).of(locale) ?? locale;
+  } catch {
+    return locale;
+  }
+}
+
 // Dates and numbers follow the Studio's language, not the system's.
 
 export function formatDate(value: number | Date, locale: Locale, options: Intl.DateTimeFormatOptions = {dateStyle: "medium", timeStyle: "short"}): string {

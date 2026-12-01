@@ -1149,7 +1149,7 @@ export function FlowCanvas({graph, labelScene, matches, faces, uiEntries, missin
             <div className="glass-strong pointer-events-auto absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full py-1 pr-1 pl-3 text-xs text-foreground animate-in fade-in-0 duration-150">
               <span className="size-1.5 rounded-full bg-blue" aria-hidden />
               {pickHint}
-              <span className="flex items-center gap-1 text-2xs text-faint-foreground"><ShortcutKeys shortcut="escape" />{t("pick.cancel")}</span>
+              <span className="flex items-center gap-1 text-xs text-faint-foreground"><ShortcutKeys shortcut="escape" />{t("pick.cancel")}</span>
               <button type="button" aria-label={t("dialog.cancel")} onClick={() => useFlowUi.getState().pick(null)} className="flex size-5 items-center justify-center rounded-full text-faint-foreground hover:bg-white/10 hover:text-foreground">
                 <X className="size-3" strokeWidth={1.75} />
               </button>

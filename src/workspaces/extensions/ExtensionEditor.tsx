@@ -13,6 +13,7 @@ import {cli, fs} from "@/lib/host/bridge";
 import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {checkProject} from "@/lib/engine-missing";
 import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
+import {pausedFor} from "@/lib/project/trust";
 import {useNav} from "@/lib/nav";
 import {
   extensionCapabilities, handlerStub, hasGameSide, isTypeScriptSource, scriptHandles, scriptTemplate, studioPermissions, usesTypeScript,
@@ -88,7 +89,8 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
     clearTimeout(typesTimer.current);
     typesTimer.current = setTimeout(() => {
       const root = useProject.getState().root;
-      if (!root) return;
+      // Runs the project's engine: paused (silently) while the project is not trusted.
+      if (!root || pausedFor(root)) return;
       void useProject.getState().saveAll()
         .then(() => cli.exec(["extension", "types", entry.rel, "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000}))
         .catch(() => undefined);
@@ -167,18 +169,18 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="truncate font-mono text-sm font-medium text-foreground">{manifest.id}</h2>
-            <span className="font-mono text-2xs text-faint-foreground">v{manifest.version}</span>
+            <span className="font-mono text-xs text-faint-foreground">v{manifest.version}</span>
             {entry.registered ? (
               <Pill tone="success"><Link2 className="size-3" />{t("ext.registered")}</Pill>
             ) : (
-              <button type="button" onClick={register} className="inline-flex h-[18px] items-center gap-1 rounded-full bg-warning/12 px-1.5 text-2xs font-medium text-warning hover:bg-warning/20">
+              <button type="button" onClick={register} className="inline-flex h-[1.125rem] items-center gap-1 rounded-full bg-warning/12 px-1.5 text-xs font-medium text-warning hover:bg-warning/20">
                 <Unlink className="size-3" />{t("ext.notRegistered")}
               </button>
             )}
             {errors > 0 ? <Pill tone="danger">{t("ext.errors", {count: errors})}</Pill> : warnings > 0 ? <Pill tone="warning">{t("ext.warnings", {count: warnings})}</Pill> : <Pill tone="success"><Check className="size-3" />{t("ext.valid")}</Pill>}
             {installedPackage && <Pill tone="blue"><PackageOpen className="size-3" />{tp("ext.package", {id: installedPackage.id})}</Pill>}
           </div>
-          <p className="truncate font-mono text-2xs text-faint-foreground">{entry.rel}{entry.entryPath && ` · ${entry.entryPath.slice(root.length + 1)}`}</p>
+          <p className="truncate font-mono text-xs text-faint-foreground">{entry.rel}{entry.entryPath && ` · ${entry.entryPath.slice(root.length + 1)}`}</p>
         </div>
         <Segmented
           value={tab}
@@ -211,10 +213,10 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         </DropdownMenu>
       </header>
       {!entry.registered && (
-        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-2xs text-warning">{t("ext.notRegistered.hint")}</div>
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-xs text-warning">{t("ext.notRegistered.hint")}</div>
       )}
       {installedPackage && (
-        <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-2xs text-blue">{tp("ext.package.hint")}</div>
+        <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-xs text-blue">{tp("ext.package.hint")}</div>
       )}
       {entry.registered && <UserFilesSection manifestRel={entry.rel} />}
       <ExportDialog open={exporting} onOpenChange={setExporting} manifestPath={entry.path} manifestRel={entry.rel} extensionId={manifest.id} />
@@ -309,7 +311,7 @@ function Declarations({manifest, issues, stories, scriptText, selected, onSelect
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono text-xs text-foreground">{item.id}</span>
-          <span className="block truncate text-2xs text-faint-foreground">
+          <span className="block truncate text-xs text-faint-foreground">
             {item.displayName ?? t("decl.params", {count: (item.parameters ?? []).length})}
             {kind === "command" && ` · ${t("decl.calls", {count: counts.get(item.id) ?? 0})}`}
           </span>
@@ -326,10 +328,10 @@ function Declarations({manifest, issues, stories, scriptText, selected, onSelect
         <div className="min-h-0 flex-1 overflow-auto p-1.5">
           <ListHeading label={t("decl.commands")} hint={t("decl.commands.hint")} onAdd={addCommand} addLabel={t("decl.addCommand")} />
           {commands.map((command, index) => row("command", command, index))}
-          {commands.length === 0 && <p className="px-2 pb-2 text-2xs text-faint-foreground">{t("decl.noCommands")}</p>}
+          {commands.length === 0 && <p className="px-2 pb-2 text-xs text-faint-foreground">{t("decl.noCommands")}</p>}
           <ListHeading label={t("decl.actions")} hint={t("decl.actions.hint")} onAdd={addAction} addLabel={t("decl.addAction")} />
           {actions.map((action, index) => row("action", action, index))}
-          {actions.length === 0 && <p className="px-2 pb-2 text-2xs text-faint-foreground">{t("decl.noActions")}</p>}
+          {actions.length === 0 && <p className="px-2 pb-2 text-xs text-faint-foreground">{t("decl.noActions")}</p>}
         </div>
       </div>
       <div className="min-w-0 flex-1 overflow-auto">
@@ -433,18 +435,18 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
             key={path}
             type="button"
             onClick={() => setActive(path)}
-            className={cn("h-6 rounded px-2 font-mono text-2xs", path === active ? "bg-white/[0.09] text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn("h-6 rounded px-2 font-mono text-xs", path === active ? "bg-white/[0.09] text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             {path.slice(dirname(entry.path).length + 1)}
           </button>
         ))}
-        <span className="ml-auto truncate text-2xs text-faint-foreground">
+        <span className="ml-auto truncate text-xs text-faint-foreground">
           {isTypeScriptSource(entry.entryPath) ? t("script.sandbox.ts") : t("script.sandbox")}
         </span>
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 px-2 text-2xs"
+          className="h-6 px-2 text-xs"
           disabled={checking}
           title={t("script.check.hint")}
           onClick={() => void checkProject()}
@@ -454,7 +456,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
         {active && <OpenExternalButton path={active} />}
       </div>
       {missing.length > 0 && active === entry.entryPath && (
-        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-2xs text-warning">
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-xs text-warning">
           {t("script.missingHandlers", {ids: missing.map((item) => item.id).join(", ")})}
         </div>
       )}
@@ -465,7 +467,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
               <button
                 type="button"
                 onClick={() => reveal(item)}
-                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-2xs hover:bg-white/[0.04]"
+                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-xs hover:bg-white/[0.04]"
               >
                 <CircleAlert className={cn("size-3 shrink-0 self-center", item.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
                 <span className="shrink-0 font-mono text-faint-foreground">
@@ -572,7 +574,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
                   </span>
                   <span className="min-w-0">
                     <span className="block font-mono text-xs text-foreground">{capability}</span>
-                    <span className="block text-2xs leading-snug text-faint-foreground">{t(`capability.${capability}`)}</span>
+                    <span className="block text-xs leading-snug text-faint-foreground">{t(`capability.${capability}`)}</span>
                   </span>
                 </button>
               );
@@ -623,7 +625,7 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
           <TextButton icon={Plus} onClick={() => set({schemaRevision: 2, studio: {entry: "studio.js", requiredStudioVersion: `>=${studioVersion}`}})}>
             {t("manifest.studio.add")}
           </TextButton>
-          <span className="text-2xs text-faint-foreground">{t("manifest.studio.addHint")}</span>
+          <span className="text-xs text-faint-foreground">{t("manifest.studio.addHint")}</span>
         </div>
         {fieldIssues("studio").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
       </Block>
@@ -668,7 +670,7 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
                   </span>
                   <span className="min-w-0">
                     <span className="block font-mono text-xs text-foreground">{permission}</span>
-                    <span className="block text-2xs leading-snug text-faint-foreground">{ts(`perm.${permission}`)}</span>
+                    <span className="block text-xs leading-snug text-faint-foreground">{ts(`perm.${permission}`)}</span>
                   </span>
                 </button>
               );
@@ -676,11 +678,11 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
           </div>
         </Field>
         <Field label={t("manifest.studio.contributes")} hint={t("manifest.studio.contributes.hint")} issues={fieldIssues("studio.contributes")}>
-          <dl className="well grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md px-3 py-2">
+          <dl className="well grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md px-3 py-2">
             {rows.map((row) => (
               <div key={row.label} className="contents">
-                <dt className="text-2xs leading-5 text-faint-foreground">{row.label}</dt>
-                <dd className="min-w-0 truncate font-mono text-2xs leading-5 text-muted-foreground" title={row.items.join("\n")}>{row.items.length > 0 ? row.items.join(" · ") : "—"}</dd>
+                <dt className="text-xs leading-5 text-faint-foreground">{row.label}</dt>
+                <dd className="min-w-0 truncate font-mono text-xs leading-5 text-muted-foreground" title={row.items.join("\n")}>{row.items.length > 0 ? row.items.join(" · ") : "—"}</dd>
               </div>
             ))}
           </dl>
@@ -696,9 +698,9 @@ function Field({label, hint, issues, children, wide}: {label: React.ReactNode; h
   const t = useT(messages);
   return (
     <div className={cn("min-w-0 space-y-1", wide && "col-span-2")}>
-      <span className="block text-2xs text-faint-foreground">{label}</span>
+      <span className="block text-xs text-faint-foreground">{label}</span>
       {children}
-      {hint && <p className="text-2xs leading-snug text-faint-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-faint-foreground">{hint}</p>}
       {issues?.map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
     </div>
   );

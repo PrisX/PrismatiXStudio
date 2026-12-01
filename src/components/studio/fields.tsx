@@ -6,9 +6,12 @@ import {cn, isImeKey} from "@/lib/utils";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Switch} from "@/components/ui/switch";
 import {ColorPicker, parseHex} from "./color-picker";
+import {FieldA11yContext, fieldIds, InfoTip, useFieldA11y} from "./info-tip";
 
 // Inspector fields. Every field is a label column plus a control; a field
-// whose value differs from the engine default shows a reset button.
+// whose value differs from the engine default shows a reset button. The
+// explanation (`hint`) sits behind an info mark beside the label and reaches
+// screen readers through aria-describedby on the control (info-tip.tsx).
 
 export function Field({label, children, hint, onReset, className, stacked}: {
   label: React.ReactNode;
@@ -18,31 +21,34 @@ export function Field({label, children, hint, onReset, className, stacked}: {
   className?: string;
   stacked?: boolean;
 }) {
+  const base = React.useId();
+  const ids = fieldIds(base, {description: Boolean(hint)});
+  const labelText = typeof label === "string" ? label : undefined;
   return (
-    <div className={cn(stacked ? "space-y-1.5" : "grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2", "group/field", className)}>
-      <div className="flex min-w-0 items-center gap-1">
-        <span className="truncate text-xs text-muted-foreground" title={typeof label === "string" ? label : undefined}>{label}</span>
-        {onReset && (
-          <button
-            type="button"
-            aria-label={translateNow(commonMessages, "a11y.reset")}
-            onClick={onReset}
-            className="text-faint-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100"
-          >
-            <RotateCcw className="size-3" />
-          </button>
-        )}
+    <FieldA11yContext.Provider value={ids}>
+      <div className={cn(stacked ? "space-y-1.5" : "grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2", "group/field", className)}>
+        <div className="flex min-w-0 items-center gap-0.5">
+          <span id={ids.labelId} className="truncate text-xs text-muted-foreground" title={labelText}>{label}</span>
+          {hint && <InfoTip label={labelText} descriptionId={ids.descriptionId} className="-ml-1">{hint}</InfoTip>}
+          {onReset && (
+            <button
+              type="button"
+              aria-label={translateNow(commonMessages, "a11y.reset")}
+              onClick={onReset}
+              className="-my-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-faint-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100"
+            >
+              <RotateCcw className="size-3" />
+            </button>
+          )}
+        </div>
+        <div className="min-w-0">{children}</div>
       </div>
-      <div className="min-w-0">
-        {children}
-        {hint && <p className="mt-1 text-2xs leading-snug text-faint-foreground">{hint}</p>}
-      </div>
-    </div>
+    </FieldA11yContext.Provider>
   );
 }
 
 export const inputClass =
-  "field h-7 w-full min-w-0 rounded-md px-2 text-xs text-foreground outline-none placeholder:text-faint-foreground disabled:opacity-50";
+  "field h-7 w-full min-w-0 rounded-md px-2 text-sm text-foreground outline-none placeholder:text-faint-foreground disabled:opacity-50";
 
 export const TextInput = React.forwardRef<HTMLInputElement, Omit<React.ComponentProps<"input">, "onChange" | "value"> & {
   value: string | undefined;
@@ -51,6 +57,7 @@ export const TextInput = React.forwardRef<HTMLInputElement, Omit<React.Component
   live?: boolean;
   mono?: boolean;
 }>(function TextInput({value, onCommit, live, mono, className, ...props}, ref) {
+  const a11y = useFieldA11y(props);
   const [draft, setDraft] = React.useState(value ?? "");
   React.useEffect(() => setDraft(value ?? ""), [value]);
   return (
@@ -75,6 +82,7 @@ export const TextInput = React.forwardRef<HTMLInputElement, Omit<React.Component
       }}
       className={cn(inputClass, mono && "font-mono", className)}
       {...props}
+      {...a11y}
     />
   );
 });
@@ -90,6 +98,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
   placeholder?: string;
   className?: string;
 }) {
+  const a11y = useFieldA11y();
   const [draft, setDraft] = React.useState(value === undefined ? "" : String(value));
   React.useEffect(() => setDraft(value === undefined ? "" : String(value)), [value]);
   const clamp = (input: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, input));
@@ -177,6 +186,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
   return (
     <div className={cn("field flex h-7 min-w-0 items-center rounded-md", scrubbing && "border-blue", className)}>
       <input
+        {...a11y}
         onPointerDown={scrub}
         value={draft}
         inputMode="decimal"
@@ -199,7 +209,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
           "cursor-ns-resize focus:cursor-text",
         )}
       />
-      {unit && <span className="pr-2 text-2xs text-faint-foreground">{unit}</span>}
+      {unit && <span className="pr-2 text-xs text-faint-foreground">{unit}</span>}
     </div>
   );
 }
@@ -245,7 +255,7 @@ export function DurationInput({value, onCommit, presets = [], placeholder, maxMs
               type="button"
               onClick={() => onCommit(formatDuration(preset))}
               className={cn(
-                "h-5 rounded border border-edge-strong bg-surface px-1.5 font-mono text-2xs tabular-nums text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground",
+                "h-5 rounded border border-edge-strong bg-surface px-1.5 font-mono text-xs tabular-nums text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground",
                 ms === preset && "border-edge-hover bg-surface-3 text-foreground",
               )}
             >
@@ -268,10 +278,11 @@ export function ColorInput({value, onCommit, alpha, placeholder, swatches}: {
   const shown = value ?? placeholder;
   const valid = parseHex(shown) !== null;
   const display = shown && !shown.startsWith("#") && valid ? `#${shown}` : shown;
+  const a11y = useFieldA11y();
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className={cn(inputClass, "flex items-center gap-2 text-left")}>
+        <button type="button" {...a11y} className={cn(inputClass, "flex items-center gap-2 text-left")}>
           <span className="checker size-4 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-white/15">
             <span className="block size-full" style={{background: valid ? display : "transparent"}} />
           </span>
@@ -286,9 +297,10 @@ export function ColorInput({value, onCommit, alpha, placeholder, swatches}: {
 }
 
 export function SwitchInput({value, onCommit, label}: {value: boolean | undefined; onCommit(value: boolean): void; label?: string}) {
+  const a11y = useFieldA11y(label ? {"aria-label": label} : undefined);
   return (
     <label className="flex h-7 items-center gap-2">
-      <Switch checked={value ?? false} onCheckedChange={onCommit} className="scale-90" />
+      <Switch checked={value ?? false} onCheckedChange={onCommit} {...a11y} />
       {label && <span className="text-xs text-muted-foreground">{label}</span>}
     </label>
   );
@@ -318,6 +330,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
+  const a11y = useFieldA11y();
   const selected = options.find((option) => option.value === value);
   const lowered = query.trim().toLowerCase();
   const filtered = lowered
@@ -336,7 +349,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn(inputClass, "flex items-center gap-1.5 text-left", className)}>
+        <button type="button" {...a11y} className={cn(inputClass, "flex items-center gap-1.5 text-left", className)}>
           {renderValue ? renderValue(selected, value) : (
             <>
               {selected?.icon}
@@ -389,7 +402,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
             >
               {option.icon}
               <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              {option.detail && <span className="shrink-0 text-2xs text-faint-foreground">{option.detail}</span>}
+              {option.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-faint-foreground">{option.detail}</span>}
               {option.value === value && <Check className="size-3 shrink-0 text-blue" />}
             </button>
           ))}

@@ -110,14 +110,14 @@ export default function ProjectWorkspace() {
   if (!root) return null;
   return (
     <>
-      <Panel className="w-[208px] xl:w-[280px] shrink-0">
+      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <PanelHeader title={t("workspace.title")}>
           <HistoryButtons history={history} />
         </PanelHeader>
         <PanelBody className="px-1.5 py-1">
           {groups.map((group) => (
             <div key={group.id} className="pb-2">
-              <p className="px-2 pt-2 pb-1 text-2xs font-medium tracking-wide text-faint-foreground">{group.label}</p>
+              <p className="px-2 pt-2 pb-1 text-xs font-medium tracking-wide text-faint-foreground">{group.label}</p>
               {sections.filter((section) => section.group === group.id).map((section) => {
                 const Icon = section.icon;
                 const index = sections.indexOf(section);
@@ -129,13 +129,13 @@ export default function ProjectWorkspace() {
                     onClick={() => open(section.id)}
                     aria-current={selected ? "page" : undefined}
                     className={cn(
-                      "group/nav flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-150",
+                      "group/nav flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150",
                       selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                     )}
                   >
                     <Icon className={cn("size-3.5 shrink-0", selected ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate">{t(`section.${section.id}`)}</span>
-                    <ShortcutKeys shortcut={`alt+${index + 1}`} className="opacity-0 transition-opacity group-hover/nav:opacity-100" />
+                    <ShortcutKeys shortcut={`alt+${index + 1}`} className="invisible group-hover/nav:visible group-focus-visible/nav:visible" />
                   </button>
                 );
               })}

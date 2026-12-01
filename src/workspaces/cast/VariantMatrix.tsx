@@ -163,7 +163,7 @@ export function VariantMatrix({info, handle, portraits}: {
 
   const header = (
     <div className="hairline-b flex h-10 shrink-0 items-center gap-2 px-3">
-      <span className="text-2xs text-faint-foreground">{t("variants.summary", {bodies: bodies.length, faces: faces.length, existing: existing.size})}</span>
+      <span className="text-xs text-faint-foreground">{t("variants.summary", {bodies: bodies.length, faces: faces.length, existing: existing.size})}</span>
       <div className="ml-auto flex items-center gap-1.5">
         <div className="w-44"><ImagePicker value={undefined} placeholder={t("variants.addBody")} onCommit={(value) => value && void addBody(value)} /></div>
         <div className="w-44"><ImagePicker value={undefined} placeholder={t("variants.addFace")} onCommit={(value) => value && void addFace(value)} /></div>
@@ -196,7 +196,7 @@ export function VariantMatrix({info, handle, portraits}: {
     <div className="flex min-h-0 flex-1 flex-col">
       {header}
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <table className="border-separate border-spacing-1 text-2xs">
+        <table className="border-separate border-spacing-1 text-xs">
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-transparent" />
@@ -287,20 +287,20 @@ export function VariantMatrix({info, handle, portraits}: {
                       <X className="size-3" strokeWidth={1.75} />
                     </button>
                   </div>
-                  <p className="truncate px-1.5 py-1 font-mono text-2xs text-muted-foreground">{aliasFor(body, face)}</p>
+                  <p className="truncate px-1.5 py-1 font-mono text-xs text-muted-foreground">{aliasFor(body, face)}</p>
                 </div>
               ))}
             </div>
-            {selected.length > 60 && <p className="mt-2 text-2xs text-faint-foreground">{t("variants.more", {count: selected.length - 60})}</p>}
+            {selected.length > 60 && <p className="mt-2 text-xs text-faint-foreground">{t("variants.more", {count: selected.length - 60})}</p>}
           </div>
         )}
       </div>
       <div className="hairline-t flex h-12 shrink-0 items-center gap-2 px-3">
-        <label className="flex items-center gap-2 text-2xs text-muted-foreground">
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <Checkbox checked={missing.length > 0 && missing.every((key) => chosen.has(key))} onCheckedChange={(checked) => toggle(missing, checked === true)} />
           {t("variants.allMissing", {count: missing.length})}
         </label>
-        <span className="ml-3 text-2xs text-faint-foreground">{t("variants.folder")}</span>
+        <span className="ml-3 text-xs text-faint-foreground">{t("variants.folder")}</span>
         <input value={folder} onChange={(event) => setFolder(event.target.value)} className={cn(inputClass, "w-64 font-mono")} spellCheck={false} />
         <div className="ml-auto flex items-center gap-2">
           {selected.length > 0 && <Pill tone="blue">{selected.length}</Pill>}

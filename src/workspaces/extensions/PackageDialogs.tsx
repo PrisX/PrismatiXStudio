@@ -158,11 +158,11 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                 {summary.description && <p className="text-xs leading-relaxed text-muted-foreground">{summary.description}</p>}
               </div>
             )}
-            <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
               <dt className="text-faint-foreground">{t("install.source")}</dt>
-              <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={summary.source}>{summary.source}</dd>
+              <dd className="truncate font-mono text-xs leading-5 text-muted-foreground" title={summary.source}>{summary.source}</dd>
               <dt className="text-faint-foreground">{t("install.size")}</dt>
-              <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={summary.sha256}>{formatSize(summary.size)} · SHA-256 {summary.sha256.slice(0, 16)}…</dd>
+              <dd className="truncate font-mono text-xs leading-5 text-muted-foreground" title={summary.sha256}>{formatSize(summary.size)} · SHA-256 {summary.sha256.slice(0, 16)}…</dd>
               {summary.license && <>
                 <dt className="text-faint-foreground">{t("install.license")}</dt>
                 <dd className="text-muted-foreground">{summary.license}</dd>
@@ -182,7 +182,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                 <ul className="space-y-1">
                   {summary.capabilities.map((capability) => (
                     <li key={capability} className="flex items-baseline gap-2 text-xs">
-                      <code className={cn("w-[84px] shrink-0 font-mono text-2xs", capability === "native" ? "text-danger" : "text-cat-system")}>{capability}</code>
+                      <code className={cn("w-[5.25rem] shrink-0 font-mono text-xs", capability === "native" ? "text-danger" : "text-cat-system")}>{capability}</code>
                       <span className="text-muted-foreground">
                         {(capabilities as readonly string[]).includes(capability) ? t(`cap.${capability as Capability}`) : capability}
                       </span>
@@ -190,7 +190,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                   ))}
                 </ul>
               )}
-              <p className="mt-2 text-2xs text-faint-foreground">
+              <p className="mt-2 text-xs text-faint-foreground">
                 {t("install.adds", {commands: summary.commands.length, actions: summary.actions.length})}
                 {summary.commands.length + summary.actions.length > 0 && (
                   <span className="font-mono">: {[...summary.commands, ...summary.actions].slice(0, 6).join(", ")}{summary.commands.length + summary.actions.length > 6 ? ", …" : ""}</span>
@@ -200,14 +200,14 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             )}
             {summary.studio && <StudioSideSummary studio={summary.studio} />}
 
-            <p className={cn("text-2xs", summary.compatible ? "text-faint-foreground" : "text-danger")}>
+            <p className={cn("text-xs", summary.compatible ? "text-faint-foreground" : "text-danger")}>
               {t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
             </p>
             {!summary.compatible && <IssueLine level="error">{t("install.incompatible")}</IssueLine>}
             {summary.conflicts.length > 0 && (
               <Callout tone="danger">
                 <p>{t("install.conflicts")}</p>
-                <ul className="mt-1 font-mono text-2xs">
+                <ul className="mt-1 font-mono text-xs">
                   {summary.conflicts.map((conflict) => <li key={`${conflict.kind}-${conflict.id}-${conflict.with}`}>{conflict.kind} {conflict.id} · {conflict.with}</li>)}
                 </ul>
               </Callout>
@@ -216,11 +216,11 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
               <Callout tone="danger" icon={Cpu}>
                 <p className="font-medium text-foreground">{t("native.title")}</p>
                 <p className="mt-1 leading-relaxed">{t("native.warning")}</p>
-                <dl className="mt-2 grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1">
+                <dl className="mt-2 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
                   <dt className="text-faint-foreground">{t("native.services")}</dt>
-                  <dd className="font-mono text-2xs leading-5 text-muted-foreground">{native.services.join(", ")}</dd>
+                  <dd className="font-mono text-xs leading-5 text-muted-foreground">{native.services.join(", ")}</dd>
                   <dt className="text-faint-foreground">{t("native.key")}</dt>
-                  <dd className="truncate font-mono text-2xs leading-5 text-muted-foreground" title={native.keyFingerprint}>
+                  <dd className="truncate font-mono text-xs leading-5 text-muted-foreground" title={native.keyFingerprint}>
                     {native.keyFingerprint ? `SHA-256 ${native.keyFingerprint.slice(0, 16)}…` : t("native.unsigned")}
                   </dd>
                   <dt className="pt-0.5 text-faint-foreground">{t("native.platforms")}</dt>
@@ -234,17 +234,17 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                     ))}
                   </dd>
                 </dl>
-                {native.installing.length === 0 && <p className="mt-1.5 text-2xs">{t("native.notThisComputer")}</p>}
+                {native.installing.length === 0 && <p className="mt-1.5 text-xs">{t("native.notThisComputer")}</p>}
                 {native.userFiles && native.userFiles.length > 0 && (
                   <div className="mt-2.5">
                     <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                       <FileKey className="size-3.5" strokeWidth={1.75} /> {t("native.userFiles")}
                     </p>
-                    <p className="mt-1 text-2xs leading-relaxed">{t("native.userFilesNote")}</p>
+                    <p className="mt-1 text-xs leading-relaxed">{t("native.userFilesNote")}</p>
                     <ul className="mt-1.5 space-y-1.5">
                       {native.userFiles.map((file) => (
                         <li key={`${file.platform}/${file.name}`}
-                          className={cn("text-2xs", !platforms.includes(file.platform) && "opacity-60")}>
+                          className={cn("text-xs", !platforms.includes(file.platform) && "opacity-60")}>
                           <span className="font-mono text-foreground">{file.name}</span>
                           <span className="text-faint-foreground"> · {(nativePlatforms as readonly string[]).includes(file.platform)
                             ? t(`platform.${file.platform as NativePlatform}`) : file.platform}</span>
@@ -256,7 +256,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                   </div>
                 )}
                 {native.previousKey && (
-                  <p className="mt-1.5 text-2xs font-medium">{t("native.keyChanged", {key: native.previousKey.slice(0, 16)})}</p>
+                  <p className="mt-1.5 text-xs font-medium">{t("native.keyChanged", {key: native.previousKey.slice(0, 16)})}</p>
                 )}
                 <label className="mt-2.5 flex items-start gap-2 text-xs text-foreground">
                   <Checkbox className="mt-px" checked={accepted} disabled={state.phase === "installing"}
@@ -266,8 +266,8 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
               </Callout>
             )}
             {summary.yanked && <IssueLine level="warning">{t("install.yanked", {reason: summary.yanked})}</IssueLine>}
-            {summary.installed && <p className="text-2xs text-muted-foreground">{t("install.replaces", {version: summary.installed.version})}</p>}
-            <p className="text-2xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : studioOnly ? t("install.safeStudio") : t("install.safe")}</p>
+            {summary.installed && <p className="text-xs text-muted-foreground">{t("install.replaces", {version: summary.installed.version})}</p>}
+            <p className="text-xs leading-relaxed text-faint-foreground">{native ? t("install.safeNative") : studioOnly ? t("install.safeStudio") : t("install.safe")}</p>
           </div>
         )}
 
@@ -345,12 +345,12 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
               <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                 <Check className="size-3.5 text-success" /> {result.id}@{result.version}
               </p>
-              <p className="truncate font-mono text-2xs text-muted-foreground" title={result.file}>{result.file}</p>
-              <p className="font-mono text-2xs text-faint-foreground">{t("export.files", {count: result.files.length, size: formatSize(result.size)})} · SHA-256 {result.sha256.slice(0, 16)}…</p>
+              <p className="truncate font-mono text-xs text-muted-foreground" title={result.file}>{result.file}</p>
+              <p className="font-mono text-xs text-faint-foreground">{t("export.files", {count: result.files.length, size: formatSize(result.size)})} · SHA-256 {result.sha256.slice(0, 16)}…</p>
             </div>
             {result.warnings.length > 0 && (
               <div className="space-y-1">
-                <p className="text-2xs text-faint-foreground">{t("export.warnings")}</p>
+                <p className="text-xs text-faint-foreground">{t("export.warnings")}</p>
                 {result.warnings.map((warning) => (
                   <IssueLine key={`${warning.code}-${warning.message}`} level="warning">
                     <span className="font-mono">{warning.code}</span> {warning.message}
@@ -371,7 +371,7 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
                 <Callout>{t("export.firstTime")}</Callout>
               </>
             )}
-            {hasMetadata && <p className="font-mono text-2xs text-faint-foreground">{metadataPath.slice(root.length + 1)}</p>}
+            {hasMetadata && <p className="font-mono text-xs text-faint-foreground">{metadataPath.slice(root.length + 1)}</p>}
             {error && <IssueLine level="error">{error}</IssueLine>}
           </div>
         )}
@@ -411,7 +411,7 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
     <div className="well rounded-lg px-3 py-2.5" data-testid="install-studio-side">
       <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground">
         <Blocks className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("studio.title")}
-        <span className="ml-auto font-mono text-2xs font-normal text-faint-foreground">Studio {studio.requiredStudioVersion}</span>
+        <span className="ml-auto font-mono text-xs font-normal text-faint-foreground">Studio {studio.requiredStudioVersion}</span>
       </p>
       {permissions.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t("studio.noPermissions")}</p>
@@ -419,7 +419,7 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
         <ul className="space-y-1">
           {permissions.map((permission) => (
             <li key={permission} className="flex items-baseline gap-2 text-xs">
-              <code className="w-[84px] shrink-0 font-mono text-2xs text-cat-system">{permission}</code>
+              <code className="w-[5.25rem] shrink-0 font-mono text-xs text-cat-system">{permission}</code>
               <span className="text-muted-foreground">
                 {permission === "project.read" || permission === "project.write" ? ts(`perm.${permission}`) : permission}
               </span>
@@ -428,7 +428,7 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
         </ul>
       )}
       {rows.length > 0 && (
-        <dl className="mt-2 grid grid-cols-[84px_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-2xs">
+        <dl className="mt-2 grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
           {rows.map((row) => (
             <div key={row.label} className="contents">
               <dt className="text-faint-foreground">{row.label}</dt>
@@ -437,7 +437,7 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
           ))}
         </dl>
       )}
-      <p className="mt-2 text-2xs leading-relaxed text-faint-foreground">{t("studio.consentNote")}</p>
+      <p className="mt-2 text-xs leading-relaxed text-faint-foreground">{t("studio.consentNote")}</p>
     </div>
   );
 }

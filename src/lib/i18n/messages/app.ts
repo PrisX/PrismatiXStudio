@@ -27,6 +27,10 @@ export const appBasics = defineMessages({
     "restricted.problems": "檢查已暫停：信任這個專案後才會檢查。",
     "restricted.pill": "檢查已暫停",
     "restricted.preview": "信任專案後才會顯示預覽。",
+    "restricted.ids": "信任專案後才會檢查存檔相容性。",
+    "restricted.platforms": "信任專案後才會檢查各平台的執行環境。",
+    "restricted.webPlayer": "信任專案後才會檢查網頁播放器。",
+    "restricted.packages": "信任專案後才會列出已安裝的擴充功能。",
     "restricted.cantTrust": "這個資料夾無法被信任：找不到它，或它所在的磁碟不記錄建立時間。",
 
     "prefs.trust": "信任的專案",
@@ -138,6 +142,8 @@ export const appBasics = defineMessages({
     "prefs.reset.confirm": "重設",
     "prefs.reset.done": "偏好設定已重設",
     "prefs.privacy": "Studio 不會傳送任何資料，只有檢查更新、以及你開啟擴充功能目錄時會連線。",
+    "prefs.privacy.label": "隱私",
+    "prefs.privacy.value": "不傳送任何資料",
 
     "location.remembered": "使用上次選擇的位置",
   },
@@ -163,6 +169,10 @@ export const appBasics = defineMessages({
     "restricted.problems": "Checks are paused until you trust this project.",
     "restricted.pill": "Checks paused",
     "restricted.preview": "The preview shows once you trust this project.",
+    "restricted.ids": "Save compatibility is checked once you trust this project.",
+    "restricted.platforms": "Platform runtimes are checked once you trust this project.",
+    "restricted.webPlayer": "The Web Player is checked once you trust this project.",
+    "restricted.packages": "Installed extensions are listed once you trust this project.",
     "restricted.cantTrust": "This folder can't be trusted: it wasn't found, or its disk keeps no creation time.",
 
     "prefs.trust": "Trusted projects",
@@ -274,6 +284,8 @@ export const appBasics = defineMessages({
     "prefs.reset.confirm": "Reset",
     "prefs.reset.done": "Preferences were reset",
     "prefs.privacy": "The Studio sends nothing anywhere, except the update check and the extension catalog when you open it.",
+    "prefs.privacy.label": "Privacy",
+    "prefs.privacy.value": "Sends nothing",
 
     "location.remembered": "Using the last location you picked",
   },

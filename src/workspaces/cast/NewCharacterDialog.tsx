@@ -160,9 +160,9 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
               {value: "folder", label: t("new.source.folder")},
             ]} />
           </Field>
-          {source === "empty" && <p className="pl-[96px] text-2xs text-faint-foreground">{t("new.emptyHint")}</p>}
+          {source === "empty" && <p className="pl-[6rem] text-xs text-faint-foreground">{t("new.emptyHint")}</p>}
           {source === "files" && (
-            <div ref={drop.ref} {...drop.props} className="relative ml-[96px]">
+            <div ref={drop.ref} {...drop.props} className="relative ml-[6rem]">
               <button
                 type="button"
                 onClick={() => void chooseFiles()}
@@ -171,7 +171,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
                 <FilePlus2 className="size-4" strokeWidth={1.5} />
                 {items.length > 0 ? t("new.filesChosen", {count: items.length}) : t("bulk.dropOrChoose")}
                 {items.length > 0 && (
-                  <span className="line-clamp-2 text-2xs text-faint-foreground">{items.slice(0, 8).map(incomingName).join(" · ")}{items.length > 8 ? " …" : ""}</span>
+                  <span className="line-clamp-2 text-xs text-faint-foreground">{items.slice(0, 8).map(incomingName).join(" · ")}{items.length > 8 ? " …" : ""}</span>
                 )}
               </button>
               <DropHint active={drop.active} label={t("drop.newCharacter")} />
@@ -179,7 +179,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
             </div>
           )}
           {source === "folder" && (
-            <div className="ml-[96px] flex items-center gap-1.5">
+            <div className="ml-[6rem] flex items-center gap-1.5">
               <Picker
                 className="min-w-0 flex-1"
                 value={folder}
@@ -193,7 +193,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
             </div>
           )}
           {source === "folder" && folder && (
-            <p className="ml-[96px] text-2xs text-faint-foreground">
+            <p className="ml-[6rem] text-xs text-faint-foreground">
               {t("new.folderHint", {count: files.filter((file) => file.kind === "file" && dirname(file.path) === join(root, folder) && (fileKind(file.path) === "image" || fileKind(file.path) === "portrait")).length})}
             </p>
           )}

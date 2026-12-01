@@ -51,14 +51,14 @@ function EdgeRow({graph, edge, incoming}: {graph: FlowGraph; edge: GraphEdge; in
       <Icon className={cn("size-3.5 shrink-0", edge.kind === "choice" ? "text-cat-flow" : "text-muted-foreground", edge.broken && "text-danger")} strokeWidth={1.75} />
       <span className="min-w-0 flex-1">
         {edge.kind === "choice" && edge.text !== undefined && <span className="block truncate text-xs text-foreground">{edge.text}</span>}
-        <span className={cn("block truncate text-2xs", edge.broken ? "text-danger" : "text-muted-foreground")}>
+        <span className={cn("block truncate text-xs", edge.broken ? "text-danger" : "text-muted-foreground")}>
           {!incoming && <ArrowRight className="mr-0.5 inline size-3 align-[-2px]" strokeWidth={1.75} aria-hidden />}
           {other}
           {edge.next && <span className="ml-1 font-mono text-faint-foreground">next</span>}
         </span>
       </span>
-      {(edge.condition || edge.conditional) && <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-[10px] text-faint-foreground">if</span>}
-      <span className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground">{edge.line}</span>
+      {(edge.condition || edge.conditional) && <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-xs text-faint-foreground">if</span>}
+      <span className="shrink-0 font-mono text-xs tabular-nums text-faint-foreground">{edge.line}</span>
     </button>
   );
 }
@@ -67,7 +67,7 @@ function Stat({label, value}: {label: string; value: string | number}) {
   return (
     <div className="rounded-md bg-white/[0.035] px-2 py-1.5">
       <div className="font-mono text-sm tabular-nums text-foreground">{value}</div>
-      <div className="text-2xs text-faint-foreground">{label}</div>
+      <div className="text-xs text-faint-foreground">{label}</div>
     </div>
   );
 }
@@ -123,7 +123,7 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
           </Field>
         )}
         <Field label={t("scene.file")}>
-          <div className="truncate font-mono text-2xs text-faint-foreground" title={scene.path}>{basename(scene.path)}</div>
+          <div className="truncate font-mono text-xs text-faint-foreground" title={scene.path}>{basename(scene.path)}</div>
         </Field>
         <div className="flex flex-wrap gap-1.5 pt-1">
           <button type="button" onClick={() => openInStory(scene.id)} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90">
@@ -153,7 +153,7 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
       {problems.length > 0 && (
         <div className="mx-3 mb-3 space-y-1 rounded-md bg-danger/[0.07] p-2">
           {problems.map((problem) => (
-            <p key={problem.id} className={cn("flex items-start gap-1.5 text-2xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
+            <p key={problem.id} className={cn("flex items-start gap-1.5 text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
               <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
               {t(`problem.${problem.kind}` as const, {name: problem.name ?? ""})}
             </p>
@@ -170,12 +170,12 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
         {speakerFaces.faces.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {speakerFaces.faces.map((face) => (
-              <span key={face.name} className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white/[0.05] pr-2 pl-0.5 text-2xs text-muted-foreground">
-                <span className="size-[18px] rounded-full" style={{background: face.color ?? "oklch(0.72 0.02 285)"}} />
+              <span key={face.name} className="inline-flex h-6 items-center gap-1.5 rounded-full bg-white/[0.05] pr-2 pl-0.5 text-xs text-muted-foreground">
+                <span className="size-[1.125rem] rounded-full" style={{background: face.color ?? "oklch(0.72 0.02 285)"}} />
                 {face.name}
               </span>
             ))}
-            {speakerFaces.extra > 0 && <span className="text-2xs text-faint-foreground">+{speakerFaces.extra}</span>}
+            {speakerFaces.extra > 0 && <span className="text-xs text-faint-foreground">+{speakerFaces.extra}</span>}
           </div>
         )}
       </Section>
@@ -188,20 +188,20 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
             <IconButton icon={ArrowDown} label={t("scene.moveDown")} disabled={position >= chapter.scenes.length - 1} onClick={() => void moveSceneTo(scene.id, chapter.id, position + 1, chapter.title)} />
             <IconButton icon={Plus} label={t("scene.newAfter")} onClick={() => openDialog({kind: "newScene", chapterId: chapter.id, after: scene.id})} />
           </div>
-          <p className="text-2xs leading-snug text-faint-foreground">{t("scene.orderHint")}</p>
+          <p className="text-xs leading-snug text-faint-foreground">{t("scene.orderHint")}</p>
         </Section>
       )}
 
       <Section title={`${t("scene.labels")} · ${scene.labels.length}`} defaultOpen={scene.labels.length <= 12}>
-        {scene.sections.filter((section) => section.label !== null).length === 0 && <p className="text-2xs text-faint-foreground">{t("scene.none")}</p>}
+        {scene.sections.filter((section) => section.label !== null).length === 0 && <p className="text-xs text-faint-foreground">{t("scene.none")}</p>}
         <div className="-mx-1.5">
           {scene.sections.filter((section) => section.label !== null).map((section, position) => (
             <div key={section.label} className="group/label flex h-7 items-center gap-2 rounded-md px-1.5 hover:bg-white/[0.05]">
               <button type="button" onClick={() => openInStory(scene.id, {label: section.label!, line: section.line})} className="min-w-0 flex-1 truncate text-left font-mono text-xs text-cat-flow">
                 *{section.label}
               </button>
-              {required.has(section.label!) && <span className="text-[10px] text-cat-flow">{t("scene.required")}</span>}
-              <span className="font-mono text-[10px] tabular-nums text-faint-foreground">{section.line}</span>
+              {required.has(section.label!) && <span className="text-xs text-cat-flow">{t("scene.required")}</span>}
+              <span className="font-mono text-xs tabular-nums text-faint-foreground">{section.line}</span>
               {index && (position > 0 || scene.sections[0]?.hasContent) && (
                 <IconButton
                   icon={Scissors}
@@ -216,12 +216,12 @@ function SceneInspector({graph, scene, faces, uiEntry}: {graph: FlowGraph; scene
       </Section>
 
       <Section title={`${t("scene.outgoing")} · ${outgoing.length}`}>
-        {outgoing.length === 0 ? <p className="text-2xs text-faint-foreground">{t("scene.none")}</p> : (
+        {outgoing.length === 0 ? <p className="text-xs text-faint-foreground">{t("scene.none")}</p> : (
           <div className="-mx-1.5">{outgoing.map((edge) => <EdgeRow key={edge.id} graph={graph} edge={edge} />)}</div>
         )}
       </Section>
       <Section title={`${t("scene.incoming")} · ${incoming.length}`}>
-        {incoming.length === 0 ? <p className="text-2xs text-faint-foreground">{t("scene.none")}</p> : (
+        {incoming.length === 0 ? <p className="text-xs text-faint-foreground">{t("scene.none")}</p> : (
           <div className="-mx-1.5">{incoming.slice(0, 200).map((edge) => <EdgeRow key={edge.id} graph={graph} edge={edge} incoming />)}</div>
         )}
       </Section>
@@ -267,10 +267,10 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
           <span className="text-sm font-medium">{t(`edge.${edge.kind}` as const)}</span>
           {edge.next && <Pill>{t("edge.next")}</Pill>}
           {edge.conditional && <Pill tone="warning">{t("edge.conditional")}</Pill>}
-          <span className="ml-auto font-mono text-2xs text-faint-foreground">{t("edge.line", {line: edge.line})}</span>
+          <span className="ml-auto font-mono text-xs text-faint-foreground">{t("edge.line", {line: edge.line})}</span>
         </div>
         {edge.broken && (
-          <p className="flex items-start gap-1.5 rounded-md bg-danger/10 p-2 text-2xs text-danger">
+          <p className="flex items-start gap-1.5 rounded-md bg-danger/10 p-2 text-xs text-danger">
             <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             {edge.broken === "after-last" ? t("edge.brokenAfterLast") : t("edge.broken", {name: edge.brokenName ?? ""})}
           </p>
@@ -278,7 +278,7 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
         <Field label={t("edge.from")}>
           <button type="button" onClick={() => select({type: "scene", id: scene.id})} className="flex w-full min-w-0 items-center gap-1.5 truncate rounded-md text-left text-xs text-foreground hover:text-foreground">
             <span className="truncate">{scene.title}</span>
-            {edge.sourceSection && <span className="font-mono text-2xs text-cat-flow">*{edge.sourceSection}</span>}
+            {edge.sourceSection && <span className="font-mono text-xs text-cat-flow">*{edge.sourceSection}</span>}
           </button>
         </Field>
         <Field label={t("edge.to")}>
@@ -312,7 +312,7 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
           <Field label={t("edge.insideIf")}>
             <div className="space-y-1">
               {enclosing.map((item) => (
-                <button key={item.line} type="button" onClick={() => openInStory(scene.id, {line: item.line})} className="flex w-full items-center gap-1.5 truncate text-left font-mono text-2xs text-muted-foreground hover:text-foreground">
+                <button key={item.line} type="button" onClick={() => openInStory(scene.id, {line: item.line})} className="flex w-full items-center gap-1.5 truncate text-left font-mono text-xs text-muted-foreground hover:text-foreground">
                   <GitBranch className="size-3 shrink-0 text-cat-flow" strokeWidth={1.75} />
                   <span className="truncate">{item.kind === "else" ? `else (${item.condition})` : `${item.kind} ${item.condition}`}</span>
                 </button>
@@ -320,7 +320,7 @@ function EdgeInspector({graph, edge, variables}: {graph: FlowGraph; edge: GraphE
             </div>
           </Field>
         )}
-        {locales.length > 1 && <p className="text-2xs leading-snug text-faint-foreground">{t("edge.locales", {locale: defaultLocale})}</p>}
+        {locales.length > 1 && <p className="text-xs leading-snug text-faint-foreground">{t("edge.locales", {locale: defaultLocale})}</p>}
         <div className="flex flex-wrap gap-1.5 pt-1">
           <button type="button" onClick={() => openInStory(scene.id, {line: edge.line})} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-white/[0.07] px-2.5 text-xs text-foreground hover:bg-white/[0.11]">
             <ExternalLink className="size-3.5" strokeWidth={1.75} />{t("edge.open")}
@@ -400,7 +400,7 @@ function ChapterInspector({graph, chapterId}: {graph: FlowGraph; chapterId: stri
               }}
               className="flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-white/[0.05]"
             >
-              <span className="w-5 shrink-0 text-right font-mono text-[10px] tabular-nums text-faint-foreground">{position + 1}</span>
+              <span className="w-5 shrink-0 text-right font-mono text-xs tabular-nums text-faint-foreground">{position + 1}</span>
               <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
               {scene.entry && <Play className="size-3 fill-current text-blue" strokeWidth={1.75} />}
               {scene.endsStory && <Flag className="size-3 text-cat-effect" strokeWidth={1.75} />}
@@ -425,7 +425,7 @@ function LabelInspector({graph, sceneId, labelKey}: {graph: FlowGraph; sceneId: 
       <div className="space-y-2.5 px-3 pt-3 pb-3">
         <div className="font-mono text-sm text-cat-flow">{section.label ? `*${section.label}` : t("node.top")}</div>
         <Field label={t("label.title")}>
-          <span className="font-mono text-2xs text-faint-foreground">{t("label.line", {line: section.line})}</span>
+          <span className="font-mono text-xs text-faint-foreground">{t("label.line", {line: section.line})}</span>
         </Field>
         <div className="flex flex-wrap gap-1.5 pt-1">
           <button type="button" onClick={() => openInStory(sceneId, {label: section.label ?? undefined, line: section.line})} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:opacity-90">
@@ -473,7 +473,7 @@ function Legend() {
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
       {items.map((item) => (
-        <div key={item.label} className="flex items-center gap-2 text-2xs text-muted-foreground">
+        <div key={item.label} className="flex items-center gap-2 text-xs text-muted-foreground">
           <svg width="28" height="8" aria-hidden className="shrink-0">
             <line x1="1" y1="4" x2="27" y2="4" stroke={item.stroke} strokeWidth="1.5" strokeDasharray={item.dash} strokeLinecap="round" />
           </svg>
@@ -507,7 +507,7 @@ export function Inspector({graph, labelScene, faces, uiEntries, variables}: {
     <div>
       <EmptyState icon={MousePointerClick} title={t("inspector.none.title")} description={t("inspector.none.body")} className="py-8" />
       <Section title={t("inspector.tips")}>
-        <ul className="space-y-1.5 text-2xs text-muted-foreground">
+        <ul className="space-y-1.5 text-xs text-muted-foreground">
           <li className="flex items-center gap-2"><Spline className="size-3.5 text-faint-foreground" strokeWidth={1.75} />{t("inspector.tip.connect")}</li>
           <li className="flex items-center gap-2"><ExternalLink className="size-3.5 text-faint-foreground" strokeWidth={1.75} />{t("inspector.tip.open")}</li>
           {!labelScene && <li className="flex items-center gap-2"><Move className="size-3.5 text-faint-foreground" strokeWidth={1.75} />{t("inspector.tip.move")}</li>}

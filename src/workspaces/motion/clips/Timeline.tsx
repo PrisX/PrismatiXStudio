@@ -75,7 +75,7 @@ function Ruler({doc, zoom, width, onScrub}: {doc: MotionDoc; zoom: number; width
     const isMajor = Math.abs(time / major - Math.round(time / major)) < 1e-6;
     ticks.push(
       <span key={index} className={cn("absolute bottom-0 w-px", isMajor ? "h-2.5 bg-white/30" : "h-1.5 bg-white/12")} style={{left: xOf(time, zoom)}}>
-        {isMajor && <span className="absolute bottom-3 left-1 font-mono text-[10px] text-faint-foreground tabular-nums whitespace-nowrap">{formatTime(doc, time)}</span>}
+        {isMajor && <span className="absolute bottom-3 left-1 font-mono text-xs text-faint-foreground tabular-nums whitespace-nowrap">{formatTime(doc, time)}</span>}
       </span>,
     );
   }
@@ -99,7 +99,7 @@ function Playhead({zoom, height, scroller}: {zoom: number; height: number; scrol
   }, [left, playing, scroller]);
   return (
     <div className="pointer-events-none absolute top-0 z-20 w-px bg-blue" style={{left, height}}>
-      <span className="absolute -top-px -left-[5px] h-3 w-[11px] rounded-b-[3px] bg-blue" />
+      <span className="absolute -top-px -left-[0.3125rem] h-3 w-[0.6875rem] rounded-b-[3px] bg-blue" />
     </div>
   );
 }
@@ -127,7 +127,7 @@ function KeyDiamond({x, selected, tone, step, kind, data, title}: {
       <span
         className={cn(
           "pointer-events-none block rotate-45 rounded-[2px] border transition-colors duration-150",
-          kind === "summary" ? "size-[7px]" : "size-[9px]",
+          kind === "summary" ? "size-[0.4375rem]" : "size-[0.5625rem]",
           step ? "rounded-none" : "",
           selected ? "border-blue bg-blue shadow-[0_0_0_3px_var(--blue-soft)]" : "border-current bg-current/35",
         )}
@@ -181,7 +181,7 @@ function PropertyValue({doc, layer, property, time}: {doc: MotionDoc; layer: Mot
   }
   if (property === "tint") {
     return (
-      <div className="w-[96px]">
+      <div className="w-[6rem]">
         <ColorInput value={tintToHex(value as Tint)} onCommit={(hex) => {
           const tint = hexToTint(hex);
           if (tint) commit(tint);
@@ -200,7 +200,7 @@ function PropertyValue({doc, layer, property, time}: {doc: MotionDoc; layer: Mot
       min={min}
       max={max}
       onCommit={(next) => next !== undefined && commit(property === "frame" ? Math.round(next) : next)}
-      className="h-6 w-[96px]"
+      className="h-6 w-[6rem]"
     />
   );
 }
@@ -508,7 +508,7 @@ export function Timeline() {
           <span className="text-foreground">{formatTime(doc, time)}</span>
           <span className="text-faint-foreground">/ {formatTime(doc, duration)}</span>
           {playing && speed !== 1 && (
-            <span className="ml-1 flex items-center gap-0.5 self-center text-2xs text-muted-foreground">
+            <span className="ml-1 flex items-center gap-0.5 self-center text-xs text-muted-foreground">
               {speed > 0 ? <FastForward className="size-3" strokeWidth={1.75} aria-hidden /> : <Rewind className="size-3" strokeWidth={1.75} aria-hidden />}
               {Math.abs(speed)}×
             </span>
@@ -526,7 +526,7 @@ export function Timeline() {
         <ToolbarDivider />
         <IconButton icon={Diamond} label={t("key.add")} shortcut="k" onClick={addKeyAtPlayhead} className={cn(keyCountAtPlayhead > 0 && "text-blue")} />
         <IconButton icon={Trash2} label={t("key.delete")} shortcut="delete" tone="danger" disabled={selectedKeys.length === 0 && !selectedMarker} onClick={deleteSelection} />
-        <span className="text-2xs text-faint-foreground tabular-nums">{selectedKeys.length > 0 ? t("key.selected", {count: selectedKeys.length}) : ""}</span>
+        <span className="text-xs text-faint-foreground tabular-nums">{selectedKeys.length > 0 ? t("key.selected", {count: selectedKeys.length}) : ""}</span>
         <div className="ml-auto flex items-center gap-0.5">
           <IconButton icon={ZoomOut} label={t("zoom.out")} shortcut="-" onClick={() => useClip.getState().set({zoom: Math.max(8, zoom / 1.4)})} />
           <Slider
@@ -582,7 +582,7 @@ export function Timeline() {
                       data-marker={marker.id}
                       title={`${marker.id} · ${marker.audio || "—"} (${marker.bus})`}
                       className={cn(
-                        "absolute top-1 bottom-1 flex max-w-40 cursor-grab items-center gap-1 rounded-r-[4px] border-l-2 pr-1.5 pl-1 text-[10px] whitespace-nowrap",
+                        "absolute top-1 bottom-1 flex max-w-40 cursor-grab items-center gap-1 rounded-r-[4px] border-l-2 pr-1.5 pl-1 text-xs whitespace-nowrap",
                         selectedMarker === marker.id ? "border-blue bg-blue/20 text-blue" : "border-cat-audio bg-cat-audio/10 text-cat-audio",
                         !marker.audio && "border-dashed",
                       )}
@@ -641,9 +641,9 @@ export function Timeline() {
                           </span>
                         )}
                         <span className={cn("min-w-0 flex-1 truncate text-xs", isSelected ? "text-foreground" : "text-muted-foreground")}>{layer.id}</span>
-                        {layer.mask && <span className="rounded bg-white/[0.06] px-1 text-[10px] text-faint-foreground" title={t("layer.maskedBy", {mask: layer.mask})}>M</span>}
+                        {layer.mask && <span className="rounded bg-white/[0.06] px-1 text-xs text-faint-foreground" title={t("layer.maskedBy", {mask: layer.mask})}>M</span>}
                         {layer.blendMode && layer.blendMode !== "normal" && (
-                          <span className="rounded bg-white/[0.06] px-1 text-[10px] text-faint-foreground">{layer.blendMode === "additive" ? "+" : "×"}</span>
+                          <span className="rounded bg-white/[0.06] px-1 text-xs text-faint-foreground">{layer.blendMode === "additive" ? "+" : "×"}</span>
                         )}
                         <button
                           type="button"

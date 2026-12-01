@@ -1,3 +1,4 @@
+import {useSyncExternalStore} from "react";
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
 import {updateSettings} from "@/lib/settings";
@@ -33,6 +34,12 @@ export interface Prefs {
   lastProjectLocation?: string;
   /** Simple or Full workspaces (lib/workspace-mode.ts). */
   workspaceMode?: "simple" | "full";
+  /** Interface size, 0.9–1.5 (lib/ui-scale.ts); unset is 100 %. */
+  uiScale?: number;
+  /** Show the JSON key next to each setting (for people who edit the files by hand). */
+  showSettingKeys?: boolean;
+  /** The last "Include the sample story" choice in New project (lib/project/create-flow.ts). */
+  createWithSample?: boolean;
 }
 
 export type PrefKey = keyof Prefs;
@@ -40,7 +47,7 @@ export type PrefKey = keyof Prefs;
 /** Settings keys "Reset preferences" removes; projects, recent projects, trust answers and the engine location stay. */
 export const resettableKeys = [
   "locale", "reopenLastProject", "ambientLight", "onboarding", "tutorialProgress", "lastProjectLocation",
-  "workspaceMode", "preferredEditor", "imageApp", "audioApp", "playFollowsEdits",
+  "workspaceMode", "preferredEditor", "imageApp", "audioApp", "playFollowsEdits", "uiScale", "showSettingKeys", "createWithSample",
 ] as const;
 
 /** Old WebView storage keys and where they go. */
@@ -132,6 +139,9 @@ function pick(settings: Settings): Prefs {
   if (settings.tutorialProgress && typeof settings.tutorialProgress === "object") prefs.tutorialProgress = settings.tutorialProgress as Record<string, unknown>;
   if (typeof settings.lastProjectLocation === "string") prefs.lastProjectLocation = settings.lastProjectLocation;
   if (settings.workspaceMode === "simple" || settings.workspaceMode === "full") prefs.workspaceMode = settings.workspaceMode;
+  if (typeof settings.uiScale === "number") prefs.uiScale = settings.uiScale;
+  if (typeof settings.showSettingKeys === "boolean") prefs.showSettingKeys = settings.showSettingKeys;
+  if (typeof settings.createWithSample === "boolean") prefs.createWithSample = settings.createWithSample;
   return prefs;
 }
 
@@ -194,7 +204,10 @@ export function getPref<K extends PrefKey>(key: K): Prefs[K] {
 
 /** React to a preference. */
 export function usePref<K extends PrefKey>(key: K): Prefs[K] {
-  return usePrefs((state) => state.prefs[key]);
+  // The current value on every render path (zustand's own hook would show
+  // the initial, empty preferences when rendered to a string, as tests do).
+  const read = () => usePrefs.getState().prefs[key];
+  return useSyncExternalStore(usePrefs.subscribe, read, read);
 }
 
 /** Changes a preference now and writes it to the settings file (undefined removes it). */

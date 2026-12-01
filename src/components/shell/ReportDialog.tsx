@@ -79,7 +79,7 @@ export default function ReportDialog({open, onClose}: {open: boolean; onClose():
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="glass-strong flex max-h-[min(88vh,820px)] max-w-2xl flex-col border-white/10 bg-popover sm:max-w-2xl">
+      <DialogContent className="glass-strong flex max-h-[min(88vh,51.25rem)] max-w-2xl flex-col border-white/10 bg-popover sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Bug className="size-4.5" strokeWidth={1.75} /> {t("report.title")}</DialogTitle>
           <DialogDescription>{t("report.intro")}</DialogDescription>

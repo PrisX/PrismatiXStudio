@@ -119,11 +119,11 @@ export class AppBoundary extends Component<{children: ReactNode}, State> {
             </Button>
           </div>
           <details className="group w-full max-w-md text-left">
-            <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1 text-2xs text-faint-foreground hover:text-muted-foreground">
+            <summary className="mx-auto flex w-fit cursor-pointer list-none items-center gap-1 text-xs text-faint-foreground hover:text-muted-foreground">
               <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
               {t(common, "appCrash.details")}
             </summary>
-            <code className="selectable mt-2 block max-h-40 overflow-auto rounded-md bg-black/40 p-2 font-mono text-2xs whitespace-pre-wrap text-danger">
+            <code className="selectable mt-2 block max-h-40 overflow-auto rounded-md bg-black/40 p-2 font-mono text-xs whitespace-pre-wrap text-danger">
               {error.message}
             </code>
           </details>

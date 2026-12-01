@@ -81,7 +81,7 @@ export function HostActionsEditor({extensionActionIds}: {extensionActionIds: Rea
                     });
                     return (
                       <div key={parameterIndex}>
-                        <div className="grid grid-cols-[minmax(0,1fr)_140px_110px_28px] items-center gap-1.5">
+                        <div className="grid grid-cols-[minmax(0,1fr)_8.75rem_6.875rem_1.75rem] items-center gap-1.5">
                           <CellInput mono value={parameter.name} invalid={problems.length > 0} onCommit={(name) => setParameter({name: name.trim()})} />
                           <Picker
                             value={parameter.type}
@@ -89,7 +89,7 @@ export function HostActionsEditor({extensionActionIds}: {extensionActionIds: Rea
                             onCommit={(type) => type && setParameter({type: type as HostParameterType})}
                             className="font-mono"
                           />
-                          <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Switch checked={parameter.required === true} onCheckedChange={(required) => setParameter({required})} className="scale-90" />
                             {t("host.required")}
                           </label>

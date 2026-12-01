@@ -3,7 +3,7 @@
 // `eject ui`), registering them in prismatix.json, and converting a
 // hand-written or canonical screen into a Studio layout with a way back.
 
-import {cli, fs} from "@/lib/host/bridge";
+import {BridgeError, cli, fs} from "@/lib/host/bridge";
 import {currentText, recordDiskChange, untracked} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
@@ -11,7 +11,7 @@ import {generateTsx} from "./generate.ts";
 import {importCanonical} from "./import.ts";
 import {createNode, createPattern} from "./library.ts";
 import {emptyDocument, type StudioDocument} from "./model.ts";
-import {screensApi} from "./client.ts";
+import {isRestrictedScreen, screensApi} from "./client.ts";
 import {reconcileSplashEntry, splashEntryFor} from "./screen-motion.ts";
 
 export function serializeStudio(doc: StudioDocument): string {
@@ -113,6 +113,8 @@ export async function convertScreen(entry: ScreenEntry): Promise<{undo: Conversi
   const root = store.root!;
   await flush();
   const compiled = await screensApi.compile(root, entry.path);
+  // Not trusted: the screen was not compiled. The refusal, said calmly where it is shown (components/studio/error-toast.tsx).
+  if (!compiled.document && isRestrictedScreen(compiled)) throw new BridgeError("untrusted", compiled.diagnostics[0]!.message);
   if (!compiled.document) {
     const first = compiled.diagnostics.find((item) => item.severity === "error");
     throw new Error(first ? `${first.code}: ${first.message}${first.details ? ` (${first.details})` : ""}` : "compile failed");

@@ -173,13 +173,13 @@ function TourStep({index}: {index: number}) {
           {tourSteps.map((item, at) => (
             <span key={item.id} className={cn("h-1 rounded-full transition-all duration-300", at === index ? "w-4 bg-foreground" : at < index ? "w-1 bg-white/45" : "w-1 bg-white/15")} />
           ))}
-          <span className="ml-auto font-mono text-[11px] text-faint-foreground tabular-nums">
+          <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">
             {t("tour.progress", {current: index + 1, total: tourSteps.length})}
           </span>
         </div>
         <div>
-          <h2 id="tour-title" className="text-[15px] font-semibold tracking-[-0.01em] text-foreground">{t(`tour.${step.id}.title`)}</h2>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{t(`tour.${step.id}.body`)}</p>
+          <h2 id="tour-title" className="text-base font-semibold tracking-[-0.01em] text-foreground">{t(`tour.${step.id}.title`)}</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(`tour.${step.id}.body`)}</p>
         </div>
         <div className="mt-1 flex items-center gap-1.5">
           {!last && (

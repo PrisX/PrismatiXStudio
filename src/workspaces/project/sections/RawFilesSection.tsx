@@ -73,7 +73,7 @@ export function RawFilesSection({path, onSelect, goto}: {
               title={file.rel}
             >
               <FileJson2 className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-              <span className="min-w-0 flex-1 truncate font-mono text-2xs">{file.rel}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.rel}</span>
             </button>
           ))}
         </div>
@@ -149,11 +149,11 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
         <FileJson2 className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
         <span className="min-w-0 truncate font-mono text-xs text-foreground">{path.slice(root.length + 1)}</span>
         {draft !== null ? (
-          <span className="flex items-center gap-1 text-2xs text-warning"><AlertTriangle className="size-3" />{t("raw.held")}</span>
+          <span className="flex items-center gap-1 text-xs text-warning"><AlertTriangle className="size-3" />{t("raw.held")}</span>
         ) : unsaved ? (
-          <span className="text-2xs text-faint-foreground">{t("raw.saving")}</span>
+          <span className="text-xs text-faint-foreground">{t("raw.saving")}</span>
         ) : document?.conflict ? (
-          <span className="text-2xs text-warning">{t("raw.conflict")}</span>
+          <span className="text-xs text-warning">{t("raw.conflict")}</span>
         ) : null}
         <div className="ml-auto flex items-center gap-0.5">
           {draft !== null && <TextButton icon={RotateCcw} onClick={() => setDraft(null)}>{t("raw.discard")}</TextButton>}
@@ -165,7 +165,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
         <button
           type="button"
           onClick={() => setJump({line: parsed.error.line, column: parsed.error.column, nonce: Date.now()})}
-          className="flex shrink-0 items-start gap-2 border-b border-danger/20 bg-danger/[0.07] px-3 py-1.5 text-left text-2xs text-danger hover:bg-danger/[0.1]"
+          className="flex shrink-0 items-start gap-2 border-b border-danger/20 bg-danger/[0.07] px-3 py-1.5 text-left text-xs text-danger hover:bg-danger/[0.1]"
         >
           <CircleAlert className="mt-px size-3 shrink-0" />
           <span className="min-w-0 flex-1">

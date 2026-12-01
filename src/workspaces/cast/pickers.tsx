@@ -56,7 +56,7 @@ export function ImagePicker({value, onCommit, portraits, emptyLabel, placeholder
       placeholder={placeholder ?? t("picker.searchImages")}
       className={className}
       renderValue={(option, current) => (
-        <span className={current ? "min-w-0 flex-1 truncate font-mono text-2xs" : "min-w-0 flex-1 truncate text-faint-foreground"} title={current}>
+        <span className={current ? "min-w-0 flex-1 truncate font-mono text-xs" : "min-w-0 flex-1 truncate text-faint-foreground"} title={current}>
           {option ? String(current) : current ?? emptyLabel ?? "—"}
         </span>
       )}

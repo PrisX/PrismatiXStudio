@@ -62,7 +62,7 @@ function AnchorGrid({layer, onCommit}: {layer: MotionLayer; onCommit(anchor: [nu
   const ax = layer.anchorX ?? 0;
   const ay = layer.anchorY ?? 0;
   return (
-    <div className="well grid size-[54px] shrink-0 grid-cols-3 gap-0.5 rounded-md p-1">
+    <div className="well grid size-[3.375rem] shrink-0 grid-cols-3 gap-0.5 rounded-md p-1">
       {anchorPresets.map(([x, y]) => (
         <button
           key={`${x}-${y}`}
@@ -111,7 +111,7 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
       )}
       {frames.map((frame, index) => (
         <div key={index} className="flex items-center gap-1">
-          <span className={cn("w-5 shrink-0 text-right font-mono text-2xs tabular-nums", index === current ? "text-blue" : "text-faint-foreground")}>{index}</span>
+          <span className={cn("w-5 shrink-0 text-right font-mono text-xs tabular-nums", index === current ? "text-blue" : "text-faint-foreground")}>{index}</span>
           {(["x", "y", "width", "height"] as const).map((name) => (
             <NumberInput
               key={name}
@@ -136,16 +136,16 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
             const last = frames[frames.length - 1];
             setFrames([...frames, last ? {...last, x: last.x + last.width} : {x: 0, y: 0, width: Math.round(natural?.width ?? layer.width ?? 64), height: Math.round(natural?.height ?? layer.height ?? 64)}]);
           }}
-          className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
         >
           <Plus className="size-3" /> {t("frames.add")}
         </button>
-        <span className="ml-auto flex items-center gap-1 text-2xs text-faint-foreground">
+        <span className="ml-auto flex items-center gap-1 text-xs text-faint-foreground">
           <Grid3x3 className="size-3" strokeWidth={1.75} />
-          <input type="number" min={1} max={64} value={columns} onChange={(event) => setColumns(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.columns")} />
+          <input type="number" min={1} max={64} value={columns} onChange={(event) => setColumns(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-xs" aria-label={t("frames.columns")} />
           ×
-          <input type="number" min={1} max={64} value={rows} onChange={(event) => setRows(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-2xs" aria-label={t("frames.rows")} />
-          <button type="button" disabled={!natural} onClick={slice} className="inline-flex h-6 items-center rounded-md px-2 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
+          <input type="number" min={1} max={64} value={rows} onChange={(event) => setRows(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-xs" aria-label={t("frames.rows")} />
+          <button type="button" disabled={!natural} onClick={slice} className="inline-flex h-6 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
             {t("frames.slice")}
           </button>
         </span>
@@ -227,7 +227,7 @@ function LayerInspector({layer}: {layer: MotionLayer}) {
               }}
             />
           </div>
-          {natural && <p className="text-2xs text-faint-foreground">{t("inspector.imageNatural", {width: natural.width, height: natural.height})}</p>}
+          {natural && <p className="text-xs text-faint-foreground">{t("inspector.imageNatural", {width: natural.width, height: natural.height})}</p>}
         </Section>
       )}
 
@@ -247,7 +247,7 @@ function LayerInspector({layer}: {layer: MotionLayer}) {
             )}
           </div>
         </div>
-        <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.anchorHint")}</p>
+        <p className="text-xs leading-snug text-faint-foreground">{t("inspector.anchorHint")}</p>
       </Section>
 
       <Section title={t("inspector.transform")}>
@@ -260,7 +260,7 @@ function LayerInspector({layer}: {layer: MotionLayer}) {
         <Field label={t("inspector.z")}>
           <NumberInput value={layer.z ?? 0} step={1} onCommit={(value) => commit({z: value === undefined ? undefined : Math.round(value)}, `z-${layer.id}`)} />
         </Field>
-        <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.transformHint")}</p>
+        <p className="text-xs leading-snug text-faint-foreground">{t("inspector.transformHint")}</p>
       </Section>
 
       <Section title={t("inspector.hierarchy")}>
@@ -311,7 +311,7 @@ function LayerInspector({layer}: {layer: MotionLayer}) {
         <Field label={t("inspector.timeScale")}>
           <NumberInput value={layer.timeScale} placeholder="1" step={0.05} min={-1000} max={1000} unit="×" onCommit={(value) => commit({timeScale: value === 1 ? undefined : value}, `scale-${layer.id}`)} />
         </Field>
-        <p className="text-2xs leading-snug text-faint-foreground">
+        <p className="text-xs leading-snug text-faint-foreground">
           {t("inspector.clockHint", {offset: (local(layer.timeOffset) ?? 0).toFixed(2), scale: layer.timeScale ?? 1})}
         </p>
       </Section>
@@ -320,7 +320,7 @@ function LayerInspector({layer}: {layer: MotionLayer}) {
         <Section title={t("inspector.frames")} defaultOpen={(layer.frames?.length ?? 0) > 0}
           actions={(layer.frames?.length ?? 0) > 0 ? <Pill>{layer.frames!.length}</Pill> : undefined}>
           <FramesEditor layer={layer} natural={natural} commit={commit} />
-          <p className="text-2xs leading-snug text-faint-foreground">{t("frames.hint")}</p>
+          <p className="text-xs leading-snug text-faint-foreground">{t("frames.hint")}</p>
         </Section>
       )}
     </>
@@ -367,7 +367,7 @@ function MarkerInspector({id}: {id: string}) {
           <Play className="size-3.5" strokeWidth={1.75} /> {t("marker.preview")}
         </button>
       )}
-      <p className="text-2xs leading-snug text-faint-foreground">{t("marker.hint")}</p>
+      <p className="text-xs leading-snug text-faint-foreground">{t("marker.hint")}</p>
     </Section>
   );
 }

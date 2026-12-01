@@ -100,7 +100,7 @@ function KeyFields({primary}: {primary: KeyRef}) {
   return (
     <div className="grid grid-cols-2 gap-1.5">
       <label className="space-y-1">
-        <span className="text-2xs text-faint-foreground">{doc.tickRate ? t("key.timeTicks") : t("key.time")}</span>
+        <span className="text-xs text-faint-foreground">{doc.tickRate ? t("key.timeTicks") : t("key.time")}</span>
         <NumberInput
           value={Math.round(seconds * rate(doc) * 1000) / 1000}
           step={doc.tickRate ? 1 : 0.01}
@@ -115,7 +115,7 @@ function KeyFields({primary}: {primary: KeyRef}) {
         />
       </label>
       <label className="space-y-1">
-        <span className="text-2xs text-faint-foreground">{t("key.value")}</span>
+        <span className="text-xs text-faint-foreground">{t("key.value")}</span>
         {typeof key.value === "boolean" ? (
           <div className="flex h-7 items-center"><Switch checked={key.value} onCheckedChange={commitValue} className="scale-90" /></div>
         ) : typeof key.value === "object" ? (
@@ -146,11 +146,11 @@ export function CurveEditor() {
     store.commit(setCurve(store.doc!, shaped, curve, bezier), group);
   };
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-l border-white/[0.06]">
-      <div className="hairline-b flex h-[26px] shrink-0 items-center gap-1.5 px-3">
+    <aside className="flex w-[16.25rem] shrink-0 flex-col border-l border-white/[0.06]">
+      <div className="hairline-b flex h-[1.625rem] shrink-0 items-center gap-1.5 px-3">
         <Spline className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
         <span className="text-xs font-semibold text-foreground">{t("curve.title")}</span>
-        {shaped.length > 1 && <span className="ml-auto text-2xs text-faint-foreground">{t("curve.applyingTo", {count: shaped.length})}</span>}
+        {shaped.length > 1 && <span className="ml-auto text-xs text-faint-foreground">{t("curve.applyingTo", {count: shaped.length})}</span>}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         {primary && <KeyFields primary={primary} />}
@@ -158,7 +158,7 @@ export function CurveEditor() {
           <p className="text-xs leading-relaxed text-faint-foreground">{primary ? t("curve.needNext") : t("curve.empty")}</p>
         ) : (
           <>
-            <div className="flex items-baseline justify-between text-2xs text-faint-foreground">
+            <div className="flex items-baseline justify-between text-xs text-faint-foreground">
               <span className="font-mono tabular-nums">{t(`prop.${target.property}`)}</span>
               <span className="font-mono tabular-nums">
                 {formatShort(key.value)} → {formatShort(after.value)}
@@ -172,7 +172,7 @@ export function CurveEditor() {
                   type="button"
                   title={t(`curve.${curve}`)}
                   onClick={() => apply(curve)}
-                  className={cn("flex flex-col items-center gap-0.5 rounded-md p-1 text-[10px] text-muted-foreground hover:bg-white/[0.06]", key.curve === curve && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
+                  className={cn("flex flex-col items-center gap-0.5 rounded-md p-1 text-xs text-muted-foreground hover:bg-white/[0.06]", key.curve === curve && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
                 >
                   <CurvePlot fn={(x) => (curve === "step" ? (x < 0.999 ? 0 : 1) : motionCurve(curve, x))} className="h-5 w-7" samples={20} stroke="currentColor" />
                   <span className="truncate">{t(`curve.short.${curve}`)}</span>
@@ -180,7 +180,7 @@ export function CurveEditor() {
               ))}
             </div>
             <div className="space-y-1.5">
-              <p className="text-2xs text-faint-foreground">{t("curve.presets")}</p>
+              <p className="text-xs text-faint-foreground">{t("curve.presets")}</p>
               <div className="grid grid-cols-3 gap-1">
                 {bezierPresets.map((preset) => {
                   const active = key.curve === "cubicBezier" && key.bezier &&
@@ -190,7 +190,7 @@ export function CurveEditor() {
                       key={preset.id}
                       type="button"
                       onClick={() => apply("cubicBezier", preset.bezier)}
-                      className={cn("flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-muted-foreground hover:bg-white/[0.06]", active && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
+                      className={cn("flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-white/[0.06]", active && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
                     >
                       <CurvePlot fn={(x) => motionCurve("cubicBezier", x, preset.bezier)} className="h-4 w-5 shrink-0" samples={20} stroke="currentColor" />
                       <span className="truncate">{t(`curve.preset.${preset.id}` as "curve.preset.ease")}</span>
@@ -203,7 +203,7 @@ export function CurveEditor() {
               <div className="grid grid-cols-4 gap-1">
                 {(["x1", "y1", "x2", "y2"] as const).map((name) => (
                   <label key={name} className="space-y-0.5">
-                    <span className="font-mono text-[10px] text-faint-foreground">{name}</span>
+                    <span className="font-mono text-xs text-faint-foreground">{name}</span>
                     <NumberInput
                       value={key.bezier![name]}
                       step={0.01}

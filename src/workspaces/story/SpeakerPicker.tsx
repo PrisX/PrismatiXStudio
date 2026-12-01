@@ -119,8 +119,8 @@ function SpeakerRows({rows, active, query, current, onHover, onChoose}: {
                 <Avatar name={row.value} size={20} />
               )}
               <span className="min-w-0 flex-1 truncate" style={{color: row.color}}>{row.label}</span>
-              {row.detail && <span className="truncate font-mono text-2xs text-faint-foreground">{row.detail}</span>}
-              {row.hint && <span className="font-mono text-[10px] text-faint-foreground">{row.hint}</span>}
+              {row.detail && <span className="truncate font-mono text-xs text-faint-foreground">{row.detail}</span>}
+              {row.hint && <span className="font-mono text-xs text-faint-foreground">{row.hint}</span>}
               {current !== undefined && (row.value ?? null) === (current ?? null) && <Check className="size-3 text-blue" />}
             </button>
           </div>
@@ -181,7 +181,7 @@ export function SpeakerMenu({anchor, query, purpose, current, onChoose}: {
         onHover={(index) => useEditor.setState({speakerActive: index})}
         onChoose={(row) => onChoose(row.value)}
       />
-      <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t(purpose === "draft" ? "speaker.navigateLine" : "speaker.navigate")}</p>
+      <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-xs text-faint-foreground">{t(purpose === "draft" ? "speaker.navigateLine" : "speaker.navigate")}</p>
     </FloatingPanel>
   );
 }
@@ -276,7 +276,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
         className="mb-1 h-8 w-full rounded-md bg-white/[0.05] px-2.5 text-sm outline-none placeholder:text-faint-foreground"
       />
       <SpeakerRows rows={rows} active={active} query={query} current={current} onHover={setActive} onChoose={(row) => choose(row)} />
-      {purpose === "draft" && <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-2xs text-faint-foreground">{t("speaker.navigateLine")}</p>}
+      {purpose === "draft" && <p className="hairline-t mt-1 px-2 pt-1.5 pb-1 text-xs text-faint-foreground">{t("speaker.navigateLine")}</p>}
     </FloatingPanel>
   );
 }

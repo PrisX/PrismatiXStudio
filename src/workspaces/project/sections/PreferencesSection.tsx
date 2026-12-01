@@ -12,7 +12,7 @@ import {editorNames, readPreferences, writePreferences, type StudioPreferences} 
 import {SettingsUnreadableError} from "@/lib/settings";
 import {Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
-import {Callout, Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
+import {Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
 import {UpdatesGroup} from "./UpdatesGroup";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {resetPrefs, setPref, usePref} from "@/lib/prefs";
@@ -21,6 +21,7 @@ import {applyStoredAppearance} from "@/lib/appearance";
 import {useWorkspaceMode} from "@/lib/workspace-mode";
 import {readTrust, revokeTrust, type TrustEntry} from "@/lib/project/trust";
 import {basename} from "@/lib/project/store";
+import {setUiScale, storedUiScale, uiScaleLabel, uiScales, useUiScale} from "@/lib/ui-scale";
 
 export function PreferencesSection() {
   const t = useT(messages);
@@ -29,6 +30,8 @@ export function PreferencesSection() {
   const {ambient, setAmbient} = useAppearance();
   const ta = useT(appBasics);
   const reopen = usePref("reopenLastProject");
+  const showKeys = usePref("showSettingKeys");
+  const scale = useUiScale((state) => state.scale);
   const [prefs, setPrefs] = React.useState<StudioPreferences | null>(null);
   const [editors, setEditors] = React.useState<{id: string; command: string; path: string}[]>([]);
   const native = isTauri();
@@ -68,8 +71,18 @@ export function PreferencesSection() {
         <Row label={t("prefs.ambient")} hint={t("prefs.ambient.hint")}>
           <SwitchInput value={ambient} onCommit={setAmbient} />
         </Row>
+        <Row label={t("prefs.uiScale")} hint={t("prefs.uiScale.hint", {mod: modKey})}>
+          <Segmented
+            value={String(scale)}
+            onChange={(value) => void setUiScale(storedUiScale(Number(value)))}
+            options={uiScales.map((value) => ({value: String(value), label: uiScaleLabel(value)}))}
+          />
+        </Row>
         <Row label={ta("prefs.reopen")}>
           <SwitchInput value={reopen !== false} onCommit={(value) => void setPref("reopenLastProject", value)} />
+        </Row>
+        <Row label={t("prefs.showKeys")} hint={t("prefs.showKeys.hint")}>
+          <SwitchInput value={showKeys === true} onCommit={(value) => void setPref("showSettingKeys", value || undefined)} />
         </Row>
       </Group>
 
@@ -112,9 +125,9 @@ export function PreferencesSection() {
       <TrustGroup />
 
       <Group title={t("prefs.saving")} footer={false}>
-        <div className="p-3">
-          <Callout icon={Save}>{t("prefs.autosave", {mod: modKey})}</Callout>
-        </div>
+        <Row label={t("prefs.autosave.label")} hint={t("prefs.autosave", {mod: modKey})}>
+          <span className="flex h-7 items-center gap-1.5 text-sm text-muted-foreground"><Save className="size-3.5" strokeWidth={1.75} />{t("prefs.autosave.always")}</span>
+        </Row>
       </Group>
 
       <ResetGroup />
@@ -147,7 +160,7 @@ function TrustGroup() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-foreground">{basename(entry.root)}</span>
             <span className="block truncate text-xs text-muted-foreground">{t(entry.engine === "project" ? "prefs.trust.project" : "prefs.trust.bundled")}</span>
-            <span className="block truncate font-mono text-2xs text-faint-foreground" title={entry.root}>{entry.root}</span>
+            <span className="selectable block truncate font-mono text-meta text-faint-foreground" title={entry.root}>{entry.root}</span>
           </span>
           <TextButton onClick={() => void revoke(entry.root)}>{t("prefs.trust.revoke")}</TextButton>
         </div>
@@ -175,10 +188,9 @@ function ResetGroup() {
   };
   return (
     <Group footer={false}>
-      <div className="flex items-start gap-2 px-4 py-3 text-sm text-muted-foreground">
-        <ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-        <p>{t("prefs.privacy")}</p>
-      </div>
+      <Row label={t("prefs.privacy.label")} hint={t("prefs.privacy")}>
+        <span className="flex h-7 items-center gap-1.5 text-sm text-muted-foreground"><ShieldCheck className="size-3.5" strokeWidth={1.75} />{t("prefs.privacy.value")}</span>
+      </Row>
       <Row label={t("prefs.reset")} hint={t("prefs.reset.hint")}>
         {asking ? (
           <div className="flex items-center gap-1.5">

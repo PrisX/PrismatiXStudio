@@ -34,7 +34,7 @@ export function SettingGroup({title, description, keys, children, actions}: {
         <div className="space-y-3 p-3">
           {keys.map((key) => (
             <div key={key} className="space-y-1">
-              <code className="font-mono text-2xs text-faint-foreground">settings["{key}"]</code>
+              <code className="font-mono text-xs text-faint-foreground">settings["{key}"]</code>
               <JsonValueEditor value={settingOf(manifest, key)} onCommit={(value) => void patchSetting(key, value)} height={160} />
             </div>
           ))}
@@ -89,7 +89,7 @@ export function ConditionInput({value, onCommit, placeholder, className}: {
         />
         {error && <CircleAlert className="absolute top-2 right-2 size-3 text-danger" />}
       </div>
-      {error && <p className="mt-0.5 text-2xs text-danger">{t("player.condition.error", {reason: error})}</p>}
+      {error && <p className="mt-0.5 text-xs text-danger">{t("player.condition.error", {reason: error})}</p>}
     </div>
   );
 }

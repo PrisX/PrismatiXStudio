@@ -61,7 +61,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
   const shown = index ?? defaultIndex(doc);
 
   return (
-    <Panel className="w-[260px] xl:w-80 shrink-0">
+    <Panel className="w-[16.25rem] xl:w-80 shrink-0">
       <div className="hairline-b shrink-0 p-2">
         <CastStage
           path={path}
@@ -256,7 +256,7 @@ function ExpressionSection({info, handle, index, usage, issues, stories, onRenam
         )}
       </Field>
       {shared.length > 0 && (
-        <div className="flex items-start gap-2 rounded-md bg-warning/8 px-2 py-1.5 text-2xs text-warning">
+        <div className="flex items-start gap-2 rounded-md bg-warning/8 px-2 py-1.5 text-xs text-warning">
           <Users className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />
           <div className="min-w-0">
             <p>{t("shared.sameImage")}</p>
@@ -272,14 +272,14 @@ function ExpressionSection({info, handle, index, usage, issues, stories, onRenam
         </div>
       )}
       {issues.map((issue, at) => (
-        <p key={at} className={cn("flex items-start gap-1.5 text-2xs", issue.severity === "error" ? "text-danger" : "text-warning")}>
+        <p key={at} className={cn("flex items-start gap-1.5 text-xs", issue.severity === "error" ? "text-danger" : "text-warning")}>
           <AlertTriangle className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />{t(issue.key, issue.values)}
         </p>
       ))}
       {extra.length > 0 && (
         <div className="space-y-0.5 pt-1">
           {extra.map((key) => (
-            <p key={key} className="flex gap-2 text-2xs text-faint-foreground">
+            <p key={key} className="flex gap-2 text-xs text-faint-foreground">
               <span className="shrink-0">{key}</span>
               <span className="truncate font-mono" title={JSON.stringify(expression[key])}>{JSON.stringify(expression[key])}</span>
             </p>
@@ -384,14 +384,14 @@ function IdentitySection({info, handle, issues, usage, stories, others, onRename
       </Field>
       <Field label={t("field.file")}>
         <div className="flex items-center gap-1">
-          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={info.path}>{useProject.getState().rel(info.path)}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={info.path}>{useProject.getState().rel(info.path)}</span>
           <OpenExternalButton path={info.path} />
         </div>
       </Field>
       <div className="flex items-center gap-2 pt-1">
         <ColorDot color={nameColorOf(doc)} />
         <span className="text-xs font-semibold" style={{color: nameColorOf(doc) ?? "#F2E6C9"}}>{doc.displayName}</span>
-        <span className="ml-auto text-2xs text-faint-foreground">{t("overview.lines", {count: usage.lines})}</span>
+        <span className="ml-auto text-xs text-faint-foreground">{t("overview.lines", {count: usage.lines})}</span>
       </div>
       <div className="flex gap-1.5 pt-1">
         <Button size="xs" variant="ghost" onClick={() => void duplicateCharacter(info).then((created) => created && useCastUi.getState().open(created))}>
@@ -418,7 +418,7 @@ function ProblemsSection({doc, issues}: {doc: CharacterDocument; issues: CastIss
               type="button"
               disabled={issue.expression === undefined}
               onClick={() => issue.expression !== undefined && useCastUi.getState().selectExpression(issue.expression)}
-              className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-2xs text-muted-foreground enabled:hover:bg-white/[0.05] enabled:hover:text-foreground"
+              className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs text-muted-foreground enabled:hover:bg-white/[0.05] enabled:hover:text-foreground"
             >
               <TriangleAlert className={cn("mt-0.5 size-3 shrink-0", issue.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
               <span className="min-w-0">

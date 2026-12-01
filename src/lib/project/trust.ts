@@ -6,7 +6,7 @@ import {t} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {updateSettings} from "@/lib/settings";
 import type {Settings} from "@/lib/settings-update";
-import {useProject} from "./store";
+import {useProject, type Diagnostic, type ProjectState} from "./store";
 
 // Checking, playing, building or drawing a project's screens runs that
 // project's code (its screens and scripts, native libraries, possibly its
@@ -78,6 +78,68 @@ export function codeRuns(): boolean {
   return useProject.getState().codeTrust === "trusted";
 }
 
+// Paused, not failed ----------------------------------------------------------------
+// While a project is not trusted, everything that needs its code (checks,
+// the engine CLI, drawing code screens) is paused. A screen that loads such
+// a thing when it opens shows the calm paused state with "Trust this
+// project", never an error, and nothing it found before (another session's
+// counts, a check in flight) shows as current. These decide it, in one place.
+
+type CodeTrust = ProjectState["codeTrust"];
+
+/** Whether checks of a project in this trust state are paused: open, and not trusted (restricted, or the question showing). */
+export function checksPaused(codeTrust: CodeTrust): boolean {
+  return codeTrust === "restricted" || codeTrust === "ask";
+}
+
+/** Whether `error` (or one it wraps) is the refusal to run a project's code before it is trusted (code `untrusted`). */
+export function isUntrustedError(error: unknown): boolean {
+  for (let at: unknown = error, depth = 0; at && typeof at === "object" && depth < 8; at = (at as {cause?: unknown}).cause, depth += 1) {
+    if ((at as {code?: unknown}).code === "untrusted") return true;
+  }
+  return false;
+}
+
+/**
+ * How a load that needs the project's code ended when it did not succeed:
+ * "paused" when the project is not trusted (or the bridge refused for that
+ * reason) - a calm state, never an error - else "failed".
+ */
+export function loadOutcome(codeTrust: CodeTrust, error?: unknown): "paused" | "failed" {
+  return checksPaused(codeTrust) || isUntrustedError(error) ? "paused" : "failed";
+}
+
+/** Whether the open project is `root` (any open project without one) and its checks are paused now. */
+export function pausedFor(root?: string | null): boolean {
+  const state = useProject.getState();
+  return state.root !== null && (root == null || root === state.root) && checksPaused(state.codeTrust);
+}
+
+const noDiagnostics: readonly Diagnostic[] = Object.freeze([]);
+
+/** The problems views may show: none while checks are paused (what is there is from before, or from a check that no longer counts). */
+export function shownDiagnostics(state: Pick<ProjectState, "diagnostics"> & Partial<Pick<ProjectState, "codeTrust">>): readonly Diagnostic[] {
+  return checksPaused(state.codeTrust ?? null) ? noDiagnostics : state.diagnostics;
+}
+
+export type CodeLoad<T> = {paused: true} | {paused: false; value: T};
+
+/**
+ * Runs a load a screen starts by itself (on open, on a refresh) that needs
+ * `root`'s code. While `root` is the open project and not trusted, nothing is
+ * sent and the answer is `{paused: true}`; a refusal for that reason is paused
+ * too. Any other failure is thrown, as before. Never shows a toast.
+ */
+export async function loadWithCode<T>(root: string, load: () => Promise<T>): Promise<CodeLoad<T>> {
+  if (pausedFor(root)) return {paused: true};
+  try {
+    return {paused: false, value: await load()};
+  } catch (error) {
+    if (isUntrustedError(error) || pausedFor(root)) return {paused: true};
+    throw error;
+  }
+}
+
 // The second question (which engine a trusted project with its own uses),
 // and the action that asked for trust, to continue once it is given.
 export const useTrustUi = create<{engineQuestion: string | null}>(() => ({engineQuestion: null}));
@@ -96,10 +158,13 @@ async function afterTrustChange(root: string) {
     cli.locate(root).catch(() => null),
   ]);
   if (useProject.getState().root !== root) return;
+  const trusted = info?.state === "trusted";
   useProject.setState({
-    codeTrust: info?.state === "trusted" ? "trusted" : "restricted",
+    codeTrust: trusted ? "trusted" : "restricted",
     projectEngine: info?.engine ?? null,
     cliSource: located?.source ?? null,
+    // Checks are paused now: what they found while it was trusted is not current any more.
+    ...(trusted ? {} : {diagnostics: [], validation: {state: "idle" as const, at: null, valid: null}}),
   });
   if (codeRuns()) void useProject.getState().validate();
 }
@@ -200,7 +265,7 @@ export async function migrateTrust(): Promise<void> {
 
 /** The one line a blocked action shows, with the button that trusts the project. */
 export function showRestricted() {
-  toast(t(appBasics, "restricted.notice"), {
+  return toast(t(appBasics, "restricted.notice"), {
     id: "untrusted",
     duration: 8000,
     action: {label: t(appBasics, "restricted.trust"), onClick: () => askTrust()},

@@ -1,7 +1,7 @@
 import * as React from "react";
 import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {t as translateNow} from "@/lib/i18n";
-import {AlertTriangle, ArrowDown, ArrowUp, Braces, Check, CircleAlert, Info, Plus, RotateCcw, X, type LucideIcon} from "lucide-react";
+import {AlertTriangle, ArrowDown, ArrowUp, Braces, Check, ChevronRight, CircleAlert, Info, Plus, RotateCcw, X, type LucideIcon} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
@@ -9,6 +9,8 @@ import {useProject} from "@/lib/project/store";
 import {fileKind, type FileKind} from "@/lib/project/assets";
 import {Picker, type PickerOption} from "@/components/studio/fields";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {usePref} from "@/lib/prefs";
+import {FieldA11yContext, fieldIds, InfoTip} from "./info-tip";
 import {CodeEditor, jsonErrorLocation} from "./code-editor";
 
 // Small building blocks shared by the Project and Extensions workspaces:
@@ -23,8 +25,8 @@ export function TextButton({icon: Icon, children, className, tone = "default", .
     <button
       type="button"
       className={cn(
-        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40",
-        tone === "primary" && "bg-primary px-2.5 font-medium text-primary-foreground hover:bg-primary/90",
+        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40",
+        tone === "primary" && "h-8 bg-primary px-3 font-medium text-primary-foreground hover:bg-primary/90",
         tone === "default" && "text-muted-foreground hover:bg-white/[0.07] hover:text-foreground",
         tone === "danger" && "text-muted-foreground hover:bg-danger/15 hover:text-danger",
         className,
@@ -37,7 +39,7 @@ export function TextButton({icon: Icon, children, className, tone = "default", .
   );
 }
 
-/** A page heading inside a section: title, what it is for, and actions. */
+/** A page heading inside a section: title, an info mark with what it is for, and actions. */
 export function PageHeader({title, description, children, icon: Icon}: {
   title: React.ReactNode;
   description?: React.ReactNode;
@@ -47,9 +49,9 @@ export function PageHeader({title, description, children, icon: Icon}: {
   return (
     <div className="flex items-start gap-3 px-6 pt-6 pb-5">
       {Icon && <Icon className="mt-1 size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <h1 className="text-lg leading-6 font-semibold tracking-[-0.02em] text-foreground">{title}</h1>
-        {description && <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">{description}</p>}
+        {description && <InfoTip label={typeof title === "string" ? title : undefined} side="bottom">{description}</InfoTip>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
     </div>
@@ -58,8 +60,9 @@ export function PageHeader({title, description, children, icon: Icon}: {
 
 /**
  * A titled group of settings rows, drawn as a Vercel settings card: a header
- * (title, description, actions), the rows, and a footer bar. The footer says
- * changes save automatically unless `footer` replaces it (or is `false`).
+ * (title, an info mark with the description, actions), the rows, and an
+ * optional footer bar. (Changes save by themselves; the status bar says so
+ * once, so groups no longer repeat it.)
  */
 export function Group({title, description, actions, children, className, footer}: {
   title?: React.ReactNode;
@@ -69,23 +72,22 @@ export function Group({title, description, actions, children, className, footer}
   className?: string;
   footer?: React.ReactNode | false;
 }) {
-  const t = useT(messages);
   return (
     <section className={cn("px-6 pb-5", className)}>
       <div className="card overflow-hidden rounded-lg">
         {(title || actions) && (
-          <div className="flex items-start gap-3 border-b border-edge px-4 pt-3 pb-3">
-            <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-3 border-b border-edge px-4 py-2.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1">
               {title && <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">{title}</h2>}
-              {description && <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{description}</p>}
+              {description && <InfoTip label={typeof title === "string" ? title : undefined}>{description}</InfoTip>}
             </div>
             {actions && <div className="-mr-1 flex items-center gap-1">{actions}</div>}
           </div>
         )}
         <div className="divide-y divide-edge">{children}</div>
-        {footer !== false && (
-          <div className="flex min-h-10 items-center gap-2 border-t border-edge bg-surface px-4 py-2 text-xs text-faint-foreground">
-            {footer ?? <><Check className="size-3.5 text-muted-foreground" strokeWidth={1.75} />{t("ui.autosaved")}</>}
+        {footer !== false && footer !== undefined && footer !== null && (
+          <div className="flex min-h-10 items-center gap-2 border-t border-edge bg-surface px-4 py-2 text-xs text-muted-foreground">
+            {footer}
           </div>
         )}
       </div>
@@ -93,36 +95,97 @@ export function Group({title, description, actions, children, className, footer}
   );
 }
 
-/** One setting: label and key on the left, control on the right, a one-line explanation below. */
-export function Row({label, settingKey, hint, children, warning, className, wide}: {
+/**
+ * One setting, the Studio's field pattern: the label and an info mark on the
+ * left, the control on the right. The explanation (`hint`) and the JSON key
+ * live in the info mark (and reach screen readers through aria-describedby on
+ * the control); the key shows beside the label only with Preferences → Show
+ * setting keys. `warning` (a problem with the value) is always shown;
+ * `caution` (what a change would break, e.g. players' saves) shows while the
+ * value is being edited and is in the info mark the rest of the time.
+ */
+export function Row({label, settingKey, hint, children, warning, caution, className, wide}: {
   label: React.ReactNode;
-  /** The JSON key this row writes, shown in mono for people who read the files. */
+  /** The JSON key this row writes. */
   settingKey?: string;
   hint?: React.ReactNode;
   warning?: React.ReactNode;
+  caution?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   /** Control under the label instead of beside it. */
   wide?: boolean;
 }) {
+  const showKeys = usePref("showSettingKeys") === true;
+  const [editing, setEditing] = React.useState(false);
+  const base = React.useId();
+  const tip = hint || caution || settingKey;
+  const ids = fieldIds(base, {description: Boolean(hint || caution)});
+  const labelText = typeof label === "string" ? label : undefined;
   return (
-    <div className={cn(wide ? "space-y-2 px-4 py-3" : "grid grid-cols-[minmax(150px,220px)_minmax(0,1fr)] items-start gap-4 px-4 py-3", className)}>
-      <div className="min-w-0 pt-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-xs font-medium text-foreground">{label}</span>
-          {settingKey && <code className="truncate font-mono text-2xs text-faint-foreground">{settingKey}</code>}
+    <FieldA11yContext.Provider value={ids}>
+      <div className={cn(wide ? "space-y-2 px-4 py-3" : "grid grid-cols-[minmax(9.5rem,14rem)_minmax(0,1fr)] items-start gap-4 px-4 py-3", className)}>
+        <div className="min-w-0 pt-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <span id={ids.labelId} className="text-sm font-medium text-foreground">{label}</span>
+            {tip && (
+              <InfoTip label={labelText} settingKey={settingKey} descriptionId={ids.descriptionId}>
+                {hint || caution ? <>{hint}{hint && caution ? " " : null}{caution}</> : null}
+              </InfoTip>
+            )}
+          </div>
+          {showKeys && settingKey && <code className="selectable block truncate font-mono text-meta text-faint-foreground">{settingKey}</code>}
         </div>
-        {wide && hint && <p className="mt-0.5 text-2xs leading-snug text-faint-foreground">{hint}</p>}
+        <div
+          className="min-w-0"
+          onFocus={() => setEditing(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setEditing(false);
+          }}
+        >
+          {children}
+          {warning && <FieldNote tone="warning">{warning}</FieldNote>}
+          {!warning && caution && editing && <FieldNote tone="caution">{caution}</FieldNote>}
+        </div>
       </div>
-      <div className="min-w-0">
-        {children}
-        {!wide && hint && <p className="mt-1 text-2xs leading-snug text-faint-foreground">{hint}</p>}
-        {warning && (
-          <p className="mt-1 flex items-start gap-1 text-2xs leading-snug text-warning">
-            <AlertTriangle className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} /> {warning}
-          </p>
-        )}
-      </div>
+    </FieldA11yContext.Provider>
+  );
+}
+
+/** A line under a control: a problem with the value, or what changing it would break. */
+export function FieldNote({tone, children}: {tone: "warning" | "caution"; children: React.ReactNode}) {
+  return (
+    <p role={tone === "warning" ? "alert" : "status"} className="mt-1.5 flex items-start gap-1.5 text-xs leading-snug text-warning">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} /> <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+/**
+ * "More": content that stays out of the default view behind a visible,
+ * keyboard-reachable toggle (an example, the long form of an explanation).
+ */
+export function Disclosure({label, children, className, defaultOpen = false}: {
+  label: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  const id = React.useId();
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((value) => !value)}
+        className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+      >
+        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} strokeWidth={1.75} />
+        {label}
+      </button>
+      {open && <div id={id} className="mt-2">{children}</div>}
     </div>
   );
 }
@@ -154,7 +217,7 @@ export function Snippet({children, className}: {children: string; className?: st
   const [copied, setCopied] = React.useState(false);
   return (
     <div className={cn("group/snippet well relative flex items-start rounded-md px-2.5 py-1.5", className)}>
-      <code className="selectable min-w-0 flex-1 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-foreground/90">{children}</code>
+      <code className="selectable min-w-0 flex-1 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap text-foreground/90">{children}</code>
       <button
         type="button"
         aria-label={translateNow(commonMessages, "a11y.copy")}
@@ -239,12 +302,12 @@ export function ListEditor({items, onChange, addOptions, addPlaceholder, validat
   };
   return (
     <div className="space-y-1">
-      {items.length === 0 && empty && <p className="py-1 text-2xs text-faint-foreground">{empty}</p>}
+      {items.length === 0 && empty && <p className="py-1 text-xs text-faint-foreground">{empty}</p>}
       {items.map((item, index) => {
         const problem = validate?.(item);
         return (
           <div key={`${item}-${index}`} className="group/item flex h-7 items-center gap-1 rounded-md border border-edge bg-surface pr-1 pl-2">
-            <span className="w-4 shrink-0 text-right font-mono text-2xs text-faint-foreground tabular-nums">{index + 1}</span>
+            <span className="w-4 shrink-0 text-right font-mono text-xs text-faint-foreground tabular-nums">{index + 1}</span>
             <span className={cn("min-w-0 flex-1 truncate text-xs", mono && "font-mono", problem && "text-danger")} title={problem ?? item}>{label ? label(item) : item}</span>
             {problem && <CircleAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
             <div className="flex items-center opacity-0 transition-opacity group-hover/item:opacity-100 focus-within:opacity-100">
@@ -289,7 +352,7 @@ export function MiniButton({icon: Icon, label, onClick, disabled, tone}: {
           disabled={disabled}
           onClick={onClick}
           className={cn(
-            "inline-flex size-6 items-center justify-center rounded text-faint-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:opacity-30",
+            "inline-flex size-7 items-center justify-center rounded-md text-faint-foreground transition-colors hover:bg-white/[0.08] hover:text-foreground disabled:opacity-30",
             tone === "danger" && "hover:bg-danger/15 hover:text-danger",
           )}
         >
@@ -323,7 +386,7 @@ export function Chips({items, onChange, placeholder, validate, options, render}:
   return (
     <div className="field flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 py-0.5">
       {items.map((item) => (
-        <span key={item} className={cn("inline-flex h-5 items-center gap-1 rounded border border-edge-strong bg-surface-3 pr-0.5 pl-1.5 font-mono text-2xs text-foreground", validate && !validate(item) && "border-danger/30 bg-danger/15 text-danger")}>
+        <span key={item} className={cn("inline-flex h-5 items-center gap-1 rounded border border-edge-strong bg-surface-3 pr-0.5 pl-1.5 font-mono text-xs text-foreground", validate && !validate(item) && "border-danger/30 bg-danger/15 text-danger")}>
           {render ? render(item) : item}
           <button type="button" aria-label={t("ui.remove")} onClick={() => onChange(items.filter((other) => other !== item))} className="rounded p-0.5 text-faint-foreground hover:text-foreground">
             <X className="size-2.5" />
@@ -344,7 +407,7 @@ export function Chips({items, onChange, placeholder, validate, options, render}:
         }}
         onBlur={() => draft && add(draft)}
         placeholder={items.length === 0 ? placeholder : undefined}
-        className={cn("h-5 min-w-16 flex-1 bg-transparent px-1 font-mono text-2xs text-foreground outline-none placeholder:text-faint-foreground", draft && validate && !validate(draft.trim()) && "text-danger")}
+        className={cn("h-5 min-w-16 flex-1 bg-transparent px-1 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground", draft && validate && !validate(draft.trim()) && "text-danger")}
       />
       {options && (
         <datalist id={listId}>
@@ -385,12 +448,12 @@ export function JsonValueEditor({value, onCommit, height = 180, allowRemove = tr
       </div>
       <div className="flex items-center gap-1">
         {!parsed.ok ? (
-          <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-2xs text-danger">
+          <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-xs text-danger">
             <CircleAlert className="size-3 shrink-0" strokeWidth={1.75} />
             {t("ui.jsonError", {line: parsed.error.line, column: parsed.error.column})}
           </span>
         ) : (
-          <span className="flex-1 text-2xs text-faint-foreground">{dirty ? t("ui.jsonPending") : t("ui.jsonSynced")}</span>
+          <span className="flex-1 text-xs text-faint-foreground">{dirty ? t("ui.jsonPending") : t("ui.jsonSynced")}</span>
         )}
         {dirty && <TextButton icon={RotateCcw} onClick={() => setDraft(formatted)}>{t("ui.revert")}</TextButton>}
         {allowRemove && value !== undefined && !dirty && (
@@ -452,7 +515,7 @@ export const CellInput = React.forwardRef<HTMLInputElement, Omit<React.Component
 
 export function IssueLine({level, children}: {level: "error" | "warning"; children: React.ReactNode}) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-2xs leading-snug", level === "error" ? "text-danger" : "text-warning")}>
+    <p className={cn("flex items-start gap-1.5 text-xs leading-snug", level === "error" ? "text-danger" : "text-warning")}>
       {level === "error" ? <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <AlertTriangle className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
       <span className="min-w-0">{children}</span>
     </p>

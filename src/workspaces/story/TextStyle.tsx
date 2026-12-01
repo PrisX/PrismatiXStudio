@@ -84,7 +84,7 @@ export function TextStyleSection({index, sub, text, title, lines}: {
                 key={at}
                 type="button"
                 onClick={() => lines.choose(at)}
-                className={cn("h-6 min-w-6 rounded-md border px-1.5 font-mono text-2xs tabular-nums", at === lines.current ? "border-blue/50 bg-blue/15 text-blue" : "border-edge-strong text-muted-foreground hover:text-foreground")}
+                className={cn("h-6 min-w-6 rounded-md border px-1.5 font-mono text-xs tabular-nums", at === lines.current ? "border-blue/50 bg-blue/15 text-blue" : "border-edge-strong text-muted-foreground hover:text-foreground")}
               >
                 {at + 1}
               </button>
@@ -104,11 +104,11 @@ export function TextStyleSection({index, sub, text, title, lines}: {
           />
         )}
         {scope === "selection" ? (
-          <p className="truncate text-2xs text-faint-foreground">{t("style.selectionHint", {text: selected})}</p>
+          <p className="truncate text-xs text-faint-foreground">{t("style.selectionHint", {text: selected})}</p>
         ) : disabled ? (
-          <p className="text-2xs text-faint-foreground">{t("style.empty")}</p>
+          <p className="text-xs text-faint-foreground">{t("style.empty")}</p>
         ) : whole.partial > 0 && (
-          <p className="text-2xs leading-snug text-warning/90">{t("style.partial", {count: whole.partial})}</p>
+          <p className="text-xs leading-snug text-warning/90">{t("style.partial", {count: whole.partial})}</p>
         )}
         <fieldset disabled={disabled && scope === "line"} className="space-y-2.5 disabled:opacity-50">
           <div className="flex items-center gap-1">
@@ -191,7 +191,7 @@ function ColorField({value, onChange}: {value: string | undefined; onChange(valu
                 type="button"
                 title={entry.color}
                 onClick={() => onChange(entry.color)}
-                className="flex h-6 items-center gap-1.5 rounded-md border border-edge-strong px-1.5 text-2xs hover:border-edge-hover"
+                className="flex h-6 items-center gap-1.5 rounded-md border border-edge-strong px-1.5 text-xs hover:border-edge-hover"
               >
                 <span className="size-2.5 rounded-full" style={{background: entry.color}} />
                 <span style={{color: entry.color}}>{entry.name}</span>

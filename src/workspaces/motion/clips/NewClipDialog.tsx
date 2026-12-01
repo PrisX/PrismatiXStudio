@@ -99,7 +99,7 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
             >
               <TemplatePreview template={item} />
               <span className="px-0.5 text-xs text-foreground">{t(`template.${item}`)}</span>
-              <span className="px-0.5 text-2xs leading-snug text-faint-foreground">{t(`template.${item}.hint`)}</span>
+              <span className="px-0.5 text-xs leading-snug text-faint-foreground">{t(`template.${item}.hint`)}</span>
             </button>
           ))}
         </div>
@@ -117,12 +117,12 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
               }}
               className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")}
             />
-            <p className={cn("text-2xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `Content/Motion/${name}.pxmotion`}</p>
+            <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `Content/Motion/${name}.pxmotion`}</p>
           </label>
           <label className="space-y-1.5">
             <span className="text-xs text-muted-foreground">{t("new.image")}</span>
             <ImagePicker value={image} options={images} onCommit={setImage} allowNone={template === "empty"} />
-            <p className="text-2xs text-faint-foreground">{t("new.imageHint")}</p>
+            <p className="text-xs text-faint-foreground">{t("new.imageHint")}</p>
           </label>
         </div>
         <DialogFooter>

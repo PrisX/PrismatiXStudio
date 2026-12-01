@@ -172,7 +172,7 @@ export function AliasChips({value, onCommit, placeholder, invalid, locked}: {
           <span
             key={`${alias}-${index}`}
             className={cn(
-              "inline-flex h-5 items-center gap-0.5 rounded-[5px] pr-0.5 pl-1.5 font-mono text-2xs",
+              "inline-flex h-5 items-center gap-0.5 rounded-[5px] pr-0.5 pl-1.5 font-mono text-xs",
               bad ? "bg-danger/15 text-danger" : index === 0 ? "bg-white/[0.1] text-foreground" : "bg-white/[0.06] text-muted-foreground",
             )}
           >
@@ -204,7 +204,7 @@ export function AliasChips({value, onCommit, placeholder, invalid, locked}: {
             onCommit(value.slice(0, -1));
           }
         }}
-        className="h-5 min-w-12 flex-1 bg-transparent px-1 font-mono text-2xs text-foreground outline-none placeholder:font-sans placeholder:text-faint-foreground"
+        className="h-5 min-w-12 flex-1 bg-transparent px-1 font-mono text-xs text-foreground outline-none placeholder:font-sans placeholder:text-faint-foreground"
       />
       {draft && (
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={commitDraft} className="text-faint-foreground hover:text-foreground">

@@ -67,7 +67,7 @@ export function StageSizeSection({info, handle, expression, portraits}: {
             className="min-w-0 flex-1"
             aria-label={t("size.scale")}
           />
-          <NumberInput className="w-[76px] shrink-0" value={percent} min={1} max={1000} step={1} unit="%"
+          <NumberInput className="w-[4.75rem] shrink-0" value={percent} min={1} max={1000} step={1} unit="%"
             onCommit={(value) => set({scale: (value ?? 100) / 100}, "stage.scale")} />
         </div>
       </Field>
@@ -88,7 +88,7 @@ export function StageSizeSection({info, handle, expression, portraits}: {
       <Field label={t("size.y")} hint={t("size.yHint")} onReset={doc.stage?.y !== undefined ? () => set({y: 0}, "stage.reset") : undefined}>
         <NumberInput value={y} step={1} min={-16384} max={16384} unit="px" onCommit={(value) => set({y: value ?? 0}, "stage.y")} />
       </Field>
-      <p className="text-2xs leading-snug text-faint-foreground">
+      <p className="text-xs leading-snug text-faint-foreground">
         {sprite
           ? t("size.summary", {
             width: sprite.width, height: sprite.height,
@@ -97,7 +97,7 @@ export function StageSizeSection({info, handle, expression, portraits}: {
           })
           : t("size.noSprite")}
       </p>
-      <p className="text-2xs leading-snug text-faint-foreground">{t("size.hint")}</p>
+      <p className="text-xs leading-snug text-faint-foreground">{t("size.hint")}</p>
     </Section>
   );
 }

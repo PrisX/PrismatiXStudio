@@ -58,7 +58,7 @@ function RefLine({item}: {item: BrokenRef}) {
     <button
       type="button"
       onClick={() => useNav.getState().show({workspace: "story", path: item.ref.file, line: item.ref.line})}
-      className="grid w-full grid-cols-[minmax(0,180px)_44px_minmax(0,1fr)] items-center gap-2 rounded px-2 py-1 text-left text-2xs hover:bg-white/[0.05]"
+      className="grid w-full grid-cols-[minmax(0,11.25rem)_2.75rem_minmax(0,1fr)] items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-white/[0.05]"
       title={rel}
     >
       <span className="truncate text-muted-foreground">{basename(rel)}</span>
@@ -106,8 +106,8 @@ function BrokenGroup({group, kind}: {group: ReturnType<typeof groupBroken>[numbe
           <ChevronRight className={cn("size-3 shrink-0 text-faint-foreground transition-transform duration-150", open && "rotate-90")} strokeWidth={2} />
           {group.category && isStoryCategory(group.category) ? <CategoryGlyph category={group.category} /> : <span className="size-3.5" />}
           <span className="truncate font-mono text-xs text-foreground">{group.written}</span>
-          <span className="shrink-0 text-2xs text-faint-foreground">{group.category ?? ""}</span>
-          <span className="ml-1 shrink-0 text-2xs text-faint-foreground">{t("health.refsIn", {count: group.refs.length, files})}</span>
+          <span className="shrink-0 text-xs text-faint-foreground">{group.category ?? ""}</span>
+          <span className="ml-1 shrink-0 text-xs text-faint-foreground">{t("health.refsIn", {count: group.refs.length, files})}</span>
         </button>
         {busy && <Loader2 className="size-3.5 animate-spin text-faint-foreground" />}
         {kind === "missing" ? (
@@ -125,19 +125,19 @@ function BrokenGroup({group, kind}: {group: ReturnType<typeof groupBroken>[numbe
       {open && (
         <div className="space-y-1 px-3 pb-2 pl-9">
           {kind === "missing" && (
-            <p className="text-2xs leading-relaxed text-faint-foreground">
+            <p className="text-xs leading-relaxed text-faint-foreground">
               {roots.length > 0 ? t("health.missing.roots", {roots: roots.join(", ")}) : t("health.missing.noRoots")}
             </p>
           )}
           {kind === "ambiguous" && (
             <div className="space-y-0.5">
-              <p className="text-2xs leading-relaxed text-faint-foreground">{t("health.ambiguous.explain")}</p>
-              {candidates.map((rel) => <p key={rel} className="truncate font-mono text-2xs text-muted-foreground">{rel}</p>)}
+              <p className="text-xs leading-relaxed text-faint-foreground">{t("health.ambiguous.explain")}</p>
+              {candidates.map((rel) => <p key={rel} className="truncate font-mono text-xs text-muted-foreground">{rel}</p>)}
             </div>
           )}
           <div className="well rounded-md p-1">
             {group.refs.slice(0, MAX_LINES).map((item, index) => <RefLine key={index} item={item} />)}
-            {group.refs.length > MAX_LINES && <p className="px-2 py-1 text-2xs text-faint-foreground">{t("health.more", {count: group.refs.length - MAX_LINES})}</p>}
+            {group.refs.length > MAX_LINES && <p className="px-2 py-1 text-xs text-faint-foreground">{t("health.more", {count: group.refs.length - MAX_LINES})}</p>}
           </div>
         </div>
       )}
@@ -169,10 +169,10 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
     if (missing.length === 0) return <EmptyState icon={CircleCheck} title={t("empty.missing.title")} description={t("empty.missing.body", {count: model.usage.storyRefs})} />;
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <p className="hairline-b px-3 py-2 text-2xs leading-relaxed text-muted-foreground">{t("health.missing.explain")}</p>
+        <p className="hairline-b px-3 py-2 text-xs leading-relaxed text-muted-foreground">{t("health.missing.explain")}</p>
         {missing.slice(0, MAX_GROUPS).map((group) => <BrokenGroup key={group.key} group={group} kind="missing" />)}
-        {missing.length > MAX_GROUPS && <p className="px-3 py-2 text-2xs text-faint-foreground">{t("health.more", {count: missing.length - MAX_GROUPS})}</p>}
-        {status === "scanning" && <p className="px-3 py-2 text-2xs text-faint-foreground">{t("scan.progress", {done: progress.done, total: progress.total})}</p>}
+        {missing.length > MAX_GROUPS && <p className="px-3 py-2 text-xs text-faint-foreground">{t("health.more", {count: missing.length - MAX_GROUPS})}</p>}
+        {status === "scanning" && <p className="px-3 py-2 text-xs text-faint-foreground">{t("scan.progress", {done: progress.done, total: progress.total})}</p>}
       </div>
     );
   }
@@ -184,7 +184,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
         <>
           <div className="hairline-b flex items-center gap-2 px-3 py-2">
             <Pill tone="danger">PXSTORY1161</Pill>
-            <span className="text-2xs leading-relaxed text-muted-foreground">{t("health.ambiguous.title")}</span>
+            <span className="text-xs leading-relaxed text-muted-foreground">{t("health.ambiguous.title")}</span>
           </div>
           {ambiguous.slice(0, MAX_GROUPS).map((group) => <BrokenGroup key={group.key} group={group} kind="ambiguous" />)}
         </>
@@ -193,7 +193,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
         <>
           <div className="hairline-b px-3 py-2">
             <p className="text-xs text-foreground">{t("health.collisions.title")}</p>
-            <p className="mt-0.5 text-2xs leading-relaxed text-muted-foreground">{t("health.collisions.explain")}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("health.collisions.explain")}</p>
           </div>
           {collisions.slice(0, MAX_GROUPS).map((item) => (
             <div key={`${item.category}:${item.root}:${item.name}`} className="hairline-b flex items-start gap-2 px-3 py-2">
@@ -201,17 +201,17 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
               <div className="min-w-0 flex-1">
                 <p className="flex items-baseline gap-2">
                   <span className="font-mono text-xs text-foreground">{item.name}</span>
-                  <span className="truncate text-2xs text-faint-foreground">{item.category} · {item.root}</span>
+                  <span className="truncate text-xs text-faint-foreground">{item.category} · {item.root}</span>
                 </p>
                 {item.files.map((rel) => (
                   <div key={rel} className="group flex items-center gap-2">
                     <CornerDownRight className="size-3 shrink-0 text-faint-foreground" />
-                    <span className="truncate font-mono text-2xs text-muted-foreground">{rel}</span>
-                    <span className="truncate font-mono text-2xs text-muted-foreground">{model.library.index.shortName(item.category, rel)}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">{rel}</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground">{model.library.index.shortName(item.category, rel)}</span>
                     <button
                       type="button"
                       onClick={() => setDialogs({rename: {key: `${model.root}/${rel}`}})}
-                      className="ml-auto flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-2xs text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-white/[0.06] hover:text-foreground"
+                      className="ml-auto flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-white/[0.06] hover:text-foreground"
                     >
                       <Pencil className="size-3" /> {t("action.rename")}
                     </button>

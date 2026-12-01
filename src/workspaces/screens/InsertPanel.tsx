@@ -35,7 +35,7 @@ function DragChip() {
   const drag = useInsertDrag((state) => state.drag);
   if (!drag) return null;
   return createPortal(
-    <div className="pointer-events-none fixed top-0 left-0 z-[100] flex items-center gap-1.5 rounded-md border border-glass-border bg-popover px-2 py-1 text-2xs text-foreground shadow-lg backdrop-blur" style={{transform: `translate(${drag.x + 12}px, ${drag.y + 14}px)`}}>
+    <div className="pointer-events-none fixed top-0 left-0 z-[100] flex items-center gap-1.5 rounded-md border border-glass-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg backdrop-blur" style={{transform: `translate(${drag.x + 12}px, ${drag.y + 14}px)`}}>
       {drag.preview && <img src={drag.preview} alt="" className="checker size-8 rounded-[3px] object-contain" />}
       <span className="max-w-40 truncate">{drag.label}</span>
     </div>,
@@ -66,7 +66,7 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
       <h3 className="mb-0.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
         <Layers className="size-3" strokeWidth={1.75} /> {t("insert.hudLayers")}
       </h3>
-      <p className="mb-1.5 px-1 text-2xs leading-snug text-faint-foreground">
+      <p className="mb-1.5 px-1 text-xs leading-snug text-faint-foreground">
         {style ? t("insert.hudLayersStyled", {style: locale === "en" ? styleInfo[style].name.en : styleInfo[style].name.zh}) : t("insert.hudLayersPlain")}
       </p>
       <div className="space-y-1">
@@ -88,9 +88,9 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
                 <span className="flex items-center gap-1.5">
                   <span className="text-xs text-foreground">{t(`hudLayer.${kind}`)}</span>
                   <RoleBadge role={hudLayerRoles[kind]} explicit={false} />
-                  {existing && <span className="ml-auto flex items-center gap-0.5 text-2xs text-faint-foreground"><Check className="size-3" strokeWidth={2} />{t("hudLayer.exists")}</span>}
+                  {existing && <span className="ml-auto flex items-center gap-0.5 text-xs text-faint-foreground"><Check className="size-3" strokeWidth={2} />{t("hudLayer.exists")}</span>}
                 </span>
-                <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{t(`hudLayer.${kind}.hint`)}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{t(`hudLayer.${kind}.hint`)}</span>
               </span>
             </button>
           );
@@ -129,7 +129,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
       className="group flex flex-col items-center gap-1.5 card rounded-lg px-1 pt-2.5 pb-2 text-center transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
     >
       {icon}
-      <span className="w-full truncate text-2xs text-muted-foreground group-hover:text-foreground">{label}</span>
+      <span className="w-full truncate text-xs text-muted-foreground group-hover:text-foreground">{label}</span>
     </button>
   );
 
@@ -149,7 +149,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
         </button>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3">
-        {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-2xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
+        {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
         {hudDoc && (
           <HudLayers
             doc={hudDoc}
@@ -175,7 +175,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                   className="flex w-full flex-col items-start gap-0.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
                 >
                   <span className="text-xs text-foreground">{t(`pattern.${id}`)}</span>
-                  <span className="text-2xs leading-snug text-faint-foreground">{t(`pattern.${id}.hint`)}</span>
+                  <span className="text-xs leading-snug text-faint-foreground">{t(`pattern.${id}.hint`)}</span>
                 </button>
               ))}
             </div>
@@ -211,13 +211,13 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                   className={cn("checker group relative aspect-square overflow-hidden rounded-md border border-white/[0.06] transition-colors hover:border-white/25 disabled:pointer-events-none disabled:opacity-40")}
                 >
                   <img src={fileUrl(file.path, entryVersion(file))} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-px text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100">{file.name}</span>
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-px text-xs text-muted-foreground opacity-0 group-hover:opacity-100">{file.name}</span>
                 </button>
               ))}
             </div>
           </section>
         )}
-        <p className="px-1 text-2xs leading-relaxed text-faint-foreground">{t("insert.tip")}</p>
+        <p className="px-1 text-xs leading-relaxed text-faint-foreground">{t("insert.tip")}</p>
       </div>
     </div>
   );

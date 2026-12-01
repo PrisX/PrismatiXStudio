@@ -16,10 +16,14 @@ import {
 import {EmptyState, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
 import {DiagnosticList, Facts, shortHash} from "./parts";
 import {requireEngine} from "@/lib/engine-missing";
+import {requireTrust} from "@/lib/project/trust";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {PausedState} from "@/components/studio/paused-state";
 import {useLineage} from "./ShipWorkspace";
 
 export function IdentitiesView() {
   const t = useT(messages);
+  const tp = useT(appBasics);
   const ids = useIds();
   const root = useProject((state) => state.root)!;
   const manifest = useProject((state) => state.manifest);
@@ -35,7 +39,7 @@ export function IdentitiesView() {
     if (!await requireEngine()) return;
     const result = await ids.write(acceptRemovals);
     if (result.ok) toast.success(result.backup ? t("ids.written", {backup: result.backup}) : t("ids.writtenNoChange"));
-    else toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
+    else if (!result.paused) toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
   };
 
   const openStory = (path: string, line?: number) => useNav.getState().show({workspace: "story", path: useProject.getState().abs(path), line});
@@ -51,7 +55,7 @@ export function IdentitiesView() {
       <Panel className="min-w-0 flex-1">
         <PanelHeader icon={Fingerprint} title={t("ids.title")} subtitle={t("ids.subtitle")}>
           <Button size="xs" variant="secondary" disabled={!!ids.busy} onClick={async () => {
-            if (await requireEngine()) await ids.check();
+            if (requireTrust(() => void ids.check()) && await requireEngine()) await ids.check();
           }}>
             {ids.busy === "check" ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" strokeWidth={1.75} />} {t("ids.check")}
           </Button>
@@ -62,11 +66,13 @@ export function IdentitiesView() {
         <PanelBody className="space-y-4 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("ids.explain")}</p>
 
-          <div className="flex items-center gap-2 card rounded-lg px-3 py-2.5">
+          {ids.status === "paused" ? (
+            <PausedState layout="inline" message={tp("restricted.ids")} className="card rounded-lg px-3 py-2.5" />
+          ) : <div className="flex items-center gap-2 card rounded-lg px-3 py-2.5">
             {ids.status === "ok" ? <CheckCircle2 className="size-4 text-success" strokeWidth={1.75} /> : ids.status === "checking" ? <Loader2 className="size-4 animate-spin text-blue" /> : <CircleAlert className={cn("size-4", statusTone === "danger" ? "text-danger" : "text-warning")} strokeWidth={1.75} />}
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-foreground">{t(`ids.status.${ids.status}`)}</p>
-              <p className="text-2xs text-faint-foreground">{t(`ids.status.${ids.status}.hint`)}</p>
+              <p className="text-xs text-faint-foreground">{t(`ids.status.${ids.status}.hint`)}</p>
             </div>
             {ids.reports.length > 0 && <Pill tone={statusTone}>{t("ids.anchored", {anchored: ids.reports.reduce((sum, item) => sum + item.anchored, 0), total: ids.reports.reduce((sum, item) => sum + item.total, 0)})}</Pill>}
             {ids.status === "missing" && (
@@ -74,16 +80,16 @@ export function IdentitiesView() {
                 if (!await requireEngine()) return;
                 const result = await ids.assign();
                 if (result.ok) toast.success(t("ids.assigned"));
-                else toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
+                else if (!result.paused) toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
               }}>
                 {t("ids.assign")}
               </Button>
             )}
-          </div>
+          </div>}
 
           {ids.status !== "ok" && ids.diagnostics.length > 0 && (
             <details className="rounded-md border border-white/[0.06] p-1" open={ids.diagnostics.length <= 6}>
-              <summary className="cursor-pointer px-2 py-1 text-2xs text-muted-foreground">{t("ids.details", {count: ids.diagnostics.length})}</summary>
+              <summary className="cursor-pointer px-2 py-1 text-xs text-muted-foreground">{t("ids.details", {count: ids.diagnostics.length})}</summary>
               <DiagnosticList records={ids.diagnostics} />
             </details>
           )}
@@ -100,7 +106,7 @@ export function IdentitiesView() {
                 <Pill tone={removals > 0 ? "danger" : "neutral"}><Minus className="size-2.5" /> {t("ids.removed", {count: removals})}</Pill>
                 <Pill>{t("ids.preserved", {count: sync.preserved})}</Pill>
                 <div className="ml-auto flex gap-1.5">
-                  {sync.changed === 0 ? <span className="text-2xs text-faint-foreground">{t("ids.nothingToWrite")}</span> : removals > 0 ? (
+                  {sync.changed === 0 ? <span className="text-xs text-faint-foreground">{t("ids.nothingToWrite")}</span> : removals > 0 ? (
                     <Button size="xs" variant="destructive" disabled={!!ids.busy} onClick={() => {
                       setReviewed(false);
                       setConfirm("removals");
@@ -118,8 +124,8 @@ export function IdentitiesView() {
                     <button key={`${operation.path}-${operation.sourceId}`} type="button" onClick={() => openStory(operation.path, operation.line)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
                       <Plus className="size-3 shrink-0 text-success" strokeWidth={2} />
-                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-muted-foreground">{operation.path}:{operation.line}</span>
-                      <span className="shrink-0 font-mono text-2xs text-faint-foreground">{operation.command ? `[${operation.command}]` : operation.kind}</span>
+                      <span className="w-40 shrink-0 truncate font-mono text-xs text-muted-foreground">{operation.path}:{operation.line}</span>
+                      <span className="shrink-0 font-mono text-xs text-faint-foreground">{operation.command ? `[${operation.command}]` : operation.kind}</span>
                       <span className="min-w-0 flex-1 truncate text-xs text-foreground">{operation.preview}</span>
                     </button>
                   ))}
@@ -128,14 +134,14 @@ export function IdentitiesView() {
               {removals > 0 && (
                 <section className="space-y-1">
                   <p className="text-xs font-medium text-muted-foreground">{t("ids.removedTitle")}</p>
-                  <p className="text-2xs leading-relaxed text-warning">{t("ids.removedHint")}</p>
+                  <p className="text-xs leading-relaxed text-warning">{t("ids.removedHint")}</p>
                   {sync.removedOperations.map((operation) => (
                     <button key={`${operation.path}-${operation.identity}`} type="button" onClick={() => openStory(operation.path)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
                       <Minus className="size-3 shrink-0 text-danger" strokeWidth={2} />
-                      <span className="w-40 shrink-0 truncate font-mono text-2xs text-muted-foreground">{operation.path}</span>
-                      <span className="shrink-0 font-mono text-2xs text-faint-foreground">#{operation.oldOperation} {operation.command ? `[${operation.command}]` : operation.kind}</span>
-                      <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{operation.identity}</span>
+                      <span className="w-40 shrink-0 truncate font-mono text-xs text-muted-foreground">{operation.path}</span>
+                      <span className="shrink-0 font-mono text-xs text-faint-foreground">#{operation.oldOperation} {operation.command ? `[${operation.command}]` : operation.kind}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{operation.identity}</span>
                     </button>
                   ))}
                 </section>
@@ -145,7 +151,7 @@ export function IdentitiesView() {
         </PanelBody>
       </Panel>
 
-      <Panel className="w-[260px] xl:w-80 shrink-0">
+      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <PanelHeader icon={GitCommitHorizontal} title={t("lineage.title")} />
         <PanelBody className="space-y-3 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
@@ -158,7 +164,7 @@ export function IdentitiesView() {
                 [t("lineage.updated"), lineage?.mtime ? formatDate(lineage.mtime, useLocale.getState().locale) : "—"],
               ]} />
               {versionChanged && (
-                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-2xs leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
+                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-xs leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
                   {t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}
                 </p>
               )}
@@ -167,7 +173,7 @@ export function IdentitiesView() {
           ) : (
             <EmptyState icon={GitCommitHorizontal} title={t("lineage.none.title")} description={t("lineage.none.description")} />
           )}
-          <p className="font-mono text-2xs text-faint-foreground">{root.split("/").pop()}/.prismatix-release/lineage.json</p>
+          <p className="font-mono text-xs text-faint-foreground">{root.split("/").pop()}/.prismatix-release/lineage.json</p>
         </PanelBody>
       </Panel>
 

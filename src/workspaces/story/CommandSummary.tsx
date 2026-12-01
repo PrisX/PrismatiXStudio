@@ -37,13 +37,13 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
       {expression && (
         <span className="inline-flex items-center gap-1">
           <ExpressionThumb character={character} expression={expression} size={20} />
-          <Flagged value={expression}><span className="font-mono text-2xs text-muted-foreground">{expression}</span></Flagged>
+          <Flagged value={expression}><span className="font-mono text-xs text-muted-foreground">{expression}</span></Flagged>
         </span>
       )}
       {position && (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           <PositionGlyph value={position} />
-          <span className="text-2xs">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
+          <span className="text-xs">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
         </span>
       )}
     </span>
@@ -64,7 +64,7 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
         if (scene && sceneInfo) useNav.getState().show({workspace: "story", path: sceneInfo.path, label});
         else if (label && !scene) revealLabel(label);
       }}
-      className="inline-flex h-5 min-w-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 px-1.5 text-2xs text-cat-flow transition-colors hover:bg-cat-flow/20"
+      className="inline-flex h-5 min-w-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 px-1.5 text-xs text-cat-flow transition-colors hover:bg-cat-flow/20"
     >
       {scene && (
         <>
@@ -85,7 +85,7 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
 
 /** Colours the parts of a condition so it reads at a glance. */
 export function ConditionText({value}: {value: string | undefined}) {
-  if (!value) return <span className="text-2xs text-faint-foreground">—</span>;
+  if (!value) return <span className="text-xs text-faint-foreground">—</span>;
   const parts = value.split(/(\s*(?:==|!=|>=|<=|&&|\|\||>|<|!)\s*|\s+(?:and|or|not)\s+)/u);
   return (
     <span className="min-w-0 truncate font-mono text-xs">

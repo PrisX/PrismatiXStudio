@@ -266,7 +266,7 @@ function CharacterWorkspace({info, characters, usage, allUsage, stories, searchR
       <Panel className="flex-1">
         <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
           <h2 className="truncate text-sm font-semibold" style={{color: nameColorOf(doc)}}>{doc?.displayName ?? info.displayName}</h2>
-          <span className="font-mono text-2xs text-faint-foreground">@{doc?.aliases[0] ?? info.alias}</span>
+          <span className="font-mono text-xs text-faint-foreground">@{doc?.aliases[0] ?? info.alias}</span>
           {errors > 0 && <Pill tone="danger">{t("header.problems", {count: errors})}</Pill>}
           {!manifestEntry(info.path) && doc && (
             <Button size="xs" variant="secondary" onClick={() => void registerCharacter(info.path, doc)}>{t("action.register")}</Button>
@@ -293,7 +293,7 @@ function CharacterWorkspace({info, characters, usage, allUsage, stories, searchR
           <UsageView doc={ready.doc} usage={usage} />
         )}
         {handle.conflict && (
-          <div className={cn("hairline-t px-3 py-2 text-2xs text-warning")}>{t("error.conflict")}</div>
+          <div className={cn("hairline-t px-3 py-2 text-xs text-warning")}>{t("error.conflict")}</div>
         )}
       </Panel>
       {ready && (ui.tab === "layers"

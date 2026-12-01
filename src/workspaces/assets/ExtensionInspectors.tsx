@@ -105,7 +105,7 @@ function InspectorFrame({side, assetType, entry}: {side: StudioSideState; assetT
 
   if (!source) {
     return (
-      <div className="well flex flex-col items-start gap-1.5 rounded-md px-3 py-2.5 text-2xs text-muted-foreground">
+      <div className="well flex flex-col items-start gap-1.5 rounded-md px-3 py-2.5 text-xs text-muted-foreground">
         <span>{t("inspector.notLoaded", {extension: side.id, status: t(`status.${side.status}`)})}</span>
         <button type="button" className="text-blue hover:underline" onClick={() => useNav.getState().show({workspace: "extensions", item: "studio"})}>
           {t("inspector.openExtensions")}
@@ -118,19 +118,19 @@ function InspectorFrame({side, assetType, entry}: {side: StudioSideState; assetT
       <div className="well relative h-72 overflow-hidden rounded-md" data-testid="extension-inspector">
         <div ref={container} className="size-full" />
         {phase.state === "loading" && (
-          <div className="absolute inset-0 flex items-center justify-center gap-1.5 text-2xs text-faint-foreground">
+          <div className="absolute inset-0 flex items-center justify-center gap-1.5 text-xs text-faint-foreground">
             <Loader2 className="size-3 animate-spin" /> {t("inspector.loading")}
           </div>
         )}
         {phase.state === "failed" && (
-          <div className="absolute inset-0 flex items-start gap-1.5 bg-surface-2 p-3 text-2xs leading-relaxed text-danger">
+          <div className="absolute inset-0 flex items-start gap-1.5 bg-surface-2 p-3 text-xs leading-relaxed text-danger">
             <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             <span className="min-w-0 break-words">{t("inspector.failed", {message: phase.message ?? ""})}</span>
           </div>
         )}
       </div>
       {thrown && phase.state !== "failed" && (
-        <p className="flex items-start gap-1.5 text-2xs leading-snug text-danger"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{thrown}</p>
+        <p className="flex items-start gap-1.5 text-xs leading-snug text-danger"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{thrown}</p>
       )}
     </div>
   );

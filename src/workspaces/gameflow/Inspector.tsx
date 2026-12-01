@@ -5,6 +5,8 @@ import {
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {gameflowMessages} from "@/lib/i18n/messages/gameflow";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {PausedState} from "@/components/studio/paused-state";
 import {useProject} from "@/lib/project/store";
 import type {FlowNode, GameFlow, SplashEntry} from "@/lib/gameflow/model";
 import {routeOfSource} from "@/lib/gameflow/model";
@@ -42,7 +44,7 @@ function SectionTitle({children, hint}: {children: React.ReactNode; hint?: React
   return (
     <div className="mb-2 space-y-0.5">
       <h3 className="text-xs font-medium text-muted-foreground">{children}</h3>
-      {hint && <p className="text-2xs leading-snug text-faint-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-faint-foreground">{hint}</p>}
     </div>
   );
 }
@@ -90,7 +92,7 @@ function SplashEditor({index, splash}: {index: number; splash: SplashEntry}) {
   return (
     <div className="space-y-2 rounded-md border border-edge bg-white/[0.015] p-2.5">
       <div className="flex items-center gap-1.5">
-        <span className="font-mono text-2xs text-faint-foreground">#{index + 1}</span>
+        <span className="font-mono text-xs text-faint-foreground">#{index + 1}</span>
         <div className="min-w-0 flex-1">
           <Picker
             value={route}
@@ -112,7 +114,7 @@ function SplashEditor({index, splash}: {index: number; splash: SplashEntry}) {
           <Trash2 className="size-3.5" strokeWidth={1.75} />
         </button>
       </div>
-      {!route && <p className="flex items-center gap-1.5 text-2xs text-danger"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("node.splash.unregistered")}</p>}
+      {!route && <p className="flex items-center gap-1.5 text-xs text-danger"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("node.splash.unregistered")}</p>}
       <Field label={t("inspector.minimumDuration")}>
         <NumberInput value={typeof splash.minimumDuration === "number" ? splash.minimumDuration : 2} min={0} step={0.5} unit="s" onCommit={(value) => void editSplash(index, {minimumDuration: value})} />
       </Field>
@@ -177,9 +179,9 @@ function ScreenInspector({node}: {node: Extract<FlowNode, {kind: "screen"}>}) {
           <Badge tone={statusTone[screen.status]}>{t(`node.status.${screen.status}` as const)}</Badge>
         </div>
         <Field label={t("inspector.route")}><div className="selectable truncate font-mono text-xs text-foreground">{screen.route}</div></Field>
-        {screen.source && <Field label={t("inspector.file")}><div className="truncate font-mono text-2xs text-faint-foreground" title={screen.source}>{screen.source}</div></Field>}
-        {node.start && <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.isStart")}</p>}
-        {note && <p className="rounded-md border border-edge bg-white/[0.02] px-2.5 py-2 text-2xs leading-relaxed text-muted-foreground">{note}</p>}
+        {screen.source && <Field label={t("inspector.file")}><div className="truncate font-mono text-xs text-faint-foreground" title={screen.source}>{screen.source}</div></Field>}
+        {node.start && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.isStart")}</p>}
+        {note && <p className="rounded-md border border-edge bg-white/[0.02] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">{note}</p>}
         <div className="flex flex-wrap gap-1.5 pt-1">
           {screen.status !== "stock" && screen.status !== "missing" && <ActionButton icon={ExternalLink} primary onClick={() => openScreen(screen.route)}>{t("inspector.openScreens")}</ActionButton>}
           {(screen.status === "code" || screen.status === "canonical") && <ActionButton icon={ArrowRightLeft} primary onClick={() => void convertToStudio(screen.route)}>{t("node.screen.convert")}</ActionButton>}
@@ -198,18 +200,20 @@ function ScreenInspector({node}: {node: Extract<FlowNode, {kind: "screen"}>}) {
 
 function ButtonsSection({node}: {node: Extract<FlowNode, {kind: "screen"}>}) {
   const t = useT(gameflowMessages);
+  const tp = useT(appBasics);
   const flow = useCurrentFlow();
   const buttons = node.screen.buttons ?? [];
   return (
     <section>
       <SectionTitle hint={node.screen.status === "studio" ? t("inspector.buttonsHint") : undefined}>{t("inspector.buttons")}</SectionTitle>
-      {node.screen.buttons === null && <p className="text-2xs text-faint-foreground">{t("node.screen.reading")}</p>}
-      {node.screen.buttons?.length === 0 && <p className="text-2xs text-faint-foreground">{t("node.screen.noButtons")}</p>}
+      {node.screen.buttons === null && <p className="text-xs text-faint-foreground">{t("node.screen.reading")}</p>}
+      {node.screen.paused && <PausedState layout="inline" message={tp("restricted.screen")} />}
+      {!node.screen.paused && node.screen.buttons?.length === 0 && <p className="text-xs text-faint-foreground">{t("node.screen.noButtons")}</p>}
       <div className="space-y-2">
         {flow && buttons.map((button) => {
           const row = rowOf(flow, node.id, `button:${button.key}`);
           return (
-            <div key={button.key} className="grid grid-cols-[104px_minmax(0,1fr)] items-center gap-2">
+            <div key={button.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2">
               <span className="truncate text-xs text-foreground" title={`${button.name} · ${button.action.id}`}>{button.label ?? button.name}</span>
               <RowTarget row={row} value={currentKey(row)} />
             </div>
@@ -256,10 +260,10 @@ function StoryInspector({node}: {node: Extract<FlowNode, {kind: "story"}>}) {
           const label = key.id === "menu" ? t("inspector.menuKey") : key.id === "rightClick" ? t("inspector.rightClick") : key.keys.join(" / ") || key.id;
           const value = row.kind === "fixed" ? (key.target.kind === "screen" ? `screen:${key.target.route}` : key.target.kind) : currentKey(row);
           return (
-            <div key={key.id} className="grid grid-cols-[104px_minmax(0,1fr)] items-center gap-2">
+            <div key={key.id} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2">
               <span className="flex min-w-0 items-center gap-1 text-xs text-foreground">
                 <span className="truncate">{label}</span>
-                {key.origin === "default" && <span className="shrink-0 rounded-[4px] border border-dashed border-edge-hover px-1 text-[9.5px] leading-[14px] text-faint-foreground">{t("node.default")}</span>}
+                {key.origin === "default" && <span className="shrink-0 rounded-[4px] border border-dashed border-edge-hover px-1 text-xs leading-[0.875rem] text-faint-foreground">{t("node.default")}</span>}
               </span>
               {row.kind === "fixed"
                 ? <div className="flex h-7 items-center truncate rounded-md border border-edge px-2 font-mono text-xs text-muted-foreground">{key.target.kind === "screen" ? key.target.route : key.target.kind}</div>
@@ -286,8 +290,8 @@ function EndingInspector({node}: {node: Extract<FlowNode, {kind: "ending"}>}) {
     <div className="space-y-3 p-3">
       <SectionTitle hint={t("inspector.afterHint")}>{t("inspector.after")}</SectionTitle>
       <RowTarget row={row} value={currentKey(row)} />
-      {!node.authored && <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
-      {node.after.kind === "screen" && <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.afterScreenHint")}</p>}
+      {!node.authored && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
+      {node.after.kind === "screen" && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.afterScreenHint")}</p>}
       {node.authored && <ActionButton icon={RotateCcw} onClick={() => void resetRow(row)}>{t("inspector.reset")}</ActionButton>}
     </div>
   );
@@ -300,7 +304,7 @@ function QuitInspector({node}: {node: Extract<FlowNode, {kind: "quit"}>}) {
       <Field label={t("inspector.asksQuit")} hint={t("inspector.asksQuitHint")} stacked>
         <SwitchInput value={node.asks} onCommit={(value) => void setConfirmation("exit", value)} />
       </Field>
-      {!node.asks && <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
+      {!node.asks && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
     </div>
   );
 }
@@ -338,8 +342,8 @@ function EdgeInspector({flow, id}: {flow: GameFlow; id: string}) {
       <Field label={t("inspector.to")}>
         {row.kind === "fixed" ? <div className="truncate font-mono text-xs text-foreground">{name(target)}</div> : <RowTarget row={row} value={currentKey(row)} />}
       </Field>
-      {edge.origin === "default" && <p className="text-2xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
-      {row.kind === "button" && !row.editable && <p className="text-2xs leading-snug text-faint-foreground">{t("toast.readOnly")}</p>}
+      {edge.origin === "default" && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.defaultNote")}</p>}
+      {row.kind === "button" && !row.editable && <p className="text-xs leading-snug text-faint-foreground">{t("toast.readOnly")}</p>}
       <div className="flex flex-wrap gap-1.5">
         {editable && <ActionButton icon={Spline} onClick={() => useGameflowUi.getState().pick({source: edge.source, handle: edge.sourceHandle})}>{t("inspector.retarget")}</ActionButton>}
         {editable && row.kind === "button" && <ActionButton icon={Trash2} onClick={() => void resetRow(row)}>{t("inspector.removeAction")}</ActionButton>}

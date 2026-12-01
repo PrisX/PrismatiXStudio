@@ -81,7 +81,7 @@ export default function PlayWorkspace() {
 
   return (
     <>
-      <Panel className="w-[208px] xl:w-[280px] shrink-0">
+      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <PanelHeader title={t("title")} />
         <PanelBody className="flex flex-col">
           <PreviewControl onShowConsole={() => setView("console")} />
@@ -95,15 +95,17 @@ export default function PlayWorkspace() {
                   type="button"
                   onClick={() => setView(item.id)}
                   aria-current={active ? "page" : undefined}
+                  title={active ? undefined : item.hint}
                   className={cn(
-                    "group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150",
+                    "group flex items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150",
                     active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]",
                   )}
                 >
-                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <Icon className={cn("mt-[0.1875rem] size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block text-xs font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
-                    <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{item.hint}</span>
+                    <span className={cn("block text-sm font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
+                    {/* The selected view says what it is for; the others say it on hover and are one click away. */}
+                    {active && <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{item.hint}</span>}
                   </span>
                   {item.badge}
                 </button>

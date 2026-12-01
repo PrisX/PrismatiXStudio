@@ -178,7 +178,7 @@ export function FindBar({text}: {text: string}) {
           <Toggle active={find.wholeWord} onClick={() => useFind.setState({wholeWord: !find.wholeWord})} icon={WholeWord} label={t("find.word")} />
           <Toggle active={find.regex} onClick={() => useFind.setState({regex: !find.regex})} icon={Regex} label={t("find.regex")} />
         </div>
-        <span className="w-16 shrink-0 text-center font-mono text-2xs tabular-nums text-muted-foreground">
+        <span className="w-16 shrink-0 text-center font-mono text-xs tabular-nums text-muted-foreground">
           {find.scope === "scene"
             ? find.query ? (matches.length > 0 ? t("find.count", {index: Math.min(find.active + 1, matches.length), count: matches.length}) : t("find.none")) : ""
             : searching ? <Loader2 className="mx-auto size-3 animate-spin" /> : find.query ? total : ""}
@@ -237,10 +237,10 @@ export function FindBar({text}: {text: string}) {
       {find.scope === "all" && find.query && results && (
         <div className="mt-2 max-h-[40vh] overflow-y-auto overscroll-contain">
           {results.length === 0 && !searching && <p className="py-3 text-center text-xs text-faint-foreground">{t("find.none")}</p>}
-          {results.length > 0 && <p className="px-1 pb-1 text-2xs text-faint-foreground">{t("find.results", {count: total, files: results.length})}</p>}
+          {results.length > 0 && <p className="px-1 pb-1 text-xs text-faint-foreground">{t("find.results", {count: total, files: results.length})}</p>}
           {results.map((file) => (
             <div key={file.path} className="mb-1">
-              <p className="flex items-center gap-1.5 px-1 py-1 text-2xs font-medium text-muted-foreground">
+              <p className="flex items-center gap-1.5 px-1 py-1 text-xs font-medium text-muted-foreground">
                 <FileText className="size-3" strokeWidth={1.75} />
                 <span className="truncate">{file.title}</span>
                 <span className="font-mono text-faint-foreground">{file.sceneId}</span>
@@ -253,7 +253,7 @@ export function FindBar({text}: {text: string}) {
                   onClick={() => useNav.getState().show({workspace: "story", path: file.path, line: match.line + 1})}
                   className="flex w-full items-baseline gap-2 rounded-md px-2 py-0.5 text-left hover:bg-white/[0.05]"
                 >
-                  <span className="w-8 shrink-0 text-right font-mono text-[10px] tabular-nums text-faint-foreground">{match.line + 1}</span>
+                  <span className="w-8 shrink-0 text-right font-mono text-xs tabular-nums text-faint-foreground">{match.line + 1}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
                     {match.preview.slice(Math.max(0, match.column - 30), match.column)}
                     <mark className="rounded-[2px] bg-warning/30 text-foreground">{match.preview.slice(match.column, match.column + match.length)}</mark>

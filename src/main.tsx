@@ -13,6 +13,7 @@ import {applyStoredLocale, persistLocaleWith, useLocale} from "@/lib/i18n";
 import {applyStoredAppearance} from "@/lib/appearance";
 import {getPref, loadPrefs, setPref} from "@/lib/prefs";
 import {applyStoredWorkspaceMode} from "@/lib/workspace-mode";
+import {applyStoredUiScale} from "@/lib/ui-scale";
 
 document.documentElement.lang = useLocale.getState().locale;
 // The language and the other per-user preferences live in the settings file (lib/prefs.ts).
@@ -46,6 +47,7 @@ const ready = endpoint().then(() => true, () => true);
 const prefsReady = ready.then(() => loadPrefs()).then(() => {
   applyStoredLocale(getPref("locale"));
   applyStoredAppearance();
+  applyStoredUiScale();
   applyStoredWorkspaceMode();
   return true;
 }, () => true);

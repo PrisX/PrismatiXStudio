@@ -124,11 +124,11 @@ function ConflictCompare({path}: {path: string}) {
       <DialogHeader>
         <DialogTitle>{t("conflict.dialogTitle", {name: basename(path)})}</DialogTitle>
         <DialogDescription className="flex items-center gap-3">
-          <span className="truncate font-mono text-2xs">{useProject.getState().rel(path)}</span>
-          <span className="ml-auto shrink-0 font-mono text-2xs"><span className="text-success">+{stats.added}</span> <span className="text-danger">−{stats.removed}</span></span>
+          <span className="truncate font-mono text-xs">{useProject.getState().rel(path)}</span>
+          <span className="ml-auto shrink-0 font-mono text-xs"><span className="text-success">+{stats.added}</span> <span className="text-danger">−{stats.removed}</span></span>
         </DialogDescription>
       </DialogHeader>
-      <div className="well min-h-0 flex-1 overflow-auto rounded-md py-1 font-mono text-[11px] leading-[17px]">
+      <div className="well min-h-0 flex-1 overflow-auto rounded-md py-1 font-mono text-xs leading-[1.0625rem]">
         {document?.disk === undefined ? (
           <p className="px-3 py-2 text-faint-foreground">{t("conflict.gone")}</p>
         ) : stats.added + stats.removed === 0 ? (
@@ -136,7 +136,7 @@ function ConflictCompare({path}: {path: string}) {
         ) : <DiffRows rows={rows} />}
       </div>
       <DialogFooter className="items-center sm:justify-between">
-        <span className="text-2xs text-faint-foreground">{t("conflict.legend")}</span>
+        <span className="text-xs text-faint-foreground">{t("conflict.legend")}</span>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" disabled={busy !== null || !document?.conflict} title={t("conflict.loadDisk.hint")} onClick={() => void resolve("disk")}>
             {busy === "disk" ? <Loader2 className="animate-spin" /> : <HardDriveDownload />} {t("conflict.loadDisk")}

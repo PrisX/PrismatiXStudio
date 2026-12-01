@@ -17,6 +17,7 @@ import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/prim
 import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
+import {InfoTip} from "@/components/studio/info-tip";
 
 const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
 
@@ -66,9 +67,9 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
       <PanelBody className="flex flex-col gap-3 p-3">
         <div className="card flex flex-wrap items-center gap-3 rounded-lg p-3">
           <Rocket className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-          <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
             <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("pipeline.hero")}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("pipeline.heroHint")}</p>
+            <InfoTip label={t("pipeline.hero")}>{t("pipeline.heroHint")}</InfoTip>
           </div>
           {running ? (
             <Button size="sm" variant="secondary" onClick={cancelAll}>
@@ -106,7 +107,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             <Rocket className="size-4 text-success" strokeWidth={1.75} />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-foreground">{t("pipeline.ready")}</p>
-              <p className="mt-0.5 truncate font-mono text-2xs text-muted-foreground">
+              <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
                 {output}{typeof result?.rawBytes === "number" ? ` · ${t("pipeline.resources", {count: Number(result.resources ?? 0), size: formatBytes(result.rawBytes)})}` : ""}
               </p>
             </div>
@@ -116,12 +117,12 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
           </div>
         ) : null}
 
-        <div className="flex min-h-[260px] flex-1 flex-col gap-2">
+        <div className="flex min-h-[16.25rem] flex-1 flex-col gap-2">
           <div className="flex items-center gap-2">
             <TaskStatusIcon status={view.status} />
             <p className="text-xs font-medium text-foreground">{t(`stage.${selected}`)}</p>
-            <p className="truncate text-2xs text-faint-foreground">{t(`stage.${selected}.detail`)}</p>
-            {view.task && <span className="ml-auto truncate font-mono text-2xs text-faint-foreground">$ prismatix {view.task.args.slice(0, 1).join(" ")}</span>}
+            <p className="truncate text-xs text-faint-foreground">{t(`stage.${selected}.detail`)}</p>
+            {view.task && <span className="ml-auto truncate font-mono text-xs text-faint-foreground">$ prismatix {view.task.args.slice(0, 1).join(" ")}</span>}
           </div>
           {view.diagnostics.length > 0 && (
             <div className="max-h-44 overflow-auto rounded-md border border-white/[0.06] p-1">
@@ -165,13 +166,13 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
       >
         <div className="flex h-10 items-center gap-2 border-b border-edge px-2.5">
           <Icon className={cn("size-4 shrink-0 text-muted-foreground", view.status === "success" && "text-success", view.status === "failed" && "text-danger")} strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t(`stage.${view.stage}`)}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{t(`stage.${view.stage}`)}</span>
           <TaskStatusIcon status={view.status} />
         </div>
         <div className="flex flex-1 flex-col gap-1.5 px-2.5 py-2">
-          <p className="line-clamp-2 min-h-[2lh] text-2xs leading-snug text-muted-foreground">{t(`stage.${view.stage}.detail`)}</p>
+          <p className="line-clamp-2 min-h-[2lh] text-xs leading-snug text-muted-foreground">{t(`stage.${view.stage}.detail`)}</p>
           {view.status === "running" ? <ProgressLine progress={view.progress} running /> : (
-            <p className="flex items-center gap-1.5 text-2xs text-faint-foreground">
+            <p className="flex items-center gap-1.5 text-xs text-faint-foreground">
               {view.status === "idle" ? t("stage.notRun") : t(`status.${view.status}`)}
               {errors > 0 && <span className="text-danger">· {t("stage.errors", {count: errors})}</span>}
               {warnings > 0 && <span className="text-warning">· {t("stage.warnings", {count: warnings})}</span>}
@@ -179,8 +180,8 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
           )}
         </div>
         <div className="flex h-9 items-center gap-1 border-t border-edge bg-surface px-2.5">
-          <span className="font-mono text-2xs text-faint-foreground tabular-nums">{elapsed !== null ? formatElapsed(elapsed) : "—"}</span>
-          {view.source === "release" && view.stage !== "release" && <span className="truncate text-2xs text-faint-foreground">· {t("stage.viaRelease")}</span>}
+          <span className="font-mono text-xs text-faint-foreground tabular-nums">{elapsed !== null ? formatElapsed(elapsed) : "—"}</span>
+          {view.source === "release" && view.stage !== "release" && <span className="truncate text-xs text-faint-foreground">· {t("stage.viaRelease")}</span>}
           <button
             type="button"
             disabled={disabled}
@@ -188,7 +189,7 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
               event.stopPropagation();
               onRun();
             }}
-            className="-mr-1 ml-auto flex h-6 items-center gap-1 rounded-md border border-edge-strong bg-surface-2 px-1.5 text-2xs text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground disabled:opacity-40"
+            className="-mr-1 ml-auto flex h-6 items-center gap-1 rounded-md border border-edge-strong bg-surface-2 px-1.5 text-xs text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground disabled:opacity-40"
             title={t(`stage.${view.stage}.run`)}
           >
             {view.status === "running" ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" strokeWidth={1.75} />}
@@ -196,7 +197,7 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
           </button>
         </div>
       </div>
-      {!last && <span className="absolute top-1/2 -right-[9px] z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full border border-edge-strong bg-background"><ArrowRight className="size-2.5 text-muted-foreground" strokeWidth={2} /></span>}
+      {!last && <span className="absolute top-1/2 -right-[0.5625rem] z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full border border-edge-strong bg-background"><ArrowRight className="size-2.5 text-muted-foreground" strokeWidth={2} /></span>}
     </div>
   );
 }
@@ -213,7 +214,7 @@ function OptionsButton() {
           <Settings2 className="size-3" strokeWidth={1.75} /> {t("options.title")}{changed ? " ·" : ""}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[420px] space-y-3 p-4">
+      <PopoverContent align="end" className="w-[26.25rem] space-y-3 p-4">
         <p className="text-xs leading-relaxed text-muted-foreground">{t("options.hint")}</p>
         <Field label={t("options.output")}><PathField value={options.output} onChange={(value) => set({output: value})} placeholder={t("options.outputPlaceholder")} /></Field>
         <Field label={t("options.compression")}>

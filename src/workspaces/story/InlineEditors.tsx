@@ -290,7 +290,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
                     {...props}
                     title={typeof item.detail === "string" ? item.detail : item.value}
                     className={cn(
-                      "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-2xs transition-colors",
+                      "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-xs transition-colors",
                       current ? "border-blue bg-blue/10 text-blue" : index === active ? "border-edge-hover bg-white/[0.08] text-foreground" : "border-transparent bg-white/[0.03] text-muted-foreground",
                     )}
                   >
@@ -305,7 +305,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
                   >
                     {item.icon}
                     <span className="min-w-0 flex-1 truncate">{item.label ?? item.value}</span>
-                    {item.detail && <span className="max-w-[50%] min-w-0 truncate font-mono text-2xs text-faint-foreground">{item.detail}</span>}
+                    {item.detail && <span className="max-w-[50%] min-w-0 truncate font-mono text-xs text-faint-foreground">{item.detail}</span>}
                     {current && <Check className="size-3 shrink-0 text-blue" />}
                   </button>
                 );
@@ -313,7 +313,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
             </div>
           )}
           {footer && <div className={cn("px-1.5 pt-1 pb-0.5", listOpen && "hairline-t mt-1")}>{footer}</div>}
-          <p className={cn("px-1.5 pt-1 pb-0.5 text-[10px] text-faint-foreground/80", (listOpen || footer) && "hairline-t mt-1")}>
+          <p className={cn("px-1.5 pt-1 pb-0.5 text-xs text-faint-foreground", (listOpen || footer) && "hairline-t mt-1")}>
             {t(picker.step ? "picker.keysNumber" : picker.toggle ? "picker.keysToggle" : listOpen ? "picker.keys" : "picker.keysText")}
           </p>
         </FloatingPanel>
@@ -386,7 +386,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
             event.preventDefault();
             startEdit(index, {kind: "more"}, "all", editing.fresh, added);
           }}
-          className="flex h-5 shrink-0 items-center gap-0.5 rounded-[5px] border border-dashed border-white/15 px-1 text-2xs text-faint-foreground hover:text-foreground"
+          className="flex h-5 shrink-0 items-center gap-0.5 rounded-[5px] border border-dashed border-white/15 px-1 text-xs text-faint-foreground hover:text-foreground"
         >
           <Plus className="size-2.5" strokeWidth={2} />{count}
         </button>
@@ -403,8 +403,8 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
           startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added);
         }}
         className={cn(
-          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-2xs transition-colors hover:text-foreground",
-          upcoming ? "text-faint-foreground/70" : "bg-white/[0.05] text-muted-foreground",
+          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-xs transition-colors hover:text-foreground",
+          upcoming ? "text-faint-foreground" : "bg-white/[0.05] text-muted-foreground",
         )}
       >
         <span className="shrink-0">{paramLabel(t, stop.name)}</span>
@@ -420,7 +420,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
       {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((stop) => chip(stop, false))}</span>}
       {name ? (
         <>
-          <span className="shrink-0 text-2xs text-blue">
+          <span className="shrink-0 text-xs text-blue">
             {paramLabel(t, name)}{param?.required && <span className="text-warning">*</span>}
           </span>
           <InlineInput
@@ -464,7 +464,7 @@ function MoreInline({block, index, editing, onBack}: {block: CommandBlock; index
   };
   return (
     <>
-      <span className="flex shrink-0 items-center gap-1 text-2xs text-blue"><Plus className="size-3" strokeWidth={2} />{t("picker.more")}</span>
+      <span className="flex shrink-0 items-center gap-1 text-xs text-blue"><Plus className="size-3" strokeWidth={2} />{t("picker.more")}</span>
       <InlineInput
         key={`more-${editing.nonce}`}
         initial=""
@@ -602,7 +602,7 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       completeWord={field === "condition"}
       mono={field !== "text"}
       placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : undefined}
-      prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-2xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
+      prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
       className={field === "text" ? undefined : "max-w-[55%]"}
       onFinish={onFinish}
     />

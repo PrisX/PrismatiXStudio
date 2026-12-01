@@ -2,7 +2,7 @@ import {Check, CircleAlert, CircleDot, FlaskConical, Loader2, RefreshCw, ShieldA
 import {appBasics} from "@/lib/i18n/messages/app";
 import {askTrust} from "@/lib/project/trust";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {localeName, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {play as playMessages} from "@/lib/i18n/messages/play";
 import {useDocumentStatus} from "@/lib/project/document-texts";
@@ -12,6 +12,8 @@ import {useStoryCursor} from "@/lib/story/cursor";
 import {useNav} from "@/lib/nav";
 import {useStatusSlot} from "./status-slot";
 import {ActivityPopover} from "./ActivityPopover";
+import {InfoTip} from "@/components/studio/info-tip";
+
 
 /**
  * How the open game follows edits, beside "Game running": reloading, up to
@@ -53,7 +55,8 @@ export function StatusBar() {
   const manifest = useProject((state) => state.manifest);
   const play = usePlay((state) => state.status);
   const live = usePlay((state) => state.mode === "live");
-  const at = useStoryCursor((state) => state.at);
+  const sceneId = useStoryCursor((state) => state.sceneId);
+  const line = useStoryCursor((state) => state.line);
   const slot = useStatusSlot((state) => state.content);
   const go = useNav((state) => state.go);
 
@@ -62,16 +65,11 @@ export function StatusBar() {
   const restricted = useProject((state) => state.codeTrust === "restricted" || state.codeTrust === "ask");
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-2xs text-faint-foreground tabular-nums">
-      <span className="flex items-center gap-1">
+    <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-xs text-faint-foreground tabular-nums">
+      <span className="flex items-center gap-1" title={t("status.saved.hint")}>
         {saving ? <Loader2 className="size-3 animate-spin" /> : unsaved > 0 ? <CircleDot className="size-3 text-warning" /> : <Check className="size-3" />}
         {saving ? t("status.saving") : unsaved > 0 ? t("status.unsaved", {count: unsaved}) : t("status.saved")}
       </span>
-      {manifest?.resolution && (
-        <span className="tabular-nums">{manifest.resolution.width}×{manifest.resolution.height}</span>
-      )}
-      {manifest?.defaultLocale && <span>{manifest.defaultLocale}</span>}
-      {at && <span className="font-mono">{at}</span>}
       <div className="min-w-0 flex-1 truncate">{slot}</div>
       {play === "running" && live && (
         // The live Preview answers only start, choices and checkpoint saves: say so, and offer the real game.
@@ -107,10 +105,24 @@ export function StatusBar() {
         </button>
       )}
       <ActivityPopover />
-      <span className={cn("flex items-center gap-1", cliSource === null && "text-warning")}>
-        <Terminal className="size-3" />
-        {cliSource === "project" ? t("status.cli.project") : cliSource === "engine" ? t("status.cli.engine") : t("status.cli.none")}
-      </span>
+      {cliSource === null && (
+        // Only a missing engine is worth a word here; which engine runs is in the details.
+        <span className="flex items-center gap-1 text-warning">
+          <Terminal className="size-3" />
+          {t("status.engine.none")}
+        </span>
+      )}
+      <InfoTip label={t("status.details")} side="top">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">{t("status.saved")}</dt>
+          <dd>{t("status.saved.hint")}</dd>
+          {manifest?.resolution && <><dt className="text-muted-foreground">{t("status.details.size")}</dt><dd className="tabular-nums">{manifest.resolution.width}×{manifest.resolution.height}</dd></>}
+          {manifest?.defaultLocale && <><dt className="text-muted-foreground">{t("status.details.language")}</dt><dd>{localeName(manifest.defaultLocale)} <span className="font-mono text-xs text-faint-foreground">{manifest.defaultLocale}</span></dd></>}
+          {sceneId && <><dt className="text-muted-foreground">{t("status.details.at")}</dt><dd>{line ? t("status.details.atValue", {scene: sceneId, line}) : sceneId}</dd></>}
+          <dt className="text-muted-foreground">{t("status.details.engine")}</dt>
+          <dd className={cn(cliSource === null && "text-warning")}>{t(cliSource === "project" ? "status.details.engine.project" : cliSource === "engine" ? "status.details.engine.engine" : "status.details.engine.none")}</dd>
+        </dl>
+      </InfoTip>
     </footer>
   );
 }

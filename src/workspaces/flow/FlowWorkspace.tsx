@@ -141,7 +141,7 @@ function Toolbar({graph, labelScene, matches, characterOptions, variableOptions}
       </div>
       {filtered && (
         <div className="flex items-center gap-0.5">
-          <span className={cn("min-w-10 text-center font-mono text-2xs tabular-nums", ordered.length === 0 ? "text-danger" : "text-faint-foreground")}>
+          <span className={cn("min-w-10 text-center font-mono text-xs tabular-nums", ordered.length === 0 ? "text-danger" : "text-faint-foreground")}>
             {ordered.length === 0 ? t("search.none") : t("search.matches", {index: Math.min(cursor + 1, ordered.length), count: ordered.length})}
           </span>
           <IconButton icon={ChevronUp} label="Shift+Enter" onClick={() => step(-1)} disabled={ordered.length === 0} className="size-6" />
@@ -226,7 +226,7 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
   const tab = useFlowUi((state) => state.tab);
   const errors = graph.problems.filter((problem) => problem.severity === "error").length;
   return (
-    <Panel className="w-[260px] xl:w-[320px] shrink-0">
+    <Panel className="w-[16.25rem] xl:w-[20rem] shrink-0">
       <div role="tablist" className="hairline-b flex h-11 shrink-0 items-stretch gap-1 px-2">
         {tabs.map((item) => {
           const count = item.id === "variables" ? graph.variables.length : item.id === "endings" ? graph.endings.length : item.id === "problems" ? graph.problems.length : 0;
@@ -244,7 +244,7 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
             >
               {t(item.key)}
               {count > 0 && (
-                <Pill tone={item.id === "problems" ? (errors > 0 ? "danger" : "warning") : "neutral"} className="h-4 px-1 text-[10px]">{count}</Pill>
+                <Pill tone={item.id === "problems" ? (errors > 0 ? "danger" : "warning") : "neutral"} className="h-4 px-1 text-xs">{count}</Pill>
               )}
             </button>
           );
@@ -398,7 +398,7 @@ export default function FlowWorkspace() {
     <ReactFlowProvider>
       <div className="flex min-h-0 min-w-0 flex-1 gap-2">
         {outlineOpen && !labelScene && (
-          <Panel className="w-[208px] xl:w-[280px] shrink-0">
+          <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
             <PanelHeader icon={ListTree} title={t("outline.title")}>
               <IconButton icon={Plus} label={t("toolbar.newScene")} shortcut="n" onClick={newScene} />
               <IconButton icon={FolderPlus} label={t("toolbar.newChapter")} shortcut="shift+n" onClick={newChapter} />
@@ -459,7 +459,7 @@ export default function FlowWorkspace() {
                 <div className="h-0.5 bg-white/[0.06]">
                   <div className="h-full bg-foreground/60 transition-[width] duration-200" style={{width: `${Math.round((done / Math.max(1, total)) * 100)}%`}} />
                 </div>
-                <p className="glass-strong mx-auto mt-3 w-fit rounded-full px-3 py-1 text-2xs tabular-nums text-muted-foreground">{t("loading", {done, total})}</p>
+                <p className="glass-strong mx-auto mt-3 w-fit rounded-full px-3 py-1 text-xs tabular-nums text-muted-foreground">{t("loading", {done, total})}</p>
               </div>
             )}
           </div>

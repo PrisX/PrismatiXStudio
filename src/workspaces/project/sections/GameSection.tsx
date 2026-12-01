@@ -73,7 +73,7 @@ export function GameSection() {
   return (
     <div className="pb-10">
       <PageHeader title={t("game.title")} description={t("game.description")}>
-        <code className="mr-1 font-mono text-2xs text-faint-foreground">{rel}</code>
+        <code className="mr-1 font-mono text-xs text-faint-foreground">{rel}</code>
         <TextButton icon={Braces} onClick={openRaw}>{t("game.openRaw")}</TextButton>
       </PageHeader>
       <div className="px-6 pb-4">
@@ -142,7 +142,7 @@ function VariablesTab({catalog, write}: TabProps) {
         ) : (
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-left text-2xs text-faint-foreground">
+              <tr className="text-left text-xs text-faint-foreground">
                 <th className="px-2 py-2 font-medium">{t("game.variables.name")}</th>
                 <th className="w-32 px-1 py-2 font-medium">{t("game.variables.type")}</th>
                 <th className="w-40 px-1 py-2 font-medium">{t("game.variables.default")}</th>
@@ -193,13 +193,13 @@ function VariablesTab({catalog, write}: TabProps) {
             key={`${variable.path}-${variable.line}-${index}`}
             type="button"
             onClick={() => useNav.getState().show({workspace: "story", path: variable.path, line: variable.line})}
-            className="grid w-full grid-cols-[minmax(0,1fr)_90px_120px_80px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-white/[0.04]"
+            className="grid w-full grid-cols-[minmax(0,1fr)_5.625rem_7.5rem_5rem_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-white/[0.04]"
           >
             <span className="truncate font-mono text-foreground">{variable.name}</span>
             <span className="text-muted-foreground">{variable.type ?? inferType(variable.value)}</span>
             <span className="truncate font-mono text-muted-foreground">{variable.value}</span>
             <span className="text-muted-foreground">{variable.scope ?? "session"}</span>
-            <span className="truncate text-right font-mono text-2xs text-faint-foreground">{variable.rel}:{variable.line}</span>
+            <span className="truncate text-right font-mono text-xs text-faint-foreground">{variable.rel}:{variable.line}</span>
           </button>
         ))}
       </Group>
@@ -225,7 +225,7 @@ function DefaultCell({variable, onCommit}: {variable: CatalogVariable; onCommit(
     return (
       <label className="flex h-7 items-center gap-2 px-1.5">
         <Switch checked={variable.default === true} onCheckedChange={onCommit} className="scale-90" />
-        <span className="font-mono text-2xs text-muted-foreground">{String(variable.default === true)}</span>
+        <span className="font-mono text-xs text-muted-foreground">{String(variable.default === true)}</span>
       </label>
     );
   }
@@ -270,7 +270,7 @@ function GalleryTab({catalog, write}: TabProps) {
         const image = resourcePath(item.thumbnail) || resourcePath(item.image);
         return (
           <div key={index} className="group/row flex gap-3 px-3 py-2.5">
-            <div className="checker flex h-[72px] w-[128px] shrink-0 items-center justify-center overflow-hidden rounded-md ring-1 ring-white/10">
+            <div className="checker flex h-[4.5rem] w-[8rem] shrink-0 items-center justify-center overflow-hidden rounded-md ring-1 ring-white/10">
               {image ? <img src={fileUrl(`${root}/${image}`)} alt="" className="size-full object-cover" /> : <ImageIcon className="size-4 text-faint-foreground" strokeWidth={1.5} />}
             </div>
             <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-3 gap-y-1.5">
@@ -304,7 +304,7 @@ function GalleryTab({catalog, write}: TabProps) {
 function LabeledCell({label, children}: {label: React.ReactNode; children: React.ReactNode}) {
   return (
     <div className="min-w-0">
-      <span className="block px-1.5 text-2xs text-faint-foreground">{label}</span>
+      <span className="block px-1.5 text-xs text-faint-foreground">{label}</span>
       {children}
     </div>
   );
@@ -332,7 +332,7 @@ function UnlockablesTab({catalog, write}: TabProps) {
       {unlockables.length === 0 && <p className="px-3 py-4 text-xs text-faint-foreground">{t("game.unlockables.empty")}</p>}
       {unlockables.map((item, index) => (
         <div key={index} className="group/row space-y-1.5 px-3 py-2.5">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.6fr)_28px] gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.6fr)_1.75rem] gap-2">
             <LabeledCell label={t("game.unlockables.id")}>
               <CellInput mono value={item.id} invalid={!isIdentifier(item.id)} onCommit={(value) => update(index, {id: value.trim()})} />
             </LabeledCell>
@@ -347,7 +347,7 @@ function UnlockablesTab({catalog, write}: TabProps) {
             </div>
           </div>
           <details className="group/payload">
-            <summary className="cursor-pointer px-1.5 text-2xs text-faint-foreground hover:text-foreground">{t("game.unlockables.payload")}</summary>
+            <summary className="cursor-pointer px-1.5 text-xs text-faint-foreground hover:text-foreground">{t("game.unlockables.payload")}</summary>
             <div className="pt-1.5">
               <JsonValueEditor value={item.payload} height={110} onCommit={(payload) => update(index, {payload})} />
             </div>
@@ -398,7 +398,7 @@ function InputTab({catalog, write}: TabProps) {
           const builtin = builtinInputActions.includes(action.id);
           return (
             <div key={index} className="group/row space-y-2 px-3 py-2.5">
-              <div className="grid grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_28px] items-start gap-2">
+              <div className="grid grid-cols-[minmax(0,1.1fr)_9.375rem_minmax(0,1.6fr)_1.75rem] items-start gap-2">
                 <LabeledCell label={<span className="flex items-center gap-1">{t("game.input.id")}{builtin && <Pill>{t("game.input.builtin")}</Pill>}</span>}>
                   <Picker
                     value={action.id}
@@ -418,7 +418,7 @@ function InputTab({catalog, write}: TabProps) {
                   <MiniButton icon={Trash2} tone="danger" label={t("ui.remove")} onClick={() => update(index, null)} />
                 </div>
               </div>
-              <div className="grid grid-cols-[minmax(0,1.1fr)_150px_minmax(0,1.6fr)_28px] items-start gap-2">
+              <div className="grid grid-cols-[minmax(0,1.1fr)_9.375rem_minmax(0,1.6fr)_1.75rem] items-start gap-2">
                 <LabeledCell label={t("game.input.wheel")}>
                   <div className="flex items-center gap-1.5">
                     <Segmented
@@ -465,7 +465,7 @@ function InputTab({catalog, write}: TabProps) {
                       }} />
                     </div>
                   )}
-                  {target === "none" && <p className="pt-1.5 text-2xs text-faint-foreground">{t("game.input.noTarget")}</p>}
+                  {target === "none" && <p className="pt-1.5 text-xs text-faint-foreground">{t("game.input.noTarget")}</p>}
                 </div>
               </div>
               {(ids.get(action.id) ?? 0) > 1 && <IssueLine level="error">{t("game.input.duplicate")}</IssueLine>}
@@ -480,7 +480,7 @@ function InputTab({catalog, write}: TabProps) {
       >
         {bindings.length === 0 && <p className="px-3 py-4 text-xs text-faint-foreground">{t("game.bindings.empty")}</p>}
         {bindings.map((binding, index) => (
-          <div key={index} className="group/row grid grid-cols-[160px_minmax(0,1fr)_minmax(0,1fr)_28px] items-center gap-2 px-3 py-1.5">
+          <div key={index} className="group/row grid grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_1.75rem] items-center gap-2 px-3 py-1.5">
             <KeyCapture value={binding.key} onCapture={(key) => updateBinding(index, {key})} />
             <CellInput mono value={binding.command} placeholder="screen.open" onCommit={(command) => updateBinding(index, {command: command.trim()})} />
             <CellInput mono value={binding.argument ?? ""} placeholder={t("game.input.argument")} onCommit={(argument) => updateBinding(index, {argument})} />
@@ -506,7 +506,7 @@ function KeysField({keys, builtin, onChange}: {keys: string[] | undefined; built
         <KeyCapture onCapture={(key) => !(keys ?? []).includes(key) && onChange([...(keys ?? []), key])} compact />
       </div>
       {keys !== undefined && builtin && (
-        <button type="button" onClick={() => onChange(undefined)} className="px-1 text-2xs text-faint-foreground hover:text-foreground">{t("game.input.restoreDefault")}</button>
+        <button type="button" onClick={() => onChange(undefined)} className="px-1 text-xs text-faint-foreground hover:text-foreground">{t("game.input.restoreDefault")}</button>
       )}
     </div>
   );
@@ -534,7 +534,7 @@ function KeyCapture({value, onCapture, compact}: {value?: string; onCapture(key:
         setListening(false);
       }}
       className={cn(
-        "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 font-mono text-2xs transition-colors",
+        "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border px-2 font-mono text-xs transition-colors",
         listening ? "border-blue/60 bg-blue/15 text-blue" : "border-white/[0.07] bg-white/[0.03] text-muted-foreground hover:text-foreground",
         !compact && "w-full",
       )}

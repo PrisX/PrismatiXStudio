@@ -1,4 +1,4 @@
-import {memo, useCallback, useMemo, useRef, useState} from "react";
+import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -18,6 +18,7 @@ import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} fro
 import {keepFocusedRange, trackFocusedRow} from "@/components/studio/virtual-list";
 import {revealLine, useEditor} from "./controller";
 import {togglePanel} from "./commands";
+import {useUiScale} from "@/lib/ui-scale";
 
 // The left panel: chapters and their scenes (per locale), other Story files,
 // and the open scene's outline (labels, chapter titles, choices) to jump to.
@@ -165,17 +166,20 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
   }, [groups, others, collapsed, query, locale]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Row heights are px at 100 % (their classes are rem).
+  const scale = useUiScale((state) => state.scale);
   // The row holding keyboard focus stays drawn while scrolled away, so focus is not lost.
   const focused = useRef<number | null>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => navRowHeight(rows[index]!),
+    estimateSize: (index) => navRowHeight(rows[index]!) * scale,
     getItemKey: (index) => rows[index]!.key,
     overscan: 10,
     paddingEnd: 8,
     rangeExtractor: keepFocusedRange(focused),
   });
+  useEffect(() => virtualizer.measure(), [scale, virtualizer]);
 
   return (
     <ContextMenu onOpenChange={(open) => !open && setMenuScene(null)}>
@@ -214,7 +218,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                     >
                       <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !row.closed && "rotate-90")} strokeWidth={2} />
                       <span className="truncate">{row.group.title}</span>
-                      <span className="ml-auto font-mono text-[10px] text-faint-foreground normal-case">{row.group.scenes.length}</span>
+                      <span className="ml-auto font-mono text-xs text-faint-foreground normal-case">{row.group.scenes.length}</span>
                     </button>
                   ) : row.kind === "scene" ? (
                     <SceneRow
@@ -242,7 +246,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                       )}
                     >
                       <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{row.file.rel}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-xs">{row.file.rel}</span>
                     </button>
                   )}
                 </div>
@@ -297,7 +301,7 @@ const SceneRow = memo(function SceneRow({id, title, path, active, problems, dele
       >
         <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
         <span className="min-w-0 flex-1 truncate text-xs">{title}</span>
-        {title !== id && <span className="hidden max-w-[40%] truncate font-mono text-[10px] text-faint-foreground group-hover/scene:inline">{id}</span>}
+        {title !== id && <span className="hidden max-w-[40%] truncate font-mono text-xs text-faint-foreground group-hover/scene:inline">{id}</span>}
         {problems > 0 && <Pill tone="warning">{problems}</Pill>}
       </button>
       <button
@@ -330,7 +334,7 @@ function Outline({currentPath}: {currentPath: string}) {
         <ShortcutKeys shortcut="mod+l" className="ml-auto normal-case" />
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-        {outline.length === 0 && <p className="px-2 pb-2 text-2xs leading-relaxed text-faint-foreground">{t("nav.outlineEmpty")}</p>}
+        {outline.length === 0 && <p className="px-2 pb-2 text-xs leading-relaxed text-faint-foreground">{t("nav.outlineEmpty")}</p>}
         {outline.map((item, at) => {
           const Icon = item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split;
           return (
@@ -346,7 +350,7 @@ function Outline({currentPath}: {currentPath: string}) {
             >
               <Icon className={cn("size-3 shrink-0", item.kind === "chapter" ? "text-cat-flow" : "text-cat-flow/70")} strokeWidth={1.75} />
               <span className={cn("min-w-0 flex-1 truncate text-xs", item.kind === "label" && "font-mono")}>{item.title}</span>
-              <span className="font-mono text-[10px] tabular-nums text-faint-foreground">{item.line}</span>
+              <span className="font-mono text-xs tabular-nums text-faint-foreground">{item.line}</span>
             </button>
           );
         })}

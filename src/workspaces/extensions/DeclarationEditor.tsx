@@ -50,7 +50,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
       <div className="space-y-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <span className="text-2xs text-faint-foreground">{kind === "command" ? t("decl.commandId") : t("decl.actionId")}</span>
+            <span className="text-xs text-faint-foreground">{kind === "command" ? t("decl.commandId") : t("decl.actionId")}</span>
             <TextInput mono value={declaration.id} onCommit={(id) => set({id: id.trim()})} className="h-8 text-sm" />
           </div>
           <div className="flex items-center gap-1 pt-5">
@@ -92,7 +92,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
                 onChange={(value) => set({rollback: value === "unset" ? undefined : value as ExtensionCommand["rollback"]})}
                 options={[{value: "unset", label: "—"}, ...rollbackModes.map((mode) => ({value: mode, label: t(`rollback.${mode}`)}))]}
               />
-              <p className="text-2xs leading-snug text-faint-foreground">{t(`rollback.${command.rollback ?? "unset"}.hint`)}</p>
+              <p className="text-xs leading-snug text-faint-foreground">{t(`rollback.${command.rollback ?? "unset"}.hint`)}</p>
             </div>
             <ToggleRow label={t("decl.additional")} hint={t("decl.additional.hint")} value={command.allowAdditionalParameters === true} onChange={(value) => set({allowAdditionalParameters: value || undefined})} />
           </div>
@@ -105,7 +105,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
               onChange={(value) => set({reentry: value === "allow" ? undefined : value as ExtensionAction["reentry"]})}
               options={reentryModes.map((mode) => ({value: mode, label: t(`reentry.${mode}`)}))}
             />
-            <p className="text-2xs leading-snug text-faint-foreground">{t(`reentry.${action.reentry ?? "allow"}.hint`)}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t(`reentry.${action.reentry ?? "allow"}.hint`)}</p>
           </div>
         )}
       </Block>
@@ -126,7 +126,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
                   set({capabilities: next.length === 0 ? undefined : next});
                 }}
                 className={cn(
-                  "h-6 rounded-full border px-2.5 font-mono text-2xs transition-colors",
+                  "h-6 rounded-full border px-2.5 font-mono text-xs transition-colors",
                   on ? "border-edge-hover bg-surface-3 text-foreground" : "border-white/[0.08] text-muted-foreground hover:text-foreground",
                   missing && "border-danger/40 bg-danger/12 text-danger",
                 )}
@@ -170,10 +170,10 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
 
 export function UsageList({usages}: {usages: Usage[]}) {
   const t = useT(messages);
-  if (usages.length === 0) return <p className="text-2xs text-faint-foreground">{t("usage.none")}</p>;
+  if (usages.length === 0) return <p className="text-xs text-faint-foreground">{t("usage.none")}</p>;
   return (
     <div className="well max-h-64 overflow-auto rounded-md py-1">
-      <p className="px-2.5 pb-1 text-2xs text-faint-foreground">{t("usage.count", {count: usages.length})}</p>
+      <p className="px-2.5 pb-1 text-xs text-faint-foreground">{t("usage.count", {count: usages.length})}</p>
       {usages.slice(0, 300).map((usage, index) => (
         <button
           key={`${usage.path}-${usage.line}-${index}`}
@@ -182,8 +182,8 @@ export function UsageList({usages}: {usages: Usage[]}) {
           className="flex w-full items-center gap-2 px-2.5 py-1 text-left hover:bg-white/[0.04]"
         >
           <MapPin className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-          <span className="w-44 shrink-0 truncate font-mono text-2xs text-faint-foreground">{usage.rel}:{usage.line}</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{usage.text}</span>
+          <span className="w-44 shrink-0 truncate font-mono text-xs text-faint-foreground">{usage.rel}:{usage.line}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{usage.text}</span>
           {usage.inMacro && <Pill>{t("usage.inMacro", {name: usage.inMacro})}</Pill>}
         </button>
       ))}
@@ -205,7 +205,7 @@ export function SafetyEditor({value, inheritable, inheritedValue, onChange}: {
       {inheritable ? (
         <ToggleRow label={t("safety.inherit")} hint={t("safety.inherit.hint")} value={inheriting} onChange={(on) => onChange(on ? undefined : {...(inheritedValue ?? fullSafety)})} />
       ) : inheriting ? (
-        <div className="flex items-center gap-2 text-2xs text-danger">
+        <div className="flex items-center gap-2 text-xs text-danger">
           <CircleAlert className="size-3" /> {t("safety.required")}
           <TextButton onClick={() => onChange({...fullSafety})}>{t("safety.declare")}</TextButton>
         </div>
@@ -221,7 +221,7 @@ export function SafetyEditor({value, inheritable, inheritedValue, onChange}: {
             />
             <span className="min-w-0">
               <span className="block font-mono text-xs text-foreground">{flag}</span>
-              <span className="block text-2xs leading-snug text-faint-foreground">{t(`safety.${flag}`)}</span>
+              <span className="block text-xs leading-snug text-faint-foreground">{t(`safety.${flag}`)}</span>
             </span>
           </label>
         ))}
@@ -236,7 +236,7 @@ function ToggleRow({label, hint, value, onChange}: {label: string; hint: string;
       <Switch checked={value} onCheckedChange={onChange} className="mt-0.5 scale-90" />
       <span className="min-w-0">
         <span className="block text-xs text-foreground">{label}</span>
-        <span className="block text-2xs leading-snug text-faint-foreground">{hint}</span>
+        <span className="block text-xs leading-snug text-faint-foreground">{hint}</span>
       </span>
     </label>
   );
@@ -247,7 +247,7 @@ export function Block({title, description, children}: {title: React.ReactNode; d
     <section className="space-y-2">
       <div>
         <h3 className="text-xs font-semibold text-foreground">{title}</h3>
-        {description && <p className="mt-0.5 text-2xs leading-snug text-faint-foreground">{description}</p>}
+        {description && <p className="mt-0.5 text-xs leading-snug text-faint-foreground">{description}</p>}
       </div>
       {children}
     </section>
@@ -257,9 +257,9 @@ export function Block({title, description, children}: {title: React.ReactNode; d
 function Labeled({label, hint, children, wide}: {label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; wide?: boolean}) {
   return (
     <div className={cn("min-w-0 space-y-1", wide && "col-span-2")}>
-      <span className="block text-2xs text-faint-foreground">{label}</span>
+      <span className="block text-xs text-faint-foreground">{label}</span>
       {children}
-      {hint && <p className="text-2xs leading-snug text-faint-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-faint-foreground">{hint}</p>}
     </div>
   );
 }

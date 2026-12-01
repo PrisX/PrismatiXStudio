@@ -13,7 +13,7 @@ export function ChoiceOverlay({step, waiting, onChoose}: {step: Step; waiting: b
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/35 p-6">
       <div className="w-full max-w-md space-y-2">
-        <p className="flex items-center justify-center gap-1.5 text-2xs font-medium tracking-wide text-white/70 uppercase">
+        <p className="flex items-center justify-center gap-1.5 text-xs font-medium tracking-wide text-white/70 uppercase">
           <Split className="size-3" strokeWidth={2} />
           {waiting ? t("choice.waiting") : t("choice.made")}
         </p>
@@ -31,10 +31,10 @@ export function ChoiceOverlay({step, waiting, onChoose}: {step: Step; waiting: b
                 !option.available && "opacity-55",
               )}
             >
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-white/10 font-mono text-[10px] text-white/70">{index + 1}</span>
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-[5px] bg-white/10 font-mono text-xs text-white/70">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-white">{stripMarkup(option.text)}</span>
-                <span className="mt-0.5 flex items-center gap-1 truncate font-mono text-2xs text-white/45">
+                <span className="mt-0.5 flex items-center gap-1 truncate font-mono text-xs text-white/60">
                   <CornerDownRight className="size-2.5 shrink-0" strokeWidth={2} />
                   {target || t("choice.continue")}
                   {option.condition && (
@@ -45,12 +45,12 @@ export function ChoiceOverlay({step, waiting, onChoose}: {step: Step; waiting: b
                   )}
                 </span>
               </span>
-              {chosen && !choice.decided && <span className="shrink-0 text-2xs text-white/45">{t("choice.assumed")}</span>}
-              {chosen && choice.decided && <span className="shrink-0 text-2xs text-blue">{t("choice.chosen")}</span>}
+              {chosen && !choice.decided && <span className="shrink-0 text-xs text-white/60">{t("choice.assumed")}</span>}
+              {chosen && choice.decided && <span className="shrink-0 text-xs text-blue">{t("choice.chosen")}</span>}
             </button>
           );
         })}
-        <p className="text-center text-2xs text-white/50">{t("choice.keys")}</p>
+        <p className="text-center text-xs text-white/50">{t("choice.keys")}</p>
       </div>
     </div>
   );
@@ -68,7 +68,7 @@ export function EndingBanner({trace, inline}: {trace: Trace; inline?: boolean}) 
       <Icon className={cn("size-3.5 shrink-0", problem ? "text-warning" : "text-muted-foreground")} strokeWidth={1.75} />
       <span className={cn("text-xs", problem ? "text-warning" : "text-foreground")}>{text}</span>
       {ending.sceneId && ending.line && (
-        <button type="button" onClick={() => openInStory(ending.sceneId!, ending.line!)} className="pointer-events-auto font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
+        <button type="button" onClick={() => openInStory(ending.sceneId!, ending.line!)} className="pointer-events-auto font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
           {ending.sceneId}:{ending.line}
         </button>
       )}

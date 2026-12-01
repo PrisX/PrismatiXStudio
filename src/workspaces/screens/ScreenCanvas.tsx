@@ -695,7 +695,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
                   />
                 ))}
                 <div
-                  className="pointer-events-none absolute -translate-x-1/2 rounded bg-blue px-1.5 py-px font-mono text-[10px] text-black tabular-nums"
+                  className="pointer-events-none absolute -translate-x-1/2 rounded bg-blue px-1.5 py-px font-mono text-xs text-black tabular-nums"
                   style={{left: r.x + r.w / 2, top: r.y + r.h + 8}}
                 >
                   {Math.round(bounds.w)} × {Math.round(bounds.h)}
@@ -723,7 +723,7 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           {probe && !gesture.current && <ClickReadout outcome={probe.outcome} x={probe.x} y={probe.y} bounds={view.viewport} />}
           {settings.rulers && <Rulers scene={scene} bounds={bounds} />}
           {!editable && (
-            <div className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-black/50 px-2 py-1 text-2xs text-muted-foreground backdrop-blur">
+            <div className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-black/50 px-2 py-1 text-xs text-muted-foreground backdrop-blur">
               {t("canvas.readOnly")}
             </div>
           )}

@@ -86,7 +86,7 @@ export function SavesView() {
 
   return (
     <>
-      <Panel className="w-[240px] xl:w-72 shrink-0">
+      <Panel className="w-[15rem] xl:w-72 shrink-0">
         <PanelHeader icon={HardDrive} title={t("saves.list")}>
           <IconButton icon={RefreshCw} label={t("saves.refresh")} onClick={() => void refresh()} />
           {userData?.exists && <IconButton icon={FolderOpen} label={t("saves.reveal")} onClick={() => void shell.reveal(userData.saveDirectory)} />}
@@ -107,7 +107,7 @@ export function SavesView() {
                 <Save className={cn("size-3.5 shrink-0", isSave ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-foreground">{item.name}</span>
-                  <span className="block font-mono text-2xs text-faint-foreground">{formatDate(item.mtime, useLocale.getState().locale)} · {formatBytes(item.size)}</span>
+                  <span className="block font-mono text-xs text-faint-foreground">{formatDate(item.mtime, useLocale.getState().locale)} · {formatBytes(item.size)}</span>
                 </span>
               </button>
             );
@@ -117,14 +117,14 @@ export function SavesView() {
               <FileSearch className="size-3" /> {t("saves.choose")}
             </Button>
           </div>
-          <p className="px-2 pt-1 text-2xs leading-relaxed text-faint-foreground">{t("saves.where")}</p>
+          <p className="px-2 pt-1 text-xs leading-relaxed text-faint-foreground">{t("saves.where")}</p>
         </PanelBody>
       </Panel>
 
       <Panel className="min-w-0 flex-1">
         <PanelHeader icon={ScanSearch} title={t("saves.title")} subtitle={save ? basename(save) : undefined} />
         <div className="hairline-b space-y-2 p-3">
-          <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
+          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
             <span className="text-xs text-muted-foreground">{t("saves.package")}</span>
             <div className="flex gap-1.5">
               <Picker
@@ -140,12 +140,12 @@ export function SavesView() {
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
+          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
             <span className="text-xs text-muted-foreground">{t("saves.file")}</span>
             <PathField mode="file" value={save} onChange={setSave} extensions={["pxsav"]} placeholder="…/Save/save_1.pxsav" />
           </div>
           {outputs.length === 0 && (
-            <p className="text-2xs text-faint-foreground">
+            <p className="text-xs text-faint-foreground">
               {t("saves.noPackage")}{" "}
               <button type="button" className="text-foreground underline underline-offset-2 hover:text-foreground/80" onClick={() => useNav.getState().go("ship")}>{t("saves.goShip")}</button>
             </p>
@@ -228,7 +228,7 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
       )}
       <div className="space-y-1.5">
         <p className="text-xs font-medium text-muted-foreground">{t("saves.raw")}</p>
-        <div className="well overflow-x-auto rounded-md p-2 font-mono text-[11px] leading-[18px]">
+        <div className="well overflow-x-auto rounded-md p-2 font-mono text-xs leading-[1.125rem]">
           <JsonNode name={null} value={value} depth={0} />
         </div>
       </div>

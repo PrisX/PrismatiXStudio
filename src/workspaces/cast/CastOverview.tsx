@@ -118,10 +118,10 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
       className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
     >
       <div className="flex h-11 w-full shrink-0 items-center gap-2.5 border-b border-edge px-3">
-        <IconTile tint={nameColorOf(doc)} className="text-[11px] font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
+        <IconTile tint={nameColorOf(doc)} className="text-xs font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{character.displayName}</span>
-          <span className="block truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">@{character.alias}</span>
+          <span className="block truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{character.displayName}</span>
+          <span className="block truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">@{character.alias}</span>
         </span>
         {(character.error || unregistered) && (
           <span title={character.error ? t("overview.unreadable") : t("overview.unregistered")}>
@@ -133,7 +133,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
         <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(doc)} />} />
       </div>
       <div className="flex h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3">
-        <span className="min-w-0 flex-1 truncate text-2xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
         <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
       </div>
     </button>
@@ -145,7 +145,7 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
   const rel = useProject((state) => state.rel);
   return (
     <table className="w-full text-xs">
-      <thead className="sticky top-0 z-10 bg-surface text-2xs text-faint-foreground">
+      <thead className="sticky top-0 z-10 bg-surface text-xs text-faint-foreground">
         <tr className="hairline-b">
           <th className="w-14 py-2" />
           <th className="px-2 text-left font-normal">{t("field.displayName")}</th>
@@ -168,12 +168,12 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
                 </div>
               </td>
               <td className="px-2 font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</td>
-              <td className="px-2 font-mono text-2xs text-muted-foreground">{(character.doc?.aliases ?? [character.alias]).join(", ")}</td>
-              <td className="px-2"><span className="inline-flex items-center gap-1.5 font-mono text-2xs text-muted-foreground"><ColorDot color={nameColorOf(character.doc)} />{nameColorOf(character.doc) ?? "—"}</span></td>
+              <td className="px-2 font-mono text-xs text-muted-foreground">{(character.doc?.aliases ?? [character.alias]).join(", ")}</td>
+              <td className="px-2"><span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground"><ColorDot color={nameColorOf(character.doc)} />{nameColorOf(character.doc) ?? "—"}</span></td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{character.doc?.expressions.length ?? 0}</td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{item.lines}</td>
               <td className="px-2 text-right tabular-nums text-muted-foreground">{item.scenes.size}</td>
-              <td className="max-w-64 truncate px-3 font-mono text-2xs text-faint-foreground">
+              <td className="max-w-64 truncate px-3 font-mono text-xs text-faint-foreground">
                 {rel(character.path)}
                 {character.error && <span className="ml-2 text-warning">{t("overview.unreadable")}</span>}
                 {!character.error && !manifestEntry(character.path) && <span className="ml-2 text-warning">{t("overview.unregistered")}</span>}
@@ -206,11 +206,11 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
   const sorted = useSortedCast(characters, usage);
   const portraits = useDefaultPortraits(characters);
   return (
-    <Panel className="w-[208px] xl:w-[280px] shrink-0">
+    <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
       <header className="hairline-b flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-1">
         <IconButton icon={ArrowLeft} label={t("action.backToCast")} shortcut="escape" onClick={() => ui.open(null)} />
-        <span className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t("title")}</span>
-        <span className="ml-0.5 text-2xs text-faint-foreground tabular-nums">{characters.length}</span>
+        <span className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("title")}</span>
+        <span className="ml-0.5 text-xs text-faint-foreground tabular-nums">{characters.length}</span>
         <IconButton icon={UserRoundPlus} label={t("action.newCharacter")} shortcut="mod+n" className="ml-auto" onClick={onNew} />
       </header>
       <div ref={searchRef} className="p-2 pb-1">
@@ -232,9 +232,9 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>
-              <span className="block truncate font-mono text-2xs text-faint-foreground">@{character.alias}</span>
+              <span className="block truncate font-mono text-xs text-faint-foreground">@{character.alias}</span>
             </span>
-            <span className="text-2xs text-faint-foreground tabular-nums">{character.doc?.expressions.length ?? 0}</span>
+            <span className="text-xs text-faint-foreground tabular-nums">{character.doc?.expressions.length ?? 0}</span>
           </button>
         ))}
       </div>

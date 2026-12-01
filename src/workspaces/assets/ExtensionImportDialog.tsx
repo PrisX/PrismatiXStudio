@@ -148,7 +148,7 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
       <DialogContent className={cn(dialogClass, "sm:max-w-lg")} data-testid="extension-import">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><PackagePlus className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("import.add", {name: importer.displayName})}</DialogTitle>
-          <DialogDescription className="truncate font-mono text-2xs">
+          <DialogDescription className="truncate font-mono text-xs">
             {review ? t("import.from", {path: review.source.base}) : importer.description ?? importer.extensionId}
           </DialogDescription>
         </DialogHeader>
@@ -186,9 +186,9 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
         {review && finalPlan && (
           <div className="space-y-3">
             <div className="space-y-1">
-              <label className="text-2xs text-faint-foreground" htmlFor="extension-import-name">{t("import.name")}</label>
+              <label className="text-xs text-faint-foreground" htmlFor="extension-import-name">{t("import.name")}</label>
               <div className="field flex h-8 items-center rounded-md pl-2.5 text-sm">
-                <span className="shrink-0 font-mono text-2xs text-faint-foreground">{finalPlan.folder.slice(0, finalPlan.folder.length - folderName(finalPlan.folder).length)}</span>
+                <span className="shrink-0 font-mono text-xs text-faint-foreground">{finalPlan.folder.slice(0, finalPlan.folder.length - folderName(finalPlan.folder).length)}</span>
                 <input
                   id="extension-import-name"
                   autoFocus
@@ -200,12 +200,12 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                   className="h-full min-w-0 flex-1 bg-transparent pr-2.5 font-mono text-xs text-foreground outline-none"
                 />
               </div>
-              {nameError && <p className="text-2xs text-danger">{nameError}</p>}
-              {!nameError && exists && <p className="text-2xs text-danger">{t("import.exists", {folder: finalPlan.folder})}</p>}
+              {nameError && <p className="text-xs text-danger">{nameError}</p>}
+              {!nameError && exists && <p className="text-xs text-danger">{t("import.exists", {folder: finalPlan.folder})}</p>}
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-2xs text-muted-foreground">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{t("import.summary", {count: finalPlan.files.length, size: formatBytes(totalSize)})}</span>
                 <button type="button" className="text-blue hover:underline" onClick={() => setShowFiles((value) => !value)}>
                   {showFiles ? t("import.hideFiles") : t("import.showFiles")}
@@ -214,14 +214,14 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
               {showFiles && (
                 <div className="well max-h-44 overflow-y-auto rounded-md p-1">
                   {finalPlan.files.slice(0, 400).map((file) => (
-                    <div key={file.to} className="flex justify-between gap-3 px-1.5 py-0.5 font-mono text-2xs">
+                    <div key={file.to} className="flex justify-between gap-3 px-1.5 py-0.5 font-mono text-xs">
                       <span className="truncate text-muted-foreground">{file.to}</span>
                       <span className="shrink-0 tabular-nums text-faint-foreground">{formatBytes(file.size)}</span>
                     </div>
                   ))}
                 </div>
               )}
-              {skipped > 0 && <p className="text-2xs text-faint-foreground">{t("import.skipped", {count: skipped})}</p>}
+              {skipped > 0 && <p className="text-xs text-faint-foreground">{t("import.skipped", {count: skipped})}</p>}
             </div>
 
             {review.plan.notes.length > 0 && (
@@ -241,7 +241,7 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                 ))}
               </ul>
             )}
-            {errors.length > 0 && <p className="text-2xs text-danger">{t("import.blocked")}</p>}
+            {errors.length > 0 && <p className="text-xs text-danger">{t("import.blocked")}</p>}
           </div>
         )}
 
@@ -256,9 +256,9 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
             <p className="flex items-center gap-2 text-xs text-foreground"><Check className="size-3.5 text-success" />{t("import.done", {folder: phase.plan.folder})}</p>
             {snippet && (
               <div className="space-y-1">
-                <p className="text-2xs text-muted-foreground">{t("import.snippet")}</p>
+                <p className="text-xs text-muted-foreground">{t("import.snippet")}</p>
                 <div className="well flex items-start gap-2 rounded-md p-2">
-                  <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-mono text-2xs text-foreground">{snippet}</pre>
+                  <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-mono text-xs text-foreground">{snippet}</pre>
                   <Button size="xs" variant="ghost" onClick={() => void copyText(snippet).then(() => setCopied(true))}>
                     {copied ? <Check /> : <ClipboardCopy />} {copied ? t("import.copied") : t("import.copy")}
                   </Button>

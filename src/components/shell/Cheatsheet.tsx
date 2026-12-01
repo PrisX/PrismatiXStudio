@@ -86,7 +86,7 @@ function KeyCombo({shortcut}: {shortcut: string}) {
       {keys.map((key, index) => (
         <kbd
           key={index}
-          className="inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] border border-edge-strong bg-surface-3 px-1.5 font-mono text-[11px] leading-none text-muted-foreground"
+          className="inline-flex h-5 min-w-5 items-center justify-center rounded-[4px] border border-edge-strong bg-surface-3 px-1.5 font-mono text-xs leading-none text-muted-foreground"
         >
           {key}
         </kbd>
@@ -149,7 +149,7 @@ export function Cheatsheet() {
       setOpen(next);
       if (!next) setQuery("");
     }}>
-      <DialogContent className="glass-strong flex h-[min(720px,86vh)] max-w-3xl flex-col gap-0 border-white/10 bg-popover p-0 sm:max-w-3xl">
+      <DialogContent className="glass-strong flex h-[min(45rem,86vh)] max-w-3xl flex-col gap-0 border-white/10 bg-popover p-0 sm:max-w-3xl">
         <div className="hairline-b flex shrink-0 flex-col gap-3 px-5 pt-5 pb-4">
           <div>
             <DialogTitle>{t("sheet.title")}</DialogTitle>
@@ -179,11 +179,11 @@ export function Cheatsheet() {
                   <ul>
                     {section.rows.map((row, index) => (
                       <li key={`${row.label}-${index}`} className="flex min-h-8 items-center gap-3 border-b border-edge py-1 last:border-b-0">
-                        <span className="min-w-0 flex-1 text-[13px] text-foreground">{row.label}</span>
+                        <span className="min-w-0 flex-1 text-sm text-foreground">{row.label}</span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {row.keys.map((key, at) => (
                             <Fragment key={key}>
-                              {at > 0 && <span className="text-[11px] text-faint-foreground">{t("sheet.or")}</span>}
+                              {at > 0 && <span className="text-xs text-faint-foreground">{t("sheet.or")}</span>}
                               <KeyCombo shortcut={key} />
                             </Fragment>
                           ))}

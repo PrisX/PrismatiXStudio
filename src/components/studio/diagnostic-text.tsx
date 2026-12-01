@@ -99,7 +99,7 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
           .then(() => toast(t("diag.synced")), (error: unknown) => showError(t("diag.syncFailed", {message: errorText(error)}), error))
           .finally(() => setBusy(false));
       }}
-      className={cn("inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-foreground/90 transition-colors hover:bg-white/[0.11] disabled:opacity-60", className)}
+      className={cn("inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground/90 transition-colors hover:bg-white/[0.11] disabled:opacity-60", className)}
     >
       {busy ? <Loader2 className="size-3 animate-spin" /> : <Wrench className="size-3" strokeWidth={1.75} />}
       {t("diag.syncIds")}

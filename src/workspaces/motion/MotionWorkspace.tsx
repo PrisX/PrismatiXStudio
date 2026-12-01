@@ -83,7 +83,7 @@ function FileRow({path, active, onOpen, onDuplicate, onDelete, meta}: {
         <span className={cn("w-full truncate text-xs", active ? "text-foreground" : "text-muted-foreground group-hover/file:text-foreground")}>
           {basename(path).replace(/\.[^.]+$/u, "")}
         </span>
-        <span className="flex w-full items-center gap-1 truncate text-2xs text-faint-foreground">{folder}{meta}</span>
+        <span className="flex w-full items-center gap-1 truncate text-xs text-faint-foreground">{folder}{meta}</span>
       </button>
       {(onDuplicate || onDelete) && (
         <DropdownMenu>
@@ -166,7 +166,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
   };
 
   return (
-    <Panel className="w-[208px] xl:w-[280px] shrink-0">
+    <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
       <PanelHeader icon={Clapperboard} title={t("ws.title")} subtitle={t("ws.subtitle")} />
       <nav className="hairline-b space-y-0.5 p-1.5">
         {sections.map(({id, icon: Icon}) => (
@@ -180,7 +180,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
             <Icon className={cn("size-4", ui.section === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs">{t(`section.${id}`)}</span>
-              <span className="block truncate text-2xs text-faint-foreground">{t(`section.${id}.hint`)}</span>
+              <span className="block truncate text-xs text-faint-foreground">{t(`section.${id}.hint`)}</span>
             </span>
             {counts[id] !== undefined && counts[id]! > 0 && <Pill>{counts[id]}</Pill>}
           </button>
@@ -227,7 +227,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
               ))}
               {((ui.section === "clips" && files.clips.length === 0) || (ui.section === "effects" && files.effects.length === 0) ||
                 (ui.section === "timelines" && files.timelines.length === 0)) && (
-                <p className="px-2 py-4 text-2xs leading-relaxed text-faint-foreground">{t(`file.none.${ui.section}`)}</p>
+                <p className="px-2 py-4 text-xs leading-relaxed text-faint-foreground">{t(`file.none.${ui.section}`)}</p>
               )}
             </div>
           </>

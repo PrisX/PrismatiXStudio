@@ -233,12 +233,12 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
             >
               <FilePlus2 className="size-5" strokeWidth={1.5} />
               <span>{t("bulk.dropOrChoose")}</span>
-              <span className="text-2xs text-faint-foreground">{t("bulk.namingHint")}</span>
+              <span className="text-xs text-faint-foreground">{t("bulk.namingHint")}</span>
             </button>
           ) : (
             <div className="well min-h-0 flex-1 overflow-y-auto rounded-md">
               <table className="w-full text-xs">
-                <thead className="sticky top-0 z-10 bg-popover text-2xs text-faint-foreground">
+                <thead className="sticky top-0 z-10 bg-popover text-xs text-faint-foreground">
                   <tr className="hairline-b">
                     <th className="w-8 py-1.5 pl-2 text-left font-normal">
                       <Checkbox
@@ -264,11 +264,11 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
                             <img src={preview(row.item)} alt="" loading="lazy" className="size-full object-contain" />
                           </div>
                         </td>
-                        <td className="max-w-40 truncate px-2 font-mono text-2xs text-muted-foreground" title={row.file}>{row.file}</td>
+                        <td className="max-w-40 truncate px-2 font-mono text-xs text-muted-foreground" title={row.file}>{row.file}</td>
                         <td className="px-2">
                           {row.faceFor ? (
                             <span className="inline-flex items-center gap-1 text-muted-foreground"><Smile className="size-3" strokeWidth={1.75} />{row.faceFor}
-                              <button type="button" className="ml-1 text-2xs text-faint-foreground underline-offset-2 hover:underline" onClick={() => update(row.id, {faceFor: undefined, name: row.stem})}>
+                              <button type="button" className="ml-1 text-xs text-faint-foreground underline-offset-2 hover:underline" onClick={() => update(row.id, {faceFor: undefined, name: row.stem})}>
                                 {t("bulk.notFace")}
                               </button>
                             </span>

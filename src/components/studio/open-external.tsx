@@ -79,7 +79,7 @@ export function OpenExternalButton({path, line, label}: {path: string; line?: nu
           <DropdownMenuItem key={editor.id} onSelect={() => void shell.edit(path, {editor: editor.id, line})}>
             <Code2 />
             {t("action.openInEditor", {editor: editorNames[editor.id] ?? editor.command})}
-            {editor.id === preferredEditor && <span className="ml-auto text-2xs text-faint-foreground">↵</span>}
+            {editor.id === preferredEditor && <span className="ml-auto text-xs text-faint-foreground">↵</span>}
           </DropdownMenuItem>
         ))}
         {!code && (

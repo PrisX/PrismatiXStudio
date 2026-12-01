@@ -150,9 +150,9 @@ export function JourneysView() {
                           : result ? (result.passed ? <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} /> : <CircleX className="size-3.5 text-danger" strokeWidth={1.75} />)
                           : <TaskStatusIcon status="idle" />}
                         <span className="truncate text-xs font-medium text-foreground">{name}</span>
-                        <span className="truncate font-mono text-2xs text-faint-foreground">{file.path.slice(root.length + 1)}</span>
+                        <span className="truncate font-mono text-xs text-faint-foreground">{file.path.slice(root.length + 1)}</span>
                       </button>
-                      {result && <span className="font-mono text-2xs text-faint-foreground">{result.seconds.toFixed(1)} s</span>}
+                      {result && <span className="font-mono text-xs text-faint-foreground">{result.seconds.toFixed(1)} s</span>}
                       <IconButton icon={Wrench} label={t("journeys.edit")} onClick={() => void openExternally(file.path)} />
                       <IconButton icon={Play} label={t("journeys.runOne")} disabled={!qaReady || running} onClick={() => void runTests(file.path)} />
                     </div>
@@ -181,7 +181,7 @@ export function JourneysView() {
         </PanelBody>
       </Panel>
 
-      <Panel className="w-[260px] xl:w-80 shrink-0">
+      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <PanelHeader icon={Package} title={t("qa.title")} />
         <PanelBody className="space-y-4 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("qa.explain")}</p>
@@ -220,7 +220,7 @@ export function JourneysView() {
               )}
             </Requirement>
           </ol>
-          <p className="text-2xs leading-relaxed text-faint-foreground">{t("qa.note", {id: manifest?.id ?? "game"})}</p>
+          <p className="text-xs leading-relaxed text-faint-foreground">{t("qa.note", {id: manifest?.id ?? "game"})}</p>
         </PanelBody>
       </Panel>
     </>
@@ -235,7 +235,7 @@ function Requirement({done, title, detail, children}: {done: boolean; title: str
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="text-xs font-medium text-foreground">{title}</p>
-        <p className="text-2xs leading-snug text-faint-foreground">{detail}</p>
+        <p className="text-xs leading-snug text-faint-foreground">{detail}</p>
         {children}
       </div>
     </li>
@@ -251,12 +251,12 @@ function JourneyDetail({root, name, result}: {root: string; name: string; result
   }, [directory, result]);
   return (
     <div className="space-y-2.5 border-t border-edge bg-surface px-3 py-2.5">
-      {!result && <p className="text-2xs text-faint-foreground">{t("journeys.notRun")}</p>}
-      {result?.error && <pre className="selectable max-h-48 overflow-auto rounded-md bg-danger/10 p-2 font-mono text-[11px] leading-[17px] whitespace-pre-wrap text-danger">{result.error}</pre>}
+      {!result && <p className="text-xs text-faint-foreground">{t("journeys.notRun")}</p>}
+      {result?.error && <pre className="selectable max-h-48 overflow-auto rounded-md bg-danger/10 p-2 font-mono text-xs leading-[1.0625rem] whitespace-pre-wrap text-danger">{result.error}</pre>}
       {result?.logTail && (
         <details>
-          <summary className="cursor-pointer text-2xs text-muted-foreground">{t("journeys.logTail")}</summary>
-          <pre className="selectable well mt-1.5 max-h-48 overflow-auto rounded-md p-2 font-mono text-[11px] leading-[17px] whitespace-pre-wrap text-muted-foreground">{result.logTail}</pre>
+          <summary className="cursor-pointer text-xs text-muted-foreground">{t("journeys.logTail")}</summary>
+          <pre className="selectable well mt-1.5 max-h-48 overflow-auto rounded-md p-2 font-mono text-xs leading-[1.0625rem] whitespace-pre-wrap text-muted-foreground">{result.logTail}</pre>
         </details>
       )}
       {result && !result.passed && (
@@ -265,19 +265,19 @@ function JourneyDetail({root, name, result}: {root: string; name: string; result
         </Button>
       )}
       {shots.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(9.375rem,1fr))] gap-2">
           {shots.map((shot) => {
             const path = shot.split("?")[0]!;
             return (
               <button key={shot} type="button" onClick={() => void shell.open(path)} className="group overflow-hidden rounded-md ring-1 ring-white/10 hover:ring-white/30">
                 <img src={fileUrl(path, shot.split("?")[1])} alt={basename(path)} className="aspect-video w-full bg-black object-contain" />
-                <span className="block truncate px-1.5 py-1 text-left font-mono text-2xs text-faint-foreground">{basename(path)}</span>
+                <span className="block truncate px-1.5 py-1 text-left font-mono text-xs text-faint-foreground">{basename(path)}</span>
               </button>
             );
           })}
         </div>
       ) : result ? (
-        <p className="flex items-center gap-1.5 text-2xs text-faint-foreground"><ImageIcon className="size-3" /> {t("journeys.noShots")}</p>
+        <p className="flex items-center gap-1.5 text-xs text-faint-foreground"><ImageIcon className="size-3" /> {t("journeys.noShots")}</p>
       ) : null}
     </div>
   );

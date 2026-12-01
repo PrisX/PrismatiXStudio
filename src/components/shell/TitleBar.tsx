@@ -73,10 +73,10 @@ export function TitleBar() {
       className={cn("drag-region relative z-20 flex h-11 shrink-0 items-center gap-2 pr-1.5", mac && native ? "pl-20" : "pl-3")}
     >
       <div className="no-drag flex items-center gap-2">
-        <PrismMark className="size-[18px]" />
+        <PrismMark className="size-[1.125rem]" />
         {root ? (
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[13px] font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
+            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
               <span className="max-w-56 truncate">{manifest?.name ?? t("common.untitled")}</span>
               <ChevronDown className="size-3 text-faint-foreground" />
             </DropdownMenuTrigger>
@@ -125,7 +125,7 @@ export function TitleBar() {
           type="button"
           onClick={() => setPaletteOpen(true)}
           data-tour="palette"
-          className="no-drag absolute left-1/2 flex h-7 w-[min(420px,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-faint-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
+          className="no-drag absolute left-1/2 flex h-7 w-[min(26.25rem,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-faint-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
         >
           <CommandIcon className="size-3.5" strokeWidth={1.75} />
           <span className="truncate">{t("palette.placeholder")}</span>

@@ -40,6 +40,7 @@ import {useAssetsModel, useBrowserItems, type AssetsModel, type BrowserItem} fro
 import {beginPointerDrag, useDrag} from "./drag";
 import {HealthView} from "./HealthView";
 import {folderKey, folderOfKey, isFolderKey, useAssetsUi, type Collection, type SortKey} from "./state";
+import {useUiScale} from "@/lib/ui-scale";
 
 export function collectionTitle(t: Translate<AssetMessage>, collection: Collection, model: AssetsModel, displayName: (alias: string) => string): string {
   switch (collection.type) {
@@ -120,7 +121,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
         ) : (
           <h2 className="truncate font-medium text-foreground">{title}</h2>
         )}
-        <span className="shrink-0 pl-1 font-mono text-2xs text-faint-foreground tabular-nums">
+        <span className="shrink-0 pl-1 font-mono text-xs text-faint-foreground tabular-nums">
           {shown === total ? formatNumber(total, useLocale.getState().locale) : `${formatNumber(shown, useLocale.getState().locale)} / ${formatNumber(total, useLocale.getState().locale)}`}
         </span>
       </div>
@@ -145,7 +146,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           <IconButton icon={ListFilter} label={t("filter.title")} active={kinds.length > 0 || types.length > 0} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("filter.kind")}</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-xs text-faint-foreground">{t("filter.kind")}</DropdownMenuLabel>
           {kindOptions.map((kind) => (
             <DropdownMenuCheckboxItem key={kind} checked={kinds.includes(kind)} onCheckedChange={() => toggleKind(kind)} onSelect={(event) => event.preventDefault()}>
               {t(`kind.${kind}`)}
@@ -154,7 +155,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           {contributed.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-2xs text-faint-foreground">{ts("assets.types")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-xs text-faint-foreground">{ts("assets.types")}</DropdownMenuLabel>
               {contributed.map((type) => (
                 <DropdownMenuCheckboxItem key={type.qualifiedId} checked={types.includes(type.qualifiedId)} onCheckedChange={() => toggleType(type.qualifiedId)}
                   onSelect={(event) => event.preventDefault()} title={type.qualifiedId}>
@@ -239,7 +240,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
                 <PackagePlus className="mt-0.5" />
                 <span className="min-w-0">
                   <span className="block">{ts("import.add", {name: importer.displayName})}</span>
-                  <span className="block truncate text-2xs text-faint-foreground">{importer.extensionId}</span>
+                  <span className="block truncate text-xs text-faint-foreground">{importer.extensionId}</span>
                 </span>
               </DropdownMenuItem>
             ))}
@@ -587,7 +588,7 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
         {item.type === "folder" ? (
           <div className="flex flex-col items-center gap-1">
             <FolderGlyph className="size-8 text-muted-foreground/80" />
-            <span className="font-mono text-2xs text-faint-foreground tabular-nums">{item.node.count}</span>
+            <span className="font-mono text-xs text-faint-foreground tabular-nums">{item.node.count}</span>
           </div>
         ) : (
           <>
@@ -601,12 +602,12 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
           </>
         )}
       </div>
-      <div className="flex min-h-0 flex-col justify-center px-2" style={{height: LABEL - 2}}>
+      <div className="flex min-h-0 flex-col justify-center px-2" style={{height: `${(LABEL - 2) / 16}rem`}}>
         <span className={cn("truncate text-xs font-medium", selected ? "text-foreground" : "text-foreground/90 group-hover:text-foreground")} title={item.type === "file" ? item.entry.rel : item.node.rel}>
           {item.type === "folder" ? item.node.name : item.entry.name}
         </span>
         {item.type === "file" && (
-          <span className="flex items-center gap-1 truncate text-2xs text-faint-foreground tabular-nums">
+          <span className="flex items-center gap-1 truncate text-xs text-faint-foreground tabular-nums">
             <CategoryGlyph category={item.entry.category} className="size-3" />
             {item.entry.assetType && <span className="truncate text-muted-foreground" title={item.entry.assetType.id}>{item.entry.assetType.label} ·</span>}
             {meta?.width && meta.height ? `${meta.width}×${meta.height}` : meta?.duration !== undefined ? formatSeconds(meta.duration) : formatBytes(item.entry.size)}
@@ -634,8 +635,10 @@ function GridView({items}: {items: BrowserItem[]}) {
     setWidth(element.clientWidth);
     return () => observer.disconnect();
   }, []);
+  // The label under each tile is text (in rem): its height follows the interface size.
+  const scale = useUiScale((state) => state.scale);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (tileSize + GAP)));
-  const rowHeight = Math.round(tileSize * 0.72) + LABEL + GAP + 2;
+  const rowHeight = Math.round(tileSize * 0.72) + LABEL * scale + GAP + 2;
   const rows = Math.ceil(items.length / columns);
   const virtualizer = useVirtualizer({count: rows, getScrollElement: () => scrollRef.current, estimateSize: () => rowHeight, overscan: 4, paddingStart: PAD, paddingEnd: PAD});
   useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
@@ -753,7 +756,7 @@ const ListRow = memo(function ListRow({item, selected, focused, onPointerDown, o
         focused && "shadow-[inset_2px_0_0_var(--blue)]",
         dropOver && "bg-blue/25",
       )}
-      style={{top, height: ROW, gridTemplateColumns: template}}
+      style={{top, height: `${ROW / 16}rem`, gridTemplateColumns: template}}
     >
       <span className="flex min-w-0 items-center gap-2">
         {item.type === "folder" ? <FolderGlyph /> : <CategoryGlyph category={item.entry.category} />}
@@ -762,14 +765,14 @@ const ListRow = memo(function ListRow({item, selected, focused, onPointerDown, o
         </span>
         {entry && model.catalog.has(entry.rel) && <BookMarked className="size-3 shrink-0 text-cat-system/80" strokeWidth={1.75} />}
       </span>
-      <span className="truncate font-mono text-2xs text-faint-foreground">{shortName && shortName !== entry?.rel ? shortName : ""}</span>
+      <span className="truncate font-mono text-xs text-faint-foreground">{shortName && shortName !== entry?.rel ? shortName : ""}</span>
       <span className="truncate" title={entry?.assetType?.id}>{entry ? entry.assetType?.label ?? t(`category.${entry.category}`) : t("list.folder")}</span>
-      <span className="text-right font-mono text-2xs tabular-nums">
+      <span className="text-right font-mono text-xs tabular-nums">
         {meta?.width && meta.height ? `${meta.width}×${meta.height}` : meta?.duration !== undefined ? formatSeconds(meta.duration) : meta?.family ?? ""}
       </span>
-      <span className="text-right font-mono text-2xs tabular-nums">{entry ? formatBytes(entry.size) : item.type === "folder" ? item.node.count : ""}</span>
-      <span className="text-right font-mono text-2xs tabular-nums text-faint-foreground">{entry ? formatDate(entry.mtime, locale) : ""}</span>
-      <span className={cn("text-right font-mono text-2xs tabular-nums", entry && usage === 0 ? "text-faint-foreground" : "")}>{entry ? (model.usage ? usage : "…") : ""}</span>
+      <span className="text-right font-mono text-xs tabular-nums">{entry ? formatBytes(entry.size) : item.type === "folder" ? item.node.count : ""}</span>
+      <span className="text-right font-mono text-xs tabular-nums text-faint-foreground">{entry ? formatDate(entry.mtime, locale) : ""}</span>
+      <span className={cn("text-right font-mono text-xs tabular-nums", entry && usage === 0 ? "text-faint-foreground" : "")}>{entry ? (model.usage ? usage : "…") : ""}</span>
     </div>
   );
 });
@@ -784,7 +787,11 @@ function ListView({items}: {items: BrowserItem[]}) {
   const setSort = useAssetsUi((state) => state.setSort);
   const uiLocale = useLocale((state) => state.locale);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW, overscan: 12});
+  // Rows are ROW px at 100 %, in rem on screen.
+  const scale = useUiScale((state) => state.scale);
+  const row = ROW * scale;
+  const virtualizer = useVirtualizer({count: items.length, getScrollElement: () => scrollRef.current, estimateSize: () => row, overscan: 12});
+  useEffect(() => virtualizer.measure(), [row, virtualizer]);
   const {pointerDown, keyDown, open} = useSelectionHandlers(items, 1);
   useEffect(() => {
     if (!focus) return;
@@ -792,15 +799,15 @@ function ListView({items}: {items: BrowserItem[]}) {
     if (position >= 0) virtualizer.scrollToIndex(position, {align: "auto"});
   }, [scrollNonce]); // eslint-disable-line react-hooks/exhaustive-deps
   const hitTest = useCallback((box: {top: number; bottom: number}) => {
-    const first = Math.max(0, Math.floor(box.top / ROW));
-    const last = Math.min(items.length - 1, Math.floor(box.bottom / ROW));
+    const first = Math.max(0, Math.floor(box.top / row));
+    const last = Math.min(items.length - 1, Math.floor(box.bottom / row));
     return items.slice(first, last + 1).map((item) => item.key);
   }, [items]);
   const marquee = useMarquee(scrollRef, hitTest);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="hairline-b grid h-7 shrink-0 items-center gap-3 px-3 pr-[calc(0.75rem+10px)] text-2xs text-faint-foreground" style={{gridTemplateColumns: template}}>
+      <div className="hairline-b grid h-7 shrink-0 items-center gap-3 px-3 pr-[calc(0.75rem+0.625rem)] text-xs text-faint-foreground" style={{gridTemplateColumns: template}}>
         {columnsDef.map((column) => (
           column.key === "story" ? <span key={column.key} className="truncate">{t("list.story")}</span> : (
             <button
@@ -860,7 +867,7 @@ function ListView({items}: {items: BrowserItem[]}) {
 // Browser --------------------------------------------------------------------------
 
 function HealthBanner({children}: {children: ReactNode}) {
-  return <div className="hairline-b flex shrink-0 items-start gap-2 px-3 py-2 text-2xs leading-relaxed text-muted-foreground">{children}</div>;
+  return <div className="hairline-b flex shrink-0 items-start gap-2 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{children}</div>;
 }
 
 export function Browser() {

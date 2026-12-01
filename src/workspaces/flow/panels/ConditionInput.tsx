@@ -110,11 +110,11 @@ export function ConditionInput({value, onCommit, variables, placeholder, live, a
                 accept(item.name);
               }}
               onMouseEnter={() => setActive(index)}
-              className={cn("flex h-6 w-full items-center gap-2 rounded px-1.5 text-left font-mono text-2xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
+              className={cn("flex h-6 w-full items-center gap-2 rounded px-1.5 text-left font-mono text-xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
             >
               <Variable className="size-3 shrink-0 text-cat-system" strokeWidth={1.75} />
               <span className="truncate">{item.name}</span>
-              {item.type && <span className="ml-auto text-[10px] text-faint-foreground">{item.type}</span>}
+              {item.type && <span className="ml-auto text-xs text-faint-foreground">{item.type}</span>}
             </button>
           ))}
         </div>

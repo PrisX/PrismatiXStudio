@@ -31,7 +31,7 @@ function IdField({value, onChange, taken, hint}: {value: string; onChange(value:
   return (
     <div className="space-y-1">
       <input value={value} spellCheck={false} onChange={(event) => onChange(event.target.value)} className={`${inputClass} font-mono`} aria-invalid={!!error} />
-      <p className={error ? "text-2xs text-danger" : "text-2xs text-faint-foreground"}>{error ?? hint}</p>
+      <p className={error ? "text-xs text-danger" : "text-xs text-faint-foreground"}>{error ?? hint}</p>
     </div>
   );
 }
@@ -224,7 +224,7 @@ function DeleteScenesDialog({graph, sceneIds, onClose}: {graph: FlowGraph; scene
           {scenes.map((scene) => (
             <p key={scene.id} className="flex min-w-0 items-center gap-2 text-xs">
               <span className="truncate text-foreground">{scene.title}</span>
-              <span className="truncate font-mono text-2xs text-faint-foreground">{scene.id}</span>
+              <span className="truncate font-mono text-xs text-faint-foreground">{scene.id}</span>
             </p>
           ))}
         </div>

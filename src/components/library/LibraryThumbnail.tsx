@@ -90,9 +90,9 @@ function LinesPreview({item, lines, caption, image}: {item: LibraryItem; lines: 
       {image && <img src={image} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover opacity-55 [mask-image:linear-gradient(180deg,transparent_0%,#000_45%)]" />}
       <div className="relative mb-[4%] flex items-center gap-1.5 text-faint-foreground">
         <Icon className="size-3.5 shrink-0" strokeWidth={1.75} />
-        {caption && <span className="truncate font-mono text-2xs">{caption}</span>}
+        {caption && <span className="truncate font-mono text-xs">{caption}</span>}
       </div>
-      <div className="relative min-h-0 flex-1 overflow-hidden font-mono text-[10.5px] leading-[1.55] text-muted-foreground [mask-image:linear-gradient(180deg,#000_70%,transparent)]">
+      <div className="relative min-h-0 flex-1 overflow-hidden font-mono text-xs leading-[1.55] text-muted-foreground [mask-image:linear-gradient(180deg,#000_70%,transparent)]">
         {lines.map((line, index) => (
           <div key={index} className={cn("truncate whitespace-pre", line.startsWith("[") ? "text-[oklch(0.79_0.1_230)]" : line.startsWith("*") ? "text-[oklch(0.84_0.12_80)]" : line.startsWith("-") ? "text-foreground" : undefined)}>
             {line || " "}

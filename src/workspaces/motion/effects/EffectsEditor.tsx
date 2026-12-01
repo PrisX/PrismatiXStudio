@@ -50,14 +50,14 @@ function UniformRow({uniform, issues, onChange, onRemove}: {
   return (
     <div className={cn("space-y-2 rounded-md p-2 ring-1 ring-white/[0.06]", issues.length > 0 && "ring-danger/40")}>
       <div className="flex items-center gap-1.5">
-        <span className="w-5 shrink-0 text-center font-mono text-2xs text-faint-foreground" title={t("effects.slot")}>#{uniform.slot}</span>
+        <span className="w-5 shrink-0 text-center font-mono text-xs text-faint-foreground" title={t("effects.slot")}>#{uniform.slot}</span>
         <TextInput value={uniform.name} mono onCommit={(name) => onChange({...uniform, name: name.trim()})} className="h-7 flex-1" />
         <Segmented size="xs" value={uniform.type} options={[{value: "number", label: "num"}, {value: "vec2", label: "vec2"}, {value: "color", label: "color"}]}
           onChange={(type) => onChange({...uniform, type: type as UniformType, default: defaultFor(type as UniformType)})} />
         <IconButton icon={X} label={t("effects.removeUniform")} tone="danger" onClick={onRemove} />
       </div>
-      <div className="grid grid-cols-[52px_1fr] items-center gap-1.5">
-        <span className="text-2xs text-faint-foreground">{t("effects.default")}</span>
+      <div className="grid grid-cols-[3.25rem_1fr] items-center gap-1.5">
+        <span className="text-xs text-faint-foreground">{t("effects.default")}</span>
         {uniform.type === "color" ? (
           <ColorInput alpha value={toHex(values)} onCommit={(hex) => {
             const parsed = fromHex(hex);
@@ -75,14 +75,14 @@ function UniformRow({uniform, issues, onChange, onRemove}: {
             ))}
           </div>
         )}
-        <span className="text-2xs text-faint-foreground">{t("effects.range")}</span>
+        <span className="text-xs text-faint-foreground">{t("effects.range")}</span>
         <div className="grid grid-cols-3 gap-1.5">
           <NumberInput value={uniform.minimum} placeholder="0" step={0.1} unit="min" onCommit={(minimum) => onChange({...uniform, minimum})} />
           <NumberInput value={uniform.maximum} placeholder="1" step={0.1} unit="max" onCommit={(maximum) => onChange({...uniform, maximum})} />
           <NumberInput value={uniform.slot} min={0} max={7} step={1} unit="slot" onCommit={(slot) => slot !== undefined && onChange({...uniform, slot: Math.round(slot)})} />
         </div>
       </div>
-      {issues.map((issue) => <p key={issue} className="flex items-center gap-1 text-2xs text-danger"><CircleAlert className="size-3" />{issue}</p>)}
+      {issues.map((issue) => <p key={issue} className="flex items-center gap-1 text-xs text-danger"><CircleAlert className="size-3" />{issue}</p>)}
     </div>
   );
 }
@@ -135,7 +135,7 @@ function NewEffectDialog({open, onOpenChange}: {open: boolean; onOpenChange(open
             <span className="text-xs text-muted-foreground">{t("new.name")}</span>
             <input autoFocus value={id} placeholder={name} spellCheck={false} onChange={(event) => setId(event.target.value)}
               className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")} />
-            <p className={cn("text-2xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `${descriptor} · ${shader}`}</p>
+            <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `${descriptor} · ${shader}`}</p>
           </label>
           <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">{t("effects.target")}</span>
@@ -247,11 +247,11 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
           {shaderPath && shaders.includes(shaderPath) && <OpenExternalButton path={shaderPath} />}
         </PanelHeader>
         {shaderPath ? <ShaderPane path={shaderPath} shaders={shaders} /> : <EmptyState icon={FilePlus2} title={t("effects.noShader")} />}
-        <div className="hairline-t px-3 py-2 text-2xs leading-relaxed text-faint-foreground">
+        <div className="hairline-t px-3 py-2 text-xs leading-relaxed text-faint-foreground">
           {doc.targetLayer === "transition" ? t("effects.interfaceTransition") : t("effects.interfaceStage")}
         </div>
       </Panel>
-      <Panel className="w-[280px] xl:w-[360px] shrink-0">
+      <Panel className="w-[17.5rem] xl:w-[22.5rem] shrink-0">
         <PanelHeader icon={WandSparkles} title={doc.id} subtitle={relPath}>
           {sdk.state === "running" ? <Loader2 className="size-3.5 animate-spin text-faint-foreground" />
             : issues.length + sdk.diagnostics.length === 0 ? <Pill tone="success"><CheckCircle2 className="size-2.5" />{t("sdk.validShort")}</Pill>
@@ -266,7 +266,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="text-xs text-foreground">{t("effects.tierTitle")}</p>
-                <p className="text-2xs leading-snug text-muted-foreground">{t("effects.tierHint")}</p>
+                <p className="text-xs leading-snug text-muted-foreground">{t("effects.tierHint")}</p>
                 <Button size="xs" onClick={() => void useProject.getState().updateManifest((current) => ({...current, graphicsTier: "gpu-effects"})).then(() => toast.success(t("effects.tierDone")))}>
                   {t("effects.enableTier")}
                 </Button>
@@ -306,7 +306,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             <Field label={t("effects.shader")}>
               <Picker value={doc.shader} allowCustom options={shaders.map((item) => ({value: rel(item), label: rel(item)}))} onCommit={(shader) => shader && commit({...doc, shader})} />
             </Field>
-            {general.map((issue) => <p key={issue.key} className="flex items-center gap-1 text-2xs text-danger"><CircleAlert className="size-3" />{t(`issue.${issue.key}` as "issue.effectId")}</p>)}
+            {general.map((issue) => <p key={issue.key} className="flex items-center gap-1 text-xs text-danger"><CircleAlert className="size-3" />{t(`issue.${issue.key}` as "issue.effectId")}</p>)}
           </Section>
           <Section title={t("effects.uniforms")} actions={
             <button type="button" disabled={doc.uniforms.length >= 8}
@@ -317,7 +317,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
                 for (let index = 2; names.has(name); index += 1) name = `param${index}`;
                 commit({...doc, uniforms: [...doc.uniforms, {name, type: "number", slot, default: 0.5, minimum: 0, maximum: 1}]});
               }}
-              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
+              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
               <Plus className="size-3" /> {t("effects.addUniform")}
             </button>
           }>
@@ -326,32 +326,32 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
                 onChange={(next) => commit({...doc, uniforms: doc.uniforms.map((item, position) => (position === index ? next : item))})}
                 onRemove={() => commit({...doc, uniforms: doc.uniforms.filter((_, position) => position !== index)})} />
             ))}
-            {doc.uniforms.length === 0 && <p className="text-2xs text-faint-foreground">{t("effects.noUniforms")}</p>}
-            <p className="text-2xs leading-snug text-faint-foreground">{t("effects.uniformsHint", {count: doc.uniforms.length})}</p>
+            {doc.uniforms.length === 0 && <p className="text-xs text-faint-foreground">{t("effects.noUniforms")}</p>}
+            <p className="text-xs leading-snug text-faint-foreground">{t("effects.uniformsHint", {count: doc.uniforms.length})}</p>
           </Section>
           {sdk.diagnostics.length > 0 && (
             <Section title={t("clip.checks")}>
               {sdk.diagnostics.map((diagnostic, index) => (
-                <p key={index} className="text-2xs leading-snug text-danger">{diagnostic.message}{diagnostic.details ? ` — ${diagnostic.details}` : ""} <span className="font-mono text-faint-foreground">{diagnostic.code}</span></p>
+                <p key={index} className="text-xs leading-snug text-danger">{diagnostic.message}{diagnostic.details ? ` — ${diagnostic.details}` : ""} <span className="font-mono text-faint-foreground">{diagnostic.code}</span></p>
               ))}
             </Section>
           )}
           <Section title={t("effects.use")}>
             {doc.targetLayer === "stage" && (
               <>
-                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useStage")}</p>
+                <p className="text-xs leading-snug text-faint-foreground">{t("effects.useStage")}</p>
                 <StoryLine line={effectLine(doc.id, {durationMs: 1000, parameters: storyParameters})} />
                 <StoryLine line="[effect none]" />
               </>
             )}
             {doc.targetLayer === "transition" && (
               <>
-                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useTransition")}</p>
+                <p className="text-xs leading-snug text-faint-foreground">{t("effects.useTransition")}</p>
                 <StoryLine line={transitionLine({durationMs: 1000, effect: doc.id, parameters: storyParameters})} />
               </>
             )}
-            {doc.targetLayer === "node" && <p className="text-2xs leading-snug text-warning">{t("effects.useNode")}</p>}
-            <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useScript")}</p>
+            {doc.targetLayer === "node" && <p className="text-xs leading-snug text-warning">{t("effects.useNode")}</p>}
+            <p className="text-xs leading-snug text-faint-foreground">{t("effects.useScript")}</p>
             <StoryLine line={doc.targetLayer === "transition"
               ? `await ctx.effects.wait(ctx.effects.play("${doc.id}", 0.8, {${amountExample}}));`
               : doc.targetLayer === "node"
@@ -359,11 +359,11 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
                 : `ctx.stage.customEffect("${doc.id}", 1, {${amountExample}});`} />
             {doc.targetLayer === "stage" && (
               <>
-                <p className="text-2xs leading-snug text-faint-foreground">{t("effects.useTimeline")}</p>
+                <p className="text-xs leading-snug text-faint-foreground">{t("effects.useTimeline")}</p>
                 <StoryLine line={`{"binding": {"kind": "shader", "target": "stage", "property": "${doc.id}"}}`} />
               </>
             )}
-            <p className="text-2xs leading-snug text-faint-foreground">{t("effects.noPreview")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("effects.noPreview")}</p>
           </Section>
         </PanelBody>
       </Panel>

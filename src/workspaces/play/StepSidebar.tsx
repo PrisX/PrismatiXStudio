@@ -27,7 +27,7 @@ export function StepSidebar({trace, current, snapshot, onSeekStep, onChoose}: {
   const [tab, setTab] = useState<Tab>("step");
   const step = trace?.steps[current];
   return (
-    <Panel className="w-[260px] xl:w-80 shrink-0">
+    <Panel className="w-[16.25rem] xl:w-80 shrink-0">
       <PanelHeader>
         <Segmented<Tab>
           size="xs"
@@ -64,23 +64,23 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
     <PanelBody className="space-y-4 p-3">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <span className={cn("flex h-6 items-center gap-1.5 rounded-md border px-2 text-2xs font-medium", tone.soft, tone.border, tone.text)}>
+          <span className={cn("flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs font-medium", tone.soft, tone.border, tone.text)}>
             <Icon className="size-3" strokeWidth={1.75} />
             {step.kind === "text" ? t("side.kind.text") : step.kind === "choice" ? t("side.kind.choice") : `[${step.name}]`}
           </span>
-          <span className="font-mono text-2xs text-faint-foreground">#{step.index + 1}</span>
-          <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-auto font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
+          <span className="font-mono text-xs text-faint-foreground">#{step.index + 1}</span>
+          <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-auto font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
             {step.sceneId}:{step.line}
           </button>
         </div>
         {step.kind === "text" && (
           <div className="well rounded-md p-2.5">
-            {speaker && <p className="mb-1 text-2xs font-medium text-cat-text">{speaker}</p>}
+            {speaker && <p className="mb-1 text-xs font-medium text-cat-text">{speaker}</p>}
             <p className="selectable text-sm leading-relaxed whitespace-pre-wrap text-foreground">{stripMarkup(step.text ?? "")}</p>
           </div>
         )}
         {source.length > 0 && step.kind !== "text" && (
-          <pre className="selectable well overflow-x-auto rounded-md px-2.5 py-2 font-mono text-[11px] leading-[18px] text-muted-foreground">{source.join("\n")}</pre>
+          <pre className="selectable well overflow-x-auto rounded-md px-2.5 py-2 font-mono text-xs leading-[1.125rem] text-muted-foreground">{source.join("\n")}</pre>
         )}
         <div className="flex gap-1.5">
           <Button size="xs" variant="secondary" className="flex-1" onClick={() => openInStory(step.sceneId, step.line)}>
@@ -105,16 +105,16 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
                 step.choice!.chosen === index && "bg-blue/12",
               )}
             >
-              <span className="mt-0.5 font-mono text-2xs text-faint-foreground">{index + 1}</span>
+              <span className="mt-0.5 font-mono text-xs text-faint-foreground">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className={cn("block text-xs", option.available ? "text-foreground" : "text-faint-foreground line-through")}>{stripMarkup(option.text)}</span>
-                <span className="mt-0.5 flex items-center gap-1 font-mono text-2xs text-faint-foreground">
+                <span className="mt-0.5 flex items-center gap-1 font-mono text-xs text-faint-foreground">
                   <CornerDownRight className="size-2.5" />
                   {[option.label && `*${option.label}`, option.scene && `scene=${option.scene}`].filter(Boolean).join(" ") || t("choice.continue")}
                   {option.condition && <span className={option.unknown ? "text-warning" : undefined}>if {option.condition}</span>}
                 </span>
               </span>
-              {step.choice!.chosen === index && <span className="text-2xs text-blue">{step.choice!.decided ? t("choice.chosen") : t("choice.assumed")}</span>}
+              {step.choice!.chosen === index && <span className="text-xs text-blue">{step.choice!.decided ? t("choice.chosen") : t("choice.assumed")}</span>}
             </button>
           ))}
         </div>
@@ -125,7 +125,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
           {step.notes.map((note, index) => {
             const warn = note.kind === "condition-unknown" || note.kind === "choice-condition-unknown" || note.kind === "choice-unavailable";
             return (
-              <div key={index} className={cn("flex items-start gap-2 rounded-md px-2.5 py-2 text-2xs leading-relaxed", warn ? "bg-warning/10 text-warning" : "bg-white/[0.04] text-muted-foreground")}>
+              <div key={index} className={cn("flex items-start gap-2 rounded-md px-2.5 py-2 text-xs leading-relaxed", warn ? "bg-warning/10 text-warning" : "bg-white/[0.04] text-muted-foreground")}>
                 {warn ? <AlertTriangle className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <Info className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
                 <span className="selectable">{noteText(note)}</span>
               </div>
@@ -183,11 +183,11 @@ function VariablesWatch({trace, step, snapshot}: {trace: Trace | null; step: Ste
               <span className={cn("max-w-32 truncate font-mono text-xs", changed ? "text-cat-system" : "text-muted-foreground")} title={formatStoryValue(row.value)}>
                 {formatStoryValue(row.value)}
               </span>
-              {!row.declared && <span className="text-2xs text-warning" title={t("vars.undeclared")}>?</span>}
+              {!row.declared && <span className="text-xs text-warning" title={t("vars.undeclared")}>?</span>}
             </div>
           );
         })}
-        <p className="px-2 pt-2 text-2xs leading-relaxed text-faint-foreground">{t("vars.hint")}</p>
+        <p className="px-2 pt-2 text-xs leading-relaxed text-faint-foreground">{t("vars.hint")}</p>
       </PanelBody>
     </>
   );
@@ -206,7 +206,7 @@ function Backlog({trace, current, onSeekStep}: {trace: Trace | null; current: nu
         if (step.kind === "choice") {
           const option = step.choice?.chosen !== null && step.choice?.chosen !== undefined ? step.choice.options[step.choice.chosen] : undefined;
           return (
-            <button key={step.index} type="button" onClick={() => onSeekStep(step.index)} className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-2xs text-cat-flow hover:bg-white/[0.05]">
+            <button key={step.index} type="button" onClick={() => onSeekStep(step.index)} className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-cat-flow hover:bg-white/[0.05]">
               <Split className="size-3" strokeWidth={1.75} /> {option ? stripMarkup(option.text) : t("choice.waiting")}
             </button>
           );
@@ -219,7 +219,7 @@ function Backlog({trace, current, onSeekStep}: {trace: Trace | null; current: nu
             onClick={() => onSeekStep(step.index)}
             className={cn("block w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]", step.index === current && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}
           >
-            {speaker && <span className="block text-2xs font-medium text-muted-foreground">{speaker}</span>}
+            {speaker && <span className="block text-xs font-medium text-muted-foreground">{speaker}</span>}
             <span className="block text-xs leading-relaxed text-foreground">{stripMarkup(step.text ?? "")}</span>
           </button>
         );

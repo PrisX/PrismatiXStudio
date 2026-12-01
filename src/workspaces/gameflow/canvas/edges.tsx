@@ -68,7 +68,7 @@ export const NavEdge = memo(function NavEdge(props: EdgeProps<NavFlowEdge>) {
             onClick={() => useGameflowUi.getState().select({type: "edge", id})}
           >
             <span
-              className="rounded-md border bg-[#0a0a0a] px-1.5 py-px text-[10px] leading-4 shadow-[0_2px_8px_rgb(0_0_0/0.6)]"
+              className="rounded-md border bg-[#0a0a0a] px-1.5 py-px text-xs leading-4 shadow-[0_2px_8px_rgb(0_0_0/0.6)]"
               style={{borderColor: `color-mix(in oklab, ${color} 55%, transparent)`, color, borderStyle: data.edge.origin === "default" ? "dashed" : "solid"}}
             >
               {label}

@@ -6,6 +6,7 @@ import {cn} from "@/lib/utils";
 import {shortcutKeys} from "@/lib/commands";
 import {Button} from "@/components/ui/button";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {InfoTip, useFieldA11y} from "./info-tip";
 
 // Building blocks shared by every workspace. A workspace is a row or column
 // of Panels (opaque #0a0a0a surfaces with a crisp 1px edge) separated by an
@@ -87,8 +88,8 @@ export function CardHeader({icon, tint, tile, title, subtitle, meta, children, c
         return <Icon className="size-4 shrink-0 text-muted-foreground" style={tint ? {color: tint} : undefined} strokeWidth={1.75} />;
       })())}
       <div className="min-w-0 flex-1">
-        <div className={cn("truncate text-[13px] leading-5 font-semibold tracking-[-0.01em] text-foreground", titleClassName)} style={titleStyle}>{title}</div>
-        {subtitle !== undefined && <div className="truncate text-2xs text-faint-foreground">{subtitle}</div>}
+        <div className={cn("truncate text-sm leading-5 font-semibold tracking-[-0.01em] text-foreground", titleClassName)} style={titleStyle}>{title}</div>
+        {subtitle !== undefined && <div className="truncate text-xs text-faint-foreground">{subtitle}</div>}
       </div>
       {meta !== undefined && <div className="flex shrink-0 items-center gap-1.5">{meta}</div>}
       {children && <div className="-mr-1 flex shrink-0 items-center gap-0.5">{children}</div>}
@@ -99,7 +100,7 @@ export function CardHeader({icon, tint, tile, title, subtitle, meta, children, c
 /** A card's footer bar: darker strip, divider above, meta left and actions right. */
 export function CardFooter({className, children}: {className?: string; children: React.ReactNode}) {
   return (
-    <div className={cn("flex min-h-9 shrink-0 items-center gap-2 border-t border-edge bg-surface px-3 py-1.5 text-2xs text-faint-foreground", className)}>
+    <div className={cn("flex min-h-9 shrink-0 items-center gap-2 border-t border-edge bg-surface px-3 py-1.5 text-xs text-faint-foreground", className)}>
       {children}
     </div>
   );
@@ -117,8 +118,8 @@ export function PanelHeader({title, icon: Icon, children, className, subtitle}: 
       {Icon && <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />}
       {title !== undefined && (
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
-          {subtitle !== undefined && <span className="truncate text-2xs text-faint-foreground">{subtitle}</span>}
+          <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
+          {subtitle !== undefined && <span className="truncate text-xs text-faint-foreground">{subtitle}</span>}
         </div>
       )}
       <div className="ml-auto flex items-center gap-0.5">{children}</div>
@@ -140,7 +141,7 @@ export function ShortcutKeys({shortcut, className}: {shortcut: string; className
       {shortcutKeys(shortcut).map((key, index) => (
         <kbd
           key={index}
-          className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-edge-strong bg-surface-3 px-1 font-mono text-[10px] leading-none text-muted-foreground"
+          className="inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-[4px] border border-edge-strong bg-surface-3 px-1 font-mono text-meta leading-none text-muted-foreground"
         >
           {key}
         </kbd>
@@ -189,7 +190,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, React.ComponentPro
 
 /**
  * The one treatment for a workspace's "new X" / import action in a header or
- * list: the white primary button, 28px tall, icon + label. `tooltip` (with an
+ * list: the white primary button, 32px tall, icon + label. `tooltip` (with an
  * optional shortcut) names the action in full when the label is short.
  */
 export const NewButton = React.forwardRef<HTMLButtonElement, React.ComponentProps<"button"> & {
@@ -198,7 +199,7 @@ export const NewButton = React.forwardRef<HTMLButtonElement, React.ComponentProp
   shortcut?: string;
 }>(function NewButton({icon: Icon = Plus, tooltip, shortcut, className, children, ...props}, ref) {
   const button = (
-    <Button ref={ref} size="xs" className={cn("h-7 gap-1.5 px-2.5 has-[>svg]:px-2.5", className)} aria-label={tooltip} {...props}>
+    <Button ref={ref} size="xs" className={cn("h-8 gap-1.5 px-3 text-sm has-[>svg]:px-2.5", className)} aria-label={tooltip} {...props}>
       <Icon className="size-3.5" strokeWidth={1.75} />
       {children}
     </Button>
@@ -225,9 +226,10 @@ export function EmptyState({icon: Icon, title, description, children, className}
   return (
     <div className={cn("flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center", className)}>
       {Icon && <Icon className="size-5 text-faint-foreground" strokeWidth={1.5} />}
-      <div className="max-w-sm space-y-1">
+      {/* One line and the action; the longer explanation is one step away (.claude/ux-rules.md). */}
+      <div className="flex max-w-sm items-center justify-center gap-1">
         <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</p>
-        {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
+        {description && <InfoTip label={typeof title === "string" ? title : undefined} side="bottom">{description}</InfoTip>}
       </div>
       {children && <div className="mt-1 flex flex-wrap items-center justify-center gap-2">{children}</div>}
     </div>
@@ -296,8 +298,9 @@ export function Segmented<T extends string>({value, options, onChange, className
   className?: string;
   size?: "xs" | "sm";
 }) {
+  const a11y = useFieldA11y();
   return (
-    <div role="radiogroup" className={cn("inline-flex rounded-md border border-edge-strong bg-surface p-0.5", className)}>
+    <div role="radiogroup" {...a11y} className={cn("inline-flex rounded-md border border-edge-strong bg-surface p-0.5", className)}>
       {options.map((option) => {
         const selected = option.value === value;
         const Icon = option.icon;
@@ -311,7 +314,7 @@ export function Segmented<T extends string>({value, options, onChange, className
             onClick={() => onChange(option.value)}
             className={cn(
               "inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2 whitespace-nowrap text-muted-foreground transition-colors duration-150",
-              size === "xs" ? "h-5 text-2xs" : "h-[22px] text-xs",
+              size === "xs" ? "h-6 text-xs" : "h-6 text-sm",
               selected ? "bg-[#262626] font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.5)]" : "hover:text-foreground",
             )}
           >
@@ -337,7 +340,7 @@ export function Pill({children, tone = "neutral", className}: {
     warning: "border-warning/25 bg-warning/10 text-warning",
     danger: "border-danger/25 bg-danger/10 text-danger",
   };
-  return <span className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-1.5 text-2xs font-medium whitespace-nowrap tabular-nums", tones[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-xs font-medium whitespace-nowrap tabular-nums", tones[tone], className)}>{children}</span>;
 }
 
 /** A thin vertical separator for toolbars. */

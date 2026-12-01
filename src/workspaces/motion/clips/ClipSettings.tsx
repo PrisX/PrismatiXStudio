@@ -46,7 +46,7 @@ export function ClipSettings() {
             <NumberInput value={speed} min={0.05} max={16} step={0.05} unit="×" onCommit={(value) => setSpeed(value ?? 1)} className="w-24" />
           </span>
         </div>
-        <p className="text-2xs leading-snug text-faint-foreground">{doc.loop ? t("clip.awaitLoop") : t("clip.useHint")}</p>
+        <p className="text-xs leading-snug text-faint-foreground">{doc.loop ? t("clip.awaitLoop") : t("clip.useHint")}</p>
       </Section>
 
       <Section title={t("clip.settings")}>
@@ -96,12 +96,12 @@ export function ClipSettings() {
             onChange={(scaleMode) => commit({scaleMode: scaleMode === "fit" ? undefined : scaleMode})}
           />
         </Field>
-        <p className="text-2xs text-faint-foreground">{t("clip.rateNote", {rate: rate(doc)})}</p>
+        <p className="text-xs text-faint-foreground">{t("clip.rateNote", {rate: rate(doc)})}</p>
       </Section>
 
       <Section
         title={t("clip.checks")}
-        actions={<button type="button" onClick={() => void runSdkValidation()} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+        actions={<button type="button" onClick={() => void runSdkValidation()} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
           <RefreshCw className={cn("size-3", sdk.state === "running" && "animate-spin")} /> {t("clip.recheck")}
         </button>}
       >
@@ -133,7 +133,7 @@ export function ClipSettings() {
 
       <Section title={t("clip.file")}>
         <div className="flex items-center gap-1">
-          <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={path}>{rel(path)}</code>
+          <code className="selectable min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={path}>{rel(path)}</code>
           <OpenExternalButton path={path} />
         </div>
       </Section>
@@ -177,9 +177,9 @@ export function IssueList({limit}: {limit?: number}) {
           >
             <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 leading-snug text-muted-foreground">
-              {row.where && <span className="mr-1 font-mono text-2xs text-foreground">{row.where}</span>}
+              {row.where && <span className="mr-1 font-mono text-xs text-foreground">{row.where}</span>}
               {row.text}
-              {row.code && <span className="ml-1 font-mono text-[10px] text-faint-foreground">{row.code}</span>}
+              {row.code && <span className="ml-1 font-mono text-xs text-faint-foreground">{row.code}</span>}
             </span>
           </button>
         </li>

@@ -67,7 +67,7 @@ export function StoryLine({line, hint, className, extra}: {line: string; hint?: 
         {copied ? <Check className="size-3.5" strokeWidth={1.75} /> : <Copy className="size-3.5" strokeWidth={1.75} />}
         {t("copy.line")}
       </button>
-      {hint && <span className="hidden text-2xs text-faint-foreground xl:inline">{hint}</span>}
+      {hint && <span className="hidden text-xs text-faint-foreground xl:inline">{hint}</span>}
     </div>
   );
 }
@@ -152,7 +152,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
           <ChevronDown className="size-3 shrink-0 text-faint-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[340px] p-2">
+      <PopoverContent align="start" className="w-[21.25rem] p-2">
         <input
           autoFocus
           value={query}
@@ -168,7 +168,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
                 onCommit(undefined);
                 setOpen(false);
               }}
-              className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md text-2xs text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.06]",
+              className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md text-xs text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.06]",
                 !value && "ring-blue")}
             >
               {t("image.none")}
@@ -186,7 +186,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
               className={cn("group flex min-w-0 flex-col gap-1 rounded-md p-1 text-left hover:bg-white/[0.06]", option.value === value && "bg-blue/15")}
             >
               <Thumb path={option.path} contain className={cn("aspect-[4/3] w-full", option.value === value && "ring-blue/70")} />
-              <span className="truncate text-2xs text-muted-foreground group-hover:text-foreground">{option.label ?? basename(option.value)}</span>
+              <span className="truncate text-xs text-muted-foreground group-hover:text-foreground">{option.label ?? basename(option.value)}</span>
             </button>
           ))}
         </div>
@@ -316,7 +316,7 @@ export function PreviewTransport({clock, duration, marks, children, className}: 
         <span className="absolute inset-y-0 left-0 rounded-l-md bg-blue/15" style={{width: `${(shown / span) * 100}%`}} />
         <span className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full bg-blue" style={{left: `calc(${(shown / span) * 100}% - 1px)`}} />
       </div>
-      <span className="w-24 shrink-0 text-right font-mono text-2xs tabular-nums text-muted-foreground">
+      <span className="w-24 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
         {shown.toFixed(2)}s / {Number.isFinite(duration) ? `${duration.toFixed(2)}s` : "∞"}
       </span>
       {children}
@@ -363,11 +363,11 @@ export function EasePicker({value, onCommit, placeholder}: {value: string | unde
 /** A labelled row for the section control panels. */
 export function ControlRow({label, children, hint}: {label: React.ReactNode; children: React.ReactNode; hint?: React.ReactNode}) {
   return (
-    <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2">
+    <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-2">
       <span className="truncate text-xs text-muted-foreground">{label}</span>
       <div className="min-w-0">
         {children}
-        {hint && <p className="mt-1 text-2xs leading-snug text-faint-foreground">{hint}</p>}
+        {hint && <p className="mt-1 text-xs leading-snug text-faint-foreground">{hint}</p>}
       </div>
     </div>
   );

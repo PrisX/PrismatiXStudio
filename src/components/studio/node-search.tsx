@@ -180,7 +180,7 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      {context && <div className="hairline-b flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-2xs text-muted-foreground">{context}</div>}
+      {context && <div className="hairline-b flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">{context}</div>}
       <div className="hairline-b flex h-9 items-center gap-2 px-3">
         <Search className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
         <input
@@ -202,14 +202,14 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
               onClose();
             }
           }}
-          className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-faint-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-faint-foreground"
         />
       </div>
       <div ref={list} role="listbox" className="overflow-y-auto overscroll-contain p-1" style={{maxHeight: listHeight}}>
         {rows.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("nodeSearch.empty")}</p>}
         {rows.map(({entry, heading}, index) => (
           <div key={`${heading ?? ""}${entry.id}`}>
-            {heading && <p className="px-2 pt-2 pb-1 text-2xs font-medium text-faint-foreground">{heading}</p>}
+            {heading && <p className="px-2 pt-2 pb-1 text-xs font-medium text-faint-foreground">{heading}</p>}
             <button
               type="button"
               role="option"
@@ -227,16 +227,16 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
                   <span className="truncate text-xs text-foreground">{entry.label}</span>
-                  {entry.detail && <span className="truncate font-mono text-2xs text-faint-foreground">{entry.detail}</span>}
+                  {entry.detail && <span className="truncate font-mono text-xs text-faint-foreground">{entry.detail}</span>}
                 </span>
-                {entry.hint && <span className="block truncate text-2xs text-muted-foreground">{entry.hint}</span>}
+                {entry.hint && <span className="block truncate text-xs text-muted-foreground">{entry.hint}</span>}
               </span>
               {entry.shortcut && <ShortcutKeys shortcut={entry.shortcut} className="shrink-0" />}
             </button>
           </div>
         ))}
       </div>
-      <p className="hairline-t flex items-center gap-3 px-3 py-1.5 text-2xs text-faint-foreground">
+      <p className="hairline-t flex items-center gap-3 px-3 py-1.5 text-xs text-faint-foreground">
         <span className="flex items-center gap-1"><ShortcutKeys shortcut="arrowup" /><ShortcutKeys shortcut="arrowdown" />{t("nodeSearch.move")}</span>
         <span className="flex items-center gap-1"><ShortcutKeys shortcut="enter" />{t("nodeSearch.add")}</span>
         <span className="flex items-center gap-1"><ShortcutKeys shortcut="escape" />{t("nodeSearch.close")}</span>

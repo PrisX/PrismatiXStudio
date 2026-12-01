@@ -14,6 +14,7 @@
 import {existsSync, readFileSync, statSync} from "node:fs";
 import path from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
+import {createRequire} from "node:module";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -70,4 +71,20 @@ export async function resolve(specifier, context, nextResolve) {
     if (found && !/\.(?:[cm]?[jt]sx?|json)$/u.test(specifier)) return {url: pathToFileURL(found).href, shortCircuit: true};
   }
   return nextResolve(specifier, context);
+}
+
+// A .tsx file (a component under test) is compiled with Oxc, the transformer
+// Vite itself uses (through its rolldown): Node's own type stripping does not
+// take JSX. Only files of the project, never node_modules.
+let oxc;
+export async function load(url, context, nextLoad) {
+  if (!url.startsWith("file:") || !url.endsWith(".tsx") || url.includes("/node_modules/")) return nextLoad(url, context);
+  if (!oxc) {
+    const fromVite = createRequire(createRequire(import.meta.url).resolve("vite/package.json"));
+    oxc = await import(pathToFileURL(fromVite.resolve("rolldown/utils")).href);
+  }
+  const file = fileURLToPath(url);
+  const output = oxc.transformSync(file, readFileSync(file, "utf8"), {lang: "tsx", jsx: {runtime: "automatic"}, sourcemap: false});
+  if (output.errors?.length) throw new Error(`${file}: ${output.errors.map((error) => error.message).join("; ")}`);
+  return {format: "module", source: output.code, shortCircuit: true};
 }

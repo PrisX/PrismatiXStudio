@@ -84,7 +84,7 @@ function SceneMenu({graph, ids, ops}: {graph: FlowGraph; ids: string[]; ops: Can
   const open = showLabels ? !expanded.has(scene.id) : expanded.has(scene.id);
   return (
     <ContextMenuContent className={contentClass}>
-      {many && <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t("menu.selected", {count: scenes.length})}</ContextMenuLabel>}
+      {many && <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t("menu.selected", {count: scenes.length})}</ContextMenuLabel>}
       {!many && (
         <>
           <Item icon={ExternalLink} label={t("menu.open")} shortcut="enter" onSelect={() => openInStory(scene.id)} />
@@ -141,7 +141,7 @@ function LabelMenu({graph, sceneId, ids}: {graph: FlowGraph; sceneId: string; id
   if (ids.length > 1) {
     return (
       <ContextMenuContent className={contentClass}>
-        <ContextMenuLabel className="text-2xs font-normal text-faint-foreground">{t("menu.selected", {count: ids.length})}</ContextMenuLabel>
+        <ContextMenuLabel className="text-xs font-normal text-faint-foreground">{t("menu.selected", {count: ids.length})}</ContextMenuLabel>
       </ContextMenuContent>
     );
   }
@@ -177,7 +177,7 @@ function EdgeMenu({graph, id}: {graph: FlowGraph; id: string}) {
   const target = edge.target && !edge.internal && graph.byId.has(edge.target) ? edge.target : null;
   return (
     <ContextMenuContent className={contentClass}>
-      <ContextMenuLabel className="flex items-center gap-1.5 text-2xs font-normal text-faint-foreground">
+      <ContextMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-faint-foreground">
         {t(`edge.${edge.kind}` as const)} · {t("edge.line", {line: edge.line})}
       </ContextMenuLabel>
       <Item icon={ExternalLink} label={t("menu.edge.open")} shortcut="enter" onSelect={() => openInStory(edge.sceneId, {line: edge.line})} />

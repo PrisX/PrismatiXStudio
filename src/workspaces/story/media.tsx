@@ -54,7 +54,7 @@ export function Avatar({name, character, expression, size = 20, className}: {
       {src && !src.endsWith(".pxportrait") ? (
         <img src={fileUrl(src)} alt="" draggable={false} loading="lazy" className="size-full object-cover object-[50%_12%] [image-rendering:auto]" style={{transform: "scale(1.9)", transformOrigin: "50% 18%"}} />
       ) : (
-        <span className="text-[10px] font-medium" style={{color: color ?? "var(--muted-foreground)", fontSize: Math.max(9, size * 0.45)}}>
+        <span className="text-xs font-medium" style={{color: color ?? "var(--muted-foreground)", fontSize: Math.max(12, size * 0.45)}}>
           {[...label][0] ?? "?"}
         </span>
       )}
@@ -158,14 +158,14 @@ export function AudioButton({category, name, path: given, className}: {
 /** A duration as a short bar (log scale) and its value. */
 export function TimingBar({value, className, tone = "bg-current"}: {value: string | undefined; className?: string; tone?: string}) {
   const ms = parseDuration(value);
-  if (ms === undefined) return value ? <span className="font-mono text-2xs text-faint-foreground">{value}</span> : null;
+  if (ms === undefined) return value ? <span className="font-mono text-xs text-faint-foreground">{value}</span> : null;
   const width = ms <= 0 ? 2 : Math.max(4, Math.min(56, Math.log10(ms / 50 + 1) * 24));
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
       <span className="relative h-1 w-14 overflow-hidden rounded-full bg-white/[0.07]">
         <span className={cn("absolute inset-y-0 left-0 rounded-full opacity-70", tone)} style={{width}} />
       </span>
-      <span className="font-mono text-2xs tabular-nums text-muted-foreground">{formatDuration(ms)}</span>
+      <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatDuration(ms)}</span>
     </span>
   );
 }
@@ -201,7 +201,7 @@ export function Swatch({color, className}: {color: string | undefined; className
 /** A small rounded token used in summaries. */
 export function Chip({children, className, mono, title}: {children: ReactNode; className?: string; mono?: boolean; title?: string}) {
   return (
-    <span title={title} className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-muted-foreground", mono && "font-mono", className)}>
+    <span title={title} className={cn("inline-flex h-5 max-w-full min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-muted-foreground", mono && "font-mono", className)}>
       {children}
     </span>
   );

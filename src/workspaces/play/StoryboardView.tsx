@@ -239,7 +239,7 @@ export function StoryboardView() {
       <Panel className="min-w-0 flex-1">
         <style>{effectKeyframes}</style>
         <PanelHeader icon={Clapperboard} title={t("board.title")}>
-          <span className="mr-1 text-2xs text-faint-foreground">{t("board.from")}</span>
+          <span className="mr-1 text-xs text-faint-foreground">{t("board.from")}</span>
           <Picker
             className="w-56"
             value={startValue}
@@ -285,10 +285,10 @@ export function StoryboardView() {
             {flash && <div key={`flash-${current}`} className="pointer-events-none absolute inset-0 bg-white" style={{animation: "px-flash 380ms ease-out forwards"}} />}
             {step && (
               <div className="pointer-events-none absolute top-2.5 left-2.5 flex max-w-[70%] flex-wrap items-center gap-1.5">
-                <span className="rounded-md bg-black/60 px-2 py-0.5 text-2xs text-white/85 ring-1 ring-white/10 backdrop-blur-sm">{sceneTitle}</span>
-                {snapshot?.stage.chapter && <span className="rounded-md bg-black/60 px-2 py-0.5 text-2xs text-cat-flow ring-1 ring-white/10 backdrop-blur-sm">{snapshot.stage.chapter}</span>}
+                <span className="rounded-md bg-black/60 px-2 py-0.5 text-xs text-white/85 ring-1 ring-white/10 backdrop-blur-sm">{sceneTitle}</span>
+                {snapshot?.stage.chapter && <span className="rounded-md bg-black/60 px-2 py-0.5 text-xs text-cat-flow ring-1 ring-white/10 backdrop-blur-sm">{snapshot.stage.chapter}</span>}
                 {snapshot?.stage.bgm && (
-                  <span className={cn("rounded-md bg-black/60 px-2 py-0.5 font-mono text-2xs text-cat-audio ring-1 ring-white/10 backdrop-blur-sm transition-opacity", bgmChanged && "ring-cat-audio/50")}>
+                  <span className={cn("rounded-md bg-black/60 px-2 py-0.5 font-mono text-xs text-cat-audio ring-1 ring-white/10 backdrop-blur-sm transition-opacity", bgmChanged && "ring-cat-audio/50")}>
                     ♪ {snapshot.stage.bgm}
                   </span>
                 )}
@@ -317,14 +317,14 @@ export function StoryboardView() {
           <IconButton icon={StepForward} label={t("cmd.next")} shortcut="arrowright" onClick={() => actions.current.next()} />
           <IconButton icon={SkipForward} label={t("cmd.nextLabel")} shortcut="shift+arrowright" onClick={() => actions.current.nextLabel()} />
           <ToolbarDivider />
-          <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {formatClock(time)} <span className="text-faint-foreground">/ {formatClock(layout?.total ?? 0)}</span>
           </span>
-          <span className="ml-3 font-mono text-2xs text-faint-foreground tabular-nums">
+          <span className="ml-3 font-mono text-xs text-faint-foreground tabular-nums">
             {t("board.step", {current: Math.max(0, current + 1), total: trace?.steps.length ?? 0})}
           </span>
           {step && (
-            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-3 truncate font-mono text-2xs text-muted-foreground hover:text-foreground hover:underline">
+            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-3 truncate font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
               {step.sceneId}:{step.line}
             </button>
           )}
@@ -353,7 +353,7 @@ export function StoryboardView() {
               onChoice={(index) => userGo(index)}
             />
           ) : (
-            <div className="well flex h-[110px] items-center justify-center rounded-md text-xs text-faint-foreground">
+            <div className="well flex h-[6.875rem] items-center justify-center rounded-md text-xs text-faint-foreground">
               {trace ? <EndingBanner trace={trace} inline /> : t("board.loading")}
             </div>
           )}
@@ -377,7 +377,7 @@ function PlaybackSettingsButton() {
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-foreground">{t("board.textSpeed")}</span>
-            <span className="font-mono text-2xs text-muted-foreground">
+            <span className="font-mono text-xs text-muted-foreground">
               {settings.textSpeed === 0 ? t("board.instant") : t("board.cps", {value: settings.textSpeed})}
             </span>
           </div>
@@ -386,11 +386,11 @@ function PlaybackSettingsButton() {
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-foreground">{t("board.autoWait")}</span>
-            <span className="font-mono text-2xs text-muted-foreground">{(settings.autoWaitMs / 1000).toFixed(1)} s</span>
+            <span className="font-mono text-xs text-muted-foreground">{(settings.autoWaitMs / 1000).toFixed(1)} s</span>
           </div>
           <Slider min={0} max={5000} step={100} value={[settings.autoWaitMs]} onValueChange={([value]) => update({autoWaitMs: value ?? 1200})} />
         </div>
-        <p className="text-2xs leading-relaxed text-faint-foreground">{t("board.settingsHint")}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("board.settingsHint")}</p>
       </PopoverContent>
     </Popover>
   );

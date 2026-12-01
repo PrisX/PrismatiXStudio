@@ -120,7 +120,7 @@ export function AboutSection() {
           {info?.cliSource ? (
             <span className="flex items-center gap-2">
               <Pill tone={info.cliSource === "project" ? "success" : "neutral"}>{info.cliSource === "project" ? t("about.cli.project") : t("about.cli.engine")}</Pill>
-              {info.cliVersion && <code className="font-mono text-2xs text-muted-foreground">@prismatix/cli {info.cliVersion}</code>}
+              {info.cliVersion && <code className="font-mono text-xs text-muted-foreground">@prismatix/cli {info.cliVersion}</code>}
             </span>
           ) : <span className="text-xs text-danger">{info ? t("about.cli.none") : "…"}</span>}
         </Row>
@@ -128,7 +128,7 @@ export function AboutSection() {
         {pathRow(t("about.sdkPath"), info?.sdk ?? null)}
         <Row label={t("about.storyParser")} hint={t("about.storyParser.hint")}>
           <span className="flex items-center gap-2">
-            <code className="font-mono text-2xs text-muted-foreground">@prismatix/authoring-sdk {bundledStorySyntax.version}</code>
+            <code className="font-mono text-xs text-muted-foreground">@prismatix/authoring-sdk {bundledStorySyntax.version}</code>
             {info && storySyntaxSkew(bundledStorySyntax.version, info.sdkVersion) === "material" && (
               <span title={t("about.storyParser.skewHint")}>
                 <Pill tone="warning">{t("about.storyParser.skew", {version: info.sdkVersion ?? ""})}</Pill>

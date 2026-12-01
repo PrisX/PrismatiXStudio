@@ -23,7 +23,7 @@ export function HudStateBar({state, active, onChange}: {state: HudState; active:
   const t = useT(screens);
   return (
     <div className="hairline-b flex h-9 shrink-0 items-center gap-2 overflow-x-auto px-2" title={t("hud.hint")}>
-      <span className="shrink-0 pl-1 text-2xs font-medium text-faint-foreground">{t("hud.title")}</span>
+      <span className="shrink-0 pl-1 text-xs font-medium text-faint-foreground">{t("hud.title")}</span>
       <Segmented
         size="xs"
         value={active ? state.mode : undefined}
@@ -43,7 +43,7 @@ export function HudStateBar({state, active, onChange}: {state: HudState; active:
               data-testid={`hud-overlay-${overlay}`}
               onClick={() => onChange(toggleOverlay(state, overlay, !on))}
               className={cn(
-                "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-2xs whitespace-nowrap transition-colors duration-150",
+                "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs whitespace-nowrap transition-colors duration-150",
                 on ? "border-edge-strong bg-surface-3 text-foreground" : "border-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
               )}
             >

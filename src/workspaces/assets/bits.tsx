@@ -160,7 +160,7 @@ export const Thumb = memo(function Thumb({entry, portrait, size, locale}: {entry
   return (
     <div className="flex flex-col items-center gap-1 text-faint-foreground">
       <File className="size-6" strokeWidth={1.25} />
-      {extension && <span className="font-mono text-2xs">{extension}</span>}
+      {extension && <span className="font-mono text-xs">{extension}</span>}
     </div>
   );
 });
@@ -175,7 +175,7 @@ function AudioThumb({entry}: {entry: LibraryEntry}) {
       ) : (
         <CategoryGlyph category={entry.category} className="size-6 opacity-80" />
       )}
-      {meta?.duration !== undefined && <span className="font-mono text-2xs tabular-nums text-muted-foreground">{formatSeconds(meta.duration)}</span>}
+      {meta?.duration !== undefined && <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatSeconds(meta.duration)}</span>}
     </div>
   );
 }

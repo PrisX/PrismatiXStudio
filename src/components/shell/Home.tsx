@@ -12,11 +12,11 @@ import {isTauri, onFileDrop, pickFolder, platform} from "@/lib/host/native";
 import {openPaths} from "@/lib/project/open-path";
 import {useHomeRequests} from "@/lib/home-requests";
 import {defaultProjectLocation} from "@/lib/project/location";
-import {setPref} from "@/lib/prefs";
+import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {finishCreated} from "@/lib/project/create-flow";
+import {createArgs, finishCreated, sampleDefault} from "@/lib/project/create-flow";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -24,8 +24,8 @@ import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/st
 import {Card, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 import {EngineDialog} from "./EngineSetup";
-import {library} from "@/lib/i18n/messages/library";
-import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
+import {styleIds, styleInfo, styles, type StyleId} from "@/lib/library/styles";
+import {libraryAssetUrl} from "@/components/library/assets";
 
 /** One recent project: opens on click; its menu pins it, shows its folder or takes it off the list. */
 function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
@@ -58,7 +58,7 @@ function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
             <span className="truncate text-sm text-foreground">{item.name}</span>
             {item.pinned && <Pin className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-label={ta("recent.pinned")} />}
           </span>
-          <span className="block truncate font-mono text-2xs text-faint-foreground">{item.root}</span>
+          <span className="block truncate font-mono text-xs text-faint-foreground">{item.root}</span>
         </span>
         {opening ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : missing ? (
           <span className="shrink-0 text-xs text-warning">{ta("recent.missing")}</span>
@@ -144,34 +144,63 @@ function FailureNote({failure}: {failure: CreateFailure}) {
   return (
     <div role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
       <p>{failure.message}</p>
-      {failure.note && <p className="mt-0.5 text-2xs text-danger/80">{failure.note}</p>}
+      {failure.note && <p className="mt-0.5 text-xs text-danger/80">{failure.note}</p>}
       {failure.details && (
         <details className="group mt-1">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-2xs text-danger/75 hover:text-danger">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs text-danger/75 hover:text-danger">
             <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
             {t("create.details")}
           </summary>
-          <pre className="selectable mt-1.5 max-h-40 overflow-auto font-mono text-2xs whitespace-pre-wrap">{failure.details}</pre>
+          <pre className="selectable mt-1.5 max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap">{failure.details}</pre>
         </details>
       )}
     </div>
   );
 }
 
-function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onOpenChange(open: boolean): void; defaultLocation: string}) {
+/** A look as a small picture: its backdrop with its text box, or the engine's own plain box. */
+function LookThumbnail({look}: {look: StyleId | "builtin"}) {
+  if (look === "builtin") {
+    return (
+      <span aria-hidden className="relative block aspect-video w-full overflow-hidden rounded-[5px] bg-[linear-gradient(168deg,#1d2230_0%,#3a3550_55%,#151820_100%)]">
+        <span className="absolute inset-x-[8%] bottom-[8%] h-[30%] rounded-[3px] border border-white/20 bg-black/55" />
+        <span className="absolute bottom-[26%] left-[13%] h-[6%] w-[40%] rounded-full bg-white/70" />
+        <span className="absolute bottom-[16%] left-[13%] h-[6%] w-[55%] rounded-full bg-white/40" />
+      </span>
+    );
+  }
+  const style = styles[look];
+  const backdrop = libraryAssetUrl(`skins/${style.skin}/${style.art.backdrop.file}`);
+  const box = libraryAssetUrl(`skins/${style.skin}/${style.art.window.file}`);
+  return (
+    <span aria-hidden className="relative block aspect-video w-full overflow-hidden rounded-[5px]" style={{background: styleInfo[look].swatch}}>
+      {backdrop && <img src={backdrop} alt="" className="absolute inset-0 size-full object-cover" />}
+      {box && <img src={box} alt="" className="absolute inset-x-[6%] bottom-[6%] h-[34%] w-[88%] object-fill" />}
+      <span className="absolute bottom-[26%] left-[13%] h-[6%] w-[40%] rounded-full" style={{background: style.ink, opacity: 0.75}} />
+      <span className="absolute bottom-[16%] left-[13%] h-[6%] w-[55%] rounded-full" style={{background: style.muted, opacity: 0.6}} />
+    </span>
+  );
+}
+
+function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  defaultLocation: string;
+  /** No project yet: the sample story starts on (lib/project/create-flow.ts). */
+  firstProject: boolean;
+}) {
   const t = useT(common);
   const [name, setName] = useState("");
-  const [id, setId] = useState("");
-  const [idTouched, setIdTouched] = useState(false);
   const [location, setLocation] = useState(defaultLocation);
-  const [template, setTemplate] = useState<"minimal" | "adv">("adv");
-  // New projects start empty; the sample story with its character and art is opt-in.
-  const [sample, setSample] = useState(false);
+  const rememberedSample = usePref("createWithSample");
+  const [sample, setSample] = useState(() => sampleDefault(firstProject ? 0 : 1, rememberedSample));
+  useEffect(() => {
+    if (open) setSample(sampleDefault(firstProject ? 0 : 1, getPref("createWithSample")));
+  }, [open, firstProject]);
   const [resolution, setResolution] = useState("1920x1080");
   const [locale, setLocale] = useState("zh-TW");
   // A complete screen set from the preset library, applied once the project opens.
   const [look, setLook] = useState<StyleId | "builtin">("builtin");
-  const tl = useT(library);
   const english = useLocale((state) => state.locale) === "en";
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
@@ -183,19 +212,27 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
   const stopped = useRef(false);
 
   useEffect(() => setLocation(defaultLocation), [defaultLocation]);
-  const effectiveId = idTouched ? id : slug(name);
+  // The project ID (saves, releases) follows the name; Project → General changes it later.
+  const effectiveId = slug(name);
   const folder = join(location, effectiveId);
+  const lookName = (value: StyleId | "builtin") => (value === "builtin" ? t("create.look.builtin") : english ? styleInfo[value].name.en : styleInfo[value].name.zh);
 
   const create = async () => {
     setStep("files");
     setFailure(null);
     stopped.current = false;
+    void setPref("createWithSample", sample);
     try {
-      const exists = await fs.stat(folder);
-      if (exists.exists) {
-        setFailure({message: t("create.folderExists")});
-        return;
+      // A name in Chinese makes the same ID ("my-game") every time: the next free folder is used instead of failing.
+      let id = effectiveId;
+      for (let n = 2; (await fs.stat(join(location, id))).exists; n += 1) {
+        if (n > 99) {
+          setFailure({message: t("create.folderExists")});
+          return;
+        }
+        id = `${effectiveId}-${n}`;
       }
+      const folder = join(location, id);
       await fs.mkdir(location);
       if (stopped.current) return;
       const [width, height] = resolution.split("x");
@@ -208,9 +245,7 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
-          // A library look brings its own HUD and menus, so the stock copies are not made.
-          ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!,
-            "--template", look === "builtin" ? template : "minimal", ...(sample ? [] : ["--empty"])],
+          createArgs({id, name, locale, width: width!, height: height!, sample}),
           {cwd: location},
         );
       } finally {
@@ -271,13 +306,14 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
     else if (!busy) onOpenChange(false);
   };
 
+  const looks: (StyleId | "builtin")[] = ["builtin", ...styleIds];
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       {/* On a small window the fields scroll and the buttons stay in view. */}
-      <DialogContent className="glass-strong flex max-w-lg flex-col overflow-hidden border-white/10 bg-popover">
+      <DialogContent className="glass-strong flex max-w-lg flex-col gap-3 overflow-hidden border-white/10 bg-popover p-5">
         <DialogHeader>
           <DialogTitle>{t("create.title")}</DialogTitle>
-          <DialogDescription>{t("home.newHint")}</DialogDescription>
+          <DialogDescription className="sr-only">{t("home.newHint")}</DialogDescription>
         </DialogHeader>
         <form
           id="create-project"
@@ -291,103 +327,90 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
             if (event.key === "Enter" && !isImeKey(event) && (event.target as HTMLElement).tagName === "INPUT") event.currentTarget.requestSubmit();
           }}
         >
-          <Field label={t("create.name")} hint={<span className="font-mono break-all">{folder}</span>}>
+          <Field label={t("create.name")} className="grid-cols-[7.5rem_minmax(0,1fr)]">
             <TextInput value={name} live autoFocus placeholder={t("create.namePlaceholder")} onCommit={setName} />
+          </Field>
+          <Field label={t("create.look")} hint={t("create.look.hint")} className="grid-cols-[7.5rem_minmax(0,1fr)] items-start">
+            <div role="radiogroup" aria-label={t("create.look")} className="grid grid-cols-4 gap-2">
+              {looks.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={look === value}
+                  onClick={() => setLook(value)}
+                  className={cn(
+                    "rounded-lg border p-1 text-left transition-colors",
+                    look === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
+                  )}
+                >
+                  <LookThumbnail look={value} />
+                  <span className={cn("mt-1 block truncate px-0.5 text-center text-xs", look === value ? "text-foreground" : "text-muted-foreground")}>{lookName(value)}</span>
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label={t("create.sample")} hint={t("create.sampleHint")} className="grid-cols-[minmax(0,1fr)_auto]">
+            <SwitchInput value={sample} onCommit={setSample} />
           </Field>
           <button
             type="button"
             onClick={() => setMore((value) => !value)}
             aria-expanded={more}
-            className="flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            className="-ml-1.5 flex h-7 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
           >
             <ChevronRight className={cn("size-3.5 transition-transform duration-150", more && "rotate-90")} strokeWidth={1.75} />
             {t("create.more")}
           </button>
           {more && (
             <div className="space-y-3 border-l border-edge pl-3">
-            <Field label={t("create.id")} hint={t("create.idHint")}>
-              <TextInput value={effectiveId} live mono onCommit={(value) => {
-                setIdTouched(true);
-                setId(slug(value));
-              }} />
-            </Field>
-            <Field label={t("create.location")} hint={<span className="font-mono">{folder}</span>}>
-              <div className="flex gap-1.5">
-                <TextInput value={location} mono onCommit={setLocation} />
-                {isTauri() && (
-                  <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
-                    const picked = await pickFolder(t("create.location"));
-                    if (picked) setLocation(picked);
-                  }}>
-                    {t("create.choose")}
-                  </Button>
-                )}
-              </div>
-            </Field>
-            <Field label={tl("home.look")} hint={tl("home.look.hint")} stacked>
-              <Segmented<StyleId | "builtin">
-                value={look}
-                onChange={setLook}
-                options={[
-                  {value: "builtin", label: tl("home.look.default")},
-                  ...styleIds.map((id) => ({value: id, label: (
-                    <><span className="size-2 rounded-full border border-white/25" style={{background: styleInfo[id].swatch}} />{english ? styleInfo[id].name.en : styleInfo[id].name.zh}</>
-                  )})),
-                ]}
-              />
-            </Field>
-            <Field label={t("create.template")} stacked className={cn(look !== "builtin" && "pointer-events-none opacity-40")}>
-              <div className="grid grid-cols-2 gap-2">
-                {(["minimal", "adv"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setTemplate(value)}
-                    className={cn(
-                      "rounded-lg border px-3 py-2.5 text-left transition-colors",
-                      template === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
+              <Field label={t("create.resolution")} className="grid-cols-[7rem_minmax(0,1fr)]">
+                <Segmented
+                  value={resolution}
+                  onChange={setResolution}
+                  options={[{value: "1280x720", label: "1280×720"}, {value: "1920x1080", label: "1920×1080"}, {value: "2560x1440", label: "2560×1440"}]}
+                />
+              </Field>
+              <Field label={t("create.locale")} className="grid-cols-[7rem_minmax(0,1fr)]">
+                <Picker
+                  value={locale}
+                  onCommit={(value) => value && setLocale(value)}
+                  options={[
+                    {value: "zh-TW", label: "繁體中文", detail: "zh-TW"},
+                    {value: "ja-JP", label: "日本語", detail: "ja-JP"},
+                    {value: "en-US", label: "English", detail: "en-US"},
+                    {value: "zh-CN", label: "简体中文", detail: "zh-CN"},
+                    {value: "ko-KR", label: "한국어", detail: "ko-KR"},
+                  ]}
+                />
+              </Field>
+              <Field label={t("create.location")} className="grid-cols-[7rem_minmax(0,1fr)] items-start">
+                <div className="space-y-1">
+                  <div className="flex gap-1.5">
+                    <TextInput value={location} mono onCommit={setLocation} />
+                    {isTauri() && (
+                      <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
+                        const picked = await pickFolder(t("create.location"));
+                        if (picked) setLocation(picked);
+                      }}>
+                        {t("create.choose")}
+                      </Button>
                     )}
-                  >
-                    <span className="block text-xs font-medium text-foreground">{t(`create.template.${value}`)}</span>
-                    <span className="mt-0.5 block text-2xs leading-snug text-muted-foreground">{t(`create.template.${value}.hint`)}</span>
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <Field label={t("create.sample")} hint={t("create.sampleHint")}>
-              <SwitchInput value={sample} onCommit={setSample} />
-            </Field>
-            <Field label={t("create.resolution")}>
-              <Segmented
-                value={resolution}
-                onChange={setResolution}
-                options={[{value: "1280x720", label: "1280×720"}, {value: "1920x1080", label: "1920×1080"}, {value: "2560x1440", label: "2560×1440"}]}
-              />
-            </Field>
-            <Field label={t("create.locale")}>
-              <Picker
-                value={locale}
-                onCommit={(value) => value && setLocale(value)}
-                options={[
-                  {value: "zh-TW", label: "繁體中文", detail: "zh-TW"},
-                  {value: "ja-JP", label: "日本語", detail: "ja-JP"},
-                  {value: "en-US", label: "English", detail: "en-US"},
-                  {value: "zh-CN", label: "简体中文", detail: "zh-CN"},
-                  {value: "ko-KR", label: "한국어", detail: "ko-KR"},
-                ]}
-              />
-            </Field>
+                  </div>
+                  <p className="selectable truncate font-mono text-meta text-faint-foreground" title={folder}>{t("create.folder", {folder})}</p>
+                </div>
+              </Field>
             </div>
           )}
           {failure && !busy && <FailureNote failure={failure} />}
         </form>
         <DialogFooter className="items-center">
           {busy && (
-            <p role="status" className="mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <p role="status" className="mr-auto flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-3.5 shrink-0 animate-spin" />
               <span className="truncate">{t(`create.step.${step}`)}</span>
               {step === "files" && progress?.total ? (
-                <span className="font-mono text-2xs tabular-nums text-faint-foreground">{Math.min(100, Math.round(((progress.current ?? 0) / progress.total) * 100))}%</span>
+                <span className="font-mono text-xs tabular-nums text-faint-foreground">{Math.min(100, Math.round(((progress.current ?? 0) / progress.total) * 100))}%</span>
               ) : null}
             </p>
           )}
@@ -482,10 +505,10 @@ export function Home() {
   return (
     <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 pb-10">
       {/* Nothing opened yet: no empty list, just the two ways in. */}
-      <div className={cn("grid w-full gap-12", recent?.length === 0 ? "max-w-[420px]" : "max-w-[880px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+      <div className={cn("grid w-full gap-12", recent?.length === 0 ? "max-w-[26.25rem]" : "max-w-[55rem] grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
         <div className="flex flex-col justify-center">
           <PrismMark className="mb-6 size-10" />
-          <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground">{t("home.title")}</h1>
+          <h1 className="text-3xl leading-tight font-semibold tracking-[-0.02em] text-foreground">{t("home.title")}</h1>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">{t("home.subtitle")}</p>
           <div className="mt-8 space-y-2">
             <button
@@ -532,19 +555,20 @@ export function Home() {
             )}
             {error && <p className="text-xs text-danger">{error}</p>}
           </div>
-          <div className="mt-8 flex min-w-0 items-center gap-1 text-2xs">
+          <div className="mt-8 flex min-w-0 items-center gap-1 text-xs">
             <button
               type="button"
               onClick={() => setEngineOpen(true)}
-              title={t("home.engineSettings")}
+              title={engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineSettings")}
               className={cn(
                 "flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 -ml-1.5 transition-colors hover:bg-white/[0.05]",
                 engineRoot === null ? "text-warning hover:text-warning" : "text-faint-foreground hover:text-muted-foreground",
               )}
             >
               <Settings2 className="size-3 shrink-0" strokeWidth={1.75} />
-              <span className="truncate font-mono">
-                {engineRoot === undefined ? t("home.engineSettings") : engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineMissing")}
+              {/* Where the engine is shows in its dialog (one click) and on hover; a beginner only needs to know it is there. */}
+              <span className="truncate">
+                {engineRoot === null ? t("home.engineMissing") : t("home.engineSettings")}
               </span>
             </button>
             <button
@@ -559,7 +583,7 @@ export function Home() {
           </div>
         </div>
 
-        {recent?.length !== 0 && <Card className="min-h-[420px] rounded-xl">
+        {recent?.length !== 0 && <Card className="min-h-[26.25rem] rounded-xl">
           <CardHeader icon={Clock} title={t("home.recent")} meta={recent ? <Pill>{recent.length}</Pill> : undefined} />
           <div className="flex-1 divide-y divide-edge overflow-y-auto">
             {(recent ?? []).map((item) => (
@@ -583,7 +607,7 @@ export function Home() {
           </span>
         </div>
       )}
-      <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} />
+      <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} firstProject={recent !== null && recent.length === 0} />
       <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
   );

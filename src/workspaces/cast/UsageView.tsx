@@ -59,7 +59,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
           {value: "stage", label: t("usage.stage")},
           ...(expression ? [{value: "expression" as const, label: t("usage.thisExpression", {name: expression.name})}] : []),
         ]} />
-        <span className="ml-auto text-2xs text-faint-foreground tabular-nums">
+        <span className="ml-auto text-xs text-faint-foreground tabular-nums">
           {t("usage.summary", {lines: usage.lines, scenes: usage.scenes.size, refs: usage.refs.length})}
         </span>
       </div>
@@ -72,7 +72,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
               <div key={id} className="pb-2">
                 <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-edge bg-surface-2 px-3 py-1.5">
                   <span className="text-xs font-medium text-foreground">{titleOf(id)}</span>
-                  <span className="font-mono text-2xs text-faint-foreground">{id}</span>
+                  <span className="font-mono text-xs text-faint-foreground">{id}</span>
                   <Pill className="ml-auto">{groups.get(id)!.length}</Pill>
                 </div>
                 {groups.get(id)!.map((ref, index) => {
@@ -85,12 +85,12 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                       onClick={() => useNav.getState().show({workspace: "story", path: ref.path, line: ref.line})}
                       className="group flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-white/[0.04]"
                     >
-                      <span className="w-10 shrink-0 text-right font-mono text-2xs text-faint-foreground tabular-nums">{ref.line}</span>
+                      <span className="w-10 shrink-0 text-right font-mono text-xs text-faint-foreground tabular-nums">{ref.line}</span>
                       <Icon className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">{ref.text}</span>
                       {ref.expression && (
                         <span className={cn(
-                          "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-2xs",
+                          "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-xs",
                           resolved === -1 ? "bg-danger/14 text-danger" : "bg-white/[0.06] text-muted-foreground",
                         )} title={resolved === -1 ? t("usage.unknownExpression") : undefined}>
                           {resolved === -1 && <TriangleAlert className="size-3" strokeWidth={1.75} />}
@@ -117,7 +117,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                       onClick={() => index >= 0 && useCastUi.getState().selectExpression(index)}
                       className="w-full text-left"
                     >
-                      <div className="flex items-baseline gap-2 text-2xs">
+                      <div className="flex items-baseline gap-2 text-xs">
                         <span className={cn("min-w-0 flex-1 truncate", index < 0 ? "text-danger" : "text-muted-foreground")}>{index >= 0 ? doc.expressions[index]!.name : key}</span>
                         <span className="font-mono text-faint-foreground tabular-nums">{count}</span>
                       </div>
@@ -129,13 +129,13 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                 );
               })}
             </ul>
-            {unknown.length > 0 && <p className="mt-3 text-2xs leading-relaxed text-danger">{t("usage.unknownHint", {count: unknown.length})}</p>}
+            {unknown.length > 0 && <p className="mt-3 text-xs leading-relaxed text-danger">{t("usage.unknownHint", {count: unknown.length})}</p>}
             {usage.scenes.size > 0 && (
               <>
                 <p className="mt-4 mb-2 text-xs font-semibold text-foreground">{t("usage.byScene")}</p>
                 <ul className="space-y-1">
                   {[...usage.scenes.entries()].map(([id, count]) => (
-                    <li key={id} className="flex items-baseline gap-2 text-2xs">
+                    <li key={id} className="flex items-baseline gap-2 text-xs">
                       <span className="min-w-0 flex-1 truncate text-muted-foreground">{titleOf(id)}</span>
                       <span className="font-mono text-faint-foreground tabular-nums">{count}</span>
                     </li>

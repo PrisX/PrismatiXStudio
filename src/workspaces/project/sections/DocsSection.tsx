@@ -192,7 +192,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
         <div className="min-h-0 flex-1 overflow-auto px-1.5 pb-3">
           {query.trim().length >= 2 ? (
             <div className="space-y-0.5">
-              <p className="px-2 py-1 text-2xs text-faint-foreground">{t("docs.hits", {count: hits.length})}</p>
+              <p className="px-2 py-1 text-xs text-faint-foreground">{t("docs.hits", {count: hits.length})}</p>
               {hits.map((hit) => {
                 const doc = allDocs.find((entry) => entry.path === hit.path);
                 return (
@@ -202,7 +202,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                     onClick={() => go(hit.path, hit.heading)}
                     className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]"
                   >
-                    <span className="block truncate text-2xs text-faint-foreground">{doc?.title ?? hit.path}</span>
+                    <span className="block truncate text-xs text-faint-foreground">{doc?.title ?? hit.path}</span>
                     <span className="line-clamp-2 text-xs text-muted-foreground">{hit.snippet}</span>
                   </button>
                 );
@@ -211,8 +211,8 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
           ) : (
             <>
               <DocGroup title={t("docs.engine")} icon={Library}>
-                {engine.loading && <p className="px-2 py-1 text-2xs text-faint-foreground">{t("common.loading")}</p>}
-                {!engine.loading && engine.docs.length === 0 && <p className="px-2 py-1 text-2xs leading-snug text-faint-foreground">{t("docs.noEngine")}</p>}
+                {engine.loading && <p className="px-2 py-1 text-xs text-faint-foreground">{t("common.loading")}</p>}
+                {!engine.loading && engine.docs.length === 0 && <p className="px-2 py-1 text-xs leading-snug text-faint-foreground">{t("docs.noEngine")}</p>}
                 {engine.docs.map((doc) => (
                   <DocLink key={doc.path} doc={doc} active={doc.path === current?.path} onClick={() => go(doc.path)} />
                 ))}
@@ -235,7 +235,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                       key={entry.id}
                       type="button"
                       onClick={() => setLocation((value) => value && {...value, anchor: entry.id, nonce: Date.now()})}
-                      className={cn("block w-full truncate rounded px-2 py-0.5 text-left text-2xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground", entry.depth === 1 && "font-medium text-foreground", entry.depth === 3 && "pl-5")}
+                      className={cn("block w-full truncate rounded px-2 py-0.5 text-left text-xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground", entry.depth === 1 && "font-medium text-foreground", entry.depth === 3 && "pl-5")}
                       title={entry.text}
                     >
                       {entry.text}
@@ -251,7 +251,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
         <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
           <IconButton icon={ArrowLeft} label={t("docs.back")} disabled={history.length === 0} onClick={back} />
           <span className="min-w-0 truncate text-xs text-foreground">{current?.title ?? t("docs.title")}</span>
-          {current && <span className="hidden truncate font-mono text-2xs text-faint-foreground lg:inline">{current.path.startsWith(`${root}/`) ? current.path.slice(root.length + 1) : current.path.split("/").slice(-2).join("/")}</span>}
+          {current && <span className="hidden truncate font-mono text-xs text-faint-foreground lg:inline">{current.path.startsWith(`${root}/`) ? current.path.slice(root.length + 1) : current.path.split("/").slice(-2).join("/")}</span>}
           <div className="ml-auto flex items-center gap-1">
             {editable && (
               <Segmented

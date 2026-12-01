@@ -58,7 +58,7 @@ function ClipSummary({doc, clip}: {doc: StudioDocument; clip: ScreenClip["clip"]
       {rows.map((row, index) => {
         const node = nodeByCanonicalId(doc, row.nodeId);
         return (
-          <li key={index} className="flex min-w-0 items-baseline gap-1.5 text-2xs">
+          <li key={index} className="flex min-w-0 items-baseline gap-1.5 text-xs">
             <button type="button" disabled={!node} onClick={() => node && useScreenEditor.getState().select([node.id])}
               className={cn("max-w-24 shrink-0 truncate", node ? "text-foreground hover:underline" : "text-danger")}>
               {node ? nodeName(node) : t("screenMotion.missingTarget")}
@@ -70,7 +70,7 @@ function ClipSummary({doc, clip}: {doc: StudioDocument; clip: ScreenClip["clip"]
           </li>
         );
       })}
-      {rows.length === 0 && <li className="text-2xs text-faint-foreground">{t("screenMotion.noTracks")}</li>}
+      {rows.length === 0 && <li className="text-xs text-faint-foreground">{t("screenMotion.noTracks")}</li>}
     </ul>
   );
 }
@@ -94,7 +94,7 @@ function ClipEasePicker({value, onChange}: {value: ClipEase; onChange(value: Cli
               )}
             >
               <EaseCurve curve={(time) => clipEase(ease, time)} active={value === ease} />
-              <span className="text-2xs">{t(`screenMotion.ease.${ease}` as ScreensKey)}</span>
+              <span className="text-xs">{t(`screenMotion.ease.${ease}` as ScreensKey)}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-56">{t(`screenMotion.ease.${ease}.hint` as ScreensKey)}</TooltipContent>
@@ -143,7 +143,7 @@ function PhaseCard({phase, doc, role, context, editable, children}: {
       >
         <Plus className="size-3.5 shrink-0" strokeWidth={1.75} />
         <span className="flex-1">{t(phase === "enter" ? "screenMotion.addEnter" : "screenMotion.addExit")}</span>
-        <span className="text-2xs text-faint-foreground">{when}</span>
+        <span className="text-xs text-faint-foreground">{when}</span>
       </button>
     );
   }
@@ -163,7 +163,7 @@ function PhaseCard({phase, doc, role, context, editable, children}: {
       <div className="flex items-center gap-2">
         <span className="text-xs text-foreground">{label}</span>
         <Pill>{when}</Pill>
-        <span className="ml-auto font-mono text-2xs text-faint-foreground tabular-nums">{t("screenMotion.seconds", {seconds: Number(role.clip.duration.toFixed(2))})}</span>
+        <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">{t("screenMotion.seconds", {seconds: Number(role.clip.duration.toFixed(2))})}</span>
         <IconButton icon={Play} label={t(phase === "enter" ? "screenMotion.previewEnter" : "screenMotion.previewExit")} onClick={preview} />
       </div>
       <Field label={t("animation.effect")}>
@@ -244,16 +244,16 @@ export function ScreenAnimationSection({doc, clips, context, editable}: {
         </fieldset>
         {clips.others.length > 0 && (
           <div className="space-y-1.5">
-            <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{t("screenMotion.others")}</p>
+            <p className="pt-1 text-xs font-medium tracking-wide text-faint-foreground uppercase">{t("screenMotion.others")}</p>
             {clips.others.map((other) => (
               <div key={other.clip.id} className="space-y-1 rounded-md bg-white/[0.025] p-2">
                 <div className="flex items-center gap-2">
                   <span className="truncate font-mono text-xs text-foreground">{other.clip.name}</span>
-                  <span className="ml-auto shrink-0 font-mono text-2xs text-faint-foreground tabular-nums">
+                  <span className="ml-auto shrink-0 font-mono text-xs text-faint-foreground tabular-nums">
                     {t("screenMotion.seconds", {seconds: Number(other.clip.duration.toFixed(2))})}{other.clip.loop ? ` · ${t("screenMotion.loop")}` : ""}
                   </span>
                 </div>
-                <p className="text-2xs text-muted-foreground">{t(`screenMotion.role.${other.role}` as ScreensKey, {states: other.states.map((state) => state.name).join(", ")})}</p>
+                <p className="text-xs text-muted-foreground">{t(`screenMotion.role.${other.role}` as ScreensKey, {states: other.states.map((state) => state.name).join(", ")})}</p>
                 <ClipSummary doc={doc} clip={other.clip} />
               </div>
             ))}

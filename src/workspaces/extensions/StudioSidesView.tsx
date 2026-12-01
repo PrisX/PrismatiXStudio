@@ -29,7 +29,7 @@ export function StudioSidesView({onOpenExtension}: {onOpenExtension(rel: string)
         <Blocks className="size-4.5 shrink-0 text-cat-system" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium text-foreground">{t("view.title")}</h2>
-          <p className="truncate text-2xs text-faint-foreground">{t("view.studio", {version: studioVersion})}</p>
+          <p className="truncate text-xs text-faint-foreground">{t("view.studio", {version: studioVersion})}</p>
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -62,7 +62,7 @@ function SideRow({side, onOpen}: {side: StudioSideState; onOpen(): void}) {
     <div className="space-y-2 px-3 py-3" data-testid={`studio-side-${side.id}`}>
       <div className="flex items-center gap-2">
         <span className="min-w-0 truncate font-mono text-xs text-foreground">{side.id}</span>
-        <span className="shrink-0 font-mono text-2xs text-faint-foreground">v{side.version}</span>
+        <span className="shrink-0 font-mono text-xs text-faint-foreground">v{side.version}</span>
         <Pill tone={tones[side.status]}>{t(`status.${side.status}`)}</Pill>
         <Pill>{side.game ? t("side.alsoGame") : t("side.studioOnly")}</Pill>
         {side.installed && <Pill tone="blue">{t("side.installed")}</Pill>}
@@ -78,25 +78,25 @@ function SideRow({side, onOpen}: {side: StudioSideState; onOpen(): void}) {
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="min-w-0 truncate font-mono text-2xs text-faint-foreground" title={side.rel}>{side.rel}</span>
+        <span className="min-w-0 truncate font-mono text-xs text-faint-foreground" title={side.rel}>{side.rel}</span>
         <TextButton onClick={onOpen}>{t("side.open")}<ArrowUpRight className="size-3" /></TextButton>
       </div>
-      <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-2xs leading-5 text-faint-foreground">{t("side.permissions")}</dt>
-        <dd className="font-mono text-2xs leading-5 text-muted-foreground">{side.permissions.length > 0 ? side.permissions.join(", ") : t("side.none")}</dd>
+      <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-xs leading-5 text-faint-foreground">{t("side.permissions")}</dt>
+        <dd className="font-mono text-xs leading-5 text-muted-foreground">{side.permissions.length > 0 ? side.permissions.join(", ") : t("side.none")}</dd>
         {adds.map((item) => (
           <div key={item.label} className="contents">
-            <dt className="text-2xs leading-5 text-faint-foreground">{item.label}</dt>
-            <dd className="truncate text-2xs leading-5 text-muted-foreground" title={item.names.join(", ")}>{item.names.join(", ")}</dd>
+            <dt className="text-xs leading-5 text-faint-foreground">{item.label}</dt>
+            <dd className="truncate text-xs leading-5 text-muted-foreground" title={item.names.join(", ")}>{item.names.join(", ")}</dd>
           </div>
         ))}
       </dl>
       {side.status === "incompatible" && (
-        <p className="text-2xs text-warning">{t("side.incompatible", {range: side.requiredStudioVersion || "—", version: studioVersion})}</p>
+        <p className="text-xs text-warning">{t("side.incompatible", {range: side.requiredStudioVersion || "—", version: studioVersion})}</p>
       )}
-      {side.status === "notAllowed" && <p className="text-2xs text-faint-foreground">{t("side.notAllowed")}</p>}
+      {side.status === "notAllowed" && <p className="text-xs text-faint-foreground">{t("side.notAllowed")}</p>}
       {side.error && (
-        <div className={cn("flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-2xs leading-relaxed",
+        <div className={cn("flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-xs leading-relaxed",
           "border-danger/20 bg-danger/[0.06] text-danger")} data-testid="studio-side-error">
           <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 font-mono break-words whitespace-pre-wrap">{side.error}</span>

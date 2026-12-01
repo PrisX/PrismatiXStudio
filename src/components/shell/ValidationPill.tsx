@@ -1,6 +1,7 @@
 import {AlertTriangle, CheckCircle2, CircleX, Loader2, RefreshCw, ShieldAlert} from "lucide-react";
 import {appBasics} from "@/lib/i18n/messages/app";
-import {askTrust} from "@/lib/project/trust";
+import {checksPaused, shownDiagnostics} from "@/lib/project/trust";
+import {PausedState} from "@/components/studio/paused-state";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -41,13 +42,13 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; o
         <span className="min-w-0 flex-1">
           <span className="block text-xs leading-snug text-foreground">{diagnosticHeadline(diagnostic)}</span>
           <DiagnosticHintLine record={diagnostic} />
-          <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+          <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
             {diagnostic.code}
             {diagnostic.file && ` · ${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}`}
           </span>
         </span>
       </button>
-      <DiagnosticFix record={diagnostic} className="mb-1.5 ml-[30px]" />
+      <DiagnosticFix record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
     </div>
   );
 }
@@ -55,13 +56,13 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; o
 export function ValidationPill() {
   const t = useT(common);
   const validation = useProject((state) => state.validation);
-  const diagnostics = useProject((state) => state.diagnostics);
+  // Not trusted: nothing is checked, and the panel says so rather than "no problems" - and shows no count from before.
+  const paused = useProject((state) => checksPaused(state.codeTrust));
+  const diagnostics = useProject((state) => shownDiagnostics(state));
   const errors = diagnostics.filter((item) => item.severity === "error").length;
   const warnings = diagnostics.length - errors;
-  const running = validation.state === "running";
+  const running = validation.state === "running" && !paused;
   const ta = useT(appBasics);
-  // Not trusted: nothing is checked, and the panel says so rather than "no problems".
-  const paused = useProject((state) => state.codeTrust === "restricted" || state.codeTrust === "ask");
 
   const icon = paused ? <ShieldAlert className="size-3.5 text-warning" />
     : running ? <Loader2 className="size-3.5 animate-spin" />
@@ -89,27 +90,25 @@ export function ValidationPill() {
         {icon}
         <span className="tabular-nums">{label}</span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[420px] p-0">
+      <PopoverContent align="end" className="w-[26.25rem] p-0">
         <div className="hairline-b flex h-10 items-center gap-2 px-3">
-          <span className="text-xs font-medium">{validation.state === "done" ? t("status.problems", {errors, warnings}) : label}</span>
-          <button
-            type="button"
-            onClick={() => void checkProject()}
-            disabled={running}
-            className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
-          >
-            <RefreshCw className={cn("size-3", running && "animate-spin")} />
-            {t("action.validate")}
-            <ShortcutKeys shortcut="mod+shift+b" />
-          </button>
+          <span className="text-xs font-medium">{validation.state === "done" && !paused ? t("status.problems", {errors, warnings}) : label}</span>
+          {/* Paused: the one action is "Trust this project", below. */}
+          {!paused && (
+            <button
+              type="button"
+              onClick={() => void checkProject()}
+              disabled={running}
+              className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
+            >
+              <RefreshCw className={cn("size-3", running && "animate-spin")} />
+              {t("action.validate")}
+              <ShortcutKeys shortcut="mod+shift+b" />
+            </button>
+          )}
         </div>
         {paused ? (
-          <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
-            <p className="text-sm text-muted-foreground">{ta("restricted.problems")}</p>
-            <button type="button" onClick={() => askTrust()} className="rounded-md border border-edge-strong px-2.5 py-1 text-xs text-foreground hover:bg-white/[0.06]">
-              {ta("restricted.trust")}
-            </button>
-          </div>
+          <PausedState />
         ) : diagnostics.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
         ) : (

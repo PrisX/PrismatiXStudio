@@ -109,7 +109,7 @@ function Prose({text, className}: {text: string; className?: string}) {
   return (
     <p className={className}>
       {parts.map((part, index) => (index % 2 === 1
-        ? <code key={index} className="rounded-[4px] bg-white/[0.07] px-1 py-px font-mono text-[12px] text-foreground">{part}</code>
+        ? <code key={index} className="rounded-[4px] bg-white/[0.07] px-1 py-px font-mono text-xs text-foreground">{part}</code>
         : <Fragment key={index}>{part}</Fragment>))}
     </p>
   );
@@ -241,8 +241,8 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5 pb-4">
         <div className="flex items-center gap-2">
-          <span className="text-2xs font-medium text-muted-foreground">{t("home.lesson", {number})} · {say(lesson.title)}</span>
-          <span className="ml-auto font-mono text-2xs text-faint-foreground tabular-nums">{t("step.progress", {current: index + 1, total: lesson.steps.length})}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t("home.lesson", {number})} · {say(lesson.title)}</span>
+          <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">{t("step.progress", {current: index + 1, total: lesson.steps.length})}</span>
         </div>
         <div className="mt-2 flex items-center gap-1" aria-hidden>
           {lesson.steps.map((item, at) => (
@@ -251,7 +251,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
         </div>
 
         {!onPractice && (
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 py-2 text-2xs text-muted-foreground">
+          <div className="mt-3 flex items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 py-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1">{t("practice.elsewhere")}</span>
             <button
               type="button"
@@ -263,18 +263,18 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
           </div>
         )}
 
-        <h3 className="mt-4 text-[15px] font-semibold tracking-[-0.01em] text-foreground">{say(step.title)}</h3>
-        <Prose text={fill(say(body), values)} className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground" />
+        <h3 className="mt-4 text-base font-semibold tracking-[-0.01em] text-foreground">{say(step.title)}</h3>
+        <Prose text={fill(say(body), values)} className="mt-1.5 text-sm leading-relaxed text-muted-foreground" />
 
         {step.example && (
           <div className="mt-3.5">
-            <p className="mb-1 text-2xs text-faint-foreground">{t("step.example")}</p>
-            <pre className="well overflow-x-auto rounded-md px-2.5 py-2 font-mono text-[12px] leading-[1.7] text-foreground">{step.example.map((line) => fill(line, values)).join("\n")}</pre>
+            <p className="mb-1 text-xs text-faint-foreground">{t("step.example")}</p>
+            <pre className="well overflow-x-auto rounded-md px-2.5 py-2 font-mono text-xs leading-[1.7] text-foreground">{step.example.map((line) => fill(line, values)).join("\n")}</pre>
           </div>
         )}
         {step.keys && (
           <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <span className="mr-0.5 text-2xs text-faint-foreground">{t("step.keys")}</span>
+            <span className="mr-0.5 text-xs text-faint-foreground">{t("step.keys")}</span>
             {step.keys.map((key) => <ShortcutKeys key={key} shortcut={key} />)}
           </div>
         )}
@@ -291,7 +291,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
             )}
             {passed ? t("step.passed") : t("step.waiting")}
             {!passed && step.target?.includes("story-problems") && (
-              <span className="ml-auto font-mono text-2xs">{problems > 0 ? t("step.problems", {count: problems}) : t("step.noProblems")}</span>
+              <span className="ml-auto font-mono text-xs">{problems > 0 ? t("step.problems", {count: problems}) : t("step.noProblems")}</span>
             )}
           </div>
         )}
@@ -317,7 +317,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
                   at === index ? "bg-white/[0.05] text-foreground" : "text-muted-foreground hover:bg-white/[0.03] hover:text-foreground",
                 )}
               >
-                <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px]", at < index ? "bg-white/[0.08] text-foreground" : "border border-edge-strong text-faint-foreground")}>
+                <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-xs", at < index ? "bg-white/[0.08] text-foreground" : "border border-edge-strong text-faint-foreground")}>
                   {at < index ? <Check className="size-2.5" strokeWidth={2.5} /> : at + 1}
                 </span>
                 <span className="truncate">{say(item.title)}</span>
@@ -393,7 +393,7 @@ function Home({say}: {say(text: Text): string}) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-3.5 pb-4">
-      <p className="text-[13px] leading-relaxed text-muted-foreground">{t("home.intro")}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t("home.intro")}</p>
       {current && (
         <button
           type="button"
@@ -403,7 +403,7 @@ function Home({say}: {say(text: Text): string}) {
         >
           <span className="min-w-0 flex-1">
             <span className="block text-xs font-medium">{t("home.resume", {number: lessons.indexOf(current) + 1})}</span>
-            <span className="block truncate text-2xs opacity-70">{t("home.resumeStep", {step: index + 1, title: say(current.steps[index]?.title ?? current.title)})}</span>
+            <span className="block truncate text-xs opacity-70">{t("home.resumeStep", {step: index + 1, title: say(current.steps[index]?.title ?? current.title)})}</span>
           </span>
           {busy === current.id ? <Loader2 className="size-3.5 animate-spin" /> : <ChevronRight className="size-3.5" />}
         </button>
@@ -419,15 +419,15 @@ function Home({say}: {say(text: Text): string}) {
                 onClick={() => void begin(lesson.id)}
                 className="group flex w-full items-start gap-2.5 rounded-md border border-edge px-2.5 py-2 text-left transition-colors hover:border-edge-hover hover:bg-white/[0.03] disabled:opacity-60"
               >
-                <span className={cn("mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px]", finished ? "bg-success/15 text-success" : "border border-edge-strong text-muted-foreground")}>
+                <span className={cn("mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-xs", finished ? "bg-success/15 text-success" : "border border-edge-strong text-muted-foreground")}>
                   {finished ? <Check className="size-3" strokeWidth={2.5} /> : at + 1}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
                     <span className="truncate text-xs font-medium text-foreground">{say(lesson.title)}</span>
-                    <span className="ml-auto shrink-0 font-mono text-2xs text-faint-foreground">{finished ? t("home.done") : t("home.steps", {count: lesson.steps.length})}</span>
+                    <span className="ml-auto shrink-0 font-mono text-xs text-faint-foreground">{finished ? t("home.done") : t("home.steps", {count: lesson.steps.length})}</span>
                   </span>
-                  <span className="mt-0.5 block text-2xs leading-snug text-muted-foreground">{say(lesson.summary)}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{say(lesson.summary)}</span>
                 </span>
                 {busy === lesson.id && <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-faint-foreground" />}
               </button>
@@ -445,8 +445,8 @@ function Finished() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pt-5 pb-4">
       <span className="flex size-8 items-center justify-center rounded-full bg-success/15 text-success"><Check className="size-4" strokeWidth={2.5} /></span>
-      <h3 className="mt-3 text-[15px] font-semibold tracking-[-0.01em] text-foreground">{t("finished.title")}</h3>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">{t("finished.body")}</p>
+      <h3 className="mt-3 text-base font-semibold tracking-[-0.01em] text-foreground">{t("finished.title")}</h3>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t("finished.body")}</p>
       <PracticeCard />
       <button type="button" onClick={() => useTutorial.getState().home()} className="mt-4 self-start text-xs text-muted-foreground transition-colors hover:text-foreground">
         {t("finished.again")}
@@ -487,10 +487,10 @@ function PracticeCard() {
 
   return (
     <section className="mt-5 border-t border-edge pt-3">
-      <p className="text-2xs font-medium text-faint-foreground">{t("practice.label")}</p>
+      <p className="text-xs font-medium text-faint-foreground">{t("practice.label")}</p>
       {practice ? (
         <>
-          <p className="mt-1 truncate font-mono text-2xs text-muted-foreground" title={rel(practice.path)}>{rel(practice.path)}</p>
+          <p className="mt-1 truncate font-mono text-xs text-muted-foreground" title={rel(practice.path)}>{rel(practice.path)}</p>
           <div className="mt-2 flex items-center gap-1.5">
             <button
               type="button"
@@ -519,7 +519,7 @@ function PracticeCard() {
           </div>
         </>
       ) : (
-        <p className="mt-1 text-2xs leading-snug text-muted-foreground">{t("practice.none")}</p>
+        <p className="mt-1 text-xs leading-snug text-muted-foreground">{t("practice.none")}</p>
       )}
     </section>
   );
@@ -541,7 +541,7 @@ export function TutorialOffer() {
         <GraduationCap className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground">{t("offer.title")}</p>
-          <p className="mt-0.5 text-2xs leading-snug text-muted-foreground">{t("offer.body")}</p>
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{t("offer.body")}</p>
         </div>
       </div>
       <div className="mt-2.5 flex items-center justify-end gap-1.5">

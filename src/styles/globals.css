@@ -5,6 +5,146 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Breakpoints follow the interface size (lib/ui-scale.ts), as they would
+   under the browser's own zoom: at 150 % the "xl" layout needs 1.5 × 80rem
+   of window. A media query's rem is the browser's 16px, not the root size,
+   so each size gets its own query. */
+@custom-variant sm {
+  @media (width >= 36rem) {
+    &:where(html[data-ui-scale="0.9"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 40rem) {
+    &:where(html:not([data-ui-scale]) *, html[data-ui-scale="1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 44rem) {
+    &:where(html[data-ui-scale="1.1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 50rem) {
+    &:where(html[data-ui-scale="1.25"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 60rem) {
+    &:where(html[data-ui-scale="1.5"] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant md {
+  @media (width >= 43.2rem) {
+    &:where(html[data-ui-scale="0.9"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 48rem) {
+    &:where(html:not([data-ui-scale]) *, html[data-ui-scale="1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 52.8rem) {
+    &:where(html[data-ui-scale="1.1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 60rem) {
+    &:where(html[data-ui-scale="1.25"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 72rem) {
+    &:where(html[data-ui-scale="1.5"] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant lg {
+  @media (width >= 57.6rem) {
+    &:where(html[data-ui-scale="0.9"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 64rem) {
+    &:where(html:not([data-ui-scale]) *, html[data-ui-scale="1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 70.4rem) {
+    &:where(html[data-ui-scale="1.1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 80rem) {
+    &:where(html[data-ui-scale="1.25"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 96rem) {
+    &:where(html[data-ui-scale="1.5"] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant xl {
+  @media (width >= 72rem) {
+    &:where(html[data-ui-scale="0.9"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 80rem) {
+    &:where(html:not([data-ui-scale]) *, html[data-ui-scale="1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 88rem) {
+    &:where(html[data-ui-scale="1.1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 100rem) {
+    &:where(html[data-ui-scale="1.25"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 120rem) {
+    &:where(html[data-ui-scale="1.5"] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant 2xl {
+  @media (width >= 86.4rem) {
+    &:where(html[data-ui-scale="0.9"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 96rem) {
+    &:where(html:not([data-ui-scale]) *, html[data-ui-scale="1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 105.6rem) {
+    &:where(html[data-ui-scale="1.1"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 120rem) {
+    &:where(html[data-ui-scale="1.25"] *) {
+      @slot;
+    }
+  }
+  @media (width >= 144rem) {
+    &:where(html[data-ui-scale="1.5"] *) {
+      @slot;
+    }
+  }
+}
+
 /*
  * PrismatiX Studio is a single dark world built on Vercel's Geist system: a
  * pure black ground, opaque near-black panels framed by crisp 1px borders,
@@ -51,10 +191,11 @@
   --secondary: #0a0a0a;
   --secondary-foreground: var(--foreground);
   --muted: rgb(255 255 255 / 0.05);
-  /* Text on #0a0a0a: secondary ≈ 7.6:1, tertiary ≈ 5:1 (≥ 4.5:1 on #111 too).
+  /* Text on #0a0a0a: secondary ≈ 7.6:1, tertiary ≈ 6:1 (≥ 4.5:1 on #1a1a1a too).
      Tertiary is for meta; nothing lowers it further with opacity. */
   --muted-foreground: #a1a1a1;
-  --faint-foreground: #808080;
+  /* ≥ 4.5:1 on every surface up to #1a1a1a (surface-3, tooltips). */
+  --faint-foreground: #8f8f8f;
   --accent: rgb(255 255 255 / 0.06);
   --accent-foreground: var(--foreground);
   --destructive: #e5484d;
@@ -105,14 +246,37 @@
   --font-sans: "Geist Variable", "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Cascadia Mono", "SF Mono", Consolas, "Microsoft JhengHei UI", monospace;
 
-  --text-2xs: 0.6875rem;
-  --text-2xs--line-height: 1rem;
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1.05rem;
-  --text-sm: 0.8125rem;
-  --text-sm--line-height: 1.25rem;
-  --text-base: 0.875rem;
-  --text-base--line-height: 1.4rem;
+  /* The type scale: the only font sizes the Studio uses (tests/app/type-scale.test.ts
+     fails on any other). Every size is in rem, so the Interface size preference
+     (lib/ui-scale.ts) scales them all from the root font size.
+       meta   12px  incidental only: key caps, counters, badges, timestamps, paths
+       xs     13px  secondary text: hints, values in dense lists, captions
+       sm     14px  the default: labels, controls, body
+       base   15px  emphasis inside a panel: card titles
+       prose  16px  what the author writes: dialogue, narration, choices, names
+       lg..4xl      headings */
+  --text-*: initial;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  /* CJK prose wants room between lines; 1.7 suits Latin at this size too. */
+  --text-prose: 1rem;
+  --text-prose--line-height: 1.7;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.75rem;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -190,6 +354,11 @@
   #root {
     height: 100%;
     overflow: hidden;
+  }
+  /* Interface size: one root variable (lib/ui-scale.ts). Every size in the
+     Studio is in rem, so this one value scales text, spacing and controls. */
+  html {
+    font-size: calc(100% * var(--ui-scale, 1));
   }
   body {
     @apply bg-background text-foreground font-sans text-sm antialiased;

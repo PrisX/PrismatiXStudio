@@ -49,7 +49,7 @@ export interface RowProps {
   merge: MergeCheck | null;
 }
 
-const leftColumn = "w-[120px] shrink-0";
+const leftColumn = "w-[7.5rem] shrink-0";
 
 function interactive(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("button, input, textarea, a, [data-no-select]") !== null;
@@ -107,16 +107,16 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
             </TooltipTrigger>
             <TooltipContent side="right" className="max-w-sm space-y-1">
               {problems.map((problem, at) => (
-                <p key={at} className="text-xs"><span className="font-mono text-2xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}</p>
+                <p key={at} className="text-xs"><span className="font-mono text-xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}</p>
               ))}
               {problems.some((problem) => quickFixes(problem, block, index).length > 0) && (
-                <p className="flex items-center gap-1 pt-0.5 text-2xs opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>
+                <p className="flex items-center gap-1 pt-0.5 text-xs opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>
               )}
             </TooltipContent>
           </Tooltip>
         )}
         {!hideLine && (
-          <span className={cn("font-mono text-2xs leading-4 tabular-nums select-none", selected ? "text-blue" : "text-faint-foreground group-hover/row:text-muted-foreground")}>
+          <span className={cn("font-mono text-xs leading-4 tabular-nums select-none", selected ? "text-blue" : "text-faint-foreground group-hover/row:text-muted-foreground")}>
             {line}
           </span>
         )}
@@ -155,7 +155,7 @@ function SpeakerChip({speaker, index, faint}: {speaker: string; index: number; f
         className={cn("flex max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-1.5 pl-0.5 text-left transition-colors hover:bg-white/[0.06]", faint && "opacity-60")}
       >
         <Avatar name={speaker} size={20} />
-        <span className="truncate text-xs font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
+        <span className="truncate text-base font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
       </button>
       {picker && <SpeakerPicker anchor={anchor.current} purpose="block" index={index} current={speaker} />}
     </>
@@ -166,7 +166,7 @@ function ScopeHint({speaker}: {speaker: string}) {
   const look = useSpeakerLook(speaker);
   const t = useT(story);
   return (
-    <span className="flex min-w-0 items-center gap-1 pt-[3px] pl-1 text-2xs opacity-55" title={t("block.continues", {speaker: look.label})}>
+    <span className="flex min-w-0 items-center gap-1 pt-[3px] pl-1 text-xs opacity-55" title={t("block.continues", {speaker: look.label})}>
       <CornerDownRight className="size-3 shrink-0" strokeWidth={1.75} style={{color: look.color}} />
       <span className="truncate" style={{color: look.color}}>{look.label}</span>
     </span>
@@ -176,7 +176,7 @@ function ScopeHint({speaker}: {speaker: string}) {
 function DisplayText({text, sub, highlight}: {text: string; sub?: number; highlight: RegExp | null}) {
   const t = useT(story);
   return (
-    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.7)*1em)] cursor-text text-foreground/95")}>
+    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.75)*1em)] cursor-text text-foreground/95")}>
       <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />
     </div>
   );
@@ -298,7 +298,7 @@ function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
   return (
     <span className={cn("flex min-w-0 items-center gap-1.5 pt-[1px]", known ? tone.text : "text-muted-foreground")} title={`[${name}]`}>
       <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-[5px]", known ? tone.soft : "bg-white/[0.06]")}>
-        {Icon ? <Icon className="size-3" strokeWidth={1.75} /> : <span className="font-mono text-[9px]">[ ]</span>}
+        {Icon ? <Icon className="size-3" strokeWidth={1.75} /> : <span className="font-mono text-xs">[ ]</span>}
       </span>
       <span className={cn("truncate text-xs", !known && "font-mono")}>{known ? commandLabel(t, name) : name}</span>
     </span>
@@ -327,7 +327,7 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
           </>
         )}
       </div>
-      {chapter && <span aria-hidden className="mr-3 mb-1 ml-[164px] h-px bg-cat-flow/20" />}
+      {chapter && <span aria-hidden className="mr-3 mb-1 ml-[10.25rem] h-px bg-cat-flow/20" />}
     </RowFrame>
   );
 });
@@ -400,7 +400,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
           {block.items.map((item, sub) => {
             if (!item.option) {
               if (!item.raw?.trim()) return null;
-              return <p key={sub} className="truncate px-2.5 py-0.5 font-mono text-2xs text-faint-foreground">{item.raw}</p>;
+              return <p key={sub} className="truncate px-2.5 py-0.5 font-mono text-xs text-faint-foreground">{item.raw}</p>;
             }
             const target = parseFlowTarget(item.option.target);
             const field = editing?.target.kind === "option" && editing.target.sub === sub ? editing.target.field ?? "text" : null;
@@ -411,7 +411,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
                   <OptionInline block={block} index={index} editing={editing!} sub={sub} />
                 ) : (
                   <span
-                    className="min-w-0 flex-1 cursor-text truncate text-sm text-foreground/95"
+                    className="min-w-0 flex-1 cursor-text truncate text-prose text-foreground/95"
                     onMouseDown={(event) => {
                       if (event.button !== 0 || event.shiftKey) return;
                       event.preventDefault();
@@ -431,15 +431,15 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
                   <OptionInline block={block} index={index} editing={editing!} sub={sub} />
                 ) : item.option.condition && (
                   <span className="flex max-w-[40%] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
-                    <span className="font-mono text-2xs text-cat-flow">if</span>
+                    <span className="font-mono text-xs text-cat-flow">if</span>
                     <ConditionText value={item.option.condition} />
                   </span>
                 )}
               </div>
             );
           })}
-          {!closed && <p className="px-2.5 py-1 text-2xs text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
-          {editing?.target.kind === "option" && <p className="hairline-t px-2.5 py-1 text-2xs text-faint-foreground">{t("option.fieldsHint")}</p>}
+          {!closed && <p className="px-2.5 py-1 text-xs text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
+          {editing?.target.kind === "option" && <p className="hairline-t px-2.5 py-1 text-xs text-faint-foreground">{t("option.fieldsHint")}</p>}
         </div>
       </div>
     </RowFrame>
@@ -465,7 +465,7 @@ const BodyRow = memo(function BodyRow(props: RowProps & {block: BodyBlock}) {
                 {block.kind === "macro" ? (
                   <span className="truncate font-mono text-xs text-cat-system">{header || "—"}</span>
                 ) : (
-                  <span className="truncate font-mono text-2xs text-muted-foreground">{header}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{header}</span>
                 )}
                 {!block.closed && <Chip className="text-warning">{t("block.unclosed", {close: `[end${block.kind}]`})}</Chip>}
               </div>
@@ -473,12 +473,12 @@ const BodyRow = memo(function BodyRow(props: RowProps & {block: BodyBlock}) {
                 {editing?.target.kind === "body" ? (
                   <BodyInline block={block} index={index} editing={editing} />
                 ) : block.body.length === 0 ? (
-                  <p className="text-2xs text-faint-foreground">{t(block.kind === "macro" ? "block.emptyMacro" : "block.emptyCredits")}</p>
+                  <p className="text-xs text-faint-foreground">{t(block.kind === "macro" ? "block.emptyMacro" : "block.emptyCredits")}</p>
                 ) : (
                   <>
                     <pre className="font-mono text-xs leading-[1.6] break-all whitespace-pre-wrap text-foreground/85">{block.body.slice(0, limit).join("\n")}</pre>
                     {block.body.length > 8 && (
-                      <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-1 text-2xs text-muted-foreground hover:text-foreground">
+                      <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-1 text-xs text-muted-foreground hover:text-foreground">
                         {expanded ? "−" : `+${block.body.length - 8}`} {t("block.lines", {count: block.body.length})}
                       </button>
                     )}
@@ -509,7 +509,7 @@ const BlankRow = memo(function BlankRow(props: RowProps) {
       <div className="flex h-full items-center gap-3 pr-3">
         <div className={leftColumn} />
         {selected && (
-          <span className="text-2xs text-faint-foreground">
+          <span className="text-xs text-faint-foreground">
             {t("block.blank")}{scopeSpeaker ? ` · ${t("block.scopeEnd", {speaker: look.label})}` : ""}
           </span>
         )}
@@ -562,12 +562,12 @@ function DraftSpeaker({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string
         {draft.speaker ? (
           <>
             <Avatar name={draft.speaker} size={20} />
-            <span className="truncate text-xs font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
+            <span className="truncate text-base font-medium" style={{color: look.color ?? "var(--foreground)"}}>{look.label}</span>
           </>
         ) : scopeSpeaker && !draft.blankBefore ? (
           <ScopeHint speaker={scopeSpeaker} />
         ) : (
-          <span className="flex items-center gap-1.5 pl-1 text-2xs text-faint-foreground">
+          <span className="flex items-center gap-1.5 pl-1 text-xs text-faint-foreground">
             <span className="size-1.5 rounded-full bg-white/25" />
             {t("block.narration")}
           </span>
@@ -601,9 +601,9 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
       {draft.blankBefore && (
         <div className="flex h-5 items-center pl-11">
           <div className={cn(leftColumn, "flex items-center")}>
-            <span className="ml-[9px] h-px w-6 rounded-full bg-white/25" />
+            <span className="ml-[0.5625rem] h-px w-6 rounded-full bg-white/25" />
           </div>
-          <span className="pl-3 text-2xs text-faint-foreground">{t("block.blank")}</span>
+          <span className="pl-3 text-xs text-faint-foreground">{t("block.blank")}</span>
         </div>
       )}
       <div className="flex items-start rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">

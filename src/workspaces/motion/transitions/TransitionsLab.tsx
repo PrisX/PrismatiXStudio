@@ -160,12 +160,12 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
               <button key={pattern} type="button" onClick={() => setChosen((list) => (active ? list.filter((item) => item !== pattern) : [...list, pattern]))}
                 className={cn("flex flex-col gap-1 rounded-md p-1 ring-1 ring-white/10 hover:bg-white/[0.05]", active && "bg-blue/10 ring-blue/60")}>
                 <img src={thumbs[pattern]} alt="" className="aspect-video w-full rounded-[4px]" />
-                <span className="truncate font-mono text-[10px] text-muted-foreground">{pattern}</span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{pattern}</span>
               </button>
             );
           })}
         </div>
-        {!(manifest?.storyAssets?.rule?.length) && <p className="text-2xs text-faint-foreground">{t("rules.rootNote", {folder})}</p>}
+        {!(manifest?.storyAssets?.rule?.length) && <p className="text-xs text-faint-foreground">{t("rules.rootNote", {folder})}</p>}
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={busy}>{t("action.cancel")}</Button>
           <Button size="sm" onClick={() => void create()} disabled={busy || chosen.length === 0}>
@@ -276,20 +276,20 @@ function TransitionTab() {
           <div ref={ref} className="well relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md">
             <canvas ref={canvasRef} className="max-h-full max-w-full shadow-[0_0_0_1px_oklch(1_0_0/0.08)]" style={{aspectRatio: `${resolution.width} / ${resolution.height}`}} />
             {shaderDoc && (
-              <p className="absolute top-2 left-2 rounded-md bg-black/70 px-2 py-1 text-2xs text-muted-foreground ring-1 ring-white/10">{t("transitions.shaderPreview")}</p>
+              <p className="absolute top-2 left-2 rounded-md bg-black/70 px-2 py-1 text-xs text-muted-foreground ring-1 ring-white/10">{t("transitions.shaderPreview")}</p>
             )}
           </div>
           <PreviewTransport clock={clock} duration={span} />
           {rule && !shaderDoc && (
             <div className="well rounded-md px-3 py-2">
-              <p className="mb-1 text-2xs text-faint-foreground">{t("transitions.ruleCurve", {vague})}</p>
+              <p className="mb-1 text-xs text-faint-foreground">{t("transitions.ruleCurve", {vague})}</p>
               <CurvePlot fn={(level) => ruleAlphaTable(progress, vague)[Math.round(level * 255)]! / 255} className="h-10 w-full" samples={128} />
             </div>
           )}
           <StoryLine line={line} hint={mode === "transition" || shaderDoc ? t("transitions.transition.hint") : undefined} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.scenes")}>
@@ -308,10 +308,10 @@ function TransitionTab() {
               <NumberInput value={durationMs} min={0} step={50} unit="ms" onCommit={(value) => setDuration(value ?? 500)} />
             </ControlRow>
             {(mode === "transition" || shaderDoc) && <ControlRow label={t("actions.wait")}><SwitchInput value={wait} onCommit={setWait} /></ControlRow>}
-            <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.timingHint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("transitions.timingHint")}</p>
           </Section>
           <Section title={t("transitions.rule")} actions={
-            <button type="button" onClick={() => setCreating(true)} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+            <button type="button" onClick={() => setCreating(true)} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
               <Sparkles className="size-3" /> {t("rules.createShort")}
             </button>
           }>
@@ -322,7 +322,7 @@ function TransitionTab() {
               }}
                 className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && !shaderDoc && "bg-blue/12 ring-blue/50")}>
                 <span className="flex aspect-video w-full overflow-hidden rounded-[4px] ring-1 ring-white/10"><span className="flex-1 bg-black" /><span className="flex-1 bg-white/60" /></span>
-                <span className="truncate text-[10px] text-muted-foreground">{t("transitions.crossfade")}</span>
+                <span className="truncate text-xs text-muted-foreground">{t("transitions.crossfade")}</span>
               </button>
               {rules.map((item) => (
                 <button key={item.value} type="button" title={item.value} onClick={() => {
@@ -331,7 +331,7 @@ function TransitionTab() {
                 }}
                   className={cn("flex min-w-0 flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", rule === item.value && !shaderDoc && "bg-blue/12 ring-blue/50")}>
                   <Thumb path={item.path} className="aspect-video w-full" />
-                  <span className="truncate font-mono text-[10px] text-muted-foreground">{item.value}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{item.value}</span>
                 </button>
               ))}
               {shaders.map((item) => (
@@ -343,13 +343,13 @@ function TransitionTab() {
                   <span className="flex aspect-video w-full items-center justify-center rounded-[4px] bg-white/[0.04] ring-1 ring-white/10">
                     <WandSparkles className="size-4 text-faint-foreground" strokeWidth={1.75} />
                   </span>
-                  <span className="truncate font-mono text-[10px] text-muted-foreground">{item.id}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{item.id}</span>
                 </button>
               ))}
             </div>
-            {rules.length === 0 && <p className="text-2xs leading-snug text-faint-foreground">{t("rules.none")}</p>}
-            {rules.length > 0 && !hasRoot && <p className="text-2xs leading-snug text-faint-foreground">{t("rules.noRoot")}</p>}
-            {shaderDoc && <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.shaderHint")}</p>}
+            {rules.length === 0 && <p className="text-xs leading-snug text-faint-foreground">{t("rules.none")}</p>}
+            {rules.length > 0 && !hasRoot && <p className="text-xs leading-snug text-faint-foreground">{t("rules.noRoot")}</p>}
+            {shaderDoc && <p className="text-xs leading-snug text-faint-foreground">{t("transitions.shaderHint")}</p>}
             {rule && !shaderDoc && (
               <ControlRow label="vague" hint={t("transitions.vagueHint")}>
                 <div className="flex items-center gap-2">
@@ -425,7 +425,7 @@ function FlashTab() {
           <StoryLine line={flashLine({color, alpha, durationMs, loop})} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.flash")}>
@@ -434,7 +434,7 @@ function FlashTab() {
             <ControlRow label={t("transitions.alpha")}><NumberInput value={alpha} min={0} max={1} step={0.05} onCommit={(value) => setAlpha(value ?? 1)} /></ControlRow>
             <ControlRow label={t("actions.duration")} hint={t("transitions.flashDurationHint")}><NumberInput value={durationMs} min={1} step={10} unit="ms" onCommit={(value) => setDuration(value ?? 200)} /></ControlRow>
             <ControlRow label={t("actions.loop")}><NumberInput value={loop} min={1} max={99} step={1} onCommit={(value) => setLoop(Math.round(value ?? 1))} /></ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.flash.hint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("transitions.flash.hint")}</p>
           </Section>
         </PanelBody>
       </Panel>
@@ -470,18 +470,18 @@ function ShakeTab() {
           <PreviewTransport clock={clock} duration={total} />
           <div className="well grid grid-cols-2 gap-3 rounded-md px-3 py-2">
             <div>
-              <p className="mb-1 text-2xs text-faint-foreground">x</p>
+              <p className="mb-1 text-xs text-faint-foreground">x</p>
               <CurvePlot fn={(time) => sampleShake(request, time)[0]} from={0} to={Math.max(total, 0.001)} playhead={Math.min(clock.elapsed, total)} className="h-10 w-full" samples={240} />
             </div>
             <div>
-              <p className="mb-1 text-2xs text-faint-foreground">y</p>
+              <p className="mb-1 text-xs text-faint-foreground">y</p>
               <CurvePlot fn={(time) => sampleShake(request, time)[1]} from={0} to={Math.max(total, 0.001)} playhead={Math.min(clock.elapsed, total)} className="h-10 w-full" samples={240} />
             </div>
           </div>
           <StoryLine line={shakeLine({durationMs, amplitude, dir: dir || undefined, count: dir ? count : undefined, target})} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.shake")}>
@@ -497,7 +497,7 @@ function ShakeTab() {
             <ControlRow label={t("transitions.target")}>
               <Segmented value={target} className="w-full" options={[{value: "stage", label: t("transitions.target.stage")}, {value: "window", label: t("transitions.target.window")}]} onChange={(value) => setTarget(value as "stage" | "window")} />
             </ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{dir ? t("transitions.shake.quakeHint") : t("transitions.shake.simpleHint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{dir ? t("transitions.shake.quakeHint") : t("transitions.shake.simpleHint")}</p>
           </Section>
         </PanelBody>
       </Panel>
@@ -518,7 +518,7 @@ function ToneTab() {
           <StoryLine line={toneLine(mode)} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.tone")}>
@@ -526,7 +526,7 @@ function ToneTab() {
             <ControlRow label={t("transitions.tone")}>
               <Segmented value={mode} className="w-full" options={[{value: "gray", label: t("tone.gray")}, {value: "sepia", label: t("tone.sepia")}, {value: "none", label: t("tone.none")}]} onChange={(value) => setMode(value as typeof mode)} />
             </ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.tone.hint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("transitions.tone.hint")}</p>
           </Section>
         </PanelBody>
       </Panel>
@@ -565,7 +565,7 @@ function CameraTab() {
           <StoryLine line={cameraLine({x, y, zoom, durationMs, ease: easeName, wait})} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.camera")}>
@@ -576,7 +576,7 @@ function CameraTab() {
             <ControlRow label={t("actions.duration")}><NumberInput value={durationMs} min={0} step={50} unit="ms" onCommit={(value) => setDuration(value ?? 600)} /></ControlRow>
             <ControlRow label={t("actions.ease")}><EasePicker value={easeName} onCommit={(value) => setEase(value ?? "outCubic")} /></ControlRow>
             <ControlRow label={t("actions.wait")}><SwitchInput value={wait} onCommit={setWait} /></ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("transitions.camera.hint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("transitions.camera.hint")}</p>
           </Section>
         </PanelBody>
       </Panel>

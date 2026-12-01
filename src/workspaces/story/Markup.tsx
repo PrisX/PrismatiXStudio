@@ -36,7 +36,7 @@ function Token({end, children, title, className}: {end: number; children: ReactN
     <span
       data-e={end}
       title={title}
-      className={cn("mx-0.5 inline-flex h-4 translate-y-[-1px] items-center gap-0.5 rounded-[4px] bg-white/[0.07] px-1 align-middle font-mono text-[10px] leading-none text-faint-foreground", className)}
+      className={cn("mx-0.5 inline-flex h-4 translate-y-[-1px] items-center gap-0.5 rounded-[4px] bg-white/[0.07] px-1 align-middle font-mono text-xs leading-none text-faint-foreground", className)}
     >
       {children}
     </span>
@@ -66,7 +66,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
               return (
                 <ruby key={index} className={className} style={style}>
                   {splitHighlight(run.text, run.start, highlight)}
-                  <rt className="text-[0.6em] text-muted-foreground">{run.reading}</rt>
+                  <rt className="text-[0.75em] text-muted-foreground">{run.reading}</rt>
                 </ruby>
               );
             }

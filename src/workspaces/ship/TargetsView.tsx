@@ -8,7 +8,10 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
-import {app, cli, fileUrl, shell} from "@/lib/host/bridge";
+import {app, fileUrl, shell} from "@/lib/host/bridge";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {checkPlatforms, checkWebPlayer as checkWebPlayerStatus, type PlatformStatus, type WebPlayerStatus} from "@/lib/ship/target-checks";
+import {PausedState} from "@/components/studio/paused-state";
 import {grantFileAccess} from "@/lib/host/access";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
@@ -22,6 +25,8 @@ import {Textarea} from "@/components/ui/textarea";
 import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
+import {InfoTip} from "@/components/studio/info-tip";
+import {common} from "@/lib/i18n/messages/common";
 
 type Json = Record<string, unknown>;
 
@@ -68,11 +73,11 @@ function Card({icon: Icon, title, badge, description, children, actions}: {
       <header className="flex items-start gap-3 px-4 pt-3.5 pb-3">
         <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h3>
+            <InfoTip label={title}>{description}</InfoTip>
             {badge}
           </div>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
         </div>
         {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
       </header>
@@ -89,7 +94,7 @@ function TaskStrip({task}: {task: Task | undefined}) {
     <div className="space-y-2">
       <button type="button" onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 text-left">
         <TaskStatusIcon status={task.status} />
-        <span className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="block truncate font-mono text-2xs text-faint-foreground">$ prismatix {task.args.join(" ")}</span>}</span>
+        <span className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="block truncate font-mono text-xs text-faint-foreground">$ prismatix {task.args.join(" ")}</span>}</span>
       </button>
       {task.diagnostics.length > 0 && <DiagnosticList records={task.diagnostics} />}
       {task.error && <p className="text-xs text-danger">{task.error}</p>}
@@ -131,19 +136,6 @@ export function TargetsView() {
   );
 }
 
-/** One row of `prismatix add platform --check --json`. */
-interface PlatformStatus {
-  platform: string;
-  label: string;
-  host: boolean;
-  installed: boolean;
-  source?: string;
-  directory?: string;
-  problem?: string;
-  /** The command that installs it. */
-  install: string;
-}
-
 const platformLabelKeys = {
   "win32-x64": "targets.desktop.platform.win32-x64",
   "linux-x64": "targets.desktop.platform.linux-x64",
@@ -171,21 +163,16 @@ interface PackedPlatform {
 /**
  * The desktop platforms this project packs for, with which runtimes are
  * installed (`add platform --check`); undefined while checking, null when
- * the project's CLI predates `add platform`.
+ * the project's CLI predates `add platform`, "paused" while the project is
+ * not trusted (lib/ship/target-checks.ts).
  */
 function usePlatformTargets(root: string) {
-  const [statuses, setStatuses] = useState<PlatformStatus[] | null | undefined>(undefined);
+  const [checked, setStatuses] = useState<PlatformStatus[] | null | undefined | "paused">(undefined);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [archive, setArchive] = useState(false);
-  const check = async () => {
-    try {
-      const result = await cli.exec(["add", "platform", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000});
-      const record = result.records.map(asObject).find((item) => Array.isArray(item.platforms));
-      setStatuses(record ? record.platforms as PlatformStatus[] : null);
-    } catch {
-      setStatuses(null);
-    }
-  };
+  const paused = checked === "paused";
+  const statuses = paused ? null : checked;
+  const check = async () => setStatuses(await checkPlatforms(root));
   useEffect(() => {
     setStatuses(undefined);
     void check();
@@ -209,11 +196,12 @@ function usePlatformTargets(root: string) {
     setArchive(value);
     void writeStudioSetting("ship.desktopArchive", value);
   };
-  return {statuses, host, selected, toggle, archive, setArchive: setArchiveSetting, check};
+  return {statuses, paused, host, selected, toggle, archive, setArchive: setArchiveSetting, check};
 }
 
 function DesktopCard() {
   const t = useT(messages);
+  const tc = useT(common);
   const {dist, set, update, relative, root} = useDistribution();
   const build = useTasks((state) => state.tasks["ship.target.desktop"]);
   const [platform, setPlatform] = useState("");
@@ -276,7 +264,7 @@ function DesktopCard() {
           <TextInput value={dist.copyright as string | undefined} placeholder={`© ${new Date().getFullYear()}`} onCommit={(value) => set("copyright", value.trim() || undefined)} />
         </Field>
       </div>
-      <p className="-mt-1 text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.versionInfoHint")}</p>
+      <InfoTip text={tc("info.more")} className="-mt-1 -ml-1.5">{t("targets.desktop.versionInfoHint")}</InfoTip>
       {/* Bundled into an engine folder is the default; only "flat" is written to prismatix.json. */}
       <Field label={t("targets.desktop.layout")} hint={t(dist.layout === "flat" ? "targets.desktop.layoutFlatHint" : "targets.desktop.layoutBundledHint")}>
         <div className="flex items-center gap-2">
@@ -328,7 +316,7 @@ function DesktopCard() {
       {build?.status === "success" && !packed && output && (
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{output}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{output}</span>
           <Button size="xs" variant="ghost" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
           {player && <Button size="xs" variant="ghost" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
         </div>
@@ -340,6 +328,7 @@ function DesktopCard() {
 /** The platform checkboxes, each with its runtime's state and a one-click install. */
 function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof usePlatformTargets>; macHost: boolean; root: string}) {
   const t = useT(messages);
+  const tp = useT(appBasics);
   const label = usePlatformLabel();
   const tasks = useTasks((state) => state.tasks);
   const install = async (status: PlatformStatus) => {
@@ -348,7 +337,8 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
     await targets.check();
     if (task.status === "success") toast.success(t("targets.desktop.runtimeInstalled", {platform: label(status.platform, status.label)}));
   };
-  if (targets.statuses === null) return <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.platformsUnavailable")}</p>;
+  if (targets.paused) return <PausedState layout="inline" message={tp("restricted.platforms")} />;
+  if (targets.statuses === null) return <p className="text-xs leading-relaxed text-faint-foreground">{t("targets.desktop.platformsUnavailable")}</p>;
   const foreignMac = !macHost && targets.selected.some((id) => id.startsWith("darwin"));
   const windowsHost = targets.host === "win32-x64";
   const foreignUnix = windowsHost && targets.selected.some((id) => !id.startsWith("win32"));
@@ -372,7 +362,7 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
             const task = tasks[`ship.platform.${status.platform}`];
             return task?.status === "failed" ? <TaskStrip key={status.platform} task={task} /> : null;
           })}
-          {foreignMac && <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.desktop.macSigningHint")}</p>}
+          {foreignMac && <p className="flex items-center gap-1 text-xs text-faint-foreground">{t("targets.desktop.macSigning")}<InfoTip label={t("targets.desktop.macSigning")}>{t("targets.desktop.macSigningHint")}</InfoTip></p>}
         </div>
       </Field>
       {crossPlatform && (
@@ -392,11 +382,12 @@ function PlatformRow({status, checked, onCheck, onInstall}: {status: PlatformSta
     <li className="flex items-center gap-2.5 px-2.5 py-1.5">
       <Checkbox id={`platform-${status.platform}`} checked={checked} onCheckedChange={(value) => onCheck(value === true)} />
       <label htmlFor={`platform-${status.platform}`} className="min-w-0 flex-1 cursor-pointer">
-        <span className="text-xs text-foreground">{label(status.platform, status.label)}</span>
-        {status.host && <span className="ml-1.5 text-2xs text-faint-foreground">{t("targets.desktop.thisComputer")}</span>}
-        <span className="block truncate font-mono text-2xs text-faint-foreground" title={status.problem ?? status.directory}>
-          {status.installed ? status.platform : status.host ? (status.problem ?? status.install) : status.install}
-        </span>
+        <span className="text-sm text-foreground" title={status.installed ? status.platform : status.install}>{label(status.platform, status.label)}</span>
+        {status.host && <span className="ml-1.5 text-xs text-faint-foreground">{t("targets.desktop.thisComputer")}</span>}
+        {/* The platform id and the install command are for people who type them; only a problem is worth a line. */}
+        {status.host && !status.installed && status.problem && (
+          <span className="block truncate text-xs text-warning" title={status.problem}>{status.problem}</span>
+        )}
       </label>
       {status.installed
         ? <Pill tone="success">{t("targets.desktop.runtimeReady")}</Pill>
@@ -417,7 +408,7 @@ function PackedPlatformRow({item, host}: {item: PackedPlatform; host: boolean}) 
     <li className="flex items-center gap-1.5">
       <CheckCircle2 className="size-3.5 shrink-0 text-success" strokeWidth={1.75} />
       <span className="w-36 shrink-0 text-xs text-foreground">{label(item.platform)}</span>
-      <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground" title={archive ?? output}>{archive ?? output}</span>
+      <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={archive ?? output}>{archive ?? output}</span>
       {item.signature && (
         <Pill tone={item.signature === "none" ? "warning" : "neutral"}>
           {t(`targets.desktop.signature.${item.signature}`)}{item.notarized ? ` · ${t("targets.desktop.notarized")}` : ""}
@@ -451,7 +442,7 @@ function IconPreview({path}: {path: string}) {
     : png && size && size.width < 256 ? t("targets.desktop.iconSmall", {width: size.width, height: size.height})
     : null;
   return (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-2">
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
       <span />
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-end gap-2 rounded-md border border-edge bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-[length:8px_8px] p-2">
@@ -469,7 +460,7 @@ function IconPreview({path}: {path: string}) {
             />
           ))}
         </div>
-        <div className="min-w-0 text-2xs leading-relaxed">
+        <div className="min-w-0 text-xs leading-relaxed">
           {size && <p className="font-mono text-faint-foreground">{size.width} × {size.height}{png ? " PNG" : " ICO"}</p>}
           {warning
             ? <p className="flex items-start gap-1 text-warning"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> {warning}</p>
@@ -544,17 +535,9 @@ function TranscodeCard() {
   );
 }
 
-/** What `prismatix add web-player --check` reports. */
-interface WebPlayerStatus {
-  installed: boolean;
-  version?: string;
-  directory?: string;
-  /** The command that installs it into this project. */
-  install: string;
-}
-
 function WebCard() {
   const t = useT(messages);
+  const tp = useT(appBasics);
   const root = useProject((state) => state.root)!;
   const task = useTasks((state) => state.tasks["ship.target.web"]);
   const installTask = useTasks((state) => state.tasks["ship.web.install"]);
@@ -563,7 +546,10 @@ function WebCard() {
   // an engine checkout's own build.
   const [webPlayer, setWebPlayer] = useState("");
   // undefined while checking; null when the project's CLI cannot say (an older CLI).
-  const [playerStatus, setPlayerStatus] = useState<WebPlayerStatus | null | undefined>(undefined);
+  // "paused" while the project is not trusted (lib/ship/target-checks.ts).
+  const [playerCheck, setPlayerStatus] = useState<WebPlayerStatus | null | undefined | "paused">(undefined);
+  const playerPaused = playerCheck === "paused";
+  const playerStatus = playerPaused ? null : playerCheck;
   const [renderer, setRenderer] = useState<"webgl2" | "webgpu">("webgl2");
   const [ffmpeg, setFfmpeg] = useState("");
   const [webPackage, setWebPackage] = useState("");
@@ -580,16 +566,7 @@ function WebCard() {
     })();
   }, [output]);
 
-  const checkWebPlayer = async () => {
-    try {
-      const result = await cli.exec(["add", "web-player", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000});
-      const record = result.records.map(asObject).find((item) => item.webPlayer !== undefined);
-      const status = record ? asObject(record.webPlayer) : null;
-      setPlayerStatus(status && typeof status.installed === "boolean" ? status as unknown as WebPlayerStatus : null);
-    } catch {
-      setPlayerStatus(null);
-    }
-  };
+  const checkWebPlayer = async () => setPlayerStatus(await checkWebPlayerStatus(root));
   useEffect(() => {
     setPlayerStatus(undefined);
     void checkWebPlayer();
@@ -635,6 +612,7 @@ function WebCard() {
       description={t("targets.web.description")}
       actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} disabled={playerMissing} onRun={() => void exportWeb()} />}
     >
+      {!webPlayer && playerPaused && <PausedState layout="inline" message={tp("restricted.webPlayer")} />}
       {!webPlayer && playerStatus !== null && (
         <div className="flex items-center gap-2">
           <ul className="min-w-0 flex-1">
@@ -682,7 +660,7 @@ function WebCard() {
       </Field>
       <TaskStrip task={task} />
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground">{output}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-faint-foreground">{output}</span>
         <Button size="xs" variant="secondary" disabled={task?.status === "running"} onClick={() => void preview()}>
           <ExternalLink className="size-3" /> {server ? t("targets.web.open") : t("targets.web.preview")}
         </Button>
@@ -692,8 +670,8 @@ function WebCard() {
           </Button>
         )}
       </div>
-      {server && <p className="font-mono text-2xs text-success">{server.url}</p>}
-      <ul className="list-disc space-y-1 pl-4 text-2xs leading-relaxed text-faint-foreground">
+      {server && <p className="font-mono text-xs text-success">{server.url}</p>}
+      <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-faint-foreground">
         <li>{t("targets.web.host1")}</li>
         <li>{t("targets.web.host2")}</li>
         <li>{t("targets.web.host3")}</li>
@@ -710,7 +688,7 @@ function Requirement({ok, label, detail}: {ok: boolean | null; label: string; de
         : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
       <span className="min-w-0">
         <span className="text-foreground">{label}</span>
-        {detail && <span className="block truncate font-mono text-2xs text-faint-foreground">{detail}</span>}
+        {detail && <span className="block truncate font-mono text-xs text-faint-foreground">{detail}</span>}
       </span>
     </li>
   );
@@ -718,6 +696,7 @@ function Requirement({ok, label, detail}: {ok: boolean | null; label: string; de
 
 function AndroidCard() {
   const t = useT(messages);
+  const tc = useT(common);
   const {dist, update, relative, root} = useDistribution();
   const android = asObject(dist.android);
   const keystore = asObject(android.keystore);
@@ -757,7 +736,7 @@ function AndroidCard() {
         <Requirement ok={env ? !!env.tools.gradle : envError ? false : null} label={t("targets.android.gradle")} detail={env?.tools.gradle} />
         <Requirement ok={!!player} label={t("targets.android.player")} detail={player || null} />
       </ul>
-      {envError && <p className="text-2xs text-faint-foreground">{t("targets.envUnavailable")}</p>}
+      {envError && <p className="text-xs text-faint-foreground">{t("targets.envUnavailable")}</p>}
       <Field label={t("targets.android.playerDir")} hint={t("targets.android.playerHint")}>
         <PathField value={player} placeholder="…/android/shipped/arm64-v8a" onChange={(value) => {
           setPlayer(value);
@@ -782,7 +761,7 @@ function AndroidCard() {
         <PathField mode="file" extensions={["png"]} value={(android.icon as string | undefined) ?? ""} placeholder="Assets/Branding/icon-512.png" onChange={(value) => setAndroid("icon", value ? relative(value) : undefined)} />
       </Field>
       <p className="pt-1 text-xs font-medium text-muted-foreground">{t("targets.android.signing")}</p>
-      <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.android.signingHint")}</p>
+      <InfoTip text={tc("info.more")} className="-ml-1.5">{t("targets.android.signingHint")}</InfoTip>
       <Field label={t("targets.android.keystore")}>
         <PathField mode="file" value={(keystore.path as string | undefined) ?? ""} placeholder="../keys/upload.jks" onChange={(value) => setKeystore("path", value ? relative(value) : undefined)} />
       </Field>
@@ -802,11 +781,11 @@ function AndroidCard() {
       {apk && task?.status === "success" && (
         <div className={cn("flex items-center gap-1.5")}>
           <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{apk}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{apk}</span>
           <Button size="xs" variant="ghost" onClick={() => void shell.reveal(apk)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
         </div>
       )}
-      <p className="text-2xs leading-relaxed text-faint-foreground">{t("targets.android.status")}</p>
+      <p className="text-xs leading-relaxed text-faint-foreground">{t("targets.android.status")}</p>
     </Card>
   );
 }

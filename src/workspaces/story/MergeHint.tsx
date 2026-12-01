@@ -51,7 +51,7 @@ export function MergeChip({check, from, selected}: {check: MergeCheck; from: "li
               mergeIntoLine(check.plan.index);
             }}
             className={cn(
-              "flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-cat-stage/30 bg-cat-stage/10 px-1.5 text-2xs text-cat-stage transition-[opacity,background-color] hover:bg-cat-stage/20",
+              "flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-cat-stage/30 bg-cat-stage/10 px-1.5 text-xs text-cat-stage transition-[opacity,background-color] hover:bg-cat-stage/20",
               selected ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
             )}
           >
@@ -59,7 +59,7 @@ export function MergeChip({check, from, selected}: {check: MergeCheck; from: "li
             {from === "line" ? t("merge.short") : t("merge.doFromCommand")}
           </button>
         ) : (
-          <span data-no-select className="flex h-5 shrink-0 items-center gap-1 rounded-[5px] bg-white/[0.04] px-1.5 text-2xs text-faint-foreground">
+          <span data-no-select className="flex h-5 shrink-0 items-center gap-1 rounded-[5px] bg-white/[0.04] px-1.5 text-xs text-faint-foreground">
             <Info className="size-3" strokeWidth={1.75} />{t("merge.blocked")}
           </span>
         )}

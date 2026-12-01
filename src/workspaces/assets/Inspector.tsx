@@ -58,7 +58,7 @@ function ImagePreview({entry}: {entry: LibraryEntry}) {
         </div>
       </div>
       <div className="flex items-center gap-1">
-        <span className="flex-1 font-mono text-2xs text-faint-foreground tabular-nums">
+        <span className="flex-1 font-mono text-xs text-faint-foreground tabular-nums">
           {meta?.width && meta.height ? `${meta.width} × ${meta.height} · ${aspectLabel(meta.width, meta.height)}` : ""}
         </span>
         <IconButton icon={Grid2x2} label={t("preview.checker")} active={checker} onClick={() => setChecker(!checker)} />
@@ -102,7 +102,7 @@ function AudioPreview({entry}: {entry: LibraryEntry}) {
     <div className="space-y-2">
       <div className="well relative h-28 cursor-pointer overflow-hidden rounded-md px-2 py-3" onClick={seek} role="slider" aria-label={t("preview.seek")} aria-valuenow={Math.round(progress * 100)}>
         {peaks ? <WaveBars peaks={peaks} bars={96} progress={current ? progress : undefined} /> : (
-          <div className="flex h-full items-center justify-center text-2xs text-faint-foreground">{failed ? t("preview.audioFailed") : t("preview.decoding")}</div>
+          <div className="flex h-full items-center justify-center text-xs text-faint-foreground">{failed ? t("preview.audioFailed") : t("preview.decoding")}</div>
         )}
         {current && duration > 0 && <span className="pointer-events-none absolute inset-y-0 w-px bg-foreground/70" style={{left: `${progress * 100}%`}} />}
       </div>
@@ -111,7 +111,7 @@ function AudioPreview({entry}: {entry: LibraryEntry}) {
           {current && player.playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
         </Button>
         <IconButton icon={Repeat} label={t("preview.loop")} active={player.loop} onClick={() => player.setLoop(!player.loop)} />
-        <span className="ml-auto font-mono text-2xs text-muted-foreground tabular-nums">
+        <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
           {current ? formatClock(player.time) : "0:00"} / {formatSeconds(duration || undefined)}
         </span>
       </div>
@@ -126,7 +126,7 @@ function VideoPreview({entry}: {entry: LibraryEntry}) {
   if (failed || /\.(wmv|avi|mpg|mpeg|mkv)$/iu.test(entry.name)) {
     return (
       <div className="well flex h-40 flex-col items-center justify-center gap-2 rounded-md px-4 text-center">
-        <p className="text-2xs leading-relaxed text-muted-foreground">{t("preview.videoUnsupported")}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("preview.videoUnsupported")}</p>
         <OpenExternalButton path={entry.path} />
       </div>
     );
@@ -141,7 +141,7 @@ function FontPreview({entry}: {entry: LibraryEntry}) {
   const sample = specimenText(locale);
   return (
     <div className="well space-y-2 overflow-hidden rounded-md p-3" style={{fontFamily: family ? `"${family}"` : undefined}}>
-      {meta?.family && <p className="font-sans text-2xs text-faint-foreground">{meta.fullName ?? meta.family}</p>}
+      {meta?.family && <p className="font-sans text-xs text-faint-foreground">{meta.fullName ?? meta.family}</p>}
       <p className="text-4xl leading-tight text-foreground">{sample.short}</p>
       <p className="text-xl leading-snug text-foreground">{sample.line}</p>
       <p className="text-sm leading-snug text-muted-foreground">{sample.line}</p>
@@ -168,7 +168,7 @@ function UsageRow({usage, root}: {usage: Usage; root: string}) {
   const t = useT(messages);
   const rel = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
   const row = (icon: ReactNode, label: ReactNode, detail: ReactNode, onClick: () => void, title?: string) => (
-    <button type="button" onClick={onClick} title={title} className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-2xs hover:bg-white/[0.05]">
+    <button type="button" onClick={onClick} title={title} className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-white/[0.05]">
       {icon}
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 flex-1 truncate font-mono text-faint-foreground">{detail}</span>
@@ -205,16 +205,16 @@ function Usages({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
   return (
     <Section title={<span className="flex items-center gap-1.5">{t("inspector.usages")}<Pill>{model.usage ? list.length : "…"}</Pill></span>}>
       {!model.usage ? (
-        <p className="text-2xs text-faint-foreground">{t("scan.running")}</p>
+        <p className="text-xs text-faint-foreground">{t("scan.running")}</p>
       ) : list.length === 0 ? (
-        <p className="text-2xs leading-relaxed text-faint-foreground">
+        <p className="text-xs leading-relaxed text-faint-foreground">
           {included ? t("inspector.unusedIncluded", {folder: included}) : model.catalog.has(entry.rel) ? t("inspector.unusedCataloged") : t("inspector.unused")}
         </p>
       ) : (
         <div className="-mx-1.5 space-y-px">
           {shown.map((usage, index) => <UsageRow key={index} usage={usage} root={model.root} />)}
           {list.length > shown.length && (
-            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-2xs text-blue hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
+            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-xs text-blue hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
           )}
         </div>
       )}
@@ -240,7 +240,7 @@ function StoryName({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
   if (entry.kind === "font" || entry.kind === "other" || (entry.category === "ui" && !entry.storyCategory)) {
     return (
       <div className="space-y-1.5">
-        <p className="text-2xs text-faint-foreground">{t("story.pathOnly")}</p>
+        <p className="text-xs text-faint-foreground">{t("story.pathOnly")}</p>
         <SnippetRow value={JSON.stringify(entry.rel)} />
       </div>
     );
@@ -254,25 +254,25 @@ function StoryName({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
       {owner && (
         <div className="flex items-center gap-2 rounded-md bg-cat-stage/8 px-2 py-1.5">
           <UserRound className="size-3.5 text-cat-stage" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">{t("story.ownedBy", {name: owner.displayName})}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{t("story.ownedBy", {name: owner.displayName})}</span>
           <Button size="xs" variant="secondary" className="h-6" onClick={() => useNav.getState().show({workspace: "cast", item: owner.alias})}>{t("action.editInCast")}</Button>
         </div>
       )}
       {(!owner || entry.kind !== "portrait") && <SnippetRow value={storySnippet(category, name, entry.owner)} />}
       <div className="flex items-center gap-1.5">
-        <span className="text-2xs text-faint-foreground">{t("story.name")}</span>
-        <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-foreground">{name}</code>
+        <span className="text-xs text-faint-foreground">{t("story.name")}</span>
+        <code className="selectable min-w-0 flex-1 truncate font-mono text-xs text-foreground">{name}</code>
         <IconButton icon={Copy} label={t("action.copyName")} onClick={() => void copyText(name)} />
       </div>
       {!reachable && !owner && (
         <div className="space-y-1.5 rounded-md border border-warning/25 bg-warning/8 p-2">
-          <p className="text-2xs leading-relaxed text-muted-foreground">{t("story.notInRoot", {category: t(`category.${category as LibraryCategory}`)})}</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t("story.notInRoot", {category: t(`category.${category as LibraryCategory}`)})}</p>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="xs" variant="secondary" className="h-6"><Plus /> {t("story.addRoot", {folder: entry.dir || "/"})}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-52">
-              <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("story.addRootAs")}</DropdownMenuLabel>
+              <DropdownMenuLabel className="text-xs text-faint-foreground">{t("story.addRootAs")}</DropdownMenuLabel>
               {storyCategories.map((item) => (
                 <DropdownMenuItem key={item} disabled={!entry.dir} onSelect={() => void addStoryRoot(item, entry.dir)}>
                   <CategoryGlyph category={item} /> {t(`category.${item}`)}
@@ -313,7 +313,7 @@ function Catalog({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}
         <>
           <Field label={t("catalog.id")}>
             <div className="flex items-center gap-1">
-              <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">{found.entry.id}</code>
+              <code className="selectable min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{found.entry.id}</code>
               <IconButton icon={Copy} label={t("action.copy")} onClick={() => void copyText(String(found.entry.id ?? ""))} />
             </div>
           </Field>
@@ -329,7 +329,7 @@ function Catalog({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}
         </>
       ) : (
         <>
-          <p className="text-2xs leading-relaxed text-faint-foreground">{t("catalog.explain")}</p>
+          <p className="text-xs leading-relaxed text-faint-foreground">{t("catalog.explain")}</p>
           {missing.length > 0 && (
             <div className="flex items-center gap-1.5">
               <Picker value={kind ?? defaultKind} allowCustom options={kindSuggestions.map((value) => ({value, label: value}))} onCommit={setKind} className="w-32" />
@@ -364,7 +364,7 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
       {shared.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {shared.map((tag) => (
-            <span key={tag} className="inline-flex h-6 items-center gap-1 rounded-full bg-white/[0.07] pr-1 pl-2 text-2xs text-muted-foreground">
+            <span key={tag} className="inline-flex h-6 items-center gap-1 rounded-full bg-white/[0.07] pr-1 pl-2 text-xs text-muted-foreground">
               <button type="button" className="hover:text-foreground" onClick={() => useAssetsUi.getState().setCollection({type: "tag", tag})}>#{tag}</button>
               <button type="button" aria-label={t("tags.remove")} className="rounded-full p-0.5 hover:bg-white/10 hover:text-foreground"
                 onClick={() => void useAssetTags.getState().removeTag(entries.map((entry) => entry.rel), tag)}>
@@ -418,7 +418,7 @@ function CategoryField({entries, model}: {entries: LibraryEntry[]; model: Assets
       />
       {chosen.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-2xs leading-relaxed text-faint-foreground">
+          <p className="text-xs leading-relaxed text-faint-foreground">
             {entries.length === 1 ? t("category.chosen", {category: t(`category.${first.natural}`)}) : t("category.chosenMany", {count: chosen.length})}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -448,7 +448,7 @@ function Details({entry}: {entry: LibraryEntry}) {
   const included = includedBy(manifest, entry.rel);
   const roots = storyCategories.filter((category) => model.library.index.inRoot(category, entry.rel));
   const row = (label: string, value: ReactNode) => (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-baseline gap-2 text-2xs">
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 text-xs">
       <span className="text-faint-foreground">{label}</span>
       <span className="truncate font-mono text-muted-foreground tabular-nums">{value}</span>
     </div>
@@ -485,7 +485,7 @@ function FileInspector({entry, model}: {entry: LibraryEntry; model: AssetsModel}
         <div className="space-y-3 p-3">
           <Preview entry={entry} model={model} />
           <div className="flex items-center gap-1">
-            <code className="selectable min-w-0 flex-1 truncate font-mono text-2xs text-faint-foreground" title={entry.rel}>{entry.rel}</code>
+            <code className="selectable min-w-0 flex-1 truncate font-mono text-xs text-faint-foreground" title={entry.rel}>{entry.rel}</code>
             <IconButton icon={Copy} label={t("action.copyPath")} onClick={() => void copyText(entry.rel)} />
             <IconButton icon={FolderSearch} label={t("action.reveal")} onClick={() => revealKey(model, entry.path)} />
           </div>
@@ -576,9 +576,9 @@ function FolderInspector({node, model}: {node: FolderNode; model: AssetsModel}) 
       </PanelHeader>
       <PanelBody>
         <div className="space-y-1 p-3">
-          <code className="selectable block truncate font-mono text-2xs text-faint-foreground">{rel || "/"}</code>
+          <code className="selectable block truncate font-mono text-xs text-faint-foreground">{rel || "/"}</code>
           {stats.byCategory.map(([category, count]) => (
-            <div key={category} className="flex items-center gap-2 text-2xs">
+            <div key={category} className="flex items-center gap-2 text-xs">
               <CategoryGlyph category={category} className="size-3" />
               <span className="flex-1 text-muted-foreground">{t(`category.${category}`)}</span>
               <span className="font-mono text-faint-foreground tabular-nums">{count}</span>
@@ -586,7 +586,7 @@ function FolderInspector({node, model}: {node: FolderNode; model: AssetsModel}) 
           ))}
         </div>
         <Section title={t("folder.story")}>
-          <p className="text-2xs leading-relaxed text-faint-foreground">
+          <p className="text-xs leading-relaxed text-faint-foreground">
             {roots.length > 0 ? t("folder.isRoot", {categories: roots.map((category) => t(`category.${category}`)).join("、")})
               : reachable.length > 0 ? t("folder.insideRoot", {categories: reachable.map((category) => t(`category.${category}`)).join("、")})
               : t("folder.notRoot")}
@@ -611,7 +611,7 @@ function FolderInspector({node, model}: {node: FolderNode; model: AssetsModel}) 
         </Section>
         {rel && (
           <Section title={t("folder.packaging")}>
-            <p className="text-2xs leading-relaxed text-faint-foreground">{included === rel ? t("folder.included") : included ? t("folder.includedByParent", {folder: included}) : t("folder.includeExplain")}</p>
+            <p className="text-xs leading-relaxed text-faint-foreground">{included === rel ? t("folder.included") : included ? t("folder.includedByParent", {folder: included}) : t("folder.includeExplain")}</p>
             {(included === undefined || included === rel) && (
               <Button size="xs" variant="secondary" className="h-7" onClick={() => void toggleInclude(rel, included !== rel)}>
                 {included === rel ? <><Minimize2 /> {t("folder.exclude")}</> : <><Plus /> {t("folder.include")}</>}

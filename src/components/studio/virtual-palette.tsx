@@ -53,7 +53,7 @@ export function paletteRows(items: readonly PaletteItem[], query: string): Row[]
   return entries.flatMap(([label, list]) => [{kind: "group" as const, label}, ...list.map(({item}) => ({kind: "item" as const, item}))]);
 }
 
-export function VirtualPalette({items, placeholder, empty, label, className, listClassName = "max-h-[420px]"}: {
+export function VirtualPalette({items, placeholder, empty, label, className, listClassName = "max-h-[26.25rem]"}: {
   items: readonly PaletteItem[];
   placeholder: string;
   empty: ReactNode;

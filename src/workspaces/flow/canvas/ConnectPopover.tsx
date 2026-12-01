@@ -125,14 +125,14 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
               <Icon className={cn("size-3.5", option === "choice" ? "text-cat-flow" : "")} strokeWidth={1.75} />
               {t(`connect.${option}` as const)}
             </span>
-            <span className="text-[10px] leading-tight text-faint-foreground">{t(`connect.${option}.hint` as const)}</span>
+            <span className="text-xs leading-tight text-faint-foreground">{t(`connect.${option}.hint` as const)}</span>
           </button>
         ))}
       </div>
       {kind === "choice" && (
         <div className="mt-2.5 space-y-2">
           <label className="block space-y-1">
-            <span className="text-2xs text-muted-foreground">{t("connect.text")}</span>
+            <span className="text-xs text-muted-foreground">{t("connect.text")}</span>
             <input
               ref={textInput}
               value={choiceText}
@@ -142,23 +142,23 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
             />
           </label>
           <div className="space-y-1">
-            <span className="text-2xs text-muted-foreground">{t("connect.condition")}</span>
+            <span className="text-xs text-muted-foreground">{t("connect.condition")}</span>
             <ConditionInput value={condition} live onCommit={setCondition} variables={variables} placeholder={t("connect.condition.placeholder")} onEnter={confirm} />
           </div>
         </div>
       )}
       {note && (
-        <p className={cn("mt-2.5 flex items-start gap-1.5 text-2xs leading-snug", note.tone === "warning" ? "text-warning" : "text-muted-foreground")}>
+        <p className={cn("mt-2.5 flex items-start gap-1.5 text-xs leading-snug", note.tone === "warning" ? "text-warning" : "text-muted-foreground")}>
           <CornerDownRight className="mt-px size-3 shrink-0" strokeWidth={1.75} />
           <span>{note.text}</span>
         </p>
       )}
       {pending.section !== undefined && pending.section !== null && (
-        <p className="mt-1 pl-[18px] font-mono text-[10px] text-faint-foreground">{t("connect.fromSection", {label: pending.section})}</p>
+        <p className="mt-1 pl-[1.125rem] font-mono text-xs text-faint-foreground">{t("connect.fromSection", {label: pending.section})}</p>
       )}
-      {showRule && <p className="mt-2 rounded-md bg-white/[0.04] p-2 text-[11px] leading-relaxed text-muted-foreground">{t("connect.rule.body")}</p>}
+      {showRule && <p className="mt-2 rounded-md bg-white/[0.04] p-2 text-xs leading-relaxed text-muted-foreground">{t("connect.rule.body")}</p>}
       <div className="mt-3 flex items-center gap-2">
-        <button type="button" onClick={() => setShowRule((value) => !value)} className="flex items-center gap-1 text-2xs text-faint-foreground hover:text-foreground">
+        <button type="button" onClick={() => setShowRule((value) => !value)} className="flex items-center gap-1 text-xs text-faint-foreground hover:text-foreground">
           <Info className="size-3" strokeWidth={1.75} />{t("connect.rule")}
         </button>
         <button type="button" onClick={onCancel} className="ml-auto h-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">

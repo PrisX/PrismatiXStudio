@@ -3,7 +3,7 @@ import {call} from "@/lib/host/bridge";
 import {t} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {useProject} from "@/lib/project/store";
-import {codeRuns} from "@/lib/project/trust";
+import {codeRuns, isUntrustedError} from "@/lib/project/trust";
 import type {CanonicalDocument} from "./canonical.ts";
 import {fallbackPlayerActions, type PlayerActionSpec} from "./actions.ts";
 import type {JsonValue} from "./model.ts";
@@ -58,8 +58,15 @@ function mayRun(projectRoot: string): boolean {
   return useProject.getState().root !== projectRoot || codeRuns();
 }
 
+const restrictedCode = "PXSTUDIOTRUST";
+
 function restricted(path: string): CompiledScreen {
-  return {path, document: null, sources: {}, diagnostics: [{severity: "information", code: "PXSTUDIOTRUST", message: t(appBasics, "restricted.screen")}], elapsedMs: 0};
+  return {path, document: null, sources: {}, diagnostics: [{severity: "information", code: restrictedCode, message: t(appBasics, "restricted.screen")}], elapsedMs: 0};
+}
+
+/** Whether a compiled screen is the stand-in for one not drawn until the project is trusted (paused, not a failure). */
+export function isRestrictedScreen(result: Pick<CompiledScreen, "diagnostics"> | null | undefined): boolean {
+  return result?.diagnostics.some((item) => item.code === restrictedCode) ?? false;
 }
 
 export const screensApi = {
@@ -97,7 +104,9 @@ export const useScreenContract = create<ContractState>((set, get) => ({
       const contract = await screensApi.contract(root);
       set({contract: {...emptyContract, ...contract, playerActions: Object.keys(contract.playerActions ?? {}).length ? contract.playerActions : fallbackPlayerActions}, loading: false, error: null});
     } catch (error) {
-      set({loading: false, error: (error as Error).message});
+      // Refused because the project is not trusted: paused, the contract stays the Studio's own.
+      if (isUntrustedError(error)) set({contract: emptyContract, loading: false, error: null});
+      else set({loading: false, error: (error as Error).message});
     }
   },
 }));
@@ -126,6 +135,12 @@ export const useCompiledScreens = create<CompiledState>((set, get) => ({
         return result;
       })
       .catch((error: Error) => {
+        // Refused because the project is not trusted (it changed meanwhile): the paused stand-in, not an error.
+        if (isUntrustedError(error)) {
+          const paused = restricted(path);
+          set((state) => ({entries: {...state.entries, [path]: {result: paused, revision, loading: false}}}));
+          return paused;
+        }
         set((state) => ({entries: {...state.entries, [path]: {result: null, error: error.message, revision, loading: false}}}));
         return null;
       })

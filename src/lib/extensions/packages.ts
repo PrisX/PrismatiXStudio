@@ -1,6 +1,7 @@
 import * as React from "react";
 import {cli, type CliRecord} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
+import {loadWithCode} from "@/lib/project/trust";
 
 // Shared extensions (.pxext packages) through the project's CLI: Studio runs
 // `prismatix extension pack | inspect | add | remove | update | outdated |
@@ -196,8 +197,11 @@ export interface PackResult {
 }
 
 export class ExtensionCliError extends Error {
-  constructor(message: string, readonly records: CliRecord[]) {
+  // A plain field (not a parameter property), so tests can load this module with Node's type stripping.
+  readonly records: CliRecord[];
+  constructor(message: string, records: CliRecord[]) {
     super(message);
+    this.records = records;
   }
 }
 
@@ -261,21 +265,47 @@ export const packages = {
     (await run<RegistryDetails>(root, ["info", id, ...(platform ? ["--platform", platform] : [])])).value,
 };
 
+// What the Extensions workspace loads when it opens. `extension list` and
+// `extension registry` run the project's engine: while the project is not
+// trusted they are "paused" (lib/project/trust.ts), nothing runs and nothing
+// is shown as an error or as "no extensions".
+
+/** The installed packages; "paused" while the project is not trusted; none when the engine could not say. */
+export async function loadInstalled(root: string): Promise<InstalledPackage[] | "paused"> {
+  try {
+    const loaded = await loadWithCode(root, () => packages.list(root));
+    return loaded.paused ? "paused" : loaded.value;
+  } catch {
+    return [];
+  }
+}
+
+/** Where Explore searches; "paused" while the project is not trusted; registries off when the engine could not say. */
+export async function loadRegistry(root: string): Promise<RegistryLocation | "paused"> {
+  try {
+    const loaded = await loadWithCode(root, () => packages.registry(root));
+    return loaded.paused ? "paused" : loaded.value;
+  } catch {
+    return {url: null, source: null};
+  }
+}
+
 /** Installed packages of the open project, refreshed when the project file changes or `refresh` is called. */
-export function useInstalledPackages(): {items: InstalledPackage[]; loading: boolean; refresh(): void} {
+export function useInstalledPackages(): {items: InstalledPackage[]; loading: boolean; paused: boolean; refresh(): void} {
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const [items, setItems] = React.useState<InstalledPackage[]>([]);
+  const [paused, setPaused] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [nonce, setNonce] = React.useState(0);
   React.useEffect(() => {
     if (!root) return;
     let cancelled = false;
     setLoading(true);
-    void packages.list(root).then((next) => {
-      if (!cancelled) setItems(next);
-    }).catch(() => {
-      if (!cancelled) setItems([]);
+    void loadInstalled(root).then((next) => {
+      if (cancelled) return;
+      setPaused(next === "paused");
+      setItems(next === "paused" ? [] : next);
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -283,6 +313,6 @@ export function useInstalledPackages(): {items: InstalledPackage[]; loading: boo
       cancelled = true;
     };
   }, [root, manifest?.extensions, nonce]);
-  return {items, loading, refresh: React.useCallback(() => setNonce((value) => value + 1), [])};
+  return {items, loading, paused, refresh: React.useCallback(() => setNonce((value) => value + 1), [])};
 }
 

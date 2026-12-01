@@ -96,7 +96,7 @@ export function ActionField({value, onCommit, routes, inTemplate}: {
           onCommit={(next) => onCommit({id: value.id, arguments: next})} />
       )}
       {value && !argument && !declared && Object.keys(args).length > 0 && (
-        <p className="break-all font-mono text-2xs text-faint-foreground">{JSON.stringify(args)}</p>
+        <p className="break-all font-mono text-xs text-faint-foreground">{JSON.stringify(args)}</p>
       )}
     </div>
   );
@@ -181,13 +181,13 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
                 {current.icon}
                 <span className="truncate">{current.label}</span>
               </span>
-              {current.label !== value && <span className="block truncate font-mono text-2xs text-faint-foreground">{value}</span>}
+              {current.label !== value && <span className="block truncate font-mono text-xs text-faint-foreground">{value}</span>}
             </span>
           ) : <span className="min-w-0 flex-1 truncate text-faint-foreground">{t("action.choose")}</span>}
           <ChevronDown className="ml-auto size-3 shrink-0 text-faint-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[min(380px,calc(100vw-24px))] p-1" align="end" side="left" sideOffset={8}>
+      <PopoverContent className="w-[min(23.75rem,calc(100vw-1.5rem))] p-1" align="end" side="left" sideOffset={8}>
         <input
           autoFocus
           value={query}
@@ -210,13 +210,13 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
           }}
           className="field mb-1 h-7 w-full rounded-md px-2 text-xs outline-none placeholder:text-faint-foreground"
         />
-        <div className="max-h-[420px] overflow-y-auto">
+        <div className="max-h-[26.25rem] overflow-y-auto">
           <button type="button" onClick={() => choose(undefined)} className="flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-white/[0.06]">
             {t("action.none")}
           </button>
           {shown.map((group) => (
             <div key={group.key} className="pt-1">
-              <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-2xs text-faint-foreground">
+              <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-xs text-faint-foreground">
                 {group.icon}
                 <span className="font-medium text-muted-foreground">{group.title}</span>
                 {group.subtitle && <span className="min-w-0 truncate font-mono">{group.subtitle}</span>}
@@ -242,7 +242,7 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
           <button type="button" onClick={() => {
             setOpen(false);
             revealSource(undefined);
-          }} className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-2xs text-faint-foreground hover:bg-white/[0.04] hover:text-foreground">
+          }} className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-faint-foreground hover:bg-white/[0.04] hover:text-foreground">
             <Puzzle className="size-3 shrink-0" strokeWidth={1.75} />
             <span className="min-w-0 flex-1">{t("action.noExtensions")}</span>
             <ArrowUpRight className="size-3 shrink-0" />
@@ -269,9 +269,9 @@ function PickerRow({active, selected, onHover, onClick, label, id, description}:
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="truncate">{label}</span>
-          {id && <span className="ml-auto shrink-0 font-mono text-2xs text-faint-foreground">{id}</span>}
+          {id && <span className="ml-auto shrink-0 font-mono text-xs text-faint-foreground">{id}</span>}
         </span>
-        {description && <span className="line-clamp-2 text-2xs leading-snug text-faint-foreground">{description}</span>}
+        {description && <span className="line-clamp-2 text-xs leading-snug text-faint-foreground">{description}</span>}
       </span>
       {selected && <Check className="mt-0.5 size-3 shrink-0 text-blue" />}
     </button>
@@ -298,7 +298,7 @@ function StatusNote({id, status}: {id: string; status: ActionStatus}) {
     : status.kind === "notPlayer" ? t("action.status.notPlayer", {id, namespace}) : t("action.status.unknown", {id});
   const error = status.kind === "notPlayer";
   return (
-    <div className={cn("flex gap-1.5 rounded-md px-2 py-1.5 text-2xs leading-relaxed", error ? "bg-danger/[0.08] text-danger" : "bg-warning/[0.07] text-warning")} data-testid="action-status">
+    <div className={cn("flex gap-1.5 rounded-md px-2 py-1.5 text-xs leading-relaxed", error ? "bg-danger/[0.08] text-danger" : "bg-warning/[0.07] text-warning")} data-testid="action-status">
       {error ? <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
       <span className="min-w-0 flex-1">
         {message}
@@ -335,7 +335,7 @@ function ActionArguments({action, args, inTemplate, routes, onCommit}: {
   };
   return (
     <div className="space-y-2.5 rounded-md bg-white/[0.025] p-2 ring-1 ring-inset ring-white/[0.06]" data-testid="action-arguments">
-      <div className="flex items-center gap-1.5 text-2xs text-faint-foreground">
+      <div className="flex items-center gap-1.5 text-xs text-faint-foreground">
         {action.source.kind === "host" ? <Server className="size-3 shrink-0" strokeWidth={1.75} /> : <Puzzle className="size-3 shrink-0" strokeWidth={1.75} />}
         <span className="min-w-0 truncate">{sourceLabel(t, action.source)}</span>
         <button type="button" onClick={() => revealSource(action.source, action.id)} title={t("action.openExtension")}
@@ -343,14 +343,14 @@ function ActionArguments({action, args, inTemplate, routes, onCommit}: {
           {t("action.openExtension")}<ArrowUpRight className="size-3" />
         </button>
       </div>
-      {action.description && <p className="text-2xs leading-relaxed text-muted-foreground">{action.description}</p>}
-      {action.parameters.length === 0 && <p className="text-2xs text-faint-foreground">{t("action.noArguments")}</p>}
+      {action.description && <p className="text-xs leading-relaxed text-muted-foreground">{action.description}</p>}
+      {action.parameters.length === 0 && <p className="text-xs text-faint-foreground">{t("action.noArguments")}</p>}
       {action.parameters.map((parameter) => (
         <ParameterField key={parameter.name} parameter={parameter} value={args[parameter.name]} issue={byName.get(parameter.name)}
           inTemplate={inTemplate} routes={routes} args={args} onCommit={(next) => set(parameter.name, next)} />
       ))}
       {extra.map((name) => (
-        <div key={name} className="flex items-center gap-1.5 text-2xs text-danger">
+        <div key={name} className="flex items-center gap-1.5 text-xs text-danger">
           <CircleAlert className="size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate">{t("action.extraArgument", {name})}</span>
           <button type="button" onClick={() => set(name, undefined)} className="shrink-0 rounded px-1 text-faint-foreground hover:bg-white/[0.06] hover:text-foreground">{t("action.removeArgument")}</button>
@@ -404,7 +404,7 @@ function ParameterField({parameter, value, issue, inTemplate, routes, args, onCo
       <div className="flex min-w-0 items-center gap-1.5">
         <span className={cn("truncate text-xs", missing ? "text-danger" : "text-muted-foreground")} title={parameter.displayName ? parameter.name : undefined}>{label}</span>
         {parameter.required && <span className={cn("text-xs", missing ? "text-danger" : "text-faint-foreground")} title={t("action.required")}>*</span>}
-        <span className="shrink-0 font-mono text-2xs text-faint-foreground">{parameter.type}</span>
+        <span className="shrink-0 font-mono text-xs text-faint-foreground">{parameter.type}</span>
         {value !== undefined && (
           <button type="button" aria-label={t("action.reset")} title={t("action.reset")} onClick={() => onCommit(undefined)} className="ml-auto shrink-0 text-faint-foreground hover:text-foreground">
             <RotateCcw className="size-3" />
@@ -426,15 +426,15 @@ function ParameterField({parameter, value, issue, inTemplate, routes, args, onCo
         )}
       </div>
       {(parameter.description || showDefault) && (
-        <p className="text-2xs leading-snug text-faint-foreground">
+        <p className="text-xs leading-snug text-faint-foreground">
           {parameter.description}
           {showDefault && <span className={cn(parameter.description && "ml-1")}>{t("action.default", {value: defaultText!})}</span>}
         </p>
       )}
       {dynamic === "$index" && (parameter.range?.minimum ?? 0) > 0 && !issue && (
-        <p className="flex items-start gap-1 text-2xs leading-snug text-warning"><TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{t("action.indexBelowMin", {min: parameter.range!.minimum!})}</p>
+        <p className="flex items-start gap-1 text-xs leading-snug text-warning"><TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{t("action.indexBelowMin", {min: parameter.range!.minimum!})}</p>
       )}
-      {issue && <p className="flex items-start gap-1 text-2xs leading-snug text-danger" data-testid="action-issue"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{issueText(t, issue, parameter)}</p>}
+      {issue && <p className="flex items-start gap-1 text-xs leading-snug text-danger" data-testid="action-issue"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{issueText(t, issue, parameter)}</p>}
     </div>
   );
 }
@@ -572,7 +572,7 @@ function OptionsPicker({parameter, args, value, placeholder, onCommit}: {
     return (
       <div className="min-w-0 space-y-1">
         <TextInput value={value ?? ""} placeholder={placeholder} onCommit={(next) => onCommit(next === "" ? undefined : next)} />
-        {note && <p className="text-2xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
+        {note && <p className="text-xs leading-snug text-faint-foreground" data-testid="options-note">{note}</p>}
       </div>
     );
   }
@@ -670,9 +670,9 @@ function JsonInput({value, placeholder, kind, onCommit}: {value: JsonValue | und
             setBad(true);
           }
         }}
-        className={cn("field w-full resize-y rounded-md px-2 py-1.5 font-mono text-2xs leading-relaxed text-foreground outline-none placeholder:text-faint-foreground", bad && "ring-1 ring-danger/60")}
+        className={cn("field w-full resize-y rounded-md px-2 py-1.5 font-mono text-xs leading-relaxed text-foreground outline-none placeholder:text-faint-foreground", bad && "ring-1 ring-danger/60")}
       />
-      {bad && <p className="flex items-center gap-1 text-2xs text-danger"><X className="size-3" />{t("action.badJson", {kind})}</p>}
+      {bad && <p className="flex items-center gap-1 text-xs text-danger"><X className="size-3" />{t("action.badJson", {kind})}</p>}
     </div>
   );
 }
@@ -690,14 +690,14 @@ function PlayerArgumentEditor({id, type, name, value, onCommit, routes, options,
   inTemplate?: boolean;
 }) {
   const t = useT(screens);
-  const label = <span className="mb-1 block text-2xs text-faint-foreground">{t("action.argument", {name})}</span>;
+  const label = <span className="mb-1 block text-xs text-faint-foreground">{t("action.argument", {name})}</span>;
   if (id === "screen.open") {
     return <div>{label}<Picker value={typeof value === "string" ? value : undefined} options={routes.map((route) => ({value: route, label: route}))} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.route")} /></div>;
   }
   if (id === "option.set") {
     const [key, number] = typeof value === "string" ? value.split("=") : ["", ""];
     return (
-      <div className="grid grid-cols-[1fr_72px] gap-1">
+      <div className="grid grid-cols-[1fr_4.5rem] gap-1">
         <Picker value={key || undefined} options={options.map((option) => ({value: option, label: option}))} allowCustom placeholder={t("action.option")} onCommit={(next) => onCommit(next ? `${next}=${number || 0}` : undefined)} />
         <NumberInput value={number === "" || number === undefined ? undefined : Number(number)} onCommit={(next) => key && onCommit(`${key}=${Math.round(next ?? 0)}`)} />
       </div>

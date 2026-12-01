@@ -127,14 +127,14 @@ function WhatsNewDialog({onClosed}: {onClosed(): void}) {
         {lines.length > 0 ? (
           <ul className="space-y-2.5">
             {lines.map((line, index) => (
-              <li key={index} className="flex gap-2.5 text-[13px] leading-snug text-foreground/90">
+              <li key={index} className="flex gap-2.5 text-sm leading-snug text-foreground/90">
                 <Check className="mt-0.5 size-3.5 shrink-0 text-success" />
                 {line}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-[13px] text-muted-foreground">{t("whatsNew.none")}</p>
+          <p className="text-sm text-muted-foreground">{t("whatsNew.none")}</p>
         )}
         <DialogFooter className="items-center gap-2 sm:justify-between">
           {notesPage ? (

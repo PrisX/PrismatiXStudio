@@ -3,7 +3,7 @@ import {useShallow} from "zustand/react/shallow";
 import {fs} from "@/lib/host/bridge";
 import {missingFiles, useProject} from "@/lib/project/store";
 import {catalogPath, type GameCatalog} from "@/lib/project-settings/game";
-import {useCompiledScreens} from "@/lib/screens/client";
+import {isRestrictedScreen, useCompiledScreens} from "@/lib/screens/client";
 import {listScreens, screenStatus, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
 import {importCanonical} from "@/lib/screens/import";
 import {isStudioDocument} from "@/lib/screens/model";
@@ -135,6 +135,10 @@ export function useGameFlowData(): FlowData {
           if (result.result?.document) {
             const imported = importCanonical(result.result.document, {seeds: result.result.seeds, documentIdentity: result.result.documentIdentity});
             info.buttons = stableKeys(navigationButtons(imported.document.nodes));
+          } else if (isRestrictedScreen(result.result)) {
+            // Not trusted: read once it is; no buttons known, and no error either.
+            info.buttons = [];
+            info.paused = true;
           } else {
             info.buttons = [];
             info.error = result.error ?? result.result?.diagnostics.find((item) => item.severity === "error")?.message ?? "compile";

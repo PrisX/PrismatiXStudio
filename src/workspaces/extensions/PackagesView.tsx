@@ -7,7 +7,9 @@ import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packa
 import {nativeFiles as nativeFileMessages} from "@/lib/i18n/messages/native-files";
 import {isTauri, pickFiles} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
-import {officialRegistry, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {PausedState} from "@/components/studio/paused-state";
+import {loadRegistry, officialRegistry, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
 import {Button} from "@/components/ui/button";
 import {Callout, IssueLine, TextButton} from "@/components/studio/form-bits";
 import {Picker, TextInput} from "@/components/studio/fields";
@@ -21,9 +23,11 @@ import {useMissingHere} from "./UserFiles";
 type Tab = "installed" | "explore";
 
 /** 共享擴充: installed packages (update, remove, verify) and the registry's Explore tab. */
-export function PackagesView({installed, loading, refresh, flow, onOpenExtension, focus}: {
+export function PackagesView({installed, loading, paused = false, refresh, flow, onOpenExtension, focus}: {
   installed: InstalledPackage[];
   loading: boolean;
+  /** The project is not trusted: the list was not read (lib/extensions/packages.ts loadInstalled). */
+  paused?: boolean;
   refresh(): void;
   flow: ReturnType<typeof useInstallFlow>;
   onOpenExtension(manifestRel: string): void;
@@ -31,6 +35,7 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
   focus?: {id: string; nonce: number};
 }) {
   const t = useT(messages);
+  const tc = useT(appBasics);
   const root = useProject((state) => state.root) ?? "";
   const [tab, setTab] = React.useState<Tab>("installed");
   const [registry, setRegistry] = React.useState<RegistryLocation | null>(null);
@@ -38,10 +43,9 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
   React.useEffect(() => {
     if (!root) return;
     let cancelled = false;
-    void packages.registry(root).then((value) => {
-      if (!cancelled) setRegistry(value);
-    }).catch(() => {
-      if (!cancelled) setRegistry({url: null, source: null});
+    // Not trusted: no registry is known, so Explore and the registry setting stay hidden (paused, not "off").
+    void loadRegistry(root).then((value) => {
+      if (!cancelled) setRegistry(value === "paused" ? null : value);
     });
     return () => {
       cancelled = true;
@@ -64,7 +68,7 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
         <PackageOpen className="size-4.5 shrink-0 text-cat-system" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium text-foreground">{t("view.title")}</h2>
-          <p className="truncate text-2xs text-faint-foreground">{t("dropHint")}</p>
+          <p className="truncate text-xs text-faint-foreground">{t("dropHint")}</p>
         </div>
         {hasRegistry && (
           <Segmented<Tab>
@@ -79,7 +83,9 @@ export function PackagesView({installed, loading, refresh, flow, onOpenExtension
         {isTauri() && <Button size="sm" variant="secondary" onClick={() => void pick()}><FileUp /> {t("installFile")}</Button>}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {current === "installed" ? (
+        {paused ? (
+          <PausedState message={tc("restricted.packages")} className="py-12" />
+        ) : current === "installed" ? (
           <Installed installed={installed} loading={loading} refresh={refresh} flow={flow} onOpenExtension={onOpenExtension}
             registry={registry} onRegistryChanged={() => setRegistryNonce((value) => value + 1)} />
         ) : (
@@ -198,7 +204,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
         : (
           <Callout tone="danger">
             <p>{t("verifyFailed", {count: verified.problems.length})}</p>
-            <ul className="mt-1 space-y-0.5 font-mono text-2xs">{verified.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5 font-mono text-xs">{verified.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
           </Callout>
         ))}
 
@@ -208,7 +214,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
         <div className="well rounded-lg px-4 py-6 text-center text-xs text-faint-foreground">{t("empty")}</div>
       ) : (
         <div className="well divide-y divide-white/[0.04] rounded-lg">
-          <div className="grid grid-cols-[minmax(0,1.4fr)_96px_minmax(0,1fr)_110px_auto] gap-3 px-3 py-1.5 text-2xs text-faint-foreground">
+          <div className="grid grid-cols-[minmax(0,1.4fr)_6rem_minmax(0,1fr)_6.875rem_auto] gap-3 px-3 py-1.5 text-xs text-faint-foreground">
             <span>{t("col.extension")}</span><span>{t("col.version")}</span><span>{t("col.source")}</span><span>{t("col.status")}</span><span />
           </div>
           {installed.map((item) => {
@@ -216,7 +222,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
             const newer = entry?.wanted && entry.wanted !== item.version ? entry.wanted : undefined;
             const latest = entry?.latest && entry.latest !== item.version && entry.latest !== newer ? entry.latest : undefined;
             return (
-              <div key={item.id} className="grid grid-cols-[minmax(0,1.4fr)_96px_minmax(0,1fr)_110px_auto] items-center gap-3 px-3 py-2">
+              <div key={item.id} className="grid grid-cols-[minmax(0,1.4fr)_6rem_minmax(0,1fr)_6.875rem_auto] items-center gap-3 px-3 py-2">
                 <button type="button" onClick={() => onOpenExtension(item.manifest)} className="min-w-0 text-left">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-mono text-xs text-foreground hover:underline">{item.id}</span>
@@ -227,18 +233,18 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                       </span>
                     )}
                   </span>
-                  <span className="block truncate text-2xs text-faint-foreground">
+                  <span className="block truncate text-xs text-faint-foreground">
                     {[...item.commands, ...item.actions].slice(0, 3).join(" · ") || (item.sides && !item.sides.includes("game") ? t("list.studioOnly") : "—")}
                   </span>
                 </button>
                 <span className="min-w-0">
                   <span className="block font-mono text-xs text-muted-foreground">{item.version}</span>
-                  {newer && <span className="block font-mono text-2xs text-blue">→ {newer}</span>}
-                  {!newer && latest && <span className="block font-mono text-2xs text-blue">→ {latest}</span>}
+                  {newer && <span className="block font-mono text-xs text-blue">→ {newer}</span>}
+                  {!newer && latest && <span className="block font-mono text-xs text-blue">→ {latest}</span>}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-2xs text-muted-foreground" title={item.source}>{sourceLabel(item.source)}</span>
-                  {item.range && <span className="block truncate font-mono text-2xs text-faint-foreground">{t("range", {range: item.range})}</span>}
+                  <span className="block truncate text-xs text-muted-foreground" title={item.source}>{sourceLabel(item.source)}</span>
+                  {item.range && <span className="block truncate font-mono text-xs text-faint-foreground">{t("range", {range: item.range})}</span>}
                 </span>
                 <span title={item.lock === "modified" ? t("lock.modified.hint") : undefined}><LockPill status={item.lock} /></span>
                 <span className="flex items-center justify-end gap-0.5">
@@ -251,7 +257,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                     <TextButton icon={Download} tone="primary" disabled={busy !== null} onClick={() => update(item, `^${latest}`)}
                       title={t("upgradeTo.hint", {version: latest, range: item.range ?? "—"})}>{t("upgradeTo", {version: latest})}</TextButton>
                   ) : entry ? (
-                    <span className="px-2 text-2xs text-faint-foreground">{t("upToDate")}</span>
+                    <span className="px-2 text-xs text-faint-foreground">{t("upToDate")}</span>
                   ) : (
                     <TextButton icon={RefreshCw} disabled={busy !== null} onClick={() => update(item)}>{t("update")}</TextButton>
                   )}
@@ -304,7 +310,7 @@ function RegistrySetting({registry, onChanged}: {registry: RegistryLocation | nu
         </div>
       )}
       {registry.url && !editing && (
-        <div className="flex flex-wrap items-center gap-2 text-2xs text-faint-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-faint-foreground">
           <Compass className="size-3.5" strokeWidth={1.75} />
           <span className="font-mono">{t("explore.from", {url: registry.url})}</span>
           {registry.source === "default" && <span>{t("explore.default")}</span>}
@@ -324,7 +330,7 @@ function RegistrySetting({registry, onChanged}: {registry: RegistryLocation | nu
             <Button size="sm" disabled={!/^https?:\/\/\S+$/u.test(value)} onClick={() => void save(value.trim())}>{t("explore.save")}</Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>{t("explore.cancel")}</Button>
           </div>
-          <p className="text-2xs leading-snug text-faint-foreground">{t("explore.registryHint", {url: officialRegistry})}</p>
+          <p className="text-xs leading-snug text-faint-foreground">{t("explore.registryHint", {url: officialRegistry})}</p>
           {error && <IssueLine level="error">{error}</IssueLine>}
         </div>
       )}
@@ -414,13 +420,13 @@ function Explore({registry, installed, flow, focus}: {
         ]} />
         {loading && <Loader2 className="size-3.5 animate-spin text-faint-foreground" />}
       </div>
-      <p className="font-mono text-2xs text-faint-foreground">{t("explore.from", {url: registry})}</p>
+      <p className="font-mono text-xs text-faint-foreground">{t("explore.from", {url: registry})}</p>
       {error && <IssueLine level="error">{error}</IssueLine>}
       {!loading && !error && results.length === 0 && (
         <div className="well flex items-center justify-center gap-2 rounded-lg px-4 py-6 text-xs text-faint-foreground"><Search className="size-3.5" />{t("explore.empty")}</div>
       )}
       {!error && results.length > 0 && shown.length === 0 && (
-        <p className="text-2xs text-faint-foreground">{t("explore.filteredOut", {side: t(`explore.side.${side}` as "explore.side.all")})}</p>
+        <p className="text-xs text-faint-foreground">{t("explore.filteredOut", {side: t(`explore.side.${side}` as "explore.side.all")})}</p>
       )}
       <div className="grid gap-2 md:grid-cols-2">
         {shown.map((result) => {
@@ -438,10 +444,10 @@ function Explore({registry, installed, flow, focus}: {
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-baseline gap-2">
                   <span className="truncate text-xs font-medium text-foreground">{result.displayName ?? result.id}</span>
-                  <span className="font-mono text-2xs text-faint-foreground">{result.latestVersion}</span>
+                  <span className="font-mono text-xs text-faint-foreground">{result.latestVersion}</span>
                 </div>
-                <p className="truncate font-mono text-2xs text-faint-foreground">{result.id}</p>
-                {result.description && <p className="line-clamp-2 text-2xs leading-snug text-muted-foreground">{result.description}</p>}
+                <p className="truncate font-mono text-xs text-faint-foreground">{result.id}</p>
+                {result.description && <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{result.description}</p>}
                 <div className="pt-0.5"><ExtensionBadges result={result} engine={engine} /></div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1" onClick={(event) => event.stopPropagation()}>

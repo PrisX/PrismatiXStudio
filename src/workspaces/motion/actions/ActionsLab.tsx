@@ -108,7 +108,7 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
         <span className="min-w-0 flex-1 truncate text-xs text-foreground">{t(`act.${name}` as "act.hop")}</span>
       </span>
       <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--blue)" : "oklch(1 0 0 / 0.4)"} />
-      <span className="font-mono text-[10px] text-faint-foreground">{name}</span>
+      <span className="font-mono text-xs text-faint-foreground">{name}</span>
     </button>
   );
 }
@@ -194,7 +194,7 @@ function ActTab() {
                 }} />
             )}
           </StageFrame>
-          {portrait && <p className="flex items-center gap-1.5 text-2xs text-warning"><Info className="size-3" />{t("actions.portraitNote")}</p>}
+          {portrait && <p className="flex items-center gap-1.5 text-xs text-warning"><Info className="size-3" />{t("actions.portraitNote")}</p>}
           <PreviewTransport clock={clock} duration={forever ? clockSpan : total} marks={forever ? [] : keyMarks}>
             {forever && (
               <button
@@ -208,7 +208,7 @@ function ActTab() {
             )}
           </PreviewTransport>
           <div className="well rounded-md px-3 py-2">
-            <div className="mb-1 flex items-center justify-between text-2xs text-faint-foreground">
+            <div className="mb-1 flex items-center justify-between text-xs text-faint-foreground">
               <span>{t(`actions.channel.${preset.channel}` as "actions.channel.x")}</span>
               <span className="font-mono tabular-nums">{t("actions.totalTime", {seconds: forever ? "∞" : total.toFixed(2)})}</span>
             </div>
@@ -224,7 +224,7 @@ function ActTab() {
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>
@@ -278,7 +278,7 @@ function ActTab() {
                 {value: "out", label: "out"}, {value: "inout", label: "inout"},
               ]} onChange={(value) => setEase(value as typeof easeName)} />
             </ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("actions.optionsHint", {ease: preset.ease || "outQuad / inQuad"})}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("actions.optionsHint", {ease: preset.ease || "outQuad / inQuad"})}</p>
           </Section>
         </PanelBody>
       </Panel>
@@ -332,18 +332,18 @@ function MoveTab() {
           <PreviewTransport clock={clock} duration={span} />
           <div className="grid grid-cols-2 gap-2">
             <div className="well rounded-md px-3 py-2">
-              <p className="mb-1 text-2xs text-faint-foreground">{t("actions.move.slotCurve")}</p>
+              <p className="mb-1 text-xs text-faint-foreground">{t("actions.move.slotCurve")}</p>
               <CurvePlot fn={(time) => approach(0, 1, slideRate, time)} from={0} to={span} playhead={Math.min(elapsed, span)} className="h-12 w-full" />
             </div>
             <div className="well rounded-md px-3 py-2">
-              <p className="mb-1 text-2xs text-faint-foreground">{t("actions.move.tweenCurve", {ease: easeName})}</p>
+              <p className="mb-1 text-xs text-faint-foreground">{t("actions.move.tweenCurve", {ease: easeName})}</p>
               <CurvePlot fn={(time) => ease(easeName, time)} playhead={Math.min(1, elapsed / Math.max(0.001, durationMs / 1000))} className="h-12 w-full" />
             </div>
           </div>
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>
@@ -356,7 +356,7 @@ function MoveTab() {
             <ControlRow label={t("actions.position")}>
               <Segmented value={to} options={(["left", "center", "right"] as const).map((slot) => ({value: slot, label: t(`position.${slot}`)}))} onChange={(slot) => setTo(slot)} />
             </ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("actions.move.slotHint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("actions.move.slotHint")}</p>
           </Section>
           <Section title={t("actions.move.tween")}>
             <ControlRow label="x"><NumberInput value={x} unit="px" onCommit={setX} placeholder="—" /></ControlRow>
@@ -366,7 +366,7 @@ function MoveTab() {
             <ControlRow label={t("actions.duration")}><NumberInput value={durationMs} min={0} step={50} unit="ms" onCommit={(value) => setDuration(value ?? 600)} /></ControlRow>
             <ControlRow label={t("actions.ease")}><EasePicker value={easeName} onCommit={(value) => setEase(value ?? "outCubic")} /></ControlRow>
             <ControlRow label={t("actions.wait")}><SwitchInput value={wait} onCommit={setWait} /></ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("actions.move.tweenHint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("actions.move.tweenHint")}</p>
           </Section>
         </PanelBody>
       </Panel>
@@ -408,7 +408,7 @@ function ShowTab() {
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>
@@ -420,7 +420,7 @@ function ShowTab() {
           <Section title={t("actions.show.mode")}>
             <Segmented value={mode} className="w-full" options={[{value: "show", label: "[show]"}, {value: "hide", label: "[hide]"}]} onChange={(value) => setMode(value as "show" | "hide")} />
             <ControlRow label={t("actions.show.transition")}><SwitchInput value={transition} onCommit={setTransition} /></ControlRow>
-            <p className="text-2xs leading-snug text-faint-foreground">{t("actions.show.hint")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{t("actions.show.hint")}</p>
           </Section>
         </PanelBody>
       </Panel>

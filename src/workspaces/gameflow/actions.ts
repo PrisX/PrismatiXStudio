@@ -5,6 +5,7 @@ import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
 import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
+import {isUntrustedError, showRestricted} from "@/lib/project/trust";
 import {setEntryScene} from "@/lib/flow/index-edit";
 import {manifestDefaults, patchManifest, patchSetting, settingOf} from "@/lib/project-settings/manifest";
 import {catalogPath, emptyCatalog, type GameCatalog} from "@/lib/project-settings/game";
@@ -30,6 +31,11 @@ function done(message: string) {
 }
 
 function fail(error: unknown) {
+  // Not trusted (copying a stock screen, converting one): the calm line with "Trust this project", not a failure.
+  if (isUntrustedError(error)) {
+    showRestricted();
+    return;
+  }
   toast.error(tr("toast.failed", {message: error instanceof Error ? error.message : String(error)}));
 }
 

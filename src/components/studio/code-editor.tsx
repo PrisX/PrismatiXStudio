@@ -38,7 +38,7 @@ export function scriptLanguage(path: string | null | undefined): CodeLanguage {
 const theme = EditorView.theme({
   "&": {
     height: "100%",
-    fontSize: "12px",
+    fontSize: "var(--text-sm)",
     color: "var(--foreground)",
     backgroundColor: "transparent",
   },
@@ -60,7 +60,7 @@ const theme = EditorView.theme({
   },
   ".cm-activeLineGutter": {backgroundColor: "transparent", color: "var(--muted-foreground)"},
   ".cm-activeLine": {backgroundColor: "oklch(1 0 0 / 0.025)"},
-  ".cm-lineNumbers .cm-gutterElement": {minWidth: "32px", fontVariantNumeric: "tabular-nums"},
+  ".cm-lineNumbers .cm-gutterElement": {minWidth: "2rem", fontVariantNumeric: "tabular-nums"},
   ".cm-foldPlaceholder": {backgroundColor: "oklch(1 0 0 / 0.08)", border: "none", color: "var(--muted-foreground)"},
   ".cm-tooltip": {
     backgroundColor: "var(--popover)",
@@ -71,7 +71,7 @@ const theme = EditorView.theme({
   ".cm-tooltip-autocomplete > ul > li[aria-selected]": {backgroundColor: "rgb(82 168 255 / 0.2)", color: "var(--foreground)"},
   ".cm-panels": {backgroundColor: "var(--glass-strong)", color: "var(--foreground)"},
   ".cm-panels.cm-panels-top": {borderBottom: "1px solid var(--border)"},
-  ".cm-search input, .cm-search button": {fontSize: "11px"},
+  ".cm-search input, .cm-search button": {fontSize: "var(--text-xs)"},
   ".cm-textfield": {backgroundColor: "var(--well)", border: "1px solid oklch(1 0 0 / 0.08)", borderRadius: "4px", color: "var(--foreground)"},
   ".cm-button": {backgroundImage: "none", backgroundColor: "oklch(1 0 0 / 0.07)", border: "none", borderRadius: "4px", color: "var(--foreground)"},
   ".cm-searchMatch": {backgroundColor: "oklch(0.83 0.13 80 / 0.25)"},
@@ -81,7 +81,7 @@ const theme = EditorView.theme({
   ".cm-diagnostic-error": {borderLeftColor: "var(--danger)"},
   ".cm-lintRange-warning": {backgroundImage: "none", textDecoration: "underline wavy var(--warning)"},
   ".cm-diagnostic-warning": {borderLeftColor: "var(--warning)"},
-  ".cm-diagnostic": {fontSize: "11px", padding: "4px 8px"},
+  ".cm-diagnostic": {fontSize: "var(--text-xs)", padding: "4px 8px"},
   ".cm-placeholder": {color: "var(--faint-foreground)"},
   ".cm-flash-line": {backgroundColor: "rgb(82 168 255 / 0.18)"},
 }, {dark: true});

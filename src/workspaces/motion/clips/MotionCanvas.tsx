@@ -227,7 +227,7 @@ export function MotionCanvas() {
         <ToolbarDivider />
         <IconButton icon={overflow ? Scan : Frame} label={overflow ? t("canvas.overflow.hide") : t("canvas.overflow.show")} active={overflow} onClick={() => setOverflow((value) => !value)} />
       </div>
-      <div className="absolute top-3 right-3 z-10 font-mono text-2xs tabular-nums text-faint-foreground">
+      <div className="absolute top-3 right-3 z-10 font-mono text-xs tabular-nums text-faint-foreground">
         {width} × {height} · {Math.round(scale * 100)}%
       </div>
       <div ref={ref} className="well relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md">

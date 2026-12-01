@@ -97,7 +97,7 @@ function TrackLane({track, duration, width, playhead, selected, onSelectKey}: {
           className={cn("absolute top-1/2 flex size-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center", selected === index ? "text-blue" : "text-cat-stage")}
           style={{left: laneLeft + key.time * scale}}
         >
-          <span className={cn("block size-[9px] rotate-45 rounded-[2px] border border-current", selected === index ? "bg-blue" : "bg-current/35")} />
+          <span className={cn("block size-[0.5625rem] rotate-45 rounded-[2px] border border-current", selected === index ? "bg-blue" : "bg-current/35")} />
         </button>
       ))}
       <span className="pointer-events-none absolute top-0 bottom-0 w-px bg-blue/70" style={{left: laneLeft + Math.min(playhead, duration) * scale}} />
@@ -149,10 +149,10 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
           <label className="block space-y-1.5">
             <span className="text-xs text-muted-foreground">{t("new.name")}</span>
             <input autoFocus value={name} placeholder={id} spellCheck={false} onChange={(event) => setName(event.target.value)} className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")} />
-            <p className={cn("text-2xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? rel}</p>
+            <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? rel}</p>
           </label>
           <SwitchInput value={loop} onCommit={setLoop} label={t("clip.loop")} />
-          <p className="text-2xs text-faint-foreground">{t("timelines.registerNote")}</p>
+          <p className="text-xs text-faint-foreground">{t("timelines.registerNote")}</p>
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={busy}>{t("action.cancel")}</Button>
@@ -230,20 +230,20 @@ function TimelineEditor({path}: {path: string}) {
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
           <PreviewTransport clock={clock} duration={duration} marks={doc.markers.map((marker) => marker.time)} />
           <div className="well min-h-0 flex-1 overflow-y-auto rounded-md">
-            <div className="grid grid-cols-[220px_minmax(0,1fr)]">
-              <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-2xs text-faint-foreground"><Flag className="size-3" />{t("timelines.markers")}</div>
+            <div className="grid grid-cols-[13.75rem_minmax(0,1fr)]">
+              <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-xs text-faint-foreground"><Flag className="size-3" />{t("timelines.markers")}</div>
               <div ref={laneHost} className="hairline-b relative h-8">
                 {doc.markers.map((marker, index) => (
-                  <span key={index} title={`${marker.name} · ${marker.time}s`} className="absolute top-1 bottom-1 max-w-32 truncate rounded-r-[4px] border-l-2 border-cat-flow bg-cat-flow/10 pr-1.5 pl-1 text-[10px] text-cat-flow"
+                  <span key={index} title={`${marker.name} · ${marker.time}s`} className="absolute top-1 bottom-1 max-w-32 truncate rounded-r-[4px] border-l-2 border-cat-flow bg-cat-flow/10 pr-1.5 pl-1 text-xs text-cat-flow"
                     style={{left: laneLeft + (marker.time / duration) * (laneWidth - laneLeft * 2)}}>{marker.name}</span>
                 ))}
               </div>
               {doc.nested.length > 0 && (
                 <>
-                  <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-2xs text-faint-foreground"><Layers className="size-3" />{t("timelines.nested")}</div>
+                  <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-xs text-faint-foreground"><Layers className="size-3" />{t("timelines.nested")}</div>
                   <div className="hairline-b relative h-8">
                     {doc.nested.map((nested, index) => (
-                      <span key={index} className="absolute top-1.5 bottom-1.5 max-w-48 truncate rounded-[4px] bg-cat-system/15 px-1.5 text-[10px] leading-5 text-cat-system"
+                      <span key={index} className="absolute top-1.5 bottom-1.5 max-w-48 truncate rounded-[4px] bg-cat-system/15 px-1.5 text-xs leading-5 text-cat-system"
                         style={{left: laneLeft + (nested.start / duration) * (laneWidth - laneLeft * 2)}}>
                         {typeof nested.clip === "string" ? basename(nested.clip) : basename(String((nested.clip as {path?: string})?.path ?? "clip"))} ×{nested.speed}
                       </span>
@@ -259,8 +259,8 @@ function TimelineEditor({path}: {path: string}) {
                       setSelectedTrack(index);
                       setSelectedKey(null);
                     }} className={cn("hairline-b flex h-8 min-w-0 flex-col items-start justify-center px-2 text-left", selectedTrack === index ? "bg-blue/10" : "hover:bg-white/[0.04]")}>
-                      <span className="w-full truncate font-mono text-[11px] text-foreground">{trackLabel(item)}</span>
-                      <span className="w-full truncate font-mono text-[10px] text-faint-foreground">{current === undefined ? "—" : typeof current === "number" ? current.toFixed(3) : JSON.stringify(current)}</span>
+                      <span className="w-full truncate font-mono text-xs text-foreground">{trackLabel(item)}</span>
+                      <span className="w-full truncate font-mono text-xs text-faint-foreground">{current === undefined ? "—" : typeof current === "number" ? current.toFixed(3) : JSON.stringify(current)}</span>
                     </button>
                     <div className={cn("hairline-b", selectedTrack === index && "bg-blue/[0.04]")}>
                       <TrackLane track={item} duration={duration} width={laneWidth} playhead={playhead} selected={selectedTrack === index ? selectedKey : null}
@@ -280,7 +280,7 @@ function TimelineEditor({path}: {path: string}) {
           <StoryLine line={timelineLine(rel(path), {await: !doc.loop})} />
         </div>
       </Panel>
-      <Panel className="w-[272px] xl:w-[340px] shrink-0">
+      <Panel className="w-[17rem] xl:w-[21.25rem] shrink-0">
         <PanelHeader title={t("actions.controls")}>
           <IconButton icon={RefreshCw} label={t("clip.recheck")} onClick={() => commit({...doc})} />
         </PanelHeader>
@@ -299,7 +299,7 @@ function TimelineEditor({path}: {path: string}) {
                 keys: [{time: 0, value: 1, curve: "linear"}, {time: doc.duration, value: 1, curve: "linear"}]};
               commit({...doc, tracks: [...doc.tracks, next]});
               setSelectedTrack(doc.tracks.length);
-            }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+            }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
               <Plus className="size-3" /> {t("timelines.addTrack")}
             </button>
           }>
@@ -324,7 +324,7 @@ function TimelineEditor({path}: {path: string}) {
                 </Field>
                 <div className="space-y-1">
                   {track.keys.map((item, index) => (
-                    <div key={index} className={cn("grid grid-cols-[60px_minmax(0,1fr)_86px_20px] items-center gap-1 rounded-md p-0.5", selectedKey === index && "bg-blue/10")}>
+                    <div key={index} className={cn("grid grid-cols-[3.75rem_minmax(0,1fr)_5.375rem_1.25rem] items-center gap-1 rounded-md p-0.5", selectedKey === index && "bg-blue/10")}>
                       <NumberInput value={item.time} min={0} step={0.05} className="h-6" onCommit={(time) => {
                         if (time === undefined) return;
                         const keys = track.keys.map((existing, position) => (position === index ? {...existing, time} : existing)).sort((a, b) => a.time - b.time);
@@ -344,7 +344,7 @@ function TimelineEditor({path}: {path: string}) {
                     const value = sampleTimelineTrack(track, time) ?? 0;
                     const keys = [...track.keys.filter((item) => Math.abs(item.time - time) > 1e-6), {time, value, curve: "linear" as TimelineCurve}].sort((a, b) => a.time - b.time);
                     updateTrack(selectedTrack, {...track, keys});
-                  }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+                  }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
                     <Plus className="size-3" /> {t("timelines.keyAtPlayhead", {time: playhead.toFixed(2)})}
                   </button>
                   <IconButton icon={Trash2} label={t("timelines.deleteTrack")} tone="danger" className="ml-auto" onClick={() => {
@@ -352,16 +352,16 @@ function TimelineEditor({path}: {path: string}) {
                     setSelectedTrack(null);
                   }} />
                 </div>
-                {key && <p className="text-2xs text-faint-foreground">{t("timelines.keyHint")}</p>}
+                {key && <p className="text-xs text-faint-foreground">{t("timelines.keyHint")}</p>}
               </>
-            ) : <p className="text-2xs text-faint-foreground">{t("timelines.pickTrack")}</p>}
+            ) : <p className="text-xs text-faint-foreground">{t("timelines.pickTrack")}</p>}
           </Section>
           <Section title={t("timelines.markers")} defaultOpen={doc.markers.length > 0} actions={
             <button type="button" onClick={() => commit({...doc, markers: [...doc.markers, {...(doc.kind === "timeline" ? {id: `marker-${doc.markers.length + 1}`} : {}), time: Math.round(playhead * 1000) / 1000, name: `marker-${doc.markers.length + 1}`, payload: {}}]})}
-              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-2xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"><Plus className="size-3" /> {t("timelines.addMarker")}</button>
+              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"><Plus className="size-3" /> {t("timelines.addMarker")}</button>
           }>
             {doc.markers.map((marker, index) => (
-              <div key={index} className="grid grid-cols-[60px_minmax(0,1fr)_minmax(0,1fr)_20px] items-center gap-1">
+              <div key={index} className="grid grid-cols-[3.75rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] items-center gap-1">
                 <NumberInput value={marker.time} min={0} step={0.05} className="h-6" onCommit={(time) => time !== undefined && commit({...doc, markers: doc.markers.map((item, position) => (position === index ? {...item, time} : item))})} />
                 <TextInput value={marker.name} className="h-6" onCommit={(name) => commit({...doc, markers: doc.markers.map((item, position) => (position === index ? {...item, name, ...(doc.kind === "timeline" && identifierPattern.test(name) && item.id === item.name ? {id: name} : {})} : item))})} />
                 <JsonInput value={marker.payload as JsonValue} onCommit={(payload) => payload && typeof payload === "object" && !Array.isArray(payload) &&
@@ -373,7 +373,7 @@ function TimelineEditor({path}: {path: string}) {
           </Section>
           <Section title={t("timelines.nested")} defaultOpen={doc.nested.length > 0}>
             {doc.nested.map((nested, index) => (
-              <div key={index} className="grid grid-cols-[60px_minmax(0,1fr)_60px_20px] items-center gap-1">
+              <div key={index} className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem_1.25rem] items-center gap-1">
                 <NumberInput value={nested.start} min={0} step={0.05} unit="s" className="h-6" onCommit={(start) => start !== undefined && commit({...doc, nested: doc.nested.map((item, position) => (position === index ? {...item, start} : item))})} />
                 <JsonInput value={nested.clip} onCommit={(clip) => commit({...doc, nested: doc.nested.map((item, position) => (position === index ? {...item, clip} : item))})} />
                 <NumberInput value={nested.speed} min={0.01} step={0.05} unit="×" className="h-6" onCommit={(speed) => speed && commit({...doc, nested: doc.nested.map((item, position) => (position === index ? {...item, speed} : item))})} />
@@ -381,12 +381,12 @@ function TimelineEditor({path}: {path: string}) {
                   className="flex size-5 items-center justify-center rounded text-faint-foreground hover:text-danger"><X className="size-3" /></button>
               </div>
             ))}
-            <p className="text-2xs leading-snug text-faint-foreground">{doc.kind === "timeline" ? t("timelines.nestedHintTimeline") : t("timelines.nestedHintAnim")}</p>
+            <p className="text-xs leading-snug text-faint-foreground">{doc.kind === "timeline" ? t("timelines.nestedHintTimeline") : t("timelines.nestedHintAnim")}</p>
           </Section>
           {sdk.diagnostics.length > 0 && (
             <Section title={t("clip.checks")}>
               {sdk.diagnostics.map((diagnostic, index) => (
-                <p key={index} className="text-2xs leading-snug text-danger">{diagnostic.message}{diagnostic.details ? ` — ${diagnostic.details}` : ""} <span className="font-mono text-faint-foreground">{diagnostic.code}</span></p>
+                <p key={index} className="text-xs leading-snug text-danger">{diagnostic.message}{diagnostic.details ? ` — ${diagnostic.details}` : ""} <span className="font-mono text-faint-foreground">{diagnostic.code}</span></p>
               ))}
             </Section>
           )}

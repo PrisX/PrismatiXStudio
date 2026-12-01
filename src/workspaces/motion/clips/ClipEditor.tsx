@@ -148,7 +148,7 @@ export function ClipEditor() {
             <StoryLine line={motionLine(rel(path), {await: !doc.loop})} hint={t("copy.where")} />
           </div>
         </Panel>
-        <Panel className="w-[248px] xl:w-[300px] shrink-0">
+        <Panel className="w-[15.5rem] xl:w-[18.75rem] shrink-0">
           <Inspector />
         </Panel>
       </div>
@@ -171,7 +171,7 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
         title={clipCount > 0 ? t("clips.pick") : t("clips.emptyTitle")}
         description={t("clips.emptyDescription")}
       >
-        <div className="mt-2 grid w-[560px] max-w-full grid-cols-2 gap-2">
+        <div className="mt-2 grid w-[35rem] max-w-full grid-cols-2 gap-2">
           {templateIds.filter((id) => id !== "empty").map((id) => (
             <button
               key={id}
@@ -181,7 +181,7 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
             >
               <span>
                 <span className="block text-xs font-semibold text-foreground">{t(`template.${id}`)}</span>
-                <span className="block text-2xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>
+                <span className="block text-xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>
               </span>
             </button>
           ))}

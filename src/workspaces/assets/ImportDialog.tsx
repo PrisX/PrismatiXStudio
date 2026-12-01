@@ -28,6 +28,7 @@ import {CategoryGlyph} from "./bits";
 import {assetsHistory, recordChosenCategories, trashedFiles, useAssetDialogs, type ImportRequest} from "./actions";
 import {useAssetsModel} from "./data";
 import {useAssetsUi} from "./state";
+import {useUiScale} from "@/lib/ui-scale";
 
 type Stage = "choose" | "scanning" | "review" | "importing" | "done";
 
@@ -239,12 +240,15 @@ export function ImportDialog({request}: {request: ImportRequest}) {
   };
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({count: shown.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW, overscan: 10});
+  // Rows are ROW px at 100 %, in rem on screen.
+  const scale = useUiScale((state) => state.scale);
+  const virtualizer = useVirtualizer({count: shown.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW * scale, overscan: 10});
+  useEffect(() => virtualizer.measure(), [scale, virtualizer]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && stage !== "importing" && close()}>
       <DialogContent
-        className="glass-strong flex h-[min(760px,88vh)] max-w-5xl flex-col gap-0 border-white/10 bg-popover p-0 sm:max-w-5xl"
+        className="glass-strong flex h-[min(47.5rem,88vh)] max-w-5xl flex-col gap-0 border-white/10 bg-popover p-0 sm:max-w-5xl"
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
@@ -267,7 +271,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
             <div className="flex w-full max-w-lg flex-col items-center gap-3 rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-6 py-10 text-center">
               <Download className="size-6 text-muted-foreground" strokeWidth={1.5} />
               <p className="text-sm text-foreground">{t("import.dropHere")}</p>
-              <p className="max-w-sm text-2xs leading-relaxed text-faint-foreground">{t("import.dropHint")}</p>
+              <p className="max-w-sm text-xs leading-relaxed text-faint-foreground">{t("import.dropHint")}</p>
               <div className="mt-2 flex gap-2">
                 <Button size="sm" onClick={() => void choose(false)}><FilePlus2 /> {t("import.chooseFiles")}</Button>
                 <Button size="sm" variant="secondary" onClick={() => void choose(true)}><FolderPlus /> {t("import.chooseFolder")}</Button>
@@ -292,14 +296,14 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                 <p className="text-xs font-medium text-muted-foreground">{t("import.sorted")}</p>
                 <button type="button" onClick={() => setFilter("all")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "all" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05]")}>
                   <span className="flex-1">{t("import.allFiles")}</span>
-                  <span className="font-mono text-2xs text-faint-foreground">{items.length}</span>
+                  <span className="font-mono text-xs text-faint-foreground">{items.length}</span>
                 </button>
                 {counts.map(({category, count}) => (
                   <div key={category} className={cn("rounded-md", filter === category && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}>
                     <button type="button" onClick={() => setFilter(category)} className={cn("flex w-full items-center gap-2 rounded-md px-2 pt-1.5 text-left text-xs", filter === category ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
                       <CategoryGlyph category={category} />
                       <span className="flex-1">{t(`category.${category}`)}</span>
-                      <span className="font-mono text-2xs text-faint-foreground">{count}</span>
+                      <span className="font-mono text-xs text-faint-foreground">{count}</span>
                     </button>
                     {options.targetFolder === undefined && (
                       <div className="px-2 pt-1 pb-1.5 pl-7">
@@ -308,9 +312,9 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                           options={folders}
                           allowCustom
                           onCommit={(value) => value && setOptions({...options, destinations: {...options.destinations, [category]: value.replace(/\/+$/u, "")}})}
-                          className="h-6 font-mono text-2xs"
+                          className="h-6 font-mono text-xs"
                         />
-                        {registrations.has(category) && <p className="mt-1 text-2xs leading-snug text-muted-foreground">{t("import.willRegister", {category})}</p>}
+                        {registrations.has(category) && <p className="mt-1 text-xs leading-snug text-muted-foreground">{t("import.willRegister", {category})}</p>}
                       </div>
                     )}
                   </div>
@@ -319,29 +323,29 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                   <button type="button" onClick={() => setFilter("duplicates")} className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs", filter === "duplicates" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05]")}>
                     <Copy className="size-3.5 text-warning" strokeWidth={1.75} />
                     <span className="flex-1">{t("import.duplicates")}</span>
-                    <span className="font-mono text-2xs text-faint-foreground">{duplicates}</span>
+                    <span className="font-mono text-xs text-faint-foreground">{duplicates}</span>
                   </button>
                 )}
               </div>
               <div className="hairline-t space-y-2.5 pt-3">
                 <label className="flex items-start gap-2 text-xs text-muted-foreground">
                   <Switch checked={options.keepFolders} onCheckedChange={(value) => setOptions({...options, keepFolders: value})} className="mt-0.5" />
-                  <span><span className="text-foreground">{t("import.keepFolders")}</span><span className="block text-2xs text-faint-foreground">{t("import.keepFoldersHint")}</span></span>
+                  <span><span className="text-foreground">{t("import.keepFolders")}</span><span className="block text-xs text-faint-foreground">{t("import.keepFoldersHint")}</span></span>
                 </label>
                 <label className="flex items-start gap-2 text-xs text-muted-foreground">
                   <Switch checked={options.normalize} onCheckedChange={(value) => setOptions({...options, normalize: value})} className="mt-0.5" />
-                  <span><span className="text-foreground">{t("import.normalize")}</span><span className="block text-2xs text-faint-foreground">{t("import.normalizeHint")}</span></span>
+                  <span><span className="text-foreground">{t("import.normalize")}</span><span className="block text-xs text-faint-foreground">{t("import.normalizeHint")}</span></span>
                 </label>
                 <label className="flex items-start gap-2 text-xs text-muted-foreground">
                   <Switch checked={options.skipDuplicates} onCheckedChange={(value) => setOptions({...options, skipDuplicates: value})} className="mt-0.5" />
-                  <span><span className="text-foreground">{t("import.skipDuplicates")}</span><span className="block text-2xs text-faint-foreground">{t("import.skipDuplicatesHint")}</span></span>
+                  <span><span className="text-foreground">{t("import.skipDuplicates")}</span><span className="block text-xs text-faint-foreground">{t("import.skipDuplicatesHint")}</span></span>
                 </label>
               </div>
-              {!factsDone && <p className="flex items-center gap-1.5 text-2xs text-faint-foreground"><Loader2 className="size-3 animate-spin" /> {t("import.reading")}</p>}
-              {truncated && <p className="text-2xs text-warning">{t("import.truncated")}</p>}
+              {!factsDone && <p className="flex items-center gap-1.5 text-xs text-faint-foreground"><Loader2 className="size-3 animate-spin" /> {t("import.reading")}</p>}
+              {truncated && <p className="text-xs text-warning">{t("import.truncated")}</p>}
             </aside>
             <div className="flex min-w-0 flex-1 flex-col">
-              <div className="hairline-b grid h-8 shrink-0 grid-cols-[24px_minmax(0,1.4fr)_150px_minmax(0,1fr)] items-center gap-3 px-3 text-2xs text-faint-foreground">
+              <div className="hairline-b grid h-8 shrink-0 grid-cols-[1.5rem_minmax(0,1.4fr)_9.375rem_minmax(0,1fr)] items-center gap-3 px-3 text-xs text-faint-foreground">
                 <Checkbox
                   checked={shown.length > 0 && shown.every((item) => item.include) ? true : shown.some((item) => item.include) ? "indeterminate" : false}
                   onCheckedChange={(value) => {
@@ -363,13 +367,13 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                     return (
                       <div
                         key={item.id}
-                        className={cn("absolute left-0 grid w-full grid-cols-[24px_minmax(0,1.4fr)_150px_minmax(0,1fr)] items-center gap-3 px-3 text-xs", skipped && "opacity-45")}
-                        style={{top: row.start, height: ROW}}
+                        className={cn("absolute left-0 grid w-full grid-cols-[1.5rem_minmax(0,1.4fr)_9.375rem_minmax(0,1fr)] items-center gap-3 px-3 text-xs", skipped && "opacity-45")}
+                        style={{top: row.start, height: `${ROW / 16}rem`}}
                       >
                         <Checkbox checked={item.include} onCheckedChange={(value) => setItems((list) => list.map((entry) => (entry.id === item.id ? {...entry, include: value === true} : entry)))} />
                         <span className="flex min-w-0 items-center gap-1.5" title={item.rel}>
                           <span className="truncate text-foreground">{item.name}</span>
-                          {item.folders.length > 0 && <span className="truncate text-2xs text-faint-foreground">{item.folders.join("/")}</span>}
+                          {item.folders.length > 0 && <span className="truncate text-xs text-faint-foreground">{item.folders.join("/")}</span>}
                           {item.duplicate && <span title={t("import.duplicateOf", {path: item.duplicate.rel})}><Pill tone="warning">{item.duplicate.exact ? t("import.same") : t("import.dup")}</Pill></span>}
                         </span>
                         <span className="flex min-w-0 items-center gap-1" title={describe(item.auto.reason)}>
@@ -378,12 +382,12 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                             value={item.category}
                             onCommit={(value) => value && setCategory([item.id], value as LibraryCategory)}
                             options={categoriesForKind(item.kind).map((category) => ({value: category, label: t(`category.${category}`)}))}
-                            className="h-6 min-w-0 flex-1 text-2xs"
+                            className="h-6 min-w-0 flex-1 text-xs"
                           />
                           {item.category === item.auto.category && item.auto.reason.kind !== "type" && <Sparkles className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
                         </span>
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate font-mono text-2xs text-muted-foreground" title={planned?.destination}>{planned?.destination ?? "—"}</span>
+                          <span className="truncate font-mono text-xs text-muted-foreground" title={planned?.destination}>{planned?.destination ?? "—"}</span>
                           {planned?.renamed && <Pill tone="neutral">{t("import.renamed")}</Pill>}
                         </span>
                       </div>
@@ -392,14 +396,14 @@ export function ImportDialog({request}: {request: ImportRequest}) {
                 </div>
               </div>
               {filter !== "all" && filter !== "duplicates" && shown.length > 1 && (
-                <div className="hairline-t flex items-center gap-2 px-3 py-1.5 text-2xs text-muted-foreground">
+                <div className="hairline-t flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
                   <span>{t("import.moveShown", {count: shown.length})}</span>
                   <Picker
                     value={undefined}
                     placeholder={t("import.chooseCategory")}
                     onCommit={(value) => value && setCategory(shown.map((item) => item.id), value as LibraryCategory)}
                     options={libraryCategories.map((category) => ({value: category, label: t(`category.${category}`)}))}
-                    className="h-6 w-40 text-2xs"
+                    className="h-6 w-40 text-xs"
                   />
                 </div>
               )}
@@ -410,7 +414,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
         {stage === "importing" && progress && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-16">
             <Progress value={progress.total > 0 ? (progress.done / progress.total) * 100 : 0} className="h-1.5 w-full max-w-md" />
-            <p className="font-mono text-2xs text-muted-foreground tabular-nums">
+            <p className="font-mono text-xs text-muted-foreground tabular-nums">
               {t("import.progress", {done: progress.done, total: progress.total, bytes: formatBytes(progress.bytes), totalBytes: formatBytes(progress.totalBytes)})}
             </p>
           </div>
@@ -420,12 +424,12 @@ export function ImportDialog({request}: {request: ImportRequest}) {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-10 text-center">
             <div className="flex size-10 items-center justify-center rounded-full bg-success/15"><Check className="size-5 text-success" /></div>
             <p className="text-sm text-foreground">{t("import.doneCount", {count: result.imported.length})}</p>
-            {result.renamed > 0 && <p className="text-2xs text-muted-foreground">{t("import.doneRenamed", {count: result.renamed})}</p>}
-            {plan.registrations.length > 0 && <p className="text-2xs text-muted-foreground">{t("import.doneRegistered", {folders: plan.registrations.map((entry) => entry.folder).join(", ")})}</p>}
+            {result.renamed > 0 && <p className="text-xs text-muted-foreground">{t("import.doneRenamed", {count: result.renamed})}</p>}
+            {plan.registrations.length > 0 && <p className="text-xs text-muted-foreground">{t("import.doneRegistered", {folders: plan.registrations.map((entry) => entry.folder).join(", ")})}</p>}
             {result.failed.length > 0 && (
               <div className="well max-h-32 w-full max-w-lg overflow-y-auto rounded-md p-2 text-left">
-                <p className="mb-1 flex items-center gap-1.5 text-2xs text-danger"><CircleAlert className="size-3" /> {t("import.failed", {count: result.failed.length})}</p>
-                {result.failed.slice(0, 50).map((failure) => <p key={failure.name} className="truncate font-mono text-2xs text-muted-foreground">{failure.name}: {failure.error}</p>)}
+                <p className="mb-1 flex items-center gap-1.5 text-xs text-danger"><CircleAlert className="size-3" /> {t("import.failed", {count: result.failed.length})}</p>
+                {result.failed.slice(0, 50).map((failure) => <p key={failure.name} className="truncate font-mono text-xs text-muted-foreground">{failure.name}: {failure.error}</p>)}
               </div>
             )}
           </div>
@@ -433,7 +437,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
 
         <DialogFooter className="hairline-t items-center px-5 py-3">
           {stage === "review" && (
-            <p className="mr-auto font-mono text-2xs text-faint-foreground tabular-nums">{t("import.summary", {count: plan.items.length, bytes: formatBytes(plan.bytes)})}</p>
+            <p className="mr-auto font-mono text-xs text-faint-foreground tabular-nums">{t("import.summary", {count: plan.items.length, bytes: formatBytes(plan.bytes)})}</p>
           )}
           {stage === "importing" ? (
             <Button variant="ghost" onClick={() => (signal.current.cancelled = true)}>{t("action.cancel")}</Button>

@@ -11,6 +11,7 @@ import {locateEngine, useEngineMissing} from "@/lib/engine-missing";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
+import {cn} from "@/lib/utils";
 
 // Where the engine is: the setting on Home (before any project is open) and
 // the dialog Play, Check and Ship open when no engine can be found
@@ -40,7 +41,7 @@ function EngineLocationField({open, found, onSaved}: {open: boolean; found?: str
     <Field
       label={tp("prefs.engineRoot")}
       stacked
-      hint={found === undefined ? undefined : <span className="font-mono break-all">{found ? t("home.engine", {path: found}) : t("home.engineMissing")}</span>}
+      hint={tp("prefs.engineRoot.hint")}
     >
       <div className="flex gap-1.5">
         <TextInput value={value} mono placeholder={tp("prefs.engineRoot.auto")} onCommit={(next) => void save(next.trim())} />
@@ -53,6 +54,12 @@ function EngineLocationField({open, found, onSaved}: {open: boolean; found?: str
           </Button>
         )}
       </div>
+      {/* Which engine was found is the answer this dialog gives: on screen, not behind the info mark. */}
+      {found !== undefined && (
+        <p className={cn("selectable mt-1.5 font-mono text-xs break-all", found ? "text-muted-foreground" : "text-warning")}>
+          {found ? t("home.engine", {path: found}) : t("home.engineMissing")}
+        </p>
+      )}
     </Field>
   );
 }
@@ -108,7 +115,7 @@ export function EngineMissingDialog() {
         <details className="group text-xs text-muted-foreground">
           <summary className="cursor-pointer select-none text-faint-foreground hover:text-muted-foreground">{t("engine.missing.other")}</summary>
           <p className="mt-1.5">{t("engine.missing.install")}</p>
-          <code className="selectable mt-1 block rounded-md bg-white/[0.05] px-2 py-1 font-mono text-2xs text-foreground">pnpm install</code>
+          <code className="selectable mt-1 block rounded-md bg-white/[0.05] px-2 py-1 font-mono text-xs text-foreground">pnpm install</code>
         </details>
         <DialogFooter>
           <Button variant="secondary" onClick={() => setOpen(false)}>{t("action.close")}</Button>

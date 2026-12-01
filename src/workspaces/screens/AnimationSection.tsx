@@ -129,7 +129,7 @@ function TransitionEditor({edit, prop, label, phase, onPreview, extra}: {
           <div className="grid grid-cols-2 gap-1.5">
             <NumberInput value={typeof value.scale === "number" ? value.scale : undefined} placeholder="1" unit={t("animation.scale")} min={0} max={10} step={0.05}
               onCommit={(next) => set({scale: next === undefined || next === 1 ? undefined : next})} />
-            <label className="flex items-center gap-2 text-2xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <SwitchInput value={value.fade !== false} onCommit={(fade) => set({fade: fade ? undefined : false})} />
               {t("animation.fade")}
             </label>
@@ -169,7 +169,7 @@ function PresetGallery({nodes, editable}: {nodes: StudioNode[]; editable: boolea
                 )}
               >
                 <PresetThumbnail preset={preset} playing={hovered === preset.id || current === preset.id} />
-                <span className={cn("truncate px-0.5 text-2xs", current === preset.id ? "text-foreground" : "text-muted-foreground")}>{t(`motion.preset.${preset.id}`)}</span>
+                <span className={cn("truncate px-0.5 text-xs", current === preset.id ? "text-foreground" : "text-muted-foreground")}>{t(`motion.preset.${preset.id}`)}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-56">{t(`motion.preset.${preset.id}.hint`)}</TooltipContent>
@@ -182,7 +182,7 @@ function PresetGallery({nodes, editable}: {nodes: StudioNode[]; editable: boolea
 
 function Warning({children}: {children: ReactNode}) {
   return (
-    <p className="flex gap-1.5 text-2xs leading-relaxed text-warning">
+    <p className="flex gap-1.5 text-xs leading-relaxed text-warning">
       <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
       <span>{children}</span>
     </p>
@@ -190,7 +190,7 @@ function Warning({children}: {children: ReactNode}) {
 }
 
 function SubHeading({children}: {children: ReactNode}) {
-  return <p className="pt-1 text-2xs font-medium tracking-wide text-faint-foreground uppercase">{children}</p>;
+  return <p className="pt-1 text-xs font-medium tracking-wide text-faint-foreground uppercase">{children}</p>;
 }
 
 /** The screen's own enter/exit moves this control too (it or a parent is the target): say so. */
@@ -211,7 +211,7 @@ function ScreenClipNotes({moving}: {moving: ReturnType<typeof clipsMoving>}) {
   return (
     <div className="space-y-1 rounded-md bg-blue/[0.06] p-2 ring-1 ring-blue/15 ring-inset">
       {moving.map(({phase, clip, effect}) => (
-        <p key={phase} className="flex gap-1.5 text-2xs leading-relaxed text-muted-foreground">
+        <p key={phase} className="flex gap-1.5 text-xs leading-relaxed text-muted-foreground">
           <Clapperboard className="mt-px size-3 shrink-0 text-blue" strokeWidth={1.75} />
           <span>{t(phase === "enter" ? "screenMotion.note.enter" : "screenMotion.note.exit", {
             verb: effect ? t(`screenMotion.verb.${phase}.${effect.kind}` as "screenMotion.verb.enter.fade") : t("screenMotion.verb.custom"),
@@ -219,7 +219,7 @@ function ScreenClipNotes({moving}: {moving: ReturnType<typeof clipsMoving>}) {
           })}</span>
         </p>
       ))}
-      <button type="button" onClick={open} className="ml-[18px] text-2xs text-blue hover:underline">{t("screenMotion.note.link")}</button>
+      <button type="button" onClick={open} className="ml-[1.125rem] text-xs text-blue hover:underline">{t("screenMotion.note.link")}</button>
     </div>
   );
 }

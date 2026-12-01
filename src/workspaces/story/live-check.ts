@@ -2,6 +2,7 @@ import {useEffect, useRef} from "react";
 import {story as storyBridge, type StoryCheckDiagnostic} from "@/lib/host/bridge";
 import {replaceFileDiagnostics} from "@/lib/project/diagnostics";
 import {onStoryIdsSynced, useProject, type Diagnostic} from "@/lib/project/store";
+import {checksPaused, pausedFor} from "@/lib/project/trust";
 
 // Checks the scene being written as it changes, like an editor's language
 // server: a short pause after typing, the bridge compiles just this scene
@@ -46,7 +47,8 @@ function toDiagnostic(root: string, path: string, item: StoryCheckDiagnostic): D
 export function applyLiveCheck(root: string, path: string, found: readonly StoryCheckDiagnostic[]) {
   const live = found.filter((item) => item.severity !== "information").map((item) => toDiagnostic(root, path, item));
   useProject.setState((state) => {
-    if (state.root !== root) return state;
+    // Checks are paused until the project is trusted (lib/project/trust.ts): a check that lands now does not count.
+    if (state.root !== root || checksPaused(state.codeTrust)) return state;
     const diagnostics = replaceFileDiagnostics(state.diagnostics, path, live);
     return diagnostics ? {diagnostics} : state;
   });
@@ -56,6 +58,8 @@ let sequence = 0;
 
 /** Checks a scene's text now; a newer check (of any scene) started meanwhile wins. */
 export function runLiveCheck(root: string, path: string, text: string, revision: number): Promise<void> {
+  // Paused while the project is not trusted, like every other check: the problem list says so instead.
+  if (pausedFor(root)) return Promise.resolve();
   const ticket = ++sequence;
   return storyBridge.check(root, path, text, revision).then((result) => {
     if (ticket !== sequence || result.status === "no-sdk" || result.status === "superseded") return;

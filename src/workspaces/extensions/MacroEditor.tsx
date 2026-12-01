@@ -131,7 +131,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
       <div className="space-y-2">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <span className="text-2xs text-faint-foreground">{t("macro.name")}</span>
+            <span className="text-xs text-faint-foreground">{t("macro.name")}</span>
             <CellInput mono value={macro.name} invalid={nameProblems.length > 0} onCommit={rename} className="field h-8 text-sm" />
           </div>
           <div className="flex items-center gap-1 pt-5">
@@ -141,7 +141,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
             <MiniButton icon={Trash2} tone="danger" label={t("macro.delete")} onClick={remove} />
           </div>
         </div>
-        <p className="font-mono text-2xs text-faint-foreground">{macro.rel}:{macro.line}</p>
+        <p className="font-mono text-xs text-faint-foreground">{macro.rel}:{macro.line}</p>
         {nameProblems.map((problem) => <IssueLine key={problem} level="error">{problem}</IssueLine>)}
         {!macro.closed && <IssueLine level="error">{t("macro.issue.unclosed")}</IssueLine>}
       </div>
@@ -149,17 +149,17 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
       <Block title={t("macro.params")} description={t("macro.params.hint")}>
         <div className="space-y-1">
           {macro.params.map((param, index) => (
-            <div key={index} className="group/param grid grid-cols-[minmax(0,1fr)_96px_minmax(0,1.2fr)_76px] items-center gap-1.5">
+            <div key={index} className="group/param grid grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.2fr)_4.75rem] items-center gap-1.5">
               <CellInput mono value={param.name} invalid={paramProblems.has(index)} onCommit={(name) => writeParams(macro.params.map((item, at) => (at === index ? {...item, name: name.trim()} : item)))} />
               <button
                 type="button"
                 onClick={() => writeParams(macro.params.map((item, at) => (at === index ? (item.defaultRaw === undefined ? {...item, defaultRaw: "\"\""} : {name: item.name}) : item)))}
-                className={cn("h-6 rounded-full border px-2 text-2xs transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
+                className={cn("h-6 rounded-full border px-2 text-xs transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
               >
                 {param.defaultRaw === undefined ? t("macro.required") : t("macro.optional")}
               </button>
               {param.defaultRaw === undefined ? (
-                <span className="px-1.5 text-2xs text-faint-foreground">{t("macro.noDefault")}</span>
+                <span className="px-1.5 text-xs text-faint-foreground">{t("macro.noDefault")}</span>
               ) : (
                 <CellInput mono value={param.defaultRaw} placeholder={t("macro.default")} onCommit={(value) => writeParams(macro.params.map((item, at) => (at === index ? {...item, defaultRaw: value.trim() === "" ? "\"\"" : value.trim()} : item)))} />
               )}
@@ -197,9 +197,9 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
         {unused.length > 0 && <IssueLine level="warning">{t("macro.issue.unused", {names: unused.join(", ")})}</IssueLine>}
         <div className="flex flex-wrap gap-1">
           {macro.params.map((param) => (
-            <span key={param.name} className="inline-flex items-center gap-1 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"><Variable className="size-3" />%{param.name}</span>
+            <span key={param.name} className="inline-flex items-center gap-1 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-xs text-muted-foreground"><Variable className="size-3" />%{param.name}</span>
           ))}
-          <span className="inline-flex items-center rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">%% → %</span>
+          <span className="inline-flex items-center rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-xs text-muted-foreground">%% → %</span>
         </div>
       </Block>
 
@@ -217,7 +217,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
       {!macro.shared && (
         <Block title={t("macro.share")} description={t("macro.share.hint")}>
           {sharedFiles.length === 0 ? (
-            <p className="text-2xs text-faint-foreground">{t("macro.share.noFile")}</p>
+            <p className="text-xs text-faint-foreground">{t("macro.share.noFile")}</p>
           ) : (
             <div className="flex items-center gap-2">
               <FileInput className="size-3.5 text-faint-foreground" strokeWidth={1.75} />

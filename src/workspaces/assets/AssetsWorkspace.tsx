@@ -143,7 +143,7 @@ function DragGhost() {
   const t = useT(messages);
   if (!active) return null;
   return (
-    <div className="glass-strong pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-foreground" style={{left: x + 14, top: y + 10}}>
+    <div className="glass-strong pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground" style={{left: x + 14, top: y + 10}}>
       <span className="font-mono tabular-nums">{label}</span>
       <span className="text-muted-foreground">{over !== null ? t("drag.into", {folder: over || "/"}) : t("drag.hint")}</span>
     </div>
@@ -157,7 +157,7 @@ function DropOverlay({folder}: {folder: string | null}) {
       <div className="glass-strong flex flex-col items-center gap-1.5 rounded-xl px-6 py-4 text-center">
         <Download className="size-5 text-blue" strokeWidth={1.75} />
         <p className="text-sm text-foreground">{folder ? t("drop.into", {folder}) : t("drop.title")}</p>
-        <p className="text-2xs text-muted-foreground">{t("drop.hint")}</p>
+        <p className="text-xs text-muted-foreground">{t("drop.hint")}</p>
       </div>
     </div>
   );
@@ -237,7 +237,7 @@ export default function AssetsWorkspace() {
   const browserDrop = !isTauri();
   return (
     <AssetsProvider value={model}>
-      <Panel className="w-[208px] xl:w-[280px] shrink-0">
+      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <Sidebar />
       </Panel>
       <Panel
@@ -270,7 +270,7 @@ export default function AssetsWorkspace() {
         </div>
         {dropping && <DropOverlay folder={dropping.folder} />}
       </Panel>
-      <Panel className="w-[260px] xl:w-80 shrink-0">
+      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <Inspector />
       </Panel>
       <AssetDialogs />

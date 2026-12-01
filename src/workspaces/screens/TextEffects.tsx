@@ -15,7 +15,7 @@ import {ColorField} from "./fields";
 export type TextEffectKey = "outlineSize" | "outlineColor" | "textShadow" | "textGradient" | "bold" | "italic";
 export type TextEffectValues = Partial<Record<TextEffectKey, JsonValue | undefined>>;
 
-const indent = "pl-[96px]";
+const indent = "pl-[6rem]";
 
 export function TextEffectFields({values, onChange, fillColor, outline = true}: {
   values: TextEffectValues;
@@ -33,7 +33,7 @@ export function TextEffectFields({values, onChange, fillColor, outline = true}: 
     <>
       {outline && (
         <Field label={t("text.outline")}>
-          <div className="grid grid-cols-[64px_1fr] gap-1.5">
+          <div className="grid grid-cols-[4rem_1fr] gap-1.5">
             <NumberInput value={typeof values.outlineSize === "number" ? values.outlineSize : undefined} placeholder="0" min={0} max={maxOutlineSize}
               onCommit={(value) => onChange("outlineSize", value, true)} />
             <ColorField value={values.outlineColor} onCommit={(value) => onChange("outlineColor", value)} />

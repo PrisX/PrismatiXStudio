@@ -111,7 +111,7 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
   return (
     <div className="space-y-1">
       {parameters.length > 0 && (
-        <div className="grid grid-cols-[16px_minmax(0,1.2fr)_120px_64px_minmax(0,1fr)_56px] items-center gap-1.5 px-1 text-2xs text-faint-foreground">
+        <div className="grid grid-cols-[1rem_minmax(0,1.2fr)_7.5rem_4rem_minmax(0,1fr)_3.5rem] items-center gap-1.5 px-1 text-xs text-faint-foreground">
           <span />
           <span className="px-1.5">{t("param.name")}</span>
           <span>{t("param.type")}</span>
@@ -131,7 +131,7 @@ export function ParameterTable({kind, parameters, issues, at, onChange}: {
             data-param-row={index}
             className={cn("rounded-md border transition-colors", expanded ? "border-white/[0.08] bg-white/[0.03]" : "border-transparent", dragging === index && "opacity-40")}
           >
-            <div className="group/param grid grid-cols-[16px_minmax(0,1.2fr)_120px_64px_minmax(0,1fr)_56px] items-center gap-1.5 px-1 py-0.5">
+            <div className="group/param grid grid-cols-[1rem_minmax(0,1.2fr)_7.5rem_4rem_minmax(0,1fr)_3.5rem] items-center gap-1.5 px-1 py-0.5">
               <span
                 onPointerDown={(event) => startDrag(event, index)}
                 className="flex cursor-grab touch-none justify-center text-faint-foreground opacity-0 group-hover/param:opacity-100"
@@ -286,7 +286,7 @@ function OptionsFromEditor({parameter, parameters, onChange}: {
       {source && "pointer" in source && (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-end gap-1.5">
           <label className="min-w-0 space-y-1">
-            <span className="block text-2xs text-faint-foreground">{t("param.optionsFrom.parameter")}</span>
+            <span className="block text-xs text-faint-foreground">{t("param.optionsFrom.parameter")}</span>
             <Picker
               value={source.parameter || undefined}
               allowCustom
@@ -297,7 +297,7 @@ function OptionsFromEditor({parameter, parameters, onChange}: {
             />
           </label>
           <label className="min-w-0 space-y-1">
-            <span className="block text-2xs text-faint-foreground">{t("param.optionsFrom.pointer")}</span>
+            <span className="block text-xs text-faint-foreground">{t("param.optionsFrom.pointer")}</span>
             <TextInput mono value={source.pointer} placeholder="/FileReferences/Motions" onCommit={(value) => onChange({...source, pointer: value.trim()})} />
           </label>
           <Segmented<"keys" | "values">
@@ -334,9 +334,9 @@ function cleanRange(range: {minimum?: number; maximum?: number; step?: number}):
 function Detail({label, hint, children, wide}: {label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; wide?: boolean}) {
   return (
     <div className={cn("min-w-0 space-y-1", wide && "col-span-2")}>
-      <span className="block text-2xs text-faint-foreground">{label}</span>
+      <span className="block text-xs text-faint-foreground">{label}</span>
       {children}
-      {hint && <p className="text-2xs leading-snug text-faint-foreground">{hint}</p>}
+      {hint && <p className="text-xs leading-snug text-faint-foreground">{hint}</p>}
     </div>
   );
 }

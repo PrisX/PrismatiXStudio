@@ -72,8 +72,10 @@ export default function ShipWorkspace() {
     if (item === "release" || item === "targets" || item === "identities" || item === "updates" || item === "output") setView(item);
   }, [reveal]);
 
+  // Checked on open; a check paused because the project was not trusted runs once it is (the workspace opens afresh then).
   useEffect(() => {
-    if (useIds.getState().status === "unknown") void useIds.getState().check();
+    const {status} = useIds.getState();
+    if (status === "unknown" || status === "paused") void useIds.getState().check();
   }, []);
 
   // Targets and versions are manifest edits: undoable here.
@@ -92,8 +94,6 @@ export default function ShipWorkspace() {
     }},
   ], [t]);
 
-  const contentVersion = manifest?.contentVersion as string | undefined;
-  const saveVersion = manifest?.saveVersion as number | undefined;
 
   const items: {id: ShipView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
     {id: "release", icon: Rocket, label: t("nav.release"), hint: t("nav.release.hint"), badge: releaseTask ? <TaskStatusIcon status={releaseTask.status} /> : undefined},
@@ -106,20 +106,18 @@ export default function ShipWorkspace() {
 
   return (
     <>
-      <Panel className="w-[208px] xl:w-[280px] shrink-0">
+      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <PanelHeader title={t("title")}>
           <HistoryButtons history={history} />
         </PanelHeader>
         <PanelBody className="flex flex-col">
           <div className="hairline-b space-y-2 p-3">
             <p className="truncate text-sm font-medium text-foreground">{manifest?.name ?? "—"}</p>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-2xs">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
               <dt className="text-faint-foreground">{t("summary.id")}</dt>
               <dd className="truncate font-mono text-muted-foreground">{manifest?.id ?? "—"}</dd>
               <dt className="text-faint-foreground">{t("summary.version")}</dt>
               <dd className="truncate font-mono text-muted-foreground">{manifest?.version ?? "—"}</dd>
-              <dt className="text-faint-foreground">{t("summary.saveVersion")}</dt>
-              <dd className="truncate font-mono text-muted-foreground">{contentVersion ?? "1"} / {saveVersion ?? 1}</dd>
               <dt className="text-faint-foreground">{t("summary.lineage")}</dt>
               <dd className={cn("truncate", lineage?.lineage ? "text-success" : "text-faint-foreground")}>
                 {lineage?.lineage ? t("summary.lineageRecorded") : t("summary.lineageNone")}
@@ -136,12 +134,14 @@ export default function ShipWorkspace() {
                   type="button"
                   onClick={() => setView(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={cn("group flex items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors duration-150", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
+                  title={active ? undefined : item.hint}
+                  className={cn("group flex items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}
                 >
-                  <Icon className={cn("mt-0.5 size-4 shrink-0", active ? "text-blue" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <Icon className={cn("mt-[0.1875rem] size-4 shrink-0", active ? "text-blue" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block text-xs font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
-                    <span className="mt-0.5 block text-2xs leading-snug text-faint-foreground">{item.hint}</span>
+                    <span className={cn("block text-sm font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
+                    {/* The selected view says what it is for; the others say it on hover and are one click away. */}
+                    {active && <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{item.hint}</span>}
                   </span>
                   {item.badge}
                 </button>

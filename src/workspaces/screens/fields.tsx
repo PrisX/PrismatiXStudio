@@ -12,6 +12,8 @@ import type {JsonValue} from "@/lib/screens/model";
 import {ColorInput, NumberInput, Picker, inputClass, type PickerOption} from "@/components/studio/fields";
 import {IconButton} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {InfoTip} from "@/components/studio/info-tip";
+import {common} from "@/lib/i18n/messages/common";
 
 // Inspector controls specific to screens: project file pickers (images with
 // thumbnails, fonts, sounds) and Player data paths with completion. The
@@ -95,12 +97,12 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
                 className={cn("checker group relative aspect-square overflow-hidden rounded-md ring-1 ring-white/[0.06] hover:ring-white/30", (path === value || path === preview) && "ring-2 ring-blue")}
               >
                 <img src={fileUrl(`${root}/${path}`, version(`${root}/${path}`))} alt="" loading="lazy" className="size-full object-contain" />
-                <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-[9px] text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-xs text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
               </button>
             ))}
           </div>
         )}
-        <p className="mt-2 text-2xs text-faint-foreground">{allowStem ? t("field.skinHint") : t("field.imageHint")}</p>
+        <p className="mt-2 text-xs text-faint-foreground">{allowStem ? t("field.skinHint") : t("field.imageHint")}</p>
       </PopoverContent>
     </Popover>
   );
@@ -260,6 +262,8 @@ export function FontPreview({path}: {path: string | undefined}) {
   return path ? <span className="truncate">{path.split("/").pop()}</span> : <Type className="size-3" />;
 }
 
+/** An explanation in an inspector section: one "About this" mark that opens it, not a paragraph on screen. */
 export function Hint({children}: {children: ReactNode}) {
-  return <p className="text-2xs leading-relaxed text-faint-foreground">{children}</p>;
+  const tc = useT(common);
+  return <InfoTip text={tc("info.more")} className="-ml-1.5 my-0">{children}</InfoTip>;
 }

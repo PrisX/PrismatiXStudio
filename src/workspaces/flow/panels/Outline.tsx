@@ -119,7 +119,7 @@ function ChapterRow({id, title, count, collapsed, unlisted, selected, onToggle, 
       >
         {title}
       </button>
-      <span className="text-[10px] tabular-nums text-faint-foreground group-hover/chapter:hidden">{count}</span>
+      <span className="text-xs tabular-nums text-faint-foreground group-hover/chapter:hidden">{count}</span>
       {!unlisted && (
         <IconButton
           icon={Plus}
@@ -249,7 +249,7 @@ export function Outline({graph, matches}: {graph: FlowGraph; matches: Set<string
           </SortableContext>
         </DndContext>
       </div>
-      {sortable && <p className="hairline-t px-3 py-1.5 text-2xs text-faint-foreground">{t("outline.dragHint")}</p>}
+      {sortable && <p className="hairline-t px-3 py-1.5 text-xs text-faint-foreground">{t("outline.dragHint")}</p>}
     </div>
   );
 }

@@ -112,7 +112,7 @@ function Compare({entry, onBack, onRestore}: {entry: Recoverable; onBack(): void
         </DialogTitle>
         <DialogDescription>{t("recovery.legend")}</DialogDescription>
       </DialogHeader>
-      <div className="well min-h-0 flex-1 overflow-auto rounded-md py-1 font-mono text-xs leading-[18px]">
+      <div className="well min-h-0 flex-1 overflow-auto rounded-md py-1 font-mono text-xs leading-[1.125rem]">
         <DiffRows rows={rows} />
       </div>
       <DialogFooter>

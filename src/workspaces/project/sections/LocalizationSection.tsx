@@ -13,6 +13,7 @@ import {isSafePath} from "@/lib/project-settings/manifest";
 import {Segmented, SearchInput, Pill, EmptyState} from "@/components/studio/primitives";
 import {CellInput, Group, IssueLine, ListEditor, MiniButton, PageHeader, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {localeName} from "./GeneralSection";
+import {useUiScale} from "@/lib/ui-scale";
 
 interface LocaleState {
   locale: string;
@@ -73,7 +74,7 @@ export function LocalizationSection() {
           <div key={state.locale} className={cn("flex h-8 items-center gap-2 rounded-md border px-2.5", state.exists ? "border-white/[0.07] bg-white/[0.03]" : "border-dashed border-white/15")}>
             <Languages className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
             <span className="font-mono text-xs text-foreground">{state.locale}</span>
-            <span className="text-2xs text-faint-foreground">{localeName(state.locale)}</span>
+            <span className="text-xs text-faint-foreground">{localeName(state.locale)}</span>
             {state.doc && <Pill>{Object.keys(state.doc.strings ?? {}).length}</Pill>}
             {state.error && <Pill tone="danger">JSON</Pill>}
             {state.exists ? (
@@ -177,12 +178,14 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
     });
   }, [keys, query, missingOnly, usable, field]);
 
+  const scale = useUiScale((state) => state.scale);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => 34,
+    estimateSize: () => 34 * scale,
     overscan: 12,
   });
+  React.useEffect(() => virtualizer.measure(), [scale, virtualizer]);
 
   const setCell = (state: LocaleState, key: string, value: string | undefined) => {
     const table = {...(state.doc![field] ?? {})};
@@ -212,7 +215,7 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
         <TextButton onClick={() => setMissingOnly((value) => !value)} className={cn(missingOnly && "bg-warning/12 text-warning")}>
           {t("l10n.missingOnly")} <Pill tone={missingCount > 0 ? "warning" : "neutral"}>{missingCount}</Pill>
         </TextButton>
-        <span className="text-2xs text-faint-foreground">{t("l10n.count", {shown: rows.length, total: keys.length})}</span>
+        <span className="text-xs text-faint-foreground">{t("l10n.count", {shown: rows.length, total: keys.length})}</span>
         <div className="ml-auto flex items-center gap-1.5">
           <input
             value={newKey}
@@ -225,10 +228,10 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
           <TextButton icon={Plus} tone="primary" disabled={!keyValid || keys.includes(newKey.trim()) || usable.length === 0} onClick={addKey}>{t("l10n.addKey")}</TextButton>
         </div>
       </div>
-      <p className="pb-2 text-2xs text-faint-foreground">{field === "strings" ? t("l10n.strings.hint") : t("l10n.resources.hint")}</p>
+      <p className="pb-2 text-xs text-faint-foreground">{field === "strings" ? t("l10n.strings.hint") : t("l10n.resources.hint")}</p>
       <div className="well flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg">
         <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
-          <div className="sticky top-0 z-10 grid min-w-max gap-0 border-b border-white/[0.07] bg-[oklch(0.15_0_0)] text-2xs text-faint-foreground" style={{gridTemplateColumns: columns}}>
+          <div className="sticky top-0 z-10 grid min-w-max gap-0 border-b border-white/[0.07] bg-[oklch(0.15_0_0)] text-xs text-faint-foreground" style={{gridTemplateColumns: columns}}>
             <div className="px-3 py-2 font-medium">{t("l10n.key")}</div>
             {usable.map((state) => <div key={state.locale} className="px-3 py-2 font-mono font-medium">{state.locale}</div>)}
             <div />

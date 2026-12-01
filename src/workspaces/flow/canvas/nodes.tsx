@@ -101,7 +101,7 @@ function Badge({tone, icon: Icon, children, title}: {tone: "flow" | "effect" | "
     danger: "border-danger/30 bg-danger/10 text-danger",
   };
   return (
-    <span title={title} className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-1.5 text-[10px] leading-none font-medium", tones[tone])}>
+    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-xs leading-none font-medium", tones[tone])}>
       {Icon && <Icon className="size-2.5" strokeWidth={2} />}
       {children}
     </span>
@@ -116,14 +116,14 @@ function Faces({faces, extra}: {faces: CharacterFace[]; extra: number}) {
         <span
           key={face.name}
           title={face.name}
-          className="flex size-[18px] items-center justify-center rounded-full border-2 border-surface text-[9px] font-semibold text-black/80"
+          className="flex size-[1.125rem] items-center justify-center rounded-full border-2 border-surface text-xs font-semibold text-black/80"
           style={{background: face.color ?? "oklch(0.72 0 0)"}}
         >
           {Array.from(face.name)[0]?.toUpperCase()}
         </span>
       ))}
       {extra > 0 && (
-        <span className="flex h-[18px] items-center rounded-full border-2 border-surface bg-surface-3 px-1 text-[9px] tabular-nums text-muted-foreground">
+        <span className="flex h-[1.125rem] items-center rounded-full border-2 border-surface bg-surface-3 px-1 text-xs tabular-nums text-muted-foreground">
           +{extra}
         </span>
       )}
@@ -249,7 +249,7 @@ function SceneNodeLow({data, selected}: NodeProps<SceneFlowNode>) {
       }}
     >
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: headerHandleTop}} />
-      <span className="min-w-0 flex-1 truncate text-[34px] leading-[44px] font-semibold tracking-[-0.01em] text-foreground">{scene.title}</span>
+      <span className="min-w-0 flex-1 truncate text-4xl leading-[2.75rem] font-semibold tracking-[-0.01em] text-foreground">{scene.title}</span>
       <Handle type="source" position={Position.Right} id="out" style={{top: headerHandleTop}} />
     </div>
   );
@@ -284,11 +284,11 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
         <NodeTile icon={tile.icon} tint={tile.tint} />
         <div className="min-w-0 flex-1">
           {renaming && indexed ? (
-            <TitleInput value={scene.title} onCommit={(value) => void retitleScene(scene.id, value)} className="h-[18px] text-[13px] leading-[16px] font-semibold tracking-[-0.01em]" />
+            <TitleInput value={scene.title} onCommit={(value) => void retitleScene(scene.id, value)} className="h-[1.125rem] text-sm leading-[1rem] font-semibold tracking-[-0.01em]" />
           ) : (
-            <div className="truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground" title={scene.title}>{scene.title}</div>
+            <div className="truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground" title={scene.title}>{scene.title}</div>
           )}
-          <div className="truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">{scene.id}</div>
+          <div className="truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">{scene.id}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {scene.entry && <Badge tone="flow">{t("node.entry")}</Badge>}
@@ -298,9 +298,9 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
           {!problem && warning && <TriangleAlert className="size-3.5 text-warning" strokeWidth={1.75} />}
         </div>
       </div>
-      <div className="flex h-[34px] items-center gap-2 px-3">
+      <div className="flex h-[2.125rem] items-center gap-2 px-3">
         <Faces faces={data.faces} extra={data.extraFaces} />
-        <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
           {scene.loaded ? `${t("node.lines", {count: compact(scene.lines)})} · ${t("node.chars", {count: compact(scene.characters)})}` : data.missingFile ? t("node.missing") : t("node.loading")}
         </span>
         {scene.sections.length > 1 && (
@@ -312,7 +312,7 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
               event.stopPropagation();
               toggleExpanded(scene.id);
             }}
-            className="nodrag -mr-1 ml-auto flex h-5 items-center gap-0.5 rounded-md border border-edge-strong px-1.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground"
+            className="nodrag -mr-1 ml-auto flex h-5 items-center gap-0.5 rounded-md border border-edge-strong px-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground"
           >
             <Asterisk className="size-2.5" strokeWidth={2} />{scene.labels.length}
             <ChevronDown className={cn("size-3 transition-transform duration-150", expanded && "rotate-180")} strokeWidth={1.75} />
@@ -322,13 +322,13 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
       {expanded && (
         <div className="border-t border-edge py-1">
           {rows.map((row) => (
-            <div key={row.key} data-flow-label={row.label ?? ""} className="relative flex h-[26px] items-center gap-2 px-3 hover:bg-white/[0.03]">
+            <div key={row.key} data-flow-label={row.label ?? ""} className="relative flex h-[1.625rem] items-center gap-2 px-3 hover:bg-white/[0.03]">
               <Handle type="target" position={Position.Left} id={`in:${row.key}`} isConnectableStart={false} />
-              <span className={cn("truncate font-mono text-[11px]", row.label ? "text-cat-flow" : "text-muted-foreground")}>
+              <span className={cn("truncate font-mono text-xs", row.label ? "text-cat-flow" : "text-muted-foreground")}>
                 {row.label ? `*${row.label}` : t("node.top")}
               </span>
               {row.required && <span className="size-1 shrink-0 rounded-full bg-cat-flow" aria-hidden />}
-              <span className="ml-auto font-mono text-[10px] tabular-nums text-faint-foreground">L{row.line}</span>
+              <span className="ml-auto font-mono text-xs tabular-nums text-faint-foreground">L{row.line}</span>
               <Handle type="source" position={Position.Right} id={`out:${row.key}`} />
               <Handle type="target" position={Position.Right} id={`rin:${row.key}`} isConnectable={false} className="flow-handle-hidden" />
             </div>
@@ -336,7 +336,7 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
         </div>
       )}
       {chips && (
-        <div className="flex h-[30px] items-center gap-1 overflow-hidden rounded-b-lg border-t border-edge bg-black/40 px-3">
+        <div className="flex h-[1.875rem] items-center gap-1 overflow-hidden rounded-b-lg border-t border-edge bg-black/40 px-3">
           {data.missingFile && <Badge tone="danger">{t("node.missing")}</Badge>}
           {scene.unreachable && !data.uiEntry && <Badge tone="warning" icon={CircleSlash}>{t("node.unreachable")}</Badge>}
           {scene.runsOff && <Badge tone="warning">{t("node.runsOff")}</Badge>}
@@ -344,7 +344,7 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
             <span
               key={label}
               className={cn(
-                "inline-flex h-[18px] shrink-0 items-center rounded-[4px] border px-1 font-mono text-[10px]",
+                "inline-flex h-[1.125rem] shrink-0 items-center rounded-[4px] border px-1 font-mono text-xs",
                 scene.missingRequired.includes(label) ? "border-danger/30 bg-danger/10 text-danger" : "border-edge-strong bg-surface-3 text-muted-foreground",
               )}
             >
@@ -380,10 +380,10 @@ export const ChapterNode = memo(function ChapterNode({data, selected, width, hei
         ) : (
           <span className="truncate text-xs font-semibold text-foreground">{data.title}</span>
         )}
-        {!data.unlisted && <span className="truncate font-mono text-2xs text-faint-foreground">{data.id}</span>}
-        <span className="inline-flex h-[18px] shrink-0 items-center rounded-full border border-edge-strong bg-surface-3 px-1.5 text-[10px] tabular-nums text-muted-foreground">{t("chapter.scenes", {count: data.count})}</span>
+        {!data.unlisted && <span className="truncate font-mono text-xs text-faint-foreground">{data.id}</span>}
+        <span className="inline-flex h-[1.125rem] shrink-0 items-center rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs tabular-nums text-muted-foreground">{t("chapter.scenes", {count: data.count})}</span>
       </div>
-      {data.count === 0 && <p className="px-4 text-2xs text-faint-foreground">{t("chapter.empty")}</p>}
+      {data.count === 0 && <p className="px-4 text-xs text-faint-foreground">{t("chapter.empty")}</p>}
     </div>
   );
 });
@@ -395,7 +395,7 @@ export const GhostNode = memo(function GhostNode({data}: NodeProps<GhostFlowNode
       <Handle type="target" position={Position.Left} id="in" isConnectable={false} />
       <AlertTriangle className="size-3.5 text-danger" strokeWidth={1.75} />
       <span className="font-mono text-xs text-danger">{data.reason === "after-last" ? "scene=next" : data.name}</span>
-      <span className="text-2xs text-danger/80">{t("node.ghost")}</span>
+      <span className="text-xs text-danger/80">{t("node.ghost")}</span>
     </div>
   );
 });
@@ -420,12 +420,12 @@ export const LabelNode = memo(function LabelNode({data, selected}: NodeProps<Lab
         />
       )}
       <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: 19}} />
-      <div className={cn("flex h-[37px] shrink-0 items-center gap-2 bg-surface-2 px-2.5", badges ? "rounded-t-lg border-b border-edge" : "rounded-lg")}>
+      <div className={cn("flex h-[2.3125rem] shrink-0 items-center gap-2 bg-surface-2 px-2.5", badges ? "rounded-t-lg border-b border-edge" : "rounded-lg")}>
         <NodeTile icon={info.first ? Play : Asterisk} tint="var(--cat-flow)" />
-        <span className={cn("min-w-0 flex-1 truncate font-mono text-[13px] font-medium", info.label ? "text-foreground" : "text-muted-foreground")}>
+        <span className={cn("min-w-0 flex-1 truncate font-mono text-sm font-medium", info.label ? "text-foreground" : "text-muted-foreground")}>
           {info.label ? `*${info.label}` : t("node.top")}
         </span>
-        <span className="shrink-0 font-mono text-[10px] tabular-nums text-faint-foreground">L{info.line}</span>
+        <span className="shrink-0 font-mono text-xs tabular-nums text-faint-foreground">L{info.line}</span>
       </div>
       {badges && (
         <div className="flex min-h-0 flex-1 items-center gap-1 px-2.5">

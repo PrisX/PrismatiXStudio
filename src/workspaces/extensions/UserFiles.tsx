@@ -115,22 +115,22 @@ export function UserFileRow({check, showPlatform = false, showExtension = false,
           <Pill tone={found ? "success" : status.state === "mismatch" ? "warning" : quiet ? "neutral" : "danger"}>
             {t(found ? "status.found" : status.state === "mismatch" ? "status.mismatch" : "status.missing")}
           </Pill>
-          {showPlatform && <span className="text-2xs text-faint-foreground">{platformLabel(tp)(check.platform)}</span>}
-          {showExtension && <span className="font-mono text-2xs text-faint-foreground">{check.extension}</span>}
+          {showPlatform && <span className="text-xs text-faint-foreground">{platformLabel(tp)(check.platform)}</span>}
+          {showExtension && <span className="font-mono text-xs text-faint-foreground">{check.extension}</span>}
         </div>
         {status.state === "missing" ? (
-          <p className="truncate font-mono text-2xs text-faint-foreground">{t("status.goesIn", {path: `${userFilesFolder}/${check.platform}/${check.name}`})}</p>
+          <p className="truncate font-mono text-xs text-faint-foreground">{t("status.goesIn", {path: `${userFilesFolder}/${check.platform}/${check.name}`})}</p>
         ) : (
           <button type="button" onClick={() => void shell.reveal(status.path)} title={status.path}
-            className={cn("block max-w-full truncate text-left font-mono text-2xs hover:underline", status.state === "mismatch" ? "text-warning" : "text-faint-foreground")}>
+            className={cn("block max-w-full truncate text-left font-mono text-xs hover:underline", status.state === "mismatch" ? "text-warning" : "text-faint-foreground")}>
             {status.state === "mismatch"
               ? t("status.notAccepted", {path: relative(status.path), sha: status.sha256.slice(0, 12)})
               : t("status.using", {path: relative(status.path)})}
           </button>
         )}
-        {status.state !== "missing" && status.origin === "environment" && <p className="text-2xs text-faint-foreground">{t("status.environment")}</p>}
-        {check.hint && <p className="text-2xs leading-relaxed text-muted-foreground">{check.hint}</p>}
-        {check.sha256s && <p className="text-2xs text-faint-foreground">{t("status.versions", {count: check.sha256s.length})}</p>}
+        {status.state !== "missing" && status.origin === "environment" && <p className="text-xs text-faint-foreground">{t("status.environment")}</p>}
+        {check.hint && <p className="text-xs leading-relaxed text-muted-foreground">{check.hint}</p>}
+        {check.sha256s && <p className="text-xs text-faint-foreground">{t("status.versions", {count: check.sha256s.length})}</p>}
       </div>
       <Button size="xs" variant={found || quiet ? "secondary" : "default"} disabled={busy || !root} onClick={() => void run()}>
         {busy ? <Loader2 className="animate-spin" /> : <FileUp />} {found ? t("replace") : t("choose")}
@@ -176,7 +176,7 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
           <FileKey className="mt-0.5 size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-medium text-foreground">{t("section.title")}</h3>
-            <p className="mt-0.5 text-2xs leading-relaxed text-muted-foreground">{t("section.description")}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("section.description")}</p>
           </div>
           <TextButton icon={FolderOpen} onClick={() => void openFolder(root, here.length > 0 ? host! : platforms[0]!)}
             title={`${userFilesFolder}/${here.length > 0 ? host : platforms[0]}`}>{t("section.openFolder")}</TextButton>
@@ -184,7 +184,7 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
 
         {host && here.length > 0 && (
           <div className="space-y-1">
-            <p className="flex items-baseline gap-2 text-2xs">
+            <p className="flex items-baseline gap-2 text-xs">
               <span className="font-medium text-foreground">{t("section.host", {platform: label(host)})}</span>
               <span className="text-faint-foreground">{t("section.hostNote")}</span>
             </p>
@@ -193,12 +193,12 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
             </div>
           </div>
         )}
-        {host && here.length === 0 && <p className="text-2xs text-faint-foreground">{t("section.notHere", {platform: label(host)})}</p>}
+        {host && here.length === 0 && <p className="text-xs text-faint-foreground">{t("section.notHere", {platform: label(host)})}</p>}
 
         {others.length > 0 && (
           <div className="space-y-1">
             <button type="button" onClick={() => setOthersOpen((open) => !open)} disabled={here.length === 0}
-              className="flex items-center gap-1.5 text-2xs text-muted-foreground hover:text-foreground disabled:pointer-events-none">
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none">
               {here.length > 0 && <ChevronRight className={cn("size-3 transition-transform", showOthers && "rotate-90")} strokeWidth={1.75} />}
               <span className="font-medium">{t("section.others")}</span>
               <span className="text-faint-foreground">{t("section.othersNote")}</span>
@@ -213,7 +213,7 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
             )}
           </div>
         )}
-        <p className="text-2xs leading-relaxed text-faint-foreground">{t("section.license")}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("section.license")}</p>
       </div>
     </section>
   );
@@ -266,7 +266,7 @@ export function UserFilesDialog() {
           </div>
         </div>
         <DialogFooter className="items-center">
-          <span className={cn("mr-auto text-2xs", remaining === 0 ? "text-success" : "text-faint-foreground")}>
+          <span className={cn("mr-auto text-xs", remaining === 0 ? "text-success" : "text-faint-foreground")}>
             {remaining === 0 ? t("gate.ready") : t("gate.remaining", {count: remaining})}
           </span>
           <Button variant="ghost" size="sm" onClick={() => useUserFiles.getState().answer(false)}>{t("gate.cancel")}</Button>

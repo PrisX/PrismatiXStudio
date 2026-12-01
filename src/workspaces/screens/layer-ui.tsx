@@ -26,7 +26,7 @@ export function RoleBadge({role, explicit, className}: {role: LayerRole; explici
         <span
           data-role={role}
           className={cn(
-            "inline-flex h-4 shrink-0 items-center rounded-[4px] border px-1 text-[10px] leading-none font-medium whitespace-nowrap",
+            "inline-flex h-4 shrink-0 items-center rounded-[4px] border px-1 text-xs leading-none font-medium whitespace-nowrap",
             roleTones[role], explicit ? "bg-white/[0.06]" : "border-dashed",
             className,
           )}
@@ -66,9 +66,9 @@ export function FocusBar({screen, name, section, onExit}: {screen: string; name:
         <ChevronRight className="size-3 shrink-0 text-faint-foreground" strokeWidth={2} />
         <Focus className="size-3.5 shrink-0 text-blue" strokeWidth={1.75} />
         <span className="truncate font-medium text-foreground">{t(`layers.section.${section}`)}</span>
-        <span className="truncate font-mono text-2xs text-faint-foreground">{name}</span>
+        <span className="truncate font-mono text-xs text-faint-foreground">{name}</span>
       </nav>
-      <span className="ml-auto hidden shrink-0 truncate text-2xs text-faint-foreground lg:block">{t("focus.hint")}</span>
+      <span className="ml-auto hidden shrink-0 truncate text-xs text-faint-foreground lg:block">{t("focus.hint")}</span>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import {tags} from "@lezer/highlight";
 // the C/C++ grammar, which covers its syntax) and JSON.
 
 const theme = EditorView.theme({
-  "&": {height: "100%", fontSize: "12px", backgroundColor: "transparent", color: "var(--foreground)"},
+  "&": {height: "100%", fontSize: "var(--text-sm)", backgroundColor: "transparent", color: "var(--foreground)"},
   ".cm-scroller": {fontFamily: "var(--font-mono)", lineHeight: "1.6"},
   ".cm-content": {caretColor: "var(--blue)", padding: "8px 0"},
   ".cm-gutters": {backgroundColor: "transparent", color: "var(--faint-foreground)", border: "none"},

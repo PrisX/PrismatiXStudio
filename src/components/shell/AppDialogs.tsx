@@ -48,7 +48,7 @@ export function AppDialogs() {
       <AboutDialog open={open === "about"} onClose={close} />
       {used.has("preferences") && (
         <Dialog open={open === "preferences"} onOpenChange={(next) => !next && close()}>
-          <DialogContent className="glass-strong flex h-[min(86vh,760px)] max-w-[min(860px,calc(100%-2rem))] flex-col gap-0 overflow-hidden border-white/10 bg-popover p-0 sm:max-w-[min(860px,calc(100%-2rem))]">
+          <DialogContent className="glass-strong flex h-[min(86vh,47.5rem)] max-w-[min(53.75rem,calc(100%-2rem))] flex-col gap-0 overflow-hidden border-white/10 bg-popover p-0 sm:max-w-[min(53.75rem,calc(100%-2rem))]">
             <DialogTitle className="sr-only"><PreferencesTitle /></DialogTitle>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <Suspense fallback={null}><PreferencesSection /></Suspense>
@@ -58,7 +58,7 @@ export function AppDialogs() {
       )}
       {used.has("docs") && (
         <Dialog open={open === "docs"} onOpenChange={(next) => !next && close()}>
-          <DialogContent className="glass-strong flex h-[min(90vh,900px)] max-w-[min(1200px,calc(100%-2rem))] flex-col gap-0 overflow-hidden border-white/10 bg-popover p-0 sm:max-w-[min(1200px,calc(100%-2rem))]">
+          <DialogContent className="glass-strong flex h-[min(90vh,56.25rem)] max-w-[min(75rem,calc(100%-2rem))] flex-col gap-0 overflow-hidden border-white/10 bg-popover p-0 sm:max-w-[min(75rem,calc(100%-2rem))]">
             <DialogTitle className="sr-only"><DocsTitle /></DialogTitle>
             <div className="flex min-h-0 flex-1">
               <Suspense fallback={null}><DocsSection request={null} /></Suspense>

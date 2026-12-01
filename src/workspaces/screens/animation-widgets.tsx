@@ -94,7 +94,7 @@ export function EasePicker({value, onChange}: {value: Ease; onChange(value: Ease
               )}
             >
               <EaseCurve ease={ease} active={value === ease} />
-              <span className="text-2xs">{t(`transition.ease.${ease}`)}</span>
+              <span className="text-xs">{t(`transition.ease.${ease}`)}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-56">{t(`motion.ease.${ease}.hint`)}</TooltipContent>
@@ -228,7 +228,7 @@ export function SoundField({value, onCommit, withDelay, delayLabel}: {
         </div>
       )}
       {value?.variants && value.variants.length > 0 && (
-        <p className="text-2xs text-faint-foreground">{t("motion.sound.variants", {count: value.variants.length})}</p>
+        <p className="text-xs text-faint-foreground">{t("motion.sound.variants", {count: value.variants.length})}</p>
       )}
     </div>
   );

@@ -2,8 +2,10 @@ import {memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore}
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   AlertTriangle, Code, CopyPlus, FileCode2, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
-  Redo2, Search, Trash2, UnfoldHorizontal, Undo2,
+  Redo2, Search, ShieldAlert, Trash2, UnfoldHorizontal, Undo2,
 } from "lucide-react";
+import {checksPaused} from "@/lib/project/trust";
+import {PausedState} from "@/components/studio/paused-state";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -47,6 +49,7 @@ import {useQuietBlocks} from "./problems";
 import {useFind, useHighlight, openFind} from "./find-state";
 import {BlockRow, DraftRow} from "./Rows";
 import {SourceEditor} from "./SourceEditor";
+import {uiScale, useUiScale} from "@/lib/ui-scale";
 
 // The centre panel: toolbar, find bar and the block list. Only the rows on
 // screen are rendered, so a 2,000-line scene scrolls as lightly as a short one.
@@ -61,9 +64,9 @@ function estimate(block: StoryBlock | undefined): number {
     case "label":
       return 40;
     case "choice":
-      return 16 + block.items.length * 29;
+      return 16 + block.items.length * 30;
     case "speaker":
-      return 8 + Math.max(1, block.texts.length) * 24;
+      return 8 + Math.max(1, block.texts.length) * 28;
     case "macro":
     case "credits":
       return 44 + Math.min(8, block.body.length) * 19;
@@ -178,11 +181,15 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (row) => (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)])),
+    // Estimates are px at 100 %; measured rows replace them as they render.
+    estimateSize: (row) => uiScale() * (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)])),
     overscan: 10,
     paddingStart: 12,
     paddingEnd: 160,
   });
+  // A new interface size changes every row's height: measure them again.
+  const scale = useUiScale((state) => state.scale);
+  useEffect(() => virtualizer.measure(), [scale, virtualizer]);
 
   useLayoutEffect(() => {
     setSurface(surfaceRef.current);
@@ -311,7 +318,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
               style={{
                 height: virtualizer.getTotalSize(),
                 maxWidth: view.width ?? undefined,
-                ["--story-row-py" as string]: `${densityMetrics[view.density].rowPadding}px`,
+                ["--story-row-py" as string]: `${densityMetrics[view.density].rowPadding / 16}rem`,
                 ["--story-leading" as string]: String(densityMetrics[view.density].leading),
               }}
             >
@@ -329,7 +336,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
                       {t("empty.startWriting")} <ShortcutKeys shortcut="enter" className="opacity-70" />
                     </button>
                     {/* The few keys that get a first scene written; the cheatsheet has the rest. */}
-                    <dl className="mt-3 grid basis-full grid-cols-[auto_auto] justify-center gap-x-3 gap-y-1.5 text-left text-2xs text-muted-foreground">
+                    <dl className="mt-3 grid basis-full grid-cols-[auto_auto] justify-center gap-x-3 gap-y-1.5 text-left text-xs text-muted-foreground">
                       {([["@", "empty.key.speaker"], ["/", "empty.key.insert"], ["f1", "empty.key.all"]] as const).map(([keys, label]) => (
                         <div key={keys} className="contents">
                           <dt className="flex justify-end"><ShortcutKeys shortcut={keys} /></dt>
@@ -443,12 +450,12 @@ function ViewMenu() {
         <IconButton icon={UnfoldHorizontal} label={t("view.menu")} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="glass-strong w-52 border-white/10">
-        <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("view.width")}</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-faint-foreground">{t("view.width")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={preset} onValueChange={(value) => useEditorView.getState().setWidth(presetWidth(value as WidthPreset))}>
           {widthPresetOrder.map((item) => (
             <DropdownMenuRadioItem key={item} value={item} className="text-xs">
               {t(`view.width.${item}`)}
-              {item !== "full" && <span className="ml-auto font-mono text-2xs text-faint-foreground">{presetWidth(item)}</span>}
+              {item !== "full" && <span className="ml-auto font-mono text-xs text-faint-foreground">{presetWidth(item)}</span>}
             </DropdownMenuRadioItem>
           ))}
           {preset === "custom" && width !== null && (
@@ -456,14 +463,14 @@ function ViewMenu() {
           )}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-2xs text-faint-foreground">{t("view.density")}</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-faint-foreground">{t("view.density")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={density} onValueChange={(value) => useEditorView.getState().setDensity(value as Density)}>
           {densityOrder.map((item) => (
             <DropdownMenuRadioItem key={item} value={item} className="text-xs">{t(`view.density.${item}`)}</DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <p className="px-2 py-1 text-2xs leading-snug text-faint-foreground">{t("view.resize")}</p>
+        <p className="px-2 py-1 text-xs leading-snug text-faint-foreground">{t("view.resize")}</p>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -534,13 +541,15 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   const tutorialOpen = useTutorial((state) => state.open);
   const all = [...problems.values()].flat();
   const errors = all.filter((problem) => problem.severity === "error").length;
+  // Not trusted: checks are paused; the list says so, with no count (lib/project/trust.ts).
+  const paused = useProject((state) => checksPaused(state.codeTrust));
   const fileName = path.split("/").pop() ?? path;
   return (
     <header className="@container hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
       <div className="flex min-w-[4.5rem] flex-1 items-baseline gap-2 pl-1">
-        <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
+        <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
         {/* On a narrow editor the scene's name is enough. */}
-        <span className="hidden truncate font-mono text-2xs text-faint-foreground @2xl:inline">{scene ? scene.id : path}</span>
+        <span className="hidden truncate font-mono text-xs text-faint-foreground @2xl:inline">{scene ? scene.id : path}</span>
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
@@ -548,12 +557,14 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
       <Popover onOpenChange={(open) => open && tutorialEvent({type: "problems"})}>
         <PopoverTrigger asChild>
           <button type="button" className="shrink-0" aria-label={t("toolbar.problems")} data-tour="story-problems">
-            {all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{all.length}</Pill> : <Pill tone="success">0</Pill>}
+            {paused ? <Pill><ShieldAlert className="size-3 text-warning" strokeWidth={2} /></Pill>
+              : all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{all.length}</Pill> : <Pill tone="success">0</Pill>}
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="glass-strong w-96 border-white/10 p-1">
-          {all.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("toolbar.noProblems")}</p>}
-          {malformed > 0 && <p className="px-2 py-1.5 text-2xs text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
+          {paused && <PausedState />}
+          {!paused && all.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("toolbar.noProblems")}</p>}
+          {malformed > 0 && <p className="px-2 py-1.5 text-xs text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
           <VirtualList
             className="max-h-80 overflow-y-auto"
             count={all.length}
@@ -572,10 +583,10 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs text-foreground">{diagnosticHeadline(problem)}</span>
                       <DiagnosticHintLine record={problem} />
-                      <span className="font-mono text-2xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
+                      <span className="font-mono text-xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
                     </span>
                   </button>
-                  <DiagnosticFix record={problem} className="mb-1.5 ml-[28px]" />
+                  <DiagnosticFix record={problem} className="mb-1.5 ml-[1.75rem]" />
                 </div>
               );
             }}

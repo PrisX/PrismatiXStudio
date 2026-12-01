@@ -76,7 +76,7 @@ export function Badge({tone, children, title}: {tone: "flow" | "effect" | "syste
     danger: "border-danger/30 bg-danger/10 text-danger",
   };
   return (
-    <span title={title} className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-1.5 text-[10px] leading-none font-medium", tones[tone])}>
+    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-xs leading-none font-medium", tones[tone])}>
       {children}
     </span>
   );
@@ -143,10 +143,10 @@ function Row({handle, icon: Icon, name, target, origin, linked, muted, title}: {
   return (
     <div className="relative flex h-7 items-center gap-2 px-3 hover:bg-white/[0.03]" title={title} data-row={handle}>
       {Icon && <Icon className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} />}
-      <span className={cn("min-w-0 shrink truncate text-[11.5px]", muted ? "text-faint-foreground" : "text-foreground")}>{name}</span>
+      <span className={cn("min-w-0 shrink truncate text-xs", muted ? "text-faint-foreground" : "text-foreground")}>{name}</span>
       <span className="ml-auto flex min-w-0 items-center gap-1">
-        {origin === "default" && <span className="shrink-0 rounded-[4px] border border-dashed border-edge-hover px-1 text-[9.5px] leading-[14px] text-faint-foreground">{t("node.default")}</span>}
-        <span className={cn("min-w-0 truncate text-right font-mono text-[10.5px]", linked ? "text-muted-foreground" : "text-faint-foreground")}>{target}</span>
+        {origin === "default" && <span className="shrink-0 rounded-[4px] border border-dashed border-edge-hover px-1 text-xs leading-[0.875rem] text-faint-foreground">{t("node.default")}</span>}
+        <span className={cn("min-w-0 truncate text-right font-mono text-xs", linked ? "text-muted-foreground" : "text-faint-foreground")}>{target}</span>
       </span>
       {handle && <Handle type="source" position={Position.Right} id={handle} />}
     </div>
@@ -187,8 +187,8 @@ function Header({icon, tint, title, subtitle, children}: {icon: LucideIcon; tint
     <div className="flex h-12 items-center gap-2.5 rounded-t-lg border-b border-edge bg-surface-2 px-3">
       <NodeTile icon={icon} tint={tint} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] leading-[18px] font-semibold tracking-[-0.01em] text-foreground">{title}</div>
-        {subtitle !== undefined && <div className="truncate font-mono text-[10.5px] leading-[14px] text-faint-foreground">{subtitle}</div>}
+        <div className="truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{title}</div>
+        {subtitle !== undefined && <div className="truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">{subtitle}</div>}
       </div>
       {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
     </div>
@@ -212,15 +212,15 @@ function ScreenFace({node, linked}: {node: Extract<FlowNode, {kind: "screen"}>; 
         <Badge tone={statusTone[screen.status]}>{t(`node.status.${screen.status}` as const)}</Badge>
       </Header>
       <div className="py-1">
-        {screen.buttons === null && <p className="flex h-7 items-center px-3 text-2xs text-faint-foreground">{t("node.screen.reading")}</p>}
-        {screen.buttons?.length === 0 && <p className="flex h-7 items-center px-3 text-2xs text-faint-foreground">{t("node.screen.noButtons")}</p>}
+        {screen.buttons === null && <p className="flex h-7 items-center px-3 text-xs text-faint-foreground">{t("node.screen.reading")}</p>}
+        {screen.buttons?.length === 0 && <p className="flex h-7 items-center px-3 text-xs text-faint-foreground">{t("node.screen.noButtons")}</p>}
         {screen.buttons?.map((button) => (
           <ButtonRow key={button.key} button={button} linked={linked.has(`button:${button.key}`)} origin={screen.status === "stock" ? "default" : "button"} />
         ))}
       </div>
       {readOnly && screen.status !== "missing" && (
-        <div className="flex h-[30px] items-center gap-1.5 rounded-b-lg border-t border-edge bg-black/40 px-3">
-          <span className="min-w-0 flex-1 truncate text-[10.5px] text-faint-foreground">
+        <div className="flex h-[1.875rem] items-center gap-1.5 rounded-b-lg border-t border-edge bg-black/40 px-3">
+          <span className="min-w-0 flex-1 truncate text-xs text-faint-foreground">
             {screen.status === "stock" ? t("node.screen.stockHint") : t("node.screen.readOnly")}
           </span>
           <button
@@ -229,7 +229,7 @@ function ScreenFace({node, linked}: {node: Extract<FlowNode, {kind: "screen"}>; 
               event.stopPropagation();
               void (screen.status === "stock" ? copyStockScreen(screen.route) : convertToStudio(screen.route));
             }}
-            className="nodrag inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-edge-strong px-1.5 text-[10.5px] text-muted-foreground hover:border-edge-hover hover:text-foreground"
+            className="nodrag inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-edge-strong px-1.5 text-xs text-muted-foreground hover:border-edge-hover hover:text-foreground"
           >
             <ArrowRightLeft className="size-3" strokeWidth={1.75} />
             {screen.status === "stock" ? t("node.screen.copyStock") : t("node.screen.convert")}
@@ -297,7 +297,7 @@ export const CardNode = memo(function CardNode({data, selected}: NodeProps<CardF
             <Row name={t("node.story.entry")} target={node.entryScene ?? t("node.story.noEntry")} linked={false} />
             <Row handle="plays" name={t("node.story.plays")} target="hud" origin="default" linked />
             <Row handle="end" name={t("node.story.end")} target={t("node.ending")} linked />
-            <div className="mx-3 my-1 flex items-center gap-1.5 border-t border-edge pt-1.5 text-[10px] text-faint-foreground">
+            <div className="mx-3 my-1 flex items-center gap-1.5 border-t border-edge pt-1.5 text-xs text-faint-foreground">
               <Keyboard className="size-3" strokeWidth={1.75} />{t("inspector.keys")}
             </div>
             {node.keys.map((row) => (
@@ -347,8 +347,8 @@ export const CardNode = memo(function CardNode({data, selected}: NodeProps<CardF
       body = (
         <>
           <Header icon={LogOut} tint="var(--cat-effect)" title={t("node.quit")} />
-          <div className="flex h-8 items-center px-3 text-[11.5px] text-muted-foreground">
-            {node.asks ? t("node.quit.asks") : <span className="flex items-center gap-1.5">{t("node.quit.direct")}<span className="rounded-[4px] border border-dashed border-edge-hover px-1 text-[9.5px] leading-[14px] text-faint-foreground">{t("node.default")}</span></span>}
+          <div className="flex h-8 items-center px-3 text-xs text-muted-foreground">
+            {node.asks ? t("node.quit.asks") : <span className="flex items-center gap-1.5">{t("node.quit.direct")}<span className="rounded-[4px] border border-dashed border-edge-hover px-1 text-xs leading-[0.875rem] text-faint-foreground">{t("node.default")}</span></span>}
           </div>
         </>
       );

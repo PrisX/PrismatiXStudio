@@ -1,5 +1,9 @@
 import {clsx, type ClassValue} from "clsx";
-import {twMerge} from "tailwind-merge";
+import {extendTailwindMerge} from "tailwind-merge";
+
+// The Studio's own type sizes (styles/globals.css): without them `text-meta`
+// would read as a colour and be dropped next to `text-muted-foreground`.
+const twMerge = extendTailwindMerge({extend: {theme: {text: ["meta", "prose"]}}});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
