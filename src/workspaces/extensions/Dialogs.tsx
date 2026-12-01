@@ -206,7 +206,7 @@ export function NewMacroFileDialog({open, onOpenChange, onCreated}: {open: boole
       await historyStep(extensionsHistory, t("macroFile.created", {path}), async () => {
         const exists = (await fs.stat(absolute)).exists;
         if (!exists) {
-          const lines = [...sharedHeader(t), "", "[macro pause_beat time=500ms]", "[wait %time]", "[endmacro]", ""];
+          const lines = [...sharedHeader(t), "", "[macro pause_beat duration=500ms]", "[wait %duration]", "[endmacro]", ""];
           useProject.getState().setText(absolute, lines.join("\n"), {immediate: true});
           await useProject.getState().saveAll();
         }

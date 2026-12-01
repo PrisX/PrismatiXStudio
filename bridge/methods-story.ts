@@ -1,6 +1,8 @@
 import {stat} from "node:fs/promises";
+import path from "node:path";
 import {methods as core, writeAtomic, type BridgeContext} from "./methods.ts";
 import {checkStoryInWorker, syncIdsInWorker} from "./story-workers.ts";
+import {feedChange} from "./watch-feed.ts";
 
 // Story methods: keep a Story's save-identity sidecar (<story>.pxids.json)
 // in step with the text the author just saved, so Play and Ship never stop
@@ -62,6 +64,9 @@ async function syncIds(projectRoot: string, story: string, sdk: string | null) {
       return {status: outcome.status};
     case "write": {
       await writeAtomic(sidecar, outcome.next);
+      // The Studio checks the scene again right after this answer; the worker
+      // must not trust its stamp of the old map until the watch reports it.
+      feedChange(projectRoot, path.relative(projectRoot, sidecar).split(path.sep).join("/"));
       const after = await identity(sdk, story, sidecar);
       if (after !== undefined) inStep.set(story, after);
       return {status: "updated" as const, added: outcome.added, removed: outcome.removed};

@@ -18,6 +18,7 @@ import {registerUndoElsewhere} from "@/lib/project/undo-hint";
 import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
+import {checkProject} from "@/lib/engine-missing";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri} from "@/lib/host/native";
 import {bridgeEndpointVersion, onBridgeEndpoint} from "@/lib/host/bridge";
@@ -33,6 +34,7 @@ import {AmbientLight} from "@/components/shell/AmbientLight";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
+import {EngineMissingDialog} from "@/components/shell/EngineSetup";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
@@ -121,7 +123,7 @@ function AppCommands() {
     {id: "project.save", title: t("action.saveAll"), icon: Save, shortcut: "mod+s", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null, run: () => void useProject.getState().saveAll()},
     {id: "project.validate", title: t("action.validate"), icon: RefreshCw, shortcut: "mod+shift+b", allowInInput: true, group: t("palette.group.project"),
-      enabled: () => root !== null, run: () => void useProject.getState().validate()},
+      enabled: () => root !== null, run: () => void checkProject()},
     {id: "play.toggle", title: t("action.play"), icon: Play, shortcut: "f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null, run: () => {
         const play = usePlay.getState();
@@ -333,6 +335,7 @@ export default function App() {
       <WorkspaceTiers />
       <SaveGuard />
       <ConnectionBanner />
+      {root && <EngineMissingDialog />}
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}

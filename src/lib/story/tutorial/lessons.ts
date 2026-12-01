@@ -146,8 +146,8 @@ export const lessons: Lesson[] = [
         id: "problems",
         title: {zh: "右上角的問題數", en: "The problem count"},
         body: {
-          zh: "編輯器右上角的數字是這個場景的問題數。綠色的 0 表示語法都正確；寫錯時會變色，點開就能跳到那一行。",
-          en: "The number at the editor's top right counts this scene's problems. A green 0 means the syntax is right; when something is wrong it changes colour, and clicking it takes you to the line.",
+          zh: "編輯器右上角的數字是這個場景的問題數。綠色的 0 表示沒有問題；紅色是錯誤，黃色是提醒（例如剛寫、還沒存檔的行）。點開會看到怎麼修，點一下就跳到那一行。",
+          en: "The number at the editor's top right counts this scene's problems. A green 0 means none; red is an error, yellow a warning (such as a line written but not saved yet). Open it to see how to fix each one, and click one to go to its line.",
         },
         target: ["story-problems"],
       },

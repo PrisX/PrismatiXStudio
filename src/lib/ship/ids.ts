@@ -2,6 +2,7 @@ import {create} from "zustand";
 import type {CliRecord} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import {execJson} from "./tasks";
+import {requireEngine} from "@/lib/engine-missing";
 
 // Save identities (`prismatix ids`): every executable Story line keeps a
 // stable id in the `.pxids.json` sidecar beside its Story, so saves made at
@@ -87,7 +88,9 @@ export const useIds = create<IdsState>((set, get) => ({
         : errors.length > 0 || (result.code !== 0 && !value) ? "problem" : "ok";
       set({status, reports: value?.reports ?? [], diagnostics, checkedAt: Date.now()});
     } catch (error) {
-      set({status: "problem", diagnostics: [{severity: "error", code: "PXSTUDIO", message: (error as Error).message}], checkedAt: Date.now()});
+      // No engine to ask: the IDs are unknown, not wrong (the Check button says what is missing).
+      if ((error as {code?: string}).code === "no-cli") set({status: "unknown", reports: [], diagnostics: []});
+      else set({status: "problem", diagnostics: [{severity: "error", code: "PXSTUDIO", message: (error as Error).message}], checkedAt: Date.now()});
     } finally {
       set({busy: null});
     }
@@ -95,7 +98,7 @@ export const useIds = create<IdsState>((set, get) => ({
 
   async review() {
     const root = useProject.getState().root;
-    if (!root || get().busy) return;
+    if (!root || get().busy || !await requireEngine()) return;
     await useProject.getState().saveAll();
     set({busy: "sync"});
     try {

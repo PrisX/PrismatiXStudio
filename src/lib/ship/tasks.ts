@@ -1,6 +1,8 @@
 import {create} from "zustand";
 import {cli, on, type CliRecord} from "@/lib/host/bridge";
 import {LineSplitter} from "@/lib/play/console";
+import {requireEngine} from "@/lib/engine-missing";
+import {useProject} from "@/lib/project/store";
 
 // Long CLI commands (build, pack, release, test, patches) run as tasks: the
 // process streams its output through the bridge, every NDJSON line becomes a
@@ -120,6 +122,13 @@ export const useTasks = create<TaskState>((set, get) => ({
   tasks: {},
 
   async run(key, args, options = {}) {
+    // The open project has no engine: the dialog says so, and nothing runs.
+    if (options.projectRoot && options.projectRoot === useProject.getState().root && !await requireEngine()) {
+      return {
+        key, args, processId: null, status: "cancelled", startedAt: Date.now(), endedAt: Date.now(), exitCode: null,
+        lines: [], diagnostics: [], progress: null, result: null, stdout: "", error: null,
+      };
+    }
     const existing = get().tasks[key];
     if (existing?.status === "running") await get().cancel(key);
     const task: Task = {

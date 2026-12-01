@@ -99,7 +99,7 @@ rejects (`PXSTORY1202`), now `[r,g,b,a]`.
 | `[hide]` | character (character) yes→stop<br>transition (boolean) no→stop<br>image (imageLayer) no→more<br>duration (duration) no→more |
 | `[move]` | character (character, req) yes→stop<br>position (position) no→stop<br>duration (duration) no→stop<br>ease (ease) no→stop<br>wait (boolean) no→stop<br>x (number) no→stop<br>y (number) no→stop<br>scale (number) no→stop<br>rotate (number) no→stop |
 | `[face]` | character (character, req) yes→stop<br>face (expression, req) yes→stop<br>transition (enum) no→stop |
-| `[act]` | character (character) yes→stop<br>preset (enum, req) yes→stop<br>size (number) no→stop<br>time (duration) no→stop<br>loop (integer) no→stop<br>ease (enum) no→stop<br>image (imageLayer) no→more |
+| `[act]` | character (character) yes→stop<br>preset (enum, req) yes→stop<br>size (number) no→stop<br>duration (duration) no→stop<br>loop (integer) no→stop<br>ease (enum) no→stop<br>image (imageLayer) no→more |
 | `[image]` | name (identifier, req) yes→stop<br>asset (asset, req) yes→stop<br>duration (duration) no→stop<br>z (integer) no→stop<br>x (number) no→more<br>y (number) no→more<br>zoom (number) no→more<br>rotate (number) no→more<br>anchor (vec2) no→more<br>alpha (number) no→more<br>ease (ease) no→more<br>from-x (number) no→more<br>from-y (number) no→more<br>from-zoom (number) no→more<br>from-alpha (number) no→more |
 | `[image.hide]` | name (imageLayer, req) yes→stop<br>duration (duration) yes→stop |
 | `[camera]` | x (number) no→stop<br>y (number) no→stop<br>zoom (number) no→stop<br>duration (duration) no→stop<br>ease (ease) no→stop<br>wait (boolean) no→stop<br>value (text) no→more |
@@ -132,7 +132,7 @@ rejects (`PXSTORY1202`), now `[r,g,b,a]`.
 | `[set]` | name (variable) missing→stop<br>value (text) missing→stop |
 | `[add]` | name (variable, req) yes→stop<br>amount (integer, req) yes→stop |
 | `[input]` | var (variable, req) yes→stop<br>prompt (text) no→stop<br>default (text) no→stop<br>max (integer) no→stop |
-| `[hud]` | visible (boolean, req) yes→stop<br>time (duration) yes→stop |
+| `[hud]` | visible (boolean, req) yes→stop<br>duration (duration) yes→stop |
 | `[ui]` | route (route, req) yes→stop<br>operation (enum) no→stop |
 | `[auto]` | mode (enum, req) yes→stop<br>speed (integer) no→stop<br>wait (duration) no→stop<br>lock (boolean) no→stop |
 | `[skip.stop]` | — |

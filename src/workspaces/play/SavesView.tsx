@@ -101,6 +101,7 @@ export function SavesView() {
                 key={item.path}
                 type="button"
                 onClick={() => void inspect(item.path)}
+                title={item.name.endsWith(".prev") ? t("saves.prev") : item.name.endsWith(".unreadable.bak") ? t("saves.unreadable") : undefined}
                 className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]", save === item.path && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}
               >
                 <Save className={cn("size-3.5 shrink-0", isSave ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />

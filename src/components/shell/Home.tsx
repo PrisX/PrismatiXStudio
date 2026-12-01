@@ -4,18 +4,16 @@ import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
-import {project as projectMessages} from "@/lib/i18n/messages/project";
 import {app, fs, project} from "@/lib/host/bridge";
 import {isTauri, pickFolder} from "@/lib/host/native";
 import {useProject, join} from "@/lib/project/store";
-import {readPreferences, writePreferences} from "@/lib/project-settings/preferences";
-import {SettingsUnreadableError} from "@/lib/settings";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Card, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
+import {EngineDialog} from "./EngineSetup";
 import {library} from "@/lib/i18n/messages/library";
 import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
 
@@ -474,55 +472,3 @@ export function Home() {
   );
 }
 
-/** Where the engine is, settable before any project is open (Preferences holds the same setting). */
-function EngineDialog({open, onOpenChange, found, onSaved}: {open: boolean; onOpenChange(open: boolean): void; found: string | null; onSaved(): void}) {
-  const t = useT(common);
-  const tp = useT(projectMessages);
-  const [value, setValue] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (open) void readPreferences().then((prefs) => setValue(prefs.engineRoot ?? ""));
-  }, [open]);
-
-  const save = async (engineRoot: string) => {
-    setValue(engineRoot);
-    try {
-      await writePreferences({engineRoot: engineRoot || null});
-      toast.success(tp("prefs.saved"));
-      onSaved();
-    } catch (error) {
-      toast.error(error instanceof SettingsUnreadableError ? t("settings.unreadable") : tp("prefs.saveFailed", {message: (error as Error).message}));
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
-        <DialogHeader>
-          <DialogTitle>{t("home.engineSettings")}</DialogTitle>
-          <DialogDescription>{tp("prefs.engineRoot.hint")}</DialogDescription>
-        </DialogHeader>
-        <Field
-          label={tp("prefs.engineRoot")}
-          stacked
-          hint={<span className="font-mono break-all">{found ? t("home.engine", {path: found}) : t("home.engineMissing")}</span>}
-        >
-          <div className="flex gap-1.5">
-            <TextInput value={value} mono placeholder={tp("prefs.engineRoot.auto")} onCommit={(next) => void save(next.trim())} />
-            {isTauri() && (
-              <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
-                const picked = await pickFolder(tp("prefs.engineRoot"));
-                if (picked) await save(picked);
-              }}>
-                {tp("prefs.choose")}
-              </Button>
-            )}
-          </div>
-        </Field>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>{t("action.done")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}

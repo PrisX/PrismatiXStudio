@@ -673,10 +673,28 @@ async function runSave(path: string) {
 export async function syncStoryIds(root: string, path: string) {
   selfWrites.set(`${path}.pxids.json`, Date.now());
   try {
-    await story.syncIds(root, path);
+    const result = await story.syncIds(root, path);
+    if (result?.status === "updated") notifyIdsSynced(root, path);
   } catch {
     // An unparsable Story is reported by validation; the next save retries.
   }
+}
+
+type IdsSyncedListener = (root: string, path: string) => void;
+const idsSyncedListeners = new Set<IdsSyncedListener>();
+
+/**
+ * Called after a Story's save-ID map was rewritten to match it. A live check
+ * from before that still reports its new lines as unsaved (PXSTORY1405), so
+ * the check listens here and runs again.
+ */
+export function onStoryIdsSynced(listener: IdsSyncedListener): () => void {
+  idsSyncedListeners.add(listener);
+  return () => void idsSyncedListeners.delete(listener);
+}
+
+function notifyIdsSynced(root: string, path: string) {
+  for (const listener of idsSyncedListeners) listener(root, path);
 }
 
 /** syncStoryIds for many Stories in one bridge call (Play syncs every scene). */
@@ -685,7 +703,8 @@ export async function syncManyStoryIds(root: string, paths: readonly string[]) {
   const now = Date.now();
   for (const path of paths) selfWrites.set(`${path}.pxids.json`, now);
   try {
-    await story.syncIdsMany(root, [...paths]);
+    const results = await story.syncIdsMany(root, [...paths]);
+    for (const [path, result] of Object.entries(results ?? {})) if (result.status === "updated") notifyIdsSynced(root, path);
   } catch (error) {
     // A bridge older than the batch call: one call per Story.
     if (error instanceof BridgeError && error.code === "unknown-method") await Promise.all(paths.map((path) => syncStoryIds(root, path)));

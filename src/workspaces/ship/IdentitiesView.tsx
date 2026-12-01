@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {EmptyState, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
 import {DiagnosticList, Facts, shortHash} from "./parts";
+import {requireEngine} from "@/lib/engine-missing";
 import {useLineage} from "./ShipWorkspace";
 
 export function IdentitiesView() {
@@ -31,6 +32,7 @@ export function IdentitiesView() {
 
   const write = async (acceptRemovals: boolean) => {
     setConfirm(null);
+    if (!await requireEngine()) return;
     const result = await ids.write(acceptRemovals);
     if (result.ok) toast.success(result.backup ? t("ids.written", {backup: result.backup}) : t("ids.writtenNoChange"));
     else toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
@@ -48,7 +50,9 @@ export function IdentitiesView() {
     <>
       <Panel className="min-w-0 flex-1">
         <PanelHeader icon={Fingerprint} title={t("ids.title")} subtitle={t("ids.subtitle")}>
-          <Button size="xs" variant="secondary" disabled={!!ids.busy} onClick={() => void ids.check()}>
+          <Button size="xs" variant="secondary" disabled={!!ids.busy} onClick={async () => {
+            if (await requireEngine()) await ids.check();
+          }}>
             {ids.busy === "check" ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" strokeWidth={1.75} />} {t("ids.check")}
           </Button>
           <Button size="xs" disabled={!!ids.busy} onClick={() => void ids.review()}>
@@ -66,7 +70,12 @@ export function IdentitiesView() {
             </div>
             {ids.reports.length > 0 && <Pill tone={statusTone}>{t("ids.anchored", {anchored: ids.reports.reduce((sum, item) => sum + item.anchored, 0), total: ids.reports.reduce((sum, item) => sum + item.total, 0)})}</Pill>}
             {ids.status === "missing" && (
-              <Button size="xs" disabled={!!ids.busy} onClick={() => void ids.assign().then((result) => result.ok ? toast.success(t("ids.assigned")) : toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed")))}>
+              <Button size="xs" disabled={!!ids.busy} onClick={async () => {
+                if (!await requireEngine()) return;
+                const result = await ids.assign();
+                if (result.ok) toast.success(t("ids.assigned"));
+                else toast.error(result.diagnostics[0]?.message ?? t("ids.writeFailed"));
+              }}>
                 {t("ids.assign")}
               </Button>
             )}

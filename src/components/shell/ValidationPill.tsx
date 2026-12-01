@@ -4,6 +4,7 @@ import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
+import {checkProject} from "@/lib/engine-missing";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
@@ -53,7 +54,6 @@ export function ValidationPill() {
   const t = useT(common);
   const validation = useProject((state) => state.validation);
   const diagnostics = useProject((state) => state.diagnostics);
-  const validate = useProject((state) => state.validate);
   const errors = diagnostics.filter((item) => item.severity === "error").length;
   const warnings = diagnostics.length - errors;
   const running = validation.state === "running";
@@ -87,7 +87,7 @@ export function ValidationPill() {
           <span className="text-xs font-medium">{validation.state === "done" ? t("status.problems", {errors, warnings}) : label}</span>
           <button
             type="button"
-            onClick={() => void validate()}
+            onClick={() => void checkProject()}
             disabled={running}
             className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
           >

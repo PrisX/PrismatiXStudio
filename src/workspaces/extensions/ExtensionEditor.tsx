@@ -11,6 +11,7 @@ import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extensio
 import type {InstalledPackage} from "@/lib/extensions/packages";
 import {cli, fs} from "@/lib/host/bridge";
 import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
+import {checkProject} from "@/lib/engine-missing";
 import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {
@@ -446,7 +447,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
           className="h-6 px-2 text-2xs"
           disabled={checking}
           title={t("script.check.hint")}
-          onClick={() => void useProject.getState().validate()}
+          onClick={() => void checkProject()}
         >
           {checking ? <Loader2 className="animate-spin" /> : <ScanSearch />} {checking ? t("script.checking") : t("script.check")}
         </Button>
