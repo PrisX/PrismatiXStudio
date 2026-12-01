@@ -1,4 +1,4 @@
-import {Check, CircleDot, FlaskConical, Loader2, Terminal} from "lucide-react";
+import {Check, CircleAlert, CircleDot, FlaskConical, Loader2, RefreshCw, Terminal} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -9,6 +9,39 @@ import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useNav} from "@/lib/nav";
 import {useStatusSlot} from "./status-slot";
+
+/**
+ * How the open game follows edits, beside "Game running": reloading, up to
+ * date, or failed (the click opens the first problem, or the Play console).
+ */
+function FollowIndicator() {
+  const tp = useT(playMessages);
+  const follow = usePlay((state) => state.follow);
+  const failure = usePlay((state) => state.followFailure);
+  const status = usePlay((state) => state.status);
+  const root = useProject((state) => state.root);
+  if (follow === "off") return null;
+  if (follow === "failed") {
+    const open = () => {
+      if (failure?.file?.endsWith(".pxstory") && root) useNav.getState().show({workspace: "story", path: `${root}/${failure.file}`, line: failure.line});
+      else useNav.getState().go("play");
+    };
+    return (
+      <button type="button" onClick={open} title={[tp("follow.failed.tip"), failure?.message].filter(Boolean).join("\n")} className="flex items-center gap-1 text-danger hover:underline">
+        <CircleAlert className="size-3" /> {tp("follow.failed")}
+      </button>
+    );
+  }
+  const busy = follow === "waiting" || follow === "reloading";
+  // A Play being started by hand is not a follow reload.
+  if (!busy && status !== "running") return null;
+  return (
+    <span title={tp("follow.tip")} className="flex items-center gap-1">
+      {busy ? <RefreshCw className="size-3 animate-spin" /> : <Check className="size-3" />}
+      {busy ? tp("follow.reloading") : tp("follow.current")}
+    </span>
+  );
+}
 
 export function StatusBar() {
   const t = useT(common);
@@ -45,10 +78,15 @@ export function StatusBar() {
           </button>
         </span>
       )}
-      {play === "running" && !live && (
-        <button type="button" onClick={() => go("play")} className="flex items-center gap-1 text-success hover:underline">
-          <span className="size-1.5 rounded-full bg-success" /> {tp("status.game")}
-        </button>
+      {(play === "running" || play === "starting") && !live && (
+        <>
+          {play === "running" && (
+            <button type="button" onClick={() => go("play")} className="flex items-center gap-1 text-success hover:underline">
+              <span className="size-1.5 rounded-full bg-success" /> {tp("status.game")}
+            </button>
+          )}
+          <FollowIndicator />
+        </>
       )}
       <span className={cn("flex items-center gap-1", cliSource === null && "text-warning")}>
         <Terminal className="size-3" />

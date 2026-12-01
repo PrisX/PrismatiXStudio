@@ -1,8 +1,11 @@
 import {create} from "zustand";
-import {cli, on} from "@/lib/host/bridge";
+import {app, cli, fs, on} from "@/lib/host/bridge";
 import {syncManyStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
 import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
+import {EditFollower, followTarget, textOnlyEdit, type FollowOutcome, type FollowState} from "@/lib/play/follow";
+import {writeSetting} from "@/lib/settings";
+import {requireEngine} from "@/lib/engine-missing";
 import {toast} from "sonner";
 import {translate, useLocale, type MessageTable, type Translate} from "@/lib/i18n";
 import {play as playMessages} from "@/lib/i18n/messages/play";
@@ -19,8 +22,22 @@ import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 //   checkpoint save/load (other buttons do nothing).
 // One runs at a time; its output is kept, line by line and parsed, for the
 // Play console.
+//
+// While the real game is on screen it follows the author's edits: each
+// completed save reloads it in place (play/follow.ts decides when and where),
+// unless the author turned that off (the `playFollowsEdits` setting).
 
 export type {PlayMode, PlayStatus} from "@/lib/play/flow";
+export type {FollowState} from "@/lib/play/follow";
+
+/** The first problem of a follow reload that did not build, for the indicator. */
+export interface FollowFailure {
+  message: string;
+  /** Project-relative, as the CLI prints it. */
+  file?: string;
+  line?: number;
+  count: number;
+}
 
 /** One console line; `stream`, `text` and `at` are the raw output. */
 export type PlayLine = ConsoleEntry;
@@ -35,6 +52,11 @@ interface PlayState {
   startedAt: number | null;
   exitedAt: number | null;
   log: PlayLine[];
+  /** Whether the open game follows edits, and how the last follow went. */
+  follow: FollowState;
+  followFailure: FollowFailure | null;
+  /** Turns following edits on or off (remembered in the Studio settings). */
+  setFollow(on: boolean): void;
   /**
    * Plays the real game: from the title, or from `at` (a Story line or label).
    * `route` shows one registered screen in the live Preview, as does `mode: "live"`.
@@ -81,16 +103,29 @@ export const usePlay = create<PlayState>((set, get) => ({
   startedAt: null,
   exitedAt: null,
   log: [],
+  follow: "idle",
+  followFailure: null,
+
+  setFollow(on) {
+    followChosen = true;
+    follower.setEnabled(on);
+    set({followFailure: null});
+    void writeSetting(followSetting, on).catch(() => undefined);
+  },
 
   async start(options = {}) {
     const root = useProject.getState().root;
-    if (!root) return;
+    if (!root || !await requireEngine()) return;
     // Only showing one screen needs the live Preview; everything else is the real game.
     const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
     const request = {mode, at: options.at, route: options.route};
     // The real game is packed for this computer: a file a native extension
     // needs from the author is asked for here, not reported as a failed build.
     if (mode === "game" && !await ensureUserFiles("host", "play")) return;
+    void loadFollowSetting();
+    // Play saves and builds everything itself: a follow reload waiting for its pause is not needed.
+    follower.reset();
+    set({followFailure: null});
     const reuse = canReload(get(), request);
     if (!reuse && get().processId) await get().stop();
     if (mode === "game") preparedRoot = root;
@@ -103,8 +138,9 @@ export const usePlay = create<PlayState>((set, get) => ({
       set((state) => ({log: [...state.log, ...studioLine("Waiting for the background build to finish")].slice(-maxLines)}));
       await preparing.done;
     }
+    if (mode === "game") void rememberBase(options.at ?? null);
     if (reuse) {
-      if (await reload(root, options.at)) return;
+      if (await reload(root, options.at) !== "restart") return;
       // The open game cannot take this change: start a new one.
       await get().stop();
     }
@@ -154,11 +190,12 @@ export const usePlay = create<PlayState>((set, get) => ({
 
 /**
  * Reloads the open game at `at` in its own process (`run --reuse-only`, in
- * the warm CLI worker). True when that settled the Play: the game reloaded,
- * or the build failed and the game stays as it was (the problem is shown).
- * False when it cannot take the change and a new game must start.
+ * the warm CLI worker). "reloaded": the game shows the change; "failed": the
+ * build failed and the game stays as it was (the problem is shown, by a
+ * toast unless `quiet`); "restart": it cannot take the change and a new game
+ * must start.
  */
-async function reload(root: string, at: string | undefined): Promise<boolean> {
+async function reload(root: string, at: string | undefined, quiet = false): Promise<"reloaded" | "failed" | "restart"> {
   const owner = usePlay.getState().processId;
   const before = usePlay.getState().status;
   const args = reloadArgs(root, at);
@@ -178,21 +215,116 @@ async function reload(root: string, at: string | undefined): Promise<boolean> {
     if (ended.has(id)) reloading.finish(ended.get(id) ?? null);
   } catch (error) {
     reloading = null;
-    usePlay.setState((state) => ({log: appendEntries(state.log, [`error PXSTUDIO0001: ${(error as Error).message}`], "stderr", maxLines)}));
-    return false;
+    usePlay.setState((state) => ({status: before, log: appendEntries(state.log, [`error PXSTUDIO0001: ${(error as Error).message}`], "stderr", maxLines)}));
+    return "restart";
   }
   const outcome = reloadOutcome(await done);
   reloading = null;
   // The game ended while it reloaded: proc.exit has said so.
-  if (usePlay.getState().processId !== owner) return outcome !== "restart";
+  if (usePlay.getState().processId !== owner) return outcome === "restart" ? "restart" : "failed";
   if (outcome === "reloaded") {
     usePlay.setState({status: "running"});
-    return true;
+    return "reloaded";
   }
   usePlay.setState({status: before});
-  if (outcome === "failed") reportFailure(false);
-  return outcome === "failed";
+  if (outcome === "failed" && !quiet) reportFailure(false);
+  return outcome;
 }
+
+// Following edits -------------------------------------------------------------------
+
+const followSetting = "playFollowsEdits";
+/** The author chose on or off this session: the stored setting, read later, does not override it. */
+let followChosen = false;
+let followLoading: Promise<void> | null = null;
+
+/** Reads whether the author turned following off (once; on by default). */
+function loadFollowSetting(): Promise<void> {
+  followLoading ??= app.readSettings()
+    .then((settings) => {
+      if (!followChosen) follower.setEnabled(settings[followSetting] !== false);
+    })
+    .catch(() => undefined);
+  return followLoading;
+}
+
+/** The scene Play opened at, and its text then: a follow reload compares against it. */
+let followBase: {path: string; text: string} | null = null;
+
+function sceneFileOf(at: string | null): string | null {
+  if (!at) return null;
+  const colon = at.lastIndexOf(":");
+  const sceneId = colon < 0 ? at : at.slice(0, colon);
+  return useProject.getState().scenes.find((scene) => scene.id === sceneId)?.path ?? null;
+}
+
+async function savedText(path: string): Promise<string | null> {
+  const document = useProject.getState().documents[path];
+  if (document) return document.saved;
+  return fs.read(path).catch(() => null);
+}
+
+async function rememberBase(at: string | null) {
+  const path = sceneFileOf(at);
+  const text = path ? await savedText(path) : null;
+  followBase = path && text !== null ? {path, text} : null;
+}
+
+function followFailure(since: number): FollowFailure | null {
+  const errors = usePlay.getState().log.filter((entry) => entry.level === "error" && entry.at >= since && entry.code !== "PXCLI1301");
+  const first = errors[0];
+  if (!first) return null;
+  return {message: first.message, ...(first.file ? {file: first.file} : {}), ...(first.line ? {line: first.line} : {}), count: errors.length};
+}
+
+/** Reloads the open game with what was saved, where follow.ts says it opens. */
+async function followReload(): Promise<FollowOutcome> {
+  const root = useProject.getState().root;
+  const {at} = usePlay.getState();
+  if (!root || !followCanRun()) return "skipped";
+  await useProject.getState().saveAll();
+  await syncManyStoryIds(root, useProject.getState().scenes.flatMap((scene) => Object.values(scene.sources)));
+  const path = sceneFileOf(at);
+  const text = path ? await savedText(path) : null;
+  // Unknown either side: start the scene over rather than land on a line that moved.
+  const textOnly = !!path && text !== null && followBase?.path === path && textOnlyEdit(followBase.text, text);
+  const target = followTarget(at, textOnly);
+  const since = Date.now();
+  const outcome = await reload(root, target, true);
+  if (outcome === "reloaded") {
+    followBase = path && text !== null ? {path, text} : null;
+    usePlay.setState({followFailure: null});
+    return "reloaded";
+  }
+  if (outcome === "failed") {
+    usePlay.setState({followFailure: followFailure(since) ?? {message: "", count: 0}});
+    return "failed";
+  }
+  // The change needs a new Player (another resolution, a native extension):
+  // as a press of Play does, start one there.
+  if (usePlay.getState().processId === null && usePlay.getState().status === "exited") return "skipped";
+  await usePlay.getState().stop();
+  await usePlay.getState().start(target ? {at: target} : {});
+  return usePlay.getState().status === "running" ? "reloaded" : "failed";
+}
+
+/** The real game, started here and on screen, with nothing else building or reloading it. */
+function followCanRun(): boolean {
+  const state = usePlay.getState();
+  return state.mode === "game" && state.status === "running" && state.processId !== null && reloading === null;
+}
+
+const follower = new EditFollower({
+  canFollow: followCanRun,
+  busy: () => {
+    const documents = useProject.getState().documents;
+    return preparing !== null || Object.values(documents).some((document) => document.saving || document.text !== document.saved);
+  },
+  reload: followReload,
+  onState: (follow) => usePlay.setState({follow}),
+  setTimer: (run, ms) => window.setTimeout(run, ms),
+  clearTimer: (timer) => window.clearTimeout(timer as number),
+});
 
 // Play is brought up to date in the background: a second or so after an edit
 // is saved, `prismatix run --dev --prepare` builds what changed, so the next
@@ -243,8 +375,14 @@ function endPrepare(id: string | null) {
 }
 
 useProject.subscribe((state, previous) => {
-  if (state.editedAt !== previous.editedAt && state.root === preparedRoot) schedulePrepare();
-  if (state.root !== previous.root) preparedRoot = null;
+  if (state.editedAt !== previous.editedAt && state.root === preparedRoot) {
+    // A game that follows edits builds them itself when it reloads.
+    if (!follower.saved()) schedulePrepare();
+  }
+  if (state.root !== previous.root) {
+    preparedRoot = null;
+    follower.reset();
+  }
 });
 
 // A game that has started or reloaded can be brought up to date again.
@@ -293,8 +431,10 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
     return;
   }
   if (event.id !== usePlay.getState().processId) return;
+  follower.reset();
   const rest = [...splitter.flush(`${event.id}:stdout`), ...splitter.flush(`${event.id}:stderr`)];
   usePlay.setState((state) => ({
+    followFailure: null,
     processId: null,
     status: "exited",
     exitCode: event.code,

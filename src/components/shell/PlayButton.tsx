@@ -6,18 +6,20 @@ import {play as playMessages} from "@/lib/i18n/messages/play";
 import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {ShortcutKeys} from "@/components/studio/primitives";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
 /**
  * Play: the real game (F5), from the title. The menu beside it starts it at
- * the Story cursor (Shift+F5) or opens the live Preview, which reloads on
+ * the Story cursor (Shift+F5), turns following edits on or off (the open game
+ * reloads after each save), or opens the live Preview, which reloads on
  * every edit but only handles start, choices and checkpoint saves.
  */
 export function PlayButton() {
   const t = useT(common);
   const tp = useT(playMessages);
   const status = usePlay((state) => state.status);
+  const following = usePlay((state) => state.follow !== "off");
   const cursor = useStoryCursor((state) => state.at);
   const running = status === "running" || status === "starting";
   const {start, stop} = usePlay.getState();
@@ -53,6 +55,14 @@ export function PlayButton() {
             {cursor && <span className="ml-auto max-w-28 truncate font-mono text-2xs text-faint-foreground">{cursor}</span>}
             <ShortcutKeys shortcut="shift+f5" className={cursor ? undefined : "ml-auto"} />
           </DropdownMenuItem>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuCheckboxItem checked={following} onCheckedChange={(on) => usePlay.getState().setFollow(on === true)} onSelect={(event) => event.preventDefault()}>
+                {tp("follow.toggle")}
+              </DropdownMenuCheckboxItem>
+            </TooltipTrigger>
+            <TooltipContent side="left" className="max-w-64">{tp("follow.tip")}</TooltipContent>
+          </Tooltip>
           <DropdownMenuSeparator />
           <Tooltip>
             <TooltipTrigger asChild>
