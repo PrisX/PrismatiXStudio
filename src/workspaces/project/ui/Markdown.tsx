@@ -42,13 +42,17 @@ export function ProseStyles() {
   return <style>{proseCss}</style>;
 }
 
+const noRoots: readonly string[] = [];
+
 export const Markdown = React.forwardRef<HTMLDivElement, {
   source: string;
   path: string;
+  /** Folders documents live in (the project, the engine): links and images stay inside the one holding `path`. */
+  roots?: readonly (string | null | undefined)[];
   onLink?(target: LinkTarget): void;
   className?: string;
-}>(function Markdown({source, path, onLink, className}, ref) {
-  const html = React.useMemo(() => renderMarkdown(source, path), [source, path]);
+}>(function Markdown({source, path, roots = noRoots, onLink, className}, ref) {
+  const html = React.useMemo(() => renderMarkdown(source, path, roots), [source, path, roots]);
   return (
     <>
       <ProseStyles />
@@ -61,7 +65,7 @@ export const Markdown = React.forwardRef<HTMLDivElement, {
           const href = anchor.getAttribute("href");
           if (!href) return;
           event.preventDefault();
-          onLink?.(classifyLink(href, path));
+          onLink?.(classifyLink(href, path, roots));
         }}
         dangerouslySetInnerHTML={{__html: html}}
       />

@@ -1,6 +1,6 @@
 import {Marked, type Token, type Tokens} from "marked";
 import DOMPurify from "dompurify";
-import {fileUrl, fs} from "@/lib/host/bridge";
+import {call, fileUrl, fs} from "@/lib/host/bridge";
 import {basename, dirname, join} from "@/lib/project/store";
 
 // The in-app documentation reader: engine docs (README, docs/*.md, the
@@ -68,10 +68,11 @@ export function tableOfContents(source: string): TocEntry[] {
 
 const externalLink = /^[a-z][a-z0-9+.-]*:/iu;
 
-/** Markdown to sanitised HTML; relative images are served from disk. */
-export function renderMarkdown(source: string, documentPath: string): string {
+/** Markdown to sanitised HTML; relative images inside the document's root (see docRoot) are served from disk. */
+export function renderMarkdown(source: string, documentPath: string, roots: readonly (string | null | undefined)[] = []): string {
   const slug = slugger();
   const folder = dirname(documentPath);
+  const root = docRoot(documentPath, roots);
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -89,7 +90,8 @@ export function renderMarkdown(source: string, documentPath: string): string {
       if (token.type === "image") {
         const image = token as Tokens.Image;
         if (!externalLink.test(image.href) && !image.href.startsWith("data:")) {
-          image.href = fileUrl(resolveDocPath(folder, image.href.split("#")[0]!));
+          const file = resolveDocPath(folder, image.href.split("#")[0]!, root);
+          image.href = file === null ? "" : fileUrl(file);
         }
       }
     },
@@ -98,32 +100,97 @@ export function renderMarkdown(source: string, documentPath: string): string {
   return DOMPurify.sanitize(html, {ADD_ATTR: ["data-lang", "target"]});
 }
 
-/** Resolves `../a/b.md` against a folder, POSIX style. */
-export function resolveDocPath(folder: string, relativePath: string): string {
-  const decoded = decodeURIComponent(relativePath);
-  if (/^[A-Za-z]:\//u.test(decoded) || decoded.startsWith("/")) return decoded;
+function isWithin(path: string, root: string): boolean {
+  const base = root.replace(/\/+$/u, "");
+  // Drive-letter paths are Windows paths, where case does not matter.
+  const fold = (value: string) => (/^[A-Za-z]:\//u.test(base) ? value.toLowerCase() : value);
+  return fold(path) === fold(base) || fold(path).startsWith(`${fold(base)}/`);
+}
+
+/**
+ * The folder a document's links must stay in: the longest of `roots` (the
+ * project, the engine) holding it, else the document's own folder.
+ */
+export function docRoot(documentPath: string, roots: readonly (string | null | undefined)[]): string {
+  const holding = roots.filter((root): root is string => !!root && isWithin(documentPath, root));
+  return holding.sort((a, b) => b.length - a.length)[0] ?? dirname(documentPath);
+}
+
+/**
+ * Resolves `../a/b.md` against a folder, POSIX style. Null for a path that
+ * would leave `root`, is absolute (`/x`, `C:/x`, `\\server\x`) or names an
+ * alternate data stream (`a.md:x`): a document must not reach other files.
+ */
+export function resolveDocPath(folder: string, relativePath: string, root: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(relativePath).replaceAll("\\", "/");
+  } catch {
+    return null;
+  }
+  if (decoded.startsWith("/") || /^[A-Za-z]:/u.test(decoded) || decoded.includes("\0")) return null;
   const parts = folder.split("/");
   for (const part of decoded.split("/")) {
     if (part === "" || part === ".") continue;
+    if (part.includes(":")) return null;
     if (part === "..") parts.pop();
     else parts.push(part);
   }
-  return parts.join("/");
+  const resolved = parts.join("/");
+  return isWithin(resolved, root) ? resolved : null;
 }
+
+/**
+ * Whether a linked file is really inside `root` on disk: the textual check
+ * above cannot see a symbolic link or junction inside the project that leads
+ * elsewhere, so the bridge compares real paths (methods.ts fs.within). False
+ * when it cannot tell.
+ */
+export async function reallyInside(path: string, root: string): Promise<boolean> {
+  try {
+    return (await call<{inside: boolean}>("fs.within", {path, root})).inside;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Files a document may open with the system's own program: documents and
+ * images, never anything that runs (an .exe, a script, a shortcut, an .html).
+ */
+const openableFile = /\.(?:md|markdown|txt|pdf|png|jpe?g|gif|webp|avif|bmp)$/iu;
 
 export type LinkTarget =
   | {kind: "anchor"; id: string}
   | {kind: "doc"; path: string; id?: string}
   | {kind: "file"; path: string}
-  | {kind: "external"; url: string};
+  | {kind: "external"; url: string}
+  /** A link the reader does not follow: another scheme, a path outside the root, a file type that is not a document. */
+  | {kind: "blocked"; href: string};
 
-export function classifyLink(href: string, documentPath: string): LinkTarget {
-  if (href.startsWith("#")) return {kind: "anchor", id: decodeURIComponent(href.slice(1))};
-  if (externalLink.test(href)) return {kind: "external", url: href};
+/** What a link in `documentPath` points at; `roots` are the folders documents live in (see docRoot). */
+export function classifyLink(href: string, documentPath: string, roots: readonly (string | null | undefined)[] = []): LinkTarget {
+  if (href.startsWith("#")) {
+    try {
+      return {kind: "anchor", id: decodeURIComponent(href.slice(1))};
+    } catch {
+      return {kind: "anchor", id: href.slice(1)};
+    }
+  }
+  if (externalLink.test(href)) return /^https?:\/\//iu.test(href) ? {kind: "external", url: href} : {kind: "blocked", href};
   const [file = "", hash] = href.split("#");
-  const path = resolveDocPath(dirname(documentPath), file);
-  if (/\.md$/iu.test(file)) return {kind: "doc", path, id: hash ? decodeURIComponent(hash) : undefined};
-  return {kind: "file", path};
+  const path = resolveDocPath(dirname(documentPath), file, docRoot(documentPath, roots));
+  if (path === null) return {kind: "blocked", href};
+  if (/\.md$/iu.test(path)) {
+    let id: string | undefined;
+    try {
+      id = hash ? decodeURIComponent(hash) : undefined;
+    } catch {
+      id = hash;
+    }
+    return {kind: "doc", path, id};
+  }
+  return openableFile.test(path) ? {kind: "file", path} : {kind: "blocked", href};
 }
 
 function titleOf(path: string, text: string | null): string {

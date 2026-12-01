@@ -10,7 +10,7 @@ import {join, useProject} from "@/lib/project/store";
 import {openExternally, OpenExternalButton} from "@/components/studio/open-external";
 import {EmptyState, IconButton, SearchInput, Segmented} from "@/components/studio/primitives";
 import {
-  listEngineDocs, projectDocs, searchDocs, tableOfContents, type DocEntry, type LinkTarget,
+  docRoot, listEngineDocs, projectDocs, reallyInside, searchDocs, tableOfContents, type DocEntry, type LinkTarget,
 } from "@/lib/project-settings/docs";
 import {CodeEditor} from "@/components/studio/code-editor";
 import {ConflictBanner} from "@/components/studio/document-conflict";
@@ -152,11 +152,16 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
     }
   }, [query, text, mode, location]);
 
-  const onLink = (target: LinkTarget) => {
+  const docRoots = React.useMemo(() => [root || null, engine.engineRoot], [root, engine.engineRoot]);
+  const onLink = async (target: LinkTarget) => {
     if (!current) return;
+    const blocked = (href: string) => toast.error(t("docs.linkBlocked"), {description: href});
     if (target.kind === "anchor") setLocation({path: current.path, anchor: target.id, nonce: Date.now()});
-    else if (target.kind === "doc") go(target.path, target.id);
     else if (target.kind === "external") void shell.openUrl(target.url);
+    else if (target.kind === "blocked") blocked(target.href);
+    // A file inside the folder by name may still lead outside it through a link or junction.
+    else if (!await reallyInside(target.path, docRoot(current.path, docRoots))) blocked(target.path);
+    else if (target.kind === "doc") go(target.path, target.id);
     else void openExternally(target.path);
   };
 
@@ -270,14 +275,14 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                 <CodeEditor value={text} language="markdown" onChange={(next) => useProject.getState().setText(current.path, next, {history: false})} className="h-full" ariaLabel={current.title} />
               </div>
               <div className="min-h-0 overflow-auto px-8 py-6">
-                <Markdown source={text} path={current.path} onLink={onLink} />
+                <Markdown source={text} path={current.path} roots={docRoots} onLink={onLink} />
               </div>
             </div>
           </>
         ) : (
           <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
             <div className="mx-auto max-w-[52rem] px-10 py-8">
-              <Markdown ref={reader} source={text} path={current.path} onLink={onLink} />
+              <Markdown ref={reader} source={text} path={current.path} roots={docRoots} onLink={onLink} />
             </div>
           </div>
         )}
