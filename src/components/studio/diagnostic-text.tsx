@@ -2,29 +2,51 @@ import {useState} from "react";
 import {toast} from "sonner";
 import {Loader2, Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {syncStoryIds, useProject} from "@/lib/project/store";
+import {wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
-// the Story editor, Ship's checks): the message says what is wrong, the
-// engine's hint ("did you mean …", what to do) follows on its own line, and
-// the code stays small. Problems the Studio can fix itself get a button for it.
+// the Story editor, Screens, Ship's checks): the message says what is wrong,
+// the hint ("did you mean …", what to do) follows on its own line, and the
+// code stays small. The problems a beginner meets are worded by the Studio in
+// the author's language (lib/project/diagnostic-wording.ts); any other keeps
+// the engine's text. Problems the Studio can fix itself get a button for it.
 
-/** The engine's beginner-facing advice, when the problem carries some. */
-export function diagnosticHint(record: CliRecord): string | undefined {
+const worded = new WeakMap<object, {locale: string; value: Worded | null}>();
+
+/** The Studio's wording of a problem in the current language; null: the engine's own text. */
+function wordingOf(record: DiagnosticRecord): Worded | null {
+  const locale = useLocale.getState().locale;
+  const known = worded.get(record);
+  if (known && known.locale === locale) return known.value;
+  const value = wordDiagnostic(record, locale);
+  worded.set(record, {locale, value});
+  return value;
+}
+
+/** The advice under the message, when the problem carries some. */
+export function diagnosticHint(record: DiagnosticRecord): string | undefined {
+  const wording = wordingOf(record);
+  if (wording) return wording.hint;
   const hint = record.hint;
   return typeof hint === "string" && hint.trim() !== "" ? hint.trim() : undefined;
 }
 
 /** The line to show first: what is wrong. */
-export function diagnosticHeadline(record: CliRecord): string {
-  return record.message || diagnosticHint(record) || record.code || "";
+export function diagnosticHeadline(record: DiagnosticRecord): string {
+  const wording = wordingOf(record);
+  if (wording) return wording.message;
+  const hint = typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint.trim() : undefined;
+  return record.message || hint || record.code || "";
 }
 
 /** The hint on its own line under the message; nothing when the problem has none. */
 export function DiagnosticHintLine({record, className}: {record: CliRecord; className?: string}) {
+  // Rendered again when the language changes.
+  useLocale((state) => state.locale);
   const hint = record.message ? diagnosticHint(record) : undefined;
   if (!hint) return null;
   return <span className={cn("mt-0.5 block text-xs leading-snug text-muted-foreground", className)}>{hint}</span>;
@@ -32,7 +54,8 @@ export function DiagnosticHintLine({record, className}: {record: CliRecord; clas
 
 /** The full text behind hover: the hint and the details. */
 export function diagnosticTitle(record: CliRecord): string | undefined {
-  const parts = [record.message ? diagnosticHint(record) : undefined, typeof record.details === "string" ? record.details : undefined]
+  const details = wordingOf(record)?.details === null ? undefined : record.details;
+  const parts = [record.message ? diagnosticHint(record) : undefined, typeof details === "string" ? details : undefined]
     .filter((part): part is string => !!part && part.trim() !== "");
   return parts.length > 0 ? parts.join("\n") : undefined;
 }

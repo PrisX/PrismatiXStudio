@@ -1,0 +1,325 @@
+import {translate, type Locale} from "@/lib/i18n";
+import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
+
+// The problems a beginner meets, in the author's language. The engine writes
+// its diagnostics in English: a message, often a hint, and a code. For the
+// codes below, the Studio reads the variable parts (names, the "did you mean"
+// suggestion, paths, the fix command) out of the engine's text and puts them
+// into its own wording (messages/diagnostics.ts), in both languages.
+//
+// It degrades to the engine's own text: an unknown code, a message whose
+// shape is not one of the known ones, or a hint that is not, shows exactly
+// what the engine wrote. A rule never guesses at half a record, so a problem
+// never reads half in one language and half in the other.
+
+type Key = keyof typeof table.zh;
+type Values = Record<string, string | number>;
+/** A message of the table and the values to fill in. */
+type Part = readonly [Key, Values?];
+
+export interface DiagnosticRecord {
+  code?: string;
+  message?: string;
+  hint?: unknown;
+  details?: unknown;
+}
+
+/** The wording of a problem: message, hint (absent: none), and details (null: hide the engine's). */
+export interface Worded {
+  message: string;
+  hint?: string;
+  details?: null;
+}
+
+interface Wording {
+  message: Part;
+  hint?: Part | null;
+  hideDetails?: boolean;
+}
+
+/** A hint shape: a pattern over the engine's hint and the Studio's wording of it. */
+type HintShape = readonly [RegExp, (match: RegExpExecArray) => Part];
+
+const unmatched = Symbol("unmatched");
+
+/**
+ * The Studio's wording of the record's hint: one of `shapes`; `absent` when
+ * the record has none (undefined: no hint). `unmatched` when the record has a
+ * hint of another shape: the rule then gives way to the engine's text.
+ */
+function hintOf(record: DiagnosticRecord, shapes: readonly HintShape[], absent?: Part): Part | undefined | typeof unmatched {
+  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  if (hint === "") return absent;
+  for (const [pattern, word] of shapes) {
+    const match = pattern.exec(hint);
+    if (match) return word(match);
+  }
+  return unmatched;
+}
+
+const didYouMean: HintShape = [/^Did you mean (.+)\?$/u, (m) => ["hint.didYouMean", {suggestion: m[1]!}]];
+
+type Rule = (record: DiagnosticRecord, message: string) => Wording | null;
+
+const rules = new Map<string, Rule[]>();
+
+function rule(codes: readonly string[], ...fns: Rule[]) {
+  for (const code of codes) rules.set(code, [...(rules.get(code) ?? []), ...fns]);
+}
+
+/** A rule over one message shape, with the hint shapes it takes (and the hint to show when it has none). */
+function shape(pattern: RegExp, word: (match: RegExpExecArray) => Part | null, hints: readonly HintShape[] = [], absent?: (match: RegExpExecArray) => Part | undefined): Rule {
+  return (record, message) => {
+    const match = pattern.exec(message);
+    if (!match) return null;
+    const part = word(match);
+    if (!part) return null;
+    const hint = hintOf(record, hints, absent?.(match));
+    if (hint === unmatched) return null;
+    return {message: part, ...(hint ? {hint} : {})};
+  };
+}
+
+const listOf = (text: string) => text.split(/,\s*/u).filter(Boolean).join(locale() === "en" ? ", " : "、");
+
+// The locale a wording is made in (set for the duration of one call).
+let current: Locale = "zh-TW";
+const locale = () => current;
+
+// Story: names that do not exist ------------------------------------------------------
+
+const characterHints: HintShape[] = [
+  didYouMean,
+  [/^Add it with prismatix add character (\S+)$/u, (m) => ["character.unknownHint.add", {name: m[1]!}]],
+  [/^Known characters: (.+); add another with prismatix add character (\S+)$/u, (m) => ["character.unknownHint.known", {list: listOf(m[1]!), name: m[2]!}]],
+];
+rule(["PXSTORY1102", "PXSTORY1113", "PXSTORY1130"], shape(/^Unknown character alias: (.+)$/u, (m) => ["character.unknown", {name: m[1]!}], characterHints));
+
+rule(["PXSTORY1114"], shape(/^Unknown expression (\S+) for (.+)$/u, (m) => ["expression.unknown", {expression: m[1]!, character: m[2]!}], [
+  didYouMean,
+  [/^(.+) has no expressions$/u, (m) => ["expression.unknownHint.none", {character: m[1]!}]],
+  [/^(.+?) has (.+)$/u, (m) => ["expression.unknownHint.list", {character: m[1]!, list: listOf(m[2]!)}]],
+]));
+
+rule(["PXSTORY1128", "PXSTORY1131"], shape(/^Unknown character position: (.+); expected left, center, right, 1, 2, or 3$/u,
+  (m) => ["position.unknown", {position: m[1]!}], [], () => ["position.unknownHint"]));
+
+const labelHints: HintShape[] = [
+  didYouMean,
+  [/^Add a label line \*(\S+) where the story should continue$/u, (m) => ["label.addHint", {label: m[1]!}]],
+];
+rule(["PXSTORY1117"], shape(/^Unknown choice target: (.+)$/u, (m) => ["label.unknownChoice", {label: m[1]!}], labelHints));
+rule(["PXSTORY1118"],
+  shape(/^Unknown jump target:$/u, () => ["label.missingJump"], [[/^Write the label to jump to: \[jump name\]$/u, () => ["label.missingJumpHint"]]]),
+  shape(/^Unknown jump target: (.+)$/u, (m) => ["label.unknownJump", {label: m[1]!}], labelHints));
+rule(["PXSTORY1119"],
+  shape(/^Unknown call target:$/u, () => ["label.missingCall"], [[/^Write the label to call: \[call name\]$/u, () => ["label.missingCallHint"]]]),
+  shape(/^Unknown call target: (.+)$/u, (m) => ["label.unknownCall", {label: m[1]!}], labelHints));
+rule(["PXSTORY1101"], shape(/^Duplicate label: (.+)$/u, (m) => ["label.duplicate", {label: m[1]!}], [], () => ["label.duplicateHint"]));
+
+rule(["PXSTORY1304"], shape(/^Unknown Story scene: (.+)$/u, (m) => ["scene.unknown", {scene: m[1]!}], [
+  [/^Did you mean scene=(.+)\?$/u, (m) => ["scene.didYouMean", {suggestion: m[1]!}]],
+  [/^Scenes are listed in the story index: (.+)$/u, (m) => ["scene.knownHint", {list: listOf(m[1]!)}]],
+]));
+rule(["PXSTORY1305"], shape(/^Story scene (\S+) does not define label (.+)$/u, (m) => ["scene.noLabel", {scene: m[1]!, label: m[2]!}], [
+  [/^Did you mean (.+?)\? The labels of (\S+) are in (.+)$/u, (m) => ["scene.noLabelDidYouMean", {suggestion: m[1]!, scene: m[2]!, file: m[3]!}]],
+  [/^Add the label \*(.+?) to (.+), or leave the label out to start at the scene's beginning$/u, (m) => ["scene.noLabelAdd", {label: m[1]!, file: m[2]!}]],
+]));
+
+rule(["PXSTORY1199"], shape(/^Unknown Story command: (.+)$/u, (m) => ["command.unknown", {name: m[1]!}], [
+  [/^Did you mean \[(.+)\]\?$/u, (m) => ["command.didYouMean", {suggestion: m[1]!}]],
+  [/^docs\/story-reference\.md lists every command$/u, () => ["hint.storyReference"]],
+]));
+
+rule(["PXSTORY1017"],
+  shape(/^Unknown speaker option: (.+)$/u, (m) => ["argument.unknownSpeaker", {name: m[1]!}]),
+  shape(/^Unknown (\S+) argument: (.+)$/u, (m) => ["argument.unknown", {command: m[1]!, name: m[2]!}], [
+    [/^Did you mean (.+)=\?$/u, (m) => ["argument.didYouMean", {suggestion: m[1]!}]],
+    [/^\[(.+)\] takes no named arguments$/u, (m) => ["argument.none", {command: m[1]!}]],
+    [/^docs\/story-reference\.md lists what \[(.+)\] takes$/u, (m) => ["argument.reference", {command: m[1]!}]],
+    [/^\[(.+?)\] takes (.+)$/u, (m) => ["argument.takes", {command: m[1]!, list: listOf(m[2]!)}]],
+  ]));
+rule(["PXSTORY1016"],
+  shape(/^(\S+) takes duration= or (\S+)=, not both$/u, (m) => ["argument.durationTwice", {command: m[1]!, older: m[2]!}], [], (m) => ["argument.durationTwiceHint", {older: m[2]!}]),
+  shape(/^Duplicate command argument: (.+)$/u, (m) => ["argument.duplicate", {name: m[1]!}]));
+
+const variableHints: HintShape[] = [
+  didYouMean,
+  [/^Declare it with \[var (\S+)=0\]$/u, (m) => ["variable.declareHint", {name: m[1]!}]],
+];
+rule(["PXSTORY1122"], shape(/^Unknown game variable: (.+)$/u, (m) => ["variable.unknown", {name: m[1]!}], variableHints));
+rule(["PXSTORY1133"], shape(/^Invalid (?:condition expression|choice condition): Unknown game variable '([^']+)'$/u,
+  (m) => ["variable.unknownInCondition", {name: m[1]!}], variableHints, (m) => ["variable.declareHint", {name: m[1]!}]));
+rule(["PXSTORY1253"], (record, message) => {
+  const match = /^Text shows \{([^}]+)\}, but no variable (\S+) is declared; the Player shows nothing there$/u.exec(message);
+  if (!match) return null;
+  const details = typeof record.details === "string" ? record.details.trim() : "";
+  // The engine's advice is in `details` here: worded as the hint, so it is not shown twice.
+  if (details !== "" && !/^Declare it with \[var \S+=""\] or fix the name$/u.test(details)) return null;
+  if (hintOf(record, []) === unmatched) return null;
+  return {message: ["variable.notDeclaredInText", {braced: `{${match[1]!}}`}], hint: ["variable.notDeclaredInTextHint", {name: match[2]!}], hideDetails: details !== ""};
+});
+rule(["PXBUILD1141"], shape(/^Story reads (\S+), but nothing sets it, so it is always (.+)$/u, (m) => ["variable.neverSet", {name: m[1]!, value: m[2]!}], [
+  [/^Set it somewhere with \[set (\S+)=\.\.\.\] or \[add \S+ 1\], or list PXBUILD1141 in ignoreWarnings in prismatix\.json if something else sets it$/u, (m) => ["variable.neverSetHintAdd", {name: m[1]!}]],
+  [/^Set it somewhere with \[set (\S+)=\.\.\.\], or list PXBUILD1141 in ignoreWarnings in prismatix\.json if something else sets it$/u, (m) => ["variable.neverSetHint", {name: m[1]!}]],
+]));
+
+// Files ------------------------------------------------------------------------------
+
+rule(["PXBUILD1044"], shape(/^Project dependency source is missing: (.+)$/u, (m) => ["asset.missing", {file: m[1]!}], [
+  [/^Referenced from (.+?)\. Add the file, or fix the path: it starts at the project folder and its letter case must match$/u, (m) => ["asset.missingHintFrom", {from: m[1]!}]],
+  [/^Add the file, or fix the path: it starts at the project folder and its letter case must match$/u, () => ["asset.missingHint"]],
+]));
+
+const categories = new Set(["bg", "rule", "sprite", "voice", "bgm", "se", "ambience", "video"]);
+const categoryName = (category: string) => translate(table, current, `category.${category}` as Key);
+rule(["PXSTORY1160"], shape(/^No (\S+) asset named (.+) under (.+)$/u,
+  (m) => categories.has(m[1]!) ? ["asset.noNamed", {category: categoryName(m[1]!), name: m[2]!, roots: m[3]!}] : null, [
+    didYouMean,
+    [/^Put the file in (.+), or write its path from the project folder$/u, (m) => ["asset.putHint", {roots: m[1]!}]],
+  ]));
+rule(["PXSTORY1161"], shape(/^Story (\S+) name (.+) matches several files; write more of the path$/u,
+  (m) => categories.has(m[1]!) ? ["asset.ambiguous", {category: categoryName(m[1]!), name: m[2]!}] : null, [], () => ["asset.ambiguousHint"]));
+
+const unusedHint: HintShape = [/^Remove it if you no longer need it\. To stop this check, list PXBUILD1140 in ignoreWarnings in prismatix\.json$/u, () => ["asset.unusedHint"]];
+rule(["PXBUILD1140"],
+  shape(/^(\d+) more media files are not used by any Story, screen or character$/u, (m) => ["asset.unusedMore", {count: m[1]!}], [unusedHint]),
+  shape(/^(.+) is not used by any Story, screen or character, but the game still ships it$/u, (m) => ["asset.unused", {file: m[1]!}], [unusedHint]),
+  shape(/^(.+) is not used by any Story, screen or character$/u, (m) => ["asset.unusedPlain", {file: m[1]!}], [unusedHint]));
+
+// Save IDs ---------------------------------------------------------------------------
+
+function idCounts(text: string): string | null {
+  if (text === "moved or rewritten") return translate(table, current, "ids.counts.moved");
+  const parts = text.split(", ").map((part) => {
+    const match = /^(\d+) (new|removed)$/u.exec(part);
+    return match ? translate(table, current, match[2] === "new" ? "ids.counts.new" : "ids.counts.removed", {count: match[1]!}) : null;
+  });
+  return parts.every((part) => part !== null) ? parts.join(current === "en" ? ", " : "、") : null;
+}
+
+const reviewHint: HintShape = [/^Saved games find their place by these IDs: run prismatix ids --sync to see the changes, then prismatix ids --sync --write$/u, () => ["ids.reviewHint"]];
+rule(["PXSTORY1405"],
+  shape(/^Story lines changed since their save IDs were written \((.+)\); checks and playtests use temporary IDs for them$/u,
+    (m) => {
+      const counts = idCounts(m[1]!);
+      return counts === null ? null : ["ids.unsaved", {counts}];
+    }, [
+      [/^Before you release, run prismatix ids --sync to review the changes, then prismatix ids --sync --write$/u, () => ["ids.unsavedHintReview"]],
+      [/^Before you release, check old saves, then run prismatix ids --sync --write --accept-removals$/u, () => ["ids.unsavedHintRemovals"]],
+      [/^Before you release, run prismatix ids --sync --write$/u, () => ["ids.unsavedHint"]],
+    ]),
+  shape(/^Story identity map has (\d+) entries but source has (\d+) operations; run prismatix ids .+$/u,
+    (m) => ["ids.mapCount", {entries: m[1]!, operations: m[2]!}], [reviewHint]));
+rule(["PXSTORY1408"], shape(/^Story operation (\d+) changed kind or command; review its saved identity$/u, (m) => ["ids.changedKind", {index: m[1]!}], [reviewHint]));
+rule(["PXSTORY1409"], shape(/^Story operation (\d+) appears to have moved; review its saved identity$/u, (m) => ["ids.moved", {index: m[1]!}], [reviewHint]));
+
+// Story syntax -----------------------------------------------------------------------
+
+const fixed = (codes: readonly string[], text: string, key: Key, hints: readonly HintShape[] = [], absent?: Key) =>
+  rule(codes, shape(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}$`, "u"), () => [key], hints, absent ? () => [absent] : undefined));
+
+fixed(["PXSTORY1012"], "Command is missing a closing bracket", "syntax.closingBracket");
+fixed(["PXSTORY1013"], "Unterminated quoted command argument", "syntax.unterminatedQuote");
+fixed(["PXSTORY1240"], "A [choice] block holds `- text -> label` lines", "syntax.choiceLines");
+fixed(["PXSTORY1240"], "A choice option needs -> and a label: `- text -> label`", "syntax.choiceArrow");
+fixed(["PXSTORY1240"], "A choice option needs text before ->", "syntax.choiceText");
+fixed(["PXSTORY1240"], "A quoted choice text must be followed by -> label", "syntax.choiceQuoted");
+fixed(["PXSTORY1241"], "[choice] block is missing its [endchoice]", "syntax.choiceUnclosed");
+fixed(["PXSTORY1241"], "[endchoice] closes no [choice] block", "syntax.endchoiceAlone");
+fixed(["PXSTORY1242"], "[choice] block has no options", "syntax.choiceEmpty");
+fixed(["PXSTORY1110"], "bg requires a resource", "syntax.requires.bg");
+fixed(["PXSTORY1112"], "show requires a character alias", "syntax.requires.show");
+fixed(["PXSTORY1120"], "wait requires a duration", "syntax.requires.wait");
+fixed(["PXSTORY1121"], "set requires a variable and value", "syntax.requires.set",
+  [[/^Write \[set name=value\] or \[set name = expression\]$/u, () => ["syntax.requires.setHint"]]]);
+
+// Fonts, the engine itself ------------------------------------------------------------
+
+rule(["PXCLI1060"], shape(/^(\d+) character\(s\) of Story, UI or locale strings have no glyph in any (\S+) fontChain font and would show as empty boxes; add a font that covers them to the locale's fontChain$/u,
+  (m) => ["font.missingGlyphs", {count: m[1]!, locale: m[2]!}], [], () => ["font.missingGlyphsHint"]));
+
+rule(["PXCLI0002"], (record, message) => {
+  if (message !== "Project tool preparation failed") return null;
+  const hint = typeof record.hint === "string" ? record.hint.trim().replace(/^Error: /u, "") : "";
+  const missing = /^The project's pinned CLI is missing\. Restore dependencies with (.+) in the project directory\.$/u.exec(hint);
+  if (missing) return {message: ["cli.pinnedMissing"], hint: ["cli.restoreHint", {command: missing[1]!}]};
+  const mismatch = /^Project requires CLI (\S+); installed version is (\S+)\. Restore the lock with (.+)\.$/u.exec(hint);
+  if (mismatch) return {message: ["cli.pinnedMismatch", {pinned: mismatch[1]!, installed: mismatch[2]!}], hint: ["cli.restoreHint", {command: mismatch[3]!}]};
+  return null;
+});
+
+// Screens (TSX) ------------------------------------------------------------------------
+
+rule(["PXSTUDIOUI1003"], shape(/^The screen did not finish within (\d+) s and was stopped \(a loop that never ends\?\)$/u,
+  (m) => ["screen.timeout", {seconds: m[1]!}], [], () => ["screen.timeoutHint"]));
+rule(["PXSTUDIOUI1002"], shape(/^No PrismatiX CLI was found for this project$/u, () => ["cli.notFound"], [], () => ["cli.notFoundHint"]));
+fixed(["PXSTUDIOUI1001"], "The UI document is not valid JSON", "screen.notJson");
+fixed(["PXCLIJSX1002"], "JSX UI module could not be evaluated", "screen.evaluate");
+fixed(["PXCLIJSX1002"], "JSX UI modules must provide a default Scene or Component export", "screen.noDefault");
+fixed(["PXBUILD1108"], "The HUD has no control named Dialogue, so Story text is never shown; name the dialogue Label or RichTextLabel Dialogue",
+  "screen.noDialogue", [], "screen.noDialogueHint");
+rule(["PXBUILD1100"], (record, message) => {
+  const match = /^The Player publishes no UI data at (\S+?)(?:; did you mean (\S+)\?)?$/u.exec(message);
+  if (!match || hintOf(record, []) === unmatched) return null;
+  return {message: ["screen.noData", {path: match[1]!}], ...(match[2] ? {hint: ["hint.didYouMean", {suggestion: match[2]}] as Part} : {})};
+});
+rule(["PXSDKJSX1103"], shape(/^(\S+) ignores the (\S+) prop$/u, (m) => ["screen.ignoresProp", {type: m[1]!, prop: m[2]!}]));
+rule(["PXBUILD1106"], shape(/^The Player finds (\S+) by name, but nodes\[\d+\] already uses it; only the first would work$/u, (m) => ["screen.duplicateName", {name: m[1]!}]));
+
+// TypeScript's own messages, one line each; a chained message keeps TypeScript's text.
+const ts = (code: string, pattern: RegExp, word: (match: RegExpExecArray) => Part, absent?: Key) =>
+  rule([code], shape(pattern, word, [], absent ? () => [absent] : undefined));
+ts("TS2304", /^Cannot find name '([^']+)'\.$/u, (m) => ["ts.cannotFindName", {name: m[1]!}], "ts.cannotFindNameHint");
+rule(["TS2552"], (_record, message) => {
+  const match = /^Cannot find name '([^']+)'\. Did you mean '([^']+)'\?$/u.exec(message);
+  return match ? {message: ["ts.cannotFindName", {name: match[1]!}], hint: ["hint.didYouMean", {suggestion: match[2]!}]} : null;
+});
+ts("TS2339", /^Property '([^']+)' does not exist on type '([^'\n]+)'\.$/u, (m) => ["ts.noProperty", {name: m[1]!, type: m[2]!}]);
+rule(["TS2551"], (_record, message) => {
+  const match = /^Property '([^']+)' does not exist on type '([^'\n]+)'\. Did you mean '([^']+)'\?$/u.exec(message);
+  return match ? {message: ["ts.noProperty", {name: match[1]!, type: match[2]!}], hint: ["hint.didYouMean", {suggestion: match[3]!}]} : null;
+});
+ts("TS2307", /^Cannot find module '([^']+)' or its corresponding type declarations\.$/u, (m) => ["ts.cannotFindModule", {name: m[1]!}]);
+ts("TS1005", /^'([^']+)' expected\.$/u, (m) => ["ts.expected", {token: m[1]!}]);
+ts("TS17008", /^JSX element '([^']+)' has no corresponding closing tag\.$/u, (m) => ["ts.noClosingTag", {tag: m[1]!}]);
+ts("TS17002", /^Expected corresponding JSX closing tag for '([^']+)'\.$/u, (m) => ["ts.expectedClosingTag", {tag: m[1]!}]);
+ts("TS1109", /^Expression expected\.$/u, () => ["ts.expressionExpected"]);
+ts("TS1128", /^Declaration or statement expected\.$/u, () => ["ts.statementExpected"]);
+ts("TS1003", /^Identifier expected\.$/u, () => ["ts.identifierExpected"]);
+ts("TS1002", /^Unterminated string literal\.$/u, () => ["ts.unterminatedString"]);
+ts("TS2322", /^Type '([^'\n]+)' is not assignable to type '([^'\n]+)'\.$/u, (m) => ["ts.notAssignable", {actual: m[1]!, expected: m[2]!}]);
+ts("TS2741", /^Property '([^']+)' is missing in type '[^\n]+' but required in type '[^\n]+'\.$/u, (m) => ["ts.missingProperty", {name: m[1]!}]);
+ts("TS2353", /^Object literal may only specify known properties, and '([^']+)' does not exist in type '([^'\n]+)'\.$/u, (m) => ["ts.unknownProperty", {name: m[1]!, type: m[2]!}]);
+
+/** The codes the Studio words itself (tests, and the report of what is covered). */
+export const wordedCodes: readonly string[] = [...rules.keys()];
+
+/**
+ * The Studio's wording of a problem in `locale`, or null to show the engine's
+ * own text (an unknown code, or a record of a shape the table does not know).
+ */
+export function wordDiagnostic(record: DiagnosticRecord, inLocale: Locale): Worded | null {
+  const candidates = record.code ? rules.get(record.code) : undefined;
+  const message = typeof record.message === "string" ? record.message.trim() : "";
+  if (!candidates || message === "") return null;
+  const previous = current;
+  current = inLocale;
+  try {
+    for (const candidate of candidates) {
+      const wording = candidate(record, message);
+      if (!wording) continue;
+      const fill = ([key, values]: Part) => translate(table, inLocale, key, values);
+      return {
+        message: fill(wording.message),
+        ...(wording.hint ? {hint: fill(wording.hint)} : {}),
+        ...(wording.hideDetails ? {details: null} : {}),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    current = previous;
+  }
+}

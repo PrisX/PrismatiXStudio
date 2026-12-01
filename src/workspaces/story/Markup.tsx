@@ -1,6 +1,7 @@
 import {memo, useContext, type ReactNode} from "react";
 import {CornerDownLeft, Gauge, Hourglass, Zap} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {styledRuns, tokenizeMarkup} from "@/lib/story/markup";
 import {ProblemContext, squiggleClass} from "./problems";
 
@@ -79,7 +80,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
                 key={index}
                 data-e={run.end}
                 data-problem={problem?.code}
-                title={problem?.message ?? varTitle?.(run.text)}
+                title={problem ? diagnosticHeadline(problem) : varTitle?.(run.text)}
                 className={cn("rounded-[3px] bg-cat-system/12 px-0.5 font-mono text-[0.92em] text-cat-system", problem && squiggleClass(problem.severity))}
               >
                 {run.text}

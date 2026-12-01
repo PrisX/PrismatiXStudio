@@ -1,6 +1,7 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {AlignLeft, ArrowDown, ArrowUp, Asterisk, Braces, Clapperboard, CopyPlus, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {useFileDiagnostics} from "@/lib/project/diagnostics";
@@ -107,7 +108,7 @@ export function Inspector({path}: {path: string | null}) {
                 {problems.map((problem, at) => (
                   <div key={at} className="space-y-1">
                     <p className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
-                      <span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}
+                      <span className="font-mono text-2xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}
                     </p>
                     {quickFixes(problem, block, index).map((fix) => (
                       <button

@@ -11,6 +11,8 @@ export interface ScreenDiagnostic {
   code: string;
   message: string;
   details?: string;
+  /** The engine's advice, when it gives some. */
+  hint?: string;
   path?: string;
   line?: number;
   column?: number;

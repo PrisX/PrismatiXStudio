@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
+import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {preview} from "@/lib/i18n/messages/preview";
@@ -776,9 +777,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     // The live check covers what the SDK reports for button clicks; its copy is stale after an edit.
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
       (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
-    const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined}));
+    const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined, ...(typeof item.hint === "string" ? {hint: item.hint} : {})}));
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item));
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details})), ...actionItems, ...hudItems] as ProblemItem[];
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems] as ProblemItem[];
   }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems]);
 
   // Reveal at a line.
@@ -1280,6 +1281,7 @@ interface ProblemItem {
   message: string;
   line?: number;
   details?: string;
+  hint?: string;
   /** The control it is about, when known without a line. */
   nodeId?: string;
   /** Shows where to fix it (the extension that declares an action). */
@@ -1319,8 +1321,8 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
             <li key={index} className="flex items-start gap-2 px-3 py-1 text-xs hover:bg-white/[0.04]">
               {item.severity === "error" ? <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" /> : <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warning" />}
               <button type="button" onClick={() => onPick(item)} className="min-w-0 flex-1 text-left">
-                <span className="text-foreground">{item.message}</span>
-                {item.details && <span className="block truncate text-2xs text-faint-foreground">{item.details}</span>}
+                <span className="text-foreground">{diagnosticHeadline(item)}</span>
+                {(diagnosticHint(item) ?? item.details) && <span className="block truncate text-2xs text-faint-foreground" title={item.details}>{diagnosticHint(item) ?? item.details}</span>}
               </button>
               {item.fix && (
                 <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-2xs text-blue hover:bg-blue-soft">

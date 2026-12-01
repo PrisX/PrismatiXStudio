@@ -1,6 +1,7 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
 import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Hash, Split, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
 import {commandLabel, story} from "@/lib/i18n/messages/story";
 import type {Diagnostic} from "@/lib/project/store";
@@ -106,7 +107,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
             </TooltipTrigger>
             <TooltipContent side="right" className="max-w-sm space-y-1">
               {problems.map((problem, at) => (
-                <p key={at} className="text-xs"><span className="font-mono text-2xs opacity-70">{problem.code}</span> {problem.message}</p>
+                <p key={at} className="text-xs"><span className="font-mono text-2xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}</p>
               ))}
               {problems.some((problem) => quickFixes(problem, block, index).length > 0) && (
                 <p className="flex items-center gap-1 pt-0.5 text-2xs opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>

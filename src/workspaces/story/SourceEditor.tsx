@@ -8,6 +8,7 @@ import {bracketMatching, indentOnInput} from "@codemirror/language";
 import {highlightSelectionMatches, openSearchPanel, search, searchKeymap} from "@codemirror/search";
 import {lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@codemirror/lint";
 import {useFileDiagnostics} from "@/lib/project/diagnostics";
+import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import {doc, registerFlush, useEditor, writeText} from "./controller";
@@ -129,7 +130,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       lint.push({
         from, to: line.to > from ? line.to : from,
         severity: diagnostic.severity === "error" ? "error" : "warning",
-        message: `${diagnostic.code ? `${diagnostic.code} ` : ""}${diagnostic.message ?? ""}`,
+        message: `${diagnostic.code ? `${diagnostic.code} ` : ""}${diagnosticHeadline(diagnostic)}${diagnosticHint(diagnostic) ? `\n${diagnosticHint(diagnostic)}` : ""}`,
       });
     }
     instance.dispatch(setDiagnostics(instance.state, lint));

@@ -66,6 +66,8 @@ export interface ScreenDiagnostic {
   code: string;
   message: string;
   details?: string;
+  /** The engine's advice (what to write instead), when it gives some. */
+  hint?: string;
   /** Project-relative file the diagnostic belongs to. */
   path?: string;
   line?: number;
@@ -400,7 +402,7 @@ export async function compileScreen(params: CompileParams, located: LocatedCli) 
   const compileJsxUi = toolchain.sdk.compileJsxUi as (element: unknown, options: Record<string, unknown>) => {
     valid: boolean;
     value?: unknown;
-    diagnostics: {severity: string; code: string; message: string; details?: string; path?: string}[];
+    diagnostics: {severity: string; code: string; message: string; details?: string; hint?: string; path?: string}[];
   };
   const result = compileJsxUi(authored, {
     path: virtualPath,
@@ -417,6 +419,7 @@ export async function compileScreen(params: CompileParams, located: LocatedCli) 
       severity: item.severity === "warning" || item.severity === "information" ? item.severity : "error",
       code: item.code, message: item.message,
       ...(item.details ? {details: item.details} : {}),
+      ...(typeof item.hint === "string" && item.hint.trim() !== "" ? {hint: item.hint.trim()} : {}),
       path: where?.path ?? virtualPath,
       ...(where ? {line: where.line, column: where.column} : {}),
       ...(index !== undefined ? {node: index} : {}),
