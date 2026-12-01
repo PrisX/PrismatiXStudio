@@ -10,6 +10,7 @@ import {dirname, join, useProject} from "@/lib/project/store";
 import {PrismMark} from "@/components/shell/TitleBar";
 import {Pill} from "@/components/studio/primitives";
 import {Group, MiniButton, Row} from "@/components/studio/form-bits";
+import {UpdateButtons} from "./UpdatesGroup";
 
 interface AboutInfo {
   studioVersion: string | null;
@@ -49,7 +50,9 @@ export function AboutSection() {
       const packageOf = (entry: string | null) => (entry ? join(dirname(dirname(dirname(entry))), "package.json") : null);
       setInfo({
         studioVersion: (await versionAt(join(base.studioRoot, "package.json"))) ?? (await appVersion()),
-        engineVersion: await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null),
+        // An engine checkout keeps its packages in packages/, the engine inside the Studio in tools/node_modules/.
+        engineVersion: (await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null))
+          ?? (await versionAt(base.engineRoot ? join(base.engineRoot, "tools", "node_modules", "@prismatix", "authoring-sdk", "package.json") : null)),
         cliVersion: await versionAt(packageOf(located.cli)),
         sdkVersion: await versionAt(packageOf(located.sdk)),
         node: base.node,
@@ -96,6 +99,9 @@ export function AboutSection() {
           <div className="mt-1.5 flex items-center gap-1.5">
             <Pill>Studio {info?.studioVersion ?? "…"}</Pill>
             {info?.engineVersion && <Pill>Engine {info.engineVersion}</Pill>}
+          </div>
+          <div className="mt-1.5 -ml-2">
+            <UpdateButtons />
           </div>
         </div>
       </div>

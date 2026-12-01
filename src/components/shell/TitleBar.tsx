@@ -1,4 +1,4 @@
-import {BookOpen, Check, ChevronDown, CircleHelp, Command as CommandIcon, Compass, GraduationCap, Keyboard, Languages, Library, Sparkles, Minus, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
+import {BookOpen, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Keyboard, Languages, Library, Sparkles, Minus, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
@@ -9,6 +9,10 @@ import {isTauri, platform, windowAction} from "@/lib/host/native";
 import {shell} from "@/lib/host/bridge";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ValidationPill} from "./ValidationPill";
+import {UpdateIndicator} from "./UpdateIndicator";
+import {openWhatsNew} from "./WhatsNew";
+import {update as updateMessages} from "@/lib/i18n/messages/update";
+import {useUpdate} from "@/lib/update/store";
 import {PlayButton} from "./PlayButton";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -123,6 +127,7 @@ export function TitleBar() {
       )}
 
       <div className="no-drag ml-auto flex items-center gap-1.5">
+        <UpdateIndicator />
         {root && <ValidationPill />}
         {root && <LibraryButton />}
         <HelpMenu />
@@ -171,6 +176,7 @@ function HelpMenu() {
   const t = useT(help);
   const tl = useT(library);
   const tt = useT(tutorial);
+  const tu = useT(updateMessages);
   const root = useProject((state) => state.root);
   const setCheatsheetOpen = useHelp((state) => state.setCheatsheetOpen);
   const startTour = useHelp((state) => state.startTour);
@@ -200,6 +206,13 @@ function HelpMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => useNav.getState().show({workspace: "project", item: "docs"})} disabled={!root}>
           <BookOpen /> {t("docs")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openWhatsNew()}>
+          <Gift /> {tu("whatsNew")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void useUpdate.getState().check(true)}>
+          <CircleArrowUp /> {tu("check")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

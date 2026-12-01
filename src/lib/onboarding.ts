@@ -10,6 +10,8 @@ import {useTutorial} from "@/lib/story/tutorial/store";
 // or dismissing a prompt (or its surface unmounting) hands the turn on.
 
 export type Prompt =
+  /** Dialog: what this version brings, once after an update (components/shell/WhatsNew.tsx). */
+  | "whatsNew"
   /** Toast: the workspace shortcuts moved in this release (returning authors). */
   | "modeNotice"
   /** Toast: take the guided tour. */
@@ -19,7 +21,7 @@ export type Prompt =
   /** Line above the Story editor: the two keys that write a scene. */
   | "writeHint";
 
-export const promptOrder: readonly Prompt[] = ["modeNotice", "tour", "storyTutorial", "writeHint"];
+export const promptOrder: readonly Prompt[] = ["whatsNew", "modeNotice", "tour", "storyTutorial", "writeHint"];
 
 const usePrompts = create<{waiting: readonly Prompt[]}>(() => ({waiting: []}));
 

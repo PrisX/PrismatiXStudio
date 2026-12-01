@@ -18,6 +18,8 @@ tauri-plugin-dialog = "2.8"
 tauri-plugin-opener = "2.7"
 # Hands a prismatix:// link (and any second launch) to the Studio already running.
 tauri-plugin-single-instance = { version = "2.3", features = ["deep-link"] }
+# Self-update from a signed manifest (src/update.rs); inert without a public key.
+tauri-plugin-updater = "2.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

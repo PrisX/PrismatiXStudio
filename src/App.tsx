@@ -1,5 +1,5 @@
 import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from "react";
-import {BookOpen, Compass, Database, GraduationCap, Keyboard, Languages, LayoutGrid, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, CircleArrowUp, Compass, Database, Gift, GraduationCap, Keyboard, Languages, LayoutGrid, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
@@ -41,6 +41,9 @@ import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 import {StudioExtensionsHost} from "@/lib/extensions/studio/StudioExtensionsHost";
 import {useUserFiles} from "@/lib/extensions/user-files-store";
 import {library} from "@/lib/i18n/messages/library";
+import {update as updateMessages} from "@/lib/i18n/messages/update";
+import {useUpdate} from "@/lib/update/store";
+import {openWhatsNew, WhatsNew} from "@/components/shell/WhatsNew";
 import {openLibrary, useLibrary} from "@/components/library/store";
 
 let launchOpened = false;
@@ -57,6 +60,7 @@ function AppCommands() {
   const th = useT(help);
   const tl = useT(library);
   const tt = useT(tutorial);
+  const tu = useT(updateMessages);
   const root = useProject((state) => state.root);
   const mode = useWorkspaceMode((state) => state.mode);
   // First project ever opened: offer the tour once, without getting in the way
@@ -94,6 +98,10 @@ function AppCommands() {
       enabled: () => root !== null, run: () => useHelp.getState().startTour()},
     {id: "help.storyTutorial", title: tt("open"), icon: GraduationCap, keywords: tt("keywords"), group: t("palette.group.general"),
       enabled: () => root !== null, run: () => useTutorial.getState().show()},
+    {id: "update.check", title: tu("check"), icon: CircleArrowUp, keywords: tu("check.keywords"), group: t("palette.group.general"),
+      run: () => void useUpdate.getState().check(true)},
+    {id: "help.whatsNew", title: tu("whatsNew"), icon: Gift, keywords: tu("whatsNew.keywords"), group: t("palette.group.general"),
+      run: () => openWhatsNew()},
     {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
       run: () => useNav.getState().setPaletteOpen(true)},
     {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,
@@ -143,7 +151,7 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, tl, tt, root, mode]);
+  ], [t, th, tl, tt, tu, root, mode]);
   return null;
 }
 
@@ -247,6 +255,8 @@ export default function App() {
     });
   }, []);
   useEffect(() => registerUndoElsewhere(), []);
+  // Self-update: learns what this build can do and checks now and then (lib/update/store.ts).
+  useEffect(() => void useUpdate.getState().init(), []);
   // Pick up where the author left off; a project that moved just shows Home.
   // `?project=<folder>&ws=<workspace>` opens a project directly (automation, docs
   // screenshots); otherwise the Studio picks up where the author left off.
@@ -335,6 +345,7 @@ export default function App() {
       <WorkspaceTiers />
       <SaveGuard />
       <ConnectionBanner />
+      <WhatsNew />
       {root && <EngineMissingDialog />}
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}

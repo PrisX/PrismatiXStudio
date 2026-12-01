@@ -12,6 +12,7 @@ import {SettingsUnreadableError} from "@/lib/settings";
 import {Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
 import {Callout, Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
+import {UpdatesGroup} from "./UpdatesGroup";
 
 export function PreferencesSection() {
   const t = useT(messages);
@@ -58,6 +59,8 @@ export function PreferencesSection() {
           <SwitchInput value={ambient} onCommit={setAmbient} />
         </Row>
       </Group>
+
+      <UpdatesGroup />
 
       <Group title={t("prefs.tools")} description={t("prefs.tools.description")}>
         <Row label={t("prefs.editor")} settingKey="preferredEditor" hint={editors.length === 0 ? t("prefs.editor.none") : t("prefs.editor.hint")}>

@@ -4,6 +4,11 @@ name: Build
 # artifacts. Run by hand (Actions > Build > Run workflow) or by pushing a tag
 # `v*`. Code signing runs only where its secrets exist; docs/releasing.md lists
 # them. Without them the installers are built unsigned and the run says so.
+# With the updater key (TAURI_SIGNING_PRIVATE_KEY secret, UPDATER_PUBLIC_KEY
+# variable) the installers can update themselves: each system signs its
+# updater files, and a tag's run assembles the release's latest.json from
+# them (job "manifest"). Without the key the Studio simply never updates
+# itself.
 # The installers carry a PrismatiX engine (src-tauri/tauri.engine.conf.json):
 # the npm packages of a PrismatiXEngine GitHub Release, so a new user installs
 # only the Studio. A manual run can name the release, or "none" for installers
@@ -192,6 +197,41 @@ jobs:
             echo "::notice title=The macOS app is signed but not notarized::Add APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID (docs/releasing.md)."
           fi
 
+      # --- Self-update: the updater key ------------------------------------------
+      # The public key goes into the app (plugins.updater.pubkey) so it can
+      # verify what it downloads; the private key signs the updater files
+      # (createUpdaterArtifacts). Both or neither: a build with only one would
+      # look for updates that can never be installed. The macOS app installs
+      # updates itself only when it is notarized; otherwise it carries the key
+      # to see new versions, and points the author to the download page.
+      - name: Look for the updater key
+        id: updater
+        shell: bash
+        env:
+          WANT_SIGNING: ${{ github.event_name != 'workflow_dispatch' || inputs.sign }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATER_PUBLIC_KEY: ${{ vars.UPDATER_PUBLIC_KEY }}
+          NOTARIZE: ${{ steps.signing.outputs.notarize }}
+        run: |
+          if [ "$WANT_SIGNING" != "true" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$UPDATER_PUBLIC_KEY" ]; then
+            echo "artifacts=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No self-update::Add the TAURI_SIGNING_PRIVATE_KEY secret (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and the UPDATER_PUBLIC_KEY variable (docs/releasing.md)."
+            exit 0
+          fi
+          artifacts=true
+          if [ "$RUNNER_OS" = "macOS" ] && [ "$NOTARIZE" != "true" ]; then
+            artifacts=false
+            echo "::notice title=The macOS app does not update itself::It is not notarized, so it only says when a new version exists."
+          fi
+          config="${RUNNER_TEMP//\\//}/tauri.updater.conf.json"
+          CONFIG="$config" ARTIFACTS="$artifacts" node -e '
+            const config = {plugins: {updater: {pubkey: process.env.UPDATER_PUBLIC_KEY.trim()}}};
+            if (process.env.ARTIFACTS === "true") config.bundle = {createUpdaterArtifacts: true};
+            require("node:fs").writeFileSync(process.env.CONFIG, JSON.stringify(config));
+          '
+          echo "TAURI_UPDATER_CONFIG=$config" >> "$GITHUB_ENV"
+          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
+
       # --- Windows: signtool with a PFX, or Azure Trusted Signing ---------------
       # Tauri signs every exe and installer it writes with the settings in a
       # config file merged over tauri.conf.json (--config). The file lives in
@@ -261,7 +301,8 @@ jobs:
       # With APPLE_SIGNING_IDENTITY set, Tauri runs `codesign` (hardened runtime)
       # on the app; with APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID as well it
       # submits the app with `xcrun notarytool`, waits, and staples the ticket
-      # before it builds the dmg. Without the secrets none of this is set.
+      # before it builds the dmg. Without the secrets none of this is set. With
+      # the updater key it also signs the updater files (.sig next to each).
       - name: Build the installers
         shell: bash
         env:
@@ -274,7 +315,11 @@ jobs:
           AZURE_CLIENT_ID: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_SECRET || '' }}
           ENGINE_CONFIG: ${{ steps.engine.outputs.version != '' && 'src-tauri/tauri.engine.conf.json' || '' }}
-        run: pnpm tauri build ${ENGINE_CONFIG:+--config "$ENGINE_CONFIG"} ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.updater.outputs.artifacts == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.updater.outputs.artifacts == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          # Read at compile time (src-tauri/src/update.rs): a notarized macOS app may replace itself.
+          PRISMATIX_MACOS_SELF_UPDATE: ${{ runner.os == 'macOS' && steps.updater.outputs.artifacts == 'true' && '1' || '' }}
+        run: pnpm tauri build ${ENGINE_CONFIG:+--config "$ENGINE_CONFIG"} ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"} ${TAURI_UPDATER_CONFIG:+--config "$TAURI_UPDATER_CONFIG"}
 
       # --- Check what was signed ------------------------------------------------
       - name: Verify the Windows signatures
@@ -311,3 +356,78 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/macos/*.app.tar.gz
+
+      # --- Self-update: this system's part of latest.json -------------------------
+      # Which updater files this system made and their signatures; the
+      # manifest job puts every system's part together.
+      - name: List the updater files
+        if: steps.updater.outputs.artifacts == 'true'
+        shell: bash
+        run: node scripts/update-manifest.mjs collect --bundle src-tauri/target/release/bundle --out "$RUNNER_TEMP/update-fragment.json"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.updater.outputs.artifacts == 'true'
+        with:
+          name: update-fragment-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+          retention-days: 30
+          path: ${{ runner.temp }}/update-fragment.json
+
+  # --- latest.json --------------------------------------------------------------
+  # For a tag: one manifest for every system, pointing at the files of the
+  # GitHub Release named after the tag (attach them as they are; GitHub turns
+  # the spaces in their names into dots, which the manifest expects). The
+  # notes are the tag message's body (`git tag -a v0.2.0`, lines after the
+  # first); the Studio shows a few of them and links to the release page.
+  manifest:
+    name: Update manifest
+    needs: bundle
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: update-fragment-*
+          path: ${{ runner.temp }}/fragments
+
+      - name: Assemble latest.json
+        id: assemble
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          SERVER: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          fragments="$RUNNER_TEMP/fragments"
+          if [ -z "$(find "$fragments" -name '*.json' 2>/dev/null)" ]; then
+            echo "::notice title=No latest.json::No system made updater files (no updater key), so this release has no self-update."
+            exit 0
+          fi
+          # actions/checkout leaves the tag without its message: fetch it as it is.
+          git fetch --force --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          notes="$RUNNER_TEMP/notes.md"
+          : > "$notes"
+          if [ "$(git cat-file -t "$TAG")" = "tag" ]; then
+            git tag -l --format='%(contents:body)' "$TAG" > "$notes"
+          fi
+          node scripts/update-manifest.mjs assemble --fragments "$fragments" --version "${TAG#v}" \
+            --download-base "$SERVER/$REPOSITORY/releases/download/$TAG" \
+            --page "$SERVER/$REPOSITORY/releases/tag/$TAG" \
+            --notes "$notes" --out "$RUNNER_TEMP/latest.json"
+          echo "made=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.assemble.outputs.made == 'true'
+        with:
+          name: latest-json-${{ github.ref_name }}
+          if-no-files-found: error
+          retention-days: 30
+          path: ${{ runner.temp }}/latest.json

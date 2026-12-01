@@ -5,7 +5,7 @@ Two GitHub Actions workflows in `.github/workflows/`:
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `ci.yml` | every pull request, push to `main` | on Windows, macOS (arm64) and Linux (Ubuntu 22.04): `pnpm typecheck`, `pnpm test`, `pnpm build`, then for the Rust shell `cargo fmt --check`, `cargo clippy -D warnings` and `cargo check` |
-| `build.yml` | Actions > Build > Run workflow, and tags `v*` | `pnpm tauri build` with the engine inside on the same three systems; uploads the installers as workflow artifacts |
+| `build.yml` | Actions > Build > Run workflow, and tags `v*` | `pnpm tauri build` with the engine inside on the same three systems; uploads the installers as workflow artifacts; for a tag, also the release's self-update manifest `latest.json` |
 
 Neither workflow publishes anything: attach the artifacts to a GitHub Release by
 hand once they look right.
@@ -38,12 +38,26 @@ hand once they look right.
 1. Set the same version in `package.json`, `src-tauri/tauri.conf.json` and
    `src-tauri/Cargo.toml` (then `cargo update -p prismatix-studio` or any cargo
    command to refresh `Cargo.lock`).
-2. Merge to `main`, wait for CI.
-3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The build workflow's
-   first step (`scripts/check-release-version.mjs`) fails when the tag and the
-   three versions disagree.
-4. Download the artifacts of the run (one per system) and test an installer on
-   each system.
+2. Fill in What's new: add the version to
+   `src/lib/i18n/messages/whats-new.ts`, three to six short lines in zh-TW and
+   English, each something an author will notice or can now do ("With the game
+   open, every save reloads it"), not a changelog. After the update, the
+   Studio's first start shows them once (never on a first install); the command
+   palette, the Help menu and Preferences > Updates show them again. A version
+   without an entry shows nothing. `pnpm test` checks the entries' shape.
+3. Merge to `main`, wait for CI.
+4. Tag with a message and push: `git tag -a v0.2.0 -F notes.txt && git push
+   origin v0.2.0`. The message's first line is a title; the lines after it are
+   the short notes the update popover shows (a few lines, Markdown bullets are
+   fine) before its link to the release page. The build workflow's first step
+   (`scripts/check-release-version.mjs`) fails when the tag and the three
+   versions disagree.
+5. Download the artifacts of the run (one per system, and `latest-json-v0.2.0`)
+   and test an installer on each system.
+6. Make a GitHub Release for the tag as a draft, attach every installer as it
+   is (including the macOS `PrismatiX Studio.app.tar.gz`) and `latest.json`,
+   write the full notes, then publish it. See "Self-update" below for why the
+   names and the order matter.
 
 The installers are what `bundle.targets: "all"` produces: `.msi` and NSIS
 `-setup.exe` on Windows, `.dmg` on macOS, `.deb`, `.rpm` and `.AppImage` on Linux.
@@ -67,11 +81,160 @@ build by hand: `node scripts/bundle-engine.mjs --packages <tarballs> --preview
 build:wasm-preview -- --package <folder>` in the engine), then `pnpm tauri build
 --config src-tauri/tauri.engine.conf.json`.
 
+## Self-update
+
+The Studio checks for a newer version two minutes after it starts and then at
+most once a day (Preferences > Updates turns this off; "Check for updates" is
+in the command palette, the Help menu and Preferences). When there is one, a
+small item in the title bar shows the version; its popover has the short notes,
+a link to the release page and one button: download in the background, then
+"Save and restart", which saves every open file first and waits (saying why)
+while a file cannot be saved, a game runs or a build runs. A check or download
+that fails, offline included, is only written to the Studio log
+(`studio.log`, see `src-tauri/src/applog.rs`). Checks also wait while a game,
+a build or a file that failed to save is open.
+
+The shell side is `src-tauri/src/update.rs` (Tauri's updater plugin, used from
+Rust only: the page gets no updater permissions, it calls the Studio's own
+`update_*` commands); the decisions are `src/lib/update/` (tested in
+`tests/update/`).
+
+What each install can do:
+
+| Install | Updates |
+| --- | --- |
+| Windows `-setup.exe` (NSIS) or `.msi` | downloads and installs itself (the installer runs in passive mode and starts the Studio again) |
+| Linux `.AppImage` | downloads and replaces itself |
+| macOS app, signed and notarized by CI | downloads and replaces itself |
+| macOS app not notarized, Linux `.deb` / `.rpm` | says a new version exists and links to the download page |
+| a development run, the browser preview, any build made without the updater key (local builds, forks) | never checks |
+
+### The updater key (once)
+
+Updates are signed with a key pair of Tauri's own (minisign), separate from
+code signing. Generate it once, on a trusted machine:
+
+```sh
+pnpm tauri signer generate -w ~/.tauri/prismatix-studio.key
+```
+
+It asks for a password and writes `prismatix-studio.key` (private) and
+`prismatix-studio.key.pub` (public). Then, under Settings > Secrets and
+variables > Actions:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | secret | the contents of `prismatix-studio.key` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret | its password |
+| `UPDATER_PUBLIC_KEY` | variable | the contents of `prismatix-studio.key.pub` |
+
+Keep the private key and its password backed up offline. Every installed
+Studio trusts only this public key: losing the private key means no installed
+Studio can update again (authors must download a new installer by hand), and
+anyone who has it can sign an update the Studio would accept, if they can also
+serve the manifest. Never commit either file.
+
+With the secret and the variable, `build.yml` merges `plugins.updater.pubkey`
+and `bundle.createUpdaterArtifacts` into the build (`tauri.updater.conf.json`
+in the runner's temp folder, like the code-signing config), and Tauri writes a
+`.sig` next to each updatable file. The macOS app gets the updater files only
+when it is also notarized (and is compiled with `PRISMATIX_MACOS_SELF_UPDATE=1`);
+otherwise it carries the public key only to notice new versions. Without the
+key nothing changes: the installers build as before, and the Studio never
+checks. The "Sign" checkbox of a manual run covers the updater key too.
+`tauri.conf.json` sets `requireSignedVersion`: a package must be signed for the
+very version the manifest announces, so an old signed installer cannot be
+passed off as a new one.
+
+### How a release publishes latest.json
+
+Each system's job lists its updater files and signatures
+(`scripts/update-manifest.mjs collect`, artifact `update-fragment-*`). For a
+tag, the `manifest` job puts them together (`assemble`) into `latest.json`:
+version, the tag message's notes, the date, the release page, and per platform
+the download URL and signature. Platforms are keyed
+`windows-x86_64-nsis`, `windows-x86_64-msi`, `darwin-aarch64-app` and
+`linux-x86_64-appimage` only, so a `.deb` or `.rpm` is never sent an AppImage.
+The URLs are `https://github.com/<repository>/releases/download/<tag>/<file>`
+with the spaces in file names replaced by dots, which is what GitHub does to
+an uploaded file's name: attach the installers exactly as the build named them.
+
+The Studio asks for `releases/latest/download/latest.json`, which GitHub serves
+from the newest published release that is not a pre-release. So: attach
+everything to a draft, publish it last, and know that publishing a release
+without `latest.json` stops updates until one has it. A pre-release is never
+offered as an update.
+
+### When the website moves
+
+The addresses are in one place, the top of `src-tauri/src/update.rs`: the
+`releases!` base, `MANIFEST_URL` (where the Studio asks), `DOWNLOAD_PAGE` (the
+manual download link) and `NOTES_PAGE` (a version's full notes). Change them
+there, e.g. to `https://engine.prisx.tech/studio/latest.json`. Installed
+Studios keep asking the address they were built with, so keep serving
+`latest.json` at the old address (GitHub keeps doing so while the repository
+exists) at least until most authors have updated. If the installers move too,
+change `--download-base` and `--page` in the `manifest` job of `build.yml`.
+
+### Testing an update locally
+
+Two builds with different versions, a throwaway key and a manifest served from
+this computer. Nothing here is committed.
+
+1. A test key, without a password: `pnpm tauri signer generate --ci -w
+   <scratch>/test.key`.
+2. A config file outside the repository, `<scratch>/update-test.conf.json`:
+
+   ```json
+   {
+     "bundle": {"createUpdaterArtifacts": true},
+     "plugins": {"updater": {
+       "pubkey": "<contents of test.key.pub>",
+       "endpoints": ["http://127.0.0.1:8765/latest.json"],
+       "dangerousInsecureTransportProtocol": true
+     }}
+   }
+   ```
+
+   `endpoints` replaces `MANIFEST_URL`; plain http is allowed only because of
+   the last line.
+3. Build the old version and install it: with `TAURI_SIGNING_PRIVATE_KEY` set
+   to the path of `test.key` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` empty,
+   `pnpm tauri build --config src-tauri/tauri.engine.conf.json --config
+   <scratch>/update-test.conf.json` (leave out the engine config without an
+   engine bundle).
+4. Raise the version (e.g. 0.1.0 to 0.1.1) in the three files, and to see What's
+   new, add a `0.1.1` entry to `whats-new.ts`. Build again the same way.
+5. Make the manifest from the second build and serve it with the installer:
+
+   ```sh
+   mkdir -p <scratch>/serve
+   node scripts/update-manifest.mjs collect --bundle src-tauri/target/release/bundle --out <scratch>/serve/fragment.json
+   node scripts/update-manifest.mjs assemble --fragments <scratch>/serve --version 0.1.1 \
+     --download-base http://127.0.0.1:8765 --page https://example.com --allow-http --out <scratch>/serve/latest.json
+   ```
+
+   Copy the installer named in `fragment.json` (e.g. `PrismatiX Studio_0.1.1_x64-setup.exe`)
+   into `<scratch>/serve` under that name with its spaces replaced by dots, then
+   serve the folder: `python -m http.server 8765 --bind 127.0.0.1` in it.
+6. Start the installed 0.1.0, choose "Check for updates" (or wait two minutes),
+   open the title bar item, download, "Save and restart". The Studio should come
+   back as 0.1.1 (Preferences > Updates) and show What's new once. The Studio
+   log records each step (`update: ...`).
+7. Undo the version and `whats-new.ts` changes.
+
+A development run (`pnpm tauri dev`) never checks for updates; the What's new
+dialog can be seen there, or in the browser preview, with `?whatsNew` in the
+address (or `localStorage["prismatix.whatsNew.force"] = "1"`).
+
 ## Code signing
 
 Every signing step is gated on secrets. A run without them still succeeds,
 builds unsigned installers and says which signing was skipped in a notice on the
-run's summary. In a manual run, uncheck "Sign" to build unsigned even when the
+run's summary. (The updater key is separate; see "Self-update".) Without code
+signing, Windows SmartScreen warns about the installer and macOS refuses to
+open the app until the author allows it in System Settings, and the macOS app
+cannot update itself; Windows and the Linux AppImage still update themselves. In a manual run, uncheck "Sign" to build unsigned even when the
 secrets exist. Add secrets under Settings > Secrets and variables > Actions; for
 releases only, put them in an environment (and name it in the job) so that
 branches cannot reach them.
@@ -138,4 +301,8 @@ The workflows were checked with `actionlint` (with `shellcheck` for the shell
 steps) and PowerShell's parser, and the Rust steps and `fetch-node.mjs` were run
 on Windows. GitHub Actions itself was not run: the first run on GitHub is the
 first time the macOS and Linux jobs, the signing steps and the artifact upload
-are exercised, so expect to fix a path or a package name there.
+are exercised, so expect to fix a path or a package name there. The same holds
+for the self-update steps: the updater-key step was run locally with fake
+values and the manifest script is unit-tested, but neither a real signed
+build, the `manifest` job, nor an update installed from a real release has
+run yet.

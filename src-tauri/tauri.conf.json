@@ -69,6 +69,13 @@
       "desktop": {
         "schemes": ["prismatix"]
       }
+    },
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {

@@ -7,6 +7,7 @@
 mod applog;
 mod bridge;
 mod process_tree;
+mod update;
 
 use tauri::{Manager, RunEvent};
 
@@ -24,7 +25,10 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Self-update (update.rs); it does nothing without a public key.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(bridge::BridgeState::default())
+        .manage(update::UpdateState::default())
         .on_window_event(|window, event| {
             #[cfg(target_os = "windows")]
             if let tauri::WindowEvent::Resized(_) = event {
@@ -36,7 +40,11 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bridge::bridge_endpoint,
             bridge::bridge_status,
-            bridge::bridge_restart
+            bridge::bridge_restart,
+            update::update_support,
+            update::update_check,
+            update::update_download,
+            update::update_install
         ])
         .setup(|app| {
             applog::init(app.handle());
