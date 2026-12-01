@@ -27,7 +27,7 @@ export function actLine(target: ActTarget, preset: string, options: {size?: numb
   const who = target.kind === "character" ? target.alias : target.kind === "bg" ? "bg" : target.kind === "window" ? "window" : `image=${target.name}`;
   const parts = `[act ${who} ${preset}`;
   if (preset === "stop") return `${parts}]`;
-  return `${parts}${option("size", options.size || undefined)}${option("time", options.timeMs ? formatMs(options.timeMs) : undefined)}${
+  return `${parts}${option("size", options.size || undefined)}${option("duration", options.timeMs ? formatMs(options.timeMs) : undefined)}${
     option("loop", options.loop !== undefined && options.loop !== 1 ? options.loop : undefined)}${option("ease", options.ease || undefined)}]`;
 }
 

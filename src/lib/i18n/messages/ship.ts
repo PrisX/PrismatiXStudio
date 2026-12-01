@@ -218,6 +218,7 @@ export const ship = defineMessages({
     "targets.android.status": "安裝與觀察紀錄：adb install -r <apk>，adb logcat -s SDL SDL/APP PrismatiX。",
 
     "ids.title": "存檔相容",
+    "ids.unsyncedBlocksRelease": "有劇情行還沒有存檔識別碼，發行前請在「存檔相容」寫入識別碼。",
     "ids.subtitle": "prismatix ids",
     "ids.check": "檢查",
     "ids.review": "檢視變更",
@@ -598,6 +599,7 @@ export const ship = defineMessages({
     "targets.android.status": "Install and watch the log: adb install -r <apk>, adb logcat -s SDL SDL/APP PrismatiX.",
 
     "ids.title": "Save compatibility",
+    "ids.unsyncedBlocksRelease": "Some Story lines have no save identity yet. Write identities under Save compatibility before releasing.",
     "ids.subtitle": "prismatix ids",
     "ids.check": "Check",
     "ids.review": "Review changes",

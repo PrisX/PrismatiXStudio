@@ -37,6 +37,8 @@ export interface ProjectManifest {
   effects?: {id: string; source: string}[];
   settings?: Record<string, unknown>;
   distribution?: Record<string, unknown>;
+  /** Warning codes the CLI and SDK stay quiet about (author-only: never in the built game; errors always show). */
+  ignoreWarnings?: string[];
   [key: string]: unknown;
 }
 

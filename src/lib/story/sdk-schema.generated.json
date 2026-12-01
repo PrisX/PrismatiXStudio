@@ -903,12 +903,15 @@
           }
         },
         {
-          "name": "time",
+          "name": "duration",
           "kind": {
             "type": "duration",
             "minMs": 0,
             "maxMs": 600000
-          }
+          },
+          "aliases": [
+            "time"
+          ]
         },
         {
           "name": "loop",
@@ -1139,7 +1142,10 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0
+          "positional": 0,
+          "aliases": [
+            "duration"
+          ]
         }
       ],
       "positionals": "fixed"
@@ -1213,7 +1219,10 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0
+          "positional": 0,
+          "aliases": [
+            "duration"
+          ]
         },
         {
           "name": "channel",
@@ -1316,7 +1325,10 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0
+          "positional": 0,
+          "aliases": [
+            "duration"
+          ]
         }
       ],
       "positionals": "fixed"
@@ -1985,14 +1997,17 @@
           "required": true
         },
         {
-          "name": "time",
+          "name": "duration",
           "kind": {
             "type": "duration",
             "minMs": 0,
             "maxMs": 10000
           },
           "positional": 1,
-          "default": "200ms"
+          "default": "200ms",
+          "aliases": [
+            "time"
+          ]
         }
       ],
       "positionals": "fixed"

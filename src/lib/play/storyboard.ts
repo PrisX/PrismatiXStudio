@@ -207,7 +207,7 @@ export function commandHoldMs(block: CommandBlock): number {
     case "image.hide":
       return duration ?? 0;
     case "hud":
-      return parseStoryDuration(read("time")) ?? 200;
+      return duration ?? 200;
     case "video":
       return 4000;
     case "motion":

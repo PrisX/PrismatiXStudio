@@ -152,7 +152,8 @@ export interface PreviewBuild {
   sourceMap: string;
   files: {path: string; sha256: string; size: number}[];
   generation: number;
-  diagnostics: {severity: string; code: string; message: string; path?: string; line?: number}[];
+  /** `hint`: what to do about it ("Did you mean ..."), as the SDK words it. */
+  diagnostics: {severity: string; code: string; message: string; path?: string; line?: number; hint?: string}[];
   elapsedMs: number;
 }
 

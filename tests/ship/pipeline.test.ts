@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 // The browser globals the bridge client reads when it loads.
 import "../support/project-env.ts";
-import {releaseStageOf, stageArgs, type ShipOptions} from "../../src/lib/ship/pipeline.ts";
+import {blocksRelease, releaseStageOf, stageArgs, type ShipOptions} from "../../src/lib/ship/pipeline.ts";
+import type {Task} from "../../src/lib/ship/tasks.ts";
+import type {CliRecord} from "../../src/lib/host/bridge.ts";
 
 const options: ShipOptions = {
   output: "release/v2", compression: "balanced", archiveShards: 2, encrypt: true, publisherKey: "keys/public.txt",
@@ -28,4 +30,18 @@ test("a release run's records land on their steps", () => {
   assert.equal(releaseStageOf({code: "PXCLI1223", severity: "information"}), "pack");
   assert.equal(releaseStageOf({code: "PXCLI1230"}), "verify");
   assert.equal(releaseStageOf({released: true}), "release");
+});
+
+test("Check passes with Story lines that have no save identity yet, but a release cannot ship them", () => {
+  const task = (status: Task["status"], diagnostics: CliRecord[]): Task => ({
+    key: "ship.check", args: ["validate"], processId: null, status, startedAt: 0, endedAt: 1, exitCode: status === "success" ? 0 : 1,
+    lines: [], diagnostics, progress: null, result: null, stdout: "", error: null,
+  });
+  const unsynced: CliRecord = {severity: "warning", code: "PXSTORY1405", message: "Story lines changed since their save IDs were written",
+    hint: "Before you release, run prismatix ids --sync --write"};
+  assert.equal(blocksRelease(task("success", [unsynced])), true);
+  assert.equal(blocksRelease(task("success", [{severity: "warning", code: "PXBUILD1140", message: "unused asset"}])), false);
+  assert.equal(blocksRelease(task("success", [])), false);
+  // Already failed: nothing to add.
+  assert.equal(blocksRelease(task("failed", [unsynced])), false);
 });

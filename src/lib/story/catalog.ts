@@ -46,6 +46,12 @@ export interface ParamSpec {
   required?: boolean;
   /** The value the engine uses when the argument is left out. */
   defaultValue?: string;
+  /**
+   * Older names the engine still reads (`[act ... time=]` for duration=). A
+   * line written with one keeps it until the author edits that parameter,
+   * which then writes the current name.
+   */
+  aliases?: string[];
   advanced?: boolean;
 }
 
@@ -144,7 +150,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "y", kind: num({unit: "px"}), advanced: true},
     {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
     {name: "rotate", kind: num({unit: "°"}), advanced: true},
-    {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true},
+    {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true, aliases: ["sprite"]},
   ]},
   {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
     {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
@@ -172,7 +178,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "character", kind: {type: "character", allowTargets: true}, positional: 0},
     {name: "preset", kind: {type: "enum", values: actorActions}, positional: 1, required: true},
     {name: "size", kind: num()},
-    {name: "time", kind: duration({maxMs: 600000})},
+    {name: "duration", kind: duration({maxMs: 600000}), aliases: ["time"]},
     {name: "loop", kind: {type: "integer", min: -1, max: 1000}, defaultValue: "1"},
     {name: "ease", kind: {type: "enum", values: ["none", "in", "out", "inout", ...easeNames]}},
     {name: "image", kind: {type: "imageLayer"}, advanced: true},
@@ -204,14 +210,14 @@ export const commandSpecs: CommandSpec[] = [
     {name: "loop", kind: bool, defaultValue: "true"},
     {name: "intro", kind: {type: "asset", category: "bgm"}},
   ])},
-  {name: "bgm.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0}]},
+  {name: "bgm.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0, aliases: ["duration"]}]},
   {name: "se", category: "audio", icon: AudioWaveform, template: "se ", params: audio("se", [
     {name: "channel", kind: {type: "integer", min: 1, max: 64}},
     {name: "loop", kind: bool, defaultValue: "false"},
     {name: "fade", kind: duration()},
   ])},
   {name: "se.stop", category: "audio", icon: VolumeX, params: [
-    {name: "fade", kind: duration(), positional: 0},
+    {name: "fade", kind: duration(), positional: 0, aliases: ["duration"]},
     {name: "channel", kind: {type: "integer", min: 1, max: 64}},
   ]},
   {name: "voice", category: "audio", icon: Mic, template: "voice ", params: audio("voice", [])},
@@ -220,21 +226,21 @@ export const commandSpecs: CommandSpec[] = [
     {name: "fade", kind: duration()},
     {name: "loop", kind: bool, defaultValue: "true"},
   ])},
-  {name: "ambience.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0}]},
+  {name: "ambience.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0, aliases: ["duration"]}]},
 
   // Flow --------------------------------------------------------------------
   {name: "choice", category: "flow", icon: Split, block: "choice", params: [
     {name: "text", kind: {type: "text"}, required: true},
-    {name: "goto", kind: {type: "label"}, positional: 0},
+    {name: "goto", kind: {type: "label"}, positional: 0, aliases: ["target"]},
     {name: "scene", kind: {type: "scene"}},
     {name: "if", kind: {type: "condition"}},
   ]},
   {name: "jump", category: "flow", icon: Forward, template: "jump ", params: [
-    {name: "target", kind: {type: "label"}, positional: 0},
+    {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
     {name: "scene", kind: {type: "scene"}},
   ]},
   {name: "call", category: "flow", icon: IterationCw, template: "call ", params: [
-    {name: "target", kind: {type: "label"}, positional: 0},
+    {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
     {name: "scene", kind: {type: "scene"}},
   ]},
   {name: "return", category: "flow", icon: Undo2, params: []},
@@ -323,7 +329,7 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "hud", category: "system", icon: PanelBottomOpen, template: "hud visible=", params: [
     {name: "visible", kind: bool, positional: 0, required: true},
-    {name: "time", kind: duration({maxMs: 10000}), positional: 1, defaultValue: "200ms"},
+    {name: "duration", kind: duration({maxMs: 10000}), positional: 1, defaultValue: "200ms", aliases: ["time"]},
   ]},
   {name: "ui", category: "system", icon: AppWindow, template: "ui route=", params: [
     {name: "route", kind: {type: "route"}, positional: 0, required: true},

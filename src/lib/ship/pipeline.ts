@@ -3,6 +3,8 @@ import {fs, type CliRecord} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
+import {t} from "@/lib/i18n";
+import {ship as messages} from "@/lib/i18n/messages/ship";
 import {useTasks, type Task, type TaskLine, type TaskProgress} from "./tasks";
 
 // The release pipeline: Check (validate) -> Build (compiled artifact) ->
@@ -97,13 +99,31 @@ export async function runStage(stage: StageId): Promise<Task | null> {
   return runOne(stage);
 }
 
+/**
+ * Story lines whose save identities are not written yet. `validate` only
+ * warns about them (checks and playtests give them temporary identities);
+ * build, pack and release refuse them, so Ship's Check fails on them.
+ */
+const unsyncedIdCodes = new Set(["PXSTORY1405", "PXSTORY1408", "PXSTORY1409"]);
+
+export function blocksRelease(task: Task): boolean {
+  return task.status === "success" && task.diagnostics.some((record) => unsyncedIdCodes.has(record.code ?? ""));
+}
+
 async function runOne(stage: StageId): Promise<Task | null> {
   const {root, manifest} = useProject.getState();
   if (!root) return null;
   await useProject.getState().saveAll();
   const args = await stageArgs(stage, root, manifest, useShipOptions.getState());
-  const task = await useTasks.getState().run(taskKey(stage), args, {projectRoot: root});
-  if (stage === "check") void useProject.getState().validate();
+  let task = await useTasks.getState().run(taskKey(stage), args, {projectRoot: root});
+  if (stage === "check") {
+    void useProject.getState().validate();
+    if (task && blocksRelease(task)) {
+      task = {...task, status: "failed", lines: [...task.lines, {stream: "studio", at: Date.now(), text: t(messages, "ids.unsyncedBlocksRelease")}]};
+      const failed = task;
+      useTasks.setState((state) => ({tasks: {...state.tasks, [failed.key]: failed}}));
+    }
+  }
   return task;
 }
 
