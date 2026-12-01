@@ -53,3 +53,41 @@ test("an unchanged scene is not parsed again", async () => {
     await rm(root, {recursive: true, force: true});
   }
 });
+
+test("story.syncIdsMany syncs every Story in one call, a failing one apart", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "studio-sync-many-"));
+  try {
+    const sdk = path.join(root, "node_modules", "@prismatix", "authoring-sdk", "dist", "src");
+    const cli = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+    await mkdir(sdk, {recursive: true});
+    await mkdir(cli, {recursive: true});
+    await mkdir(path.join(root, "Story"));
+    await writeFile(path.join(sdk, "index.js"), sdkStub);
+    await writeFile(path.join(cli, "cli.js"), "");
+    const story = (name: string) => path.join(root, "Story", `${name}.pxstory`);
+    await writeFile(story("a"), "A.\n");
+    await writeFile(`${story("a")}.pxids.json`, JSON.stringify({format: "ids"}));
+    await writeFile(story("b"), "B.\n");
+    await writeFile(`${story("b")}.pxids.json`, JSON.stringify({format: "ids"}));
+    // No sidecar: nothing to sync.
+    await writeFile(story("plain"), "Plain.\n");
+    const many = (paths: string[]): Promise<Record<string, {status: string; code?: string}>> =>
+      methods["story.syncIdsMany"]({projectRoot: root, paths}, {emit: () => {}});
+
+    const first = await many([story("a"), story("b"), story("plain"), story("missing"), story("a")]);
+    assert.deepEqual(Object.keys(first).sort(), [story("a"), story("b"), story("missing"), story("plain")].sort());
+    assert.equal(first[story("a")]!.status, "unchanged");
+    assert.equal(first[story("b")]!.status, "unchanged");
+    assert.equal(first[story("plain")]!.status, "none");
+    assert.deepEqual({status: first[story("missing")]!.status, code: first[story("missing")]!.code}, {status: "error", code: "ENOENT"});
+
+    // The one-Story call shares what the batch learned: nothing is parsed again.
+    const parsed = (await readFile(path.join(sdk, "calls.log"), "utf8")).length;
+    assert.equal(parsed, 2);
+    assert.equal((await methods["story.syncIds"]({projectRoot: root, path: story("b")}, {emit: () => {}})).status, "unchanged");
+    assert.equal((await readFile(path.join(sdk, "calls.log"), "utf8")).length, parsed);
+  } finally {
+    await stopStoryWorkers();
+    await rm(root, {recursive: true, force: true});
+  }
+});

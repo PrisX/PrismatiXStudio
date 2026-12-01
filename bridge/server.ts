@@ -42,7 +42,11 @@ const option = (name: string) => {
 };
 
 const dev = flag("dev");
-const token = option("token") ?? (dev ? "dev" : randomBytes(24).toString("hex"));
+// A restarted bridge is handed its predecessor's token by the shell, so the
+// file URLs the page already holds stay valid.
+const token = option("token") ?? process.env.PRISMATIX_BRIDGE_TOKEN ?? (dev ? "dev" : randomBytes(24).toString("hex"));
+// Not passed on to the CLI and the other programs the bridge starts.
+delete process.env.PRISMATIX_BRIDGE_TOKEN;
 const requestedPort = Number(option("port") ?? (dev ? process.env.PRISMATIX_BRIDGE_PORT ?? 47621 : 0));
 
 {
@@ -72,9 +76,42 @@ const clients = new Set<ServerResponse>();
 const context: BridgeContext = {
   emit(event, data) {
     const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const client of clients) client.write(frame);
+    for (const client of clients) {
+      // A stream that has ended (the bridge stopping, the page gone) takes no more.
+      if (client.writableEnded || client.destroyed) clients.delete(client);
+      else client.write(frame);
+    }
   },
 };
+
+// A fault outside any request (a watcher, a timer, a stream nobody listens
+// to) must not take the bridge, and every open project with it, down: once it
+// listens, the fault is logged, sent to the page as `bridge.fault` {kind,
+// message}, and the bridge keeps serving (files are written atomically, so a
+// fault cannot leave one half-written). Before it listens there is nothing to
+// keep, and the shell learns of the failure from the exit.
+// While stopping, or while a fault is being reported, faults are only logged:
+// reporting one must never cause the next.
+let listening = false;
+let reporting = false;
+
+function fault(kind: "exception" | "rejection", error: unknown) {
+  const detail = error instanceof Error ? error.stack ?? error.message : String(error);
+  process.stderr.write(`PrismatiX bridge: uncaught ${kind}: ${detail}\n`);
+  if (!listening) process.exit(1);
+  if (stopping || reporting) return;
+  reporting = true;
+  try {
+    context.emit("bridge.fault", {kind, message: error instanceof Error ? error.message : String(error)});
+  } catch {
+    // The log line above is what is left.
+  } finally {
+    reporting = false;
+  }
+}
+
+process.on("uncaughtException", (error) => fault("exception", error));
+process.on("unhandledRejection", (reason) => fault("rejection", reason));
 
 function cors(request: IncomingMessage, response: ServerResponse) {
   const origin = request.headers.origin;
@@ -240,15 +277,18 @@ const server = createServer(async (request, response) => {
         response.end(JSON.stringify({error: {code: "unknown-method", message: `Unknown bridge method ${method}`}}));
         return;
       }
+      let answer: string;
       try {
         const result = await handler((params ?? {}) as never, context);
-        response.writeHead(200, {"Content-Type": "application/json"});
-        response.end(JSON.stringify({result: result ?? null}));
+        // Serialized before anything is sent: a value JSON cannot carry (a
+        // BigInt, a cycle) becomes an error answer, not a half-sent one.
+        answer = JSON.stringify({result: result ?? null});
       } catch (error) {
         const failure = error as NodeJS.ErrnoException;
-        response.writeHead(200, {"Content-Type": "application/json"});
-        response.end(JSON.stringify({error: {code: failure.code ?? "failed", message: failure.message}}));
+        answer = JSON.stringify({error: {code: String(failure?.code ?? "failed"), message: String(failure?.message ?? error)}});
       }
+      response.writeHead(200, {"Content-Type": "application/json"});
+      response.end(answer);
       return;
     }
     if (route === "/events" && request.method === "GET") {
@@ -259,11 +299,16 @@ const server = createServer(async (request, response) => {
       });
       response.write(": connected\n\n");
       clients.add(response);
-      const keepAlive = setInterval(() => response.write(": ping\n\n"), 20_000);
-      request.on("close", () => {
+      const keepAlive = setInterval(() => {
+        if (!response.writableEnded && !response.destroyed) response.write(": ping\n\n");
+      }, 20_000);
+      const gone = () => {
         clearInterval(keepAlive);
         clients.delete(response);
-      });
+      };
+      request.on("close", gone);
+      // A write to a stream the page dropped fails here, not as an uncaught error.
+      response.on("error", gone);
       return;
     }
     if (route === "/fs/write" && request.method === "PUT") {
@@ -276,8 +321,9 @@ const server = createServer(async (request, response) => {
     }
     response.writeHead(404).end();
   } catch (error) {
-    response.writeHead(500, {"Content-Type": "text/plain"});
-    response.end(String((error as Error).message));
+    // Part of an answer already went out: cut the connection so the page sees a failure instead of waiting.
+    if (response.headersSent) response.destroy();
+    else response.writeHead(500, {"Content-Type": "text/plain"}).end(String((error as Error)?.message ?? error));
   }
 });
 
@@ -285,6 +331,7 @@ server.listen(requestedPort, "127.0.0.1", () => {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : requestedPort;
   listeningPort = port;
+  listening = true;
   // The Tauri shell reads this line to learn where the bridge listens.
   process.stdout.write(`PRISMATIX_BRIDGE ${JSON.stringify({port, token})}\n`);
 });
@@ -298,6 +345,7 @@ async function stop() {
   server.close();
   server.closeIdleConnections();
   for (const client of clients) client.end();
+  clients.clear();
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, exitGraceMs).unref());
   await Promise.race([whenIdle(), timeout]);
   // Commands running in a CLI worker are asked to stop (a pack closes its tools).

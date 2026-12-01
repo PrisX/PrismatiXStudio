@@ -288,6 +288,8 @@ export class FakeBridge {
         return {code: 0, stdout: "", stderr: "", records: [{valid: true}]};
       case "story.syncIds":
         return {status: "unchanged"};
+      case "story.syncIdsMany":
+        return Object.fromEntries((params.paths as string[]).map((path) => [path, {status: "unchanged"}]));
       default:
         throw new RpcFailure("unsupported", `FakeBridge: ${method} is not modelled`);
     }

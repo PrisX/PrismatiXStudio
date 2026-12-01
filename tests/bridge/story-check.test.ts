@@ -9,10 +9,11 @@
 
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {mkdir, mkdtemp, rm, stat, utimes, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
+import {pathToFileURL} from "node:url";
 import {checkStory as uncached} from "./story-check-reference.ts";
 import {checkStory as cached, resetStoryCaches} from "../../bridge/story-check.ts";
 import {checkStoryInWorker, stopStoryWorkers, syncIdsInWorker} from "../../bridge/story-workers.ts";
@@ -221,6 +222,57 @@ export const serializeStoryIdentityMap = () => "${version}";
     assert.deepEqual(await sync(), {status: "write", next: "v2", added: 0, removed: 0});
   } finally {
     await stopStoryWorkers();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+// What the SDK adds to a diagnostic -------------------------------------------------------
+
+/** Whether this SDK has the hints and ignoreWarnings (both came in the same change). */
+async function sdkHasHints(): Promise<boolean> {
+  const sdk = await import(pathToFileURL(sdkPath!).href) as Record<string, unknown>;
+  return typeof sdk.ignoredWarningCodes === "function";
+}
+
+test("hints arrive with the diagnostic, and the author's ignoreWarnings are left out", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+  const root = await project();
+  try {
+    const hints = await sdkHasHints();
+    const file = path.join(root, "Story", "s1.pxstory");
+    const check = (text: string, revision: number) => cached({projectRoot: root, path: file, text, revision}, sdkPath!);
+    const text = `${scene(1)}\n見到 {nobody} 了。\n[jump scene=s01]\n`;
+    const first = await check(text, 1);
+    const unknownScene = first.diagnostics.find((item) => item.code === "PXSTORY1304");
+    const undeclared = first.diagnostics.find((item) => item.code === "PXSTORY1253");
+    assert.equal(unknownScene?.severity, "error");
+    assert.equal(undeclared?.severity, "warning");
+    if (hints) assert.match(unknownScene?.hint ?? "", /^Did you mean scene=s[01]\?/u);
+
+    // The same project telling the SDK to stay quiet about PXSTORY1253.
+    const manifest = path.join(root, "prismatix.json");
+    await writeFile(manifest, JSON.stringify({...JSON.parse(await readFile(manifest, "utf8")) as object, ignoreWarnings: ["PXSTORY1253"]}, null, 2));
+    resetStoryCaches();
+    const second = await check(text, 2);
+    assert.equal(second.diagnostics.some((item) => item.code === "PXSTORY1253"), !hints);
+    // Errors are never left out.
+    assert.ok(second.diagnostics.some((item) => item.code === "PXSTORY1304"));
+  } finally {
+    resetStoryCaches();
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test("[hud] and the stop commands take duration= and still read the older names", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+  const root = await project();
+  try {
+    if (!await sdkHasHints()) return;
+    const file = path.join(root, "Story", "s2.pxstory");
+    const errors = async (lines: string, revision: number) => (await cached({projectRoot: root, path: file, text: `${scene(2)}\n${lines}\n`, revision}, sdkPath!))
+      .diagnostics.filter((item) => item.severity === "error");
+    assert.deepEqual(await errors("[hud false time=300ms]\n[hud true duration=300ms]\n[hud false 250ms]", 1), []);
+    assert.deepEqual(await errors("[bgm.stop fade=1s]\n[bgm.stop duration=1s]\n[se.stop 500ms]", 2), []);
+  } finally {
+    resetStoryCaches();
     await rm(root, {recursive: true, force: true});
   }
 });

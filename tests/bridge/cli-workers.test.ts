@@ -416,33 +416,53 @@ function parseNdjson(text: string) {
 }
 
 test("validate in a worker returns what the CLI process returns", {skip: engine ? false : "the engine's built CLI is not here (set PRISMATIX_ENGINE_ROOT to a built PrismatiXEngine checkout)"}, async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "studio-cli-parity-"));
+  // validate keeps a Story cache in <project>/.prismatix/cache, and a later
+  // run that finds it reports "Reusing Story cache". So every run gets a
+  // project of its own that no run has touched: deleting the cache between
+  // runs instead is not reliable on Windows, where a file just written can
+  // stay "delete pending" while a scanner still has it open (ENOTEMPTY).
+  // Only the project's own path differs between runs.
+  const parent = await mkdtemp(path.join(tmpdir(), "studio-cli-parity-"));
   const saved = process.env.PRISMATIX_ENGINE_ROOT;
   process.env.PRISMATIX_ENGINE_ROOT = engine!;
-  try {
-    await mkdir(path.join(root, "Story"));
+  let projects = 0;
+  const freshProject = async () => {
+    const root = path.join(parent, `mini-${++projects}`);
+    await mkdir(path.join(root, "Story"), {recursive: true});
     await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "Mini", id: "mini", defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
     await writeFile(path.join(root, "Story", "main.pxstory"), "Hello.\n");
+    return root;
+  };
+  /** The run's text with its project path (as written, and as JSON escapes it) replaced. */
+  const general = (text: string, root: string) => text.replaceAll(JSON.stringify(root).slice(1, -1), "<root>").replaceAll(root, "<root>");
+  try {
     const cli = path.join(engine!, "packages", "cli", "dist", "src", "cli.js");
-    const child = spawn(process.execPath, [cli, "validate", root, "--json"], {cwd: root, env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"}, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
+    const processRoot = await freshProject();
+    const child = spawn(process.execPath, [cli, "validate", processRoot, "--json"], {cwd: processRoot, env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"}, stdio: ["ignore", "pipe", "pipe"], windowsHide: true});
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+    stdout = general(stdout, processRoot);
+    stderr = general(stderr, processRoot);
+    assert.match(stdout, /"valid":true/u);
 
-    for (const args of [["validate", root, "--json"], ["validate", root, "--json"]]) {
-      const worker = await exec(root, args);
+    // Twice: the second run reuses the worker the first one started.
+    for (let run = 0; run < 2; run += 1) {
+      const root = await freshProject();
+      const worker = await exec(root, ["validate", root, "--json"]);
       assert.equal(worker.code, code);
-      assert.equal(worker.stdout, stdout);
-      assert.equal(worker.stderr, stderr);
-      assert.deepEqual(worker.records, [...parseNdjson(stdout), ...parseNdjson(stderr)]);
+      assert.equal(general(worker.stdout, root), stdout);
+      assert.equal(general(worker.stderr, root), stderr);
+      assert.deepEqual(parseNdjson(general(`${worker.stdout}\n${worker.stderr}`, root)), [...parseNdjson(stdout), ...parseNdjson(stderr)]);
     }
     assert.equal(workerCount(), 1);
   } finally {
     if (saved === undefined) delete process.env.PRISMATIX_ENGINE_ROOT;
     else process.env.PRISMATIX_ENGINE_ROOT = saved;
     await stopCliWorkers(200);
-    await rm(root, {recursive: true, force: true});
+    // Cleanup of a temp folder must not fail the test for the same reason.
+    await rm(parent, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}).catch(() => undefined);
   }
 });

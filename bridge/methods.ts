@@ -1,7 +1,7 @@
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
-import {copyFile, cp, mkdir, readFile, rename, stat} from "node:fs/promises";
+import {copyFile, cp, mkdir, readFile, realpath, rename, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
@@ -9,6 +9,8 @@ import {fileAccess} from "./access.ts";
 import {startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {writeAtomic} from "./atomic.ts";
 import {listDirectory} from "./list.ts";
+import {readText} from "./text-stream.ts";
+import {moveToTrash} from "./trash.ts";
 import {feedChange, feedWatching, isIgnoredWatchPath} from "./watch-feed.ts";
 import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
@@ -32,6 +34,12 @@ export function toPosix(value: string) {
 function requireAbsolute(value: unknown, name = "path"): string {
   if (typeof value !== "string" || !path.isAbsolute(value)) throw Object.assign(new Error(`${name} must be an absolute path`), {code: "bad-path"});
   return path.normalize(value);
+}
+
+/** `file` is `root` or below it (path.relative ignores case on Windows). */
+function isInside(file: string, root: string): boolean {
+  const relative = path.relative(root, file);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
 function binaryElsewhere(encoding: string | undefined, where: string) {
@@ -170,14 +178,45 @@ function killProcess(child: ChildProcess) {
   else child.kill("SIGTERM");
 }
 
+/**
+ * The folder each `create <name>` run makes (cwd/name) and whether it was
+ * there before the run started: project.discardCreated may move it to the
+ * trash once the run is over, and only when the run made it. The most recent
+ * `maxCreates` runs are kept.
+ */
+interface CreateRun {
+  folder: string;
+  existed: boolean;
+  running: boolean;
+}
+const creates = new Map<string, CreateRun>();
+const maxCreates = 20;
+
+/** How discarded folders reach the trash; tests replace it so nothing lands in the real one. */
+export const trashing = {move: moveToTrash};
+
+/** The folder `create <name>` makes from `cwd`: a plain name only (no path, no `..`). */
+function createdFolder(args: readonly string[], cwd: string): string | null {
+  const name = args[0] === "create" ? args[1] : undefined;
+  if (typeof name !== "string" || name === "" || name === "." || name === ".." || name.startsWith("-") || /[\\/:]/u.test(name)) return null;
+  return path.join(cwd, name);
+}
+
 function startCli(located: LocatedCli, args: string[], cwd: string, context: BridgeContext, label?: string) {
   const id = `p${++processCounter}`;
   const running: Running = {id, args, started: Date.now(), stop: () => undefined};
   processes.set(id, running);
+  const folder = createdFolder(args, cwd);
+  if (folder) {
+    creates.set(id, {folder, existed: existsSync(folder), running: true});
+    while (creates.size > maxCreates) creates.delete(creates.keys().next().value!);
+  }
   context.emit("proc.start", {id, args, label: label ?? args[0], started: running.started});
   const output = (stream: "stdout" | "stderr", chunk: string) => context.emit("proc.output", {id, stream, chunk});
   const exit = (code: number | null, signal: NodeJS.Signals | null) => {
     processes.delete(id);
+    const create = creates.get(id);
+    if (create) create.running = false;
     context.emit("proc.exit", {id, code, signal});
   };
   const asProcess = () => {
@@ -188,10 +227,8 @@ function startCli(located: LocatedCli, args: string[], cwd: string, context: Bri
       windowsHide: true,
     });
     running.stop = () => killProcess(child);
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => output("stdout", chunk));
-    child.stderr?.on("data", (chunk: string) => output("stderr", chunk));
+    readText(child.stdout, (chunk) => output("stdout", chunk));
+    readText(child.stderr, (chunk) => output("stderr", chunk));
     child.on("error", (error) => output("stderr", `${error.message}
 `));
     child.on("close", exit);
@@ -257,10 +294,8 @@ function execProcess(cli: string, args: string[], cwd: string, timeoutMs: number
     });
     let stdout = "";
     let stderr = "";
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => (stdout += chunk));
-    child.stderr.on("data", (chunk: string) => (stderr += chunk));
+    readText(child.stdout, (chunk) => (stdout += chunk));
+    readText(child.stderr, (chunk) => (stderr += chunk));
     const timer = setTimeout(() => child.kill(), timeoutMs);
     child.on("close", (code) => {
       clearTimeout(timer);
@@ -356,8 +391,7 @@ async function which(command: string) {
   const result = await new Promise<string>((resolve) => {
     const child = spawn(finder, [command], {stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
     let out = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => (out += chunk));
+    readText(child.stdout, (chunk) => (out += chunk));
     child.on("close", () => resolve(out.trim()));
     child.on("error", () => resolve(""));
   });
@@ -367,11 +401,145 @@ async function which(command: string) {
 
 // Watchers ------------------------------------------------------------------
 
-const watchers = new Map<string, FSWatcher>();
+interface ProjectWatch {
+  /** False while the watch is lost and waiting to be made again. */
+  readonly active: boolean;
+  close(): void;
+}
+
+const watchers = new Map<string, ProjectWatch>();
 // A reloaded window never says goodbye, so watchers of projects opened earlier
 // would pile up (each one a recursive watch over thousands of files). Only the
 // most recently opened projects keep theirs.
 const maxWatchers = 2;
+
+/** Tuning, exported so tests can shorten it. */
+export const watchRetry = {
+  /** Wait before the first attempt to watch a lost project again; it doubles up to `maxMs`. */
+  firstMs: 1000,
+  maxMs: 30_000,
+  /**
+   * Attempts before giving up; opening the project again starts a new watch.
+   * They count across losses: a watch that comes back and fails again (Linux
+   * out of inotify watches) is not tried forever.
+   */
+  attempts: 12,
+  /** A watch that has stayed up this long since it came back has its attempts again. */
+  healthyMs: 60_000,
+};
+
+type WatchFunction = (root: string, options: {recursive: boolean}, listener: (event: string, filename: string | Buffer | null) => void) => FSWatcher;
+
+/**
+ * A recursive watch of a project folder, reported as `fs.change` events and
+ * to the watch feed. A watch can fail while it runs (the folder is removed or
+ * renamed, the system runs out of watch handles): that is reported once as
+ * `fs.watchState` {root, state: "lost", code, message}, and the watch is made
+ * again once the folder is back (`restored`) or given up after
+ * `watchRetry.attempts` tries (`stopped`). Changes made while it was lost are
+ * unknown, so the feed is told everything may have changed.
+ */
+export function watchProject(root: string, id: string, context: BridgeContext, watchFolder: WatchFunction = watch): ProjectWatch {
+  const pending = new Map<string, NodeJS.Timeout>();
+  let watcher: FSWatcher | null = null;
+  let retry: NodeJS.Timeout | undefined;
+  let healthy: NodeJS.Timeout | undefined;
+  let attempts = 0;
+  let closed = false;
+  const report = (state: "lost" | "restored" | "stopped", error?: NodeJS.ErrnoException) =>
+    context.emit("fs.watchState", {root: id, state, ...(error ? {code: error.code ?? "failed", message: error.message} : {})});
+  const changed = (event: string, filename: string | Buffer | null) => {
+    // A watch whose folder was removed or renamed sees nothing more. On
+    // Windows it does not fail either: it reports the folder itself, by its
+    // full path, tens of thousands of times a second.
+    if (event === "rename" && !existsSync(root)) {
+      if (watcher) lost(watcher, Object.assign(new Error(`${id} was removed or renamed`), {code: "ENOENT"}));
+      return;
+    }
+    // The Story worker's cached file stamps follow this same watch, as it
+    // happens (the debounce below is for the page): it has none of its own.
+    if (!filename) {
+      feedChange(id, null);
+      return;
+    }
+    const name = filename.toString();
+    // The folder itself (named by its full path) is not a file in it.
+    if (path.isAbsolute(name)) return;
+    const relative = toPosix(name);
+    // Like the listing, only the game's build output (`dist/` at the root) is skipped: an
+    // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
+    // An atomic write's temporary file is skipped too: the rename that follows reports the real change.
+    if (isIgnoredWatchPath(relative)) return;
+    feedChange(id, relative);
+    clearTimeout(pending.get(relative));
+    pending.set(relative, setTimeout(() => {
+      pending.delete(relative);
+      const full = toPosix(path.join(root, relative));
+      context.emit("fs.change", {root: id, path: full, exists: existsSync(full)});
+    }, 120));
+  };
+  const open = () => {
+    const next = watchFolder(root, {recursive: true}, changed);
+    next.on("error", (error: NodeJS.ErrnoException) => lost(next, error));
+    watcher = next;
+  };
+  const lost = (from: FSWatcher, error: NodeJS.ErrnoException) => {
+    if (closed || watcher !== from) return;
+    watcher = null;
+    try {
+      from.close();
+    } catch {
+      // Already closed by the failure.
+    }
+    // Until it is watched again, nothing says which files changed.
+    feedWatching(id, false);
+    process.stderr.write(`PrismatiX bridge: lost the watch of ${id}: ${error.message}\n`);
+    report("lost", error);
+    clearTimeout(healthy);
+    again(error);
+  };
+  const again = (error: NodeJS.ErrnoException) => {
+    if (attempts >= watchRetry.attempts) {
+      closed = true;
+      if (watchers.get(id) === handle) watchers.delete(id);
+      report("stopped", error);
+      return;
+    }
+    const delay = Math.min(watchRetry.firstMs * 2 ** attempts, watchRetry.maxMs);
+    attempts += 1;
+    retry = setTimeout(() => {
+      retry = undefined;
+      if (closed) return;
+      try {
+        open();
+      } catch (failure) {
+        again(failure as NodeJS.ErrnoException);
+        return;
+      }
+      feedWatching(id, true);
+      feedChange(id, null);
+      report("restored");
+      healthy = setTimeout(() => (attempts = 0), watchRetry.healthyMs);
+      healthy.unref();
+    }, delay);
+    retry.unref();
+  };
+  const handle: ProjectWatch = {
+    get active() {
+      return watcher !== null;
+    },
+    close() {
+      closed = true;
+      clearTimeout(retry);
+      clearTimeout(healthy);
+      watcher?.close();
+      watcher = null;
+    },
+  };
+  // A folder that cannot be watched now fails the call.
+  open();
+  return handle;
+}
 
 // Settings --------------------------------------------------------------------
 
@@ -434,7 +602,24 @@ export const methods: Record<string, Handler> = {
     };
   },
 
-  "settings.read": async () => readJson<StudioSettings>(settingsFile, {}),
+  // No file yet is no settings; a file that cannot be read or parsed is an
+  // error, so the page never takes it for empty and writes over it.
+  "settings.read": async () => {
+    let text: string;
+    try {
+      text = await readFile(settingsFile, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+      throw Object.assign(new Error(`The Studio settings could not be read: ${(error as Error).message}`), {code: "settings-unreadable"});
+    }
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not a JSON object");
+      return parsed as StudioSettings;
+    } catch (error) {
+      throw Object.assign(new Error(`The Studio settings file is not valid JSON: ${(error as Error).message}`), {code: "settings-unreadable"});
+    }
+  },
   "settings.write": async (params: {settings: StudioSettings}) => {
     await writeAtomic(settingsFile, `${JSON.stringify(params.settings, null, 2)}\n`);
     return true;
@@ -550,12 +735,19 @@ export const methods: Record<string, Handler> = {
     const root = requireAbsolute(params.root, "root");
     const id = toPosix(root);
     fileAccess.allow(root);
-    if (watchers.has(id)) {
+    const existing = watchers.get(id);
+    if (existing?.active) {
       // Re-opened: move it to the newest position.
-      const existing = watchers.get(id)!;
       watchers.delete(id);
       watchers.set(id, existing);
       return {id};
+    }
+    const wasLost = existing !== undefined;
+    if (existing) {
+      // Re-opened while its watch is lost: try again now instead of waiting.
+      existing.close();
+      watchers.delete(id);
+      feedWatching(id, false);
     }
     while (watchers.size >= maxWatchers) {
       const [oldest, watcher] = watchers.entries().next().value!;
@@ -563,29 +755,22 @@ export const methods: Record<string, Handler> = {
       watchers.delete(oldest);
       feedWatching(oldest, false);
     }
-    const pending = new Map<string, NodeJS.Timeout>();
-    const watcher = watch(root, {recursive: true}, (_event, filename) => {
-      // The Story worker's cached file stamps follow this same watch, as it
-      // happens (the debounce below is for the page): it has none of its own.
-      if (!filename) {
-        feedChange(id, null);
-        return;
-      }
-      const relative = toPosix(filename.toString());
-      // Like the listing, only the game's build output (`dist/` at the root) is skipped: an
-      // extension's built Studio entry (`Extensions/<name>/dist/studio.js`) must reload when rebuilt.
-      // An atomic write's temporary file is skipped too: the rename that follows reports the real change.
-      if (isIgnoredWatchPath(relative)) return;
-      feedChange(id, relative);
-      clearTimeout(pending.get(relative));
-      pending.set(relative, setTimeout(() => {
-        pending.delete(relative);
-        const full = toPosix(path.join(root, relative));
-        context.emit("fs.change", {root: id, path: full, exists: existsSync(full)});
-      }, 120));
-    });
-    watchers.set(id, watcher);
+    let opened: ProjectWatch;
+    try {
+      opened = watchProject(root, id, context);
+    } catch (error) {
+      // The lost watch is closed and no other comes: the page must not wait for one.
+      const failure = error as NodeJS.ErrnoException;
+      if (wasLost) context.emit("fs.watchState", {root: id, state: "stopped", code: failure.code ?? "failed", message: failure.message});
+      throw error;
+    }
+    watchers.set(id, opened);
     feedWatching(id, true);
+    if (wasLost) {
+      // What changed while it was lost is unknown (a Preview build made meanwhile is stale).
+      feedChange(id, null);
+      context.emit("fs.watchState", {root: id, state: "restored"});
+    }
     return {id};
   },
   "fs.unwatch": async (params: {id: string}) => {
@@ -596,6 +781,19 @@ export const methods: Record<string, Handler> = {
   },
 
   "project.detect": async (params: {path: string}) => detectProject(requireAbsolute(params.path)),
+  // Takes back what a `create` run made (a project the author abandoned
+  // half-way): its folder goes to the system trash, never deleted outright.
+  // Only for a create run that has ended and whose folder it made itself.
+  "project.discardCreated": async (params: {processId: string}) => {
+    const create = typeof params.processId === "string" ? creates.get(params.processId) : undefined;
+    if (!create) throw Object.assign(new Error("Only a folder made by a project create run can be discarded"), {code: "not-created"});
+    if (create.running) throw Object.assign(new Error("The project is still being created"), {code: "still-running"});
+    if (create.existed) throw Object.assign(new Error(`${toPosix(create.folder)} was there before it was created, so it is kept`), {code: "existed-before"});
+    if (!existsSync(create.folder)) return {removed: false};
+    await trashing.move(create.folder);
+    creates.delete(params.processId);
+    return {removed: true};
+  },
 
   "cli.locate": async (params: {projectRoot?: string}) => {
     const located = await locateCli(params.projectRoot);
@@ -634,6 +832,21 @@ export const methods: Record<string, Handler> = {
     const completions = typeof sdk.storyCommandCompletions === "function" ? (sdk.storyCommandCompletions as () => unknown)() : null;
     const schema = typeof sdk.storyCommandSchema === "function" ? (sdk.storyCommandSchema as () => unknown)() : null;
     return {completions, schema, actorActions: sdk.storyActorActions ?? null, version: sdk.authoringSdkVersion ?? null};
+  },
+
+  // Whether `path` is inside `root` both as written and on disk, with
+  // symbolic links and junctions followed: a file reached through a link to
+  // another folder is outside. A path that does not exist is not inside.
+  "fs.within": async (params: {path: string; root: string}) => {
+    const file = requireAbsolute(params.path);
+    const root = requireAbsolute(params.root, "root");
+    if (!isInside(file, root)) return {inside: false};
+    try {
+      const [realFile, realRoot] = await Promise.all([realpath(file), realpath(root)]);
+      return isInside(realFile, realRoot) ? {inside: true, real: toPosix(realFile)} : {inside: false};
+    } catch {
+      return {inside: false};
+    }
   },
 
   "shell.open": async (params: {path: string}) => openWithDefault(requireAbsolute(params.path)),

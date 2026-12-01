@@ -1,4 +1,3 @@
-import {spawn} from "node:child_process";
 import {existsSync, realpathSync} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
@@ -24,6 +23,8 @@ type Handler = (params: never, context: BridgeContext) => unknown;
 type Locate = (params: {projectRoot?: string}, context: BridgeContext) =>
   Promise<{cli: string | null; source: "project" | "engine" | null; engineRoot?: string}>;
 type AppInfo = (params: unknown, context: BridgeContext) => Promise<{engineRoot: string | null}>;
+type Exec = (params: {projectRoot: string; cwd: string; args: string[]; timeoutMs: number}, context: BridgeContext) =>
+  Promise<{code: number | null; stdout: string; stderr: string}>;
 
 const studioRoot = path.resolve(import.meta.dirname, "..");
 /** What this Studio's preview client speaks (src/lib/preview/protocol.ts). */
@@ -152,6 +153,7 @@ export interface PreviewBuildDiagnostic {
   message: string;
   path?: string;
   line?: number;
+  hint?: string;
 }
 
 export interface PreviewBuild {
@@ -217,17 +219,8 @@ export function parseRecords(text: string): Record<string, unknown>[] {
   return records;
 }
 
-function runCli(cli: string, args: string[], cwd: string): Promise<{code: number | null; stdout: string; stderr: string}> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [cli, ...args], {cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
-    child.on("error", reject);
-    child.on("close", (code) => resolve({code, stdout, stderr}));
-  });
-}
+/** Longest a Preview build may run; a build that never ends must not hold every later one. */
+const buildTimeoutMs = 30 * 60_000;
 
 async function outputFiles(output: string): Promise<PreviewBuildFile[]> {
   const listing = await readJson(path.join(output, ".prismatix-output.json"));
@@ -244,20 +237,30 @@ async function build(root: string, context: BridgeContext): Promise<PreviewBuild
   const state = stateOf(root);
   const started = Date.now();
   const changes = state.changes;
-  const located = await (core["cli.locate"] as unknown as Locate)({projectRoot: root}, context);
-  if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
   const output = path.join(root, ".prismatix", "studio-preview");
-  const run = await runCli(located.cli, ["build", root, "--artifact-only", "--output", output, "--json"], root);
+  // Like every other CLI command: in a warm CLI worker when the CLI offers
+  // its API, else in a `node cli.js` process (methods.ts cli.exec); a project
+  // without a CLI fails with `no-cli`.
+  const run = await (core["cli.exec"] as unknown as Exec)(
+    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
   const records = [...parseRecords(run.stdout), ...parseRecords(run.stderr)];
   const result = records.find((record) => record.built === true);
   const diagnostics: PreviewBuildDiagnostic[] = records
     .filter((record) => record.event !== "progress" && typeof record.code === "string" && typeof record.message === "string" &&
       (record.severity === "error" || record.severity === "warning"))
-    .map((record) => ({
-      severity: String(record.severity), code: String(record.code), message: String(record.message),
-      ...(typeof record.path === "string" ? {path: record.path} : {}),
-      ...(typeof record.line === "number" ? {line: record.line} : {}),
-    }));
+    .map((record) => {
+      // The CLI places a diagnostic with `span` ({path, start: {line}}); `path`/`line` alone are older records.
+      const span = record.span && typeof record.span === "object" ? record.span as {path?: unknown; start?: {line?: unknown}} : undefined;
+      const where = typeof span?.path === "string" ? span.path : record.path;
+      const line = typeof span?.start?.line === "number" ? span.start.line : record.line;
+      return {
+        severity: String(record.severity), code: String(record.code), message: String(record.message),
+        ...(typeof where === "string" ? {path: where} : {}),
+        ...(typeof line === "number" ? {line} : {}),
+        // "Did you mean ..." and what to do next, as the SDK words it.
+        ...(typeof record.hint === "string" && record.hint.trim() !== "" ? {hint: record.hint.trim()} : {}),
+      };
+    });
   if (run.code !== 0 || !result) {
     if (diagnostics.length === 0) diagnostics.push({severity: "error", code: "PXSTUDIO-PREVIEW-BUILD", message: (run.stderr.trim().split(/\r?\n/u).pop() ?? "") || `prismatix build exited (${run.code})`});
     return {...(state.last ?? {output: toPosix(output), runtimeIr: "", sourceMap: "", files: [], generation: state.generation}),

@@ -76,6 +76,8 @@ interface Model {
   storyAssets?: unknown;
   storyMacroPaths: string[];
   portraitPaths: string[];
+  /** prismatix.json `ignoreWarnings`: warning codes the author turned off (an SDK that knows them). */
+  ignoredWarnings: ReadonlySet<string>;
 }
 
 export interface CheckedDiagnostic {
@@ -344,6 +346,7 @@ async function load(root: string, sdk: Sdk, key: string): Promise<Model> {
   const model: Model = {
     key, sdk, root, valid: false, projectId: "project", defaultLocale: "en-US", storyIndexPath: "Story/story.pxindex",
     characters: [], extensions: [], resourceAssets: [], resources: new Map(), storyMacroPaths: [], portraitPaths: [],
+    ignoredWarnings: new Set(),
   };
   let authored: Record<string, unknown> | undefined;
   try {
@@ -352,6 +355,13 @@ async function load(root: string, sdk: Sdk, key: string): Promise<Model> {
     return model;
   }
   if (!authored) return model;
+  // As compileProject does: a malformed list turns nothing off.
+  const ignored = sdk.ignoredWarningCodes as ((project: unknown) => ReadonlySet<string>) | undefined;
+  try {
+    if (ignored) model.ignoredWarnings = ignored(authored);
+  } catch {
+    // Nothing is turned off.
+  }
   // The CLI compiles TSX screens to .pxui before normalizing; Story never
   // needs those documents, only a manifest that validates.
   const raw = structuredClone(authored);
@@ -731,6 +741,10 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     ...(model.storyAssets === undefined ? {} : {storyAssets: model.storyAssets}),
     ...(storyMacros === undefined ? {} : {storyMacros}),
     ...(portraits === undefined ? {} : {portraits}),
+    // A line being written has no save ID yet: an SDK that knows this option
+    // gives it a temporary one and a PXSTORY1405 warning (with its hint)
+    // instead of an error, as `prismatix validate` does. Ship stays strict.
+    unsyncedStoryIds: "provisional",
   };
   const compileProject = sdk.compileStoryProject as ((context: object) => ReturnType<Sdk["compileStory"]>) | undefined;
   const result = model.valid && scene && model.storyIndex && compileProject
@@ -739,6 +753,7 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
 
   const diagnostics: CheckedDiagnostic[] = [];
   for (const diagnostic of withoutRewriteEchoes(result.diagnostics)) {
+    if (diagnostic.severity === "warning" && model.ignoredWarnings.has(diagnostic.code)) continue;
     const where = diagnostic.span?.path ?? diagnostic.path;
     if (where === virtual) diagnostics.push(toChecked(diagnostic));
     // Problems with the identity map land on the line that asks for one.
@@ -754,7 +769,9 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
   };
   for (const location of result.resourceLocations ?? []) {
     if (location.span.path !== virtual || exists(location.source)) continue;
-    diagnostics.push(toChecked({severity: "error", code: "PXBUILD1044", message: `Project dependency source is missing: ${location.source}`, span: location.span}));
+    // The hint the CLI's build gives for the same problem.
+    diagnostics.push(toChecked({severity: "error", code: "PXBUILD1044", message: `Project dependency source is missing: ${location.source}`, span: location.span,
+      hint: "Add the file, or fix the path: it starts at the project folder and its letter case must match"}));
   }
   return {status: scene && model.valid ? "project" : "standalone", diagnostics, variables, ms: Math.round(performance.now() - started)};
 }

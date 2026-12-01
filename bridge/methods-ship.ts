@@ -11,6 +11,7 @@ import {readdir, readFile, stat} from "node:fs/promises";
 import {createServer, type Server} from "node:http";
 import {homedir, platform} from "node:os";
 import path from "node:path";
+import {readText} from "./text-stream.ts";
 
 type Handler = (params: never, context: unknown) => unknown;
 
@@ -29,8 +30,7 @@ async function which(command: string): Promise<string | null> {
   return new Promise((resolve) => {
     const child = spawn(isWindows ? "where" : "which", [command], {stdio: ["ignore", "pipe", "ignore"], windowsHide: true});
     let out = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => (out += chunk));
+    readText(child.stdout, (chunk) => (out += chunk));
     child.on("close", () => {
       const first = out.trim().split(/\r?\n/u)[0];
       resolve(first ? toPosix(first) : null);

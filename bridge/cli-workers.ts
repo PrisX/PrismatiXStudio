@@ -3,6 +3,7 @@ import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {Worker} from "node:worker_threads";
 import type {CliWorkerData, FromWorker, ToWorker} from "./cli-worker.ts";
+import {readText} from "./text-stream.ts";
 
 // Runs CLI commands in long-lived worker threads (cli-worker.ts) instead of a
 // new `node cli.js` per call, which pays about 350 ms of Node startup and
@@ -175,7 +176,9 @@ class Slot {
       resourceLimits: {maxOldGenerationSizeMb: 2048},
     });
     this.worker.stdout.resume();
-    this.worker.stderr.pipe(process.stderr, {end: false});
+    // Passed on as text: the shell reads the bridge's stderr line by line as
+    // UTF-8, and a byte that is not would end its reading.
+    readText(this.worker.stderr, (text) => process.stderr.write(text));
     this.worker.on("message", (message: FromWorker) => this.message(message));
     this.worker.on("error", (error) => this.lost(error as Error));
     this.worker.on("exit", (code) => this.lost(new Error(`exit code ${code}`)));

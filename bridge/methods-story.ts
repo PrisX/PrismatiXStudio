@@ -40,38 +40,60 @@ async function identity(sdk: string, story: string, sidecar: string): Promise<st
   } catch { return undefined; }
 }
 
+async function syncIds(projectRoot: string, story: string, sdk: string | null) {
+  const sidecar = `${story}.pxids.json`;
+  // Taken before reading, so a write in between is seen next time.
+  const before = sdk ? await identity(sdk, story, sidecar) : undefined;
+  if (before !== undefined && inStep.get(story) === before) return {status: "unchanged" as const};
+  if (before === undefined) {
+    // A missing Story is an error; a Story without a map has nothing to sync.
+    await stat(story);
+    if (!(await stat(sidecar).then(() => true, () => false))) return {status: "none" as const};
+  }
+  if (!sdk) return {status: "no-sdk" as const};
+  const outcome = await syncIdsInWorker({projectRoot, path: story}, sdk);
+  switch (outcome.status) {
+    case "no-map": return {status: "none" as const};
+    case "no-sdk": return {status: "no-sdk" as const};
+    case "failed": return {status: "failed" as const, diagnostics: outcome.diagnostics};
+    case "none":
+    case "unchanged":
+      if (before !== undefined) inStep.set(story, before);
+      return {status: outcome.status};
+    case "write": {
+      await writeAtomic(sidecar, outcome.next);
+      const after = await identity(sdk, story, sidecar);
+      if (after !== undefined) inStep.set(story, after);
+      return {status: "updated" as const, added: outcome.added, removed: outcome.removed};
+    }
+  }
+}
+
 export const methods = {
   /** Live diagnostics for one scene's unsaved text (see story-check.ts). */
   "story.check": async (params: {projectRoot: string; path: string; text: string; revision?: number}, context: BridgeContext) => {
     return checkStoryInWorker(params, await sdkFor(params.projectRoot, context));
   },
-  "story.syncIds": async (params: {projectRoot: string; path: string}, context: BridgeContext) => {
-    const sidecar = `${params.path}.pxids.json`;
+  "story.syncIds": async (params: {projectRoot: string; path: string}, context: BridgeContext) =>
+    syncIds(params.projectRoot, params.path, await sdkFor(params.projectRoot, context)),
+  /**
+   * story.syncIds for many Stories in one call (Play syncs every scene first),
+   * answered by path. A Story that fails answers {status: "error", code,
+   * message} and does not stop the others.
+   */
+  "story.syncIdsMany": async (params: {projectRoot: string; paths: string[]}, context: BridgeContext) => {
+    if (!Array.isArray(params.paths)) throw Object.assign(new Error("paths must be a list of Story paths"), {code: "bad-params"});
     const sdk = await sdkFor(params.projectRoot, context);
-    // Taken before reading, so a write in between is seen next time.
-    const before = sdk ? await identity(sdk, params.path, sidecar) : undefined;
-    if (before !== undefined && inStep.get(params.path) === before) return {status: "unchanged" as const};
-    if (before === undefined) {
-      // A missing Story is an error; a Story without a map has nothing to sync.
-      await stat(params.path);
-      if (!(await stat(sidecar).then(() => true, () => false))) return {status: "none" as const};
-    }
-    if (!sdk) return {status: "no-sdk" as const};
-    const outcome = await syncIdsInWorker({projectRoot: params.projectRoot, path: params.path}, sdk);
-    switch (outcome.status) {
-      case "no-map": return {status: "none" as const};
-      case "no-sdk": return {status: "no-sdk" as const};
-      case "failed": return {status: "failed" as const, diagnostics: outcome.diagnostics};
-      case "none":
-      case "unchanged":
-        if (before !== undefined) inStep.set(params.path, before);
-        return {status: outcome.status};
-      case "write": {
-        await writeAtomic(sidecar, outcome.next);
-        const after = await identity(sdk, params.path, sidecar);
-        if (after !== undefined) inStep.set(params.path, after);
-        return {status: "updated" as const, added: outcome.added, removed: outcome.removed};
+    const results: Record<string, Awaited<ReturnType<typeof syncIds>> | {status: "error"; code: string; message: string}> = {};
+    // The worker runs them one at a time; queuing them all at once keeps it busy.
+    await Promise.all([...new Set(params.paths)].map(async (story) => {
+      try {
+        results[story] = await syncIds(params.projectRoot, story, sdk);
+      } catch (error) {
+        const failure = error as NodeJS.ErrnoException;
+        results[story] = {status: "error", code: failure.code ?? "failed", message: failure.message};
       }
-    }
+    }));
+    return results;
   },
 };
