@@ -1,5 +1,6 @@
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
+import {writeSetting} from "@/lib/settings";
 import {isFirstStartAfterUpdate, resolveMode, type WorkspaceMode} from "@/lib/workspace-tiers";
 
 // Simple or Full workspaces, remembered per user in the Studio settings (the
@@ -27,8 +28,8 @@ function remember(mode: WorkspaceMode) {
 }
 
 async function save(mode: WorkspaceMode) {
-  const settings = await app.readSettings().catch(() => ({} as Record<string, unknown>));
-  await app.writeSettings({...settings, workspaceMode: mode}).catch(() => undefined);
+  // Settings that cannot be read are left alone; the mode is still cached in this browser.
+  await writeSetting("workspaceMode", mode).catch(() => undefined);
 }
 
 interface ModeState {
@@ -50,7 +51,13 @@ export const useWorkspaceMode = create<ModeState>((set) => ({
  * first start after the Simple/Full change (their workspaces and keys moved).
  */
 export async function loadWorkspaceMode(): Promise<{firstStartAfterUpdate: boolean}> {
-  const settings = await app.readSettings().catch(() => ({} as Record<string, unknown>));
+  let settings: Record<string, unknown>;
+  try {
+    settings = await app.readSettings();
+  } catch {
+    // Unreadable settings: keep the cached mode, decide nothing, save nothing.
+    return {firstStartAfterUpdate: false};
+  }
   const mode = resolveMode(settings);
   const firstStartAfterUpdate = isFirstStartAfterUpdate(settings);
   remember(mode);

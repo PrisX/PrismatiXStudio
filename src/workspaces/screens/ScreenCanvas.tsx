@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
@@ -760,7 +760,7 @@ function InlineText({box, rect, zoom, onDone}: {box: Box; rect: Rect; zoom: numb
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape") onDone(null);
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && (!multiline || event.ctrlKey || event.metaKey) && !event.shiftKey) {
+        if (event.key === "Enter" && !isImeKey(event) && (!multiline || event.ctrlKey || event.metaKey) && !event.shiftKey) {
           event.preventDefault();
           onDone(value);
         }

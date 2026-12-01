@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {ArrowRightLeft, LayoutTemplate, Loader2, Minus, Plus, RotateCcw, Square, SquareStack} from "lucide-react";
 import {toast} from "sonner";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
@@ -101,7 +101,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
                   autoFocus
                   value={route}
                   onChange={(event) => setRoute(event.target.value)}
-                  onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && void create()}
+                  onKeyDown={(event) => event.key === "Enter" && !isImeKey(event) && void create()}
                   className="field h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
                   aria-invalid={Boolean(error)}
                 />

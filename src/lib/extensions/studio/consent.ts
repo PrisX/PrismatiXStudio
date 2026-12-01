@@ -1,4 +1,5 @@
 import {app} from "@/lib/host/bridge";
+import {updateSettings} from "@/lib/settings";
 
 // Each user agrees to run an extension's Studio side on their own computer.
 // The lock file travels with the project through git, so installing it once
@@ -49,8 +50,10 @@ export async function readConsent(): Promise<ConsentMap> {
 
 /** Stores one extension's answer, keeping every other setting. */
 export async function writeConsent(id: string, record: ConsentRecord): Promise<ConsentMap> {
-  const settings = await app.readSettings().catch(() => ({} as Record<string, unknown>));
-  const next = {...normalize(settings[settingsKey]), [id]: record};
-  await app.writeSettings({...settings, [settingsKey]: next});
+  let next: ConsentMap = {};
+  await updateSettings((settings) => {
+    next = {...normalize(settings[settingsKey]), [id]: record};
+    return {...settings, [settingsKey]: next};
+  });
   return next;
 }

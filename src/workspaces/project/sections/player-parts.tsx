@@ -1,6 +1,6 @@
 import * as React from "react";
 import {CircleAlert} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
@@ -83,7 +83,7 @@ export function ConditionInput({value, onCommit, placeholder, className}: {
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commit}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) (event.target as HTMLInputElement).blur();
+            if (event.key === "Enter" && !isImeKey(event)) (event.target as HTMLInputElement).blur();
           }}
           className={cn(inputClass, "font-mono", error && "border-danger/50 text-danger")}
         />

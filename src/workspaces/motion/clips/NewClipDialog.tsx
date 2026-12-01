@@ -1,6 +1,6 @@
 import * as React from "react";
 import {Loader2} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useProject, join} from "@/lib/project/store";
 import {imageSize} from "@/lib/motion/client";
 import {identifierPattern, serializeMotion} from "@/lib/motion/model";
@@ -113,7 +113,7 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
               spellCheck={false}
               onChange={(event) => setId(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) void create();
+                if (event.key === "Enter" && !isImeKey(event)) void create();
               }}
               className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")}
             />

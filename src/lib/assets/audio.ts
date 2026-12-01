@@ -1,5 +1,5 @@
 import {create} from "zustand";
-import {fileUrl} from "@/lib/host/bridge";
+import {bridgeEndpointVersion, fileUrl} from "@/lib/host/bridge";
 
 // One preview player for the whole workspace (starting another file stops
 // the last), and waveform peaks decoded with WebAudio only for files the
@@ -20,6 +20,8 @@ interface PlayerState {
 }
 
 let element: HTMLAudioElement | null = null;
+/** The bridge endpoint version the player's file URL was made with. */
+let loadedAt = -1;
 
 function audio(): HTMLAudioElement {
   if (element) return element;
@@ -41,7 +43,9 @@ export const usePreviewPlayer = create<PlayerState>((set, get) => ({
   loop: false,
   play(path, version) {
     const player = audio();
-    if (get().path !== path) {
+    // The same file again keeps its place, unless its URL now points at a bridge address that is gone.
+    if (get().path !== path || loadedAt !== bridgeEndpointVersion()) {
+      loadedAt = bridgeEndpointVersion();
       player.src = fileUrl(path, version);
       player.loop = get().loop;
       set({path, time: 0, duration: 0});

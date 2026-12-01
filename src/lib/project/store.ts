@@ -1,5 +1,6 @@
 import {create} from "zustand";
 import {app, BridgeError, call, cli, fs, on, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
+import {updateSettings} from "@/lib/settings";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
   CharacterDocument,
@@ -67,6 +68,8 @@ interface OpenDocument {
 }
 
 export interface Diagnostic extends CliRecord {
+  /** The engine's beginner-facing advice ("did you mean …", the command that fixes it), when it has some. */
+  hint?: string;
   /** Absolute path the diagnostic points at, when it has one. */
   file?: string;
   line?: number;
@@ -284,8 +287,10 @@ async function loadCharacters(root: string, manifest: ProjectManifest, files: Fi
 
 function toDiagnostic(root: string, record: CliRecord): Diagnostic {
   const spanPath = record.span?.path ?? record.path;
+  const {hint, ...rest} = record;
   return {
-    ...record,
+    ...rest,
+    ...(typeof hint === "string" && hint.trim() !== "" ? {hint: hint.trim()} : {}),
     file: spanPath ? join(root, spanPath) : undefined,
     line: record.span?.start.line,
     column: record.span?.start.column,
@@ -294,13 +299,14 @@ function toDiagnostic(root: string, record: CliRecord): Diagnostic {
 
 async function rememberRecent(root: string, name: string) {
   try {
-    const settings = await app.readSettings();
-    const recent = ((settings.recentProjects as {root: string; name: string; opened: number}[] | undefined) ?? [])
-      .filter((item) => item.root !== root);
-    recent.unshift({root, name, opened: Date.now()});
-    await app.writeSettings({...settings, recentProjects: recent.slice(0, 12)});
+    await updateSettings((settings) => {
+      const recent = (Array.isArray(settings.recentProjects) ? settings.recentProjects as {root: string; name: string; opened: number}[] : [])
+        .filter((item) => item?.root !== root);
+      recent.unshift({root, name, opened: Date.now()});
+      return {...settings, recentProjects: recent.slice(0, 12)};
+    });
   } catch {
-    // Recent projects are a convenience; failing to record one is harmless.
+    // Recent projects are a convenience; failing to record one (settings unreadable) is harmless.
   }
 }
 
@@ -345,10 +351,18 @@ export const useProject = create<ProjectState>((set, get) => ({
       return;
     }
     watchId = watched?.id ?? null;
-    unwatch = on<{root: string; path: string; exists: boolean}>("fs.change", (change) => {
+    const stopChanges = on<{root: string; path: string; exists: boolean}>("fs.change", (change) => {
       if (change.root !== get().root) return;
       void handleExternalChange(change.path, change.exists);
     });
+    // Changes made while the watch was lost were never reported: catch up with the disk.
+    const stopState = on<{root: string; state: "lost" | "restored" | "stopped"}>("fs.watchState", (event) => {
+      if (event.state === "restored" && event.root === get().root) void catchUpWithDisk();
+    });
+    unwatch = () => {
+      stopChanges();
+      stopState();
+    };
     void rememberRecent(detected.root, get().manifest?.name ?? basename(detected.root));
     try {
       localStorage.setItem(lastProjectKey, detected.root);
@@ -665,6 +679,20 @@ export async function syncStoryIds(root: string, path: string) {
   }
 }
 
+/** syncStoryIds for many Stories in one bridge call (Play syncs every scene). */
+export async function syncManyStoryIds(root: string, paths: readonly string[]) {
+  if (paths.length === 0) return;
+  const now = Date.now();
+  for (const path of paths) selfWrites.set(`${path}.pxids.json`, now);
+  try {
+    await story.syncIdsMany(root, [...paths]);
+  } catch (error) {
+    // A bridge older than the batch call: one call per Story.
+    if (error instanceof BridgeError && error.code === "unknown-method") await Promise.all(paths.map((path) => syncStoryIds(root, path)));
+    // Otherwise as for one Story: validation reports it, the next save retries.
+  }
+}
+
 // Our own saves come back as change events; ignore those for a moment.
 const selfWrites = new Map<string, number>();
 
@@ -711,6 +739,26 @@ async function handleExternalChange(path: string, exists: boolean) {
   // A Story edited in another editor (or by git) keeps its save-identity map in step too.
   if (exists && path.endsWith(".pxstory") && state.root) await syncStoryIds(state.root, path);
   scheduleRefresh(path);
+}
+
+/**
+ * After the project's watch came back: lists the project and reads its
+ * structure again, and treats each open document whose file changed (or
+ * went) meanwhile as an outside change, so the Studio matches the disk.
+ */
+async function catchUpWithDisk() {
+  const store = useProject.getState();
+  const root = store.root;
+  if (!root) return;
+  await store.reload().catch(() => undefined);
+  const documents = useProject.getState().documents;
+  await Promise.all(Object.entries(documents).map(async ([path, document]) => {
+    const info = await fs.stat(path).catch(() => null);
+    if (!info || useProject.getState().root !== root) return;
+    if (!info.exists) {
+      if (document.onDisk !== false) await handleExternalChange(path, false);
+    } else if (info.mtime !== document.mtime) await handleExternalChange(path, true);
+  }));
 }
 
 // Changes arriving close together are applied at once. Structural files

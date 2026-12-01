@@ -1,14 +1,16 @@
-import {lazy, Suspense, useEffect, useState} from "react";
+import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from "react";
 import {BookOpen, Compass, Database, GraduationCap, Keyboard, Languages, LayoutGrid, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
-import {useT} from "@/lib/i18n";
+import {t as translate, useT} from "@/lib/i18n";
+import {settingsHealth} from "@/lib/settings";
 import {common} from "@/lib/i18n/messages/common";
 import {help} from "@/lib/i18n/messages/help";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
+import {usePromptTurn} from "@/lib/onboarding";
 import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
@@ -18,6 +20,7 @@ import {usePlay} from "@/lib/play";
 import {lastProject, useProject} from "@/lib/project/store";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri} from "@/lib/host/native";
+import {bridgeEndpointVersion, onBridgeEndpoint} from "@/lib/host/bridge";
 import {listenForStudioLinks} from "@/lib/host/links";
 import "@/lib/ship/project-switch";
 import {workspaces} from "@/workspaces/registry";
@@ -29,6 +32,7 @@ import {Home} from "@/components/shell/Home";
 import {AmbientLight} from "@/components/shell/AmbientLight";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
+import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
@@ -53,17 +57,32 @@ function AppCommands() {
   const tt = useT(tutorial);
   const root = useProject((state) => state.root);
   const mode = useWorkspaceMode((state) => state.mode);
-  // First project ever opened: offer the tour once, without getting in the way.
+  // First project ever opened: offer the tour once, without getting in the way
+  // (other first-run prompts wait for it, lib/onboarding.ts).
+  const [offerTour, setOfferTour] = useState(false);
   useEffect(() => {
-    if (!root || tourOffered()) return;
-    markTourOffered();
-    const timer = setTimeout(() => toast(th("tour.offer"), {
-      description: th("tour.offer.body"),
-      duration: 12_000,
-      action: {label: th("tour.offer.start"), onClick: () => useHelp.getState().startTour()},
-    }), 1200);
+    if (root && !tourOffered()) setOfferTour(true);
+  }, [root]);
+  const tourTurn = usePromptTurn("tour", offerTour && root !== null);
+  useEffect(() => {
+    if (!tourTurn) return;
+    const done = () => setOfferTour(false);
+    const timer = setTimeout(() => {
+      markTourOffered();
+      toast(th("tour.offer"), {
+        id: "tour-offer",
+        description: th("tour.offer.body"),
+        duration: 12_000,
+        onDismiss: done,
+        onAutoClose: done,
+        action: {label: th("tour.offer.start"), onClick: () => {
+          done();
+          useHelp.getState().startTour();
+        }},
+      });
+    }, 1200);
     return () => clearTimeout(timer);
-  }, [root, th]);
+  }, [tourTurn, th]);
   useRegisterCommands(() => [
     {id: "help.shortcuts", title: th("shortcuts"), icon: Keyboard, shortcut: "f1", allowInInput: true, group: t("palette.group.general"),
       run: () => useHelp.getState().setCheatsheetOpen(true)},
@@ -135,19 +154,29 @@ function WorkspaceTiers() {
   const t = useT(common);
   const mode = useWorkspaceMode((state) => state.mode);
   const active = useNav((state) => state.workspace);
+  const [notice, setNotice] = useState(false);
   useEffect(() => {
     void loadWorkspaceMode().then(({firstStartAfterUpdate}) => {
-      if (!firstStartAfterUpdate) return;
-      const moved = movedShortcuts();
-      if (moved.length === 0) return;
-      const keys = `${shortcutKeys("mod+1").join("+")}…5`;
-      toast(t("mode.notice"), {
-        description: t("mode.notice.body", {keys}),
-        duration: 15_000,
-        action: {label: t("mode.notice.action"), onClick: () => useHelp.getState().setCheatsheetOpen(true)},
-      });
+      if (firstStartAfterUpdate && movedShortcuts().length > 0) setNotice(true);
     });
-  }, [t]);
+  }, []);
+  const noticeTurn = usePromptTurn("modeNotice", notice);
+  useEffect(() => {
+    if (!noticeTurn) return;
+    const done = () => setNotice(false);
+    const keys = `${shortcutKeys("mod+1").join("+")}…5`;
+    toast(t("mode.notice"), {
+      id: "mode-notice",
+      description: t("mode.notice.body", {keys}),
+      duration: 15_000,
+      onDismiss: done,
+      onAutoClose: done,
+      action: {label: t("mode.notice.action"), onClick: () => {
+        done();
+        useHelp.getState().setCheatsheetOpen(true);
+      }},
+    });
+  }, [noticeTurn, t]);
   useEffect(() => {
     if (!offersFull(active, mode)) return;
     toast(t("mode.offer", {name: t(`ws.${active}` as const)}), {
@@ -187,12 +216,16 @@ function Workspace() {
   // A workspace keeps per-project state of its own (results, statuses, a
   // running preview server): another project mounts it afresh.
   const root = useProject((state) => state.root);
+  // File URLs carry the bridge's address and token: when a restarted bridge
+  // could not keep them, the workspace is drawn afresh so every image, sound
+  // and font (and anything that kept one) is asked for at the new address.
+  const endpoint = useSyncExternalStore(onBridgeEndpoint, bridgeEndpointVersion);
   const entry = workspaces.find((item) => item.id === active) ?? workspaces[0]!;
   const Component = entry.component;
   return (
     <main data-tour="workspace" className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
       <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
-        <WorkspaceBoundary key={`${root}|${entry.id}`} name={entry.id}>
+        <WorkspaceBoundary key={`${root}|${entry.id}|${endpoint}`} name={entry.id}>
           <Component />
         </WorkspaceBoundary>
       </Suspense>
@@ -205,6 +238,12 @@ export default function App() {
   const loading = useProject((state) => state.loading);
 
   useEffect(() => installGlobalShortcuts(), []);
+  // A settings file that exists but cannot be read is left untouched; the Studio runs on defaults and says so once.
+  useEffect(() => {
+    void settingsHealth().then((health) => {
+      if (health === "unreadable") toast.warning(translate(common, "settings.unreadableStartup"), {id: "settings-unreadable", duration: 15_000});
+    });
+  }, []);
   useEffect(() => registerUndoElsewhere(), []);
   // Pick up where the author left off; a project that moved just shows Home.
   // `?project=<folder>&ws=<workspace>` opens a project directly (automation, docs
@@ -293,6 +332,7 @@ export default function App() {
       <AppCommands />
       <WorkspaceTiers />
       <SaveGuard />
+      <ConnectionBanner />
       {root && <ExtensionCatalogSync key={root} />}
       {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}

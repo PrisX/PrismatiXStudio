@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import {describe, test} from "node:test";
 import {manifestPath, setupHarness, storyPath, useProject} from "../support/project-harness.ts";
 import {onExternalChange, onSaveProblems, registerPendingEdits} from "../../src/lib/project/store.ts";
+import {FakeEventSource} from "../support/fake-bridge.ts";
 
 const h = setupHarness();
 const state = () => useProject.getState();
@@ -447,5 +448,27 @@ describe("the file list follows changes", () => {
     state().close();
     await h.clock.advance(1000);
     assert.deepEqual(state().files, []);
+  });
+});
+
+describe("the watch coming back after it was lost", () => {
+  test("changes made meanwhile are taken in: open documents and the file list", async () => {
+    await openScene("one");
+    // Changed while nothing was watching: no change events.
+    h.bridge.seed(storyPath, "edited while unwatched");
+    h.bridge.seed(`${h.root}/Assets/new.png`, "x");
+    FakeEventSource.dispatch("fs.watchState", {root: h.root, state: "restored"});
+    await h.clock.advance(500);
+    assert.equal(doc().text, "edited while unwatched");
+    assert.equal(doc().conflict, false);
+    assert.ok(state().files.some((file) => file.path === `${h.root}/Assets/new.png`));
+  });
+
+  test("another project's watch coming back changes nothing here", async () => {
+    await openScene("one");
+    h.bridge.seed(storyPath, "edited while unwatched");
+    FakeEventSource.dispatch("fs.watchState", {root: "/elsewhere", state: "restored"});
+    await h.clock.advance(500);
+    assert.equal(doc().text, "one");
   });
 });

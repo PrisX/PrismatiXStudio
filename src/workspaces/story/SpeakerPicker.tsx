@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {Check, MessageSquareOff} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
@@ -241,7 +241,7 @@ export function SpeakerPicker({anchor, purpose, index, current}: {
           if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-story-keep]"))) close(false);
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isImeKey(event)) return;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             event.stopPropagation();

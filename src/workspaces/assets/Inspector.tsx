@@ -3,7 +3,7 @@ import {
   BookMarked, ClipboardCopy, Copy, Expand, FileText, FolderInput, FolderSearch, Grid2x2, Hash, MessageSquareText, Minimize2, Pause, Pencil, Play,
   Plus, Repeat, RotateCcw, Settings2, Shrink, Trash2, UserRound, X,
 } from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {fileUrl} from "@/lib/host/bridge";
@@ -382,7 +382,7 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
           list="assets-tag-list"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) add();
+            if (event.key === "Enter" && !isImeKey(event)) add();
             if (event.key === "Escape") (event.target as HTMLInputElement).blur();
           }}
           placeholder={t("tags.placeholder")}

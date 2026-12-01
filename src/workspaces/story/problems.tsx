@@ -3,12 +3,14 @@ import {toast} from "sonner";
 import {Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {t as translate, useT} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
 import {story} from "@/lib/i18n/messages/story";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {decodeValue} from "@/lib/story/args";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
+import {diagnosticHeadline, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {declareVariable, doc, removeBlock, useEditor} from "./controller";
 
 // Problems drawn where they are, like a code editor's squiggles: a problem
@@ -97,8 +99,8 @@ function ProblemTip({diagnostics}: {diagnostics: Diagnostic[]}) {
     <>
       {diagnostics.map((diagnostic, at) => (
         <p key={at} className="text-xs">
-          <span className="font-mono text-2xs opacity-70">{diagnostic.code}</span> {diagnostic.message}
-          {diagnostic.details && <span className="block text-2xs opacity-70">{diagnostic.details}</span>}
+          {diagnosticHeadline(diagnostic)} <span className="font-mono text-2xs opacity-60">{diagnostic.code}</span>
+          {diagnosticTitle(diagnostic) && <span className="block text-2xs whitespace-pre-line opacity-70">{diagnosticTitle(diagnostic)}</span>}
         </p>
       ))}
     </>
@@ -193,6 +195,17 @@ function defaultFor(name: string, block: StoryBlock, diagnostic: Diagnostic): st
 }
 
 export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: number): QuickFix[] {
+  // A line without a save ID yet (or IDs out of step): what saving the Story brings in line.
+  const scene = idsFixTarget(diagnostic);
+  if (scene) {
+    return [{
+      label: translate(common, "diag.syncIds"),
+      run: () => void syncIdsFor(scene).then(
+        () => toast(translate(common, "diag.synced")),
+        (error: unknown) => toast.error(translate(common, "diag.syncFailed", {message: (error as Error).message})),
+      ),
+    }];
+  }
   const name = missingVariable(diagnostic);
   if (name && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name)) {
     return [{
@@ -237,7 +250,7 @@ export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; 
         const fixes = quickFixes(problem, block, index);
         return (
           <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
-            <span className="min-w-0"><span className="font-mono opacity-70">{problem.code}</span> {problem.message ?? t("toolbar.problems")}</span>
+            <span className="min-w-0" title={diagnosticTitle(problem)}>{diagnosticHeadline(problem) || t("toolbar.problems")} <span className="font-mono opacity-60">{problem.code}</span></span>
             {fixes.map((fix) => (
               <button
                 key={fix.label}

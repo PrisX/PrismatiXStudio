@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Check, Plus} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {paramLabel, story} from "@/lib/i18n/messages/story";
 import {commandSpec} from "@/lib/story/catalog";
@@ -206,7 +206,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
           finish("blur");
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isImeKey(event)) return;
           if (["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"].includes(event.key) && !event.altKey) event.stopPropagation();
           const mod = event.ctrlKey || event.metaKey;
           const handled = () => {
@@ -655,7 +655,7 @@ export function CodeInline({initial, caret, nonce, onFinish, multiline}: {
           if (!keepsFocus(event.relatedTarget)) finish("blur");
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isImeKey(event)) return;
           const mod = event.ctrlKey || event.metaKey;
           if (["Enter", "Tab", "Escape"].includes(event.key)) event.stopPropagation();
           if (event.key === "Enter" && (mod || (!multiline && !event.shiftKey))) {

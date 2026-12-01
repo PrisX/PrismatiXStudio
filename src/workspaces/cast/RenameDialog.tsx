@@ -5,7 +5,7 @@ import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {inputClass} from "@/components/studio/fields";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 
 // Renaming something Story refers to: the new name, a check, and whether to
 // rewrite the Story lines that use the old one.
@@ -57,7 +57,7 @@ export function RenameDialog({request, onClose}: {request: RenameRequest | null;
             spellCheck={false}
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) void submit();
+              if (event.key === "Enter" && !isImeKey(event)) void submit();
             }}
             className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")}
           />

@@ -34,6 +34,8 @@ export function CategoryGlyph({category, className}: {category: LibraryCategory;
 // Fonts ------------------------------------------------------------------------
 
 const fontFamilies = new Map<string, Promise<string | null>>();
+/** Family names are never reused, also after a failed load is forgotten. */
+let fontCount = 0;
 
 /** Registers a project font file under a private family name. */
 export function useProjectFont(path: string | undefined, mtime: number | undefined): string | null {
@@ -44,11 +46,16 @@ export function useProjectFont(path: string | undefined, mtime: number | undefin
     const key = `${path}@${mtime ?? 0}`;
     let task = fontFamilies.get(key);
     if (!task) {
-      const name = `pxasset-${fontFamilies.size}`;
+      fontCount += 1;
+      const name = `pxasset-${fontCount}`;
       task = new FontFace(name, `url("${fileUrl(path, mtime)}")`).load().then((face) => {
         document.fonts.add(face);
         return name;
-      }).catch(() => null);
+      }).catch(() => {
+        // Not kept: the next use tries again (the bridge may have moved meanwhile).
+        fontFamilies.delete(key);
+        return null;
+      });
       fontFamilies.set(key, task);
     }
     void task.then((value) => alive && setFamily(value));

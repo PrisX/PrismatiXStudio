@@ -1,4 +1,4 @@
-import {call, fileUrl, fs} from "@/lib/host/bridge";
+import {call, fileUrl, fs, onBridgeEndpoint} from "@/lib/host/bridge";
 import {basename, join, useProject} from "@/lib/project/store";
 import {serializePortrait, type PortraitLayer} from "./portrait";
 
@@ -7,6 +7,11 @@ import {serializePortrait, type PortraitLayer} from "./portrait";
 
 export type ImageSize = {width: number; height: number};
 const sizeCache = new Map<string, ImageSize | null>();
+
+// A size the browser could not measure at a bridge address that has since changed is measured again.
+onBridgeEndpoint(() => {
+  for (const [path, size] of sizeCache) if (size === null) sizeCache.delete(path);
+});
 
 function measureInBrowser(path: string): Promise<ImageSize | null> {
   return new Promise((resolve) => {

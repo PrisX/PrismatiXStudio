@@ -1,6 +1,6 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {ArrowUpRight, Check, ChevronDown, CircleAlert, Puzzle, RotateCcw, Server, TriangleAlert, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT, type Locale, type MessageTable, type Translate as TranslateOf} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useNav} from "@/lib/nav";
@@ -203,7 +203,7 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setActive((item) => Math.max(0, item - 1));
-            } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            } else if (event.key === "Enter" && !isImeKey(event)) {
               event.preventDefault();
               if (flat[active]) choose(flat[active]);
             }

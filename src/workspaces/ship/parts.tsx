@@ -11,6 +11,7 @@ import {pickFiles, pickFolder} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
 import type {TaskLine, TaskProgress, TaskStatus} from "@/lib/ship/tasks";
 import {revealDiagnostic} from "@/components/shell/ValidationPill";
+import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {inputClass} from "@/components/studio/fields";
 import {IconButton} from "@/components/studio/primitives";
 
@@ -42,23 +43,25 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
   const location = locationOf(record);
   const error = record.severity === "error";
   return (
-    <button
-      type="button"
-      disabled={!location}
-      onClick={() => revealRecord(record)}
-      className={cn("flex w-full items-start gap-2 rounded-md px-2 text-left enabled:hover:bg-white/[0.06]", compact ? "py-1" : "py-1.5")}
-    >
-      {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" strokeWidth={1.75} /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
-      <span className="min-w-0 flex-1">
-        <span className="selectable block text-xs leading-snug break-words text-foreground">{record.message}</span>
-        <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
-          {record.code}{location ? ` · ${location}` : ""}
+    <div className={cn("rounded-md", location && "hover:bg-white/[0.06]")}>
+      <button
+        type="button"
+        disabled={!location}
+        title={diagnosticTitle(record)}
+        onClick={() => revealRecord(record)}
+        className={cn("flex w-full items-start gap-2 px-2 text-left", compact ? "py-1" : "py-1.5")}
+      >
+        {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" strokeWidth={1.75} /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
+        <span className="min-w-0 flex-1">
+          <span className="selectable block text-xs leading-snug break-words text-foreground">{diagnosticHeadline(record)}</span>
+          <DiagnosticHintLine record={record} className="selectable break-words" />
+          <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+            {record.code}{location ? ` · ${location}` : ""}
+          </span>
         </span>
-        {typeof (record.hint ?? record.details) === "string" && !compact && (
-          <span className="selectable mt-0.5 block text-2xs leading-snug break-words text-muted-foreground">{String(record.hint ?? record.details)}</span>
-        )}
-      </span>
-    </button>
+      </button>
+      {!compact && <DiagnosticFix record={record} className="mb-1.5 ml-[30px]" />}
+    </div>
   );
 }
 

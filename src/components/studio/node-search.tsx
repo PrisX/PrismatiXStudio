@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Search, type LucideIcon} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {translate, useT, type MessageTable} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {fuzzyScore} from "@/lib/story/editor-ops";
@@ -190,7 +190,7 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
           placeholder={placeholder ?? t("nodeSearch.placeholder")}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
+            if (isImeKey(event)) return;
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
               if (rows.length > 0) setActive((active + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);

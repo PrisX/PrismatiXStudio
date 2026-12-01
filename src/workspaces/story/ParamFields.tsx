@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
@@ -218,7 +218,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
             aria-expanded
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (isImeKey(event)) return;
               // Up/Down move by a row (three thumbnails in the grid); Left/Right
               // step through the grid while nothing is typed.
               const step = event.key === "ArrowDown" ? columns : event.key === "ArrowUp" ? -columns
@@ -549,7 +549,7 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
           commit(draft);
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (isImeKey(event)) return;
           if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length > 0) {
             event.preventDefault();
             const step = event.key === "ArrowDown" ? 1 : -1;
@@ -726,7 +726,7 @@ export function TabPicks({children}: {children: ReactNode}) {
     <div
       className="contents"
       onKeyDownCapture={(event) => {
-        if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.metaKey || isImeKey(event)) return;
         const target = event.target;
         if (!(target instanceof HTMLInputElement) || !target.closest("[data-slot=popover-content]")) return;
         event.preventDefault();

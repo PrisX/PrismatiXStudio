@@ -1,7 +1,7 @@
 import * as React from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {Braces, FilePlus2, Languages, Plus, Trash2, Type} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useDocumentTexts} from "@/lib/project/document-texts";
@@ -217,7 +217,7 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
           <input
             value={newKey}
             onChange={(event) => setNewKey(event.target.value)}
-            onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && addKey()}
+            onKeyDown={(event) => event.key === "Enter" && !isImeKey(event) && addKey()}
             placeholder={field === "strings" ? "ui.start" : "title.logo"}
             spellCheck={false}
             className={cn("field h-7 w-52 rounded-md px-2 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground", newKey && (!keyValid || keys.includes(newKey.trim())) && "text-danger")}

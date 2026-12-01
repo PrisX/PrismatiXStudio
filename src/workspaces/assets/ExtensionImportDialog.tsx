@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState} from "react";
 import {AlertTriangle, Check, ClipboardCopy, FolderOpen, Info, Loader2, PackagePlus, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {studioExtensions as messages} from "@/lib/i18n/messages/studio-extensions";
 import {useNav} from "@/lib/nav";
@@ -195,7 +195,7 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing) void apply();
+                    if (event.key === "Enter" && !isImeKey(event)) void apply();
                   }}
                   className="h-full min-w-0 flex-1 bg-transparent pr-2.5 font-mono text-xs text-foreground outline-none"
                 />

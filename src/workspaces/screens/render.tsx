@@ -16,6 +16,8 @@ import {fauxBoldPx, fauxItalicDegrees, maxOutlineSize, textGradientOf, textShado
 
 const fontFamilies = new Map<string, string>();
 const fontLoads = new Map<string, Promise<void>>();
+/** Family names are never reused, also after a failed load is forgotten. */
+let fontCount = 0;
 
 /**
  * Registers a project font file once and returns its CSS family name.
@@ -27,14 +29,19 @@ export function useProjectFont(path: string | undefined, url?: string): string |
   const [, setLoaded] = useState(0);
   useEffect(() => {
     if (!absolute || fontLoads.has(absolute)) return;
-    const family = `pxfont-${fontFamilies.size + 1}`;
+    fontCount += 1;
+    const family = `pxfont-${fontCount}`;
     fontFamilies.set(absolute, family);
     const face = new FontFace(family, `url("${url ?? fileUrl(absolute)}")`);
     const load = face.load().then((loaded) => {
       document.fonts.add(loaded);
       setLoaded((value) => value + 1);
       fontsChanged();
-    }).catch(() => undefined);
+    }).catch(() => {
+      // Not kept: the next use tries again (the bridge may have moved meanwhile).
+      fontLoads.delete(absolute);
+      fontFamilies.delete(absolute);
+    });
     fontLoads.set(absolute, load);
   }, [absolute]);
   return absolute ? fontFamilies.get(absolute) : undefined;

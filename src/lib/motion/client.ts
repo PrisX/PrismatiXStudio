@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {call, fileUrl} from "@/lib/host/bridge";
+import {call, fileUrl, onBridgeEndpoint} from "@/lib/host/bridge";
 
 // Typed wrappers for bridge/methods-motion.ts, and image metadata the
 // editors need (natural sizes for atlas frames and "use image size").
@@ -26,6 +26,13 @@ export const motionBridge = {
 };
 
 const sizes = new Map<string, Promise<{width: number; height: number} | null>>();
+const decoded = new Map<string, Promise<HTMLImageElement | null>>();
+
+// Loads made at a bridge address that has since changed may have failed: ask again.
+onBridgeEndpoint(() => {
+  sizes.clear();
+  decoded.clear();
+});
 
 /** Natural pixel size of an image file (cached per path and version). */
 export function imageSize(path: string, version?: number): Promise<{width: number; height: number} | null> {
@@ -55,8 +62,6 @@ export function useImageSize(path: string | undefined, version?: number) {
   }, [path, version]);
   return size;
 }
-
-const decoded = new Map<string, Promise<HTMLImageElement | null>>();
 
 /** A decoded <img> for drawing onto canvases (same-origin through the bridge). */
 export function loadImage(path: string): Promise<HTMLImageElement | null> {

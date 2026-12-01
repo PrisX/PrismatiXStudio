@@ -1,4 +1,5 @@
 import {memo, useCallback, useMemo, useRef, useState} from "react";
+import {useVirtualizer} from "@tanstack/react-virtual";
 import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -7,13 +8,15 @@ import {story} from "@/lib/i18n/messages/story";
 import {useProblemCounts} from "@/lib/project/diagnostics";
 import {useProject} from "@/lib/project/store";
 import type {SceneInfo} from "@/lib/project/types";
-import {readParam} from "@/lib/story/edit";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {storyFacts} from "@/lib/story/analyze";
+import {outlineOf} from "@/lib/story/outline";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
-import {doc, revealLine, useEditor} from "./controller";
+import {keepFocusedRange, trackFocusedRow} from "@/components/studio/virtual-list";
+import {revealLine, useEditor} from "./controller";
 import {togglePanel} from "./commands";
 
 // The left panel: chapters and their scenes (per locale), other Story files,
@@ -21,31 +24,10 @@ import {togglePanel} from "./commands";
 // A scene row deletes its scene from the hover trash, its context menu or
 // the Delete key. Only the outline follows the cursor: the scene list (one
 // row per scene, hundreds in a ported game) renders when its own data
-// changes, and its rows share one context menu.
+// changes, draws only the rows on screen, and its rows share one context menu.
 
 export function scenePath(scene: SceneInfo, locale: string | null): string {
   return (locale && scene.sources[locale]) || scene.path;
-}
-
-export interface OutlineItem {
-  kind: "label" | "chapter" | "choice";
-  title: string;
-  line: number;
-}
-
-export function outlineOf(): OutlineItem[] {
-  if (!doc) return [];
-  const items: OutlineItem[] = [];
-  doc.model.blocks.forEach((block, index) => {
-    const line = (doc!.starts[index] ?? 0) + 1;
-    if (block.kind === "label") items.push({kind: "label", title: block.name, line});
-    else if (block.kind === "command" && block.name === "chapter") items.push({kind: "chapter", title: readParam(block, "title") ?? "", line});
-    else if (block.kind === "choice") {
-      const texts = block.items.filter((item) => item.option).map((item) => item.option!.text);
-      items.push({kind: "choice", title: texts.join(" / "), line});
-    }
-  });
-  return items;
 }
 
 export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene, onDeleteScene}: {
@@ -125,6 +107,26 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
   );
 }
 
+type NavRow =
+  | {kind: "group"; key: string; group: {id: string; title: string; scenes: SceneInfo[]}; closed: boolean; first: boolean}
+  | {kind: "scene"; key: string; scene: SceneInfo; path: string}
+  | {kind: "othersHeading"; key: string}
+  | {kind: "file"; key: string; file: {path: string; rel: string}};
+
+/** Row heights in px, matching their classes (h-7 / h-8, plus the margin above a heading). */
+function navRowHeight(row: NavRow): number {
+  switch (row.kind) {
+    case "group":
+      return row.first ? 28 : 32;
+    case "scene":
+      return 32;
+    case "othersHeading":
+      return 36;
+    case "file":
+      return 28;
+  }
+}
+
 const SceneList = memo(function SceneList({groups, others, query, collapsed, onToggle, currentPath, locale, problemCount, onOpen, onDeleteScene}: {
   groups: {id: string; title: string; scenes: SceneInfo[]}[];
   others: {path: string; rel: string}[];
@@ -146,11 +148,42 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
   handlers.current = {onOpen, onDeleteScene};
   const open = useCallback((path: string) => handlers.current.onOpen(path), []);
   const remove = useCallback((id: string) => handlers.current.onDeleteScene(id), []);
+
+  // One flat list of rows, so only those on screen are drawn.
+  const rows = useMemo(() => {
+    const list: NavRow[] = [];
+    groups.forEach((group, at) => {
+      const closed = collapsed.has(group.id) && !query;
+      if (groups.length > 1 || group.id) list.push({kind: "group", key: `group:${group.id}`, group, closed, first: at === 0});
+      if (!closed) for (const scene of group.scenes) list.push({kind: "scene", key: `scene:${scene.id}`, scene, path: scenePath(scene, locale)});
+    });
+    if (others.length > 0) {
+      list.push({kind: "othersHeading", key: "others"});
+      for (const file of others) list.push({kind: "file", key: `file:${file.path}`, file});
+    }
+    return list;
+  }, [groups, others, collapsed, query, locale]);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // The row holding keyboard focus stays drawn while scrolled away, so focus is not lost.
+  const focused = useRef<number | null>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => navRowHeight(rows[index]!),
+    getItemKey: (index) => rows[index]!.key,
+    overscan: 10,
+    paddingEnd: 8,
+    rangeExtractor: keepFocusedRange(focused),
+  });
+
   return (
     <ContextMenu onOpenChange={(open) => !open && setMenuScene(null)}>
       <ContextMenuTrigger asChild>
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2"
+          ref={scrollRef}
+          className="min-h-0 flex-1 overflow-y-auto px-1.5"
+          {...trackFocusedRow(focused)}
           onContextMenu={(event) => {
             const row = (event.target as HTMLElement).closest<HTMLElement>("[data-scene-id]");
             if (!row) {
@@ -163,60 +196,59 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
           {groups.length === 0 && others.length === 0 && query && (
             <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("nav.noMatch", {query})}</p>
           )}
-          {groups.map((group) => {
-            const closed = collapsed.has(group.id) && !query;
-            return (
-              <div key={group.id || "loose"} className="mb-1">
-                {(groups.length > 1 || group.id) && (
-                  <button
-                    type="button"
-                    onClick={() => onToggle(group.id)}
-                    className="flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs font-semibold text-foreground hover:text-foreground"
-                  >
-                    <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !closed && "rotate-90")} strokeWidth={2} />
-                    <span className="truncate">{group.title}</span>
-                    <span className="ml-auto font-mono text-[10px] text-faint-foreground normal-case">{group.scenes.length}</span>
-                  </button>
-                )}
-                {!closed && group.scenes.map((scene) => {
-                  const path = scenePath(scene, locale);
-                  return (
+          <div className="relative w-full" style={{height: virtualizer.getTotalSize()}}>
+            {virtualizer.getVirtualItems().map((virtual) => {
+              const row = rows[virtual.index]!;
+              return (
+                <div
+                  key={virtual.key}
+                  data-index={virtual.index}
+                  className="absolute inset-x-0 top-0"
+                  style={{transform: `translateY(${virtual.start}px)`, height: virtual.size}}
+                >
+                  {row.kind === "group" ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggle(row.group.id)}
+                      className={cn("flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs font-semibold text-foreground hover:text-foreground", !row.first && "mt-1")}
+                    >
+                      <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !row.closed && "rotate-90")} strokeWidth={2} />
+                      <span className="truncate">{row.group.title}</span>
+                      <span className="ml-auto font-mono text-[10px] text-faint-foreground normal-case">{row.group.scenes.length}</span>
+                    </button>
+                  ) : row.kind === "scene" ? (
                     <SceneRow
-                      key={scene.id}
-                      id={scene.id}
-                      title={scene.title}
-                      path={path}
-                      active={currentPath?.toLowerCase() === path.toLowerCase()}
-                      problems={problemCount[path.toLowerCase()] ?? 0}
+                      id={row.scene.id}
+                      title={row.scene.title}
+                      path={row.path}
+                      active={currentPath?.toLowerCase() === row.path.toLowerCase()}
+                      problems={problemCount[row.path.toLowerCase()] ?? 0}
                       deleteLabel={ts("delete.action")}
                       onOpen={open}
                       onDelete={remove}
                     />
-                  );
-                })}
-              </div>
-            );
-          })}
-          {others.length > 0 && (
-            <div className="mt-2">
-              <p className="flex h-7 items-center px-1.5 text-xs font-semibold text-foreground">{t("nav.otherFiles")}</p>
-              {others.map((file) => {
-                const active = currentPath?.toLowerCase() === file.path.toLowerCase();
-                return (
-                  <button
-                    key={file.path}
-                    type="button"
-                    onClick={() => onOpen(file.path)}
-                    title={file.rel}
-                    className={cn("flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left", active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
-                  >
-                    <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.rel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                  ) : row.kind === "othersHeading" ? (
+                    <p className="mt-2 flex h-7 items-center px-1.5 text-xs font-semibold text-foreground">{t("nav.otherFiles")}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onOpen(row.file.path)}
+                      title={row.file.rel}
+                      className={cn(
+                        "flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left",
+                        currentPath?.toLowerCase() === row.file.path.toLowerCase()
+                          ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong"
+                          : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+                      )}
+                    >
+                      <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{row.file.rel}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </ContextMenuTrigger>
       {menuScene && (
@@ -286,9 +318,10 @@ function Outline({currentPath}: {currentPath: string}) {
   const t = useT(story);
   const text = useProject((state) => state.documents[currentPath]?.text);
   const focusIndex = useEditor((state) => state.focus);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const outline = useMemo(() => outlineOf(), [text, currentPath]);
-  const currentLine = (doc?.starts[focusIndex] ?? 0) + 1;
+  // From the text itself (storyFacts caches the parse the editor binds), not
+  // the editor's bound document, which this panel can render before.
+  const {items: outline, starts} = useMemo(() => outlineOf(text === undefined ? [] : storyFacts(currentPath, text).model.blocks), [text, currentPath]);
+  const currentLine = (starts[focusIndex] ?? 0) + 1;
   const activeOutline = outline.reduce((found, item, at) => (item.line <= currentLine ? at : found), -1);
   return (
     <div className="hairline-t flex max-h-[42%] min-h-0 shrink-0 flex-col">

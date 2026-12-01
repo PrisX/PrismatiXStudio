@@ -1,6 +1,6 @@
 import * as React from "react";
 import {AlertTriangle, ArrowDown, ArrowUp, Braces, Check, CircleAlert, Info, Plus, RotateCcw, X, type LucideIcon} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
@@ -333,7 +333,7 @@ export function Chips({items, onChange, placeholder, validate, options, render}:
         list={options ? listId : undefined}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if ((event.key === "Enter" || event.key === ",") && !event.nativeEvent.isComposing) {
+          if ((event.key === "Enter" || event.key === ",") && !isImeKey(event)) {
             event.preventDefault();
             add(draft);
           } else if (event.key === "Backspace" && draft === "" && items.length > 0) {
@@ -431,7 +431,7 @@ export const CellInput = React.forwardRef<HTMLInputElement, Omit<React.Component
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => draft !== value && onCommit(draft)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) (event.target as HTMLInputElement).blur();
+        if (event.key === "Enter" && !isImeKey(event)) (event.target as HTMLInputElement).blur();
         if (event.key === "Escape") {
           setDraft(value);
           (event.target as HTMLInputElement).blur();

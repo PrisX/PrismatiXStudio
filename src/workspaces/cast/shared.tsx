@@ -1,6 +1,6 @@
 import * as React from "react";
 import {ImageOff, Plus, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {fileUrl, fs} from "@/lib/host/bridge";
 import {isTauri, onFileDrop} from "@/lib/host/native";
 import {useDocumentTexts} from "@/lib/project/document-texts";
@@ -197,7 +197,7 @@ export function AliasChips({value, onCommit, placeholder, invalid, locked}: {
         onChange={(event) => setDraft(event.target.value)}
         onBlur={commitDraft}
         onKeyDown={(event) => {
-          if ((event.key === "Enter" || event.key === "," || event.key === " ") && !event.nativeEvent.isComposing) {
+          if ((event.key === "Enter" || event.key === "," || event.key === " ") && !isImeKey(event)) {
             event.preventDefault();
             commitDraft();
           } else if (event.key === "Backspace" && draft === "" && value.length > 0 && !locked?.has(value[value.length - 1]!)) {

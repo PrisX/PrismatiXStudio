@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {ArrowRight, CornerDownRight, Info, IterationCw, ListChecks, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {useProject} from "@/lib/project/store";
@@ -95,7 +95,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape") onCancel();
-        if (event.key === "Enter" && !event.nativeEvent.isComposing && (event.target as HTMLElement).tagName !== "INPUT") confirm();
+        if (event.key === "Enter" && !isImeKey(event) && (event.target as HTMLElement).tagName !== "INPUT") confirm();
         if (event.key === "Enter" && (event.target as HTMLElement) === textInput.current) confirm();
       }}
       onPointerDown={(event) => event.stopPropagation()}

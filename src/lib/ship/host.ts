@@ -1,5 +1,6 @@
 import {app, BridgeError, call, fs} from "@/lib/host/bridge";
 import {join} from "@/lib/project/store";
+import {writeSetting} from "@/lib/settings";
 
 // Typed clients for bridge/methods-ship.ts. Each one degrades to what the
 // core bridge can do when the bridge predates these methods (it merges new
@@ -165,6 +166,5 @@ export async function readStudioSetting<T>(key: string): Promise<T | undefined> 
 }
 
 export async function writeStudioSetting(key: string, value: unknown): Promise<void> {
-  const settings = await app.readSettings().catch(() => ({} as Record<string, unknown>));
-  await app.writeSettings({...settings, [key]: value});
+  await writeSetting(key, value);
 }

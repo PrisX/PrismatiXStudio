@@ -45,6 +45,10 @@ export const story = defineMessages({
     "hint.insert": "插入指令",
     "hint.speaker": "選說話者",
     "hint.dismiss": "關閉提示",
+    "stats.characters": "{count} 字",
+    "stats.words": "{count} 個單字",
+    "stats.lines": "{count} 行",
+    "stats.detail": "本場景的對話與旁白：{characters} 字元（不含空白）· {words} 個單字 · {cjk} 個中日韓文字 · {lines} 行",
     "empty.key.speaker": "行首輸入 @ 選說話者",
     "empty.key.insert": "輸入 / 插入指令、標籤、選項、條件、跳轉",
     "empty.key.all": "所有快捷鍵",
@@ -69,7 +73,6 @@ export const story = defineMessages({
     "problem.removeLine": "刪除這一行",
     "problem.noFix": "這一行沒有可以自動修正的問題",
     "toolbar.playHere": "從這裡試玩",
-    "toolbar.stats": "{lines} 句 · {chars} 字",
     "toolbar.malformed": "{count} 行無法解析，以原始文字保留",
 
     // Blocks
@@ -684,6 +687,10 @@ export const story = defineMessages({
     "hint.insert": "Insert a command",
     "hint.speaker": "Pick a speaker",
     "hint.dismiss": "Dismiss",
+    "stats.characters": "{count} characters",
+    "stats.words": "{count} words",
+    "stats.lines": "{count} lines",
+    "stats.detail": "Dialogue and narration in this scene: {characters} characters (no spaces) · {words} words · {cjk} CJK characters · {lines} lines",
     "empty.key.speaker": "Type @ at the start of a line to pick a speaker",
     "empty.key.insert": "Type / to insert commands, labels, choices, conditions, jumps",
     "empty.key.all": "All shortcuts",
@@ -707,7 +714,6 @@ export const story = defineMessages({
     "problem.removeLine": "Remove this line",
     "problem.noFix": "Nothing on this line can be fixed automatically",
     "toolbar.playHere": "Play from here",
-    "toolbar.stats": "{lines} lines · {chars} chars",
     "toolbar.malformed": "{count} lines could not be read and are kept as raw text",
 
     "block.blank": "Empty line",

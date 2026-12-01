@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
 import {AlertTriangle, ArrowDown, ArrowUp, FileJson, FolderPlus, Loader2, Plus, Trash2, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {historyStep} from "@/lib/project/history";
@@ -135,7 +135,7 @@ function RenameDialog({model, keyValue, onClose}: {model: AssetsModel; keyValue:
               onChange={(event) => setName(event.target.value)}
               onFocus={(event) => event.target.select()}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) void apply();
+                if (event.key === "Enter" && !isImeKey(event)) void apply();
               }}
               className={cn("field h-8 min-w-0 flex-1 rounded-md px-2.5 text-sm text-foreground outline-none", extension && "rounded-r-none")}
               aria-invalid={Boolean(error)}
@@ -291,7 +291,7 @@ function NewFolderDialog({model, parent, onClose}: {model: AssetsModel; parent: 
             placeholder={t("newFolder.placeholder")}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) void create();
+              if (event.key === "Enter" && !isImeKey(event)) void create();
             }}
             className="field h-8 w-full rounded-md px-2.5 text-sm text-foreground outline-none placeholder:text-faint-foreground"
           />

@@ -1,5 +1,6 @@
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
+import {writeSetting} from "@/lib/settings";
 import {defaultView, readView, type Density, type EditorView} from "@/lib/story/editor-view";
 
 // The Story editor's column width and density for this user, kept in their
@@ -21,9 +22,7 @@ function persist() {
   clearTimeout(timer);
   timer = setTimeout(() => {
     const {width, density} = useEditorView.getState();
-    void app.readSettings()
-      .then((settings) => app.writeSettings({...settings, [settingsKey]: {width, density}}))
-      .catch(() => undefined);
+    void writeSetting(settingsKey, {width, density}).catch(() => undefined);
   }, 400);
 }
 

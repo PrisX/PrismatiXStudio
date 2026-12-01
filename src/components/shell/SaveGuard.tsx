@@ -56,44 +56,63 @@ async function unsavedAfterFlush(): Promise<string[]> {
 
 const useCloseAsk = create<{unsaved: number; saving: boolean; answer: ((close: boolean) => void) | null}>(() => ({unsaved: 0, saving: false, answer: null}));
 
+/** How many CloseAsk dialogs are mounted (0 while the app is replaced by its crash screen). */
+let asksMounted = 0;
+
 function askToClose(unsaved: number): Promise<boolean> {
+  // Nothing on screen can ask: the close goes ahead with what could be saved,
+  // rather than waiting for an answer that can never come.
+  if (asksMounted === 0) return Promise.resolve(true);
   return new Promise((resolve) => useCloseAsk.setState({unsaved, answer: (close) => {
     useCloseAsk.setState({answer: null});
     resolve(close);
   }}));
 }
 
-let closeListening = false;
+/** The close listener, registered once for the window's life (a crash screen still saves on Alt+F4). */
+let closeGuard: Promise<() => void> | null = null;
 
 /** The desktop window saves before it closes; the title bar's close, Alt+F4 and the taskbar all come here. */
-async function guardWindowClose(): Promise<void> {
-  if (closeListening || !isTauri()) return;
-  closeListening = true;
-  const {getCurrentWindow} = await import("@tauri-apps/api/window");
-  let closing = false;
-  // Without preventDefault the window is destroyed once this returns.
-  await getCurrentWindow().onCloseRequested(async (event) => {
-    if (closing) {
-      event.preventDefault();
-      return;
-    }
-    closing = true;
-    useCloseAsk.setState({saving: true});
-    try {
-      const unsaved = await unsavedAfterFlush();
-      useCloseAsk.setState({saving: false});
-      if (unsaved.length > 0 && !(await askToClose(unsaved.length))) event.preventDefault();
-    } finally {
-      useCloseAsk.setState({saving: false});
-      closing = false;
-    }
+function guardWindowClose(): Promise<() => void> | null {
+  if (closeGuard || !isTauri()) return closeGuard;
+  closeGuard = (async () => {
+    const {getCurrentWindow} = await import("@tauri-apps/api/window");
+    let closing = false;
+    // Without preventDefault the window is destroyed once this returns.
+    return getCurrentWindow().onCloseRequested(async (event) => {
+      if (closing) {
+        event.preventDefault();
+        return;
+      }
+      closing = true;
+      useCloseAsk.setState({saving: true});
+      try {
+        const unsaved = await unsavedAfterFlush();
+        useCloseAsk.setState({saving: false});
+        if (unsaved.length > 0 && !(await askToClose(unsaved.length))) event.preventDefault();
+      } finally {
+        useCloseAsk.setState({saving: false});
+        closing = false;
+      }
+    });
+  })();
+  // A registration that failed is tried again the next time SaveGuard mounts.
+  closeGuard.catch(() => {
+    closeGuard = null;
   });
+  return closeGuard;
 }
+
+// A module reload during development registers afresh instead of stacking listeners.
+import.meta.hot?.dispose(() => {
+  void closeGuard?.then((unlisten) => unlisten(), () => undefined);
+  closeGuard = null;
+});
 
 export function SaveGuard() {
   useEffect(() => onSaveProblems(showProblems), []);
   useEffect(() => {
-    void guardWindowClose().catch((error: unknown) => console.error("PrismatiX Studio: could not guard the window close", error));
+    void guardWindowClose()?.catch((error: unknown) => console.error("PrismatiX Studio: could not guard the window close", error));
   }, []);
   return (
     <>
@@ -106,6 +125,14 @@ export function SaveGuard() {
 function CloseAsk() {
   const tr = useT(messages);
   const {unsaved, saving, answer} = useCloseAsk();
+  useEffect(() => {
+    asksMounted += 1;
+    return () => {
+      asksMounted -= 1;
+      // Unmounted mid-question (the app crashed): keep the window open for the crash screen, and free the guard.
+      if (asksMounted === 0) useCloseAsk.getState().answer?.(false);
+    };
+  }, []);
   return (
     <>
       {saving && (

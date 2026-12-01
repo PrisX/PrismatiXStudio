@@ -2,6 +2,7 @@ import {useState} from "react";
 import {X} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
+import {usePromptTurn} from "@/lib/onboarding";
 import {ShortcutKeys} from "@/components/studio/primitives";
 
 // One line above the first scene a new author opens: the two keys that write a
@@ -21,7 +22,9 @@ function dismissed(): boolean {
 export function WriteHint() {
   const t = useT(story);
   const [hidden, setHidden] = useState(dismissed);
-  if (hidden) return null;
+  // After the tour and tutorial offers have been answered (lib/onboarding.ts).
+  const turn = usePromptTurn("writeHint", !hidden);
+  if (!turn) return null;
   return (
     <div className="flex h-8 shrink-0 items-center gap-3 border-b border-edge px-3 text-2xs text-muted-foreground">
       <span className="flex items-center gap-1.5"><ShortcutKeys shortcut="/" />{t("hint.insert")}</span>

@@ -8,6 +8,7 @@ import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {runCommand, useCommands} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useNav} from "@/lib/nav";
+import {usePromptTurn} from "@/lib/onboarding";
 import {storyAssetNames} from "@/lib/project/assets";
 import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useProject} from "@/lib/project/store";
@@ -530,7 +531,10 @@ export function TutorialOffer() {
   const open = useTutorial((state) => state.open);
   const [hidden, setHidden] = useState(tutorialOffered);
   const [busy, setBusy] = useState(false);
-  if (hidden || open) return null;
+  // Waits for earlier first-run prompts (lib/onboarding.ts). Starting the
+  // tutorial (here, from Help or the palette) also answers it.
+  const turn = usePromptTurn("storyTutorial", !hidden && !open && !tutorialOffered());
+  if (!turn) return null;
   return (
     <div className="m-2.5 mt-0 shrink-0 rounded-md border border-edge-strong bg-surface p-3">
       <div className="flex items-start gap-2.5">

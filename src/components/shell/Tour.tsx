@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {ArrowLeft, ArrowRight} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {help} from "@/lib/i18n/messages/help";
 import {useHelp} from "@/lib/help";
@@ -124,7 +124,7 @@ function TourStep({index}: {index: number}) {
   // The tour owns the keyboard while it runs.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (isImeKey(event)) return;
       const keys: Record<string, () => void> = {
         ArrowRight: () => move(1),
         Enter: () => move(1),

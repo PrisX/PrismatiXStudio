@@ -2,6 +2,7 @@ import {useEffect, useRef} from "react";
 import {create} from "zustand";
 import type {LucideIcon} from "lucide-react";
 import {platform} from "@/lib/host/native";
+import {isImeKey} from "@/lib/utils";
 
 // Every action a user can take by keyboard is a command: it shows in the
 // command palette (with its shortcut) and runs from the global key handler.
@@ -117,7 +118,7 @@ function typingTarget(target: EventTarget | null, combo: string): boolean {
 
 export function installGlobalShortcuts(): () => void {
   const handler = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing) return;
+    if (event.defaultPrevented || isImeKey(event)) return;
     const combo = normalizeEvent(event);
     const typing = typingTarget(event.target, combo);
     const commands = [...useCommands.getState().commands.values()].reverse();

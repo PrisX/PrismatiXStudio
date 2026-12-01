@@ -11,7 +11,7 @@ import {
   defaultView, densityMetrics, densityOrder, dragWidth, presetOf, presetWidth, widthPresetOrder, type Density, type WidthPreset,
 } from "@/lib/story/editor-view";
 import {loadEditorView, useEditorView} from "./view-settings";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {usePlay} from "@/lib/play";
@@ -33,6 +33,8 @@ import {
 } from "@/components/ui/context-menu";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
+import {VirtualList} from "@/components/studio/virtual-list";
+import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {
   bindDoc, characterResolver, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, pasteFromClipboard,
   pasteText, redo, revealLine, scopeSpeakerAt, selectionText, setMode, setSurface, startEdit, surfaceFocused,
@@ -210,7 +212,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const pending = useRef<"copy" | "cut" | "paste" | null>(null);
   const onSurfaceKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget && !(event.target instanceof HTMLButtonElement)) return;
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (mod && !event.shiftKey && !event.altKey && (key === "c" || key === "x" || key === "v")) {
@@ -258,8 +260,6 @@ export function BlockEditor({path, text, scene, loading, error}: {
         path={path}
         undoable={undoable!}
         redoable={redoable!}
-        lines={facts?.lines ?? null}
-        chars={facts?.characters ?? null}
         malformed={malformed}
         problems={problems}
         inspectorOpen={inspectorOpen}
@@ -519,13 +519,11 @@ function BlockContextMenu() {
 }
 
 // Memoized: the editor re-renders on every scroll step, the toolbar only when its facts change.
-const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, lines, chars, malformed, problems, inspectorOpen, mode}: {
+const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, malformed, problems, inspectorOpen, mode}: {
   scene: SceneInfo | null;
   path: string;
   undoable: boolean;
   redoable: boolean;
-  lines: number | null;
-  chars: number | null;
   malformed: number;
   problems: Map<number, Diagnostic[]>;
   inspectorOpen: boolean;
@@ -542,7 +540,6 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
       <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
         <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
         <span className="truncate font-mono text-2xs text-faint-foreground">{scene ? scene.id : path}</span>
-        {lines !== null && <span className="hidden truncate text-2xs text-faint-foreground tabular-nums xl:inline">{t("toolbar.stats", {lines, chars: chars ?? 0})}</span>}
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
@@ -556,22 +553,32 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
         <PopoverContent align="end" className="glass-strong w-96 border-white/10 p-1">
           {all.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("toolbar.noProblems")}</p>}
           {malformed > 0 && <p className="px-2 py-1.5 text-2xs text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
-          <div className="max-h-80 overflow-y-auto">
-            {all.map((problem, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() => problem.line && revealLine(problem.line)}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
-              >
-                <AlertTriangle className={cn("mt-0.5 size-3 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={2} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-xs text-foreground">{problem.message}</span>
-                  <span className="font-mono text-2xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+          <VirtualList
+            className="max-h-80 overflow-y-auto"
+            count={all.length}
+            estimateSize={() => 44}
+            renderRow={(index) => {
+              const problem = all[index]!;
+              return (
+                <div className="rounded-md hover:bg-white/[0.06]">
+                  <button
+                    type="button"
+                    title={diagnosticTitle(problem)}
+                    onClick={() => problem.line && revealLine(problem.line)}
+                    className="flex w-full items-start gap-2 px-2 py-1.5 text-left"
+                  >
+                    <AlertTriangle className={cn("mt-0.5 size-3 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={2} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs text-foreground">{diagnosticHeadline(problem)}</span>
+                      <DiagnosticHintLine record={problem} />
+                      <span className="font-mono text-2xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
+                    </span>
+                  </button>
+                  <DiagnosticFix record={problem} className="mb-1.5 ml-[28px]" />
+                </div>
+              );
+            }}
+          />
         </PopoverContent>
       </Popover>
       <ToolbarDivider />

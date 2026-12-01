@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {Variable} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {inputClass} from "@/components/studio/fields";
 
 // A condition field (`affection > 3 && met_aoi`) that completes variable names
@@ -75,7 +75,7 @@ export function ConditionInput({value, onCommit, variables, placeholder, live, a
           if (!live && draft !== value) onCommit(draft);
         }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
+          if (isImeKey(event)) return;
           if (suggestions.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
             event.preventDefault();
             setActive((index) => (index + (event.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);

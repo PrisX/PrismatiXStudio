@@ -1,6 +1,6 @@
 import * as React from "react";
 import {Check, ChevronDown, RotateCcw} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Switch} from "@/components/ui/switch";
 import {ColorPicker, parseHex} from "./color-picker";
@@ -64,7 +64,8 @@ export const TextInput = React.forwardRef<HTMLInputElement, Omit<React.Component
         if (!live && draft !== (value ?? "")) onCommit(draft);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) (event.target as HTMLInputElement).blur();
+        if (isImeKey(event)) return;
+        if (event.key === "Enter") (event.target as HTMLInputElement).blur();
         if (event.key === "Escape") {
           setDraft(value ?? "");
           (event.target as HTMLInputElement).blur();
@@ -352,13 +353,14 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
           placeholder={placeholder}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
+            if (isImeKey(event)) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setActive((index) => Math.min(rows.length - 1, index + 1));
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setActive((index) => Math.max(0, index - 1));
-            } else if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && !event.nativeEvent.isComposing) {
+            } else if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
               // Tab picks too, as in code editors' suggestion lists.
               event.preventDefault();
               if (rows[active]) choose(rows[active]);

@@ -1,12 +1,16 @@
-import {useEffect, useState} from "react";
-import {ArrowRight, ChevronRight, Clock, FolderOpen, Loader2, Plus} from "lucide-react";
+import {useEffect, useRef, useState} from "react";
+import {ArrowRight, ChevronRight, Clock, FolderOpen, Languages, Loader2, Plus, Settings2} from "lucide-react";
 import {toast} from "sonner";
-import {cn} from "@/lib/utils";
-import {useLocale, useT} from "@/lib/i18n";
+import {cn, isImeKey} from "@/lib/utils";
+import {useLocale, useT, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
-import {app, cli, fs} from "@/lib/host/bridge";
+import {project as projectMessages} from "@/lib/i18n/messages/project";
+import {app, fs, project} from "@/lib/host/bridge";
 import {isTauri, pickFolder} from "@/lib/host/native";
 import {useProject, join} from "@/lib/project/store";
+import {readPreferences, writePreferences} from "@/lib/project-settings/preferences";
+import {SettingsUnreadableError} from "@/lib/settings";
+import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
@@ -34,6 +38,57 @@ function relativeTime(at: number, locale: string) {
   return format.format(-Math.round(hours / 24), "day");
 }
 
+type CreateStep = "files" | "starter" | "opening";
+
+/** The task key `prismatix create` runs under (lib/ship/tasks.ts). */
+const createTask = "home.create";
+
+interface CreateFailure {
+  message: string;
+  /** What happened to the unfinished folder. */
+  note?: string;
+  /** The raw output, shown on request. */
+  details?: string;
+}
+
+/** Moves the folder a cancelled or failed create run made to the trash; false when that cannot be done (older bridge, folder there before). */
+async function discardCreated(processId: string | null): Promise<boolean> {
+  if (!processId) return false;
+  try {
+    return (await project.discardCreated(processId)).removed;
+  } catch {
+    return false;
+  }
+}
+
+function describeFailure(task: Task, t: Translate<keyof typeof common.zh>): CreateFailure {
+  const output = [
+    ...(task.error ? [task.error] : []),
+    ...task.lines.filter((line) => line.stream !== "studio").map((line) => line.record?.message ?? line.text),
+  ].slice(-60).join("\n").trim();
+  const noCli = /no-cli|No PrismatiX CLI/u.test(task.error ?? "");
+  return {message: t(noCli ? "create.noCli" : "create.failed"), details: output || undefined};
+}
+
+function FailureNote({failure}: {failure: CreateFailure}) {
+  const t = useT(common);
+  return (
+    <div role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
+      <p>{failure.message}</p>
+      {failure.note && <p className="mt-0.5 text-2xs text-danger/80">{failure.note}</p>}
+      {failure.details && (
+        <details className="group mt-1">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-2xs text-danger/75 hover:text-danger">
+            <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
+            {t("create.details")}
+          </summary>
+          <pre className="selectable mt-1.5 max-h-40 overflow-auto font-mono text-2xs whitespace-pre-wrap">{failure.details}</pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
 function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onOpenChange(open: boolean): void; defaultLocation: string}) {
   const t = useT(common);
   const openProject = useProject((state) => state.open);
@@ -52,40 +107,65 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
   const english = useLocale((state) => state.locale) === "en";
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<CreateStep | null>(null);
+  const [failure, setFailure] = useState<CreateFailure | null>(null);
+  const progress = useTasks((state) => state.tasks[createTask]?.progress ?? null);
+  const busy = step !== null;
+  // Cancel pressed before `prismatix create` started.
+  const stopped = useRef(false);
 
   useEffect(() => setLocation(defaultLocation), [defaultLocation]);
   const effectiveId = idTouched ? id : slug(name);
   const folder = join(location, effectiveId);
 
   const create = async () => {
-    setBusy(true);
-    setError(null);
+    setStep("files");
+    setFailure(null);
+    stopped.current = false;
     try {
       const exists = await fs.stat(folder);
       if (exists.exists) {
-        setError(t("create.folderExists"));
+        setFailure({message: t("create.folderExists")});
         return;
       }
       await fs.mkdir(location);
+      if (stopped.current) return;
       const [width, height] = resolution.split("x");
-      const result = await cli.exec(
-        // A library look brings its own HUD and menus, so the stock copies are not made.
-        ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!,
-          "--template", look === "builtin" ? template : "minimal", ...(sample ? [] : ["--empty"])],
-        {cwd: location, timeoutMs: 600_000},
-      );
-      if (result.code !== 0) {
-        setError(result.stderr.trim().split("\n").slice(-3).join("\n") || t("create.failed"));
+      // The run's process id, kept while it runs (the finished task no longer carries it).
+      let processId: string | null = null;
+      const unwatch = useTasks.subscribe((state) => {
+        processId = state.tasks[createTask]?.processId ?? processId;
+      });
+      let task: Task;
+      try {
+        // Run as a task (not cli.exec) so Cancel can stop the process.
+        task = await useTasks.getState().run(createTask,
+          // A library look brings its own HUD and menus, so the stock copies are not made.
+          ["create", effectiveId, "--name", name || effectiveId, "--id", effectiveId, "--locale", locale, "--width", width!, "--height", height!,
+            "--template", look === "builtin" ? template : "minimal", ...(sample ? [] : ["--empty"])],
+          {cwd: location},
+        );
+      } finally {
+        unwatch();
+      }
+      useTasks.getState().clear(createTask);
+      if (task.status !== "success") {
+        // What the run made goes to the trash; when the bridge cannot do that, say the folder is still there.
+        const removed = await discardCreated(processId);
+        const left = !removed && (await fs.stat(folder).catch(() => ({exists: false}))).exists;
+        const leftover = removed ? t("create.folderTrashed") : left ? t("create.folderLeft") : undefined;
+        if (task.status === "cancelled") setFailure(leftover ? {message: t("create.cancelled"), note: leftover} : null);
+        else setFailure({...describeFailure(task, t), note: leftover});
         return;
       }
       // An empty project still opens on a background with two characters (the sample brings its own).
       if (!sample) {
+        setStep("starter");
         const {addStarterContent} = await import("@/components/library/starter");
         await addStarterContent(folder, {titleBackdrop: look === "builtin"})
           .catch((failure: unknown) => toast.error(t("create.starterFailed", {message: (failure as Error).message})));
       }
+      setStep("opening");
       onOpenChange(false);
       await openProject(folder);
       // The library's catalog is large and only needed here: loaded on demand.
@@ -94,11 +174,19 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
         const {addLibraryItem} = await import("@/components/library/apply");
         await addLibraryItem(set);
       }
-    } catch (failure) {
-      setError((failure as Error).message);
+    } catch (error) {
+      setFailure({message: t("create.failed"), details: (error as Error).message});
     } finally {
-      setBusy(false);
+      setStep(null);
     }
+  };
+
+  const cancel = () => {
+    if (step === "files") {
+      stopped.current = true;
+      void useTasks.getState().cancel(createTask);
+    }
+    else if (!busy) onOpenChange(false);
   };
 
   return (
@@ -117,7 +205,7 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
           }}
           // The fields blur on Enter, which swallows the form's own submit.
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing && (event.target as HTMLElement).tagName === "INPUT") event.currentTarget.requestSubmit();
+            if (event.key === "Enter" && !isImeKey(event) && (event.target as HTMLElement).tagName === "INPUT") event.currentTarget.requestSubmit();
           }}
         >
           <Field label={t("create.name")} hint={<span className="font-mono break-all">{folder}</span>}>
@@ -208,13 +296,21 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
             </Field>
             </div>
           )}
-          {error && <p className="rounded-md bg-danger/10 px-3 py-2 font-mono text-2xs whitespace-pre-wrap text-danger">{error}</p>}
+          {failure && !busy && <FailureNote failure={failure} />}
         </form>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>{t("action.cancel")}</Button>
+        <DialogFooter className="items-center">
+          {busy && (
+            <p role="status" className="mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 shrink-0 animate-spin" />
+              <span className="truncate">{t(`create.step.${step}`)}</span>
+              {step === "files" && progress?.total ? (
+                <span className="font-mono text-2xs tabular-nums text-faint-foreground">{Math.min(100, Math.round(((progress.current ?? 0) / progress.total) * 100))}%</span>
+              ) : null}
+            </p>
+          )}
+          <Button variant="ghost" onClick={cancel} disabled={busy && step !== "files"}>{t("action.cancel")}</Button>
           <Button type="submit" form="create-project" disabled={busy || !effectiveId}>
-            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-            {busy ? t("create.creating") : t("action.create")}
+            <Plus /> {t("action.create")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -233,14 +329,17 @@ export function Home() {
   const [path, setPath] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const locale = document.documentElement.lang || "zh-TW";
+  const [engineOpen, setEngineOpen] = useState(false);
+  const {locale, setLocale} = useLocale();
+
+  const readInfo = () => app.info().then((info) => {
+    setEngineRoot(info.engineRoot);
+    setHome(info.home);
+  }).catch(() => setEngineRoot(null));
 
   useEffect(() => {
     void app.readSettings().then((settings) => setRecent((settings.recentProjects as Recent[] | undefined) ?? [])).catch(() => setRecent([]));
-    void app.info().then((info) => {
-      setEngineRoot(info.engineRoot);
-      setHome(info.home);
-    }).catch(() => setEngineRoot(null));
+    void readInfo();
   }, []);
 
   const open = async (target: string) => {
@@ -317,9 +416,31 @@ export function Home() {
             )}
             {error && <p className="text-xs text-danger">{error}</p>}
           </div>
-          <p className="mt-8 truncate font-mono text-2xs text-faint-foreground">
-            {engineRoot === undefined ? "" : engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineMissing")}
-          </p>
+          <div className="mt-8 flex min-w-0 items-center gap-1 text-2xs">
+            <button
+              type="button"
+              onClick={() => setEngineOpen(true)}
+              title={t("home.engineSettings")}
+              className={cn(
+                "flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 -ml-1.5 transition-colors hover:bg-white/[0.05]",
+                engineRoot === null ? "text-warning hover:text-warning" : "text-faint-foreground hover:text-muted-foreground",
+              )}
+            >
+              <Settings2 className="size-3 shrink-0" strokeWidth={1.75} />
+              <span className="truncate font-mono">
+                {engineRoot === undefined ? t("home.engineSettings") : engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineMissing")}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocale(locale === "en" ? "zh-TW" : "en")}
+              title={t("action.switchLanguage")}
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-faint-foreground transition-colors hover:bg-white/[0.05] hover:text-muted-foreground"
+            >
+              <Languages className="size-3" strokeWidth={1.75} />
+              {locale === "en" ? "繁體中文" : "English"}
+            </button>
+          </div>
         </div>
 
         {recent?.length !== 0 && <Card className="min-h-[420px] rounded-xl">
@@ -348,6 +469,60 @@ export function Home() {
         </Card>}
       </div>
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
+      <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
+  );
+}
+
+/** Where the engine is, settable before any project is open (Preferences holds the same setting). */
+function EngineDialog({open, onOpenChange, found, onSaved}: {open: boolean; onOpenChange(open: boolean): void; found: string | null; onSaved(): void}) {
+  const t = useT(common);
+  const tp = useT(projectMessages);
+  const [value, setValue] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (open) void readPreferences().then((prefs) => setValue(prefs.engineRoot ?? ""));
+  }, [open]);
+
+  const save = async (engineRoot: string) => {
+    setValue(engineRoot);
+    try {
+      await writePreferences({engineRoot: engineRoot || null});
+      toast.success(tp("prefs.saved"));
+      onSaved();
+    } catch (error) {
+      toast.error(error instanceof SettingsUnreadableError ? t("settings.unreadable") : tp("prefs.saveFailed", {message: (error as Error).message}));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
+        <DialogHeader>
+          <DialogTitle>{t("home.engineSettings")}</DialogTitle>
+          <DialogDescription>{tp("prefs.engineRoot.hint")}</DialogDescription>
+        </DialogHeader>
+        <Field
+          label={tp("prefs.engineRoot")}
+          stacked
+          hint={<span className="font-mono break-all">{found ? t("home.engine", {path: found}) : t("home.engineMissing")}</span>}
+        >
+          <div className="flex gap-1.5">
+            <TextInput value={value} mono placeholder={tp("prefs.engineRoot.auto")} onCommit={(next) => void save(next.trim())} />
+            {isTauri() && (
+              <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
+                const picked = await pickFolder(tp("prefs.engineRoot"));
+                if (picked) await save(picked);
+              }}>
+                {tp("prefs.choose")}
+              </Button>
+            )}
+          </div>
+        </Field>
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>{t("action.done")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

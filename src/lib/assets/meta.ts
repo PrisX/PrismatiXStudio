@@ -1,6 +1,6 @@
 import {useEffect} from "react";
 import {create} from "zustand";
-import {fileUrl} from "@/lib/host/bridge";
+import {fileUrl, onBridgeEndpoint} from "@/lib/host/bridge";
 import {mediaKind} from "./classify";
 import {probe, type ProbeResult} from "./host";
 
@@ -91,6 +91,13 @@ export const useAssetMeta = create<MetaState>((_set, get) => ({
     if (added && !timer) timer = setTimeout(() => void flush(), 40);
   },
 }));
+
+// Files the browser could not read at a bridge address that has since changed are probed again when next shown.
+onBridgeEndpoint(() => {
+  const {meta} = useAssetMeta.getState();
+  const next = new Map([...meta].filter(([, value]) => !value.error));
+  if (next.size !== meta.size) useAssetMeta.setState((state) => ({meta: next, version: state.version + 1}));
+});
 
 /** Facts for one file, requested on first use. */
 export function useMediaMeta(path: string | undefined, mtime: number | undefined): MediaMeta | undefined {

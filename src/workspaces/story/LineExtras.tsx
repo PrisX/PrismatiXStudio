@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Check, Columns3, Mic, PersonStanding, Smile, Split, X, type LucideIcon} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
 import {motion} from "@/lib/i18n/messages/motion";
 import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
@@ -313,7 +313,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
   };
 
   const onKey = (event: React.KeyboardEvent) => {
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     const handled = () => {
       event.preventDefault();
       event.stopPropagation();

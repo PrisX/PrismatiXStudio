@@ -6,6 +6,8 @@ import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
+import {VirtualList} from "@/components/studio/virtual-list";
+import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 
 export function revealDiagnostic(diagnostic: Diagnostic) {
   if (!diagnostic.file) return;
@@ -22,23 +24,28 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; o
   const rel = useProject((state) => state.rel);
   const error = diagnostic.severity === "error";
   return (
-    <button
-      type="button"
-      onClick={() => {
-        revealDiagnostic(diagnostic);
-        onSelect?.();
-      }}
-      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.06]"
-    >
-      {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs leading-snug text-foreground">{diagnostic.message}</span>
-        <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
-          {diagnostic.code}
-          {diagnostic.file && ` · ${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}`}
+    <div className="rounded-md hover:bg-white/[0.06]">
+      <button
+        type="button"
+        title={diagnosticTitle(diagnostic)}
+        onClick={() => {
+          revealDiagnostic(diagnostic);
+          onSelect?.();
+        }}
+        className="flex w-full items-start gap-2 px-2 py-1.5 text-left"
+      >
+        {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs leading-snug text-foreground">{diagnosticHeadline(diagnostic)}</span>
+          <DiagnosticHintLine record={diagnostic} />
+          <span className="mt-0.5 block truncate font-mono text-2xs text-faint-foreground">
+            {diagnostic.code}
+            {diagnostic.file && ` · ${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}`}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+      <DiagnosticFix record={diagnostic} className="mb-1.5 ml-[30px]" />
+    </div>
   );
 }
 
@@ -89,13 +96,17 @@ export function ValidationPill() {
             <ShortcutKeys shortcut="mod+shift+b" />
           </button>
         </div>
-        <div className="max-h-96 overflow-y-auto p-1">
-          {diagnostics.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
-          ) : (
-            diagnostics.map((diagnostic, index) => <DiagnosticRow key={index} diagnostic={diagnostic} />)
-          )}
-        </div>
+        {diagnostics.length === 0 ? (
+          <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
+        ) : (
+          // A ported project can report thousands: only the rows on screen are drawn.
+          <VirtualList
+            className="max-h-96 overflow-y-auto p-1"
+            count={diagnostics.length}
+            estimateSize={() => 48}
+            renderRow={(index) => <DiagnosticRow diagnostic={diagnostics[index]!} />}
+          />
+        )}
       </PopoverContent>
     </Popover>
   );

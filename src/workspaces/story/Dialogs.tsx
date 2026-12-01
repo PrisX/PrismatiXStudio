@@ -6,11 +6,11 @@ import {story} from "@/lib/i18n/messages/story";
 import {cli} from "@/lib/host/bridge";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject} from "@/lib/project/store";
-import {CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList} from "@/components/ui/command";
+import {outlineOf} from "@/lib/story/outline";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput, inputClass} from "@/components/studio/fields";
-import {revealLine, useEditor} from "./controller";
-import {outlineOf} from "./Navigator";
+import {VirtualPalette, type PaletteItem} from "@/components/studio/virtual-palette";
+import {doc, revealLine, useEditor} from "./controller";
 
 // Jump to label (Ctrl+L) and the new-scene dialog. The keyboard cheatsheet is
 // Studio-wide (src/components/shell/Cheatsheet.tsx) and lists keymap.ts.
@@ -18,55 +18,58 @@ import {outlineOf} from "./Navigator";
 export function JumpDialog({onOpenScene}: {onOpenScene(path: string): void}) {
   const t = useT(story);
   const open = useEditor((state) => state.jumpOpen);
-  const scenes = useProject((state) => state.scenes);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const outline = useMemo(() => (open ? outlineOf() : []), [open]);
-  const close = () => useEditor.setState({jumpOpen: false});
   return (
-    <CommandDialog open={open} onOpenChange={(value) => useEditor.setState({jumpOpen: value})} title={t("action.jumpLabel")} description={t("jump.placeholder")} className="glass-strong max-w-[560px] border-white/10 bg-popover">
-      <CommandInput placeholder={t("jump.placeholder")} />
-      <CommandList className="max-h-[380px]">
-        <CommandEmpty>{t("jump.empty")}</CommandEmpty>
-        {outline.length > 0 && (
-          <CommandGroup heading={t("nav.outline")}>
-            {outline.map((item, index) => {
-              const Icon = item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split;
-              return (
-                <CommandItem
-                  key={`${item.line}-${index}`}
-                  value={`${item.kind} ${item.title} ${item.line}`}
-                  onSelect={() => {
-                    close();
-                    requestAnimationFrame(() => revealLine(item.line));
-                  }}
-                >
-                  <Icon strokeWidth={1.75} className="text-cat-flow" />
-                  <span className={item.kind === "label" ? "font-mono" : undefined}>{item.title}</span>
-                  <span className="ml-auto font-mono text-2xs text-faint-foreground">{item.line}</span>
-                </CommandItem>
-              );
-            })}
-          </CommandGroup>
-        )}
-        <CommandGroup heading={t("nav.title")}>
-          {scenes.map((scene) => (
-            <CommandItem
-              key={scene.id}
-              value={`scene ${scene.title} ${scene.id}`}
-              onSelect={() => {
-                close();
-                onOpenScene(scene.path);
-              }}
-            >
-              <FileText strokeWidth={1.75} />
-              <span>{scene.title}</span>
-              <span className="ml-auto font-mono text-2xs text-faint-foreground">{scene.id}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
+    <Dialog open={open} onOpenChange={(value) => useEditor.setState({jumpOpen: value})}>
+      <DialogContent className="glass-strong max-w-[560px] gap-0 overflow-hidden border-white/10 bg-popover p-0">
+        <DialogTitle className="sr-only">{t("action.jumpLabel")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("jump.placeholder")}</DialogDescription>
+        <JumpList onOpenScene={onOpenScene} />
+      </DialogContent>
+    </Dialog>
   );
+}
+
+/** The open scene's outline, then every scene (hundreds in a ported game: only the rows on screen are drawn). */
+function JumpList({onOpenScene}: {onOpenScene(path: string): void}) {
+  const t = useT(story);
+  const scenes = useProject((state) => state.scenes);
+  const items = useMemo(() => {
+    const close = () => useEditor.setState({jumpOpen: false});
+    const list: PaletteItem[] = [];
+    // Mounted while the dialog is open, over the editor, which has bound the scene by then.
+    (doc ? outlineOf(doc.model.blocks).items : []).forEach((item, index) => {
+      list.push({
+        id: `outline:${index}`,
+        group: t("nav.outline"),
+        title: item.title,
+        mono: item.kind === "label",
+        search: `${item.kind} ${item.title} ${item.line}`,
+        icon: item.kind === "label" ? Asterisk : item.kind === "chapter" ? BookOpen : Split,
+        iconClassName: "text-cat-flow",
+        end: <span className="font-mono text-2xs text-faint-foreground">{item.line}</span>,
+        onSelect: () => {
+          close();
+          requestAnimationFrame(() => revealLine(item.line));
+        },
+      });
+    });
+    for (const scene of scenes) {
+      list.push({
+        id: `scene:${scene.id}`,
+        group: t("nav.title"),
+        title: scene.title,
+        search: `scene ${scene.title} ${scene.id}`,
+        icon: FileText,
+        end: <span className="font-mono text-2xs text-faint-foreground">{scene.id}</span>,
+        onSelect: () => {
+          close();
+          onOpenScene(scene.path);
+        },
+      });
+    }
+    return list;
+  }, [scenes, t, onOpenScene]);
+  return <VirtualPalette items={items} placeholder={t("jump.placeholder")} empty={t("jump.empty")} label={t("action.jumpLabel")} listClassName="max-h-[380px]" />;
 }
 
 export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; onOpenChange(open: boolean): void; onCreated(sceneId: string): void}) {

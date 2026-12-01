@@ -139,6 +139,8 @@ export const useTasks = create<TaskState>((set, get) => ({
         byProcess.set(id, key);
         set((state) => ({tasks: {...state.tasks, [key]: {...state.tasks[key]!, processId: id}}}));
       }
+      // Cancelled before the process was known: cancel() had nothing to stop yet.
+      if (get().tasks[key]?.status === "cancelled") void cli.kill(id).catch(() => undefined);
       return await new Promise<Task>((resolve) => waiting.set(id, resolve));
     } catch (error) {
       const failed: Task = {...get().tasks[key]!, status: "failed", endedAt: Date.now(), error: (error as Error).message};

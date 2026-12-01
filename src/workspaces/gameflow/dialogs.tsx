@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {Loader2} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {gameflowMessages} from "@/lib/i18n/messages/gameflow";
 import {useProject} from "@/lib/project/store";
@@ -83,7 +83,7 @@ export function NewScreenDialog({flow}: {flow: GameFlow}) {
                 value={route}
                 spellCheck={false}
                 onChange={(event) => setRoute(event.target.value)}
-                onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && void create()}
+                onKeyDown={(event) => event.key === "Enter" && !isImeKey(event) && void create()}
                 className="field h-8 w-44 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
                 aria-invalid={Boolean(error)}
               />

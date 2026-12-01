@@ -5,7 +5,7 @@ import {
   Download, ExternalLink, PackagePlus, FolderInput, FolderOpen, FolderPlus, FolderSearch, LayoutGrid, ListFilter, Pencil, Play, Rows3, Shapes, Tag,
   Trash2, Upload, UsersRound,
 } from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT, type Translate} from "@/lib/i18n";
 import {assets as messages, type AssetMessage} from "@/lib/i18n/messages/assets";
 import {useNav} from "@/lib/nav";
@@ -310,7 +310,7 @@ function useSelectionHandlers(items: BrowserItem[], columns: number) {
 
   const keyDown = useCallback((event: React.KeyboardEvent) => {
     const ui = useAssetsUi.getState();
-    if (event.nativeEvent.isComposing) return;
+    if (isImeKey(event)) return;
     const current = ui.focus && index.has(ui.focus) ? index.get(ui.focus)! : -1;
     let next = -1;
     const mod = event.ctrlKey || event.metaKey;

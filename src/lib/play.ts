@@ -1,6 +1,6 @@
 import {create} from "zustand";
 import {cli, on} from "@/lib/host/bridge";
-import {syncStoryIds, useProject} from "@/lib/project/store";
+import {syncManyStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
 import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
 import {toast} from "sonner";
@@ -97,8 +97,7 @@ export const usePlay = create<PlayState>((set, get) => ({
     window.clearTimeout(prepareTimer);
     await useProject.getState().saveAll();
     // Stories edited outside the Studio may have stale save-identity maps.
-    await Promise.all(useProject.getState().scenes.flatMap((scene) =>
-      Object.values(scene.sources).map((path) => syncStoryIds(root, path))));
+    await syncManyStoryIds(root, useProject.getState().scenes.flatMap((scene) => Object.values(scene.sources)));
     // A background build of the game is finishing: let it, then start from it.
     if (mode === "game" && preparing) {
       set((state) => ({log: [...state.log, ...studioLine("Waiting for the background build to finish")].slice(-maxLines)}));

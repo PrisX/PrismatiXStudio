@@ -5,11 +5,14 @@ import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
+import {storyFacts} from "@/lib/story/analyze";
 import {useStoryDocument} from "@/lib/story/document";
+import {countsByCharacter, writingStats} from "@/lib/story/stats";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
 import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
 import {ConflictBanner} from "@/components/studio/document-conflict";
+import {useStatusText} from "@/components/shell/status-slot";
 import {bindDoc, doc, resetForPath, revealLabel, revealLine, storySceneHistory, useEditor} from "./controller";
 import {togglePanel, useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
@@ -147,6 +150,19 @@ export default function StoryWorkspace() {
 
   const handle = useStoryDocument(path);
   const text = handle.text;
+
+  // The open scene's counts in the status bar; the full breakdown on hover.
+  const stats = useMemo(() => (path && text !== null ? writingStats(storyFacts(path, text).model.blocks) : null), [path, text]);
+  useStatusText(
+    stats && stats.lines > 0 ? (
+      <span title={t("stats.detail", {characters: stats.characters, words: stats.words, cjk: stats.cjk, lines: stats.lines})}>
+        {countsByCharacter(stats) ? t("stats.characters", {count: stats.characters.toLocaleString()}) : t("stats.words", {count: stats.words.toLocaleString()})}
+        {" · "}
+        {t("stats.lines", {count: stats.lines.toLocaleString()})}
+      </span>
+    ) : null,
+    [stats, t],
+  );
 
   useEffect(() => {
     resetForPath(path);

@@ -1,7 +1,7 @@
 import {memo, useEffect, useRef, useState} from "react";
 import {Handle, Position, useStore, type Node, type NodeProps} from "@xyflow/react";
 import {AlertTriangle, Asterisk, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, MonitorPlay, MoreHorizontal, Play, Spline, TriangleAlert, type LucideIcon} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {useProject} from "@/lib/project/store";
@@ -160,7 +160,7 @@ function TitleInput({value, onCommit, className}: {value: string; onCommit(value
       onChange={(event) => setText(event.target.value)}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.nativeEvent.isComposing) return;
+        if (isImeKey(event)) return;
         if (event.key === "Enter") finish(true);
         if (event.key === "Escape") finish(false);
       }}

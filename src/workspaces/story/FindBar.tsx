@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {toast} from "sonner";
 import {ArrowDown, ArrowUp, CaseSensitive, ChevronRight, FileText, Loader2, Regex, Replace, ReplaceAll, WholeWord, X} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useNav} from "@/lib/nav";
@@ -162,7 +162,7 @@ export function FindBar({text}: {text: string}) {
               useFind.setState({query: event.target.value, active: 0});
             }}
             onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
+              if (isImeKey(event)) return;
               if (event.key === "Enter") {
                 event.preventDefault();
                 go(stepped.current ? find.active + (event.shiftKey ? -1 : 1) : find.active);
@@ -205,7 +205,7 @@ export function FindBar({text}: {text: string}) {
               placeholder={t("find.replacePlaceholder")}
               onChange={(event) => useFind.setState({replacement: event.target.value})}
               onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
+                if (isImeKey(event)) return;
                 if (event.key === "Enter") {
                   event.preventDefault();
                   if (find.scope === "scene") replaceCurrent();

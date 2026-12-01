@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {Bold, Gauge, Hourglass, Italic, Palette, Type, Zap} from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {breakGroup} from "@/lib/story/history";
@@ -307,7 +307,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   };
 
   const handleKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isImeKey(event)) return;
     const element = event.currentTarget;
     const mod = event.ctrlKey || event.metaKey;
     const text = localRef.current;

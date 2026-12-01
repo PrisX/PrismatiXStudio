@@ -2,6 +2,7 @@ import {StrictMode} from "react";
 import {createRoot} from "react-dom/client";
 import "@/styles/globals.css";
 import App from "@/App";
+import {AppBoundary} from "@/components/shell/AppBoundary";
 import {earlyFileUrls, endpoint} from "@/lib/host/bridge";
 import {isTauri} from "@/lib/host/native";
 import {useLocale} from "@/lib/i18n";
@@ -12,7 +13,9 @@ document.documentElement.lang = useLocale.getState().locale;
 const root = createRoot(document.getElementById("root")!);
 const render = (generation: number) => root.render(
   <StrictMode>
-    <App key={generation} />
+    <AppBoundary>
+      <App key={generation} />
+    </AppBoundary>
   </StrictMode>,
 );
 

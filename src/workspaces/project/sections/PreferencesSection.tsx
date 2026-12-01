@@ -2,17 +2,20 @@ import * as React from "react";
 import {FolderOpen, Save} from "lucide-react";
 import {toast} from "sonner";
 import {useLocale, useT} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useAppearance} from "@/lib/appearance";
 import {shell} from "@/lib/host/bridge";
 import {isTauri, modKey, pickFiles, pickFolder} from "@/lib/host/native";
 import {editorNames, readPreferences, writePreferences, type StudioPreferences} from "@/lib/project-settings/preferences";
+import {SettingsUnreadableError} from "@/lib/settings";
 import {Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
 import {Callout, Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
 
 export function PreferencesSection() {
   const t = useT(messages);
+  const tc = useT(common);
   const {locale, setLocale} = useLocale();
   const {ambient, setAmbient} = useAppearance();
   const [prefs, setPrefs] = React.useState<StudioPreferences | null>(null);
@@ -30,7 +33,7 @@ export function PreferencesSection() {
       setPrefs(next);
       toast.success(t("prefs.saved"));
     } catch (error) {
-      toast.error(t("prefs.saveFailed", {message: (error as Error).message}));
+      toast.error(error instanceof SettingsUnreadableError ? tc("settings.unreadable") : t("prefs.saveFailed", {message: (error as Error).message}));
     }
   };
 
