@@ -20,6 +20,7 @@
 // The install uses the Node and npm the Studio ships (scripts/fetch-node.mjs).
 
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {copyFile, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import path from "node:path";
 
@@ -46,6 +47,17 @@ if (!version) throw new Error(`${source} has no prismatix-cli-<version>.tgz`);
 const names = wanted.map((name) => `prismatix-${name}-${version}.tgz`);
 for (const name of names)
   if (!tarballs.includes(name)) throw new Error(`${source} has no ${name}`);
+// Tarballs downloaded from an engine GitHub Release come with its SHA256SUMS
+// (`<hash>  <file name>` per line); when it is there, every tarball used must match it.
+const sums = await readFile(path.join(source, "SHA256SUMS"), "utf8").catch(() => null);
+if (sums !== null) {
+  const expected = new Map(sums.split(/\r?\n/u).map((line) => line.trim().split(/\s+\*?/u)).filter((parts) => parts.length === 2).map(([hash, name]) => [name, hash.toLowerCase()]));
+  for (const name of names) {
+    const actual = createHash("sha256").update(await readFile(path.join(source, name))).digest("hex");
+    if (expected.get(name) !== actual) throw new Error(`${name} does not match ${path.join(source, "SHA256SUMS")}`);
+  }
+  console.log(`Checked ${names.length} tarballs against SHA256SUMS`);
+}
 
 await rm(output, {recursive: true, force: true});
 const packages = path.join(output, "packages");

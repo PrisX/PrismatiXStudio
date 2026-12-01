@@ -4,6 +4,10 @@ name: Build
 # artifacts. Run by hand (Actions > Build > Run workflow) or by pushing a tag
 # `v*`. Code signing runs only where its secrets exist; docs/releasing.md lists
 # them. Without them the installers are built unsigned and the run says so.
+# The installers carry a PrismatiX engine (src-tauri/tauri.engine.conf.json):
+# the npm packages of a PrismatiXEngine GitHub Release, so a new user installs
+# only the Studio. A manual run can name the release, or "none" for installers
+# without the engine.
 
 on:
   workflow_dispatch:
@@ -12,6 +16,10 @@ on:
         description: Sign (and notarize) with the repository's secrets, when they exist
         type: boolean
         default: true
+      engine:
+        description: Engine release to put inside (e.g. 0.1.0); empty for vars.ENGINE_VERSION or else the latest release; "none" for installers without the engine
+        type: string
+        default: ""
   push:
     tags: ["v*"]
 
@@ -84,6 +92,55 @@ jobs:
       # checksum failure the first thing a run reports.
       - name: Fetch the bundled Node.js
         run: node scripts/fetch-node.mjs
+
+      # --- The engine inside ------------------------------------------------------
+      # The engine's npm tarballs (cli, authoring-sdk, runtime and this system's
+      # native-<platform>-<arch>) come from a PrismatiXEngine GitHub Release and
+      # must match its SHA256SUMS; scripts/bundle-engine.mjs installs them into
+      # src-tauri/engine-bundle with the Node.js fetched above. Which release: the
+      # run's `engine` input, else the ENGINE_VERSION repository variable, else the
+      # latest. The repository is vars.ENGINE_REPOSITORY (default
+      # PrisX/PrismatiXEngine); a private one needs an ENGINE_RELEASE_TOKEN secret
+      # that can read its releases.
+      - name: Choose the engine release
+        id: engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN || github.token }}
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.engine || '' }}
+          PINNED: ${{ vars.ENGINE_VERSION }}
+          ENGINE_REPOSITORY: ${{ vars.ENGINE_REPOSITORY || 'PrisX/PrismatiXEngine' }}
+        run: |
+          requested="${REQUESTED:-$PINNED}"
+          if [ "$requested" = "none" ]; then
+            echo "version=" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No engine inside::This run builds installers without the engine (engine: none)."
+            exit 0
+          fi
+          if [ -n "$requested" ]; then
+            tag="v${requested#v}"
+          else
+            tag="$(gh release view --repo "$ENGINE_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          {
+            echo "version=${tag#v}"
+            echo "tag=$tag"
+            echo "repository=$ENGINE_REPOSITORY"
+          } >> "$GITHUB_OUTPUT"
+          echo "::notice title=Engine inside::PrismatiX ${tag#v} from $ENGINE_REPOSITORY"
+
+      - name: Put the engine inside
+        if: steps.engine.outputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN || github.token }}
+          TAG: ${{ steps.engine.outputs.tag }}
+          ENGINE_REPOSITORY: ${{ steps.engine.outputs.repository }}
+        run: |
+          packages="$RUNNER_TEMP/engine-packages"
+          gh release download "$TAG" --repo "$ENGINE_REPOSITORY" --dir "$packages"             --pattern 'prismatix-*.tgz' --pattern SHA256SUMS
+          test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
+          node scripts/bundle-engine.mjs --packages "$packages"
 
       # --- Which signing secrets exist ------------------------------------------
       # Secrets cannot be tested in `if:`, so they pass through env to one step
@@ -216,7 +273,8 @@ jobs:
           AZURE_TENANT_ID: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_TENANT_ID || '' }}
           AZURE_CLIENT_ID: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_ID || '' }}
           AZURE_CLIENT_SECRET: ${{ steps.signing.outputs.windows == 'azure' && secrets.AZURE_CLIENT_SECRET || '' }}
-        run: pnpm tauri build ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"}
+          ENGINE_CONFIG: ${{ steps.engine.outputs.version != '' && 'src-tauri/tauri.engine.conf.json' || '' }}
+        run: pnpm tauri build ${ENGINE_CONFIG:+--config "$ENGINE_CONFIG"} ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"}
 
       # --- Check what was signed ------------------------------------------------
       - name: Verify the Windows signatures
@@ -243,7 +301,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: prismatix-studio-${{ runner.os }}-${{ runner.arch }}
+          name: prismatix-studio-${{ runner.os }}-${{ runner.arch }}${{ steps.engine.outputs.version != '' && format('-engine-{0}', steps.engine.outputs.version) || '' }}
           if-no-files-found: error
           retention-days: 30
           path: |

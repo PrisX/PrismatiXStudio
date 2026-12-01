@@ -5,7 +5,7 @@ Two GitHub Actions workflows in `.github/workflows/`:
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `ci.yml` | every pull request, push to `main` | on Windows, macOS (arm64) and Linux (Ubuntu 22.04): `pnpm typecheck`, `pnpm test`, `pnpm build`, then for the Rust shell `cargo fmt --check`, `cargo clippy -D warnings` and `cargo check` |
-| `build.yml` | Actions > Build > Run workflow, and tags `v*` | `pnpm tauri build` on the same three systems; uploads the installers as workflow artifacts |
+| `build.yml` | Actions > Build > Run workflow, and tags `v*` | `pnpm tauri build` with the engine inside on the same three systems; uploads the installers as workflow artifacts |
 
 Neither workflow publishes anything: attach the artifacts to a GitHub Release by
 hand once they look right.
@@ -48,12 +48,24 @@ hand once they look right.
 The installers are what `bundle.targets: "all"` produces: `.msi` and NSIS
 `-setup.exe` on Windows, `.dmg` on macOS, `.deb`, `.rpm` and `.AppImage` on Linux.
 Each ships its own Node.js (`src-tauri/node-runtime/` copied to
-`<resources>/node/`). The engine is not inside these builds; the variant that
-bundles it (`src-tauri/tauri.engine.conf.json`, `scripts/bundle-engine.mjs`)
-needs the engine's npm tarballs and is built by hand; pass `--preview <folder>`
-with the engine's packaged WASM Preview of the same version (`pnpm run
-build:wasm-preview -- --package <folder>` in the engine) so its engine view works
-without an engine checkout.
+`<resources>/node/`) and a PrismatiX engine (`src-tauri/tauri.engine.conf.json`,
+`scripts/bundle-engine.mjs`, copied to `<resources>/engine/`): the workflow
+downloads the engine's npm tarballs and `SHA256SUMS` from a PrismatiXEngine
+GitHub Release and refuses tarballs that do not match. Which release: the
+`engine` input of a manual run, else the `ENGINE_VERSION` repository variable
+(set it to pin tag builds), else the latest release of `ENGINE_REPOSITORY`
+(variable; default `PrisX/PrismatiXEngine`). A private engine repository needs
+an `ENGINE_RELEASE_TOKEN` secret that can read its releases. `engine: none`
+builds installers without the engine. The artifacts are named
+`...-engine-<version>` when the engine is inside.
+
+The engine's GitHub Release has no WASM Preview, so these installers bring no
+WASM Preview for the Studio's engine view (bridge/methods-preview.ts then looks
+for one elsewhere, as without the engine inside). To include it,
+build by hand: `node scripts/bundle-engine.mjs --packages <tarballs> --preview
+<folder>` with the engine's packaged WASM Preview of the same version (`pnpm run
+build:wasm-preview -- --package <folder>` in the engine), then `pnpm tauri build
+--config src-tauri/tauri.engine.conf.json`.
 
 ## Code signing
 
