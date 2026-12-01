@@ -5,6 +5,8 @@ import {
   Route, Workflow, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
 import {useRegisterCommands} from "@/lib/commands";
@@ -214,7 +216,9 @@ const tabs: {id: SideTab; key: "tab.inspector" | "tab.variables" | "tab.endings"
   {id: "problems", key: "tab.problems"},
 ];
 
-function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
+function SidePanel({graph, labelScene, faces, uiEntries, variables, complete, overlay = false}: {
+  /** Over the canvas (a narrow window) instead of beside it. */
+  overlay?: boolean;
   graph: FlowGraph;
   labelScene: string | null;
   faces(speakers: readonly string[]): {faces: CharacterFace[]; extra: number};
@@ -226,8 +230,9 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
   const tab = useFlowUi((state) => state.tab);
   const errors = graph.problems.filter((problem) => problem.severity === "error").length;
   return (
-    <Panel className="w-[16.25rem] xl:w-[20rem] shrink-0">
-      <div role="tablist" className="hairline-b flex h-11 shrink-0 items-stretch gap-1 px-2">
+    <Panel className={overlay ? "glass-strong absolute top-0 right-0 bottom-0 z-30 w-[min(20rem,90%)] shadow-2xl ring-1 ring-white/10" : "w-[16.25rem] xl:w-[20rem] shrink-0"}>
+      {/* The tabs never push one another out of the panel: they share its width, labels truncated. */}
+      <div role="tablist" className="hairline-b flex h-11 shrink-0 items-stretch gap-0.5 px-1.5">
         {tabs.map((item) => {
           const count = item.id === "variables" ? graph.variables.length : item.id === "endings" ? graph.endings.length : item.id === "problems" ? graph.problems.length : 0;
           return (
@@ -238,11 +243,11 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
               aria-selected={tab === item.id}
               onClick={() => useFlowUi.getState().setTab(item.id)}
               className={cn(
-                "relative flex items-center gap-1.5 px-2 text-sm transition-colors duration-150 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full",
+                "relative flex min-w-0 items-center gap-1 px-1.5 text-sm transition-colors duration-150 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full",
                 tab === item.id ? "font-medium text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {t(item.key)}
+              <span className="min-w-0 truncate" title={t(item.key)}>{t(item.key)}</span>
               {count > 0 && (
                 <Pill tone={item.id === "problems" ? (errors > 0 ? "danger" : "warning") : "neutral"} className="h-4 px-1 text-sm">{count}</Pill>
               )}
@@ -273,6 +278,11 @@ export default function FlowWorkspace() {
   const {faces, byAlias} = useFaces();
   const outlineOpen = useFlowUi((state) => state.outlineOpen);
   const panelOpen = useFlowUi((state) => state.panelOpen);
+  // A small window or a large interface size: the side panel opens over the map (its toolbar toggle), closed at first (lib/use-width.ts dockedSides).
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  useEffect(() => {
+    if (!docked.right) useFlowUi.getState().setPanelOpen(false);
+  }, [docked.right]);
   const showLabels = useFlowUi((state) => state.showLabels);
   const labelScene = !index && scenes.length === 1 ? scenes[0]!.id : null;
   const matches = useMatches(graph, labelScene);
@@ -396,7 +406,7 @@ export default function FlowWorkspace() {
 
   return (
     <ReactFlowProvider>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-2">
+      <div className="relative flex min-h-0 min-w-0 flex-1 gap-2">
         {outlineOpen && !labelScene && (
           <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
             <PanelHeader icon={ListTree} title={t("outline.title")}>
@@ -465,7 +475,7 @@ export default function FlowWorkspace() {
           </div>
         </Panel>
         {panelOpen && (
-          <SidePanel graph={graph} labelScene={labelScene} faces={faces} uiEntries={uiEntries} variables={variables} complete={complete} />
+          <SidePanel graph={graph} labelScene={labelScene} faces={faces} uiEntries={uiEntries} variables={variables} complete={complete} overlay={!docked.right} />
         )}
       </div>
       <FlowDialogs graph={graph} />

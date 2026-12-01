@@ -15,7 +15,8 @@ import {Segmented} from "@/components/studio/primitives";
 import {Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
 import {UpdatesGroup} from "./UpdatesGroup";
 import {appBasics} from "@/lib/i18n/messages/app";
-import {resetPrefs, setPref, usePref} from "@/lib/prefs";
+import {resetPrefs, setPref, setPrefEntry, usePref} from "@/lib/prefs";
+import {showLineAgain, writeHintMode} from "@/lib/story/write-hint";
 import {applyStoredLocale} from "@/lib/i18n";
 import {applyStoredAppearance} from "@/lib/appearance";
 import {useWorkspaceMode} from "@/lib/workspace-mode";
@@ -31,6 +32,7 @@ export function PreferencesSection() {
   const ta = useT(appBasics);
   const reopen = usePref("reopenLastProject");
   const showKeys = usePref("showSettingKeys");
+  const onboarding = usePref("onboarding");
   const scale = useUiScale((state) => state.scale);
   const [prefs, setPrefs] = React.useState<StudioPreferences | null>(null);
   const [editors, setEditors] = React.useState<{id: string; command: string; path: string}[]>([]);
@@ -80,6 +82,15 @@ export function PreferencesSection() {
         </Row>
         <Row label={ta("prefs.reopen")}>
           <SwitchInput value={reopen !== false} onCommit={(value) => void setPref("reopenLastProject", value)} />
+        </Row>
+        <Row label={t("prefs.writeHint")} hint={t("prefs.writeHint.hint")}>
+          <SwitchInput
+            value={writeHintMode(onboarding) === "line"}
+            onCommit={(value) => {
+              const entries = value ? showLineAgain : {writeHint: "dismissed"};
+              for (const [key, entry] of Object.entries(entries)) void setPrefEntry("onboarding", key, entry);
+            }}
+          />
         </Row>
         <Row label={t("prefs.showKeys")} hint={t("prefs.showKeys.hint")}>
           <SwitchInput value={showKeys === true} onCommit={(value) => void setPref("showSettingKeys", value || undefined)} />

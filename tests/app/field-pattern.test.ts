@@ -72,7 +72,9 @@ test("a settings Row keeps the explanation and the JSON key in the info mark, th
   const hidden = renderToStaticMarkup(h(Row, {label: "Content version", settingKey: "contentVersion", hint: "Marks which story a save came from.", children: h(TextInput, {value: "", onCommit: noop})}));
   const ids = describedBy(hidden, "input");
   assert.equal(textOf(hidden, ids[0]!), "Marks which story a save came from. (contentVersion)", "the key is still findable");
-  assert.doesNotMatch(hidden.replace(new RegExp(`<span id="${ids[0]}" hidden="">[^<]*</span>`, "u"), ""), /contentVersion/u, "no key on screen by default");
+  // The row's data-setting attribute (How do I…? points at it) is not on screen; the text is what must not show the key.
+  assert.match(hidden, /data-setting="contentVersion"/u);
+  assert.doesNotMatch(hidden.replace(new RegExp(`<span id="${ids[0]}" hidden="">[^<]*</span>`, "u"), "").replace(/ data-setting="[^"]*"/gu, ""), /contentVersion/u, "no key on screen by default");
 
   await setPref("showSettingKeys", true);
   const shown = renderToStaticMarkup(h(Row, {label: "Content version", settingKey: "contentVersion", hint: "Marks which story a save came from.", children: h(TextInput, {value: "", onCommit: noop})}));

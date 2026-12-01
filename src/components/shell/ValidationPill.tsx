@@ -15,6 +15,10 @@ import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline
 import {foldProblems} from "@/lib/project/problem-fold";
 import {useShipFailure} from "@/lib/ship/failure";
 import {useMemo, useState} from "react";
+import {create} from "zustand";
+
+/** Whether the title bar's Problems list is open; other places open it ("Open Problems" after a failed export). */
+export const useProblemsPopover = create<{open: boolean}>(() => ({open: false}));
 
 export function revealDiagnostic(diagnostic: Diagnostic) {
   if (!diagnostic.file) return;
@@ -72,6 +76,7 @@ export function ValidationPill() {
   const shipFailed = useShipFailure((state) => state.failed);
   const running = validation.state === "running" && !paused;
   const ta = useT(appBasics);
+  const open = useProblemsPopover((state) => state.open);
 
   const icon = paused ? <ShieldAlert className="size-3.5 text-warning" />
     : running ? <Loader2 className="size-3.5 animate-spin" />
@@ -89,7 +94,7 @@ export function ValidationPill() {
     : `${errors + warnings}`;
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={(next) => useProblemsPopover.setState({open: next})}>
       <PopoverTrigger
         data-tour="validation"
         className={cn(

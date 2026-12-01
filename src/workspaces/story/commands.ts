@@ -5,6 +5,7 @@ import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
+import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {
   canRedoStory, canUndoStory, copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
   newLineBelow, openLineExtras, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
@@ -79,7 +80,9 @@ export function useStoryCommands(active: boolean) {
       base({id: "story.newBelow", title: t("action.newBelow"), icon: CornerDownLeft, shortcut: "mod+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow()}),
       base({id: "story.newAbove", title: t("action.newAbove"), shortcut: "mod+shift+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow({above: true})}),
       base({id: "story.insert", title: t("action.insertMenu"), icon: SquareSlash, shortcut: "mod+space", enabled: inBlocks, run: () => newLineBelow({text: "/"})}),
-      base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, enabled: inBlocks, run: () => newLineBelow({text: "@"})}),
+      // Keys that work whatever an input method types for "/" and "@" (Bopomofo's "/" is ㄥ, a Japanese IME's is ・).
+      base({id: "story.insertAlt", title: t("action.insertMenu"), shortcut: triggerShortcuts["/"], hidden: true, enabled: inBlocks, run: () => newLineBelow({text: "/"})}),
+      base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, shortcut: triggerShortcuts["@"], enabled: inBlocks, run: () => newLineBelow({text: "@"})}),
       base({id: "story.moveUp", title: t("action.moveUp"), icon: ArrowUp, shortcut: "alt+arrowup", allowInInput: true, enabled: inBlocks, run: () => moveSelection(-1)}),
       base({id: "story.moveDown", title: t("action.moveDown"), icon: ArrowDown, shortcut: "alt+arrowdown", allowInInput: true, enabled: inBlocks, run: () => moveSelection(1)}),
       base({id: "story.duplicate", title: t("action.duplicate"), icon: CopyPlus, shortcut: "mod+d", allowInInput: true, enabled: inBlocks, run: duplicateSelection}),

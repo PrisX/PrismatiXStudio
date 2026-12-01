@@ -16,7 +16,9 @@ import {openInStory} from "./links";
 
 type Tab = "step" | "vars" | "backlog";
 
-export function StepSidebar({trace, current, snapshot, onSeekStep, onChoose}: {
+export function StepSidebar({trace, current, snapshot, onSeekStep, onChoose, overlay = false}: {
+  /** Over the storyboard (a narrow window) instead of beside it. */
+  overlay?: boolean;
   trace: Trace | null;
   current: number;
   snapshot: Snapshot | null;
@@ -27,7 +29,7 @@ export function StepSidebar({trace, current, snapshot, onSeekStep, onChoose}: {
   const [tab, setTab] = useState<Tab>("step");
   const step = trace?.steps[current];
   return (
-    <Panel className="w-[16.25rem] xl:w-80 shrink-0">
+    <Panel className={overlay ? "glass-strong absolute top-0 right-0 bottom-0 z-30 w-[min(20rem,90%)] shadow-2xl ring-1 ring-white/10" : "w-[16.25rem] xl:w-80 shrink-0"}>
       <PanelHeader>
         <Segmented<Tab>
           size="xs"
@@ -82,7 +84,8 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
         {source.length > 0 && step.kind !== "text" && (
           <pre className="selectable well overflow-x-auto rounded-md px-2.5 py-2 font-mono text-xs leading-[1.125rem] text-muted-foreground">{source.join("\n")}</pre>
         )}
-        <div className="flex gap-1.5">
+        {/* Side by side when they fit; the second wraps under the first in a narrow panel. */}
+        <div className="flex flex-wrap gap-1.5">
           <Button size="xs" variant="secondary" className="flex-1" onClick={() => openInStory(step.sceneId, step.line)}>
             <ExternalLink className="size-3" strokeWidth={1.75} /> {t("side.openStory")}
           </Button>

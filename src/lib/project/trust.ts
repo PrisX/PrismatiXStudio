@@ -227,10 +227,15 @@ export async function trustCreated(processId: string | null, folder: string): Pr
   return updateSettings((settings) => withTrusted(settings, entryFor(folder, identity, "project"))).then(() => true, () => false);
 }
 
-/** Trusts a project restored from a backup this machine's Studio made (bridge/backup.ts). */
-export async function trustRestored(root: string, identity: ProjectIdentity | null): Promise<boolean> {
-  if (!identity) return false;
-  return updateSettings((settings) => withTrusted(settings, entryFor(root, identity, "bundled"))).then(() => true, () => false);
+/**
+ * Trusts a project restored from a backup this Studio wrote of a project that
+ * was trusted then (the bridge matched the zip's hash to its record), with
+ * the engine it was trusted with (bridge/backup.ts). Anything else is asked
+ * about like any project from elsewhere.
+ */
+export async function trustRestored(root: string, identity: ProjectIdentity | null, trust: {engine: ProjectEngine} | null): Promise<boolean> {
+  if (!identity || !trust) return false;
+  return updateSettings((settings) => withTrusted(settings, entryFor(root, identity, trust.engine))).then(() => true, () => false);
 }
 
 /** Recent entries written by this version are marked: they were opened with the trust question, and are never migrated. */

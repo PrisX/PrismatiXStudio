@@ -1,6 +1,7 @@
 import {planNewLabel} from "@/lib/story/new-label";
+import {withoutUnwritten} from "@/lib/story/option-exit";
 import {
-  blockOfLine, initialBlock, isPassiveRow, navPinned, panelsKey, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
+  blockOfLine, initialBlock, isPassiveRow, navPinned, panelsKey, placeAnchor, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
   type PanelChoice, type SavedPlace, type SizeClass,
 } from "@/lib/story/layout";
 import {create} from "zustand";
@@ -374,8 +375,8 @@ export function moveFocus(delta: number, extend = false) {
   let remaining = Math.abs(delta);
   while (remaining > 0) {
     let target = index + step;
-    if (!extend) while (target >= 0 && target < list.length && (list[target]!.kind === "blank" || isPassiveRow(list[target]))) target += step;
-    else while (target >= 0 && target < list.length && isPassiveRow(list[target])) target += step;
+    if (!extend) while (target >= 0 && target < list.length && (list[target]!.kind === "blank" || isPassiveRow(list[target], list))) target += step;
+    else while (target >= 0 && target < list.length && isPassiveRow(list[target], list)) target += step;
     if (target < 0 || target >= list.length) break;
     index = target;
     remaining -= 1;
@@ -1346,6 +1347,40 @@ useEditor.subscribe((state, previous) => {
   queueMicrotask(dropUnfinished);
 });
 
+// A choice option the Studio added (Enter after the last option, "Add option") and the author
+// left unwritten (no text of its own, no target, no condition) is removed once the author leaves
+// that choice: another row is selected or edited. Focus in its details panel, a picker or another
+// window keeps it (lib/story/option-exit.ts).
+let addedOptionIn: {path: string; index: number} | null = null;
+
+/** The placeholder text a new option starts with, in either language. */
+export const optionPlaceholders = [story.zh["insert.newOption"], story.en["insert.newOption"]];
+
+export function noteAddedOption(index: number) {
+  if (doc) addedOptionIn = {path: doc.path, index};
+}
+
+function sweepAddedOptions() {
+  const pending = addedOptionIn;
+  if (!pending) return;
+  if (!doc || doc.path !== pending.path) {
+    addedOptionIn = null;
+    return;
+  }
+  const {focus, editing} = useEditor.getState();
+  if (editing ? editing.index === pending.index : focus === pending.index) return;
+  addedOptionIn = null;
+  const block = doc.model.blocks[pending.index];
+  if (block?.kind !== "choice") return;
+  const items = withoutUnwritten(block.items, optionPlaceholders);
+  if (items) commitBlock(pending.index, withChanges(block, {items}));
+}
+
+useEditor.subscribe((state, previous) => {
+  if (!addedOptionIn || (state.focus === previous.focus && state.editing?.index === previous.editing?.index && state.path === previous.path)) return;
+  queueMicrotask(sweepAddedOptions);
+});
+
 // Quick fixes ----------------------------------------------------------------------------
 
 /**
@@ -1635,10 +1670,13 @@ export function placeOpenedScene(path: string): {focus: number; top: number} | n
   if (placedPath === path) return null;
   placedPath = path;
   const saved = readStoredPlace(path);
-  const focus = initialBlock(doc.model.blocks, doc.starts, saved?.line ?? null);
+  // Found again by its [id] or its text when the file was edited elsewhere (lib/story/layout.ts resolvePlace).
+  const focus = initialBlock(doc.model.blocks, doc.starts, saved);
   useEditor.setState({anchor: focus, focus});
-  // A scene opened for the first time starts at its top (the first dialogue line is near it).
-  const top = saved ? Math.min(blockOfLine(doc.starts, saved.top), doc.model.blocks.length - 1) : 0;
+  // A scene opened for the first time starts at its top (the first dialogue line is near it); the view keeps
+  // the same offset above the line, which may have moved.
+  const moved = saved ? (doc.starts[focus] ?? 0) + 1 - saved.line : 0;
+  const top = saved ? Math.min(blockOfLine(doc.starts, Math.max(1, saved.top + moved)), doc.model.blocks.length - 1) : 0;
   return {focus, top};
 }
 
@@ -1648,7 +1686,7 @@ export function rememberPlace(path: string, focus: number, topBlock: number) {
   const line = (doc.starts[focus] ?? 0) + 1;
   const top = (doc.starts[Math.max(0, topBlock)] ?? 0) + 1;
   try {
-    localStorage.setItem(placeKey(path), JSON.stringify({line, top} satisfies SavedPlace));
+    localStorage.setItem(placeKey(path), JSON.stringify({line, top, ...placeAnchor(doc.model.blocks, focus)} satisfies SavedPlace));
   } catch {
     // Only a convenience.
   }

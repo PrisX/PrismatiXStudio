@@ -1,5 +1,9 @@
-import {useEffect, useState, type ReactNode} from "react";
-import {ChevronRight, Clapperboard, FlaskConical, MonitorPlay, Save, SquareTerminal, Wrench, type LucideIcon} from "lucide-react";
+import {useEffect, useRef, useState, type ReactNode} from "react";
+import {ChevronRight, Clapperboard, FlaskConical, MonitorPlay, PanelLeftOpen, Save, SquareTerminal, Wrench, X, type LucideIcon} from "lucide-react";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
+import {useFocusTrap} from "@/lib/focus-trap";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
@@ -7,7 +11,7 @@ import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
 import {useEditHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
-import {EmptyState, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
 import {PreviewControl} from "./PreviewControl";
 import {ConsoleView} from "./ConsoleView";
 import {StoryboardView} from "./StoryboardView";
@@ -46,6 +50,12 @@ function initialTools(): boolean {
 
 export default function PlayWorkspace() {
   const t = useT(messages);
+  const tc = useT(commonMessages);
+  // A small window or a large interface size: the views as a column of named icons, the play controls in a drawer (lib/use-width.ts dockedSides).
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  useFocusTrap(drawerRef, !docked.left && drawerOpen, () => setDrawerOpen(false));
   // Play writes little (a sample journey); its undo has keys but no toolbar.
   useEditHistory("play", {group: t("title")});
   const [view, setViewState] = useState<PlayView | null>(() => (initialTools() ? initialView() : null));
@@ -100,11 +110,11 @@ export default function PlayWorkspace() {
     {id: "saves", icon: Save, label: t("nav.saves"), hint: t("nav.saves.hint")},
   ];
 
-  return (
+  // A view picked in the drawer: the drawer gives way to it.
+  useEffect(() => setDrawerOpen(false), [view]);
+
+  const leftBody = (
     <>
-      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
-        <PanelHeader title={t("title")} />
-        <PanelBody className="flex flex-col">
           <PreviewControl onShowConsole={() => setView("console")} />
           <button
             type="button"
@@ -140,8 +150,42 @@ export default function PlayWorkspace() {
               );
             })}
           </nav>}
-        </PanelBody>
-      </Panel>
+    </>
+  );
+
+  return (
+    <>
+      {docked.left ? (
+        <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
+          <PanelHeader title={t("title")} />
+          <PanelBody className="flex flex-col">{leftBody}</PanelBody>
+        </Panel>
+      ) : (
+        <div className="relative flex shrink-0">
+          <Panel className="w-12 items-center gap-0.5 overflow-y-auto py-1.5 [scrollbar-width:none]" aria-label={t("title")}>
+            <IconButton icon={PanelLeftOpen} label={t("drawer.controls")} side="right" active={drawerOpen} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)} />
+            <div className="my-1 h-px w-6 shrink-0 bg-white/10" />
+            {items.map((item) => (
+              <span key={item.id} className="relative">
+                <IconButton icon={item.icon} label={`${item.label} · ${item.hint}`} side="right" active={view === item.id}
+                  aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} />
+                {item.badge && <span className="pointer-events-none absolute -top-0.5 -right-0.5 scale-75">{item.badge}</span>}
+              </span>
+            ))}
+          </Panel>
+          {drawerOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onMouseDown={() => setDrawerOpen(false)} />
+              <Panel ref={drawerRef} role="dialog" aria-label={t("drawer.controls")} className="glass-strong absolute top-0 bottom-0 left-0 z-40 w-[min(17.5rem,80vw)] shadow-2xl ring-1 ring-white/10">
+                <PanelHeader title={t("title")}>
+                  <IconButton icon={X} label={tc("window.close")} onClick={() => setDrawerOpen(false)} />
+                </PanelHeader>
+                <PanelBody className="flex flex-col">{leftBody}</PanelBody>
+              </Panel>
+            </>
+          )}
+        </div>
+      )}
       {view === null && (
         <Panel className="min-w-0 flex-1">
           <EmptyState icon={MonitorPlay} title={t("placeholder.title")} description={t("placeholder.hint")} />

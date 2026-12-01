@@ -233,6 +233,8 @@ fixed(["PXSTORY1112"], "show requires a character alias", "syntax.requires.show"
 fixed(["PXSTORY1120"], "wait requires a duration", "syntax.requires.wait");
 fixed(["PXSTORY1121"], "set requires a variable and value", "syntax.requires.set",
   [[/^Write \[set name=value\] or \[set name = expression\]$/u, () => ["syntax.requires.setHint"]]]);
+fixed(["PXSTORY1420"], "input needs var= naming a variable", "syntax.input.var");
+fixed(["PXSTORY1421"], "input max must be an integer from 1 to 256", "syntax.input.max");
 
 // Sections, options and text tags ----------------------------------------------------------
 

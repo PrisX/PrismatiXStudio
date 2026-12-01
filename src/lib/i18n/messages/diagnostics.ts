@@ -113,6 +113,8 @@ export const diagnostics = defineMessages({
     "syntax.requires.wait": "[wait] 要寫等待時間",
     "syntax.requires.set": "[set] 要寫變數和值",
     "syntax.requires.setHint": "寫成 [set 名稱=值] 或 [set 名稱 = 運算式]",
+    "syntax.input.var": "[input] 要用 var= 指定存進哪個變數",
+    "syntax.input.max": "[input] 的 max 要是 1 到 256 的整數",
 
     "font.missingGlyphs": "{count} 個字在 {locale} 的字型裡都沒有，遊戲中會顯示成空白方框",
     "font.missingGlyphsHint": "把涵蓋這些字的字型加到這個語言的 fontChain；哪些字列在詳細資訊裡",
@@ -258,6 +260,8 @@ export const diagnostics = defineMessages({
     "syntax.requires.wait": "[wait] needs a duration",
     "syntax.requires.set": "[set] needs a variable and a value",
     "syntax.requires.setHint": "Write [set name=value] or [set name = expression]",
+    "syntax.input.var": "[input] needs var= naming the variable to store it in",
+    "syntax.input.max": "[input] max must be a whole number from 1 to 256",
 
     "font.missingGlyphs": "{count, one {# character has no glyph in any {locale} font and would show as an empty box} other {# characters have no glyph in any {locale} font and would show as empty boxes}}",
     "font.missingGlyphsHint": "Add a font that covers them to this language's fontChain; the details list which characters",

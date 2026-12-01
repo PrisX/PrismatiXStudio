@@ -106,7 +106,9 @@ export function CardFooter({className, children}: {className?: string; children:
   );
 }
 
-export function PanelHeader({title, icon: Icon, children, className, subtitle}: {
+export function PanelHeader({title, icon: Icon, children, className, subtitle, ref}: {
+  /** The header element (a toolbar measuring whether it fits: components/studio/toolbar-overflow.tsx). */
+  ref?: React.Ref<HTMLElement>;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   icon?: LucideIcon;
@@ -114,15 +116,16 @@ export function PanelHeader({title, icon: Icon, children, className, subtitle}: 
   className?: string;
 }) {
   return (
-    <header className={cn("hairline-b flex h-11 shrink-0 items-center gap-2 px-3", className)}>
-      {Icon && <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} />}
+    <header ref={ref} className={cn("hairline-b flex h-11 shrink-0 items-center gap-2 px-3", className)}>
+      {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
       {title !== undefined && (
+        // Narrow: the title and subtitle give way (truncated), never the actions.
         <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
-          {subtitle !== undefined && <span className="truncate text-sm text-muted-foreground">{subtitle}</span>}
+          <h2 className="min-w-[2rem] truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
+          {subtitle !== undefined && <span className="min-w-0 truncate text-sm text-muted-foreground">{subtitle}</span>}
         </div>
       )}
-      <div className="ml-auto flex items-center gap-0.5">{children}</div>
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">{children}</div>
     </header>
   );
 }
@@ -231,25 +234,33 @@ export function EmptyState({icon: Icon, title, description, children, className}
         <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</p>
         {description && <InfoTip label={typeof title === "string" ? title : undefined} side="bottom">{description}</InfoTip>}
       </div>
-      {children && <div className="mt-1 flex flex-wrap items-center justify-center gap-2">{children}</div>}
+      {children && <div className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-2">{children}</div>}
     </div>
   );
 }
 
-export function Section({title, children, defaultOpen = true, actions, className}: {
+export function Section({title, children, defaultOpen = true, open: controlled, onOpenChange, actions, className}: {
   title: React.ReactNode;
   children: React.ReactNode;
   defaultOpen?: boolean;
+  /** Controlled: whether it is open (with onOpenChange). */
+  open?: boolean;
+  onOpenChange?(open: boolean): void;
   actions?: React.ReactNode;
   className?: string;
 }) {
-  const [open, setOpen] = React.useState(defaultOpen);
+  const [own, setOwn] = React.useState(defaultOpen);
+  const open = controlled ?? own;
   return (
     <div className={cn("hairline-b", className)}>
       <div className="flex h-9 items-center gap-1 pr-2 pl-1.5">
         <button
           type="button"
-          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          onClick={() => {
+            setOwn(!open);
+            onOpenChange?.(!open);
+          }}
           className="flex flex-1 items-center gap-1.5 rounded px-1 py-1 text-left text-sm font-semibold text-foreground"
         >
           <ChevronRight className={cn("size-3.5 text-faint-foreground transition-transform duration-150", open && "rotate-90")} strokeWidth={1.75} />
@@ -300,7 +311,8 @@ export function Segmented<T extends string>({value, options, onChange, className
 }) {
   const a11y = useFieldA11y();
   return (
-    <div role="radiogroup" {...a11y} className={cn("inline-flex rounded-md border border-edge-strong bg-surface p-0.5", className)}>
+    // Squeezed into a narrow column (a small window, a large interface size), the options wrap onto a second row instead of spilling out.
+    <div role="radiogroup" {...a11y} className={cn("inline-flex max-w-full flex-wrap rounded-md border border-edge-strong bg-surface p-0.5", className)}>
       {options.map((option) => {
         const selected = option.value === value;
         const Icon = option.icon;

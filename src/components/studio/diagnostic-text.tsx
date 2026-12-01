@@ -11,6 +11,7 @@ import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {syncStoryIds, useProject} from "@/lib/project/store";
 import {wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
+import {diagnosticFamily} from "@/lib/project/diagnostic-family";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
 // the Story editor, Screens, Ship's checks): the message says what is wrong,
@@ -59,7 +60,11 @@ export function diagnosticHint(record: DiagnosticRecord): string | undefined {
 export function diagnosticHeadline(record: DiagnosticRecord): string {
   const wording = wordingOf(record);
   if (wording) return wording.message;
-  if (untranslated(record)) return translate(common, "diag.generic");
+  if (untranslated(record)) {
+    // At least what kind of problem it is, in the author's language (an export's packaging error is not "something here").
+    const family = diagnosticFamily(record.code);
+    return translate(common, family ? `diag.generic.${family}` : "diag.generic");
+  }
   const hint = typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint.trim() : undefined;
   return record.message || hint || record.code || "";
 }

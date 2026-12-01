@@ -9,7 +9,8 @@
 
 import assert from "node:assert/strict";
 import {describe, test} from "node:test";
-import {foldProblems, shownProblemCount, shownProblemTally} from "../../src/lib/project/problem-fold.ts";
+import {foldProblems, followOnCodes, shownProblemCount, shownProblemTally} from "../../src/lib/project/problem-fold.ts";
+import {problemCountsOf} from "../../src/lib/project/diagnostics.ts";
 import {missingAssetCategory, replaceInLine, suggestedReplacement} from "../../src/lib/project/diagnostic-fixes.ts";
 import {wordDiagnostic} from "../../src/lib/project/diagnostic-wording.ts";
 import {folderNameFor, projectIdFor, randomSuffix, slugOf} from "../../src/lib/project/create-flow.ts";
@@ -55,6 +56,29 @@ describe("one mistake, one problem", () => {
     const rows = foldProblems(list).lead.length;
     assert.equal(titleBar, badge);
     assert.equal(badge, rows);
+  });
+
+  test("an error that exists on its own is never folded: a missing label and [input max=999] are two problems everywhere", () => {
+    // The engine's codes for "*start\n[jump target=nowhere]\n[input var=x max=999]\n" (authoring-sdk compileStory).
+    const list = [problem("PXSTORY1118", 2), problem("PXSTORY1421", 3)];
+    const fold = foldProblems(list);
+    assert.deepEqual(fold.lead.map((item) => item.code), ["PXSTORY1118", "PXSTORY1421"]);
+    assert.equal(fold.followers.length, 0);
+    assert.deepEqual(shownProblemTally(list), {errors: 2, warnings: 0, total: 2, folded: 0}, "title bar");
+    assert.equal(shownProblemCount(list), 2, "the editor's badge");
+    assert.equal(problemCountsOf({diagnostics: list})[file.toLowerCase()], 2, "the scene list");
+  });
+
+  test("only the save-identity follow-ons fold (1405, 1408, 1409); 1407, 1420, 1421 and the rest of 14xx stay", () => {
+    assert.deepEqual([...followOnCodes].sort(), ["PXSTORY1405", "PXSTORY1408", "PXSTORY1409"]);
+    for (const code of ["PXSTORY1402", "PXSTORY1403", "PXSTORY1404", "PXSTORY1406", "PXSTORY1407", "PXSTORY1410", "PXSTORY1411", "PXSTORY1420", "PXSTORY1421"]) {
+      const list = [problem("PXSTORY1118", 2), problem(code, 3)];
+      assert.equal(shownProblemCount(list), 2, code);
+      assert.equal(problemCountsOf({diagnostics: list})[file.toLowerCase()], 2, code);
+    }
+    const followers = [problem("PXSTORY1118", 2), problem("PXSTORY1405", 3), problem("PXSTORY1408", 4), problem("PXSTORY1409", 5)];
+    assert.equal(shownProblemCount(followers), 1);
+    assert.equal(problemCountsOf({diagnostics: followers})[file.toLowerCase()], 1, "the scene list agrees with the badge");
   });
 });
 

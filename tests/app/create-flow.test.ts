@@ -35,3 +35,26 @@ test("the sample story is on for a first project, then remembers the last choice
   assert.equal(sampleDefault(3, true), true);
   assert.equal(sampleDefault(3, false), false);
 });
+
+test("Enter in a New project field: the field commits first, then the form submits with that value", async () => {
+  const {submitAfterCommit} = await import("../../src/lib/project/create-flow.ts");
+  // A field that commits on blur into state, and a form whose submit reads the state then in place.
+  let location = "C:/Users/me/Documents/PrismatiX";
+  const typed = "H:/prismatix-wt/tmp/round3-fix/projects";
+  const order: string[] = [];
+  let submittedWith: string | null = null;
+  const field = {blur: () => {
+    order.push("blur");
+    // React applies the commit after the event handler returns, not inside blur().
+    queueMicrotask(() => (location = typed));
+  }};
+  const form = {requestSubmit: () => {
+    order.push("submit");
+    submittedWith = location;
+  }};
+  submitAfterCommit(field, form);
+  assert.deepEqual(order, ["blur"], "nothing is submitted inside the key handler");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(order, ["blur", "submit"]);
+  assert.equal(submittedWith, typed, "the project is made where the dialog says, not in the old location");
+});

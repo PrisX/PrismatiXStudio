@@ -56,6 +56,19 @@ export async function changeRecent(change: (list: RecentProject[]) => RecentProj
   return recentList(next);
 }
 
+/**
+ * The project's name as the window title shows it: with its folder's name
+ * when that differs from the project name ("雨停之後（雨停之後 2）": a restored
+ * copy or a duplicate is told from the original). Case, spaces, "-" and "_"
+ * do not count as a difference ("First Light" in first-light).
+ */
+export function titleWithFolder(name: string, root: string): string {
+  const folder = root.replaceAll("\\", "/").replace(/\/+$/u, "").split("/").pop() ?? "";
+  const plain = (value: string) => value.normalize("NFC").toLowerCase().replace(/[\s_-]+/gu, "");
+  if (!folder || plain(folder) === plain(name)) return name;
+  return /[　-鿿＀-￯]/u.test(name + folder) ? `${name}（${folder}）` : `${name} (${folder})`;
+}
+
 /** A long path cut in the middle ("D:/Games/…/stories/雨停之後"), keeping both ends; whole when it fits. */
 export function middleTruncate(path: string, max: number): string {
   const chars = [...path];

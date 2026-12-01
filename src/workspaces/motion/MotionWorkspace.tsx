@@ -1,7 +1,7 @@
 import * as React from "react";
 import {
   Activity, ArrowLeftRight, Blend, Camera, ChartGantt, Clapperboard, Copy, Diamond, FilePlus2, Maximize2, MoreHorizontal,
-  Move, Palette, PersonStanding, Play, Sparkle, Trash2, UserRoundPlus, WandSparkles, ZoomIn, ZoomOut, type LucideIcon,
+  Move, Palette, PanelLeftOpen, PersonStanding, Play, Sparkle, Trash2, UserRoundPlus, WandSparkles, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -13,7 +13,10 @@ import {motion} from "@/lib/i18n/messages/motion";
 import {addFileAction, historyStep, recordDiskChange, undoLatest, useEditHistory} from "@/lib/project/history";
 import {basename, dirname, useProject} from "@/lib/project/store";
 import {parseMotion, serializeMotion} from "@/lib/motion/model";
-import {NewButton, Panel, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
+import {IconButton, NewButton, Panel, PanelHeader, Pill, SearchInput} from "@/components/studio/primitives";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
+import {useFocusTrap} from "@/lib/focus-trap";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {useMotionT} from "./shared";
 import {clipEditor, motionHistory} from "./history";
@@ -141,7 +144,7 @@ function SubNav<T extends string>({items, value, onChange, label}: {items: {id: 
   );
 }
 
-function Sidebar({onNewClip}: {onNewClip(): void}) {
+function Sidebar({onNewClip, className}: {onNewClip(): void; className?: string}) {
   const t = useMotionT();
   const ui = useMotionUi();
   const files = useMotionFiles();
@@ -166,7 +169,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
   };
 
   return (
-    <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
+    <Panel className={className ?? "w-[13rem] xl:w-[17.5rem] shrink-0"}>
       <PanelHeader icon={Clapperboard} title={t("ws.title")} subtitle={t("ws.subtitle")} />
       <nav className="hairline-b space-y-0.5 p-1.5">
         {sections.map(({id, icon: Icon}) => (
@@ -174,7 +177,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
             key={id}
             type="button"
             onClick={() => ui.setSection(id)}
-            className={cn("flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors",
+            className={cn("flex min-h-9 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors",
               ui.section === id ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
             <Icon className={cn("size-4", ui.section === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
@@ -304,6 +307,12 @@ export default function MotionWorkspace() {
   useReveal();
   const t = useMotionT();
   useEditHistory(motionHistory, {group: t("ws.title"), editor: clipEditor});
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const drawerRef = React.useRef<HTMLDivElement>(null);
+  useFocusTrap(drawerRef, !docked.left && drawerOpen, () => setDrawerOpen(false));
+  // A section or a file picked: the drawer gives way to it.
+  React.useEffect(() => setDrawerOpen(false), [section, clip]);
 
   // A clip that disappeared from disk closes.
   React.useEffect(() => {
@@ -311,8 +320,28 @@ export default function MotionWorkspace() {
   }, [clip, files.clips]);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 gap-2">
-      <Sidebar onNewClip={openNew} />
+    <div className="relative flex min-h-0 min-w-0 flex-1 gap-2">
+      {docked.left ? <Sidebar onNewClip={openNew} /> : (
+        // A small window or a large interface size: the sections as named icons, the full list in a drawer (lib/use-width.ts dockedSides).
+        <>
+          <Panel className="w-12 shrink-0 items-center gap-0.5 overflow-y-auto py-1.5 [scrollbar-width:none]" aria-label={t("ws.title")}>
+            <IconButton icon={PanelLeftOpen} label={t("ws.drawer")} side="right" active={drawerOpen} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(!drawerOpen)} />
+            <div className="my-1 h-px w-6 shrink-0 bg-white/10" />
+            {sections.map(({id, icon}) => (
+              <IconButton key={id} icon={icon} label={t(`section.${id}`)} side="right" active={section === id} aria-current={section === id ? "page" : undefined}
+                onClick={() => useMotionUi.getState().setSection(id)} />
+            ))}
+          </Panel>
+          {drawerOpen && (
+            <>
+              <div className="fixed inset-0 z-30" onMouseDown={() => setDrawerOpen(false)} />
+              <div ref={drawerRef} role="dialog" aria-label={t("ws.drawer")} className="absolute top-0 bottom-0 left-0 z-40 flex">
+                <Sidebar onNewClip={openNew} className="glass-strong w-[min(17.5rem,80vw)] shadow-2xl ring-1 ring-white/10" />
+              </div>
+            </>
+          )}
+        </>
+      )}
       <React.Suspense fallback={<Panel className="flex-1" />}>
         {section === "clips" && (clip ? <ClipEditor /> : <ClipsEmpty clipCount={files.clips.length} />)}
         {section === "actions" && <ActionsLab />}

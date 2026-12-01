@@ -6,6 +6,7 @@ import {helpTasks, searchHelp, type HelpTask} from "@/lib/help-tasks";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {openLibrary} from "@/components/library/store";
+import type {Category} from "@/lib/library/catalog";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {SearchInput} from "@/components/studio/primitives";
 import {openAppDialog, useAppDialogs} from "./AppDialogs";
@@ -14,13 +15,48 @@ import {openAppDialog, useAppDialogs} from "./AppDialogs";
 // about (lib/help-tasks.ts). "Take me there" opens the place and points at
 // the control for a moment. The developer documents are a separate entry.
 
-/** Points at a control for a moment (waits for it to appear after a workspace opens). */
-export function pointAt(selector: string | undefined) {
-  if (!selector) return;
+/** The first of `selectors` that is on screen (drawn, not hidden behind a modal's inert page). */
+function shownTarget(selectors: readonly string[]): {element: HTMLElement; rank: number} | null {
+  for (const [rank, selector] of selectors.entries()) {
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      if (element.getClientRects().length > 0 && !element.closest("[inert], [aria-hidden=true]")) return {element, rank};
+    }
+  }
+  return null;
+}
+
+/** The ⋯ button holding a control a narrow toolbar moved into its menu (`data-help-more="story-insert …"`). */
+function overflowFor(selectors: readonly string[]): HTMLElement | null {
+  for (const selector of selectors) {
+    const id = /data-help=['"]?([\w.-]+)/u.exec(selector)?.[1];
+    if (!id) continue;
+    const more = document.querySelector<HTMLElement>(`[data-help-more~="${id}"]`);
+    if (more && more.getClientRects().length > 0) return more;
+  }
+  return null;
+}
+
+/**
+ * Points at a control for a moment (waits for it to appear after a workspace
+ * opens). Several selectors: the first one shown. A control inside a ⋯ menu
+ * at this width: the menu opens and its entry is pointed at.
+ */
+export function pointAt(selector: string | readonly string[] | undefined) {
+  const selectors = selector === undefined ? [] : typeof selector === "string" ? [selector] : selector;
+  if (selectors.length === 0) return;
   const started = Date.now();
+  let opened = false;
   const tick = () => {
-    const element = document.querySelector<HTMLElement>(selector);
+    const found = shownTarget(selectors);
+    // A fallback (New character) may be drawn before the better target (a character card) has loaded: wait a moment for it.
+    const element = found && (found.rank === 0 || Date.now() - started > 900) ? found.element : null;
     if (!element) {
+      const more = opened || found ? null : overflowFor(selectors);
+      if (more) {
+        opened = true;
+        // Radix menus open on pointer down (a click alone does not open them).
+        more.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, cancelable: true, button: 0, pointerType: "mouse"}));
+      }
       if (Date.now() - started < 2500) setTimeout(tick, 100);
       return;
     }
@@ -39,7 +75,7 @@ export function runHelpTask(task: HelpTask) {
   useAppDialogs.setState({open: null});
   if (task.go.kind === "dialog") openAppDialog(task.go.dialog);
   else if (task.go.kind === "library") {
-    if (hasProject) openLibrary();
+    if (hasProject) openLibrary(task.go.category ? {category: task.go.category as Category} : {});
   } else if (hasProject) useNav.getState().show({workspace: task.go.workspace, item: task.go.item});
   pointAt(task.highlight);
 }

@@ -1,8 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   ChevronFirst, Clapperboard, ExternalLink, Gauge, ListRestart, Maximize2, Minus, Pause, Play, Plus,
-  SkipBack, SkipForward, StepBack, StepForward, TextCursor,
+  PanelRight, SkipBack, SkipForward, StepBack, StepForward, TextCursor,
 } from "lucide-react";
+import {useToolbarFits} from "@/components/studio/toolbar-overflow";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
@@ -33,6 +36,11 @@ const effectKeyframes = `
 
 export function StoryboardView() {
   const t = useT(messages);
+  // Narrow: a shorter toolbar (components/studio/toolbar-overflow.tsx) and the step panel over the stage (lib/use-width.ts dockedSides).
+  const headerRef = useRef<HTMLElement>(null);
+  const fits = useToolbarFits(headerRef);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  const [sideOpen, setSideOpen] = useState(false);
   const {source, loading} = useStoryboardSource();
   const storyIndex = useProject((state) => state.storyIndex);
   const scenesInfo = useProject((state) => state.scenes);
@@ -236,12 +244,12 @@ export function StoryboardView() {
 
   return (
     <>
-      <Panel className="min-w-0 flex-1">
+      <Panel className="relative min-w-0 flex-1">
         <style>{effectKeyframes}</style>
-        <PanelHeader icon={Clapperboard} title={t("board.title")}>
-          <span className="mr-1 text-xs text-faint-foreground">{t("board.from")}</span>
+        <PanelHeader ref={headerRef} icon={Clapperboard} title={t("board.title")}>
+          {fits && <span className="mr-1 text-xs text-faint-foreground">{t("board.from")}</span>}
           <Picker
-            className="w-56"
+            className={fits ? "w-56" : "w-32"}
             value={startValue}
             options={startOptions}
             onCommit={(value) => {
@@ -265,15 +273,20 @@ export function StoryboardView() {
           />
           <ToolbarDivider />
           <PlaybackSettingsButton />
-          <Button
-            size="xs"
-            variant="secondary"
-            className="ml-1"
-            disabled={!step}
-            onClick={() => step && void usePlay.getState().start({at: `${step.sceneId}:${step.line}`})}
-          >
-            <ExternalLink className="size-3" strokeWidth={1.75} /> {t("board.playNative")}
-          </Button>
+          {fits ? (
+            <Button
+              size="xs"
+              variant="secondary"
+              className="ml-1"
+              disabled={!step}
+              onClick={() => step && void usePlay.getState().start({at: `${step.sceneId}:${step.line}`})}
+            >
+              <ExternalLink className="size-3" strokeWidth={1.75} /> {t("board.playNative")}
+            </Button>
+          ) : (
+            <IconButton icon={ExternalLink} label={t("board.playNative")} disabled={!step} onClick={() => step && void usePlay.getState().start({at: `${step.sceneId}:${step.line}`})} />
+          )}
+          {!docked.right && <IconButton icon={PanelRight} label={t("side.step")} active={sideOpen} onClick={() => setSideOpen(!sideOpen)} />}
         </PanelHeader>
 
         <div className="relative min-h-0 flex-1 p-2">
@@ -302,7 +315,8 @@ export function StoryboardView() {
           </div>
         </div>
 
-        <div className="hairline-t flex h-10 shrink-0 items-center gap-0.5 px-2">
+        {/* The controls never shrink; the time, the step count and the line give way (truncated, the count hidden when narrow). */}
+        <div className="hairline-t flex h-10 shrink-0 items-center gap-0.5 px-2 [&>*]:shrink-0">
           <IconButton icon={ChevronFirst} label={t("cmd.home")} shortcut="home" onClick={() => actions.current.home()} />
           <IconButton icon={SkipBack} label={t("cmd.prevLabel")} shortcut="shift+arrowleft" onClick={() => actions.current.prevLabel()} />
           <IconButton icon={StepBack} label={t("cmd.prev")} shortcut="arrowleft" onClick={() => actions.current.prev()} />
@@ -317,14 +331,14 @@ export function StoryboardView() {
           <IconButton icon={StepForward} label={t("cmd.next")} shortcut="arrowright" onClick={() => actions.current.next()} />
           <IconButton icon={SkipForward} label={t("cmd.nextLabel")} shortcut="shift+arrowright" onClick={() => actions.current.nextLabel()} />
           <ToolbarDivider />
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          <span className="!shrink min-w-0 truncate font-mono text-xs text-muted-foreground tabular-nums">
             {formatClock(time)} <span className="text-faint-foreground">/ {formatClock(layout?.total ?? 0)}</span>
           </span>
-          <span className="ml-3 font-mono text-xs text-faint-foreground tabular-nums">
+          <span className={cn("!shrink ml-3 min-w-0 truncate font-mono text-xs text-faint-foreground tabular-nums", !fits && "hidden")}>
             {t("board.step", {current: Math.max(0, current + 1), total: trace?.steps.length ?? 0})}
           </span>
           {step && (
-            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="ml-3 truncate font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
+            <button type="button" onClick={() => openInStory(step.sceneId, step.line)} className="!shrink ml-3 min-w-[2rem] truncate font-mono text-xs text-muted-foreground hover:text-foreground hover:underline">
               {step.sceneId}:{step.line}
             </button>
           )}
@@ -358,8 +372,9 @@ export function StoryboardView() {
             </div>
           )}
         </div>
+        {!docked.right && sideOpen && <StepSidebar overlay trace={trace} current={current} snapshot={snapshot} onSeekStep={userGo} onChoose={choose} />}
       </Panel>
-      <StepSidebar trace={trace} current={current} snapshot={snapshot} onSeekStep={userGo} onChoose={choose} />
+      {docked.right && <StepSidebar trace={trace} current={current} snapshot={snapshot} onSeekStep={userGo} onChoose={choose} />}
     </>
   );
 }

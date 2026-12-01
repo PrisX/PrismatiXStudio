@@ -6,7 +6,7 @@ import {story} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {
-  applyLineStyle, applySelectionStyle, coreRange, lineStyle, percentOf, selectionStyle, type StyleKey, type TextStyle,
+  applyLineStyle, applySelectionStyle, coreRange, hasLineStyle, lineStyle, percentOf, selectionStyle, textStyleOpen, type StyleKey, type TextStyle,
 } from "@/lib/story/text-style";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput} from "@/components/studio/fields";
@@ -23,6 +23,17 @@ import {activeLineHandle, useActiveLine} from "./active-line";
 
 type Scope = "line" | "selection";
 
+/** The author opened the Text style section (kept in the WebView's storage: a layout choice). */
+const expandedKey = "prismatix.story.textStyleOpen";
+
+function readExpanded(): boolean {
+  try {
+    return localStorage.getItem(expandedKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function TextStyleSection({index, sub, text, title, lines}: {
   index: number;
   sub?: number;
@@ -35,6 +46,7 @@ export function TextStyleSection({index, sub, text, title, lines}: {
   const active = useActiveLine((state) => (state.line && state.line.index === index && (state.line.sub ?? 0) === (sub ?? 0) ? state.line : null));
   const editing = useEditor((state) => state.editing !== null && state.editing.index === index && state.editing.target.kind === "text" && (state.editing.target.sub ?? 0) === (sub ?? 0));
   const [preferred, setPreferred] = useState<Scope>("selection");
+  const [expanded, setExpanded] = useState(readExpanded);
   const source = editing && active ? active.text : text;
   const hasSelection = editing && !!active && active.start !== active.end;
   const scope: Scope = hasSelection && preferred === "selection" ? "selection" : "line";
@@ -67,8 +79,19 @@ export function TextStyleSection({index, sub, text, title, lines}: {
   const speed = percentOf(style.speed);
   const disabled = whole.empty;
 
+  // Closed for a plain line; open with a selection, a styled line, or when the author opened it (remembered).
+  const open = textStyleOpen({expanded, selection: hasSelection, styled: hasLineStyle(source)});
+  const setOpen = (next: boolean) => {
+    setExpanded(next);
+    try {
+      localStorage.setItem(expandedKey, next ? "1" : "0");
+    } catch {
+      // Only a convenience.
+    }
+  };
+
   return (
-    <Section title={title ?? t("style.title")}>
+    <Section title={title ?? t("style.title")} open={open} onOpenChange={setOpen}>
       <div
         data-story-keep=""
         className="space-y-2.5"

@@ -42,6 +42,8 @@ export interface Prefs {
   createWithSample?: boolean;
   /** The folder backups were last written to (Back up project…). */
   backupFolder?: string;
+  /** Back up project… includes the version history (.git): the last choice. */
+  backupIncludeGit?: boolean;
 }
 
 export type PrefKey = keyof Prefs;
@@ -145,6 +147,7 @@ function pick(settings: Settings): Prefs {
   if (typeof settings.showSettingKeys === "boolean") prefs.showSettingKeys = settings.showSettingKeys;
   if (typeof settings.createWithSample === "boolean") prefs.createWithSample = settings.createWithSample;
   if (typeof settings.backupFolder === "string") prefs.backupFolder = settings.backupFolder;
+  if (typeof settings.backupIncludeGit === "boolean") prefs.backupIncludeGit = settings.backupIncludeGit;
   return prefs;
 }
 

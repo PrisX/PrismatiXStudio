@@ -14,6 +14,9 @@ import {useScreenContract} from "@/lib/screens/client";
 import {screenId} from "@/lib/gameflow/model";
 import {useStatusText} from "@/components/shell/status-slot";
 import {EmptyState, IconButton, Panel, PanelHeader, ToolbarDivider} from "@/components/studio/primitives";
+import {OverflowItem, OverflowMenu} from "@/components/studio/toolbar-overflow";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {useGameFlowData} from "./data";
 import {useGameflowUi} from "./ui";
 import {gameflowHistory, playGame} from "./actions";
@@ -66,6 +69,11 @@ export default function GameFlowWorkspace() {
   const tl = useT(library);
   const root = useProject((state) => state.root);
   const panelOpen = useGameflowUi((state) => state.panelOpen);
+  // A small window or a large interface size: the inspector opens over the map, closed at first (lib/use-width.ts dockedSides).
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  useEffect(() => {
+    if (!docked.right) useGameflowUi.getState().setPanelOpen(false);
+  }, [docked.right]);
   const {flow, loading} = useGameFlowData();
   const loadContract = useScreenContract((state) => state.load);
   useEffect(() => {
@@ -128,20 +136,33 @@ export default function GameFlowWorkspace() {
 
   return (
     <ReactFlowProvider>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-2">
+      <div className="relative flex min-h-0 min-w-0 flex-1 gap-2">
         <Panel className="min-w-0 flex-1">
           <PanelHeader icon={Waypoints} title={t("title")} subtitle={loading ? t("loading") : t("subtitle", {screens, edges: flow.edges.length})}>
             <HistoryButtons history={history} />
             <ToolbarDivider />
             <IconButton icon={FilePlus2} label={t("toolbar.newScreen")} shortcut="n" onClick={newScreen} />
-            <IconButton icon={Sparkles} label={t("toolbar.addSplash")} onClick={addSplash} />
-            <IconButton icon={Library} label={tl("title")} onClick={() => openLibrary({category: "sets", scope: gameflowHistory})} />
-            <ToolbarDivider />
-            <IconButton icon={LayoutGrid} label={t("toolbar.autoLayout")} shortcut="shift+l" onClick={() => useGameflowUi.getState().canvas?.autoLayout()} />
-            <IconButton icon={Maximize} label={t("toolbar.fit")} shortcut="f" onClick={() => useGameflowUi.getState().canvas?.fit()} />
+            {/* Narrow: the less used actions fold into ⋯ (components/studio/toolbar-overflow.tsx). */}
+            {docked.left && (
+              <>
+                <IconButton icon={Sparkles} label={t("toolbar.addSplash")} onClick={addSplash} />
+                <IconButton icon={Library} label={tl("title")} onClick={() => openLibrary({category: "sets", scope: gameflowHistory})} />
+                <ToolbarDivider />
+                <IconButton icon={LayoutGrid} label={t("toolbar.autoLayout")} shortcut="shift+l" onClick={() => useGameflowUi.getState().canvas?.autoLayout()} />
+                <IconButton icon={Maximize} label={t("toolbar.fit")} shortcut="f" onClick={() => useGameflowUi.getState().canvas?.fit()} />
+              </>
+            )}
             <IconButton icon={Play} label={t("inspector.playGame")} shortcut="f5" onClick={playGame} />
             <ToolbarDivider />
             <IconButton icon={PanelRight} label={t("toolbar.panel")} onClick={() => useGameflowUi.getState().setPanelOpen(!panelOpen)} active={panelOpen} />
+            {!docked.left && (
+              <OverflowMenu>
+                <OverflowItem icon={Sparkles} label={t("toolbar.addSplash")} onSelect={addSplash} />
+                <OverflowItem icon={Library} label={tl("title")} onSelect={() => openLibrary({category: "sets", scope: gameflowHistory})} />
+                <OverflowItem icon={LayoutGrid} label={t("toolbar.autoLayout")} shortcut="shift+l" onSelect={() => useGameflowUi.getState().canvas?.autoLayout()} />
+                <OverflowItem icon={Maximize} label={t("toolbar.fit")} shortcut="f" onSelect={() => useGameflowUi.getState().canvas?.fit()} />
+              </OverflowMenu>
+            )}
           </PanelHeader>
           <Legend />
           <div className="relative flex min-h-0 flex-1">
@@ -150,7 +171,7 @@ export default function GameFlowWorkspace() {
           </div>
         </Panel>
         {panelOpen && (
-          <Panel className="w-[16.25rem] xl:w-[20rem] shrink-0">
+          <Panel className={docked.right ? "w-[16.25rem] xl:w-[20rem] shrink-0" : "glass-strong absolute top-0 right-0 bottom-0 z-30 w-[min(20rem,90%)] shadow-2xl ring-1 ring-white/10"}>
             <PanelHeader title={t("toolbar.panel")} />
             <Inspector flow={flow} />
           </Panel>

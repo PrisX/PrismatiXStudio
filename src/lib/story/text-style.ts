@@ -1,4 +1,4 @@
-import {tokenizeMarkup, type InlineTagName} from "./markup";
+import {tokenizeMarkup, type InlineTagName} from "./markup.ts";
 
 // Whole-line and selection text styles over the inline markup: colour, size,
 // reveal speed, bold, italic and no-wait. A style "applies to the whole line"
@@ -240,4 +240,20 @@ export function percentOf(value: string | undefined): {amount: number; unit: "%"
   if (percent) return {amount: Number(percent[1]), unit: "%"};
   if (/^\d+$/u.test(value.trim())) return {amount: Number(value.trim()), unit: "px"};
   return undefined;
+}
+
+/** Whether a line carries any style of its own (on the whole line, or on part of it). */
+export function hasLineStyle(text: string): boolean {
+  const {style, partial} = lineStyle(text);
+  return partial > 0 || Object.values(style).some((value) => value !== undefined && value !== false);
+}
+
+/**
+ * Whether the Details panel's Text style section is open: a plain line keeps it
+ * closed, so a dialogue line's details are its speaker; it opens while text is
+ * selected in the line, when the line already has a style, or when the author
+ * opened it (remembered).
+ */
+export function textStyleOpen(state: {expanded: boolean; selection: boolean; styled: boolean}): boolean {
+  return state.expanded || state.selection || state.styled;
 }

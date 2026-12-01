@@ -267,11 +267,29 @@ export function earlyFileUrls(): number {
   return earlyUrls;
 }
 
+/** What project.backup wrote (bridge/backup.ts). */
+export interface BackupResult {
+  path: string;
+  files: number;
+  bytes: number;
+  skippedLinks: string[];
+  /** Files that could not be read (locked, gone): the backup is incomplete without them. */
+  skipped: {name: string; reason: string}[];
+  incomplete: boolean;
+  /** Key-like files a full backup holds. */
+  secrets: string[];
+  /** What a copy to share left out. */
+  leftOut: string[];
+}
+
 export class BridgeError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  /** Details a refusal carries (names, sizes), when the bridge sent any. */
+  data?: Record<string, unknown>;
+  constructor(code: string, message: string, data?: Record<string, unknown>) {
     super(message);
     this.code = code;
+    if (data) this.data = data;
   }
 }
 
@@ -312,11 +330,11 @@ export async function call<T = unknown>(method: string, params?: unknown): Promi
     throw error;
   }
   if (!response.ok) throw await failure(response);
-  const body = (await response.json()) as {result?: T; error?: {code: string; message: string}};
+  const body = (await response.json()) as {result?: T; error?: {code: string; message: string; data?: Record<string, unknown>}};
   if (body.error) {
     // Project code that may not run yet (lib/project/trust.ts says so, once).
     if (body.error.code === "untrusted") for (const listener of untrustedListeners) listener();
-    throw new BridgeError(body.error.code, body.error.message);
+    throw new BridgeError(body.error.code, body.error.message, body.error.data);
   }
   remember(method, params, body.result);
   return (processMethods.has(method) ? withPageIds(method, body.result, of) : body.result) as T;
@@ -605,12 +623,17 @@ export const project = {
     if (id === null) return {removed: false};
     return call<{removed: boolean}>("project.discardCreated", {processId: id});
   },
-  /** Writes `root` as one dated zip into `folder` (bridge/backup.ts). */
-  backup: (root: string, folder: string, name: string, excludes: string[] = []) =>
-    call<{path: string; files: number; bytes: number; skippedLinks: string[]}>("project.backup", {root, folder, project: name, excludes}),
-  /** Unpacks a backup into a new folder `name` under `parent`; `identity` only for a backup this Studio made. */
-  restore: (zip: string, parent: string, name: string) =>
-    call<{root: string; files: number; madeHere: boolean; project: string | null; identity: ProjectIdentity | null}>("project.restore", {zip, parent, name}),
+  /**
+   * Writes `root` as one dated zip into `folder` (bridge/backup.ts): "full"
+   * for the author, "share" to give to others. `job` lets cancelBackup stop it.
+   */
+  backup: (root: string, folder: string, name: string, options: {kind?: "full" | "share"; includeGit?: boolean; fileLabel?: string; job?: string; excludes?: string[]} = {}) =>
+    call<BackupResult>("project.backup", {root, folder, project: name, ...options}),
+  /** Unpacks a backup into a new folder `name` under `parent`; `trust` and `identity` only for a zip this Studio wrote from a trusted project. */
+  restore: (zip: string, parent: string, name: string, options: {encoding?: string; job?: string} = {}) =>
+    call<{root: string; files: number; trust: {engine: "project" | "bundled"} | null; incomplete: boolean; project: string | null; identity: ProjectIdentity | null}>("project.restore", {zip, parent, name, ...options}),
+  /** Stops the backup or restore started with `job`; what it wrote so far is removed. */
+  cancelBackup: (job: string) => call<{cancelled: boolean}>("project.cancelBackup", {job}),
   /** Whether the project holds code the Studio would run, and whether the author trusted it (bridge/trust.ts). */
   trustState: (root: string, options: {fresh?: boolean} = {}) => call<ProjectTrustInfo>("project.trustState", {root, ...options}),
   /** The identity of the folder a create run (page process id) made; null when it was there before. */

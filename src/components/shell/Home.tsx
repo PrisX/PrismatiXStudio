@@ -16,7 +16,7 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault} from "@/lib/project/create-flow";
+import {createArgs, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit} from "@/lib/project/create-flow";
 import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
@@ -337,9 +337,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
             event.preventDefault();
             if (!busy && effectiveId) void create();
           }}
-          // The fields blur on Enter, which swallows the form's own submit.
+          // The fields blur on Enter, which swallows the form's own submit; the field commits first,
+          // then the form submits with that value (never the one it had before).
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !isImeKey(event) && (event.target as HTMLElement).tagName === "INPUT") event.currentTarget.requestSubmit();
+            if (event.key !== "Enter" || isImeKey(event) || (event.target as HTMLElement).tagName !== "INPUT") return;
+            event.preventDefault();
+            submitAfterCommit(event.target as HTMLInputElement, event.currentTarget);
           }}
         >
           <Field label={t("create.name")} className="grid-cols-[7.5rem_minmax(0,1fr)]">
@@ -418,7 +421,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
               <Field label={t("create.location")} className="grid-cols-[7rem_minmax(0,1fr)] items-start">
                 <div className="space-y-1">
                   <div className="flex gap-1.5">
-                    <TextInput value={location} mono onCommit={setLocation} />
+                    <TextInput value={location} mono live onCommit={setLocation} />
                     {isTauri() && (
                       <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
                         const picked = await pickFolder(t("create.location"));

@@ -1,5 +1,5 @@
 import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from "react";
-import {Archive, ArchiveRestore, Lightbulb, BookOpen, Bug, CircleArrowUp, Compass, Database, Gift, GraduationCap, Info, Keyboard, Languages, LayoutGrid, Library, Loader2, Maximize, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {Archive, ArchiveRestore, Share2, Lightbulb, BookOpen, Bug, CircleArrowUp, Compass, Database, Gift, GraduationCap, Info, Keyboard, Languages, LayoutGrid, Library, Loader2, Maximize, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {cn} from "@/lib/utils";
@@ -21,6 +21,7 @@ import {registerUndoElsewhere} from "@/lib/project/undo-hint";
 import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
 import {basename, useProject} from "@/lib/project/store";
+import {titleWithFolder} from "@/lib/project/recent";
 import {checkProject} from "@/lib/engine-missing";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {isTauri, platform} from "@/lib/host/native";
@@ -117,6 +118,8 @@ function AppCommands() {
       enabled: () => root !== null, run: () => openAppDialog("backup")},
     {id: "project.restore", title: ta("restore.menu"), icon: ArchiveRestore, keywords: "restore backup zip 還原 備份", group: t("palette.group.general"),
       run: () => openAppDialog("restore")},
+    {id: "project.shareCopy", title: ta("share.menu"), icon: Share2, keywords: "share export copy zip 分享 匯出 副本", group: t("palette.group.general"),
+      enabled: () => root !== null, run: () => openAppDialog("share")},
     {id: "help.shortcuts", title: th("shortcuts"), icon: Keyboard, shortcut: "f1", allowInInput: true, group: t("palette.group.general"),
       run: () => useHelp.getState().setCheatsheetOpen(true)},
     {id: "help.shortcuts.question", title: th("shortcuts"), shortcut: "shift+?", hidden: true, group: t("palette.group.general"),
@@ -340,7 +343,8 @@ export default function App() {
     };
   }, []);
   // The taskbar, Alt+Tab and the Dock name the open project.
-  const projectName = useProject((state) => (state.root ? state.manifest?.name ?? basename(state.root) : null));
+  // With its folder's name when that differs (a restored copy is told from the original).
+  const projectName = useProject((state) => (state.root ? titleWithFolder(state.manifest?.name ?? basename(state.root), state.root) : null));
   useEffect(() => void setWindowTitle(projectName), [projectName]);
   // The macOS app menu's About, Settings and Help open the Studio's own.
   useEffect(() => {

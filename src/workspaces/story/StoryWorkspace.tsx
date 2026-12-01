@@ -2,7 +2,8 @@ import {useUiScale} from "@/lib/ui-scale";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {FilePlus2, FolderOpen, GraduationCap, PenLine, Plus, X} from "lucide-react";
 import {useWidth} from "@/lib/use-width";
-import {hasDetails, rightColumnWidth, sizeClass} from "@/lib/story/layout";
+import {useFocusTrap} from "@/lib/focus-trap";
+import {floatingStageDock, floatingStageInset, floatingStageWidth, hasDetails, rightColumnWidth, sizeClass} from "@/lib/story/layout";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
@@ -24,6 +25,8 @@ import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
 import {Inspector, StagePreview} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
+import {readRecent, withRecent} from "@/lib/story/scene-switch";
+import type {SceneSwitch} from "./SceneSwitcher";
 import {stopPreview} from "./media";
 import {TutorialOffer, TutorialPanel} from "./TutorialPanel";
 import {WriteHint} from "./WriteHint";
@@ -108,6 +111,7 @@ export default function StoryWorkspace() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 280));
   const pendingReveal = useRef<{line?: number; label?: string; edit?: boolean} | null>(null);
+  const overlayRef = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const width = useWidth(frame);
   // Size classes are in 100 % pixels: at 150 % a 1280 window is a compact one.
@@ -144,6 +148,28 @@ export default function StoryWorkspace() {
     useEditor.setState({navOverlay: false});
     if (root) writeValue(storageKey(root), next);
   }, [root]);
+
+  // The scene switcher behind the scene name (SceneSwitcher.tsx): every scene and Story file, recent first.
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!root) return;
+    let stored: string[] = [];
+    try {
+      stored = readRecent(localStorage.getItem(`prismatix.story.recent:${root}`));
+    } catch {
+      stored = [];
+    }
+    const next = path ? withRecent(stored, path) : stored;
+    setRecent(next);
+    if (path) writeValue(`prismatix.story.recent:${root}`, JSON.stringify(next));
+  }, [root, path]);
+  const switcher = useMemo<SceneSwitch>(() => {
+    const listed = scenes.map((item) => ({path: scenePath(item, locale), title: item.title}));
+    const known = new Set(scenes.flatMap((item) => [item.path, ...Object.values(item.sources)]).map((item) => item.toLowerCase()));
+    const others = storyFiles.filter((file) => !known.has(file.path.toLowerCase()))
+      .map((file) => ({path: file.path, title: file.path.split("/").slice(-2).join("/")}));
+    return {scenes: [...listed, ...others], recent, onOpen: open, onNewScene: () => setNewScene(true)};
+  }, [scenes, storyFiles, locale, recent, open]);
 
   // First scene to show: the last one opened here, else the entry scene, else the first.
   useEffect(() => {
@@ -232,8 +258,15 @@ export default function StoryWorkspace() {
   const focusedBlock = doc && doc.path === path ? doc.model.blocks[focus] : undefined;
   const details = hasScene && !drafting && hasDetails(focusedBlock, multi);
   const showsRight = hasScene && rightOn && !compact;
+  // Compact: the stage floats beside the writing column (which keeps out of its strip) or docks above it.
+  const stageDock = compact && rightOn && width > 0 ? floatingStageDock(width, scale) : null;
+  // A narrow or short window: the tutorial offer is one small row, so the outline keeps its room.
+  const offerChip = compact || (typeof window !== "undefined" && window.innerHeight / scale < 640);
   const rightWidth = Math.round(rightColumnWidth(width / scale) * scale);
   const sidebarWidth = tutorialOpen ? Math.max(300, navWidth) : Math.min(navWidth, Math.max(220, Math.round(width * 0.2)));
+  // The scene list over the rail: focus goes in, Tab stays in, Esc closes it and returns to the toggle (lib/focus-trap.ts).
+  const overlayShown = navOverlay && !showsPinned && !(tutorialOpen && !compact);
+  useFocusTrap(overlayRef, overlayShown, () => useEditor.setState({navOverlay: false}));
 
   const navigator = (overlay: boolean) => (
     <Navigator
@@ -265,7 +298,7 @@ export default function StoryWorkspace() {
         <>
           <Panel style={{width: sidebarWidth}} className="shrink-0">
             {navigator(false)}
-            <TutorialOffer />
+            <TutorialOffer chip={offerChip} />
           </Panel>
           <Gutter onDrag={(delta) => setNavWidth((current) => {
             const next = Math.max(200, Math.min(420, current + delta));
@@ -285,15 +318,18 @@ export default function StoryWorkspace() {
       ) : null}
 
       {/* The scene list as an overlay over the rail (or, compact, over the column). */}
-      {navOverlay && !showsPinned && !(tutorialOpen && !compact) && (
+      {overlayShown && (
         <>
           <div className="absolute inset-0 z-30" onMouseDown={() => useEditor.setState({navOverlay: false})} />
           <Panel
+            ref={overlayRef}
+            role="dialog"
+            aria-label={t("nav.title")}
             style={{width: Math.min(320, Math.max(260, width - 48))}}
             className="glass-strong absolute top-0 bottom-0 left-0 z-40 shrink-0 shadow-2xl ring-1 ring-white/10"
           >
             {navigator(true)}
-            <TutorialOffer />
+            <TutorialOffer chip={offerChip} />
           </Panel>
         </>
       )}
@@ -319,9 +355,19 @@ export default function StoryWorkspace() {
             {/* Block and source modes alike: autosave waits while the file conflicts. */}
             <ConflictBanner path={path} />
             <WriteHint />
-            <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
-            {compact && rightOn && (
-              <div className="pointer-events-none absolute right-3 bottom-3 z-20 w-[min(232px,40%)]">
+            <BlockEditor
+              key={path}
+              path={path}
+              text={text}
+              scene={scene}
+              loading={handle.loading}
+              error={handle.error}
+              reserveRight={stageDock?.place === "side" ? stageDock.reserve : 0}
+              above={stageDock?.place === "top" ? <StagePreview path={path} strip /> : undefined}
+              switcher={switcher}
+            />
+            {stageDock?.place === "side" && (
+              <div className="pointer-events-none absolute z-20" style={{right: floatingStageInset, bottom: floatingStageInset, width: floatingStageWidth}}>
                 <div className="pointer-events-auto overflow-hidden rounded-lg shadow-2xl ring-1 ring-white/12">
                   <StagePreview path={path} floating />
                 </div>

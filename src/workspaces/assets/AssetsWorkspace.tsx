@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {
-  BookMarked, CircleAlert, FolderInput, ClipboardCopy, CopyPlus, Download, FolderPlus, FolderSearch, LayoutGrid, Loader2, PackagePlus, Pencil, RefreshCw, Search, Settings2, Trash2,
+  BookMarked, CircleAlert, FolderInput, ClipboardCopy, CopyPlus, Download, FolderPlus, FolderSearch, LayoutGrid, Loader2, PackagePlus, Pencil, RefreshCw, Search, Settings2, Trash2, X,
 } from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
@@ -19,7 +19,11 @@ import {usePreviewPlayer} from "@/lib/assets/audio";
 import {useAssetScan} from "@/lib/assets/scan";
 import {useAssetTags} from "@/lib/assets/tags";
 import {useStatusText} from "@/components/shell/status-slot";
-import {Panel} from "@/components/studio/primitives";
+import {IconButton, Panel} from "@/components/studio/primitives";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
+import {useFocusTrap} from "@/lib/focus-trap";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {
   addToCatalog, assetsHistory, copyText, duplicateKeys, relOf, requestDelete, revealKey, snippetFor, useAssetDialogs,
 } from "./actions";
@@ -226,6 +230,14 @@ export default function AssetsWorkspace() {
     [model, selected, selectedBytes, scanStatus, scanProgress, t],
   );
 
+  const tc = useT(commonMessages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  // Narrow: a new selection opens the inspector over the browser.
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const inspectorRef = useRef<HTMLElement>(null);
+  useEffect(() => setInspectorOpen(selected.size > 0), [selected]);
+  useFocusTrap(inspectorRef, !docked.right && inspectorOpen && selected.size > 0, () => setInspectorOpen(false));
+
   if (!model) {
     return (
       <Panel className="flex-1 items-center justify-center">
@@ -235,9 +247,10 @@ export default function AssetsWorkspace() {
   }
 
   const browserDrop = !isTauri();
+  const inspectorShown = inspectorOpen && selected.size > 0;
   return (
     <AssetsProvider value={model}>
-      <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
+      <Panel className={docked.left ? "w-[13rem] xl:w-[17.5rem] shrink-0" : "w-[11rem] shrink-0"}>
         <Sidebar />
       </Panel>
       <Panel
@@ -269,10 +282,19 @@ export default function AssetsWorkspace() {
           <Browser />
         </div>
         {dropping && <DropOverlay folder={dropping.folder} />}
+        {/* Narrow: the inspector opens over the browser when something is selected; Esc or × closes it (lib/use-width.ts dockedSides). */}
+        {!docked.right && inspectorShown && (
+          <Panel ref={inspectorRef} role="dialog" aria-label={t("inspector.title")} className="glass-strong absolute top-0 right-0 bottom-0 z-40 w-[min(18.75rem,92%)] shadow-2xl ring-1 ring-white/10">
+            <div className="flex shrink-0 justify-end px-1.5 pt-1.5"><IconButton icon={X} label={tc("window.close")} onClick={() => setInspectorOpen(false)} /></div>
+            <Inspector />
+          </Panel>
+        )}
       </Panel>
-      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
-        <Inspector />
-      </Panel>
+      {docked.right && (
+        <Panel className="w-[16.25rem] xl:w-80 shrink-0">
+          <Inspector />
+        </Panel>
+      )}
       <AssetDialogs />
       {importRequest && <ImportDialog key={JSON.stringify(importRequest.paths ?? importRequest.files.length)} request={importRequest} />}
       {extensionImport && <ExtensionImportDialog key={extensionImport.importer} qualifiedId={extensionImport.importer} picked={extensionImport.picked} />}

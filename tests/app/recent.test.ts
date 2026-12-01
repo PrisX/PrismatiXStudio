@@ -37,3 +37,11 @@ test("broken entries in the settings are skipped", () => {
   assert.deepEqual(recentList({recentProjects: [null, {root: "/x"}, {root: "/y", name: "y", opened: 1}]}).map((entry) => entry.root), ["/y"]);
   assert.deepEqual(recentList({recentProjects: "no"}), []);
 });
+
+test("the window title names the folder when it differs from the project (a restored copy)", async () => {
+  const {titleWithFolder} = await import("../../src/lib/project/recent.ts");
+  assert.equal(titleWithFolder("雨停之後", "D:/Games/雨停之後"), "雨停之後");
+  assert.equal(titleWithFolder("雨停之後", "D:/Games/雨停之後 2"), "雨停之後（雨停之後 2）");
+  assert.equal(titleWithFolder("First Light", "D:/Games/first-light"), "First Light", "case, spaces and - do not count");
+  assert.equal(titleWithFolder("First Light", "D:/Games/First Light 2/"), "First Light (First Light 2)");
+});

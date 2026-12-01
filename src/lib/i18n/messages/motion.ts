@@ -6,6 +6,7 @@ export const motion = defineMessages({
   zh: {
     "ws.title": "演出",
     "ws.subtitle": "動畫、轉場與特效",
+    "ws.drawer": "清單與檔案",
     "section.clips": "動態片段",
     "section.clips.hint": ".pxmotion 圖層動畫",
     "section.actions": "角色動作",
@@ -540,6 +541,7 @@ export const motion = defineMessages({
   en: {
     "ws.title": "Motion",
     "ws.subtitle": "Animation, transitions and effects",
+    "ws.drawer": "Lists and files",
     "section.clips": "Motion clips",
     "section.clips.hint": ".pxmotion layer animation",
     "section.actions": "Character actions",

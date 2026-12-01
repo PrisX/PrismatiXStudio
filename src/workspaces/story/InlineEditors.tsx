@@ -6,14 +6,39 @@ import {paramLabel, story} from "@/lib/i18n/messages/story";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam} from "@/lib/story/edit";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {newLabelUnavailable} from "@/lib/story/new-label";
 import {moveHighlight} from "@/lib/story/picker-keys";
 import {moreParams, neighbourStop, type ParamStop} from "@/lib/story/tab-stops";
 import type {BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, LabelBlock, StoryBlock} from "@/lib/story/model";
 import {withChanges} from "@/lib/story/parse";
 import {
-  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, registerFlush, setParam,
-  startEdit, stopEdit, useEditor, type Editing, type OptionField,
+  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, noteAddedOption, optionPlaceholders,
+  registerFlush, setParam, startEdit, stopEdit, useEditor, type Editing, type OptionField,
 } from "./controller";
+import {dropsOption, focusDestination, type FocusTarget, type OptionExit} from "@/lib/story/option-exit";
+
+/** What the element focus went to is, for the option fields (lib/story/option-exit.ts). */
+function focusTargetOf(element: Element | null): FocusTarget | null {
+  if (!element) return null;
+  const row = element.closest("[data-row]")?.getAttribute("data-row");
+  return {
+    overlay: element.closest("[data-story-keep], [data-radix-popper-content-wrapper], [role=menu], [role=listbox], [role=dialog]") !== null,
+    row: row === undefined || row === null ? null : Number(row),
+    details: element.closest("[data-story-details]") !== null,
+    surface: element.closest("[data-story-surface]") !== null,
+  };
+}
+
+// The element last pressed (a click on something that takes no focus blurs a field with no related target).
+let pressed: {element: Element; at: number} | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (event) => {
+    if (event.target instanceof Element) pressed = {element: event.target, at: performance.now()};
+  }, true);
+}
+function recentPointerTarget(): Element | null {
+  return pressed && performance.now() - pressed.at < 1000 ? pressed.element : null;
+}
 
 /** The target picker's "+ New label" row: its value is this and the typed name. */
 const newLabelPrefix = "+new-label:";
@@ -86,7 +111,8 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
   className?: string;
   prefix?: ReactNode;
   picker?: PickerBehavior;
-  onFinish(value: string, how: Finish): void;
+  /** `related`: on "blur", the element focus went to (null when none did). */
+  onFinish(value: string, how: Finish, related?: Element | null): void;
   /** A suggestion was taken; apply it at once. Returning true means it also moved on (the field is done). */
   onAccept?(value: string): boolean | void;
   /** Suggestions complete the word being typed (conditions) instead of replacing the value. */
@@ -150,10 +176,10 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
     }
   }), [initial, onFinish]);
 
-  const finish = (how: Finish) => {
+  const finish = (how: Finish, related?: Element | null) => {
     if (done.current) return;
     done.current = true;
-    onFinish(valueRef.current, how);
+    onFinish(valueRef.current, how, related);
   };
 
   const setTo = (next: string) => {
@@ -206,7 +232,9 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
         }}
         onBlur={(event) => {
           if (keepsFocus(event.relatedTarget)) return;
-          finish("blur");
+          // The window lost focus (alt-tab): the field stays as it is and gets focus back with the window.
+          if (!document.hasFocus()) return;
+          finish("blur", event.relatedTarget instanceof Element ? event.relatedTarget : null);
         }}
         onKeyDown={(event) => {
           if (isImeKey(event)) return;
@@ -537,7 +565,9 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
   const option = block.items[sub]?.option;
   const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
   const {suggestions, picker: basePicker} = useOptionPicker(field);
-  // The target field offers, first, to make the label that does not exist yet ("+ New label 'umbrella'").
+  // The target field offers, first, to make the label that does not exist yet ("+ New label 'umbrella'"),
+  // except where a new label would have to go inside an [if]: one line says why instead.
+  const unavailable = field === "target" && doc ? newLabelUnavailable(doc.model, index, sub) : null;
   const picker = useMemo<PickerBehavior>(() => field !== "target" ? basePicker : {
     ...basePicker,
     choices: (typed) => {
@@ -546,17 +576,23 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
         : suggestions.map((item) => ({item, score: Math.max(fuzzyScore(name, item.value), fuzzyScore(name, item.keywords ?? ""))}))
           .filter((entry) => entry.score >= 0).sort((a, b) => b.score - a.score).map((entry) => entry.item);
       const exists = suggestions.some((item) => item.value === name || item.value.split(" ")[0] === name);
-      if (!name || exists || /\s|scene=/u.test(name)) return base;
+      if (!name || exists || /\s|scene=/u.test(name) || unavailable) return base;
       return [{value: `${newLabelPrefix}${name}`, label: <span className="text-cat-flow">{t("option.newLabel", {name})}</span>}, ...base];
     },
-  }, [basePicker, field, suggestions, t]);
+    footer: (value, active) => {
+      const name = value.trim();
+      const exists = suggestions.some((item) => item.value === name || item.value.split(" ")[0] === name);
+      if (unavailable && name && !exists && !/\s|scene=/u.test(name)) return <Hint tone="warning">{t("option.newLabelInsideIf")}</Hint>;
+      return basePicker.footer?.(value, active) ?? null;
+    },
+  }, [basePicker, field, suggestions, t, unavailable]);
   if (!option) return null;
   const subs = block.items.flatMap((item, at) => (item.option ? [at] : []));
   const order = subs.indexOf(sub);
   const go = (at: number, to: OptionField) => startEdit(index, {kind: "option", sub: at, field: to}, to === "text" ? "all" : "end", editing.fresh);
   const initial = field === "text" ? option.text : field === "target" ? option.target : option.condition ?? "";
 
-  const onFinish = (value: string, how: Finish) => {
+  const onFinish = (value: string, how: Finish, related?: Element | null) => {
     const trimmed = value.trim();
     let items = block.items;
     const change = field === "text" ? (trimmed ? {text: trimmed} : null) : field === "target" ? {target: trimmed} : {condition: trimmed || null};
@@ -565,18 +601,17 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       commitBlock(index, withChanges(block, {items}));
     }
     const step = optionFields.indexOf(field);
-    // An option left without text of its own and without a target (the one Enter adds after the last) is
-    // dropped when the author leaves it: it is never kept as a half-written option.
-    const textNow = field === "text" ? trimmed : option.text.trim();
-    const targetNow = field === "target" ? trimmed : option.target.trim();
-    const unwritten = (textNow === "" || textNow === t("insert.newOption")) && targetNow === "";
-    const leavesOption = how === "escape" || how === "blur" || how === "up" || how === "down" ||
-      (how === "backtab" && step === 0) || (how === "tab" && step === optionFields.length - 1);
-    if (unwritten && leavesOption && subs.length > 1) {
+    // An option with no text of its own, no target and no condition (the one Enter adds after the last)
+    // is dropped when the author leaves the choice (another row, Esc, the keys walking out of it); focus
+    // going to the details panel, a picker or menu, or another window keeps it (lib/story/option-exit.ts).
+    const now = {...option, ...(change ?? (field === "text" ? {text: ""} : {}))};
+    const exit: OptionExit = how === "blur"
+      ? {by: "focus", to: focusDestination({documentFocused: document.hasFocus(), target: focusTargetOf(related ?? recentPointerTarget()), choiceRow: index, selectedRow: useEditor.getState().focus})}
+      : {by: "key", key: how, leavesChoice: how === "escape" || (how === "up" && order === 0) || (how === "down" && order === subs.length - 1) ||
+          (how === "backtab" && step === 0 && order === 0) || (how === "tab" && step === optionFields.length - 1 && order === subs.length - 1)};
+    if ((how !== "enter") && dropsOption(exit, now, optionPlaceholders, subs.length)) {
       commitBlock(index, withChanges(block, {items: block.items.filter((_, at) => at !== sub)}));
-      const other = how === "up" ? subs[order - 1] : how === "down" ? subs[order + 1] : undefined;
-      if (other !== undefined) go(other > sub ? other - 1 : other, field);
-      else leaveField(how === "blur" || how === "escape" ? how : "escape", index);
+      leaveField(how === "blur" || how === "escape" || how === "up" || how === "down" ? how : "escape", index);
       return;
     }
     if (how === "tab") {
@@ -617,7 +652,10 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
     }
     // A new option after the last one; its target is asked for next.
     const fresh = withChanges(block, {items: [...items, {option: {text: t("insert.newOption"), target: "", condition: null}}]});
-    if (doc?.model.blocks[index]?.kind === "choice") commitLines(index, fresh.lines);
+    if (doc?.model.blocks[index]?.kind === "choice") {
+      commitLines(index, fresh.lines);
+      noteAddedOption(index);
+    }
     go(items.length, "text");
   };
 

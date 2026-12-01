@@ -33,7 +33,9 @@ import {
   setAfterStoryEnd, splashes,
 } from "../actions";
 import {connectRowTo, resetRow, rowOf, setRowTarget, targetOfNode, targetOptions} from "../connect";
-import {estimateHeight, nodeTypes, nodeWidth, type CardFlowNode} from "./nodes";
+import {estimateHeight, nodeTypes, nodeWidthOf, type CardFlowNode} from "./nodes";
+import {useUiScale} from "@/lib/ui-scale";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {edgeTypes, markerColor, type NavFlowEdge} from "./edges";
 import {CanvasMenu, type CanvasOps, type MenuTarget} from "./menus";
 
@@ -114,27 +116,46 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
   const fitted = useRef(false);
   const autoFit = useRef(false);
 
-  // Re-run the automatic layout only when the structure changes.
+  const scale = useUiScale((state) => state.scale);
+  const docked = dockedSides(useViewportWidth(), scale);
+  // Re-run the automatic layout only when the structure (or the interface size) changes.
   const structure = useMemo(
-    () => `${flow.nodes.map((node) => `${node.id}:${estimateHeight(node)}`).join(",")}|${flow.edges.map((edge) => `${edge.source}>${edge.target}`).join(",")}`,
-    [flow],
+    () => `${scale}|${flow.nodes.map((node) => `${node.id}:${estimateHeight(node, scale)}`).join(",")}|${flow.edges.map((edge) => `${edge.source}>${edge.target}`).join(",")}`,
+    [flow, scale],
   );
-  const auto = useMemo(() => layoutGameFlow(flow, estimateHeight), [structure]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Node sizes follow the interface size, and so do the columns and the gaps between them.
+  const auto = useMemo(() => layoutGameFlow(flow, (node) => estimateHeight(node, scale), {columnWidth: 340 * scale, gap: 36 * scale}), [structure]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where each node sat this session: an edit that changes the structure
   // never moves the nodes already on screen; a newcomer takes its automatic
   // place, pushed down past any node already there.
   const shown = useRef(new Map<string, Point>());
+  // A new interface size: the nodes not placed by hand take their places for the new sizes (they would overlap otherwise).
+  const shownScale = useRef(scale);
+  if (shownScale.current !== scale) {
+    shownScale.current = scale;
+    shown.current = new Map();
+  }
+  // ... and the view fits them again once they are drawn at the new size.
+  const firstScale = useRef(true);
+  useEffect(() => {
+    if (firstScale.current) {
+      firstScale.current = false;
+      return;
+    }
+    const timer = setTimeout(() => void reactFlow.fitView(fitOptions), 120);
+    return () => clearTimeout(timer);
+  }, [scale, reactFlow]);
   const positionOf = useCallback((id: string): Point => {
     const fixed = saved.positions.get(id) ?? placements.get(id) ?? shown.current.get(id);
     if (fixed) return fixed;
     const node = flow.byId.get(id);
     const point = {...(auto.get(id) ?? {x: 0, y: 0})};
     if (node) {
-      const width = nodeWidth[node.kind];
+      const width = nodeWidthOf(node.kind);
       const height = estimateHeight(node);
       const others = flow.nodes.flatMap((other) => {
         const at = other.id === id ? undefined : saved.positions.get(other.id) ?? placements.get(other.id) ?? shown.current.get(other.id);
-        return at ? [{...at, width: nodeWidth[other.kind], height: estimateHeight(other)}] : [];
+        return at ? [{...at, width: nodeWidthOf(other.kind), height: estimateHeight(other)}] : [];
       });
       for (let guard = 0; guard < 50; guard += 1) {
         const hit = others.find((box) => point.x < box.x + box.width && point.x + width > box.x && point.y < box.y + box.height && point.y + height > box.y);
@@ -179,7 +200,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
       position: positionOf(node.id),
       data: {node, linked: linked.get(node.id) ?? new Set(), problem: problemNodes.has(node.id), emphasis: related && !related.nodes.has(node.id) ? "dim" : "normal"},
       selected: selection?.type === "node" && selection.id === node.id,
-      width: nodeWidth[node.kind],
+      width: nodeWidthOf(node.kind),
     }));
     const edges: NavFlowEdge[] = flow.edges.map((edge) => {
       const data = {edge, dim: related !== null && !related.edges.has(edge.id), active: related !== null && related.edges.has(edge.id)};
@@ -350,7 +371,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
   const newScreenFromSearch = useCallback((request: SearchRequest, starter: Starter, route: string, options: {splash?: boolean; afterStory?: boolean} = {}) => {
     const ui = useGameflowUi.getState();
     const id = options.splash ? splashId(splashes().length) : screenId(route);
-    ui.place(id, placeFor(request, options.splash ? nodeWidth.splash : nodeWidth.screen));
+    ui.place(id, placeFor(request, options.splash ? nodeWidthOf("splash") : nodeWidthOf("screen")));
     const from = request.from;
     const connect = from
       ? (made: string) => setRowTarget(rowOf(flow, from.source, from.handle), `screen:${made}`)
@@ -417,7 +438,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
           keywords: `${route} splash startup 開場`,
           run: () => {
             const id = splashId(splashes().length);
-            useGameflowUi.getState().place(id, placeFor(request, nodeWidth.splash));
+            useGameflowUi.getState().place(id, placeFor(request, nodeWidthOf("splash")));
             void addSplash(route).then((ok) => {
               if (ok) selectWhenShown(id);
               else useGameflowUi.getState().forget(id);
@@ -454,7 +475,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
           const id = screenId(route);
           // A stock screen already on the canvas becomes the copy where it is.
           const shown = flow.byId.has(id);
-          if (!shown) useGameflowUi.getState().place(id, placeFor(request, nodeWidth.screen));
+          if (!shown) useGameflowUi.getState().place(id, placeFor(request, nodeWidthOf("screen")));
           void copyStockScreen(route, from ? () => setRowTarget(rowOf(flow, from.source, from.handle), key) : undefined).then((ok) => {
             if (ok) selectWhenShown(id);
             else if (!shown) useGameflowUi.getState().forget(id);
@@ -688,7 +709,9 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
             edgesFocusable
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} color="rgb(255 255 255 / 0.2)" />
-            <MiniMap<CardFlowNode>
+{/* A small window or a large interface size: no overview over the few nodes that fit (it would cover their buttons). */}
+            {docked.left && (
+                        <MiniMap<CardFlowNode>
               pannable
               zoomable
               nodeColor={minimapColor}
@@ -698,6 +721,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
               style={{width: 176, height: 120}}
               ariaLabel={null}
             />
+            )}
           </ReactFlow>
           {search && (
             <NodeSearch

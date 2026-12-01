@@ -526,7 +526,8 @@ function PracticeCard() {
 }
 
 /** Offered once at the foot of the scene list, until the author starts it or says no. */
-export function TutorialOffer() {
+/** `chip`: one small row (a narrow window), so the outline above keeps its room. */
+export function TutorialOffer({chip = false}: {chip?: boolean} = {}) {
   const t = useT(tutorial);
   const open = useTutorial((state) => state.open);
   const [hidden, setHidden] = useState(tutorialOffered);
@@ -535,6 +536,38 @@ export function TutorialOffer() {
   // tutorial (here, from Help or the palette) also answers it.
   const turn = usePromptTurn("storyTutorial", !hidden && !open && !tutorialOffered());
   if (!turn) return null;
+  if (chip) {
+    return (
+      <div className="m-2.5 mt-0 flex h-8 shrink-0 items-center gap-1 rounded-md border border-edge-strong bg-surface pr-1 pl-1">
+        <button
+          type="button"
+          disabled={busy}
+          title={t("offer.body")}
+          onClick={() => {
+            setBusy(true);
+            void beginLesson(lessons[0]!.id).finally(() => setBusy(false));
+          }}
+          className="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 text-left text-sm text-foreground transition-colors hover:bg-white/[0.06] disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <GraduationCap className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
+          <span className="truncate">{t("offer.title")}</span>
+          <span className="ml-auto shrink-0 text-muted-foreground">{t("offer.start")}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={t("offer.dismiss")}
+          title={t("offer.dismiss")}
+          onClick={() => {
+            markTutorialOffered();
+            setHidden(true);
+          }}
+          className="flex size-6 shrink-0 items-center justify-center rounded text-faint-foreground transition-colors hover:text-foreground"
+        >
+          <X className="size-3.5" strokeWidth={1.75} />
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="m-2.5 mt-0 shrink-0 rounded-md border border-edge-strong bg-surface p-3">
       <div className="flex items-start gap-2.5">

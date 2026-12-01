@@ -28,3 +28,28 @@ export function fitSides(total: number, sides: readonly number[], floors: readon
   const scale = room / sum;
   return sides.map((side, index) => Math.max(floors[index] ?? 0, Math.floor(side * scale)));
 }
+
+/** The window's width in CSS px, following resizes. */
+export function useViewportWidth(): number {
+  const [width, setWidth] = useState(() => (typeof window === "undefined" ? 0 : window.innerWidth));
+  useLayoutEffect(() => {
+    const update = () => setWidth(window.innerWidth);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return width;
+}
+
+/**
+ * Which side panels of a three-column editor stay docked at this window width
+ * and interface size; a panel that does not is opened over the middle on
+ * demand. The thresholds are in interface px (window width ÷ scale): the
+ * left panel docks from the Story editor's compact limit (1100), the right
+ * one (the inspector) from 760.
+ */
+export function dockedSides(viewportWidth: number, scale: number): {left: boolean; right: boolean} {
+  if (viewportWidth <= 0) return {left: true, right: true};
+  const width = viewportWidth / (scale || 1);
+  return {left: width >= 1100, right: width >= 760};
+}

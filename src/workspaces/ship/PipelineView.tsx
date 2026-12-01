@@ -18,6 +18,11 @@ import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
 import {InfoTip} from "@/components/studio/info-tip";
+import {failureAdvice, type FailureAdvice} from "@/lib/project/diagnostic-family";
+import {useProblemsPopover} from "@/components/shell/ValidationPill";
+import {checkProject} from "@/lib/engine-missing";
+import {useNav} from "@/lib/nav";
+import type {CliRecord} from "@/lib/host/bridge";
 
 const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
 
@@ -30,6 +35,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
   const views = useMemo(() => deriveStages(tasks), [tasks]);
   const [selected, setSelected] = useState<StageId>("release");
   const [stepping, setStepping] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const running = stages.some((stage) => views[stage].status === "running") || stepping;
   const now = useNow(running, 250);
 
@@ -46,6 +52,8 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
   const player = typeof result?.player === "string" ? result.player.replaceAll("\\", "/") : null;
   const view = views[selected];
   const failed = stages.find((stage) => views[stage].status === "failed") ?? null;
+  // What stopped it decides the advice and its button (lib/project/diagnostic-family.ts).
+  const advice = useMemo(() => failureAdvice(failed ? views[failed].diagnostics : []), [failed, views]);
 
   const cancelAll = () => {
     for (const stage of stages) void useTasks.getState().cancel(taskKey(stage));
@@ -65,7 +73,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
       <PanelHeader icon={Rocket} title={t("pipeline.title")} subtitle={t("pipeline.output", {path: output.startsWith(root) ? output.slice(root.length + 1) : output})}>
         <OptionsButton />
       </PanelHeader>
-      <PanelBody className="flex flex-col gap-3 p-3">
+      <PanelBody className="@container flex flex-col gap-3 p-3">
         <div className="card flex flex-wrap items-center gap-3 rounded-lg p-3">
           <Rocket className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
           <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -81,7 +89,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
               <Button size="sm" variant="secondary" onClick={() => void steps()}>
                 <ListChecks className="size-3.5" strokeWidth={1.75} /> {t("pipeline.steps")}
               </Button>
-              <Button size="sm" onClick={() => void runStage("release")}>
+              <Button size="sm" data-help="ship-release" onClick={() => void runStage("release")}>
                 <Rocket className="size-3.5" strokeWidth={1.75} /> {t("pipeline.release")}
               </Button>
             </>
@@ -94,14 +102,23 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             <CircleX className="size-4 shrink-0 text-danger" strokeWidth={1.75} />
             <p className="min-w-0 flex-1 text-sm text-foreground">
               {t("failure.summary", {step: t(`stage.${failed}`)})}{" "}
-              <span className="text-muted-foreground">{views[failed].diagnostics.some((record) => record.severity === "error") ? t("failure.fixProblems") : t("failure.seeLog")}</span>
+              <span className="text-muted-foreground">{advice.family ? t(`failure.advice.${advice.family}`) : t("failure.seeLog")}</span>
             </p>
-            <Button size="xs" variant="secondary" onClick={() => setSelected(failed)}>{t("failure.showStep")}</Button>
+            {advice.family && advice.family !== "packaging" ? (
+              <Button size="xs" variant="secondary" onClick={() => adviceAction(advice, onShow)}>{t(`failure.action.${advice.family}`)}</Button>
+            ) : (
+              // Packing failed (or nothing the Studio can place): the step's full output says what happened.
+              <Button size="xs" variant="secondary" onClick={() => {
+                setSelected(failed);
+                setLogOpen(true);
+              }}>{t("failure.details")}</Button>
+            )}
             <Button size="xs" onClick={() => void runStage(failed)}>{t("failure.retry")}</Button>
           </div>
         )}
 
-        <div className="grid grid-cols-5 gap-2">
+        {/* Five steps in a row when there is room; two per row in a narrow panel, without the arrows. */}
+        <div className="grid grid-cols-2 gap-2 @[44rem]:grid-cols-5">
           {stages.map((stage, index) => (
             <StageCard
               key={stage}
@@ -146,7 +163,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
           {view.task?.error && view.status !== "failed" && <p className="text-sm text-danger">{view.task.error}</p>}
           {view.status === "failed" ? (
             // The raw output is for whoever wants it: collapsed.
-            <details className="group">
+            <details className="group" open={logOpen} onToggle={(event) => setLogOpen(event.currentTarget.open)}>
               <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
                 <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" strokeWidth={1.75} />
                 {t("failure.details")}
@@ -159,6 +176,22 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
       </PanelBody>
     </Panel>
   );
+}
+
+/** The one action that fixes a failed export of this kind. */
+function adviceAction(advice: FailureAdvice<CliRecord>, onShow: (view: ShipView) => void) {
+  if (advice.family === "story") {
+    useProblemsPopover.setState({open: true});
+    if (useProject.getState().validation.state !== "done") void checkProject();
+  } else if (advice.family === "assets") {
+    const record = advice.record;
+    const path = record?.span?.path ?? (typeof record?.path === "string" && record.path !== "." ? record.path : undefined);
+    // A media file named by the problem opens in Assets; otherwise (a file that is gone) Assets lists the missing files.
+    const media = path && /\.(?:png|jpe?g|webp|avif|gif|bmp|ogg|opus|mp3|wav|flac|m4a|mp4|webm|ttf|otf|ttc|woff2?|ico)$/iu.test(path);
+    useNav.getState().show(media ? {workspace: "assets", path: useProject.getState().abs(path)} : {workspace: "assets", item: "missing"});
+  } else if (advice.family === "platform" || advice.family === "signing") {
+    onShow("targets");
+  }
 }
 
 function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
@@ -221,7 +254,7 @@ function StageCard({view, now, selected, last, disabled, onSelect, onRun}: {
           </button>
         </div>
       </div>
-      {!last && <span className="absolute top-1/2 -right-[0.5625rem] z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full border border-edge-strong bg-background"><ArrowRight className="size-2.5 text-muted-foreground" strokeWidth={2} /></span>}
+      {!last && <span className="absolute top-1/2 -right-[0.5625rem] z-10 hidden size-4 @[44rem]:flex -translate-y-1/2 items-center justify-center rounded-full border border-edge-strong bg-background"><ArrowRight className="size-2.5 text-muted-foreground" strokeWidth={2} /></span>}
     </div>
   );
 }

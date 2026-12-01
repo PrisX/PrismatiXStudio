@@ -24,7 +24,7 @@ import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
-  applySpeaker, bindDoc, commitBlock, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
+  applySpeaker, bindDoc, commitBlock, deleteSelection, doc, duplicateSelection, isMalformed, noteAddedOption, selectionRange,
   setLineOption, setParam, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -91,7 +91,7 @@ export function Inspector({path}: {path: string | null}) {
 
   return (
     <TabPicks>
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-story-details="" className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!block || draft ? (
           <>
@@ -141,7 +141,7 @@ export function Inspector({path}: {path: string | null}) {
 }
 
 /** The stage as it looks at the selected line: the top of the right column, or (compact) a floating thumbnail. */
-export function StagePreview({path, floating = false}: {path: string; floating?: boolean}) {
+export function StagePreview({path, floating = false, strip = false}: {path: string; floating?: boolean; strip?: boolean}) {
   const t = useT(story);
   const text = useProject((state) => state.documents[path]?.text ?? null);
   const focus = useEditor((state) => state.focus);
@@ -170,6 +170,24 @@ export function StagePreview({path, floating = false}: {path: string; floating?:
   ) : (
     <StageView state={state} className="size-full" />
   );
+  if (strip) {
+    // Compact and narrow: a small stage docked above the column, beside its name and the close button.
+    return (
+      <div data-tour="story-stage" className="hairline-b flex shrink-0 items-center gap-2 px-3 py-1.5">
+        {/* In CSS px: the strip stays small at a large interface size. */}
+        {/* Nothing on stage: the thumbnail shows only the icon; the words and their tip sit beside it, where they fit. */}
+        <PreviewSurface
+          target={target}
+          placeholder={empty ? <div className="well flex size-full items-center justify-center"><Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} /></div> : sketch}
+          className="aspect-video w-[112px] shrink-0 overflow-hidden rounded-md ring-1 ring-white/10"
+        />
+        {empty
+          ? <span className="min-w-0 flex-1"><InfoLine text={t("inspector.stageEmpty")} tip={t("inspector.stageEmptyHint")} /></span>
+          : <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("inspector.stage")}</span>}
+        <IconButton icon={X} label={t("stage.hide")} onClick={toggleRightColumn} />
+      </div>
+    );
+  }
   if (floating) {
     return (
       <div data-tour="story-stage" className="bg-background">
@@ -566,7 +584,9 @@ function ChoiceInspector({block, index, where}: {block: ChoiceBlock; index: numb
         })}
         <button
           type="button"
-          onClick={() => write([...block.items, {option: {text: t("insert.newOption"), target: "", condition: null}}])}
+          onClick={() => {
+            if (write([...block.items, {option: {text: t("insert.newOption"), target: "", condition: null}}])) noteAddedOption(index);
+          }}
           className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-sm text-muted-foreground hover:border-white/25 hover:text-foreground"
         >
           <Plus className="size-3" strokeWidth={2} /> {t("inspector.addOption")}

@@ -126,10 +126,10 @@ export function TargetsView() {
       <PanelHeader icon={AppWindow} title={t("targets.title")} subtitle={t("targets.subtitle")} />
       <PanelBody className="p-3">
         <div className="mx-auto max-w-3xl space-y-3">
-          <DesktopCard />
+          <div data-help="ship-desktop"><DesktopCard /></div>
           <TranscodeCard />
           <WebCard />
-          <AndroidCard />
+          <div data-help="ship-android"><AndroidCard /></div>
         </div>
       </PanelBody>
     </Panel>

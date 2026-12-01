@@ -69,7 +69,7 @@ export function LocalizationSection() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader title={t("l10n.title")} description={t("l10n.description")} />
-      <div className="flex flex-wrap items-center gap-1.5 px-6 pb-3">
+      <div data-help="l10n-locales" className="flex flex-wrap items-center gap-1.5 px-6 pb-3">
         {locales.map((state) => (
           <div key={state.locale} className={cn("flex h-8 items-center gap-2 rounded-md border px-2.5", state.exists ? "border-white/[0.07] bg-white/[0.03]" : "border-dashed border-white/15")}>
             <Languages className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
@@ -85,7 +85,7 @@ export function LocalizationSection() {
           </div>
         ))}
       </div>
-      <div className="flex items-center gap-2 px-6 pb-3">
+      <div data-help="l10n-tabs" className="flex items-center gap-2 px-6 pb-3">
         <Segmented
           value={tab}
           onChange={(value) => setTab(value as Tab)}

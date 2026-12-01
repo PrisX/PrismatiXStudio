@@ -15,7 +15,7 @@ import type {
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {
-  doc, isMalformed, openSpeakerPicker, select, startEdit, useEditor, type Draft, type Editing,
+  doc, isMalformed, openSpeakerPicker, removeBlock, select, startEdit, useEditor, type Draft, type Editing,
 } from "./controller";
 import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
 import {CommandSummary, ConditionText, TargetChip} from "./CommandSummary";
@@ -26,7 +26,7 @@ import {SpeakerPicker} from "./SpeakerPicker";
 import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
 import {Avatar, Chip, useSpeakerLook} from "./media";
 import {DraftExtras, LineExtras} from "./LineExtras";
-import {isIdsMarker, isTemplateComment} from "@/lib/story/layout";
+import {isIdsMarker, isStrayIdsMarker, isTemplateComment} from "@/lib/story/layout";
 import {labelTitleOf} from "@/lib/story/new-label";
 
 // Every block kind drawn as one writing column: dialogue shows only its
@@ -365,8 +365,11 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
   const {block, index, editing} = props;
   // The template's developer comment and a label's title line: kept in the file (text mode shows them), not rows.
   if ((isTemplateComment(block) || labelTitleOf(block) !== null) && editing?.target.kind !== "raw") return <div aria-hidden className="h-0" />;
-  // The ids marker: a small mark in the line-number gutter, never selected.
-  if (isIdsMarker(block) && editing?.target.kind !== "raw") return <IdsMarker />;
+  // The ids marker (the one the engine reads): a small mark in the line-number gutter, never selected.
+  const blocks = doc?.model.blocks;
+  if (isIdsMarker(block, blocks) && editing?.target.kind !== "raw") return <IdsMarker />;
+  // A second copy, or one with more on the line: an ordinary comment with a gentle note and a remove button.
+  const stray = !!blocks && isStrayIdsMarker(block, blocks);
   return (
     <RowFrame props={props}>
       <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
@@ -375,6 +378,8 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
           <CommentInline block={block} index={index} editing={editing} />
         ) : editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
+        ) : stray ? (
+          <StrayIdsMarker block={block} index={index} />
         ) : (
           <span className="min-w-0 flex-1 truncate text-sm text-faint-foreground italic">{block.text}</span>
         )}
@@ -382,6 +387,29 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
     </RowFrame>
   );
 });
+
+/** A comment that looks like the save marker but is not the one the engine reads: a note and one-click remove (undoable). */
+function StrayIdsMarker({block, index}: {block: CommentBlock; index: number}) {
+  const t = useT(story);
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 truncate text-sm text-faint-foreground italic">{block.text}</span>
+      <span className="flex shrink-0 items-center gap-1 text-sm text-warning">
+        <TriangleAlert className="size-3.5" strokeWidth={1.75} />
+        {t("block.strayIdsMarker")}
+      </span>
+      <button
+        type="button"
+        data-no-select=""
+        title={t("block.strayIdsMarkerTip")}
+        onClick={() => removeBlock(index)}
+        className="h-6 shrink-0 rounded-md px-2 text-sm text-muted-foreground ring-1 ring-white/12 hover:bg-white/[0.06] hover:text-foreground"
+      >
+        {t("block.strayIdsMarkerRemove")}
+      </button>
+    </span>
+  );
+}
 
 function IdsMarker() {
   const t = useT(story);

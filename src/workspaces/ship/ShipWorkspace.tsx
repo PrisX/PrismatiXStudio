@@ -11,7 +11,9 @@ import {useProject} from "@/lib/project/store";
 import {useTasks} from "@/lib/ship/tasks";
 import {useIds} from "@/lib/ship/ids";
 import {readLineage, runStage, runSteps, type Lineage} from "@/lib/ship/pipeline";
-import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {PipelineView} from "./PipelineView";
 import {TargetsView} from "./TargetsView";
 import {IdentitiesView} from "./IdentitiesView";
@@ -50,6 +52,7 @@ export function useLineage() {
 
 export default function ShipWorkspace() {
   const t = useT(messages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const [view, setViewState] = useState<ShipView>(initialView);
   const reveal = useNav((state) => state.reveal);
   const manifest = useProject((state) => state.manifest);
@@ -106,6 +109,19 @@ export default function ShipWorkspace() {
 
   return (
     <>
+      {!docked.left ? (
+        // A small window or a large interface size: the views as a narrow column of named icons (lib/use-width.ts dockedSides).
+        <Panel className="w-12 shrink-0 items-center gap-0.5 overflow-y-auto py-1.5 [scrollbar-width:none]" aria-label={t("title")}>
+          <div className="flex flex-col items-center gap-0.5 pb-1"><HistoryButtons history={history} /></div>
+          {items.map((item) => (
+            <span key={item.id} className="relative">
+              <IconButton icon={item.icon} label={`${item.label} · ${item.hint}`} side="right" active={view === item.id}
+                aria-current={view === item.id ? "page" : undefined} onClick={() => setView(item.id)} />
+              {item.badge && <span className="pointer-events-none absolute -top-0.5 -right-0.5 scale-75">{item.badge}</span>}
+            </span>
+          ))}
+        </Panel>
+      ) : (
       <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <PanelHeader title={t("title")}>
           <HistoryButtons history={history} />
@@ -150,6 +166,7 @@ export default function ShipWorkspace() {
           </nav>
         </PanelBody>
       </Panel>
+      )}
       {view === "release" && <PipelineView onShow={setView} />}
       {view === "targets" && <TargetsView />}
       {view === "identities" && <IdentitiesView />}

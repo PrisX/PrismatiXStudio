@@ -8,7 +8,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  blockOfLine, hasDetails, initialBlock, isIdsMarker, isPassiveRow, isTemplateComment, navPinned, readPanelChoice, readPlace, rightColumnWidth,
+  blockOfLine, floatingStageDock, hasDetails, idsMarkerIndex, initialBlock, isIdsMarker, isPassiveRow, isStrayIdsMarker, isTemplateComment, navPinned,
+  placeAnchor, readPanelChoice, readPlace, resolvePlace, rightColumnWidth,
   rightShown, selectableNear, sizeClass, withChoice,
 } from "../../src/lib/story/layout.ts";
 import {parseStoryText} from "../../src/lib/story/parse.ts";
@@ -111,4 +112,70 @@ test("the right column shows details only for a row with settings", () => {
   assert.equal(hasDetails(blocks.find((block) => block.kind === "command"), false), true);
   assert.equal(hasDetails(blocks.find((block) => block.kind === "dialogue"), false), true);
   assert.equal(hasDetails(blocks.find((block) => block.kind === "dialogue"), true), false, "a multi-selection has none");
+});
+
+// The save marker as the engine reads it (Authoring SDK story-external-identity.ts:
+// a line whose trimmed text is exactly `; @prismatix-ids`); copies and look-alikes are ordinary comments.
+
+test("only the first exact `; @prismatix-ids` line is the save marker; copies and look-alikes are strays", () => {
+  const {blocks} = parseStoryText(["; @prismatix-ids", "@白音 一。", "  ; @prismatix-ids  ", "; @prismatix-ids old", "; note @prismatix-ids", "[end]", ""].join("\n"));
+  assert.equal(idsMarkerIndex(blocks), 0);
+  assert.equal(isIdsMarker(blocks[0], blocks), true);
+  assert.equal(isPassiveRow(blocks[0], blocks), true);
+  // The duplicate (spaces around it: still exact once trimmed) is not the marker any more…
+  assert.equal(isIdsMarker(blocks[2], blocks), false);
+  assert.equal(isPassiveRow(blocks[2], blocks), false, "it is a row the author can select and remove");
+  assert.equal(isStrayIdsMarker(blocks[2], blocks), true);
+  // …nor is a line with more after the marker, which the engine does not read as one.
+  assert.equal(isIdsMarker(blocks[3], blocks), false);
+  assert.equal(isStrayIdsMarker(blocks[3], blocks), true);
+  // A comment that merely mentions it is an ordinary comment.
+  assert.equal(isStrayIdsMarker(blocks[4], blocks), false);
+  assert.equal(isStrayIdsMarker(blocks[0], blocks), false);
+  // A file whose only look-alike is not exact has no marker at all.
+  const loose = parseStoryText("; @prismatix-ids please\nText.\n").blocks;
+  assert.equal(idsMarkerIndex(loose), -1);
+  assert.equal(isStrayIdsMarker(loose[0], loose), true);
+});
+
+test("a remembered line is found again after an edit elsewhere: by its [id], then its text, then its number", () => {
+  const before = parseStoryText(["*start", "[id rain_line]", "雨下了。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
+  const beforeStarts = lineStarts(before);
+  const focused = before.findIndex((block) => block.lines[0] === "雨下了。");
+  const saved = {line: beforeStarts[focused]! + 1, top: 1, ...placeAnchor(before, focused)};
+  assert.deepEqual({id: saved.id, text: saved.text}, {id: "rain_line", text: "雨下了。"});
+  // Three lines added above it, and its text reworded: the [id] still finds it.
+  const after = parseStoryText(["*start", "新的一行。", "又一行。", "再一行。", "[id rain_line]", "雨下得很大。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
+  const afterStarts = lineStarts(after);
+  assert.equal(after[resolvePlace(after, afterStarts, saved)!]!.lines[0], "雨下得很大。");
+  // No [id]: the text finds it; of two equal lines, the same one (the 2nd stays the 2nd)…
+  const second = before.findLastIndex((block) => block.lines[0] === "我說。");
+  const place = {line: beforeStarts[second]! + 1, ...placeAnchor(before, second)};
+  assert.equal(place.nth, 1);
+  const found = resolvePlace(after, afterStarts, place)!;
+  assert.equal(after[found]!.lines[0], "我說。");
+  assert.equal(found, after.findLastIndex((block) => block.lines[0] === "我說。"));
+  // …or, when that many no longer exist, the one nearest where it was.
+  const fewer = parseStoryText(["*start", "我說。", "", "", "", "她笑了。", ""].join("\n")).blocks;
+  assert.equal(fewer[resolvePlace(fewer, lineStarts(fewer), {line: 6, text: "我說。", nth: 1})!]!.lines[0], "我說。");
+  // The line is gone: the line at the same number (else the nearest one that opens).
+  const gone = resolvePlace(after, afterStarts, {line: 3, text: "不存在的一行。"})!;
+  assert.equal(after[gone]!.lines[0], "又一行。");
+  // initialBlock uses it too.
+  assert.equal(initialBlock(after, afterStarts, {...saved}), after.findIndex((block) => block.lines[0] === "雨下得很大。"));
+  // The anchor round-trips through storage.
+  assert.deepEqual(readPlace(JSON.stringify({line: 3, top: 1, id: "x", text: "y"})), {line: 3, top: 1, id: "x", text: "y"});
+});
+
+test("the floating stage stays beside the writing column only while the column keeps about 28 characters", () => {
+  // 960 window at 100 %: beside the column, which leaves its strip free.
+  assert.equal(floatingStageDock(880, 1).place, "side");
+  assert.ok(floatingStageDock(880, 1).reserve >= 216);
+  // 960 at 125 % and 150 %, 1280 at 150 %: docked above the column.
+  assert.equal(floatingStageDock(880, 1.25).place, "top");
+  assert.equal(floatingStageDock(880, 1.5).place, "top");
+  assert.equal(floatingStageDock(1166, 1.5).place, "top");
+  assert.equal(floatingStageDock(1166, 1.5).reserve, 0);
+  // A wide compact column at 150 % (a 1600 window is still compact there) keeps the stage beside it.
+  assert.equal(floatingStageDock(1500, 1.5).place, "side");
 });

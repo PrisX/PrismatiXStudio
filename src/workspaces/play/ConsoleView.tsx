@@ -8,6 +8,10 @@ import {play as messages} from "@/lib/i18n/messages/play";
 import {usePlay, type PlayLine} from "@/lib/play";
 import {openLocation} from "./links";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {Picker} from "@/components/studio/fields";
+import {OverflowItem, OverflowMenu, useToolbarFits} from "@/components/studio/toolbar-overflow";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 
 type Filter = "all" | "problems" | "cli" | "host";
 
@@ -60,6 +64,9 @@ function Row({entry}: {entry: PlayLine}) {
 
 export function ConsoleView() {
   const t = useT(messages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  const headerRef = useRef<HTMLElement>(null);
+  const fits = useToolbarFits(headerRef);
   const log = usePlay((state) => state.log);
   const status = usePlay((state) => state.status);
   const clear = usePlay((state) => state.clear);
@@ -122,28 +129,58 @@ export function ConsoleView() {
   };
 
   const errors = problems.filter((entry) => entry.level === "error").length;
+  const filters: {value: Filter; label: string}[] = [
+    {value: "all", label: t("console.filter.all")},
+    {value: "problems", label: t("console.filter.problems")},
+    {value: "cli", label: t("console.filter.cli")},
+    {value: "host", label: t("console.filter.host")},
+  ];
+  const problemList = problems.length === 0 ? (
+    <EmptyState title={t("console.problems.none")} description={t("console.problems.noneHint")} />
+  ) : problems.map((entry) => (
+    <button
+      key={entry.id}
+      type="button"
+      disabled={!entry.file}
+      onClick={() => openLocation(entry.file, entry.line)}
+      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left enabled:hover:bg-white/[0.06]"
+    >
+      <LevelIcon level={entry.level} className="mt-0.5" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm leading-snug text-foreground">{entry.message}</span>
+        <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
+          {entry.code}{entry.file ? ` · ${entry.file}${entry.line ? `:${entry.line}` : ""}` : ""}
+        </span>
+      </span>
+    </button>
+  ));
 
   return (
     <>
       <Panel className="min-w-0 flex-1">
-        <PanelHeader icon={SquareTerminal} title={t("console.title")} subtitle={t("console.lines", {count: log.length})}>
-          <SearchInput value={query} onChange={setQuery} placeholder={t("console.search")} className="w-52" />
+        {/* Narrow: the filter becomes a list and follow, copy and clear fold into ⋯ (components/studio/toolbar-overflow.tsx). */}
+        <PanelHeader ref={headerRef} icon={SquareTerminal} title={t("console.title")} subtitle={fits ? t("console.lines", {count: log.length}) : undefined}>
+          <SearchInput value={query} onChange={setQuery} placeholder={t("console.search")} className={fits ? "w-52" : "w-32"} />
           <ToolbarDivider />
-          <Segmented<Filter>
-            size="xs"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              {value: "all", label: t("console.filter.all")},
-              {value: "problems", label: t("console.filter.problems")},
-              {value: "cli", label: t("console.filter.cli")},
-              {value: "host", label: t("console.filter.host")},
-            ]}
-          />
+          {fits ? (
+            <Segmented<Filter> size="xs" value={filter} onChange={setFilter} options={filters} />
+          ) : (
+            <Picker className="h-7 w-28" value={filter} options={filters} onCommit={(value) => value && setFilter(value as Filter)} />
+          )}
           <ToolbarDivider />
-          <IconButton icon={ArrowDownToLine} label={t("console.follow")} active={follow} onClick={() => setFollow((value) => !value)} />
-          <IconButton icon={Copy} label={t("console.copy")} onClick={copy} disabled={rows.length === 0} />
-          <IconButton icon={Eraser} label={t("console.clear")} onClick={clear} disabled={log.length === 0} />
+          {fits ? (
+            <>
+              <IconButton icon={ArrowDownToLine} label={t("console.follow")} active={follow} onClick={() => setFollow((value) => !value)} />
+              <IconButton icon={Copy} label={t("console.copy")} onClick={copy} disabled={rows.length === 0} />
+              <IconButton icon={Eraser} label={t("console.clear")} onClick={clear} disabled={log.length === 0} />
+            </>
+          ) : (
+            <OverflowMenu>
+              <OverflowItem icon={ArrowDownToLine} label={t("console.follow")} checked={follow} onSelect={() => setFollow((value) => !value)} />
+              <OverflowItem icon={Copy} label={t("console.copy")} onSelect={copy} disabled={rows.length === 0} />
+              <OverflowItem icon={Eraser} label={t("console.clear")} onSelect={clear} disabled={log.length === 0} />
+            </OverflowMenu>
+          )}
         </PanelHeader>
         <div className="relative min-h-0 flex-1">
           {log.length === 0 ? (
@@ -172,33 +209,24 @@ export function ConsoleView() {
             </button>
           )}
         </div>
+        {/* Narrow: the problems under the output instead of beside it. */}
+        {!docked.right && problems.length > 0 && (
+          <div className="hairline-t max-h-[35%] shrink-0 overflow-y-auto p-1.5">
+            <p className="flex items-center gap-2 px-2 pb-1 text-sm font-medium text-foreground">{t("console.problems")}<Pill tone={errors > 0 ? "danger" : "warning"}>{problems.length}</Pill></p>
+            {problemList}
+          </div>
+        )}
       </Panel>
+      {docked.right && (
       <Panel className="w-[15rem] xl:w-72 shrink-0">
         <PanelHeader title={t("console.problems")}>
           {problems.length > 0 && <Pill tone={errors > 0 ? "danger" : "warning"}>{problems.length}</Pill>}
         </PanelHeader>
         <PanelBody className="p-1.5">
-          {problems.length === 0 ? (
-            <EmptyState title={t("console.problems.none")} description={t("console.problems.noneHint")} />
-          ) : problems.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              disabled={!entry.file}
-              onClick={() => openLocation(entry.file, entry.line)}
-              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left enabled:hover:bg-white/[0.06]"
-            >
-              <LevelIcon level={entry.level} className="mt-0.5" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm leading-snug text-foreground">{entry.message}</span>
-                <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
-                  {entry.code}{entry.file ? ` · ${entry.file}${entry.line ? `:${entry.line}` : ""}` : ""}
-                </span>
-              </span>
-            </button>
-          ))}
+          {problemList}
         </PanelBody>
       </Panel>
+      )}
     </>
   );
 }

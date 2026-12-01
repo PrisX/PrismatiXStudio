@@ -13,6 +13,7 @@ import {clipEase, type Phase} from "@/lib/screens/screen-motion";
 import {setProps} from "@/lib/screens/ops";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {IconButton, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
+import {OverflowItem, OverflowMenu, useToolbarFits} from "@/components/studio/toolbar-overflow";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {animationClipboard, pasteAnimation} from "./animation-presets";
 import {soundProp, soundValue} from "./animation-widgets";
@@ -288,6 +289,8 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
   const selection = useScreenEditor((state) => state.selection);
   const [clipboard, setClipboard] = useState(animationClipboard.get());
   useEffect(() => animationClipboard.subscribe(() => setClipboard(animationClipboard.get())), []);
+  const barRef = useRef<HTMLDivElement>(null);
+  const fits = useToolbarFits(barRef, `${preview.mode}|${!!timeline.exit}`);
 
   const rows = useMemo(() => {
     if (preview.mode === "exit") return [screenRow(timeline.exit, "exit", t("motion.screenExit"))].filter((row): row is Row => !!row);
@@ -414,7 +417,8 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
 
   return (
     <div data-motion-timeline className="hairline-t shrink-0 bg-surface">
-      <div className="flex h-9 items-center gap-1 px-2">
+      {/* Narrow: speed, loop, copy and paste fold into ⋯ (components/studio/toolbar-overflow.tsx); nothing spills over the inspector. */}
+      <div ref={barRef} className="flex h-9 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
         <IconButton icon={preview.playing ? Pause : Play} label={preview.playing ? t("motion.pause") : t("motion.play")} shortcut="p" onClick={toggle} />
         <IconButton icon={RotateCcw} label={t("motion.replay")} shortcut="shift+p" onClick={() => play(preview.mode, null)} />
         <IconButton icon={Square} label={t("motion.cmd.stop")} disabled={!preview.active} onClick={() => preview.stop()} />
@@ -443,17 +447,30 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
           </Tooltip>
         )}
         <div className="ml-auto flex items-center gap-0.5">
-          <Segmented<string>
-            size="xs"
-            value={String(preview.speed)}
-            options={[{value: "1", label: "1×"}, {value: "0.5", label: "0.5×"}, {value: "0.25", label: "0.25×"}]}
-            onChange={(value) => preview.setSpeed(Number(value) as PreviewSpeed)}
-          />
-          <IconButton icon={Repeat} label={t("motion.cmd.loop")} active={preview.loop} onClick={() => preview.setLoop(!preview.loop)} />
-          <ToolbarDivider />
-          <IconButton icon={Copy} label={t("motion.cmd.copy")} shortcut="mod+alt+c" disabled={selection.length !== 1} onClick={copy} />
-          <IconButton icon={ClipboardPaste} label={t("motion.cmd.paste")} shortcut="mod+alt+v" disabled={!editable || selection.length === 0 || !clipboard} onClick={paste} />
-          <ToolbarDivider />
+          {fits ? (
+            <>
+              <Segmented<string>
+                size="xs"
+                value={String(preview.speed)}
+                options={[{value: "1", label: "1×"}, {value: "0.5", label: "0.5×"}, {value: "0.25", label: "0.25×"}]}
+                onChange={(value) => preview.setSpeed(Number(value) as PreviewSpeed)}
+              />
+              <IconButton icon={Repeat} label={t("motion.cmd.loop")} active={preview.loop} onClick={() => preview.setLoop(!preview.loop)} />
+              <ToolbarDivider />
+              <IconButton icon={Copy} label={t("motion.cmd.copy")} shortcut="mod+alt+c" disabled={selection.length !== 1} onClick={copy} />
+              <IconButton icon={ClipboardPaste} label={t("motion.cmd.paste")} shortcut="mod+alt+v" disabled={!editable || selection.length === 0 || !clipboard} onClick={paste} />
+              <ToolbarDivider />
+            </>
+          ) : (
+            <OverflowMenu>
+              {([1, 0.5, 0.25] as const).map((speed) => (
+                <OverflowItem key={speed} icon={Gauge} label={`${speed}×`} checked={preview.speed === speed} onSelect={() => preview.setSpeed(speed as PreviewSpeed)} />
+              ))}
+              <OverflowItem icon={Repeat} label={t("motion.cmd.loop")} checked={preview.loop} onSelect={() => preview.setLoop(!preview.loop)} />
+              <OverflowItem icon={Copy} label={t("motion.cmd.copy")} shortcut="mod+alt+c" disabled={selection.length !== 1} onSelect={copy} />
+              <OverflowItem icon={ClipboardPaste} label={t("motion.cmd.paste")} shortcut="mod+alt+v" disabled={!editable || selection.length === 0 || !clipboard} onSelect={paste} />
+            </OverflowMenu>
+          )}
           <IconButton icon={preview.timelineOpen ? ChevronDown : ChevronUp} label={t("motion.cmd.timeline")} shortcut="alt+t" onClick={() => preview.setTimelineOpen(!preview.timelineOpen)} />
         </div>
       </div>

@@ -119,7 +119,7 @@ export function ExpressionGrid({path, handle, usage, portraits, issues, onAddFil
           <Segmented size="xs" value={ui.thumb} onChange={(value) => ui.set({thumb: value})} options={[
             {value: "s", label: "S", title: t("thumb.small")}, {value: "m", label: "M", title: t("thumb.medium")}, {value: "l", label: "L", title: t("thumb.large")},
           ]} />
-          <Button size="xs" onClick={onAdd}><ImagePlus strokeWidth={1.75} />{t("action.addExpressions")}</Button>
+          <Button size="xs" data-help="cast-expressions" onClick={onAdd}><ImagePlus strokeWidth={1.75} />{t("action.addExpressions")}</Button>
         </div>
       </div>
       {doc.expressions.length === 0 ? (

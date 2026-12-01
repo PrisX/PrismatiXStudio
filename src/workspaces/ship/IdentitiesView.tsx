@@ -20,9 +20,12 @@ import {requireTrust} from "@/lib/project/trust";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {PausedState} from "@/components/studio/paused-state";
 import {useLineage} from "./ShipWorkspace";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 
 export function IdentitiesView() {
   const t = useT(messages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const tp = useT(appBasics);
   const ids = useIds();
   const root = useProject((state) => state.root)!;
@@ -49,6 +52,31 @@ export function IdentitiesView() {
   const saveVersion = Number(manifest?.saveVersion ?? 1);
   const recorded = lineage?.lineage;
   const versionChanged = recorded && (recorded.contentVersion !== contentVersion || recorded.saveVersion !== saveVersion);
+
+  const lineageBody = (
+    <>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
+          {recorded ? (
+            <>
+              <Facts rows={[
+                [t("lineage.game"), recorded.gameId ?? "—"],
+                [t("lineage.fingerprint"), <span className="font-mono">{shortHash(recorded.packageFingerprint, 16)}</span>],
+                [t("lineage.version"), `${recorded.contentVersion ?? "—"} / ${recorded.saveVersion ?? "—"}`],
+                [t("lineage.updated"), lineage?.mtime ? formatDate(lineage.mtime, useLocale.getState().locale) : "—"],
+              ]} />
+              {versionChanged && (
+                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-sm leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
+                  {t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}
+                </p>
+              )}
+              <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => lineage && void shell.reveal(lineage.path)}>{t("lineage.reveal")}</Button>
+            </>
+          ) : (
+            <EmptyState icon={GitCommitHorizontal} title={t("lineage.none.title")} description={t("lineage.none.description")} />
+          )}
+          <p className="font-mono text-xs text-faint-foreground">{root.split("/").pop()}/.prismatix-release/lineage.json</p>
+    </>
+  );
 
   return (
     <>
@@ -148,34 +176,22 @@ export function IdentitiesView() {
               )}
             </div>
           )}
+          {/* Narrow: the last release under the identities instead of beside them. */}
+          {!docked.right && (
+            <section className="card space-y-3 rounded-lg p-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><GitCommitHorizontal className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("lineage.title")}</p>
+              {lineageBody}
+            </section>
+          )}
         </PanelBody>
       </Panel>
 
-      <Panel className="w-[16.25rem] xl:w-80 shrink-0">
-        <PanelHeader icon={GitCommitHorizontal} title={t("lineage.title")} />
-        <PanelBody className="space-y-3 p-3">
-          <p className="text-sm leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
-          {recorded ? (
-            <>
-              <Facts rows={[
-                [t("lineage.game"), recorded.gameId ?? "—"],
-                [t("lineage.fingerprint"), <span className="font-mono">{shortHash(recorded.packageFingerprint, 16)}</span>],
-                [t("lineage.version"), `${recorded.contentVersion ?? "—"} / ${recorded.saveVersion ?? "—"}`],
-                [t("lineage.updated"), lineage?.mtime ? formatDate(lineage.mtime, useLocale.getState().locale) : "—"],
-              ]} />
-              {versionChanged && (
-                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-sm leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
-                  {t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}
-                </p>
-              )}
-              <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => lineage && void shell.reveal(lineage.path)}>{t("lineage.reveal")}</Button>
-            </>
-          ) : (
-            <EmptyState icon={GitCommitHorizontal} title={t("lineage.none.title")} description={t("lineage.none.description")} />
-          )}
-          <p className="font-mono text-xs text-faint-foreground">{root.split("/").pop()}/.prismatix-release/lineage.json</p>
-        </PanelBody>
-      </Panel>
+      {docked.right && (
+        <Panel className="w-[16.25rem] xl:w-80 shrink-0">
+          <PanelHeader icon={GitCommitHorizontal} title={t("lineage.title")} />
+          <PanelBody className="space-y-3 p-3">{lineageBody}</PanelBody>
+        </Panel>
+      )}
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>

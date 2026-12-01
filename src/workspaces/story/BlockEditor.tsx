@@ -1,4 +1,8 @@
-import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
+import {AtSign} from "lucide-react";
+import {triggerShortcuts} from "@/lib/story/line-triggers";
+import {useHintFolded} from "./WriteHint";
+import {SceneSwitcher, type SceneSwitch} from "./SceneSwitcher";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   AlertTriangle, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
@@ -60,10 +64,10 @@ import {uiScale, useUiScale} from "@/lib/ui-scale";
 // The centre panel: toolbar, find bar and the block list. Only the rows on
 // screen are rendered, so a 2,000-line scene scrolls as lightly as a short one.
 
-function estimate(block: StoryBlock | undefined): number {
+function estimate(block: StoryBlock | undefined, blocks: readonly StoryBlock[]): number {
   if (!block) return 32;
-  if (isIdsMarker(block)) return 14;
-  if (isPassiveRow(block)) return 0;
+  if (isIdsMarker(block, blocks)) return 14;
+  if (isPassiveRow(block, blocks)) return 0;
   switch (block.kind) {
     case "blank":
       return 10;
@@ -90,12 +94,18 @@ function useHistoryFlags(path: string | null) {
   return useSyncExternalStore(subscribeHistory, () => `${canUndo(path)}|${canRedo(path)}`);
 }
 
-export function BlockEditor({path, text, scene, loading, error}: {
+export function BlockEditor({path, text, scene, loading, error, reserveRight = 0, above, switcher}: {
+  /** The scene name in the header becomes a scene switcher. */
+  switcher?: SceneSwitch;
   path: string;
   text: string | null;
   scene: SceneInfo | null;
   loading: boolean;
   error: string | null;
+  /** Space the writing column leaves on its right for the floating stage (CSS px). */
+  reserveRight?: number;
+  /** Shown between the toolbar and the column (the stage docked above it). */
+  above?: ReactNode;
 }) {
   const t = useT(story);
   bindDoc(path, text);
@@ -189,7 +199,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
     count,
     getScrollElement: () => scrollRef.current,
     // Estimates are px at 100 %; measured rows replace them as they render.
-    estimateSize: (row) => uiScale() * (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)])),
+    estimateSize: (row) => uiScale() * (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)], blocks)),
     overscan: 10,
     paddingStart: 12,
     paddingEnd: 160,
@@ -303,7 +313,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   }
 
   const malformed = useMemo(() => blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length, [blocks]);
-  const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || isPassiveRow(block)) && !draft;
+  const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || isPassiveRow(block, blocks)) && !draft;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -317,10 +327,14 @@ export function BlockEditor({path, text, scene, loading, error}: {
         problems={problems}
         fileProblems={diagnostics}
         mode={mode}
+        switcher={switcher}
       />
       {findOpen && (mode === "blocks" || useFind.getState().scope === "all") && <FindBar text={text ?? ""} />}
+      {above}
       {mode === "source" && text !== null ? (
-        <SourceEditor path={path} text={text} sceneId={scene?.id ?? null} />
+        <div className="flex min-h-0 flex-1 flex-col" style={reserveRight ? {marginRight: reserveRight} : undefined}>
+          <SourceEditor path={path} text={text} sceneId={scene?.id ?? null} />
+        </div>
       ) : (
       <ContextMenu>
         <ContextMenuTrigger asChild>
@@ -328,6 +342,8 @@ export function BlockEditor({path, text, scene, loading, error}: {
             ref={scrollRef}
             data-tour="story-editor"
             className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            // The floating stage's strip: the column never runs under it.
+            style={reserveRight ? {marginRight: reserveRight} : undefined}
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) surfaceRef.current?.focus({preventScroll: true});
             }}
@@ -592,9 +608,11 @@ function BlockContextMenu() {
 }
 
 // Memoized: the editor re-renders on every scroll step, the toolbar only when its facts change.
-const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, malformed, fileProblems, mode}: {
+const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, malformed, fileProblems, mode, switcher}: {
   scene: SceneInfo | null;
   path: string;
+  /** The scene name opens this switcher (StoryWorkspace supplies the scenes). */
+  switcher?: SceneSwitch;
   undoable: boolean;
   redoable: boolean;
   malformed: number;
@@ -608,6 +626,7 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   const tutorialOpen = useTutorial((state) => state.open);
   const size = useEditor((state) => state.size);
   const rightOn = useEditor((state) => rightIsShown(state));
+  const hintFolded = useHintFolded();
   const headerRef = useRef<HTMLElement>(null);
   const width = useWidth(headerRef);
   const compact = size === "compact";
@@ -619,10 +638,10 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   const paused = useProject((state) => checksPaused(state.codeTrust));
   const fileName = path.split("/").pop() ?? path;
   const playHere = () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
-  const menuItem = (label: string, icon: typeof Code, run: () => void, options: {shortcut?: string; disabled?: boolean} = {}) => {
+  const menuItem = (label: string, icon: typeof Code, run: () => void, options: {shortcut?: string; disabled?: boolean; help?: string} = {}) => {
     const Icon = icon;
     return (
-      <DropdownMenuItem disabled={options.disabled} onSelect={() => requestAnimationFrame(run)} className="gap-2 text-sm">
+      <DropdownMenuItem data-help={options.help} disabled={options.disabled} onSelect={() => requestAnimationFrame(run)} className="gap-2 text-sm">
         <Icon className="size-4" strokeWidth={1.75} />{label}
         {options.shortcut && <DropdownMenuShortcut><ShortcutKeys shortcut={options.shortcut} /></DropdownMenuShortcut>}
       </DropdownMenuItem>
@@ -632,7 +651,11 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
     <header ref={headerRef} className="hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
       {compact && <IconButton icon={FolderOpen} label={t("nav.expand")} shortcut="mod+b" onClick={toggleNavigator} />}
       <div className="flex min-w-[3rem] flex-1 items-baseline gap-2 pl-1">
-        <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={scene ? scene.id : path}>{scene?.title ?? fileName}</h2>
+        {switcher ? (
+          <h2 className="flex min-w-0"><SceneSwitcher title={scene?.title ?? fileName} tip={scene ? scene.id : path} current={path} switcher={switcher} /></h2>
+        ) : (
+          <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={scene ? scene.id : path}>{scene?.title ?? fileName}</h2>
+        )}
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
@@ -666,26 +689,30 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
       <ToolbarDivider />
       {roomy && (
         <>
-          <IconButton icon={Undo2} label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
+          <IconButton icon={Undo2} data-help="story-undo" label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
           <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
           <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
           <IconButton icon={Plus} data-help="story-insert" label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
+          {/* The "/ @" hint line folded away: its "@" lives here (the "/" is the + above). */}
+          {hintFolded && <IconButton icon={AtSign} label={t("hint.speaker")} shortcut={triggerShortcuts["@"]} onClick={() => newLineBelow({text: "@"})} disabled={mode === "source"} />}
         </>
       )}
       <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={playHere} />
       <IconButton icon={Clapperboard} label={rightOn ? t("toolbar.hideStage") : t("toolbar.showStage")} shortcut="mod+alt+b" active={rightOn} onClick={toggleRightColumn} />
       {compact && <IconButton icon={SlidersHorizontal} label={t("toolbar.details")} onClick={() => useEditor.setState({sheet: true})} />}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        {/* Narrow: How do I…? reaches Undo and Insert through this menu (components/shell/HowTo.tsx). */}
+        <DropdownMenuTrigger asChild data-help-more={roomy ? undefined : "story-undo story-insert"}>
           <IconButton icon={MoreHorizontal} label={t("toolbar.more")} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="glass-strong w-64 border-white/10">
           {!roomy && (
             <>
-              {menuItem(t("toolbar.undo"), Undo2, undo, {shortcut: "mod+z", disabled: !undoable || mode === "source"})}
+              {menuItem(t("toolbar.undo"), Undo2, undo, {shortcut: "mod+z", disabled: !undoable || mode === "source", help: "story-undo"})}
               {menuItem(t("toolbar.redo"), Redo2, redo, {shortcut: "mod+shift+z", disabled: !redoable || mode === "source"})}
               {menuItem(t("toolbar.find"), Search, () => openFind({scope: "scene"}), {shortcut: "mod+f"})}
-              {menuItem(t("toolbar.insert"), Plus, () => newLineBelow({text: "/"}), {shortcut: "mod+space", disabled: mode === "source"})}
+              {menuItem(t("toolbar.insert"), Plus, () => newLineBelow({text: "/"}), {shortcut: "mod+space", disabled: mode === "source", help: "story-insert"})}
+              {hintFolded && menuItem(t("hint.speaker"), AtSign, () => newLineBelow({text: "@"}), {shortcut: triggerShortcuts["@"], disabled: mode === "source"})}
               <DropdownMenuSeparator />
             </>
           )}

@@ -30,6 +30,18 @@ export function sampleDefault(recentCount: number, remembered: boolean | undefin
   return remembered ?? false;
 }
 
+/**
+ * Enter in a field of New project. The fields commit their value when they
+ * lose focus, so the field is left first and the form is submitted only once
+ * that value is in place (the next task, after React has applied it): the
+ * project is always made from what the dialog shows, never from the value
+ * the field had before (a location typed and confirmed with Enter).
+ */
+export function submitAfterCommit(field: {blur(): void}, form: {requestSubmit(): void}, later: (run: () => void) => void = (run) => void setTimeout(run, 0)): void {
+  field.blur();
+  later(() => form.requestSubmit());
+}
+
 // What happens after `prismatix create` made a project (Home's New project):
 // it is trusted first (a folder this Studio's own run made), because the
 // starter content already runs the CLI on it (`ids --sync`), and the bridge

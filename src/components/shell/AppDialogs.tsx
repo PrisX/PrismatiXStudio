@@ -19,7 +19,7 @@ import {PrismMark} from "./TitleBar";
 // project open, Preferences and the docs are its Project workspace pages;
 // without one they open here as dialogs.
 
-type AppDialog = "about" | "preferences" | "docs" | "report" | "backup" | "restore" | "howto";
+type AppDialog = "about" | "preferences" | "docs" | "report" | "backup" | "share" | "restore" | "howto";
 
 export const useAppDialogs = create<{open: AppDialog | null}>(() => ({open: null}));
 
@@ -70,7 +70,8 @@ export function AppDialogs() {
         </Dialog>
       )}
       {used.has("report") && <Suspense fallback={null}><ReportDialog open={open === "report"} onClose={close} /></Suspense>}
-      {used.has("backup") && <Suspense fallback={null}><BackupDialog open={open === "backup"} onClose={close} /></Suspense>}
+      {used.has("backup") && <Suspense fallback={null}><BackupDialog kind="full" open={open === "backup"} onClose={close} /></Suspense>}
+      {used.has("share") && <Suspense fallback={null}><BackupDialog kind="share" open={open === "share"} onClose={close} /></Suspense>}
       {used.has("restore") && <Suspense fallback={null}><RestoreDialog open={open === "restore"} onClose={close} /></Suspense>}
       {used.has("howto") && <Suspense fallback={null}><HowToDialog open={open === "howto"} onClose={close} /></Suspense>}
     </>

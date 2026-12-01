@@ -1,4 +1,5 @@
 import {memo} from "react";
+import {uiScale, useUiScale} from "@/lib/ui-scale";
 import {Handle, Position, useStore, type Node, type NodeProps} from "@xyflow/react";
 import {
   AlertTriangle, ArrowRightLeft, BookOpen, CornerUpLeft, ExternalLink, Flag, House, Keyboard, LayoutTemplate, LogOut, MoreHorizontal,
@@ -47,8 +48,18 @@ export function rowCount(node: FlowNode): number {
   }
 }
 
-export function estimateHeight(node: FlowNode): number {
-  return headerHeight + rowCount(node) * rowHeight + 10;
+/**
+ * The node's height before React Flow measures it. Node text is sized in rem,
+ * so a larger interface size makes every node taller and wider: the layout
+ * scales with it, or nodes would overlap and cover each other's buttons.
+ */
+export function estimateHeight(node: FlowNode, scale = uiScale()): number {
+  return (headerHeight + rowCount(node) * rowHeight + 10) * scale;
+}
+
+/** The node's width at this interface size. */
+export function nodeWidthOf(kind: FlowNode["kind"], scale = uiScale()): number {
+  return Math.round(nodeWidth[kind] * scale);
 }
 
 const nodeFrame = "relative overflow-visible rounded-lg border bg-surface text-left shadow-[0_6px_20px_-8px_rgb(0_0_0/0.9)] transition-[opacity,box-shadow,border-color] duration-150";
@@ -244,6 +255,7 @@ export const CardNode = memo(function CardNode({data, selected}: NodeProps<CardF
   const t = useT(gameflowMessages);
   const {node, linked} = data;
   const picking = useGameflowUi((state) => state.picking !== null);
+  const scale = useUiScale((state) => state.scale);
   let body: React.ReactNode;
   let tools: React.ReactNode = null;
   switch (node.kind) {
@@ -362,10 +374,10 @@ export const CardNode = memo(function CardNode({data, selected}: NodeProps<CardF
         data.emphasis === "dim" && "opacity-30 saturate-50",
         picking && "cursor-crosshair",
       )}
-      style={{width: nodeWidth[node.kind]}}
+      style={{width: nodeWidthOf(node.kind, scale)}}
     >
       {tools}
-      {node.kind !== "launch" && <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: headerHeight / 2}} />}
+      {node.kind !== "launch" && <Handle type="target" position={Position.Left} id="in" isConnectableStart={false} style={{top: (headerHeight * scale) / 2}} />}
       {body}
     </div>
   );

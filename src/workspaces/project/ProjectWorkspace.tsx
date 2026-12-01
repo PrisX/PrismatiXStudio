@@ -10,7 +10,9 @@ import {useEditHistory} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
-import {Panel, PanelBody, PanelHeader, ShortcutKeys} from "@/components/studio/primitives";
+import {IconButton, Panel, PanelBody, PanelHeader, ShortcutKeys} from "@/components/studio/primitives";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {GeneralSection} from "./sections/GeneralSection";
 import {StorySection} from "./sections/StorySection";
 import {PlayerSection} from "./sections/PlayerSection";
@@ -46,6 +48,7 @@ let handledReveal = 0;
 
 export default function ProjectWorkspace() {
   const t = useT(messages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const root = useProject((state) => state.root);
   const reveal = useNav((state) => state.reveal);
   const [active, setActive] = React.useState<ProjectSectionId>(() => {
@@ -110,6 +113,16 @@ export default function ProjectWorkspace() {
   if (!root) return null;
   return (
     <>
+      {!docked.left ? (
+        // A small window or a large interface size: the sections as a narrow column of named icons (lib/use-width.ts dockedSides).
+        <Panel className="w-12 shrink-0 items-center gap-0.5 overflow-y-auto py-1.5 [scrollbar-width:none]" aria-label={t("workspace.title")}>
+          <div className="flex flex-col items-center gap-0.5 pb-1"><HistoryButtons history={history} /></div>
+          {sections.map((section) => (
+            <IconButton key={section.id} icon={section.icon} label={t(`section.${section.id}`)} side="right" active={section.id === active}
+              aria-current={section.id === active ? "page" : undefined} onClick={() => open(section.id)} />
+          ))}
+        </Panel>
+      ) : (
       <Panel className="w-[13rem] xl:w-[17.5rem] shrink-0">
         <PanelHeader title={t("workspace.title")}>
           <HistoryButtons history={history} />
@@ -143,6 +156,7 @@ export default function ProjectWorkspace() {
           ))}
         </PanelBody>
       </Panel>
+      )}
       <Panel className="min-w-0 flex-1">
         {current.full ? (
           <div className="min-h-0 flex-1">

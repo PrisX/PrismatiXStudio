@@ -4,8 +4,12 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, PenLine, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, Trash2, TriangleAlert, Ungroup, Wrench, ZoomIn, ZoomOut,
+  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
 } from "lucide-react";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
+import {useFocusTrap} from "@/lib/focus-trap";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
@@ -52,6 +56,8 @@ import {copyLibraryAssets} from "@/components/library/apply";
 import {EmptyState, IconButton, IconTile, NewButton, Panel, PanelHeader, Pill, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {SwitchInput} from "@/components/studio/fields";
 import {OpenExternalButton, openExternally} from "@/components/studio/open-external";
+import {OverflowItem, OverflowMenu, useToolbarFits} from "@/components/studio/toolbar-overflow";
+import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
 import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut} from "@/components/ui/context-menu";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
@@ -1151,60 +1157,107 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const play = usePlay();
   const clips = useScreenClips(doc, playback);
   const timeline = useMemo(() => (scene ? buildShowTimeline(scene, {enter: clips.enter?.clip, exit: clips.exit?.clip}) : null), [scene, clips]);
+  // A narrow toolbar keeps the main actions and moves the rest into ⋯ (components/studio/toolbar-overflow.tsx).
+  const headerRef = useRef<HTMLElement>(null);
+  const fits = useToolbarFits(headerRef, `${selection.length > 1 ? Math.min(selection.length, 3) : 0}|${settings.preview}`);
+  const aligns = [["left", AlignStartVertical], ["hcenter", AlignCenterVertical], ["right", AlignEndVertical], ["top", AlignStartHorizontal], ["vcenter", AlignCenterHorizontal], ["bottom", AlignEndHorizontal]] as const;
+  const cycleInteraction = () => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"});
+  const playLive = () => void (play.status === "running" ? play.stop() : play.start(entry.route ? {route: entry.route} : {}));
+  // A small window or a large interface size: the layers and the inspector open over the canvas on demand
+  // instead of squeezing it (lib/use-width.ts dockedSides); Esc closes them (lib/focus-trap.ts).
+  const tc = useT(commonMessages);
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [rightOpen, setRightOpen] = useState(false);
+  const leftRef = useRef<HTMLElement>(null);
+  const rightRef = useRef<HTMLElement>(null);
+  useFocusTrap(leftRef, !docked.left && leftOpen, () => setLeftOpen(false));
+  useFocusTrap(rightRef, !docked.right && rightOpen, () => setRightOpen(false));
+  const leftContent = (
+    <>
+      <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
+        <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
+        <Segmented
+          size="xs"
+          className="flex-1"
+          value={left}
+          options={[
+            {value: "layers", label: t("tab.layers"), icon: Layers},
+            {value: "insert", label: t("tab.insert"), icon: Shapes},
+            {value: "screens", label: t("tab.screens"), icon: LayoutTemplate},
+          ]}
+          onChange={(value) => setLeft(value as LeftTab)}
+        />
+      </div>
+      {left === "screens" ? (
+        <ScreenList entries={entries} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
+      ) : left === "insert" ? (
+        <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} hudDoc={hud ? doc : null} onSelect={(id) => {
+          useScreenEditor.getState().select([id]);
+          setLeft("layers");
+        }} />
+      ) : doc && scene ? (
+        <LayersPanel
+          doc={doc} scene={scene} route={entry.route} editable={editable} previewing={settings.preview === "data"}
+          hud={hud} hudState={hudState} onFocus={enterFocus} onExitFocus={exitFocus}
+          onPreviewSection={(section: LayerSection) => {
+            const state = sectionStates[section];
+            if (state) pickHudState(state);
+          }}
+        />
+      ) : (
+        <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>
+      )}
+    </>
+  );
+  const rightContent = (
+    <>
+      <PanelHeader title={t("inspector.title")} subtitle={selection.length > 0 ? t("inspector.selected", {count: selection.length}) : undefined}>
+        {selectedLine !== undefined && <IconButton icon={Code2} label={t("cmd.openAtLine")} onClick={() => void openExternally(tsxPath, selectedLine)} />}
+        {!docked.right && <IconButton icon={X} label={tc("window.close")} onClick={() => setRightOpen(false)} />}
+      </PanelHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {doc && scene ? (
+          <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined}
+            playback={playback} clips={clips} />
+        ) : null}
+      </div>
+    </>
+  );
 
   return (
     <>
-      {/* Left: layers, insert, screens. */}
-      <Panel className="w-[14.75rem] xl:w-[17.5rem] shrink-0">
-        <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
-          <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
-          <Segmented
-            size="xs"
-            className="flex-1"
-            value={left}
-            options={[
-              {value: "layers", label: t("tab.layers"), icon: Layers},
-              {value: "insert", label: t("tab.insert"), icon: Shapes},
-              {value: "screens", label: t("tab.screens"), icon: LayoutTemplate},
-            ]}
-            onChange={(value) => setLeft(value as LeftTab)}
-          />
-        </div>
-        {left === "screens" ? (
-          <ScreenList entries={entries} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
-        ) : left === "insert" ? (
-          <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} hudDoc={hud ? doc : null} onSelect={(id) => {
-            useScreenEditor.getState().select([id]);
-            setLeft("layers");
-          }} />
-        ) : doc && scene ? (
-          <LayersPanel
-            doc={doc} scene={scene} route={entry.route} editable={editable} previewing={settings.preview === "data"}
-            hud={hud} hudState={hudState} onFocus={enterFocus} onExitFocus={exitFocus}
-            onPreviewSection={(section: LayerSection) => {
-              const state = sectionStates[section];
-              if (state) pickHudState(state);
-            }}
-          />
-        ) : (
-          <div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>
-        )}
-      </Panel>
+      {/* Left: layers, insert, screens (docked, or over the canvas on a narrow window). */}
+      {docked.left && <Panel className="w-[14.75rem] xl:w-[17.5rem] shrink-0">{leftContent}</Panel>}
 
       {/* Centre: toolbar, canvas, problems. */}
-      <Panel className="min-w-0 flex-1">
-        {/* On a small window the toolbar scrolls sideways instead of squeezing its buttons. */}
-        <header className="hairline-b flex h-11 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
-          <div className="flex min-w-0 items-center gap-2 pr-1">
-            <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{entry.route ?? entry.label}</span>
-            <StatusPill status={status} />
+      <Panel className="relative min-w-0 flex-1">
+        {!docked.left && leftOpen && (
+          <>
+            <div className="absolute inset-0 z-30" onMouseDown={() => setLeftOpen(false)} />
+            <Panel ref={leftRef} role="dialog" aria-label={t("tab.layers")} className="glass-strong absolute top-0 bottom-0 left-0 z-40 w-[min(17.5rem,92%)] shadow-2xl ring-1 ring-white/10">{leftContent}</Panel>
+          </>
+        )}
+        {!docked.right && rightOpen && (
+          <>
+            <div className="absolute inset-0 z-30" onMouseDown={() => setRightOpen(false)} />
+            <Panel ref={rightRef} role="dialog" aria-label={t("inspector.title")} className="glass-strong absolute top-0 right-0 bottom-0 z-40 w-[min(18.75rem,92%)] shadow-2xl ring-1 ring-white/10">{rightContent}</Panel>
+          </>
+        )}
+        {/* A narrow toolbar keeps the main actions and folds the rest into ⋯; only a toolbar still too wide then scrolls. */}
+        <header ref={headerRef} className="hairline-b flex h-11 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
+          {!docked.left && <IconButton icon={Layers} label={t("tab.layers")} active={leftOpen} onClick={() => setLeftOpen(!leftOpen)} />}
+          <div className={cn("flex items-center gap-2 pr-1", fits ? "min-w-0" : "min-w-[3rem] max-w-[10rem] !shrink")}>
+            <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={entry.route ?? entry.label}>{entry.route ?? entry.label}</span>
+            {/* Narrow: the banner under the toolbar already says what kind of screen it is. */}
+            {(fits || owned) && <StatusPill status={status} />}
           </div>
           <ToolbarDivider />
           <HistoryButtons history={history} />
           <ToolbarDivider />
-          {selection.length > 1 && editable && (
+          {fits && selection.length > 1 && editable && (
             <>
-              {([["left", AlignStartVertical], ["hcenter", AlignCenterVertical], ["right", AlignEndVertical], ["top", AlignStartHorizontal], ["vcenter", AlignCenterHorizontal], ["bottom", AlignEndHorizontal]] as const).map(([edge, Icon]) => (
+              {aligns.map(([edge, Icon]) => (
                 <IconButton key={edge} icon={Icon} label={t(`align.${edge}`)} onClick={() => alignTo(edge)} />
               ))}
               {selection.length >= 3 && <IconButton icon={AlignHorizontalDistributeCenter} label={t("align.distributeX")} onClick={() => run((current, resolved) => distribute(current, resolved, selection, "x"))} />}
@@ -1219,22 +1272,57 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             onChange={(value) => editor.setSettings({preview: value})}
           />
           {settings.preview === "data" && doc && <PreviewDataPopover doc={doc} />}
-          <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"}
-            onClick={() => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"})} />
-          <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} shortcut={clickViewKey} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
-          <IconButton icon={ScanEye} label={`${tp("screen.engine")} · ${tp("screen.engineHint")}`} active={engineView} data-testid="engine-view-toggle" onClick={() => setEngineView(!engineView)} />
+          {fits && (
+            <>
+              <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"} onClick={cycleInteraction} />
+              <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} shortcut={clickViewKey} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
+              <IconButton icon={ScanEye} label={`${tp("screen.engine")} · ${tp("screen.engineHint")}`} active={engineView} data-testid="engine-view-toggle" onClick={() => setEngineView(!engineView)} />
+            </>
+          )}
           <div className="ml-auto flex items-center gap-0.5">
-            <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
-            <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
-            <ToolbarDivider />
-            <IconButton icon={ZoomOut} label={t("cmd.zoomOut")} shortcut="mod+-" onClick={() => useCanvasView.getState().zoomAt(0.8)} />
+            {fits && (
+              <>
+                <IconButton icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" active={settings.showGrid} onClick={() => editor.setSettings({showGrid: !settings.showGrid})} />
+                <IconButton icon={Magnet} label={t("canvas.snapObjects")} active={settings.snapObjects} onClick={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
+                <ToolbarDivider />
+                <IconButton icon={ZoomOut} label={t("cmd.zoomOut")} shortcut="mod+-" onClick={() => useCanvasView.getState().zoomAt(0.8)} />
+              </>
+            )}
             <button type="button" onClick={() => useCanvasView.getState().fit()} title={t("cmd.fit")} className="h-7 w-12 rounded-md font-mono text-xs text-muted-foreground tabular-nums hover:bg-white/[0.07] hover:text-foreground">{Math.round(zoom * 100)}%</button>
-            <IconButton icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onClick={() => useCanvasView.getState().zoomAt(1.25)} />
-            <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
-            <ToolbarDivider />
-            <OpenExternalButton path={tsxPath} line={selectedLine} label={t("cmd.openTsx")} />
-            <IconButton icon={Play} label={entry.route ? `${t("cmd.playLive")} · ${entry.route}` : t("cmd.playTitle")} active={play.status === "running"}
-              onClick={() => void (play.status === "running" ? play.stop() : play.start(entry.route ? {route: entry.route} : {}))} />
+            {fits && (
+              <>
+                <IconButton icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onClick={() => useCanvasView.getState().zoomAt(1.25)} />
+                <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
+                <ToolbarDivider />
+                <OpenExternalButton path={tsxPath} line={selectedLine} label={t("cmd.openTsx")} />
+              </>
+            )}
+            <IconButton icon={Play} label={entry.route ? `${t("cmd.playLive")} · ${entry.route}` : t("cmd.playTitle")} active={play.status === "running"} onClick={playLive} />
+            {!docked.right && <IconButton icon={SlidersHorizontal} label={t("inspector.title")} active={rightOpen} onClick={() => setRightOpen(!rightOpen)} />}
+            {!fits && (
+              <OverflowMenu>
+                {selection.length > 1 && editable && (
+                  <>
+                    {aligns.map(([edge, Icon]) => <OverflowItem key={edge} icon={Icon} label={t(`align.${edge}`)} onSelect={() => alignTo(edge)} />)}
+                    {selection.length >= 3 && <OverflowItem icon={AlignHorizontalDistributeCenter} label={t("align.distributeX")} onSelect={() => run((current, resolved) => distribute(current, resolved, selection, "x"))} />}
+                    {selection.length >= 3 && <OverflowItem icon={AlignVerticalDistributeCenter} label={t("align.distributeY")} onSelect={() => run((current, resolved) => distribute(current, resolved, selection, "y"))} />}
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <OverflowItem icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} checked={settings.interaction !== "none"} onSelect={cycleInteraction} />
+                <OverflowItem icon={Crosshair} label={t("click.toggle")} shortcut={clickViewKey} checked={clickView} onSelect={toggleClickView} />
+                <OverflowItem icon={ScanEye} label={tp("screen.engine")} checked={engineView} onSelect={() => setEngineView(!engineView)} />
+                <DropdownMenuSeparator />
+                <OverflowItem icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" checked={settings.showGrid} onSelect={() => editor.setSettings({showGrid: !settings.showGrid})} />
+                <OverflowItem icon={Magnet} label={t("canvas.snapObjects")} checked={settings.snapObjects} onSelect={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
+                <DropdownMenuSeparator />
+                <OverflowItem icon={ZoomOut} label={t("cmd.zoomOut")} shortcut="mod+-" onSelect={() => useCanvasView.getState().zoomAt(0.8)} />
+                <OverflowItem icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onSelect={() => useCanvasView.getState().zoomAt(1.25)} />
+                <OverflowItem icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onSelect={() => useCanvasView.getState().fit()} />
+                <DropdownMenuSeparator />
+                <OverflowItem icon={Code2} label={t("cmd.openTsx")} onSelect={() => void openExternally(tsxPath, selectedLine)} />
+              </OverflowMenu>
+            )}
           </div>
         </header>
         {!owned && status !== "missing" && (
@@ -1325,18 +1413,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         }} onOpenLine={(line) => void openExternally(tsxPath, line)} />
       </Panel>
 
-      {/* Right: inspector. */}
-      <Panel className="w-[15.5rem] xl:w-[18.75rem] shrink-0">
-        <PanelHeader title={t("inspector.title")} subtitle={selection.length > 0 ? t("inspector.selected", {count: selection.length}) : undefined}>
-          {selectedLine !== undefined && <IconButton icon={Code2} label={t("cmd.openAtLine")} onClick={() => void openExternally(tsxPath, selectedLine)} />}
-        </PanelHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {doc && scene ? (
-            <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined}
-              playback={playback} clips={clips} />
-          ) : null}
-        </div>
-      </Panel>
+      {/* Right: inspector (docked, or over the canvas on a narrow window). */}
+      {docked.right && <Panel className="w-[15.5rem] xl:w-[18.75rem] shrink-0">{rightContent}</Panel>}
     </>
   );
 }

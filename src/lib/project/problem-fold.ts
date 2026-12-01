@@ -7,9 +7,22 @@
 
 import type {Diagnostic} from "./store";
 
+/**
+ * The save-identity problems that only follow from an edit: the engine's
+ * `applyStoryIdentityMap` (authoring-sdk src/story-external-identity.ts)
+ * reports them when the source no longer lines up with its `.pxids.json`
+ * (1405 line count differs, 1408 a line changed kind, 1409 a line moved).
+ * While the file is valid the check gives those lines temporary IDs and keeps
+ * one 1405 warning (story-project.ts `provisionalIdentities`); while it has a
+ * real error they come back as errors. Nothing else in PXSTORY14xx is a
+ * consequence: 1420/1421 (`[input]`), 1407 (a duplicate ID), 1404, 1410, 1411…
+ * are mistakes of their own and are always shown.
+ */
+export const followOnCodes: ReadonlySet<string> = new Set(["PXSTORY1405", "PXSTORY1408", "PXSTORY1409"]);
+
 /** Save identity problems: consequences of an edit, rechecked once the file is valid again. */
 export function isFollowOn(diagnostic: Pick<Diagnostic, "code">): boolean {
-  return /^PXSTORY14\d\d$/u.test(diagnostic.code ?? "");
+  return followOnCodes.has(diagnostic.code ?? "");
 }
 
 export interface ProblemFold {

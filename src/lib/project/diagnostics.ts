@@ -1,6 +1,7 @@
 import {useShallow} from "zustand/react/shallow";
 import {useProject, type Diagnostic, type ProjectState} from "./store";
 import {checksPaused} from "./trust";
+import {foldProblems} from "./problem-fold";
 
 // Narrow reads of the project's problem list. The live Story check puts a
 // scene's problems back after every pause in typing, and a full validation
@@ -55,11 +56,15 @@ export function useFileDiagnostics(path: string | null | undefined): Diagnostic[
   return useProject(useShallow(fileDiagnosticsOf(path)));
 }
 
-/** Selects how many problems each file has, by lower-case path; none while checks are paused. */
+/**
+ * Selects how many problems each file has, by lower-case path; none while checks are paused.
+ * The same count as the title bar and the editor's badge: follow-on problems
+ * folded under a real error are not counted (lib/project/problem-fold.ts).
+ */
 export function problemCountsOf(state: ProblemsState): Record<string, number> {
   const counts: Record<string, number> = {};
   if (checksPaused(state.codeTrust ?? null)) return counts;
-  for (const diagnostic of state.diagnostics) {
+  for (const diagnostic of foldProblems(state.diagnostics).lead) {
     const key = fileKey(diagnostic.file);
     if (key) counts[key] = (counts[key] ?? 0) + 1;
   }

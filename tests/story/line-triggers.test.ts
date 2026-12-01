@@ -8,35 +8,48 @@
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {keyTrigger, typedTrigger, type LineTrigger} from "../../src/lib/story/line-triggers.ts";
+import {composedTrigger, keyTrigger, shortcutTrigger, triggerShortcuts, typedTrigger, type LineTrigger} from "../../src/lib/story/line-triggers.ts";
 
 type Event =
-  | {type: "keydown"; key: string}
+  | {type: "keydown"; key: string; code?: string; mod?: boolean; shiftKey?: boolean}
+  | {type: "compositionstart"}
   | {type: "input"; value: string; isComposing: boolean}
   | {type: "compositionend"; value: string};
 
-/** Replays events the way LineEditor handles them; returns the trigger that opened a list, if any. */
-function replay(events: Event[]): LineTrigger | null {
-  let text = "";
+/** Replays events the way LineEditor handles them; the list that opened (and its search), if any. */
+function replayQuery(events: Event[], start = ""): {trigger: LineTrigger; query: string} | null {
+  let text = start;
+  let composeFrom: string | null = null;
   for (const event of events) {
     if (event.type === "keydown") {
+      // The input-method-independent shortcuts (by event.code, so an IME's "Process" key code does not matter).
+      const shortcut = shortcutTrigger({code: event.code ?? "", mod: event.mod === true, shiftKey: event.shiftKey === true, altKey: false});
+      if (shortcut) return {trigger: shortcut, query: ""};
       // IMEs report "Process" (keyCode 229): the key path sees nothing.
       const trigger = keyTrigger(event.key);
-      if (trigger && text === "") return trigger;
+      if (trigger && text === "") return {trigger, query: ""};
+      continue;
+    }
+    if (event.type === "compositionstart") {
+      composeFrom = text;
       continue;
     }
     if (event.type === "input") {
       const trigger = typedTrigger(text, event.value, event.isComposing);
-      if (trigger) return trigger;
+      if (trigger) return {trigger, query: ""};
       text = event.value;
       continue;
     }
-    // compositionend: the committed text is already in the field; look again from an empty line.
-    const before = event.value === text ? "" : text;
-    const trigger = event.value.length === 1 ? typedTrigger(before, event.value) : null;
-    if (trigger) return trigger;
+    // compositionend: the committed text is already in the field; the line as it was when the composition began decides.
+    const found = composedTrigger(composeFrom ?? (event.value === text ? "" : text), event.value);
+    composeFrom = null;
+    if (found) return found;
   }
   return null;
+}
+
+function replay(events: Event[], start = ""): LineTrigger | null {
+  return replayQuery(events, start)?.trigger ?? null;
 }
 
 test("the plain keys open their lists", () => {
@@ -76,4 +89,48 @@ test("nothing opens while a composition is open, on a line with text, or for oth
   assert.equal(typedTrigger("啊", "啊＠"), null);
   assert.equal(replay([{type: "input", value: "你", isComposing: true}, {type: "compositionend", value: "你"}]), null);
   assert.equal(replay([{type: "input", value: "@白音", isComposing: false}]), null);
+});
+
+test("Bopomofo holds ＠ and the name in one composition: the speaker list opens searching the name", () => {
+  assert.deepEqual(replayQuery([
+    {type: "keydown", key: "Process"},
+    {type: "compositionstart"},
+    {type: "input", value: "＠", isComposing: true},
+    {type: "keydown", key: "Process"},
+    {type: "input", value: "＠ㄒㄧㄠˇ", isComposing: true},
+    {type: "keydown", key: "Process"},
+    {type: "input", value: "＠小", isComposing: true},
+    {type: "compositionend", value: "＠小"},
+  ]), {trigger: "@", query: "小"});
+  // ／ with more after it in one composition: the command list, searching the rest.
+  assert.deepEqual(replayQuery([{type: "compositionstart"}, {type: "input", value: "／背景", isComposing: true}, {type: "compositionend", value: "／背景"}]), {trigger: "/", query: "背景"});
+});
+
+test("a composition on a line that already had text never opens a list", () => {
+  assert.equal(replay([
+    {type: "compositionstart"},
+    {type: "input", value: "啊＠", isComposing: true},
+    {type: "compositionend", value: "啊＠"},
+  ], "啊"), null);
+  // Even when the committed text equals what the field held (Chrome sends input before compositionend).
+  assert.equal(composedTrigger("啊", "＠"), null);
+});
+
+test("Bopomofo's ㄥ and a Japanese IME's ・ for the / key are text, not triggers", () => {
+  assert.equal(replay([{type: "keydown", key: "Process"}, {type: "compositionstart"}, {type: "input", value: "ㄥ", isComposing: true}, {type: "compositionend", value: "ㄥ"}]), null);
+  assert.equal(replay([{type: "keydown", key: "Process"}, {type: "compositionstart"}, {type: "input", value: "・", isComposing: true}, {type: "compositionend", value: "・"}]), null);
+  assert.equal(replay([{type: "input", value: "・", isComposing: false}]), null);
+  assert.equal(composedTrigger("", "＠白音 你好"), null, "a name and a space: a line of dialogue, not a search");
+});
+
+test("Ctrl+Shift+Space and Ctrl+Shift+2 open the lists whatever the input method types", () => {
+  assert.equal(triggerShortcuts["/"], "mod+shift+space");
+  assert.equal(triggerShortcuts["@"], "mod+shift+2");
+  // With Bopomofo on, the key may report "Process"; the physical key still names the list (LineEditor
+  // lets these two through its input-method guard while no composition is open).
+  assert.equal(replay([{type: "keydown", key: "Process", code: "Space", mod: true, shiftKey: true}]), "/");
+  assert.equal(replay([{type: "keydown", key: "Process", code: "Digit2", mod: true, shiftKey: true}]), "@");
+  assert.equal(replay([{type: "keydown", key: "@", code: "Digit2", mod: false, shiftKey: true}]), "@", "plain Shift+2 is the @ key itself");
+  assert.equal(shortcutTrigger({code: "Digit2", mod: true, shiftKey: false, altKey: false}), null);
+  assert.equal(shortcutTrigger({code: "Space", mod: true, shiftKey: true, altKey: true}), null);
 });

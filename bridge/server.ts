@@ -287,8 +287,10 @@ const server = createServer(async (request, response) => {
         // BigInt, a cycle) becomes an error answer, not a half-sent one.
         answer = JSON.stringify({result: result ?? null});
       } catch (error) {
-        const failure = error as NodeJS.ErrnoException;
-        answer = JSON.stringify({error: {code: String(failure?.code ?? "failed"), message: String(failure?.message ?? error)}});
+        const failure = error as NodeJS.ErrnoException & {data?: unknown};
+        // `data`: details a refusal carries for the page to word (names, sizes), when it has any.
+        const data = failure?.data && typeof failure.data === "object" ? failure.data : undefined;
+        answer = JSON.stringify({error: {code: String(failure?.code ?? "failed"), message: String(failure?.message ?? error), ...(data ? {data} : {})}});
       }
       response.writeHead(200, {"Content-Type": "application/json"});
       response.end(answer);

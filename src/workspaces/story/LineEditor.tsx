@@ -1,4 +1,4 @@
-import {keyTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
+import {composedTrigger, keyTrigger, shortcutTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {Bold, Gauge, Hourglass, Italic, Palette, Type, Zap} from "lucide-react";
@@ -78,6 +78,8 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   const area = useRef<HTMLTextAreaElement>(null);
   const [local, setLocal] = useState(value);
   const localRef = useRef(value);
+  // The line's text when an input method's composition began (null: none open).
+  const composeFrom = useRef<string | null>(null);
   const committed = useRef(value);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(false);
@@ -308,7 +310,10 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   };
 
   const handleKey = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isImeKey(event)) return;
+    // An input method may report every key as "Process" while it is on; the two list shortcuts
+    // (Ctrl+Shift+Space, Ctrl+Shift+2) still count when no composition is open.
+    const listShortcut = shortcutTrigger({code: event.code, mod: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey});
+    if (isImeKey(event) && (event.nativeEvent.isComposing || !listShortcut)) return;
     const element = event.currentTarget;
     const mod = event.ctrlKey || event.metaKey;
     const text = localRef.current;
@@ -385,6 +390,22 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       } else {
         commit(true);
         newLineBelow({text: "/"});
+      }
+      return;
+    }
+    // Ctrl+Shift+2: the speaker list, whatever the input method types for "@" (lib/story/line-triggers.ts).
+    if (listShortcut === "@") {
+      handled();
+      tutorialEvent({type: "command", id: "story.speaker"});
+      if (mode === "draft") {
+        if (empty) openTrigger("@");
+        else if (commitDraft("next")) {
+          useEditor.setState({speakerMenu: "draft", speakerActive: 0});
+          updateDraft({text: "@"});
+        }
+      } else {
+        commit(true);
+        newLineBelow({text: "@"});
       }
       return;
     }
@@ -576,15 +597,17 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     pasteText(pasted);
   };
 
-  /** Opens the list a trigger asks for; true when it did (the text is then set here). */
-  const openTrigger = (trigger: LineTrigger | null): boolean => {
+  /** Opens the list a trigger asks for, searching `query`; true when it did (the text is then set here). */
+  const openTrigger = (trigger: LineTrigger | null, query = ""): boolean => {
     if (!trigger) return false;
+    const text = `${trigger}${query}`;
     if (mode === "block") {
-      replaceWithDraft(trigger);
+      replaceWithDraft(text);
+      if (trigger === "@") useEditor.setState({speakerMenu: "draft", speakerActive: 0});
       return true;
     }
     if (trigger === "@") useEditor.setState({speakerMenu: "draft", speakerActive: 0});
-    setText(trigger, [1, 1]);
+    setText(text, [text.length, text.length]);
     return true;
   };
 
@@ -622,16 +645,21 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
           setText(event.target.value);
           setSelection([event.target.selectionStart, event.target.selectionEnd]);
         }}
+        onCompositionStart={() => {
+          composeFrom.current = localRef.current;
+        }}
         onCompositionEnd={(event) => {
-          // Chrome sends the committed text's input before compositionend: look again now.
+          // Chrome sends the committed text's input before compositionend: look again now. A line
+          // that was empty before the composition and now starts with ＠ or ／ opens that list, the
+          // rest of the composition ("＠小") as its search (lib/story/line-triggers.ts).
           const value = event.currentTarget.value;
-          const before = value === localRef.current ? "" : localRef.current;
-          const trigger = value.length === 1 ? typedTrigger(before, value) : null;
-          if (!trigger) return;
-          // The composed character is not text to keep: the list starts from an empty line.
+          const before = composeFrom.current ?? (value === localRef.current ? "" : localRef.current);
+          composeFrom.current = null;
+          const found = composedTrigger(before, value);
+          if (!found) return;
           localRef.current = "";
           setLocal("");
-          openTrigger(trigger);
+          openTrigger(found.trigger, found.query);
         }}
         onKeyDown={handleKey}
         onFocus={() => setFocused(true)}

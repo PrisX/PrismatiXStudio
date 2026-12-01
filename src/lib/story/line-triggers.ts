@@ -22,3 +22,38 @@ export function typedTrigger(previous: string, next: string, composing = false):
   if (composing || previous !== "") return null;
   return forms[next] ?? null;
 }
+
+/**
+ * At `compositionend`: the trigger and the query typed after it, when the line
+ * was empty before the composition began and the committed text starts with
+ * "@", "＠", "/" or "／" (Bopomofo holds "＠小" in one composition: the speaker
+ * list opens searching "小"). The look-alikes some input methods type for the
+ * "/" key (Japanese "・", Bopomofo "ㄥ") are text, never triggers: those
+ * authors use the shortcuts or the hint buttons.
+ */
+export function composedTrigger(before: string, committed: string): {trigger: LineTrigger; query: string} | null {
+  if (before !== "" || committed === "") return null;
+  const trigger = forms[committed[0]!];
+  if (!trigger) return null;
+  const query = committed.slice(1);
+  // "@name text" is a line of dialogue already, not a search.
+  if (/\s/u.test(query)) return null;
+  return {trigger, query};
+}
+
+/**
+ * The input-method-independent keys for the two lists (event.code, so they
+ * work while a Chinese or Japanese input method is on and on any layout):
+ * Ctrl+Shift+Space the command list (beside Ctrl+Space, which input methods
+ * and macOS take for switching input), Ctrl+Shift+2 the speaker list (the "@"
+ * key of a US layout). ⌘ in place of Ctrl on macOS.
+ */
+export const triggerShortcuts: Record<LineTrigger, string> = {"/": "mod+shift+space", "@": "mod+shift+2"};
+
+/** The list a key press asks for with those shortcuts (mod: Ctrl, or ⌘ on macOS), or null. */
+export function shortcutTrigger(event: {code: string; mod: boolean; shiftKey: boolean; altKey: boolean}): LineTrigger | null {
+  if (!event.mod || !event.shiftKey || event.altKey) return null;
+  if (event.code === "Space") return "/";
+  if (event.code === "Digit2") return "@";
+  return null;
+}

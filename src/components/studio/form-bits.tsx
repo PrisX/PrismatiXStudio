@@ -124,7 +124,9 @@ export function Row({label, settingKey, hint, children, warning, caution, classN
   const labelText = typeof label === "string" ? label : undefined;
   return (
     <FieldA11yContext.Provider value={ids}>
-      <div className={cn(wide ? "space-y-2 px-4 py-3" : "grid grid-cols-[minmax(9.5rem,14rem)_minmax(0,1fr)] items-start gap-4 px-4 py-3", className)}>
+      {/* A narrow panel (a small window, a large interface size) puts the label above its control: nothing is pushed out of sight. */}
+      <div data-setting={settingKey} className="@container">
+      <div className={cn(wide ? "space-y-2 px-4 py-3" : "grid grid-cols-1 items-start gap-1.5 px-4 py-3 @[30rem]:grid-cols-[minmax(9.5rem,14rem)_minmax(0,1fr)] @[30rem]:gap-4", className)}>
         <div className="min-w-0 pt-1">
           <div className="flex min-w-0 items-center gap-1">
             <span id={ids.labelId} className="text-sm font-medium text-foreground">{label}</span>
@@ -147,6 +149,7 @@ export function Row({label, settingKey, hint, children, warning, caution, classN
           {warning && <FieldNote tone="warning">{warning}</FieldNote>}
           {!warning && caution && editing && <FieldNote tone="caution">{caution}</FieldNote>}
         </div>
+      </div>
       </div>
     </FieldA11yContext.Provider>
   );

@@ -114,11 +114,11 @@ export default function LibraryDialog() {
               <CategoryButton icon={Library} label={t("all")} count={visible.length} active={category === null} onClick={() => setCategory(null)} />
               <GroupLabel>{t("group.screens")}</GroupLabel>
               {screenCategories.map((id) => (
-                <CategoryButton key={id} icon={icons[id]} label={t(`cat.${id}`)} count={counts.get(id) ?? 0} active={category === id} onClick={() => setCategory(id)} />
+                <CategoryButton key={id} help={`library-${id}`} icon={icons[id]} label={t(`cat.${id}`)} count={counts.get(id) ?? 0} active={category === id} onClick={() => setCategory(id)} />
               ))}
               <GroupLabel>{t("group.parts")}</GroupLabel>
               {categories.filter((id) => !screenCategories.includes(id)).map((id) => (
-                <CategoryButton key={id} icon={icons[id]} label={t(`cat.${id}`)} count={counts.get(id) ?? 0} active={category === id} onClick={() => setCategory(id)} />
+                <CategoryButton key={id} help={`library-${id}`} icon={icons[id]} label={t(`cat.${id}`)} count={counts.get(id) ?? 0} active={category === id} onClick={() => setCategory(id)} />
               ))}
             </nav>
 
@@ -171,10 +171,11 @@ function GroupLabel({children}: {children: React.ReactNode}) {
   return <div className="mt-3 mb-1 px-2 text-xs font-semibold text-faint-foreground">{children}</div>;
 }
 
-function CategoryButton({icon: Icon, label, count, active, onClick}: {icon: LucideIcon; label: string; count: number; active: boolean; onClick(): void}) {
+function CategoryButton({icon: Icon, label, count, active, onClick, help}: {icon: LucideIcon; label: string; count: number; active: boolean; onClick(): void; help?: string}) {
   return (
     <button
       type="button"
+      data-help={help}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(

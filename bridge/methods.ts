@@ -1,4 +1,4 @@
-import {restoreBackup, writeBackup} from "./backup.ts";
+import {nameEncodings, restoreBackup, writeBackup} from "./backup.ts";
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
@@ -15,6 +15,20 @@ import {readText} from "./text-stream.ts";
 import {moveToTrash} from "./trash.ts";
 import {feedChange, feedWatching, isIgnoredWatchPath} from "./watch-feed.ts";
 import {applicationInvocation, launchesCode, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
+
+/** Backups and restores running now, by the job id the page gave them (project.cancelBackup). */
+const backupJobs = new Map<string, AbortController>();
+
+async function withBackupJob<T>(job: unknown, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const id = typeof job === "string" && job ? job : null;
+  if (id) backupJobs.set(id, controller);
+  try {
+    return await run(controller.signal);
+  } finally {
+    if (id && backupJobs.get(id) === controller) backupJobs.delete(id);
+  }
+}
 
 export {writeAtomic};
 
@@ -842,21 +856,37 @@ export const methods: Record<string, Handler> = {
     return {removed: true};
   },
 
-  // Back up a project into one dated .zip (bridge/backup.ts): its own files only,
-  // never node_modules, caches, build output or anything behind a link.
-  "project.backup": async (params: {root: string; folder: string; project: string; excludes?: string[]}) => {
+  // Back up a project into one dated .zip (bridge/backup.ts): "full" for the
+  // author (keys included, .git on request), "share" for others (no .git, no
+  // keys, no per-user state). Never node_modules, caches, build output or
+  // anything behind a link. `job` names the run for project.cancelBackup.
+  "project.backup": async (params: {root: string; folder: string; project: string; kind?: string; includeGit?: boolean; fileLabel?: string; excludes?: string[]; job?: string}) => {
     const root = requireAbsolute(params.root, "root");
     if (!(await stat(path.join(root, "prismatix.json")).then(() => true, () => false)) &&
       !(await stat(path.join(root, "project.pxproject")).then(() => true, () => false))) {
       throw Object.assign(new Error("Only a project folder can be backed up"), {code: "not-a-project"});
     }
     const excludes = Array.isArray(params.excludes) ? params.excludes.filter((item): item is string => typeof item === "string") : [];
-    return writeBackup({root, folder: requireAbsolute(params.folder, "folder"), project: String(params.project ?? path.basename(root)), extraExcludes: excludes});
+    return withBackupJob(params.job, (signal) => writeBackup({
+      root, folder: requireAbsolute(params.folder, "folder"), project: String(params.project ?? path.basename(root)),
+      kind: params.kind === "share" ? "share" : "full", includeGit: params.includeGit === true,
+      fileLabel: typeof params.fileLabel === "string" && params.fileLabel.trim() ? params.fileLabel : undefined, extraExcludes: excludes, signal,
+    }));
   },
-  // Restore a backup into a new folder (never over an existing one).
-  "project.restore": async (params: {zip: string; parent: string; name: string}) => {
-    const result = await restoreBackup({zip: requireAbsolute(params.zip, "zip"), parent: requireAbsolute(params.parent, "parent"), name: String(params.name ?? "")});
-    return {...result, identity: result.madeHere ? await projectIdentity(result.root) : null};
+  // Restore a backup into a new folder (never over an existing one). `trust`
+  // only for a zip this Studio wrote from a trusted project (its hash on record).
+  "project.restore": async (params: {zip: string; parent: string; name: string; encoding?: string; job?: string}) => {
+    const encoding = nameEncodings.find((item) => item === params.encoding);
+    const result = await withBackupJob(params.job, (signal) => restoreBackup({
+      zip: requireAbsolute(params.zip, "zip"), parent: requireAbsolute(params.parent, "parent"), name: String(params.name ?? ""), encoding, signal,
+    }));
+    return {...result, identity: result.trust ? await projectIdentity(result.root) : null};
+  },
+  // Stops a backup or restore started with that `job`: what it wrote so far is removed.
+  "project.cancelBackup": async (params: {job: string}) => {
+    const job = typeof params.job === "string" ? backupJobs.get(params.job) : undefined;
+    job?.abort();
+    return {cancelled: !!job};
   },
 
   "cli.locate": async (params: {projectRoot?: string}) => {

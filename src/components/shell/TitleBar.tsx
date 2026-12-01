@@ -1,4 +1,4 @@
-import {Archive, ArchiveRestore, Lightbulb, BookOpen, Bug, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Info, Keyboard, Languages, Library, Sparkles, Minus, MonitorCog, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
+import {Archive, ArchiveRestore, Share2, Lightbulb, BookOpen, Bug, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Info, Keyboard, Languages, Library, Sparkles, Minus, MonitorCog, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
 import {toast} from "sonner";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {openAppDialog} from "./AppDialogs";
@@ -77,7 +77,7 @@ export function TitleBar() {
         <PrismMark className="size-[1.125rem]" />
         {root ? (
           <DropdownMenu>
-            <DropdownMenuTrigger data-help="project-menu" className="flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
+            <DropdownMenuTrigger data-help="project-menu" aria-label={t("action.projectMenu", {name: manifest?.name ?? t("common.untitled")})} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
               <span className="max-w-56 truncate">{manifest?.name ?? t("common.untitled")}</span>
               <ChevronDown className="size-3 text-faint-foreground" />
             </DropdownMenuTrigger>
@@ -90,6 +90,9 @@ export function TitleBar() {
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => openAppDialog("backup")}>
                 <Archive /> {ta("backup.menu")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openAppDialog("share")}>
+                <Share2 /> {ta("share.menu")}
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => openAppDialog("restore")}>
                 <ArchiveRestore /> {ta("restore.menu")}
@@ -132,15 +135,16 @@ export function TitleBar() {
           type="button"
           onClick={() => setPaletteOpen(true)}
           data-tour="palette"
-          className="no-drag absolute left-1/2 flex h-7 w-[min(26.25rem,24vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-sm text-muted-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
+          className="no-drag mx-auto flex h-7 w-[min(26.25rem,24vw)] min-w-[2.25rem] shrink items-center gap-2 overflow-hidden rounded-md border border-edge-strong bg-surface px-2.5 text-sm text-muted-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
         >
-          <CommandIcon className="size-3.5" strokeWidth={1.75} />
-          <span className="truncate">{t("palette.placeholder")}</span>
-          <ShortcutKeys shortcut="mod+k" className="ml-auto" />
+          <CommandIcon className="size-3.5 shrink-0" strokeWidth={1.75} />
+          <span className="min-w-0 truncate">{t("palette.placeholder")}</span>
+          <ShortcutKeys shortcut="mod+k" className="ml-auto shrink-0" />
         </button>
       )}
 
-      <div className="no-drag ml-auto flex items-center gap-1.5">
+      {/* The search box sits between the two groups (mx-auto) and gives way on a narrow window: it never covers the problems pill. */}
+      <div className={cn("no-drag flex shrink-0 items-center gap-1.5", !root && "ml-auto")}>
         <UpdateIndicator />
         {root && <ValidationPill />}
         {root && <LibraryButton />}

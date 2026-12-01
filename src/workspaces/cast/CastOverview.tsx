@@ -1,6 +1,8 @@
 import * as React from "react";
 import {ArrowLeft, LayoutGrid, List, TriangleAlert, UserRoundPlus, UsersRound} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {dockedSides, useViewportWidth} from "@/lib/use-width";
+import {useUiScale} from "@/lib/ui-scale";
 import {useT} from "@/lib/i18n";
 import {cast} from "@/lib/i18n/messages/cast";
 import {join, useProject} from "@/lib/project/store";
@@ -60,6 +62,8 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
 }) {
   const t = useT(cast);
   const ui = useCastUi();
+  // A small window or a large interface size: a narrower search and sort, so New character stays in sight (lib/use-width.ts dockedSides).
+  const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const sorted = useSortedCast(characters, usage);
   const portraits = useDefaultPortraits(characters);
   const drop = useFileDrop(onDropFiles, {enabled: !ui.newCharacterOpen});
@@ -69,10 +73,10 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
     <Panel className="relative flex-1">
       <PanelHeader title={t("title")} icon={UsersRound} subtitle={t("overview.subtitle", {count: characters.length, lines: totalLines})}>
         <div ref={searchRef}>
-          <SearchInput value={ui.query} onChange={(value) => ui.set({query: value})} placeholder={t("overview.search")} className="w-56" />
+          <SearchInput value={ui.query} onChange={(value) => ui.set({query: value})} placeholder={t("overview.search")} className={docked.left ? "w-56" : "w-40"} />
         </div>
         <Picker
-          className="ml-1.5 h-7 w-36"
+          className={cn("ml-1.5 h-7", docked.left ? "w-36" : "w-28")}
           value={ui.sort}
           onCommit={(value) => ui.set({sort: (value as CastSort | undefined) ?? "order"})}
           options={(["order", "name", "lines", "expressions"] as const).map((value) => ({value, label: t(`sort.${value}`)}))}
@@ -114,6 +118,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
   return (
     <button
       type="button"
+      data-help="cast-character"
       onClick={() => useCastUi.getState().open(character.path)}
       className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
     >

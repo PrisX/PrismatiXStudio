@@ -56,7 +56,7 @@ export function RawFilesSection({path, onSelect, goto}: {
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex w-64 shrink-0 flex-col border-r border-white/[0.05]">
+      <div className="flex w-[min(16rem,38%)] shrink-0 flex-col border-r border-white/[0.05]">
         <div className="p-2">
           <SearchInput value={query} onChange={setQuery} placeholder={t("raw.filter")} />
         </div>

@@ -193,14 +193,15 @@ function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; 
         <span
           data-preview-status={status.kind}
           className={cn(
-            "absolute top-1.5 left-1.5 inline-flex h-[1.125rem] items-center gap-1 rounded-full border px-1.5 text-xs font-medium backdrop-blur-sm",
+            "absolute top-1.5 left-1.5 inline-flex h-[1.125rem] max-w-[calc(100%-0.75rem)] items-center gap-1 rounded-full border px-1.5 text-xs font-medium whitespace-nowrap backdrop-blur-sm",
             tone === "engine" && "border-white/15 bg-black/55 text-white/80",
             tone === "sketch" && "border-white/10 bg-black/45 text-white/55",
             tone === "warning" && "border-warning/30 bg-black/60 text-warning",
           )}
         >
           {loading ? <Loader2 className="size-2.5 animate-spin" strokeWidth={2} /> : tone === "warning" ? <AlertTriangle className="size-2.5" strokeWidth={2} /> : <span className={cn("size-1.5 rounded-full", tone === "engine" ? "bg-success" : "bg-white/40")} />}
-          {label}
+          {/* A small thumbnail (Story's stage strip) truncates the word rather than wrapping over the picture. */}
+          <span className="min-w-0 truncate">{label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-72 text-xs leading-snug">{detail}</TooltipContent>
