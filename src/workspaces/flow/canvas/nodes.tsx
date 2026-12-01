@@ -101,7 +101,7 @@ function Badge({tone, icon: Icon, children, title}: {tone: "flow" | "effect" | "
     danger: "border-danger/30 bg-danger/10 text-danger",
   };
   return (
-    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-xs leading-none font-medium", tones[tone])}>
+    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-sm leading-none font-medium", tones[tone])}>
       {Icon && <Icon className="size-2.5" strokeWidth={2} />}
       {children}
     </span>
@@ -116,7 +116,7 @@ function Faces({faces, extra}: {faces: CharacterFace[]; extra: number}) {
         <span
           key={face.name}
           title={face.name}
-          className="flex size-[1.125rem] items-center justify-center rounded-full border-2 border-surface text-xs font-semibold text-black/80"
+          className="flex size-[1.125rem] items-center justify-center rounded-full border-2 border-surface text-sm font-semibold text-black/80"
           style={{background: face.color ?? "oklch(0.72 0 0)"}}
         >
           {Array.from(face.name)[0]?.toUpperCase()}
@@ -376,9 +376,9 @@ export const ChapterNode = memo(function ChapterNode({data, selected, width, hei
           <Folder className="size-3" strokeWidth={1.75} />
         </span>
         {renaming && !data.unlisted ? (
-          <span className="w-48 min-w-0"><TitleInput value={data.title} onCommit={(value) => void renameChapterTitle(data.id, value)} className="h-5 text-xs font-semibold" /></span>
+          <span className="w-48 min-w-0"><TitleInput value={data.title} onCommit={(value) => void renameChapterTitle(data.id, value)} className="h-5 text-sm font-semibold" /></span>
         ) : (
-          <span className="truncate text-xs font-semibold text-foreground">{data.title}</span>
+          <span className="truncate text-sm font-semibold text-foreground">{data.title}</span>
         )}
         {!data.unlisted && <span className="truncate font-mono text-xs text-faint-foreground">{data.id}</span>}
         <span className="inline-flex h-[1.125rem] shrink-0 items-center rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs tabular-nums text-muted-foreground">{t("chapter.scenes", {count: data.count})}</span>
@@ -395,7 +395,7 @@ export const GhostNode = memo(function GhostNode({data}: NodeProps<GhostFlowNode
       <Handle type="target" position={Position.Left} id="in" isConnectable={false} />
       <AlertTriangle className="size-3.5 text-danger" strokeWidth={1.75} />
       <span className="font-mono text-xs text-danger">{data.reason === "after-last" ? "scene=next" : data.name}</span>
-      <span className="text-xs text-danger/80">{t("node.ghost")}</span>
+      <span className="text-sm text-danger/80">{t("node.ghost")}</span>
     </div>
   );
 });

@@ -261,7 +261,7 @@ export function MotionCanvas() {
           </svg>
         )}
         {doc.layers.length === 0 && (
-          <p className={cn("absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md bg-black/60 px-3 py-1.5 text-xs text-muted-foreground backdrop-blur-md")}>
+          <p className={cn("absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md bg-black/60 px-3 py-1.5 text-sm text-muted-foreground backdrop-blur-md")}>
             {t("canvas.emptyHint")}
           </p>
         )}

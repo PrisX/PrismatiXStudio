@@ -97,7 +97,7 @@ function TaskStrip({task}: {task: Task | undefined}) {
         <span className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="block truncate font-mono text-xs text-faint-foreground">$ prismatix {task.args.join(" ")}</span>}</span>
       </button>
       {task.diagnostics.length > 0 && <DiagnosticList records={task.diagnostics} />}
-      {task.error && <p className="text-xs text-danger">{task.error}</p>}
+      {task.error && <p className="text-sm text-danger">{task.error}</p>}
       {(open || task.status === "failed") && <TaskLog lines={task.lines} className="h-48" />}
     </div>
   );
@@ -386,7 +386,7 @@ function PlatformRow({status, checked, onCheck, onInstall}: {status: PlatformSta
         {status.host && <span className="ml-1.5 text-xs text-faint-foreground">{t("targets.desktop.thisComputer")}</span>}
         {/* The platform id and the install command are for people who type them; only a problem is worth a line. */}
         {status.host && !status.installed && status.problem && (
-          <span className="block truncate text-xs text-warning" title={status.problem}>{status.problem}</span>
+          <span className="block truncate text-sm text-warning" title={status.problem}>{status.problem}</span>
         )}
       </label>
       {status.installed
@@ -407,7 +407,7 @@ function PackedPlatformRow({item, host}: {item: PackedPlatform; host: boolean}) 
   return (
     <li className="flex items-center gap-1.5">
       <CheckCircle2 className="size-3.5 shrink-0 text-success" strokeWidth={1.75} />
-      <span className="w-36 shrink-0 text-xs text-foreground">{label(item.platform)}</span>
+      <span className="w-36 shrink-0 text-sm text-foreground">{label(item.platform)}</span>
       <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={archive ?? output}>{archive ?? output}</span>
       {item.signature && (
         <Pill tone={item.signature === "none" ? "warning" : "neutral"}>
@@ -460,7 +460,7 @@ function IconPreview({path}: {path: string}) {
             />
           ))}
         </div>
-        <div className="min-w-0 text-xs leading-relaxed">
+        <div className="min-w-0 text-sm leading-relaxed">
           {size && <p className="font-mono text-faint-foreground">{size.width} × {size.height}{png ? " PNG" : " ICO"}</p>}
           {warning
             ? <p className="flex items-start gap-1 text-warning"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> {warning}</p>
@@ -495,7 +495,7 @@ function TranscodeCard() {
     >
       {transcode && (
         <>
-          <p className="text-xs font-medium text-muted-foreground">{t("targets.transcode.images")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{t("targets.transcode.images")}</p>
           <Field label={t("targets.transcode.quality")} hint={t("targets.transcode.qualityHint")}>
             <div className="flex items-center gap-2">
               <NumberInput className="flex-1" value={lossless ? undefined : (images.quality as number | undefined)} min={1} max={100} placeholder="90" onCommit={(value) => setPart("images", "quality", value)} />
@@ -505,7 +505,7 @@ function TranscodeCard() {
           <Field label={t("targets.transcode.effort")} hint={t("targets.transcode.effortHint")}>
             <NumberInput value={images.effort as number | undefined} min={0} max={6} placeholder="4" onCommit={(value) => setPart("images", "effort", value)} />
           </Field>
-          <p className="text-xs font-medium text-muted-foreground">{t("targets.transcode.audio")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{t("targets.transcode.audio")}</p>
           <Field label={t("targets.transcode.format")}>
             <Segmented<string> size="xs" value={vorbis ? "vorbis" : "opus"} onChange={(value) => setTranscode((current) => ({...current, audio: value === "vorbis" ? {format: "vorbis", quality: 5} : {format: "opus", bitrate: 96}}))}
               options={[{value: "opus", label: "Opus"}, {value: "vorbis", label: "Vorbis"}]} />
@@ -682,7 +682,7 @@ function WebCard() {
 
 function Requirement({ok, label, detail}: {ok: boolean | null; label: string; detail?: string | null}) {
   return (
-    <li className="flex items-start gap-2 text-xs">
+    <li className="flex items-start gap-2 text-sm">
       {ok === null ? <Loader2 className="mt-0.5 size-3.5 animate-spin text-faint-foreground" />
         : ok ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" strokeWidth={1.75} />
         : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
@@ -760,7 +760,7 @@ function AndroidCard() {
       <Field label={t("targets.desktop.icon")} hint={t("targets.android.iconHint")}>
         <PathField mode="file" extensions={["png"]} value={(android.icon as string | undefined) ?? ""} placeholder="Assets/Branding/icon-512.png" onChange={(value) => setAndroid("icon", value ? relative(value) : undefined)} />
       </Field>
-      <p className="pt-1 text-xs font-medium text-muted-foreground">{t("targets.android.signing")}</p>
+      <p className="pt-1 text-sm font-medium text-muted-foreground">{t("targets.android.signing")}</p>
       <InfoTip text={tc("info.more")} className="-ml-1.5">{t("targets.android.signingHint")}</InfoTip>
       <Field label={t("targets.android.keystore")}>
         <PathField mode="file" value={(keystore.path as string | undefined) ?? ""} placeholder="../keys/upload.jks" onChange={(value) => setKeystore("path", value ? relative(value) : undefined)} />

@@ -12,7 +12,7 @@ import {encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
 import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
 import {assignment, readParam, unknownArgs, writeParam} from "@/lib/story/edit";
 import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
-import {checkMerge, mergeTargetOf, optionIndex, readOption} from "@/lib/story/line-options";
+import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {
   BodyBlock, ChoiceBlock, ChoiceItem, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
 } from "@/lib/story/model";
@@ -24,15 +24,15 @@ import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
-  applySpeaker, bindDoc, characterResolver, commitBlock, commitText, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
-  setLineOption, setParam, toggleCommentSelection, useEditor, writeText,
+  applySpeaker, bindDoc, commitBlock, deleteSelection, doc, duplicateSelection, isMalformed, selectionRange,
+  setLineOption, setParam, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
+import {InfoTip} from "@/components/studio/info-tip";
 import {
   AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
 } from "./ParamFields";
 import {quickFixes, useQuietBlocks} from "./problems";
 import {useSpeakerLook} from "./media";
-import {MergeCallout} from "./MergeHint";
 import {TextStyleSection} from "./TextStyle";
 
 // The right panel: every setting of the selected block as a control, its
@@ -107,15 +107,15 @@ export function Inspector({path}: {path: string | null}) {
               <Section title={t("inspector.problems")}>
                 {problems.map((problem, at) => (
                   <div key={at} className="space-y-1">
-                    <p className={cn("text-xs leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")}>
-                      <span className="font-mono text-xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}
+                    <p className={cn("text-sm leading-snug", problem.severity === "error" ? "text-danger" : "text-warning")} title={problem.code}>
+                      {diagnosticHeadline(problem)}
                     </p>
                     {quickFixes(problem, block, index).map((fix) => (
                       <button
                         key={fix.label}
                         type="button"
                         onClick={fix.run}
-                        className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white/[0.07] px-2 text-xs text-foreground hover:bg-white/[0.11]"
+                        className="inline-flex h-6 items-center gap-1.5 rounded-md bg-white/[0.07] px-2 text-sm text-foreground hover:bg-white/[0.11]"
                       >
                         <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
                       </button>
@@ -135,16 +135,22 @@ export function Inspector({path}: {path: string | null}) {
           </div>
         )}
       </div>
-      <StageThumbnail path={path} blocks={blocks} index={index} line={lineStart + 1} />
     </div>
     </TabPicks>
   );
 }
 
-function StageThumbnail({path, blocks, index, line}: {path: string; blocks: StoryBlock[]; index: number; line: number}) {
+/** The stage as it looks at the selected line: the top of the right column, or (compact) a floating thumbnail. */
+export function StagePreview({path, floating = false}: {path: string; floating?: boolean}) {
   const t = useT(story);
+  const text = useProject((state) => state.documents[path]?.text ?? null);
+  const focus = useEditor((state) => state.focus);
   const resolve = useResolveStoryAsset();
   const rel = useProject((state) => state.rel);
+  bindDoc(path, text);
+  const blocks = doc && doc.path === path ? doc.model.blocks : noBlocks;
+  const index = Math.max(0, Math.min(focus, blocks.length - 1));
+  const line = (doc && doc.path === path ? doc.starts[index] ?? 0 : 0) + 1;
   const state = useMemo(() => simulateStage(blocks, index), [blocks, index]);
   // Nothing drawable at this line (no background, layer, character or text):
   // say so in the frame instead of showing a bare black box.
@@ -159,22 +165,41 @@ function StageThumbnail({path, blocks, index, line}: {path: string; blocks: Stor
       <span className="flex size-8 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
         <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
       </span>
-      <div className="space-y-0.5">
-        <p className="text-xs font-medium text-foreground">{t("inspector.stageEmpty", {line})}</p>
-        <p className="text-xs leading-snug text-muted-foreground">{t("inspector.stageEmptyHint")}</p>
-      </div>
+      <InfoLine text={t("inspector.stageEmpty")} tip={t("inspector.stageEmptyHint")} />
     </div>
   ) : (
     <StageView state={state} className="size-full" />
   );
+  if (floating) {
+    return (
+      <div data-tour="story-stage" className="bg-background">
+        <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full" />
+        <div className="flex h-8 items-center justify-between gap-2 px-2">
+          <span className="truncate text-sm text-muted-foreground">{t("inspector.stage")}</span>
+          <IconButton icon={X} label={t("stage.hide")} onClick={toggleRightColumn} />
+        </div>
+      </div>
+    );
+  }
   return (
-    <div data-tour="story-stage" className="hairline-t shrink-0 p-3">
-      <div className="mb-2 flex items-baseline justify-between">
-        <span className="text-xs font-semibold text-foreground">{t("inspector.stage")}</span>
-        <span className="truncate text-xs text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+    <div data-tour="story-stage" className="shrink-0 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold text-foreground">{t("inspector.stage")}</span>
+        <span className="min-w-0 truncate text-sm text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
       <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
     </div>
+  );
+}
+
+const noBlocks: StoryBlock[] = [];
+
+function InfoLine({text, tip}: {text: string; tip: string}) {
+  return (
+    <p className="flex items-center gap-1 text-sm font-medium text-foreground">
+      {text}
+      <InfoTip>{tip}</InfoTip>
+    </p>
   );
 }
 
@@ -218,7 +243,7 @@ function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
       return (
         <>
           <Header icon={Minus} tone="bg-white/[0.06] text-muted-foreground" title={t("block.blank")} subtitle={where}><BlockActions /></Header>
-          <p className="px-3 py-3 text-xs leading-relaxed text-muted-foreground">{t("inspector.blank")}</p>
+          <p className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">{t("inspector.blank")}</p>
         </>
       );
   }
@@ -238,7 +263,6 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
   const write = (kind: OptionKind, value: string | undefined) => setLineOption(index, undefined, kind, value);
   const claimed = new Set(optionKinds.map((kind) => optionIndex(options, kind)));
   const extra = options.filter((_, at) => !claimed.has(at));
-  const merge = doc ? checkMerge(doc.model.blocks, index, characterResolver()) : null;
   return (
     <>
       <Header icon={MessageSquare} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={<span style={{color: look.color}}>{look.label}</span>} subtitle={`${t("block.dialogue")} · ${where}`}>
@@ -248,10 +272,6 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
         <Field label={t("inspector.speaker")}>
           <CharacterField value={block.speaker} onChange={(value) => applySpeaker(value ?? null, index)} allowNone={t("speaker.narration")} />
         </Field>
-        <Field label={t("inspector.text")} stacked>
-          <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={3} />
-        </Field>
-        {merge && <MergeCallout check={merge} from="line" />}
       </div>
       <TextStyleSection index={index} text={block.text} />
       <Section title={t("inspector.lineOptions")}>
@@ -307,14 +327,10 @@ function NarrationInspector({block, index, where}: {block: NarrationBlock; index
     <>
       <Header icon={AlignLeft} tone={cn(categoryTone.text.soft, categoryTone.text.text)} title={t("block.narration")} subtitle={where}><BlockActions /></Header>
       <div className="space-y-2.5 px-3 py-3">
-        {scope && <p className="text-xs text-muted-foreground">{t("inspector.narrationScope", {speaker: look.label})}</p>}
-        <Field label={t("inspector.text")} stacked>
-          <TextArea value={block.text} onChange={(value) => commitText(index, undefined, value ?? "", true)} rows={4} />
-        </Field>
+        {scope && <p className="flex items-center gap-1 text-sm text-muted-foreground">{t("inspector.narrationScope", {speaker: look.label})}<InfoTip>{t("extras.blockHint")}</InfoTip></p>}
         <Field label={t("inspector.convertDialogue")}>
           <CharacterField value={undefined} onChange={(value) => value && applySpeaker(value, index)} />
         </Field>
-        {scope && <p className="text-xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>}
       </div>
       <TextStyleSection index={index} text={block.text} />
     </>
@@ -334,15 +350,9 @@ function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: nu
         <BlockActions />
       </Header>
       <div className="space-y-2.5 px-3 py-3">
-        <Field label={t("inspector.speaker")}>
+        <Field label={t("inspector.speaker")} hint={t("extras.blockHint")}>
           <CharacterField value={block.speaker} onChange={(value) => value && applySpeaker(value, index)} />
         </Field>
-        {block.texts.map((text, sub) => (
-          <Field key={sub} label={`${t("inspector.text")} ${sub + 1}`} stacked>
-            <TextArea value={text} onChange={(value) => commitText(index, sub, value ?? "", true)} rows={2} />
-          </Field>
-        ))}
-        <p className="text-xs leading-relaxed text-faint-foreground">{t("extras.blockHint")}</p>
       </div>
       {block.texts.length > 0 && (
         <TextStyleSection
@@ -365,7 +375,7 @@ function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[])
   const update = (at: number, change: Partial<StoryArg>) => onChange(args.map((arg, index) => (index === at ? {...arg, ...change} : arg)));
   return (
     <div className="space-y-1.5">
-      <p className="text-xs font-medium text-muted-foreground">{t("inspector.otherArgs")}</p>
+      <p className="text-sm font-medium text-muted-foreground">{t("inspector.otherArgs")}</p>
       {args.map((arg, at) => (
         <div key={at} className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_auto] items-center gap-1">
           <TextInput value={arg.name ?? ""} mono placeholder="—" onCommit={(value) => update(at, {name: value.trim() || undefined})} />
@@ -376,7 +386,7 @@ function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[])
       <button
         type="button"
         onClick={() => onChange([...args, {name: "key", raw: "value"}])}
-        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
       >
         <Plus className="size-3" strokeWidth={2} /> {t("inspector.addArg")}
       </button>
@@ -402,7 +412,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
       <>
         {header}
         <div className="space-y-2.5 px-3 py-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("inspector.unknownHint")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("inspector.unknownHint")}</p>
           <RawArgs args={block.args} onChange={(args) => commitBlock(index, withChanges(block, {args}))} />
         </div>
       </>
@@ -412,7 +422,6 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   if (block.name === "set" || block.name === "var") return <>{header}<AssignmentInspector block={block} index={index} /></>;
 
   const set = (param: string) => (value: string | undefined) => setParam(index, param, value);
-  const merge = (block.name === "show" || block.name === "act") && doc ? mergeTargetOf(doc.model.blocks, index, characterResolver()) : null;
   const main = spec.params.filter((param) => !param.advanced);
   const advanced = spec.params.filter((param) => param.advanced);
   const extra = unknownArgs(block);
@@ -436,7 +445,6 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
-        {merge && <MergeCallout check={merge} from="command" />}
       </div>
       {advanced.length > 0 && (
         <Section title={t("inspector.advanced")} defaultOpen={advanced.some((param) => read(param.name) !== undefined)}>
@@ -559,7 +567,7 @@ function ChoiceInspector({block, index, where}: {block: ChoiceBlock; index: numb
         <button
           type="button"
           onClick={() => write([...block.items, {option: {text: t("insert.newOption"), target: "", condition: null}}])}
-          className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-xs text-muted-foreground hover:border-white/25 hover:text-foreground"
+          className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-sm text-muted-foreground hover:border-white/25 hover:text-foreground"
         >
           <Plus className="size-3" strokeWidth={2} /> {t("inspector.addOption")}
         </button>
@@ -593,7 +601,7 @@ function LabelInspector({block, index, where}: {block: LabelBlock; index: number
           <TextInput value={block.name} mono onCommit={rename} />
         </Field>
         {references > 0 && (
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <Checkbox checked={updateRefs} onCheckedChange={(value) => setUpdateRefs(value === true)} />
             {t("inspector.renameRefs", {count: references})}
           </label>

@@ -112,7 +112,7 @@ export function EngineMissingDialog() {
           <DialogDescription>{t("engine.missing.body")}</DialogDescription>
         </DialogHeader>
         <EngineLocationField open={open} onSaved={() => void lookAgain()} />
-        <details className="group text-xs text-muted-foreground">
+        <details className="group text-sm text-muted-foreground">
           <summary className="cursor-pointer select-none text-faint-foreground hover:text-muted-foreground">{t("engine.missing.other")}</summary>
           <p className="mt-1.5">{t("engine.missing.install")}</p>
           <code className="selectable mt-1 block rounded-md bg-white/[0.05] px-2 py-1 font-mono text-xs text-foreground">pnpm install</code>

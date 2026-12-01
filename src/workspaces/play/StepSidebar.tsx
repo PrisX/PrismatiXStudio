@@ -64,7 +64,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
     <PanelBody className="space-y-4 p-3">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
-          <span className={cn("flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs font-medium", tone.soft, tone.border, tone.text)}>
+          <span className={cn("flex h-6 items-center gap-1.5 rounded-md border px-2 text-sm font-medium", tone.soft, tone.border, tone.text)}>
             <Icon className="size-3" strokeWidth={1.75} />
             {step.kind === "text" ? t("side.kind.text") : step.kind === "choice" ? t("side.kind.choice") : `[${step.name}]`}
           </span>
@@ -75,7 +75,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
         </div>
         {step.kind === "text" && (
           <div className="well rounded-md p-2.5">
-            {speaker && <p className="mb-1 text-xs font-medium text-cat-text">{speaker}</p>}
+            {speaker && <p className="mb-1 text-sm font-medium text-cat-text">{speaker}</p>}
             <p className="selectable text-sm leading-relaxed whitespace-pre-wrap text-foreground">{stripMarkup(step.text ?? "")}</p>
           </div>
         )}
@@ -94,7 +94,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
 
       {step.choice && (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">{t("side.options")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{t("side.options")}</p>
           {step.choice.options.map((option, index) => (
             <button
               key={index}
@@ -114,7 +114,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
                   {option.condition && <span className={option.unknown ? "text-warning" : undefined}>if {option.condition}</span>}
                 </span>
               </span>
-              {step.choice!.chosen === index && <span className="text-xs text-blue">{step.choice!.decided ? t("choice.chosen") : t("choice.assumed")}</span>}
+              {step.choice!.chosen === index && <span className="text-sm text-blue">{step.choice!.decided ? t("choice.chosen") : t("choice.assumed")}</span>}
             </button>
           ))}
         </div>
@@ -125,7 +125,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
           {step.notes.map((note, index) => {
             const warn = note.kind === "condition-unknown" || note.kind === "choice-condition-unknown" || note.kind === "choice-unavailable";
             return (
-              <div key={index} className={cn("flex items-start gap-2 rounded-md px-2.5 py-2 text-xs leading-relaxed", warn ? "bg-warning/10 text-warning" : "bg-white/[0.04] text-muted-foreground")}>
+              <div key={index} className={cn("flex items-start gap-2 rounded-md px-2.5 py-2 text-sm leading-relaxed", warn ? "bg-warning/10 text-warning" : "bg-white/[0.04] text-muted-foreground")}>
                 {warn ? <AlertTriangle className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <Info className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
                 <span className="selectable">{noteText(note)}</span>
               </div>
@@ -136,7 +136,7 @@ function StepInspector({trace, step, onChoose}: {trace: Trace | null; step: Step
 
       {step.assign && step.assign.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs font-medium text-muted-foreground">{t("side.changes")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{t("side.changes")}</p>
           {step.assign.map((item) => (
             <p key={item.name} className="flex items-center gap-2 font-mono text-xs">
               <Variable className="size-3 text-cat-system" strokeWidth={1.75} />
@@ -183,7 +183,7 @@ function VariablesWatch({trace, step, snapshot}: {trace: Trace | null; step: Ste
               <span className={cn("max-w-32 truncate font-mono text-xs", changed ? "text-cat-system" : "text-muted-foreground")} title={formatStoryValue(row.value)}>
                 {formatStoryValue(row.value)}
               </span>
-              {!row.declared && <span className="text-xs text-warning" title={t("vars.undeclared")}>?</span>}
+              {!row.declared && <span className="text-sm text-warning" title={t("vars.undeclared")}>?</span>}
             </div>
           );
         })}
@@ -206,7 +206,7 @@ function Backlog({trace, current, onSeekStep}: {trace: Trace | null; current: nu
         if (step.kind === "choice") {
           const option = step.choice?.chosen !== null && step.choice?.chosen !== undefined ? step.choice.options[step.choice.chosen] : undefined;
           return (
-            <button key={step.index} type="button" onClick={() => onSeekStep(step.index)} className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-cat-flow hover:bg-white/[0.05]">
+            <button key={step.index} type="button" onClick={() => onSeekStep(step.index)} className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-sm text-cat-flow hover:bg-white/[0.05]">
               <Split className="size-3" strokeWidth={1.75} /> {option ? stripMarkup(option.text) : t("choice.waiting")}
             </button>
           );
@@ -219,8 +219,8 @@ function Backlog({trace, current, onSeekStep}: {trace: Trace | null; current: nu
             onClick={() => onSeekStep(step.index)}
             className={cn("block w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]", step.index === current && "bg-surface-3 ring-1 ring-inset ring-edge-strong")}
           >
-            {speaker && <span className="block text-xs font-medium text-muted-foreground">{speaker}</span>}
-            <span className="block text-xs leading-relaxed text-foreground">{stripMarkup(step.text ?? "")}</span>
+            {speaker && <span className="block text-sm font-medium text-muted-foreground">{speaker}</span>}
+            <span className="block text-sm leading-relaxed text-foreground">{stripMarkup(step.text ?? "")}</span>
           </button>
         );
       })}

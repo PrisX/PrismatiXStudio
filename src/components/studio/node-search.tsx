@@ -180,7 +180,7 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      {context && <div className="hairline-b flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-xs text-muted-foreground">{context}</div>}
+      {context && <div className="hairline-b flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-sm text-muted-foreground">{context}</div>}
       <div className="hairline-b flex h-9 items-center gap-2 px-3">
         <Search className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
         <input
@@ -226,10 +226,10 @@ export function NodeSearch({at, bounds, scope, groups, entries, extra, context, 
               <IconTile icon={entry.icon} tint={entry.tint} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
-                  <span className="truncate text-xs text-foreground">{entry.label}</span>
+                  <span className="truncate text-sm text-foreground">{entry.label}</span>
                   {entry.detail && <span className="truncate font-mono text-xs text-faint-foreground">{entry.detail}</span>}
                 </span>
-                {entry.hint && <span className="block truncate text-xs text-muted-foreground">{entry.hint}</span>}
+                {entry.hint && <span className="block truncate text-sm text-muted-foreground">{entry.hint}</span>}
               </span>
               {entry.shortcut && <ShortcutKeys shortcut={entry.shortcut} className="shrink-0" />}
             </button>

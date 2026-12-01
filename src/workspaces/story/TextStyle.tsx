@@ -108,7 +108,7 @@ export function TextStyleSection({index, sub, text, title, lines}: {
         ) : disabled ? (
           <p className="text-xs text-faint-foreground">{t("style.empty")}</p>
         ) : whole.partial > 0 && (
-          <p className="text-xs leading-snug text-warning/90">{t("style.partial", {count: whole.partial})}</p>
+          <p className="text-sm leading-snug text-warning/90">{t("style.partial", {count: whole.partial})}</p>
         )}
         <fieldset disabled={disabled && scope === "line"} className="space-y-2.5 disabled:opacity-50">
           <div className="flex items-center gap-1">
@@ -156,7 +156,7 @@ function Toggle({icon: Icon, label, shortcut, on, onChange}: {icon: LucideIcon; 
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onChange(!on)}
       className={cn(
-        "flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md border text-xs transition-colors",
+        "flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm transition-colors",
         on ? "border-blue/50 bg-blue/15 text-blue" : "border-edge-strong bg-surface text-muted-foreground hover:border-edge-hover hover:text-foreground",
       )}
     >
@@ -175,7 +175,7 @@ function ColorField({value, onChange}: {value: string | undefined; onChange(valu
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="field flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-xs">
+        <button type="button" className="field flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm">
           <span className="checker size-4 shrink-0 overflow-hidden rounded-[4px] ring-1 ring-white/15">
             <span className="block size-full" style={{background: valid ? shown : "transparent"}} />
           </span>
@@ -191,7 +191,7 @@ function ColorField({value, onChange}: {value: string | undefined; onChange(valu
                 type="button"
                 title={entry.color}
                 onClick={() => onChange(entry.color)}
-                className="flex h-6 items-center gap-1.5 rounded-md border border-edge-strong px-1.5 text-xs hover:border-edge-hover"
+                className="flex h-6 items-center gap-1.5 rounded-md border border-edge-strong px-1.5 text-sm hover:border-edge-hover"
               >
                 <span className="size-2.5 rounded-full" style={{background: entry.color}} />
                 <span style={{color: entry.color}}>{entry.name}</span>

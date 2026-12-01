@@ -22,7 +22,7 @@ export function PausedState({message, layout = "block", className}: {
   const line = message ?? t("restricted.problems");
   if (layout === "inline") {
     return (
-      <div data-paused="" className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground", className)}>
+      <div data-paused="" className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground", className)}>
         <ShieldAlert className="size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
         <span className="min-w-0">{line}</span>
         <Button size="xs" variant="secondary" onClick={() => askTrust()}>{t("restricted.trust")}</Button>

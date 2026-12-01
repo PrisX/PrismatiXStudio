@@ -3,7 +3,7 @@ import {Check, Columns3, Mic, PersonStanding, Smile, Split, X, type LucideIcon} 
 import {cn, isImeKey} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
 import {motion} from "@/lib/i18n/messages/motion";
-import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {story, expressionLabel, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {useStoryAssetNames} from "@/lib/project/assets";
 import {actorActions} from "@/lib/story/catalog";
 import {decodeValue} from "@/lib/story/args";
@@ -116,7 +116,7 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
       );
     }
     const body: ReactNode =
-      kind === "expression" ? <><ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />{value}</>
+      kind === "expression" ? <><ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />{expressionLabel(t, value)}</>
       : kind === "act" ? <><PersonStanding className="size-3" strokeWidth={1.75} />{actLabel(tm, value)}</>
       : kind === "position" ? <><PositionGlyph value={value} />{valueLabel(t, normalizeSlot(value) ?? value)}</>
       : <><Mic className="size-3" strokeWidth={1.75} /><span className="truncate font-mono">{value}</span></>;
@@ -131,7 +131,7 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
               onMouseDown={(event) => event.preventDefault()}
               onClick={toggle}
               className={cn(
-                "inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.1] hover:text-foreground",
+                "inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-muted-foreground transition-colors hover:bg-white/[0.1] hover:text-foreground",
                 kind === "expression" && "pl-0.5",
                 kind === "act" && "text-cat-stage",
                 open?.kind === kind && "bg-blue/15 text-blue ring-1 ring-blue/40",
@@ -197,10 +197,10 @@ export function DraftExtras({speaker, options}: {speaker: string; options: Story
             type="button"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => kind && openLineExtras(kind)}
-            className="inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-xs text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
+            className="inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-sm text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
           >
             {kind === "expression" && <ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />}
-            <span className="truncate">{kind === "act" ? actLabel(tm, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : value}</span>
+            <span className="truncate">{kind === "act" ? actLabel(tm, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : kind === "expression" ? expressionLabel(t, value) : value}</span>
           </button>
         );
       })}
@@ -247,8 +247,9 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
   const items = useMemo<Item[]>(() => {
     if (kind === "expression") {
       return (character?.doc?.expressions ?? []).map((expression) => ({
-        value: expression.aliases[0] ?? expression.name,
-        keywords: [expression.name, ...expression.aliases].join(" "),
+        // The expression's own name, as the rows and the Cast show it (an alias such as "default" only in the search).
+        value: expression.name,
+        keywords: [expression.name, expressionLabel(t, expression.name), ...expression.aliases].join(" "),
       }));
     }
     if (kind === "act") return actorActions.map((name) => ({value: name, keywords: `${name} ${actLabel(tm, name)}`}));
@@ -387,14 +388,14 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
       <div ref={panel} data-extras-panel="" className="space-y-1.5 p-1.5" onKeyDown={onKey}>
         <div className="flex items-center gap-2 px-1 pt-0.5">
           <meta.icon className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
             {t(meta.label)} <span className="font-normal" style={{color: look.color}}>· {look.label}</span>
           </span>
           {current !== undefined && form === "dialogue" && (
             <button
               type="button"
               onClick={() => pick(undefined)}
-              className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-xs text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
+              className="flex h-5 items-center gap-1 rounded-[5px] px-1.5 text-sm text-muted-foreground hover:bg-white/[0.08] hover:text-foreground"
             >
               <X className="size-3" strokeWidth={2} />{t("extras.clear")}
             </button>
@@ -402,13 +403,13 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
           <ShortcutKeys shortcut={meta.shortcut} />
         </div>
         {form !== "dialogue" && !unavailable && (
-          <p className="flex gap-1.5 rounded-md bg-white/[0.04] px-2 py-1.5 text-xs leading-snug text-muted-foreground">
+          <p className="flex gap-1.5 rounded-md bg-white/[0.04] px-2 py-1.5 text-sm leading-snug text-muted-foreground">
             <Split className="mt-px size-3 shrink-0" strokeWidth={1.75} />
             {t("extras.splitNote", {speaker: look.label, written: speaker})}
           </p>
         )}
         {unavailable ? (
-          <p className="px-1 pb-1 text-xs leading-relaxed text-muted-foreground" tabIndex={0} data-autofocus="">
+          <p className="px-1 pb-1 text-sm leading-relaxed text-muted-foreground" tabIndex={0} data-autofocus="">
             {t("extras.needsCharacter", {speaker: look.label})}
           </p>
         ) : (
@@ -418,7 +419,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                 {filtered.map((item, at) => option(item, at, (
                   <>
                     <PositionGlyph value={item.value} className="scale-125" />
-                    <span className="text-xs">{valueLabel(t, item.value)}</span>
+                    <span className="text-sm">{valueLabel(t, item.value)}</span>
                     <span className="font-mono text-xs text-faint-foreground">{at + 1}</span>
                   </>
                 ), "flex h-14 flex-col items-center justify-center gap-1.5 rounded-md border"))}
@@ -437,7 +438,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                     setTouched(true);
                   }}
                   placeholder={kind === "voice" ? t("inspector.searchAssets") : t("extras.filter")}
-                  className="h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+                  className="h-7 w-full rounded-md bg-white/[0.05] px-2 text-sm outline-none placeholder:text-faint-foreground"
                 />
                 <div role="listbox" className={cn("max-h-64 overflow-y-auto overscroll-contain p-px", columns > 1 && "grid gap-1", columns === 4 && "grid-cols-4", columns === 2 && "grid-cols-2")}>
                   {items.length === 0 && !custom && (
@@ -450,7 +451,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                       return option(item, at, (
                         <>
                           <ExpressionThumb character={character} expression={item.value} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-                          <span className="block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-xs">{item.value}</span>
+                          <span className="block truncate border-t border-edge px-1 py-0.5 text-center text-sm" title={item.value}>{expressionLabel(t, item.value)}</span>
                         </>
                       ), "overflow-hidden rounded-md border text-left");
                     }
@@ -460,7 +461,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                           <span className="min-w-0 flex-1 truncate">{actLabel(tm, item.value)}</span>
                           <span className="truncate font-mono text-xs text-faint-foreground">{item.value}</span>
                         </>
-                      ), "flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-xs");
+                      ), "flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-sm");
                     }
                     return (
                       <div
@@ -485,7 +486,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                       data-active={active === filtered.length}
                       onMouseEnter={() => setActive(filtered.length)}
                       onClick={() => pick(custom)}
-                      className={cn("flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground", columns > 1 && "col-span-full", active === filtered.length ? "bg-white/[0.08] text-foreground" : "hover:bg-white/[0.06]")}
+                      className={cn("flex h-7 w-full items-center rounded-md px-2 text-left text-sm text-muted-foreground", columns > 1 && "col-span-full", active === filtered.length ? "bg-white/[0.08] text-foreground" : "hover:bg-white/[0.06]")}
                     >
                       {t("inspector.custom", {value: custom})}
                     </button>

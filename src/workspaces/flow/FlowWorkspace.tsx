@@ -238,13 +238,13 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
               aria-selected={tab === item.id}
               onClick={() => useFlowUi.getState().setTab(item.id)}
               className={cn(
-                "relative flex items-center gap-1.5 px-2 text-xs transition-colors duration-150 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full",
+                "relative flex items-center gap-1.5 px-2 text-sm transition-colors duration-150 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full",
                 tab === item.id ? "font-medium text-foreground after:bg-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {t(item.key)}
               {count > 0 && (
-                <Pill tone={item.id === "problems" ? (errors > 0 ? "danger" : "warning") : "neutral"} className="h-4 px-1 text-xs">{count}</Pill>
+                <Pill tone={item.id === "problems" ? (errors > 0 ? "danger" : "warning") : "neutral"} className="h-4 px-1 text-sm">{count}</Pill>
               )}
             </button>
           );
@@ -383,7 +383,7 @@ export default function FlowWorkspace() {
           <PanelHeader icon={Workflow} title={t("title")} />
           <EmptyState icon={Workflow} title={t("empty.title")} description={t("empty.body")}>
             {index && (
-              <button type="button" onClick={newScene} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90">
+              <button type="button" onClick={newScene} className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">
                 <FilePlus2 className="size-3.5" strokeWidth={1.75} />{t("empty.newScene")}
               </button>
             )}
@@ -428,14 +428,14 @@ export default function FlowWorkspace() {
           <Toolbar graph={graph} labelScene={labelScene} matches={matches} characterOptions={characterOptions} variableOptions={variableOptions} />
           {labelScene && (
             <div className="hairline-b flex shrink-0 items-center gap-3 px-3 py-2">
-              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
                 <span className="text-foreground">{t("noIndex.banner")}</span>
                 <span className="ml-2 text-faint-foreground">{t("empty.noIndex.body")}</span>
               </p>
               <button
                 type="button"
                 onClick={() => useFlowUi.getState().openDialog({kind: "createIndex"})}
-                className="h-7 shrink-0 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-foreground hover:border-edge-hover hover:bg-surface-3"
+                className="h-7 shrink-0 rounded-md border border-edge-strong bg-surface px-2.5 text-sm text-foreground hover:border-edge-hover hover:bg-surface-3"
               >
                 {t("noIndex.create")}
               </button>

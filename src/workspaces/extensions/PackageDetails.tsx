@@ -97,7 +97,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                 <span className="font-mono text-xs text-faint-foreground">{details.latestVersion}</span>
               </div>
               <p className="font-mono text-xs text-faint-foreground">{details.id}</p>
-              {details.description && <p className="text-xs leading-relaxed text-muted-foreground">{details.description}</p>}
+              {details.description && <p className="text-sm leading-relaxed text-muted-foreground">{details.description}</p>}
               <ExtensionBadges result={details} />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -106,11 +106,11 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                 : <Button size="sm" disabled={details.compatibleVersion === null} onClick={() => onInstall(details.id)}><Download /> {t("explore.install")}</Button>}
               {details.compatibleVersion
                 ? <span className="text-xs text-faint-foreground">{t("details.installs", {version: details.compatibleVersion})}</span>
-                : <span className="max-w-56 text-right text-xs text-warning">{details.problem ?? t("details.noCompatible")}</span>}
+                : <span className="max-w-56 text-right text-sm text-warning">{details.problem ?? t("details.noCompatible")}</span>}
             </div>
           </header>
 
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-edge bg-surface px-4 py-3 text-xs sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg border border-edge bg-surface px-4 py-3 text-sm sm:grid-cols-4">
             <Meta label={t("details.publisher")}>{details.publisher?.name ?? details.publisher?.owner ?? details.owner}</Meta>
             <Meta label={t("details.license")}>{details.license ?? "—"}</Meta>
             <Meta label={t("details.platforms")}>{details.platforms?.length ? details.platforms.map(platformLabel(t)).join(", ") : t("badge.allPlatforms")}</Meta>
@@ -127,8 +127,8 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
           {details.native && <Callout tone="danger" icon={Cpu}>{t("details.nativeNote")}</Callout>}
 
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-foreground">{t("details.sides")}</h3>
-            <ul className="space-y-1 text-xs text-muted-foreground">
+            <h3 className="text-sm font-medium text-foreground">{t("details.sides")}</h3>
+            <ul className="space-y-1 text-sm text-muted-foreground">
               {(details.sides ?? ["game"]).includes("game")
                 ? <li>{t("details.side.game")}</li>
                 : <li>{t("details.studioOnly")}</li>}
@@ -143,7 +143,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                 {details.capabilities.map((capability) => (
                   <li key={capability} className="rounded-md border border-edge bg-surface px-2.5 py-1.5">
                     <span className="block font-mono text-xs text-foreground">{capability}</span>
-                    <span className="block text-xs leading-snug text-muted-foreground">{t(`cap.${capability}` as "cap.runtime")}</span>
+                    <span className="block text-sm leading-snug text-muted-foreground">{t(`cap.${capability}` as "cap.runtime")}</span>
                   </li>
                 ))}
               </ul>
@@ -152,7 +152,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
 
           {details.screenshots && details.screenshots.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-xs font-medium text-foreground">{t("details.screenshots")}</h3>
+              <h3 className="text-sm font-medium text-foreground">{t("details.screenshots")}</h3>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {details.screenshots.filter((shot) => external.test(shot)).map((shot) => (
                   <img key={shot} src={shot} alt="" className="h-40 shrink-0 rounded-md border border-edge object-cover" />
@@ -162,7 +162,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
           )}
 
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-foreground">{t("details.readme")}</h3>
+            <h3 className="text-sm font-medium text-foreground">{t("details.readme")}</h3>
             {readme
               ? <div className="rounded-lg border border-edge bg-surface px-5 py-4">
                   <ProseStyles />
@@ -172,10 +172,10 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
           </section>
 
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-foreground">{t("details.versions")}</h3>
+            <h3 className="text-sm font-medium text-foreground">{t("details.versions")}</h3>
             <ul className="divide-y divide-edge rounded-lg border border-edge bg-surface">
               {details.versions.map((version) => (
-                <li key={version.version} className="flex items-center gap-3 px-3 py-1.5 text-xs">
+                <li key={version.version} className="flex items-center gap-3 px-3 py-1.5 text-sm">
                   <span className="w-20 font-mono text-foreground">{version.version}</span>
                   <span className="flex-1 font-mono text-faint-foreground">{t("explore.engine", {range: version.requiredEngineVersion})}</span>
                   {version.version === details.latestVersion && <Pill tone="blue">{t("details.latest")}</Pill>}

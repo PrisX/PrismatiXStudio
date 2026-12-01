@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {story, valueLabel} from "@/lib/i18n/messages/story";
+import {expressionLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
@@ -13,7 +13,8 @@ import {commandSpec} from "@/lib/story/catalog";
 import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, Swatch, TimingBar, unquote, useCharacter} from "./media";
-import {revealLabel} from "./controller";
+import {doc, revealLabel} from "./controller";
+import {labelTitles} from "@/lib/story/new-label";
 import {Flagged} from "./problems";
 
 // One line that says what a command does, with pictures: thumbnails for
@@ -33,17 +34,17 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Avatar name={alias} size={18} />
-      <Flagged value={alias}><span className="truncate text-xs text-foreground/90" style={{color: nameColorOf(character?.doc)}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
+      <Flagged value={alias}><span className="truncate text-sm text-foreground/90" style={{color: nameColorOf(character?.doc)}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
       {expression && (
         <span className="inline-flex items-center gap-1">
           <ExpressionThumb character={character} expression={expression} size={20} />
-          <Flagged value={expression}><span className="font-mono text-xs text-muted-foreground">{expression}</span></Flagged>
+          <Flagged value={expression}><span className="text-sm text-muted-foreground" title={expression}>{expressionLabel(t, expression)}</span></Flagged>
         </span>
       )}
       {position && (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           <PositionGlyph value={position} />
-          <span className="text-xs">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
+          <span className="text-sm">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
         </span>
       )}
     </span>
@@ -54,6 +55,8 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
   const t = useT(story);
   const scenes = useProject((state) => state.scenes);
   const sceneInfo = scene && scene !== "next" ? scenes.find((item) => item.id === scene) : undefined;
+  // A label made from a name the engine does not take yet shows the name the author typed.
+  const title = label && !scene && doc ? labelTitles(doc.model.blocks).get(label) : undefined;
   if (!label && !scene) return <Chip className="text-danger/80">{t("block.noTarget")}</Chip>;
   return (
     <button
@@ -64,7 +67,7 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
         if (scene && sceneInfo) useNav.getState().show({workspace: "story", path: sceneInfo.path, label});
         else if (label && !scene) revealLabel(label);
       }}
-      className="inline-flex h-5 min-w-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 px-1.5 text-xs text-cat-flow transition-colors hover:bg-cat-flow/20"
+      className="inline-flex h-5 min-w-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 px-1.5 text-sm text-cat-flow transition-colors hover:bg-cat-flow/20"
     >
       {scene && (
         <>
@@ -76,7 +79,7 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
       {label && (
         <>
           <Hash className="size-3 shrink-0" strokeWidth={1.75} />
-          <span className="truncate font-mono">{label}</span>
+          <span className={cn("truncate", !title && "font-mono")} title={title ? label : undefined}>{title ?? label}</span>
         </>
       )}
     </button>
@@ -287,7 +290,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = (
         <>
           <span className="inline-block size-3 rounded-[3px] ring-1 ring-white/20" style={{background: mode === "sepia" ? "#9C7A52" : mode === "gray" ? "#8A8A8A" : "transparent"}} />
-          <span className="text-xs text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span>
+          <span className="text-sm text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span>
         </>
       );
       break;
@@ -333,7 +336,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = (
         <>
           <Flagged value={read("var")}><span className="font-mono text-xs text-cat-system">{read("var")}</span></Flagged>
-          {read("prompt") && <span className="truncate text-xs text-muted-foreground">“{read("prompt")}”</span>}
+          {read("prompt") && <span className="truncate text-sm text-muted-foreground">“{read("prompt")}”</span>}
         </>
       );
       break;
@@ -342,7 +345,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = (
         <>
           {visible ? <Eye className="size-3.5 text-cat-system" strokeWidth={1.75} /> : <EyeOff className="size-3.5 text-cat-system" strokeWidth={1.75} />}
-          <span className="text-xs text-foreground/90">{t(visible ? "block.on" : "block.off")}</span>
+          <span className="text-sm text-foreground/90">{t(visible ? "block.on" : "block.off")}</span>
           {read("time") && <TimingBar value={read("time")} tone="bg-cat-system" />}
         </>
       );
@@ -359,7 +362,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "auto":
       body = (
         <>
-          <span className="text-xs text-foreground/90">{valueLabel(t, read("mode") ?? "on")}</span>
+          <span className="text-sm text-foreground/90">{valueLabel(t, read("mode") ?? "on")}</span>
           {read("speed") && <Chip mono>{read("speed")}ms</Chip>}
           {read("wait") && <TimingBar value={read("wait")} tone="bg-cat-system" />}
           {read("lock") === "true" && <Lock className="size-3 text-muted-foreground" strokeWidth={1.75} />}

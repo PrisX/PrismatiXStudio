@@ -91,10 +91,10 @@ export function LiveView() {
   return (
     <Panel className="min-w-0 flex-1">
       <PanelHeader title={t("live.title")} subtitle={t("live.clickHint")}>
-        <Button size="sm" className="h-7 text-xs" onClick={playFromStart}>
+        <Button size="sm" className="h-7 text-sm" onClick={playFromStart}>
           <Play className="size-3.5 fill-current" />{t("live.fromStart")}
         </Button>
-        <Button size="sm" variant="secondary" className="h-7 text-xs" disabled={!cursorSource} onClick={playFromCursor}>
+        <Button size="sm" variant="secondary" className="h-7 text-sm" disabled={!cursorSource} onClick={playFromCursor}>
           <TextCursor className="size-3.5" strokeWidth={1.75} />{t("live.fromCursor")}
         </Button>
         <ToolbarDivider />
@@ -115,7 +115,7 @@ export function LiveView() {
         </div>
         <div className="flex min-h-[8.75rem] min-w-0 flex-1 flex-col overflow-hidden rounded-md border border-edge bg-surface-2 lg:max-w-[22.5rem]">
           <div className="hairline-b flex h-8 shrink-0 items-center gap-2 px-2.5">
-            <span className="text-xs font-semibold text-foreground">{t("live.log")}</span>
+            <span className="text-sm font-semibold text-foreground">{t("live.log")}</span>
             {line !== null && <span className="ml-auto font-mono text-xs text-faint-foreground">{t("live.at", {line})}</span>}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto py-1 font-mono text-xs leading-[1.125rem]">

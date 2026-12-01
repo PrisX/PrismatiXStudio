@@ -129,7 +129,7 @@ export function UserFileRow({check, showPlatform = false, showExtension = false,
           </button>
         )}
         {status.state !== "missing" && status.origin === "environment" && <p className="text-xs text-faint-foreground">{t("status.environment")}</p>}
-        {check.hint && <p className="text-xs leading-relaxed text-muted-foreground">{check.hint}</p>}
+        {check.hint && <p className="text-sm leading-relaxed text-muted-foreground">{check.hint}</p>}
         {check.sha256s && <p className="text-xs text-faint-foreground">{t("status.versions", {count: check.sha256s.length})}</p>}
       </div>
       <Button size="xs" variant={found || quiet ? "secondary" : "default"} disabled={busy || !root} onClick={() => void run()}>
@@ -175,8 +175,8 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
         <div className="flex items-start gap-2">
           <FileKey className="mt-0.5 size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-medium text-foreground">{t("section.title")}</h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("section.description")}</p>
+            <h3 className="text-sm font-medium text-foreground">{t("section.title")}</h3>
+            <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{t("section.description")}</p>
           </div>
           <TextButton icon={FolderOpen} onClick={() => void openFolder(root, here.length > 0 ? host! : platforms[0]!)}
             title={`${userFilesFolder}/${here.length > 0 ? host : platforms[0]}`}>{t("section.openFolder")}</TextButton>
@@ -184,7 +184,7 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
 
         {host && here.length > 0 && (
           <div className="space-y-1">
-            <p className="flex items-baseline gap-2 text-xs">
+            <p className="flex items-baseline gap-2 text-sm">
               <span className="font-medium text-foreground">{t("section.host", {platform: label(host)})}</span>
               <span className="text-faint-foreground">{t("section.hostNote")}</span>
             </p>
@@ -198,7 +198,7 @@ export function UserFilesSection({manifestRel}: {manifestRel: string}) {
         {others.length > 0 && (
           <div className="space-y-1">
             <button type="button" onClick={() => setOthersOpen((open) => !open)} disabled={here.length === 0}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none">
+              className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground disabled:pointer-events-none">
               {here.length > 0 && <ChevronRight className={cn("size-3 transition-transform", showOthers && "rotate-90")} strokeWidth={1.75} />}
               <span className="font-medium">{t("section.others")}</span>
               <span className="text-faint-foreground">{t("section.othersNote")}</span>
@@ -251,7 +251,7 @@ export function UserFilesDialog() {
       <DialogContent className="glass-strong max-h-[86vh] max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] border-white/10" data-testid="user-files-dialog">
         <DialogHeader>
           <DialogTitle className="text-base">{t(purpose === "ship" ? "gate.title.ship" : "gate.title.play")}</DialogTitle>
-          <DialogDescription className="text-xs leading-relaxed">
+          <DialogDescription className="text-sm leading-relaxed">
             {purpose === "ship"
               ? t("gate.description.ship", {platforms: (gate?.platforms ?? []).map(label).join(", ")})
               : t("gate.description.play")}

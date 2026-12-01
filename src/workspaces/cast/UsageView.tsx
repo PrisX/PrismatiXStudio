@@ -71,7 +71,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
             {order.map((id) => (
               <div key={id} className="pb-2">
                 <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-edge bg-surface-2 px-3 py-1.5">
-                  <span className="text-xs font-medium text-foreground">{titleOf(id)}</span>
+                  <span className="text-sm font-medium text-foreground">{titleOf(id)}</span>
                   <span className="font-mono text-xs text-faint-foreground">{id}</span>
                   <Pill className="ml-auto">{groups.get(id)!.length}</Pill>
                 </div>
@@ -87,7 +87,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                     >
                       <span className="w-10 shrink-0 text-right font-mono text-xs text-faint-foreground tabular-nums">{ref.line}</span>
                       <Icon className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
-                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground group-hover:text-foreground">{ref.text}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground group-hover:text-foreground">{ref.text}</span>
                       {ref.expression && (
                         <span className={cn(
                           "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 font-mono text-xs",
@@ -105,7 +105,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
             {order.length === 0 && <p className="px-3 py-6 text-center text-xs text-faint-foreground">{t("usage.noneForFilter")}</p>}
           </div>
           <div className="w-56 shrink-0 overflow-y-auto border-l border-white/[0.06] p-3">
-            <p className="mb-2 text-xs font-semibold text-foreground">{t("usage.byExpression")}</p>
+            <p className="mb-2 text-sm font-semibold text-foreground">{t("usage.byExpression")}</p>
             <ul className="space-y-1.5">
               {ranked.map(([key, count]) => {
                 const index = findExpression(doc, key);
@@ -117,7 +117,7 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                       onClick={() => index >= 0 && useCastUi.getState().selectExpression(index)}
                       className="w-full text-left"
                     >
-                      <div className="flex items-baseline gap-2 text-xs">
+                      <div className="flex items-baseline gap-2 text-sm">
                         <span className={cn("min-w-0 flex-1 truncate", index < 0 ? "text-danger" : "text-muted-foreground")}>{index >= 0 ? doc.expressions[index]!.name : key}</span>
                         <span className="font-mono text-faint-foreground tabular-nums">{count}</span>
                       </div>
@@ -129,13 +129,13 @@ export function UsageView({doc, usage}: {doc: CharacterDocument; usage: Characte
                 );
               })}
             </ul>
-            {unknown.length > 0 && <p className="mt-3 text-xs leading-relaxed text-danger">{t("usage.unknownHint", {count: unknown.length})}</p>}
+            {unknown.length > 0 && <p className="mt-3 text-sm leading-relaxed text-danger">{t("usage.unknownHint", {count: unknown.length})}</p>}
             {usage.scenes.size > 0 && (
               <>
-                <p className="mt-4 mb-2 text-xs font-semibold text-foreground">{t("usage.byScene")}</p>
+                <p className="mt-4 mb-2 text-sm font-semibold text-foreground">{t("usage.byScene")}</p>
                 <ul className="space-y-1">
                   {[...usage.scenes.entries()].map(([id, count]) => (
-                    <li key={id} className="flex items-baseline gap-2 text-xs">
+                    <li key={id} className="flex items-baseline gap-2 text-sm">
                       <span className="min-w-0 flex-1 truncate text-muted-foreground">{titleOf(id)}</span>
                       <span className="font-mono text-faint-foreground tabular-nums">{count}</span>
                     </li>

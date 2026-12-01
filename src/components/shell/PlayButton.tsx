@@ -31,7 +31,7 @@ export function PlayButton() {
         type="button"
         onClick={() => void (running ? stop() : start())}
         title={running ? t("action.stop") : `${tp("menu.game")} · ${tp("menu.game.detail")}`}
-        className={cn("flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2.5 text-xs font-medium transition-colors duration-150", edge)}
+        className={cn("flex h-7 items-center gap-1.5 rounded-l-md pr-2 pl-2.5 text-sm font-medium transition-colors duration-150", edge)}
       >
         {status === "starting" ? <Loader2 className="size-3.5 animate-spin" /> : running ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 fill-current" />}
         {running ? t("action.stop") : t("action.play")}

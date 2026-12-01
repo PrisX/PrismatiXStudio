@@ -196,7 +196,7 @@ export function VariantMatrix({info, handle, portraits}: {
     <div className="flex min-h-0 flex-1 flex-col">
       {header}
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <table className="border-separate border-spacing-1 text-xs">
+        <table className="border-separate border-spacing-1 text-sm">
           <thead>
             <tr>
               <th className="sticky left-0 z-10 bg-transparent" />
@@ -277,7 +277,7 @@ export function VariantMatrix({info, handle, portraits}: {
         </table>
         {selected.length > 0 && (
           <div className="mt-4">
-            <p className="mb-2 text-xs font-semibold text-foreground">{t("variants.preview", {count: selected.length})}</p>
+            <p className="mb-2 text-sm font-semibold text-foreground">{t("variants.preview", {count: selected.length})}</p>
             <div className="grid gap-2" style={{gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))"}}>
               {selected.slice(0, 60).map(({body, face, key}) => (
                 <div key={key} className="overflow-hidden card rounded-lg">
@@ -296,7 +296,7 @@ export function VariantMatrix({info, handle, portraits}: {
         )}
       </div>
       <div className="hairline-t flex h-12 shrink-0 items-center gap-2 px-3">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <Checkbox checked={missing.length > 0 && missing.every((key) => chosen.has(key))} onCheckedChange={(checked) => toggle(missing, checked === true)} />
           {t("variants.allMissing", {count: missing.length})}
         </label>

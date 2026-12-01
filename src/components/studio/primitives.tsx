@@ -119,7 +119,7 @@ export function PanelHeader({title, icon: Icon, children, className, subtitle}: 
       {title !== undefined && (
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
-          {subtitle !== undefined && <span className="truncate text-xs text-faint-foreground">{subtitle}</span>}
+          {subtitle !== undefined && <span className="truncate text-sm text-muted-foreground">{subtitle}</span>}
         </div>
       )}
       <div className="ml-auto flex items-center gap-0.5">{children}</div>
@@ -250,7 +250,7 @@ export function Section({title, children, defaultOpen = true, actions, className
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="flex flex-1 items-center gap-1.5 rounded px-1 py-1 text-left text-xs font-semibold text-foreground"
+          className="flex flex-1 items-center gap-1.5 rounded px-1 py-1 text-left text-sm font-semibold text-foreground"
         >
           <ChevronRight className={cn("size-3.5 text-faint-foreground transition-transform duration-150", open && "rotate-90")} strokeWidth={1.75} />
           {title}
@@ -279,7 +279,7 @@ export function SearchInput({value, onChange, placeholder, className, autoFocus,
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-faint-foreground"
+        className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-faint-foreground"
       />
       {value && (
         <button type="button" aria-label={translateNow(commonMessages, "a11y.clear")} onClick={() => onChange("")} className="text-faint-foreground hover:text-foreground">
@@ -314,7 +314,7 @@ export function Segmented<T extends string>({value, options, onChange, className
             onClick={() => onChange(option.value)}
             className={cn(
               "inline-flex flex-1 items-center justify-center gap-1 rounded-[4px] px-2 whitespace-nowrap text-muted-foreground transition-colors duration-150",
-              size === "xs" ? "h-6 text-xs" : "h-6 text-sm",
+              size === "xs" ? "h-6 text-sm" : "h-6 text-sm",
               selected ? "bg-[#262626] font-medium text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.5)]" : "hover:text-foreground",
             )}
           >

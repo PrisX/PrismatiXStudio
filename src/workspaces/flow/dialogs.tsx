@@ -184,7 +184,7 @@ function SplitDialog({sceneId, label, onClose}: {sceneId: string; label: string;
           <AlertDialogTitle>{t("dialog.split.title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("dialog.split.body", {label, id: newId, scene: scene?.title ?? sceneId})}</AlertDialogDescription>
         </AlertDialogHeader>
-        <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-xs leading-relaxed text-warning">
+        <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-sm leading-relaxed text-warning">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
           {t("dialog.split.ids")}
         </p>
@@ -222,14 +222,14 @@ function DeleteScenesDialog({graph, sceneIds, onClose}: {graph: FlowGraph; scene
         </AlertDialogHeader>
         <div className="max-h-40 space-y-0.5 overflow-y-auto">
           {scenes.map((scene) => (
-            <p key={scene.id} className="flex min-w-0 items-center gap-2 text-xs">
+            <p key={scene.id} className="flex min-w-0 items-center gap-2 text-sm">
               <span className="truncate text-foreground">{scene.title}</span>
               <span className="truncate font-mono text-xs text-faint-foreground">{scene.id}</span>
             </p>
           ))}
         </div>
         {broken > 0 && (
-          <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-xs leading-relaxed text-warning">
+          <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-sm leading-relaxed text-warning">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
             {t("dialog.deleteScenes.refs", {count: broken})}
           </p>

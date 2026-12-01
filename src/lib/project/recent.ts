@@ -55,3 +55,13 @@ export async function changeRecent(change: (list: RecentProject[]) => RecentProj
   const next = await updateSettings((settings) => ({...settings, recentProjects: change(recentList(settings))}));
   return recentList(next);
 }
+
+/** A long path cut in the middle ("D:/Games/…/stories/雨停之後"), keeping both ends; whole when it fits. */
+export function middleTruncate(path: string, max: number): string {
+  const chars = [...path];
+  if (chars.length <= max) return path;
+  const keep = Math.max(2, max - 1);
+  const head = Math.ceil(keep * 0.4);
+  const tail = keep - head;
+  return `${chars.slice(0, head).join("")}…${chars.slice(chars.length - tail).join("")}`;
+}

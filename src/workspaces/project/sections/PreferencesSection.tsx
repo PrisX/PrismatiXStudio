@@ -71,12 +71,12 @@ export function PreferencesSection() {
         <Row label={t("prefs.ambient")} hint={t("prefs.ambient.hint")}>
           <SwitchInput value={ambient} onCommit={setAmbient} />
         </Row>
-        <Row label={t("prefs.uiScale")} hint={t("prefs.uiScale.hint", {mod: modKey})}>
-          <Segmented
+        <Row label={t("prefs.uiScale")} hint={t("prefs.uiScale.hint", {mod: modKey})} className="[&:has([data-help])]:scroll-mt-4">
+          <span data-help="ui-scale" className="inline-flex"><Segmented
             value={String(scale)}
             onChange={(value) => void setUiScale(storedUiScale(Number(value)))}
             options={uiScales.map((value) => ({value: String(value), label: uiScaleLabel(value)}))}
-          />
+          /></span>
         </Row>
         <Row label={ta("prefs.reopen")}>
           <SwitchInput value={reopen !== false} onCommit={(value) => void setPref("reopenLastProject", value)} />
@@ -159,7 +159,7 @@ function TrustGroup() {
           {entry.engine === "project" ? <ShieldCheck className="size-4 shrink-0 text-warning" strokeWidth={1.75} /> : <Shield className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-foreground">{basename(entry.root)}</span>
-            <span className="block truncate text-xs text-muted-foreground">{t(entry.engine === "project" ? "prefs.trust.project" : "prefs.trust.bundled")}</span>
+            <span className="block truncate text-sm text-muted-foreground">{t(entry.engine === "project" ? "prefs.trust.project" : "prefs.trust.bundled")}</span>
             <span className="selectable block truncate font-mono text-meta text-faint-foreground" title={entry.root}>{entry.root}</span>
           </span>
           <TextButton onClick={() => void revoke(entry.root)}>{t("prefs.trust.revoke")}</TextButton>

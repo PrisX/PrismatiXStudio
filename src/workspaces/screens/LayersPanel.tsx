@@ -372,7 +372,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
         )}
       </div>
       {focusNode && (
-        <div className="mx-2 mb-1 flex h-7 items-center gap-1.5 rounded-md bg-blue/[0.08] pr-1 pl-2 text-xs text-blue">
+        <div className="mx-2 mb-1 flex h-7 items-center gap-1.5 rounded-md bg-blue/[0.08] pr-1 pl-2 text-sm text-blue">
           <Focus className="size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate">{t("layers.focusOnly", {name: nodeName(focusNode)})}</span>
           <button type="button" onClick={onExitFocus} title={t("focus.exitHint")} className="flex h-5 items-center gap-1 rounded px-1.5 text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
@@ -404,7 +404,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
             return (
               <div key={`section:${row.section}`} data-section={row.section} className="group/section flex h-7 items-center gap-1.5 pt-1.5 pr-1 pl-2 first:pt-0">
                 <span className={cn("size-1.5 shrink-0 rounded-full", active ? "bg-blue" : "bg-white/15")} />
-                <span className={cn("truncate text-xs font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t(`layers.section.${row.section}`)}</span>
+                <span className={cn("truncate text-sm font-medium", active ? "text-foreground" : "text-muted-foreground")}>{t(`layers.section.${row.section}`)}</span>
                 <span className="text-xs text-faint-foreground tabular-nums">{row.count}</span>
                 {state && onPreviewSection && (
                   <Tooltip>
@@ -464,7 +464,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
               onPointerEnter={() => useScreenEditor.getState().setHover(node.id)}
               onPointerLeave={() => useScreenEditor.getState().setHover(null)}
               className={cn(
-                "group/layer relative flex h-7 items-center gap-1 rounded-md pr-1 text-xs transition-colors",
+                "group/layer relative flex h-7 items-center gap-1 rounded-md pr-1 text-sm transition-colors",
                 selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                 (box?.editorHidden || (previewing ? box && !box.shown : node.props.visible === false)) && "opacity-55",
                 into && "bg-blue-soft ring-1 ring-blue ring-inset",
@@ -504,7 +504,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
                     if (event.key === "Escape") setRenaming(null);
                     event.stopPropagation();
                   }}
-                  className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-xs text-foreground outline-1 outline-blue"
+                  className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-sm text-foreground outline-1 outline-blue"
                 />
               ) : (
                 <span className="min-w-0 flex-1 truncate">{name}</span>

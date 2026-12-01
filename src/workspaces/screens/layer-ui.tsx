@@ -26,7 +26,7 @@ export function RoleBadge({role, explicit, className}: {role: LayerRole; explici
         <span
           data-role={role}
           className={cn(
-            "inline-flex h-4 shrink-0 items-center rounded-[4px] border px-1 text-xs leading-none font-medium whitespace-nowrap",
+            "inline-flex h-4 shrink-0 items-center rounded-[4px] border px-1 text-sm leading-none font-medium whitespace-nowrap",
             roleTones[role], explicit ? "bg-white/[0.06]" : "border-dashed",
             className,
           )}
@@ -54,14 +54,14 @@ export function FocusBar({screen, name, section, onExit}: {screen: string; name:
     <div className="hairline-b flex h-9 shrink-0 items-center gap-2 bg-blue/[0.06] px-2" data-testid="focus-bar">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button size="xs" variant="ghost" className="gap-1 text-xs" onClick={onExit}>
+          <Button size="xs" variant="ghost" className="gap-1 text-sm" onClick={onExit}>
             <ArrowLeft />{t("focus.exit")}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="flex items-center gap-2">{t("focus.exitHint")}<ShortcutKeys shortcut="escape" /></TooltipContent>
       </Tooltip>
       <span className="h-4 w-px shrink-0 bg-edge-strong" />
-      <nav aria-label={t("focus.hint")} className="flex min-w-0 items-center gap-1 text-xs">
+      <nav aria-label={t("focus.hint")} className="flex min-w-0 items-center gap-1 text-sm">
         <button type="button" onClick={onExit} className="shrink-0 truncate text-muted-foreground hover:text-foreground">{screen}</button>
         <ChevronRight className="size-3 shrink-0 text-faint-foreground" strokeWidth={2} />
         <Focus className="size-3.5 shrink-0 text-blue" strokeWidth={1.75} />

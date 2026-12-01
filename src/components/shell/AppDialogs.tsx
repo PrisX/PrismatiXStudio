@@ -19,13 +19,16 @@ import {PrismMark} from "./TitleBar";
 // project open, Preferences and the docs are its Project workspace pages;
 // without one they open here as dialogs.
 
-type AppDialog = "about" | "preferences" | "docs" | "report";
+type AppDialog = "about" | "preferences" | "docs" | "report" | "backup" | "restore" | "howto";
 
 export const useAppDialogs = create<{open: AppDialog | null}>(() => ({open: null}));
 
 const PreferencesSection = lazy(() => import("@/workspaces/project/sections/PreferencesSection").then((module) => ({default: module.PreferencesSection})));
 const DocsSection = lazy(() => import("@/workspaces/project/sections/DocsSection").then((module) => ({default: module.DocsSection})));
 const ReportDialog = lazy(() => import("./ReportDialog"));
+const BackupDialog = lazy(() => import("./BackupDialogs").then((module) => ({default: module.BackupDialog})));
+const RestoreDialog = lazy(() => import("./BackupDialogs").then((module) => ({default: module.RestoreDialog})));
+const HowToDialog = lazy(() => import("./HowTo").then((module) => ({default: module.HowToDialog})));
 
 /** Opens About, Preferences, the docs or the problem report, in the project when one is open. */
 export function openAppDialog(which: AppDialog) {
@@ -67,6 +70,9 @@ export function AppDialogs() {
         </Dialog>
       )}
       {used.has("report") && <Suspense fallback={null}><ReportDialog open={open === "report"} onClose={close} /></Suspense>}
+      {used.has("backup") && <Suspense fallback={null}><BackupDialog open={open === "backup"} onClose={close} /></Suspense>}
+      {used.has("restore") && <Suspense fallback={null}><RestoreDialog open={open === "restore"} onClose={close} /></Suspense>}
+      {used.has("howto") && <Suspense fallback={null}><HowToDialog open={open === "howto"} onClose={close} /></Suspense>}
     </>
   );
 }
@@ -145,7 +151,7 @@ function AboutDialog({open, onClose}: {open: boolean; onClose(): void}) {
             {t("about.licenses")}
           </button>
           {showLicenses && (
-            licenses === null ? <p className="mt-2 text-xs text-muted-foreground">{t("about.licenses.missing")}</p> : (
+            licenses === null ? <p className="mt-2 text-sm text-muted-foreground">{t("about.licenses.missing")}</p> : (
               <pre className="selectable mt-2 max-h-[45vh] overflow-auto rounded-md bg-black/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {licenses ?? "…"}
               </pre>

@@ -56,7 +56,7 @@ export function StageSizeSection({info, handle, expression, portraits}: {
 
   return (
     <Section title={t("size.title")}>
-      <Field label={t("size.scale")} onReset={doc.stage?.scale !== undefined ? () => set({scale: 1}, "stage.reset") : undefined}>
+      <Field label={t("size.scale")} hint={t("size.hint")} onReset={doc.stage?.scale !== undefined ? () => set({scale: 1}, "stage.reset") : undefined}>
         <div className="flex items-center gap-2">
           <Slider
             value={[percent]}
@@ -88,7 +88,7 @@ export function StageSizeSection({info, handle, expression, portraits}: {
       <Field label={t("size.y")} hint={t("size.yHint")} onReset={doc.stage?.y !== undefined ? () => set({y: 0}, "stage.reset") : undefined}>
         <NumberInput value={y} step={1} min={-16384} max={16384} unit="px" onCommit={(value) => set({y: value ?? 0}, "stage.y")} />
       </Field>
-      <p className="text-xs leading-snug text-faint-foreground">
+      <p className="text-sm leading-snug text-muted-foreground">
         {sprite
           ? t("size.summary", {
             width: sprite.width, height: sprite.height,
@@ -97,7 +97,6 @@ export function StageSizeSection({info, handle, expression, portraits}: {
           })
           : t("size.noSprite")}
       </p>
-      <p className="text-xs leading-snug text-faint-foreground">{t("size.hint")}</p>
     </Section>
   );
 }

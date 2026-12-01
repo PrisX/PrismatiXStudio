@@ -95,7 +95,7 @@ export function AboutSection() {
         </div>
         <div>
           <h1 className="text-lg font-medium text-foreground">PrismatiX Studio</h1>
-          <p className="text-xs text-muted-foreground">{t("about.tagline")}</p>
+          <p className="text-sm text-muted-foreground">{t("about.tagline")}</p>
           <div className="mt-1.5 flex items-center gap-1.5">
             <Pill>Studio {info?.studioVersion ?? "…"}</Pill>
             {info?.engineVersion && <Pill>Engine {info.engineVersion}</Pill>}
@@ -122,7 +122,7 @@ export function AboutSection() {
               <Pill tone={info.cliSource === "project" ? "success" : "neutral"}>{info.cliSource === "project" ? t("about.cli.project") : t("about.cli.engine")}</Pill>
               {info.cliVersion && <code className="font-mono text-xs text-muted-foreground">@prismatix/cli {info.cliVersion}</code>}
             </span>
-          ) : <span className="text-xs text-danger">{info ? t("about.cli.none") : "…"}</span>}
+          ) : <span className="text-sm text-danger">{info ? t("about.cli.none") : "…"}</span>}
         </Row>
         {pathRow(t("about.cliPath"), info?.cli ?? null)}
         {pathRow(t("about.sdkPath"), info?.sdk ?? null)}

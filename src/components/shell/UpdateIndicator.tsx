@@ -40,7 +40,7 @@ export function UpdateIndicator() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         title={t("indicator.tip")}
-        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+        className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
       >
         {icon}
         <span className="hidden tabular-nums md:inline">{label}</span>
@@ -86,20 +86,20 @@ function UpdateDetails({release}: {release: Release}) {
       </div>
       <div className="space-y-2 px-3 py-2.5">
         {notes.lines.length > 0 && (
-          <ul className="space-y-1 text-xs leading-snug text-muted-foreground">
+          <ul className="space-y-1 text-sm leading-snug text-muted-foreground">
             {notes.lines.map((line, index) => (
               <li key={index} className="flex gap-2"><span className="mt-[0.4375rem] size-1 shrink-0 rounded-full bg-faint-foreground" />{line}</li>
             ))}
           </ul>
         )}
         {release.page && (
-          <button type="button" onClick={() => openLink(release.page)} className="flex items-center gap-1 text-xs text-blue hover:underline">
+          <button type="button" onClick={() => openLink(release.page)} className="flex items-center gap-1 text-sm text-blue hover:underline">
             {t("notes.full")}{notes.more && " …"} <ArrowUpRight className="size-3" />
           </button>
         )}
         {state.phase === "downloading" && <Progress value={(fraction ?? 0) * 100} className="h-1 bg-white/10" />}
-        {hold && <p className="text-xs text-warning">{t(`hold.${hold}`)}</p>}
-        {applyFailed && <p className="text-xs text-danger">{t("apply.failed")}</p>}
+        {hold && <p className="text-sm text-warning">{t(`hold.${hold}`)}</p>}
+        {applyFailed && <p className="text-sm text-danger">{t("apply.failed")}</p>}
       </div>
       <div className="hairline-t flex flex-col gap-1.5 px-3 py-2.5">
         <Button size="sm" className={cn("w-full")} disabled={action.busy || !action.run} onClick={action.run}>

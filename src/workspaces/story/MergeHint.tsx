@@ -51,7 +51,7 @@ export function MergeChip({check, from, selected}: {check: MergeCheck; from: "li
               mergeIntoLine(check.plan.index);
             }}
             className={cn(
-              "flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-cat-stage/30 bg-cat-stage/10 px-1.5 text-xs text-cat-stage transition-[opacity,background-color] hover:bg-cat-stage/20",
+              "flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-cat-stage/30 bg-cat-stage/10 px-1.5 text-sm text-cat-stage transition-[opacity,background-color] hover:bg-cat-stage/20",
               selected ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
             )}
           >
@@ -64,7 +64,7 @@ export function MergeChip({check, from, selected}: {check: MergeCheck; from: "li
           </span>
         )}
       </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-xs text-xs leading-snug">{mergeText(t, check, from, speaker)}</TooltipContent>
+      <TooltipContent side="bottom" className="max-w-xs text-sm leading-snug">{mergeText(t, check, from, speaker)}</TooltipContent>
     </Tooltip>
   );
 }
@@ -75,7 +75,7 @@ export function MergeCallout({check, from}: {check: MergeCheck; from: "line" | "
   const speaker = useMergeSpeaker(check);
   return (
     <div className={cn("space-y-2 rounded-md border px-2.5 py-2", check.ok ? "border-cat-stage/25 bg-cat-stage/[0.06]" : "border-edge bg-white/[0.02]")}>
-      <p className="flex gap-1.5 text-xs leading-relaxed text-muted-foreground">
+      <p className="flex gap-1.5 text-sm leading-relaxed text-muted-foreground">
         {check.ok ? <Merge className="mt-0.5 size-3.5 shrink-0 rotate-180 text-cat-stage" strokeWidth={1.75} /> : <Info className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />}
         <span>
           {!check.ok && <span className="block font-medium text-foreground">{t("merge.blocked")}</span>}
@@ -86,7 +86,7 @@ export function MergeCallout({check, from}: {check: MergeCheck; from: "line" | "
         <button
           type="button"
           onClick={() => mergeIntoLine(check.plan.index)}
-          className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary-hover"
+          className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
         >
           <Merge className="size-3.5 rotate-180" strokeWidth={1.75} />
           {from === "line" ? t("merge.do") : t("merge.doFromCommand")}

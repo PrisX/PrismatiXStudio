@@ -293,7 +293,7 @@ function CharacterWorkspace({info, characters, usage, allUsage, stories, searchR
           <UsageView doc={ready.doc} usage={usage} />
         )}
         {handle.conflict && (
-          <div className={cn("hairline-t px-3 py-2 text-xs text-warning")}>{t("error.conflict")}</div>
+          <div className={cn("hairline-t px-3 py-2 text-sm text-warning")}>{t("error.conflict")}</div>
         )}
       </Panel>
       {ready && (ui.tab === "layers"

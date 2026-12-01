@@ -56,7 +56,7 @@ function Banner({path, className}: {path: string; className?: string}) {
   const t = useT(messages);
   const {busy, resolve} = useResolve(path);
   return (
-    <div role="alert" className={cn("flex shrink-0 items-center gap-2 border-b border-warning/20 bg-warning/[0.06] px-3 py-1.5 text-xs", className)}>
+    <div role="alert" className={cn("flex shrink-0 items-center gap-2 border-b border-warning/20 bg-warning/[0.06] px-3 py-1.5 text-sm", className)}>
       <AlertTriangle className="size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate text-warning">{t("conflict.banner")}</span>
       <TextButton icon={GitCompare} onClick={() => useConflictReview.getState().open(path)}>{t("conflict.compare")}</TextButton>

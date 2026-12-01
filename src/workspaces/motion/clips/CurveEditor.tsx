@@ -149,7 +149,7 @@ export function CurveEditor() {
     <aside className="flex w-[16.25rem] shrink-0 flex-col border-l border-white/[0.06]">
       <div className="hairline-b flex h-[1.625rem] shrink-0 items-center gap-1.5 px-3">
         <Spline className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
-        <span className="text-xs font-semibold text-foreground">{t("curve.title")}</span>
+        <span className="text-sm font-semibold text-foreground">{t("curve.title")}</span>
         {shaped.length > 1 && <span className="ml-auto text-xs text-faint-foreground">{t("curve.applyingTo", {count: shaped.length})}</span>}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
@@ -172,7 +172,7 @@ export function CurveEditor() {
                   type="button"
                   title={t(`curve.${curve}`)}
                   onClick={() => apply(curve)}
-                  className={cn("flex flex-col items-center gap-0.5 rounded-md p-1 text-xs text-muted-foreground hover:bg-white/[0.06]", key.curve === curve && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
+                  className={cn("flex flex-col items-center gap-0.5 rounded-md p-1 text-sm text-muted-foreground hover:bg-white/[0.06]", key.curve === curve && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
                 >
                   <CurvePlot fn={(x) => (curve === "step" ? (x < 0.999 ? 0 : 1) : motionCurve(curve, x))} className="h-5 w-7" samples={20} stroke="currentColor" />
                   <span className="truncate">{t(`curve.short.${curve}`)}</span>
@@ -190,7 +190,7 @@ export function CurveEditor() {
                       key={preset.id}
                       type="button"
                       onClick={() => apply("cubicBezier", preset.bezier)}
-                      className={cn("flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-white/[0.06]", active && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
+                      className={cn("flex items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-white/[0.06]", active && "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong")}
                     >
                       <CurvePlot fn={(x) => motionCurve("cubicBezier", x, preset.bezier)} className="h-4 w-5 shrink-0" samples={20} stroke="currentColor" />
                       <span className="truncate">{t(`curve.preset.${preset.id}` as "curve.preset.ease")}</span>

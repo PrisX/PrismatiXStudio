@@ -74,7 +74,7 @@ export function OutputView() {
                   <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-xs font-medium text-foreground">{item.name}</span>
+                      <span className="truncate text-sm font-medium text-foreground">{item.name}</span>
                       <Pill>{t(`output.kind.${item.kind}`)}</Pill>
                       {item.name === "qa" && <Pill tone="warning">QA</Pill>}
                       {verifyTask && <TaskStatusIcon status={verifyTask.status} />}

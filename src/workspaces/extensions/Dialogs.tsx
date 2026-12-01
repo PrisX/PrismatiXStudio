@@ -135,7 +135,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
       <DialogContent className="glass-strong max-w-lg border-white/10">
         <DialogHeader>
           <DialogTitle className="text-base">{t("new.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("new.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <Field label={t("new.id")} hint={t("new.id.hint", {ns: namespaceFor(id)})}>
@@ -225,7 +225,7 @@ export function NewMacroFileDialog({open, onOpenChange, onCreated}: {open: boole
       <DialogContent className="glass-strong max-w-md border-white/10">
         <DialogHeader>
           <DialogTitle className="text-base">{t("macroFile.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("macroFile.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("macroFile.description")}</DialogDescription>
         </DialogHeader>
         <Field label={t("macroFile.path")} stacked>
           <TextInput mono value={path} live onCommit={setPath} autoFocus />
@@ -281,7 +281,7 @@ export function NewMacroDialog({open, onOpenChange, stories, macros, extensionCo
       <DialogContent className="glass-strong max-w-md border-white/10">
         <DialogHeader>
           <DialogTitle className="text-base">{t("newMacro.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("newMacro.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("newMacro.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <Field label={t("newMacro.file")} stacked>

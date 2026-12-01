@@ -204,7 +204,7 @@ export function AliasChips({value, onCommit, placeholder, invalid, locked}: {
             onCommit(value.slice(0, -1));
           }
         }}
-        className="h-5 min-w-12 flex-1 bg-transparent px-1 font-mono text-xs text-foreground outline-none placeholder:font-sans placeholder:text-faint-foreground"
+        className="h-5 min-w-12 flex-1 bg-transparent px-1 font-mono text-sm text-foreground outline-none placeholder:font-sans placeholder:text-faint-foreground"
       />
       {draft && (
         <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={commitDraft} className="text-faint-foreground hover:text-foreground">
@@ -297,7 +297,7 @@ export function useFileInput(onFiles: (files: IncomingFile[]) => void, accept = 
 export function DropHint({active, label}: {active: boolean; label: string}) {
   if (!active) return null;
   return (
-    <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border border-dashed border-blue/60 bg-blue/10 text-xs font-medium text-blue backdrop-blur-[2px]">
+    <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-lg border border-dashed border-blue/60 bg-blue/10 text-sm font-medium text-blue backdrop-blur-[2px]">
       {label}
     </div>
   );

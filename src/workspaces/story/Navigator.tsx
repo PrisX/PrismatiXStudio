@@ -1,6 +1,6 @@
 import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
-import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Plus, Split, Trash2} from "lucide-react";
+import {Asterisk, BookOpen, ChevronRight, FileText, PanelLeftClose, Pin, Plus, Split, Trash2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {sceneMessages} from "@/lib/i18n/messages/scenes";
@@ -16,9 +16,9 @@ import {
 } from "@/components/ui/context-menu";
 import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
 import {keepFocusedRange, trackFocusedRow} from "@/components/studio/virtual-list";
-import {revealLine, useEditor} from "./controller";
-import {togglePanel} from "./commands";
+import {revealLine, setNavPinned, useEditor} from "./controller";
 import {useUiScale} from "@/lib/ui-scale";
+import {useTutorial} from "@/lib/story/tutorial/store";
 
 // The left panel: chapters and their scenes (per locale), other Story files,
 // and the open scene's outline (labels, chapter titles, choices) to jump to.
@@ -31,7 +31,7 @@ export function scenePath(scene: SceneInfo, locale: string | null): string {
   return (locale && scene.sources[locale]) || scene.path;
 }
 
-export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene, onDeleteScene}: {
+export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNewScene, onDeleteScene, overlay = false}: {
   currentPath: string | null;
   locale: string | null;
   locales: string[];
@@ -40,6 +40,8 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
   onNewScene(): void;
   /** Asks to delete a scene (hover trash, context menu, Delete on a focused row). */
   onDeleteScene(sceneId: string): void;
+  /** Shown as an overlay over the rail (pin and close), else pinned as a panel (unpin). */
+  overlay?: boolean;
 }) {
   const t = useT(story);
   const scenes = useProject((state) => state.scenes);
@@ -47,6 +49,7 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
   const files = useProject((state) => state.files);
   const root = useProject((state) => state.root) ?? "";
   const problemCount = useProblemCounts();
+  const practiceScene = useTutorial((state) => state.practice?.sceneId ?? null);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -58,10 +61,11 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
       const list = chapter.scenes.map((id) => scenes.find((scene) => scene.id === id)).filter((scene): scene is SceneInfo => !!scene && matches(scene));
       if (list.length > 0) result.push({id: chapter.id, title: chapter.title, scenes: list});
     }
-    const loose = scenes.filter((scene) => !scene.chapterId && matches(scene));
+    // The tutorial's practice scene is the tutorial's, not the author's: it is not listed (and adds no "No chapter" group).
+    const loose = scenes.filter((scene) => !scene.chapterId && scene.id !== practiceScene && matches(scene));
     if (loose.length > 0) result.push({id: "", title: t("nav.unchaptered"), scenes: loose});
     return result;
-  }, [scenes, index, query, t]);
+  }, [scenes, index, query, t, practiceScene]);
 
   const others = useMemo(() => {
     const known = new Set(scenes.flatMap((scene) => Object.values(scene.sources).map((path) => path.toLowerCase())));
@@ -83,7 +87,14 @@ export function Navigator({currentPath, locale, locales, onLocale, onOpen, onNew
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHeader title={t("nav.title")}>
         <IconButton icon={Plus} label={t("nav.newScene")} onClick={onNewScene} />
-        <IconButton icon={PanelLeftClose} label={t("nav.collapse")} shortcut="mod+b" onClick={() => togglePanel("navOpen")} />
+        {overlay ? (
+          <>
+            {useEditor.getState().size !== "compact" && <IconButton icon={Pin} label={t("nav.pin")} onClick={() => setNavPinned(true)} />}
+            <IconButton icon={X} label={t("nav.close")} shortcut="mod+b" onClick={() => useEditor.setState({navOverlay: false})} />
+          </>
+        ) : (
+          <IconButton icon={PanelLeftClose} label={t("nav.collapse")} shortcut="mod+b" onClick={() => setNavPinned(false)} />
+        )}
       </PanelHeader>
       <div className="space-y-2 px-2.5 pt-2.5 pb-2">
         <SearchInput value={query} onChange={setQuery} placeholder={t("nav.filter")} />
@@ -214,7 +225,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                     <button
                       type="button"
                       onClick={() => onToggle(row.group.id)}
-                      className={cn("flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-xs font-semibold text-foreground hover:text-foreground", !row.first && "mt-1")}
+                      className={cn("flex h-7 w-full items-center gap-1 rounded-md px-1.5 text-left text-sm font-semibold text-foreground hover:text-foreground", !row.first && "mt-1")}
                     >
                       <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150", !row.closed && "rotate-90")} strokeWidth={2} />
                       <span className="truncate">{row.group.title}</span>
@@ -232,7 +243,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                       onDelete={remove}
                     />
                   ) : row.kind === "othersHeading" ? (
-                    <p className="mt-2 flex h-7 items-center px-1.5 text-xs font-semibold text-foreground">{t("nav.otherFiles")}</p>
+                    <p className="mt-2 flex h-7 items-center px-1.5 text-sm font-semibold text-foreground">{t("nav.otherFiles")}</p>
                   ) : (
                     <button
                       type="button"
@@ -257,11 +268,11 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
       </ContextMenuTrigger>
       {menuScene && (
         <ContextMenuContent className="glass-strong w-52 border-white/10">
-          <ContextMenuItem onSelect={() => onOpen(menuScene.path)} className="gap-2 text-xs">
+          <ContextMenuItem onSelect={() => onOpen(menuScene.path)} className="gap-2 text-sm">
             <FileText className="size-3.5" strokeWidth={1.75} />{t("nav.open")}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => requestAnimationFrame(() => onDeleteScene(menuScene.id))} className="gap-2 text-xs text-danger focus:text-danger">
+          <ContextMenuItem onSelect={() => requestAnimationFrame(() => onDeleteScene(menuScene.id))} className="gap-2 text-sm text-danger focus:text-danger">
             <Trash2 className="size-3.5" strokeWidth={1.75} />{ts("delete.action")}
             <ContextMenuShortcut><ShortcutKeys shortcut="delete" /></ContextMenuShortcut>
           </ContextMenuItem>
@@ -300,7 +311,7 @@ const SceneRow = memo(function SceneRow({id, title, path, active, problems, dele
         )}
       >
         <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
-        <span className="min-w-0 flex-1 truncate text-xs">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
         {title !== id && <span className="hidden max-w-[40%] truncate font-mono text-xs text-faint-foreground group-hover/scene:inline">{id}</span>}
         {problems > 0 && <Pill tone="warning">{problems}</Pill>}
       </button>
@@ -329,7 +340,7 @@ function Outline({currentPath}: {currentPath: string}) {
   const activeOutline = outline.reduce((found, item, at) => (item.line <= currentLine ? at : found), -1);
   return (
     <div className="hairline-t flex max-h-[42%] min-h-0 shrink-0 flex-col">
-      <p className="flex h-8 shrink-0 items-center gap-2 px-3 text-xs font-semibold text-foreground">
+      <p className="flex h-8 shrink-0 items-center gap-2 px-3 text-sm font-semibold text-foreground">
         {t("nav.outline")}
         <ShortcutKeys shortcut="mod+l" className="ml-auto normal-case" />
       </p>

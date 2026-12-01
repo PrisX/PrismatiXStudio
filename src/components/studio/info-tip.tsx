@@ -100,7 +100,7 @@ export function InfoTip({children, settingKey, docs, label, descriptionId, class
               }}
               className={cn(
                 "inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-faint-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground data-[state=open]:text-foreground",
-                text ? "px-1.5 text-xs" : "w-7",
+                text ? "px-1.5 text-sm" : "w-7",
               )}
             >
               <Info className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -123,7 +123,7 @@ export function InfoTip({children, settingKey, docs, label, descriptionId, class
       >
         {children && <div className="selectable">{children}</div>}
         {settingKey && (
-          <p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+          <p className="flex items-baseline gap-1.5 text-sm text-muted-foreground">
             {t("info.settingKey")}
             <code className="selectable font-mono text-xs text-foreground/90">{settingKey}</code>
           </p>

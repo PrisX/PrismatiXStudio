@@ -99,7 +99,7 @@ function SpeakerRows({rows, active, query, current, onHover, onChoose}: {
         return (
           <div key={`${row.section}-${row.value ?? "none"}-${at}`}>
             {header && (
-              <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+              <p className="px-2 pt-2 pb-1 text-sm font-medium text-muted-foreground">
                 {t(row.section === "recent" ? "speaker.recent" : row.section === "cast" ? "speaker.characters" : "speaker.other")}
               </p>
             )}
@@ -111,7 +111,7 @@ function SpeakerRows({rows, active, query, current, onHover, onChoose}: {
               tabIndex={-1}
               onMouseEnter={() => onHover(at)}
               onClick={() => onChoose(row)}
-              className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs", at === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
+              className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm", at === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
             >
               {row.section === "none" ? (
                 <span className="flex size-5 items-center justify-center rounded-full bg-white/[0.06]"><MessageSquareOff className="size-3" strokeWidth={1.75} /></span>

@@ -149,7 +149,7 @@ export function JourneysView() {
                         {running && !result ? <TaskStatusIcon status="running" />
                           : result ? (result.passed ? <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} /> : <CircleX className="size-3.5 text-danger" strokeWidth={1.75} />)
                           : <TaskStatusIcon status="idle" />}
-                        <span className="truncate text-xs font-medium text-foreground">{name}</span>
+                        <span className="truncate text-sm font-medium text-foreground">{name}</span>
                         <span className="truncate font-mono text-xs text-faint-foreground">{file.path.slice(root.length + 1)}</span>
                       </button>
                       {result && <span className="font-mono text-xs text-faint-foreground">{result.seconds.toFixed(1)} s</span>}
@@ -168,14 +168,14 @@ export function JourneysView() {
 
           {testTask && (
             <div className="space-y-2">
-              <button type="button" onClick={() => setShowLog((value) => !value)} className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowLog((value) => !value)} className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
                 <ChevronRight className={cn("size-3 transition-transform", showLog && "rotate-90")} />
                 {t("journeys.log")}
                 <TaskStatusIcon status={testTask.status} className="size-3" />
                 {testTask.endedAt && <span className="font-mono normal-case">{formatElapsed(testTask.endedAt - testTask.startedAt)}</span>}
               </button>
               {showLog && <TaskLog lines={testTask.lines} className="h-64" />}
-              {testTask.status === "failed" && results.length === 0 && testTask.error && <p className="text-xs text-danger">{testTask.error}</p>}
+              {testTask.status === "failed" && results.length === 0 && testTask.error && <p className="text-sm text-danger">{testTask.error}</p>}
             </div>
           )}
         </PanelBody>
@@ -184,7 +184,7 @@ export function JourneysView() {
       <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <PanelHeader icon={Package} title={t("qa.title")} />
         <PanelBody className="space-y-4 p-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("qa.explain")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("qa.explain")}</p>
           <ol className="space-y-3">
             <Requirement done={journeys.length > 0} title={t("qa.req.journeys")} detail={t("qa.req.journeysDetail", {count: journeys.length})} />
             <Requirement done={!!qaPlayer} title={t("qa.req.player")} detail={t("qa.req.playerDetail")}>
@@ -234,7 +234,7 @@ function Requirement({done, title, detail, children}: {done: boolean; title: str
         {done && <Check className="size-2.5" strokeWidth={1.75} aria-hidden />}
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-xs font-medium text-foreground">{title}</p>
+        <p className="text-sm font-medium text-foreground">{title}</p>
         <p className="text-xs leading-snug text-faint-foreground">{detail}</p>
         {children}
       </div>
@@ -255,7 +255,7 @@ function JourneyDetail({root, name, result}: {root: string; name: string; result
       {result?.error && <pre className="selectable max-h-48 overflow-auto rounded-md bg-danger/10 p-2 font-mono text-xs leading-[1.0625rem] whitespace-pre-wrap text-danger">{result.error}</pre>}
       {result?.logTail && (
         <details>
-          <summary className="cursor-pointer text-xs text-muted-foreground">{t("journeys.logTail")}</summary>
+          <summary className="cursor-pointer text-sm text-muted-foreground">{t("journeys.logTail")}</summary>
           <pre className="selectable well mt-1.5 max-h-48 overflow-auto rounded-md p-2 font-mono text-xs leading-[1.0625rem] whitespace-pre-wrap text-muted-foreground">{result.logTail}</pre>
         </details>
       )}

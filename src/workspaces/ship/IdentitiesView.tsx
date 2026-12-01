@@ -64,14 +64,14 @@ export function IdentitiesView() {
           </Button>
         </PanelHeader>
         <PanelBody className="space-y-4 p-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("ids.explain")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("ids.explain")}</p>
 
           {ids.status === "paused" ? (
             <PausedState layout="inline" message={tp("restricted.ids")} className="card rounded-lg px-3 py-2.5" />
           ) : <div className="flex items-center gap-2 card rounded-lg px-3 py-2.5">
             {ids.status === "ok" ? <CheckCircle2 className="size-4 text-success" strokeWidth={1.75} /> : ids.status === "checking" ? <Loader2 className="size-4 animate-spin text-blue" /> : <CircleAlert className={cn("size-4", statusTone === "danger" ? "text-danger" : "text-warning")} strokeWidth={1.75} />}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-foreground">{t(`ids.status.${ids.status}`)}</p>
+              <p className="text-sm font-medium text-foreground">{t(`ids.status.${ids.status}`)}</p>
               <p className="text-xs text-faint-foreground">{t(`ids.status.${ids.status}.hint`)}</p>
             </div>
             {ids.reports.length > 0 && <Pill tone={statusTone}>{t("ids.anchored", {anchored: ids.reports.reduce((sum, item) => sum + item.anchored, 0), total: ids.reports.reduce((sum, item) => sum + item.total, 0)})}</Pill>}
@@ -89,7 +89,7 @@ export function IdentitiesView() {
 
           {ids.status !== "ok" && ids.diagnostics.length > 0 && (
             <details className="rounded-md border border-white/[0.06] p-1" open={ids.diagnostics.length <= 6}>
-              <summary className="cursor-pointer px-2 py-1 text-xs text-muted-foreground">{t("ids.details", {count: ids.diagnostics.length})}</summary>
+              <summary className="cursor-pointer px-2 py-1 text-sm text-muted-foreground">{t("ids.details", {count: ids.diagnostics.length})}</summary>
               <DiagnosticList records={ids.diagnostics} />
             </details>
           )}
@@ -119,22 +119,22 @@ export function IdentitiesView() {
 
               {additions > 0 && (
                 <section className="space-y-1">
-                  <p className="text-xs font-medium text-muted-foreground">{t("ids.addedTitle")}</p>
+                  <p className="text-sm font-medium text-muted-foreground">{t("ids.addedTitle")}</p>
                   {sync.addedOperations.map((operation) => (
                     <button key={`${operation.path}-${operation.sourceId}`} type="button" onClick={() => openStory(operation.path, operation.line)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
                       <Plus className="size-3 shrink-0 text-success" strokeWidth={2} />
                       <span className="w-40 shrink-0 truncate font-mono text-xs text-muted-foreground">{operation.path}:{operation.line}</span>
                       <span className="shrink-0 font-mono text-xs text-faint-foreground">{operation.command ? `[${operation.command}]` : operation.kind}</span>
-                      <span className="min-w-0 flex-1 truncate text-xs text-foreground">{operation.preview}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{operation.preview}</span>
                     </button>
                   ))}
                 </section>
               )}
               {removals > 0 && (
                 <section className="space-y-1">
-                  <p className="text-xs font-medium text-muted-foreground">{t("ids.removedTitle")}</p>
-                  <p className="text-xs leading-relaxed text-warning">{t("ids.removedHint")}</p>
+                  <p className="text-sm font-medium text-muted-foreground">{t("ids.removedTitle")}</p>
+                  <p className="text-sm leading-relaxed text-warning">{t("ids.removedHint")}</p>
                   {sync.removedOperations.map((operation) => (
                     <button key={`${operation.path}-${operation.identity}`} type="button" onClick={() => openStory(operation.path)}
                       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]">
@@ -154,7 +154,7 @@ export function IdentitiesView() {
       <Panel className="w-[16.25rem] xl:w-80 shrink-0">
         <PanelHeader icon={GitCommitHorizontal} title={t("lineage.title")} />
         <PanelBody className="space-y-3 p-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
           {recorded ? (
             <>
               <Facts rows={[
@@ -164,7 +164,7 @@ export function IdentitiesView() {
                 [t("lineage.updated"), lineage?.mtime ? formatDate(lineage.mtime, useLocale.getState().locale) : "—"],
               ]} />
               {versionChanged && (
-                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-xs leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
+                <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-sm leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>
                   {t("lineage.versionChanged", {content: contentVersion, save: saveVersion})}
                 </p>
               )}
@@ -184,7 +184,7 @@ export function IdentitiesView() {
             <AlertDialogDescription>{confirm === "removals" ? t("ids.confirmRemovals.body", {count: removals}) : t("ids.confirmWrite.body", {count: additions})}</AlertDialogDescription>
           </AlertDialogHeader>
           {confirm === "removals" && (
-            <label className="flex items-start gap-2 text-xs text-foreground">
+            <label className="flex items-start gap-2 text-sm text-foreground">
               <Checkbox checked={reviewed} onCheckedChange={(value) => setReviewed(value === true)} className="mt-0.5" />
               {t("ids.confirmRemovals.check")}
             </label>

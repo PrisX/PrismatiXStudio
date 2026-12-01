@@ -66,7 +66,7 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
             {data.kind === "choice" && data.text !== undefined && (
               <span
                 className={cn(
-                  "min-w-0 truncate rounded-md border px-1.5 py-px text-xs leading-4 shadow-[0_2px_8px_rgb(0_0_0/0.6)]",
+                  "min-w-0 truncate rounded-md border px-1.5 py-px text-sm leading-4 shadow-[0_2px_8px_rgb(0_0_0/0.6)]",
                   selected ? "border-blue bg-[#0b1626] text-foreground" : "border-cat-flow/30 bg-[#0d0b07] text-cat-flow",
                 )}
                 title={data.text}
@@ -80,7 +80,7 @@ export const StoryEdge = memo(function StoryEdge(props: EdgeProps<StoryFlowEdge>
               </span>
             )}
             {data.broken && data.kind !== "choice" && (
-              <span className="rounded-md border border-danger/40 bg-[#1a0b0c] px-1.5 py-px text-xs leading-4 text-danger">!</span>
+              <span className="rounded-md border border-danger/40 bg-[#1a0b0c] px-1.5 py-px text-sm leading-4 text-danger">!</span>
             )}
           </div>
         </EdgeLabelRenderer>

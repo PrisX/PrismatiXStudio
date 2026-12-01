@@ -241,7 +241,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5 pb-4">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">{t("home.lesson", {number})} · {say(lesson.title)}</span>
+          <span className="text-sm font-medium text-muted-foreground">{t("home.lesson", {number})} · {say(lesson.title)}</span>
           <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">{t("step.progress", {current: index + 1, total: lesson.steps.length})}</span>
         </div>
         <div className="mt-2 flex items-center gap-1" aria-hidden>
@@ -251,7 +251,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
         </div>
 
         {!onPractice && (
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 py-2 text-xs text-muted-foreground">
+          <div className="mt-3 flex items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 py-2 text-sm text-muted-foreground">
             <span className="min-w-0 flex-1">{t("practice.elsewhere")}</span>
             <button
               type="button"
@@ -297,7 +297,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
         )}
 
         {(hint || answered) && !passed && (step.hint || answered) && (
-          <div className="mt-3 flex gap-2 rounded-md bg-white/[0.04] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
+          <div className="mt-3 flex gap-2 rounded-md bg-white/[0.04] px-2.5 py-2 text-sm leading-relaxed text-muted-foreground">
             <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
             <div className="space-y-1">
               {step.hint && <Prose text={fill(say(step.hint), values)} />}
@@ -313,7 +313,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
                 type="button"
                 onClick={go(() => useTutorial.getState().goTo(at))}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors",
+                  "flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors",
                   at === index ? "bg-white/[0.05] text-foreground" : "text-muted-foreground hover:bg-white/[0.03] hover:text-foreground",
                 )}
               >
@@ -338,7 +338,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
         )}
         <span className="flex-1" />
         {step.check && !passed && !hint && step.hint && (
-          <button type="button" onClick={go(() => setHint(true))} className="h-7 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground">
+          <button type="button" onClick={go(() => setHint(true))} className="h-7 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
             {t("step.hint")}
           </button>
         )}
@@ -346,7 +346,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
           <button
             type="button"
             onClick={"command" in step.answer ? showAnswer : go(showAnswer)}
-            className="h-7 rounded-md border border-edge-strong px-2.5 text-xs text-foreground transition-colors hover:border-edge-hover"
+            className="h-7 rounded-md border border-edge-strong px-2.5 text-sm text-foreground transition-colors hover:border-edge-hover"
           >
             {"command" in step.answer ? t("step.doIt") : t("step.answer")}
           </button>
@@ -355,7 +355,7 @@ function LessonView({lesson, index, practice, say}: {lesson: Lesson; index: numb
           <button
             type="button"
             onClick={go(next)}
-            className="flex h-7 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf]"
+            className="flex h-7 items-center gap-1 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf]"
           >
             {t("step.continue")}
             <ChevronRight className="size-3.5" />
@@ -402,8 +402,8 @@ function Home({say}: {say(text: Text): string}) {
           className="mt-3.5 flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-left text-primary-foreground transition-colors hover:bg-[#cfcfcf] disabled:opacity-60"
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-medium">{t("home.resume", {number: lessons.indexOf(current) + 1})}</span>
-            <span className="block truncate text-xs opacity-70">{t("home.resumeStep", {step: index + 1, title: say(current.steps[index]?.title ?? current.title)})}</span>
+            <span className="block text-sm font-medium">{t("home.resume", {number: lessons.indexOf(current) + 1})}</span>
+            <span className="block truncate text-sm opacity-70">{t("home.resumeStep", {step: index + 1, title: say(current.steps[index]?.title ?? current.title)})}</span>
           </span>
           {busy === current.id ? <Loader2 className="size-3.5 animate-spin" /> : <ChevronRight className="size-3.5" />}
         </button>
@@ -424,10 +424,10 @@ function Home({say}: {say(text: Text): string}) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
-                    <span className="truncate text-xs font-medium text-foreground">{say(lesson.title)}</span>
+                    <span className="truncate text-sm font-medium text-foreground">{say(lesson.title)}</span>
                     <span className="ml-auto shrink-0 font-mono text-xs text-faint-foreground">{finished ? t("home.done") : t("home.steps", {count: lesson.steps.length})}</span>
                   </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{say(lesson.summary)}</span>
+                  <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{say(lesson.summary)}</span>
                 </span>
                 {busy === lesson.id && <Loader2 className="mt-0.5 size-3.5 shrink-0 animate-spin text-faint-foreground" />}
               </button>
@@ -448,7 +448,7 @@ function Finished() {
       <h3 className="mt-3 text-base font-semibold tracking-[-0.01em] text-foreground">{t("finished.title")}</h3>
       <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t("finished.body")}</p>
       <PracticeCard />
-      <button type="button" onClick={() => useTutorial.getState().home()} className="mt-4 self-start text-xs text-muted-foreground transition-colors hover:text-foreground">
+      <button type="button" onClick={() => useTutorial.getState().home()} className="mt-4 self-start text-sm text-muted-foreground transition-colors hover:text-foreground">
         {t("finished.again")}
       </button>
     </div>
@@ -499,7 +499,7 @@ function PracticeCard() {
                 useTutorial.getState().setPractice(null);
                 toast(t("practice.kept"));
               }}
-              className="h-7 rounded-md border border-edge-strong px-2.5 text-xs text-foreground transition-colors hover:border-edge-hover disabled:opacity-50"
+              className="h-7 rounded-md border border-edge-strong px-2.5 text-sm text-foreground transition-colors hover:border-edge-hover disabled:opacity-50"
             >
               {t("practice.keep")}
             </button>
@@ -509,7 +509,7 @@ function PracticeCard() {
               onClick={() => (confirming ? void remove() : setConfirming(true))}
               onBlur={() => setConfirming(false)}
               className={cn(
-                "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors disabled:opacity-50",
+                "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors disabled:opacity-50",
                 confirming ? "bg-danger/90 text-white hover:bg-danger" : "text-muted-foreground hover:bg-danger/15 hover:text-danger",
               )}
             >
@@ -519,7 +519,7 @@ function PracticeCard() {
           </div>
         </>
       ) : (
-        <p className="mt-1 text-xs leading-snug text-muted-foreground">{t("practice.none")}</p>
+        <p className="mt-1 text-sm leading-snug text-muted-foreground">{t("practice.none")}</p>
       )}
     </section>
   );
@@ -540,8 +540,8 @@ export function TutorialOffer() {
       <div className="flex items-start gap-2.5">
         <GraduationCap className="mt-0.5 size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
         <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">{t("offer.title")}</p>
-          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{t("offer.body")}</p>
+          <p className="text-sm font-medium text-foreground">{t("offer.title")}</p>
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{t("offer.body")}</p>
         </div>
       </div>
       <div className="mt-2.5 flex items-center justify-end gap-1.5">
@@ -562,7 +562,7 @@ export function TutorialOffer() {
             setBusy(true);
             void beginLesson(lessons[0]!.id).finally(() => setBusy(false));
           }}
-          className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf] disabled:opacity-60"
+          className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf] disabled:opacity-60"
         >
           {busy && <Loader2 className="size-3 animate-spin" />}
           {t("offer.start")}

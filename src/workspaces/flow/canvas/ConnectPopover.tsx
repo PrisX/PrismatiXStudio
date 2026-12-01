@@ -101,9 +101,9 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div className="mb-2.5 flex items-center gap-1.5">
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">{pending.from}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">{pending.from}</span>
         <ArrowRight className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">{pending.to}</span>
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">{pending.to}</span>
         <button type="button" aria-label={t("dialog.cancel")} onClick={onCancel} className="ml-auto rounded p-0.5 text-faint-foreground hover:bg-white/10 hover:text-foreground">
           <X className="size-3.5" strokeWidth={1.75} />
         </button>
@@ -121,7 +121,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
               kind === option ? "border-blue/50 bg-blue/12" : "border-white/[0.07] bg-white/[0.03] hover:bg-white/[0.06]",
             )}
           >
-            <span className={cn("flex items-center gap-1 text-xs font-medium", kind === option ? "text-foreground" : "text-muted-foreground")}>
+            <span className={cn("flex items-center gap-1 text-sm font-medium", kind === option ? "text-foreground" : "text-muted-foreground")}>
               <Icon className={cn("size-3.5", option === "choice" ? "text-cat-flow" : "")} strokeWidth={1.75} />
               {t(`connect.${option}` as const)}
             </span>
@@ -132,7 +132,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
       {kind === "choice" && (
         <div className="mt-2.5 space-y-2">
           <label className="block space-y-1">
-            <span className="text-xs text-muted-foreground">{t("connect.text")}</span>
+            <span className="text-sm text-muted-foreground">{t("connect.text")}</span>
             <input
               ref={textInput}
               value={choiceText}
@@ -142,13 +142,13 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
             />
           </label>
           <div className="space-y-1">
-            <span className="text-xs text-muted-foreground">{t("connect.condition")}</span>
+            <span className="text-sm text-muted-foreground">{t("connect.condition")}</span>
             <ConditionInput value={condition} live onCommit={setCondition} variables={variables} placeholder={t("connect.condition.placeholder")} onEnter={confirm} />
           </div>
         </div>
       )}
       {note && (
-        <p className={cn("mt-2.5 flex items-start gap-1.5 text-xs leading-snug", note.tone === "warning" ? "text-warning" : "text-muted-foreground")}>
+        <p className={cn("mt-2.5 flex items-start gap-1.5 text-sm leading-snug", note.tone === "warning" ? "text-warning" : "text-muted-foreground")}>
           <CornerDownRight className="mt-px size-3 shrink-0" strokeWidth={1.75} />
           <span>{note.text}</span>
         </p>
@@ -156,12 +156,12 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
       {pending.section !== undefined && pending.section !== null && (
         <p className="mt-1 pl-[1.125rem] font-mono text-xs text-faint-foreground">{t("connect.fromSection", {label: pending.section})}</p>
       )}
-      {showRule && <p className="mt-2 rounded-md bg-white/[0.04] p-2 text-xs leading-relaxed text-muted-foreground">{t("connect.rule.body")}</p>}
+      {showRule && <p className="mt-2 rounded-md bg-white/[0.04] p-2 text-sm leading-relaxed text-muted-foreground">{t("connect.rule.body")}</p>}
       <div className="mt-3 flex items-center gap-2">
         <button type="button" onClick={() => setShowRule((value) => !value)} className="flex items-center gap-1 text-xs text-faint-foreground hover:text-foreground">
           <Info className="size-3" strokeWidth={1.75} />{t("connect.rule")}
         </button>
-        <button type="button" onClick={onCancel} className="ml-auto h-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+        <button type="button" onClick={onCancel} className="ml-auto h-7 rounded-md px-2.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
           {t("dialog.cancel")}
         </button>
         <button
@@ -169,7 +169,7 @@ export function ConnectPopover({pending, variables, bounds, onCancel, onConfirm}
           disabled={!canConfirm}
           onClick={confirm}
           title={canConfirm ? undefined : t("connect.needText")}
-          className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="h-7 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {t("connect.confirm")}
         </button>

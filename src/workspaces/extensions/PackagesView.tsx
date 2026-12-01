@@ -194,7 +194,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 px-6 py-5">
-      <p className="text-xs leading-relaxed text-muted-foreground">{t("view.description")}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t("view.description")}</p>
       <div className="flex flex-wrap items-center gap-1">
         <TextButton icon={busy === "outdated" ? Loader2 : RefreshCw} disabled={installed.length === 0 || busy !== null} onClick={() => void checkUpdates()}>{t("checkUpdates")}</TextButton>
         <TextButton icon={busy === "verify" ? Loader2 : ShieldCheck} disabled={installed.length === 0 || busy !== null} onClick={() => void verify()}>{t("verify")}</TextButton>
@@ -209,7 +209,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
         ))}
 
       {loading && installed.length === 0 ? (
-        <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /></div>
+        <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /></div>
       ) : installed.length === 0 ? (
         <div className="well rounded-lg px-4 py-6 text-center text-xs text-faint-foreground">{t("empty")}</div>
       ) : (
@@ -243,7 +243,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                   {!newer && latest && <span className="block font-mono text-xs text-blue">→ {latest}</span>}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs text-muted-foreground" title={item.source}>{sourceLabel(item.source)}</span>
+                  <span className="block truncate text-sm text-muted-foreground" title={item.source}>{sourceLabel(item.source)}</span>
                   {item.range && <span className="block truncate font-mono text-xs text-faint-foreground">{t("range", {range: item.range})}</span>}
                 </span>
                 <span title={item.lock === "modified" ? t("lock.modified.hint") : undefined}><LockPill status={item.lock} /></span>
@@ -302,7 +302,7 @@ function RegistrySetting({registry, onChanged}: {registry: RegistryLocation | nu
   return (
     <div className="space-y-2 pt-2">
       {!registry.url && !editing && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Compass className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
           <span>{t("explore.noRegistry")}</span>
           {!fixed && <TextButton onClick={() => void save("default")}>{t("explore.turnOn")}</TextButton>}
@@ -443,11 +443,11 @@ function Explore({registry, installed, flow, focus}: {
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="truncate text-xs font-medium text-foreground">{result.displayName ?? result.id}</span>
+                  <span className="truncate text-sm font-medium text-foreground">{result.displayName ?? result.id}</span>
                   <span className="font-mono text-xs text-faint-foreground">{result.latestVersion}</span>
                 </div>
                 <p className="truncate font-mono text-xs text-faint-foreground">{result.id}</p>
-                {result.description && <p className="line-clamp-2 text-xs leading-snug text-muted-foreground">{result.description}</p>}
+                {result.description && <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">{result.description}</p>}
                 <div className="pt-0.5"><ExtensionBadges result={result} engine={engine} /></div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1" onClick={(event) => event.stopPropagation()}>

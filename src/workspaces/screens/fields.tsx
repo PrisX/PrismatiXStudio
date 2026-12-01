@@ -82,7 +82,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
             }
           }}
           placeholder={t("field.searchImages")}
-          className="mb-2 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+          className="mb-2 h-7 w-full rounded-md bg-white/[0.05] px-2 text-sm outline-none placeholder:text-faint-foreground"
         />
         {shown.length === 0 ? (
           <p className="px-2 py-6 text-center text-xs text-faint-foreground">{images.length === 0 ? t("field.noImages") : t("field.noMatch")}</p>
@@ -97,7 +97,7 @@ export function ImagePathField({value, onCommit, placeholder, allowStem}: {
                 className={cn("checker group relative aspect-square overflow-hidden rounded-md ring-1 ring-white/[0.06] hover:ring-white/30", (path === value || path === preview) && "ring-2 ring-blue")}
               >
                 <img src={fileUrl(`${root}/${path}`, version(`${root}/${path}`))} alt="" loading="lazy" className="size-full object-contain" />
-                <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-xs text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1 text-sm text-muted-foreground opacity-0 group-hover:opacity-100">{path.split("/").pop()}</span>
               </button>
             ))}
           </div>

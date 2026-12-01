@@ -62,7 +62,7 @@ const SceneRow = memo(function SceneRow({scene, selected, dim, problem, sortable
         </span>
       )}
       {scene.entry ? <Play className="size-3 shrink-0 fill-current text-blue" strokeWidth={1.75} /> : <span className="size-3 shrink-0" />}
-      <span className="min-w-0 flex-1 truncate text-xs">{scene.title}</span>
+      <span className="min-w-0 flex-1 truncate text-sm">{scene.title}</span>
       {scene.endsStory && <Flag className="size-3 shrink-0 text-cat-effect" strokeWidth={1.75} />}
       {problem === "error" && <OctagonAlert className="size-3 shrink-0 text-danger" strokeWidth={1.75} />}
       {problem === "warning" && <CircleSlash className="size-3 shrink-0 text-warning" strokeWidth={1.75} />}

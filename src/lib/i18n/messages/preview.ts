@@ -21,6 +21,7 @@ export const preview = defineMessages({
     "error.details": "詳細",
 
     "problem.missing": "找不到引擎畫面元件",
+    "unavailable.plain": "這裡是示意畫面；完整的遊戲畫面請按「試玩」。",
     "problem.missing.hint": "這個引擎還沒有建置 WASM Preview。在引擎資料夾執行 pnpm run build:wasm-preview，或使用內含引擎的 Studio。",
     "problem.version": "引擎畫面是 {preview} 版，專案使用 {project} 版",
     "problem.version.hint": "版本不同時畫面可能不準。請建置相同版本的 WASM Preview，或更新專案的 @prismatix/cli。",
@@ -67,6 +68,7 @@ export const preview = defineMessages({
     "error.details": "Details",
 
     "problem.missing": "No engine view component found",
+    "unavailable.plain": "This is a sketch; press Play to see the real game.",
     "problem.missing.hint": "This engine has no WASM Preview built. Run pnpm run build:wasm-preview in the engine folder, or use a Studio with the engine inside.",
     "problem.version": "The engine view is version {preview}; this project uses {project}",
     "problem.version.hint": "With different versions the picture may be wrong. Build the WASM Preview of the same version, or update the project's @prismatix/cli.",

@@ -43,7 +43,7 @@ export function HudStateBar({state, active, onChange}: {state: HudState; active:
               data-testid={`hud-overlay-${overlay}`}
               onClick={() => onChange(toggleOverlay(state, overlay, !on))}
               className={cn(
-                "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs whitespace-nowrap transition-colors duration-150",
+                "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-sm whitespace-nowrap transition-colors duration-150",
                 on ? "border-edge-strong bg-surface-3 text-foreground" : "border-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
               )}
             >
@@ -65,7 +65,7 @@ const overlayDot: Record<HudOverlay, string> = {
 export function HiddenInStateNotice({name, state, showing, onSwitch}: {name: string; state: HudState; showing: HudState | null; onSwitch(state: HudState): void}) {
   const t = useT(screens);
   return (
-    <div className="hairline-b flex shrink-0 items-center gap-2 bg-white/[0.025] px-3 py-1.5 text-xs text-muted-foreground">
+    <div className="hairline-b flex shrink-0 items-center gap-2 bg-white/[0.025] px-3 py-1.5 text-sm text-muted-foreground">
       <EyeOff className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{showing ? t("hud.hiddenIn", {name, state: hudStateLabel(t, state)}) : t("hud.hiddenAlways", {name})}</span>
       {showing && <Button size="xs" variant="ghost" onClick={() => onSwitch(showing)}>{t("hud.showIn", {state: hudStateLabel(t, showing)})}</Button>}

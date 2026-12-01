@@ -58,7 +58,7 @@ function RefLine({item}: {item: BrokenRef}) {
     <button
       type="button"
       onClick={() => useNav.getState().show({workspace: "story", path: item.ref.file, line: item.ref.line})}
-      className="grid w-full grid-cols-[minmax(0,11.25rem)_2.75rem_minmax(0,1fr)] items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-white/[0.05]"
+      className="grid w-full grid-cols-[minmax(0,11.25rem)_2.75rem_minmax(0,1fr)] items-center gap-2 rounded px-2 py-1 text-left text-sm hover:bg-white/[0.05]"
       title={rel}
     >
       <span className="truncate text-muted-foreground">{basename(rel)}</span>
@@ -169,7 +169,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
     if (missing.length === 0) return <EmptyState icon={CircleCheck} title={t("empty.missing.title")} description={t("empty.missing.body", {count: model.usage.storyRefs})} />;
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <p className="hairline-b px-3 py-2 text-xs leading-relaxed text-muted-foreground">{t("health.missing.explain")}</p>
+        <p className="hairline-b px-3 py-2 text-sm leading-relaxed text-muted-foreground">{t("health.missing.explain")}</p>
         {missing.slice(0, MAX_GROUPS).map((group) => <BrokenGroup key={group.key} group={group} kind="missing" />)}
         {missing.length > MAX_GROUPS && <p className="px-3 py-2 text-xs text-faint-foreground">{t("health.more", {count: missing.length - MAX_GROUPS})}</p>}
         {status === "scanning" && <p className="px-3 py-2 text-xs text-faint-foreground">{t("scan.progress", {done: progress.done, total: progress.total})}</p>}
@@ -184,7 +184,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
         <>
           <div className="hairline-b flex items-center gap-2 px-3 py-2">
             <Pill tone="danger">PXSTORY1161</Pill>
-            <span className="text-xs leading-relaxed text-muted-foreground">{t("health.ambiguous.title")}</span>
+            <span className="text-sm leading-relaxed text-muted-foreground">{t("health.ambiguous.title")}</span>
           </div>
           {ambiguous.slice(0, MAX_GROUPS).map((group) => <BrokenGroup key={group.key} group={group} kind="ambiguous" />)}
         </>
@@ -192,8 +192,8 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
       {collisions.length > 0 && (
         <>
           <div className="hairline-b px-3 py-2">
-            <p className="text-xs text-foreground">{t("health.collisions.title")}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("health.collisions.explain")}</p>
+            <p className="text-sm text-foreground">{t("health.collisions.title")}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{t("health.collisions.explain")}</p>
           </div>
           {collisions.slice(0, MAX_GROUPS).map((item) => (
             <div key={`${item.category}:${item.root}:${item.name}`} className="hairline-b flex items-start gap-2 px-3 py-2">
@@ -211,7 +211,7 @@ export function HealthView({view}: {view: "missing" | "conflicts"}) {
                     <button
                       type="button"
                       onClick={() => setDialogs({rename: {key: `${model.root}/${rel}`}})}
-                      className="ml-auto flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-white/[0.06] hover:text-foreground"
+                      className="ml-auto flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-sm text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-white/[0.06] hover:text-foreground"
                     >
                       <Pencil className="size-3" /> {t("action.rename")}
                     </button>

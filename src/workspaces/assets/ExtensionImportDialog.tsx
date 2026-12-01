@@ -154,12 +154,12 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
         </DialogHeader>
 
         {phase.kind === "working" && (
-          <p className="flex items-center gap-2 py-6 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{phase.message}</p>
+          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{phase.message}</p>
         )}
 
         {phase.kind === "unavailable" && (
           <div className="space-y-3 py-2">
-            <p className="text-xs leading-relaxed text-muted-foreground">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               {phase.status === "asking" || phase.status === "notAllowed"
                 ? t("import.notAllowed", {extension: importer.extensionId})
                 : t("import.notLoaded", {extension: importer.extensionId, status: phase.status})}
@@ -178,7 +178,7 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
         )}
 
         {phase.kind === "failed" && (
-          <p className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger/8 p-2.5 text-xs text-danger">
+          <p className="flex items-start gap-2 rounded-md border border-danger/25 bg-danger/8 p-2.5 text-sm text-danger">
             <X className="mt-0.5 size-3.5 shrink-0" />{t("import.failed", {message: phase.message})}
           </p>
         )}
@@ -197,15 +197,15 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !isImeKey(event)) void apply();
                   }}
-                  className="h-full min-w-0 flex-1 bg-transparent pr-2.5 font-mono text-xs text-foreground outline-none"
+                  className="h-full min-w-0 flex-1 bg-transparent pr-2.5 font-mono text-sm text-foreground outline-none"
                 />
               </div>
-              {nameError && <p className="text-xs text-danger">{nameError}</p>}
-              {!nameError && exists && <p className="text-xs text-danger">{t("import.exists", {folder: finalPlan.folder})}</p>}
+              {nameError && <p className="text-sm text-danger">{nameError}</p>}
+              {!nameError && exists && <p className="text-sm text-danger">{t("import.exists", {folder: finalPlan.folder})}</p>}
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>{t("import.summary", {count: finalPlan.files.length, size: formatBytes(totalSize)})}</span>
                 <button type="button" className="text-blue hover:underline" onClick={() => setShowFiles((value) => !value)}>
                   {showFiles ? t("import.hideFiles") : t("import.showFiles")}
@@ -229,7 +229,7 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                 {review.plan.notes.map((note, index) => (
                   <li
                     key={index}
-                    className={cn("flex items-start gap-2 rounded-md border p-2 text-xs leading-relaxed",
+                    className={cn("flex items-start gap-2 rounded-md border p-2 text-sm leading-relaxed",
                       note.level === "error" ? "border-danger/25 bg-danger/8 text-danger"
                         : note.level === "warning" ? "border-warning/25 bg-warning/8 text-foreground" : "border-edge bg-surface text-muted-foreground")}
                   >
@@ -241,22 +241,22 @@ function ImportFlow({importer, initial, onClose}: {importer: ContributedImporter
                 ))}
               </ul>
             )}
-            {errors.length > 0 && <p className="text-xs text-danger">{t("import.blocked")}</p>}
+            {errors.length > 0 && <p className="text-sm text-danger">{t("import.blocked")}</p>}
           </div>
         )}
 
         {phase.kind === "copying" && (
-          <p className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
+          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" />{t("import.copying", {done: phase.done, total: phase.total})}
           </p>
         )}
 
         {phase.kind === "done" && (
           <div className="space-y-3">
-            <p className="flex items-center gap-2 text-xs text-foreground"><Check className="size-3.5 text-success" />{t("import.done", {folder: phase.plan.folder})}</p>
+            <p className="flex items-center gap-2 text-sm text-foreground"><Check className="size-3.5 text-success" />{t("import.done", {folder: phase.plan.folder})}</p>
             {snippet && (
               <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">{t("import.snippet")}</p>
+                <p className="text-sm text-muted-foreground">{t("import.snippet")}</p>
                 <div className="well flex items-start gap-2 rounded-md p-2">
                   <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-mono text-xs text-foreground">{snippet}</pre>
                   <Button size="xs" variant="ghost" onClick={() => void copyText(snippet).then(() => setCopied(true))}>

@@ -208,10 +208,10 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
               if (flat[active]) choose(flat[active]);
             }
           }}
-          className="field mb-1 h-7 w-full rounded-md px-2 text-xs outline-none placeholder:text-faint-foreground"
+          className="field mb-1 h-7 w-full rounded-md px-2 text-sm outline-none placeholder:text-faint-foreground"
         />
         <div className="max-h-[26.25rem] overflow-y-auto">
-          <button type="button" onClick={() => choose(undefined)} className="flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-white/[0.06]">
+          <button type="button" onClick={() => choose(undefined)} className="flex h-7 w-full items-center rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-white/[0.06]">
             {t("action.none")}
           </button>
           {shown.map((group) => (
@@ -264,7 +264,7 @@ function PickerRow({active, selected, onHover, onClick, label, id, description}:
       ref={(element) => {
         if (active && element) element.scrollIntoView({block: "nearest"});
       }}
-      className={cn("flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs", active ? "bg-white/[0.07] text-foreground" : "text-muted-foreground")}
+      className={cn("flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-sm", active ? "bg-white/[0.07] text-foreground" : "text-muted-foreground")}
     >
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-2">
@@ -298,7 +298,7 @@ function StatusNote({id, status}: {id: string; status: ActionStatus}) {
     : status.kind === "notPlayer" ? t("action.status.notPlayer", {id, namespace}) : t("action.status.unknown", {id});
   const error = status.kind === "notPlayer";
   return (
-    <div className={cn("flex gap-1.5 rounded-md px-2 py-1.5 text-xs leading-relaxed", error ? "bg-danger/[0.08] text-danger" : "bg-warning/[0.07] text-warning")} data-testid="action-status">
+    <div className={cn("flex gap-1.5 rounded-md px-2 py-1.5 text-sm leading-relaxed", error ? "bg-danger/[0.08] text-danger" : "bg-warning/[0.07] text-warning")} data-testid="action-status">
       {error ? <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
       <span className="min-w-0 flex-1">
         {message}
@@ -343,14 +343,14 @@ function ActionArguments({action, args, inTemplate, routes, onCommit}: {
           {t("action.openExtension")}<ArrowUpRight className="size-3" />
         </button>
       </div>
-      {action.description && <p className="text-xs leading-relaxed text-muted-foreground">{action.description}</p>}
+      {action.description && <p className="text-sm leading-relaxed text-muted-foreground">{action.description}</p>}
       {action.parameters.length === 0 && <p className="text-xs text-faint-foreground">{t("action.noArguments")}</p>}
       {action.parameters.map((parameter) => (
         <ParameterField key={parameter.name} parameter={parameter} value={args[parameter.name]} issue={byName.get(parameter.name)}
           inTemplate={inTemplate} routes={routes} args={args} onCommit={(next) => set(parameter.name, next)} />
       ))}
       {extra.map((name) => (
-        <div key={name} className="flex items-center gap-1.5 text-xs text-danger">
+        <div key={name} className="flex items-center gap-1.5 text-sm text-danger">
           <CircleAlert className="size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate">{t("action.extraArgument", {name})}</span>
           <button type="button" onClick={() => set(name, undefined)} className="shrink-0 rounded px-1 text-faint-foreground hover:bg-white/[0.06] hover:text-foreground">{t("action.removeArgument")}</button>
@@ -402,7 +402,7 @@ function ParameterField({parameter, value, issue, inTemplate, routes, args, onCo
   return (
     <div className="space-y-1" data-testid={`action-arg-${parameter.name}`}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className={cn("truncate text-xs", missing ? "text-danger" : "text-muted-foreground")} title={parameter.displayName ? parameter.name : undefined}>{label}</span>
+        <span className={cn("truncate text-sm", missing ? "text-danger" : "text-muted-foreground")} title={parameter.displayName ? parameter.name : undefined}>{label}</span>
         {parameter.required && <span className={cn("text-xs", missing ? "text-danger" : "text-faint-foreground")} title={t("action.required")}>*</span>}
         <span className="shrink-0 font-mono text-xs text-faint-foreground">{parameter.type}</span>
         {value !== undefined && (
@@ -432,9 +432,9 @@ function ParameterField({parameter, value, issue, inTemplate, routes, args, onCo
         </p>
       )}
       {dynamic === "$index" && (parameter.range?.minimum ?? 0) > 0 && !issue && (
-        <p className="flex items-start gap-1 text-xs leading-snug text-warning"><TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{t("action.indexBelowMin", {min: parameter.range!.minimum!})}</p>
+        <p className="flex items-start gap-1 text-sm leading-snug text-warning"><TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{t("action.indexBelowMin", {min: parameter.range!.minimum!})}</p>
       )}
-      {issue && <p className="flex items-start gap-1 text-xs leading-snug text-danger" data-testid="action-issue"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{issueText(t, issue, parameter)}</p>}
+      {issue && <p className="flex items-start gap-1 text-sm leading-snug text-danger" data-testid="action-issue"><CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />{issueText(t, issue, parameter)}</p>}
     </div>
   );
 }
@@ -630,7 +630,7 @@ function TextArea({value, placeholder, onCommit}: {value: string | undefined; pl
       onBlur={() => {
         if (draft !== (value ?? "")) onCommit(draft === "" ? undefined : draft);
       }}
-      className="field w-full resize-y rounded-md px-2 py-1.5 text-xs leading-relaxed text-foreground outline-none placeholder:text-faint-foreground"
+      className="field w-full resize-y rounded-md px-2 py-1.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-faint-foreground"
     />
   );
 }
@@ -670,9 +670,9 @@ function JsonInput({value, placeholder, kind, onCommit}: {value: JsonValue | und
             setBad(true);
           }
         }}
-        className={cn("field w-full resize-y rounded-md px-2 py-1.5 font-mono text-xs leading-relaxed text-foreground outline-none placeholder:text-faint-foreground", bad && "ring-1 ring-danger/60")}
+        className={cn("field w-full resize-y rounded-md px-2 py-1.5 font-mono text-sm leading-relaxed text-foreground outline-none placeholder:text-faint-foreground", bad && "ring-1 ring-danger/60")}
       />
-      {bad && <p className="flex items-center gap-1 text-xs text-danger"><X className="size-3" />{t("action.badJson", {kind})}</p>}
+      {bad && <p className="flex items-center gap-1 text-sm text-danger"><X className="size-3" />{t("action.badJson", {kind})}</p>}
     </div>
   );
 }

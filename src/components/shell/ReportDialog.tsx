@@ -88,7 +88,7 @@ export default function ReportDialog({open, onClose}: {open: boolean; onClose():
           <SwitchInput value={redact} onCommit={setRedact} />
           <span>
             <span className="block text-foreground">{t("report.redact")}</span>
-            <span className="block text-xs text-muted-foreground">{t("report.redact.hint")}</span>
+            <span className="block text-sm text-muted-foreground">{t("report.redact.hint")}</span>
           </span>
         </label>
         <pre className="selectable min-h-40 flex-1 overflow-auto rounded-md bg-black/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">

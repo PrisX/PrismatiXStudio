@@ -86,7 +86,7 @@ export function Group({title, description, actions, children, className, footer}
         )}
         <div className="divide-y divide-edge">{children}</div>
         {footer !== false && footer !== undefined && footer !== null && (
-          <div className="flex min-h-10 items-center gap-2 border-t border-edge bg-surface px-4 py-2 text-xs text-muted-foreground">
+          <div className="flex min-h-10 items-center gap-2 border-t border-edge bg-surface px-4 py-2 text-sm text-muted-foreground">
             {footer}
           </div>
         )}
@@ -155,7 +155,7 @@ export function Row({label, settingKey, hint, children, warning, caution, classN
 /** A line under a control: a problem with the value, or what changing it would break. */
 export function FieldNote({tone, children}: {tone: "warning" | "caution"; children: React.ReactNode}) {
   return (
-    <p role={tone === "warning" ? "alert" : "status"} className="mt-1.5 flex items-start gap-1.5 text-xs leading-snug text-warning">
+    <p role={tone === "warning" ? "alert" : "status"} className="mt-1.5 flex items-start gap-1.5 text-sm leading-snug text-warning">
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} /> <span className="min-w-0">{children}</span>
     </p>
   );
@@ -199,7 +199,7 @@ export function Callout({tone = "info", children, className, icon}: {
   const Icon = icon ?? (tone === "info" ? Info : tone === "success" ? Check : tone === "warning" ? AlertTriangle : CircleAlert);
   return (
     <div className={cn(
-      "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed",
+      "flex items-start gap-2 rounded-lg border px-3 py-2 text-sm leading-relaxed",
       tone === "info" && "border-edge-strong bg-surface-2 text-muted-foreground",
       tone === "warning" && "border-warning/20 bg-warning/[0.06] text-warning",
       tone === "danger" && "border-danger/25 bg-danger/[0.07] text-danger",
@@ -407,7 +407,7 @@ export function Chips({items, onChange, placeholder, validate, options, render}:
         }}
         onBlur={() => draft && add(draft)}
         placeholder={items.length === 0 ? placeholder : undefined}
-        className={cn("h-5 min-w-16 flex-1 bg-transparent px-1 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground", draft && validate && !validate(draft.trim()) && "text-danger")}
+        className={cn("h-5 min-w-16 flex-1 bg-transparent px-1 font-mono text-sm text-foreground outline-none placeholder:text-faint-foreground", draft && validate && !validate(draft.trim()) && "text-danger")}
       />
       {options && (
         <datalist id={listId}>
@@ -448,7 +448,7 @@ export function JsonValueEditor({value, onCommit, height = 180, allowRemove = tr
       </div>
       <div className="flex items-center gap-1">
         {!parsed.ok ? (
-          <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-xs text-danger">
+          <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-sm text-danger">
             <CircleAlert className="size-3 shrink-0" strokeWidth={1.75} />
             {t("ui.jsonError", {line: parsed.error.line, column: parsed.error.column})}
           </span>
@@ -503,7 +503,7 @@ export const CellInput = React.forwardRef<HTMLInputElement, Omit<React.Component
         }
       }}
       className={cn(
-        "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-xs text-foreground outline-none transition-colors placeholder:text-faint-foreground hover:border-white/[0.06] focus:border-ring/60 focus:bg-black/20",
+        "h-7 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-sm text-foreground outline-none transition-colors placeholder:text-faint-foreground hover:border-white/[0.06] focus:border-ring/60 focus:bg-black/20",
         mono && "font-mono",
         invalid && "text-danger",
         className,
@@ -515,7 +515,7 @@ export const CellInput = React.forwardRef<HTMLInputElement, Omit<React.Component
 
 export function IssueLine({level, children}: {level: "error" | "warning"; children: React.ReactNode}) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-xs leading-snug", level === "error" ? "text-danger" : "text-warning")}>
+    <p className={cn("flex items-start gap-1.5 text-sm leading-snug", level === "error" ? "text-danger" : "text-warning")}>
       {level === "error" ? <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} /> : <AlertTriangle className="mt-px size-3 shrink-0" strokeWidth={1.75} />}
       <span className="min-w-0">{children}</span>
     </p>

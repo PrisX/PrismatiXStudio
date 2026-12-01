@@ -68,9 +68,9 @@ export function DeleteSceneDialog({sceneId, scope, onClose, onDeleted, onUndo}: 
           <AlertDialogDescription>{plan?.blocked ? t(plan.blocked === "only" ? "delete.only" : "delete.noIndex") : t("delete.body")}</AlertDialogDescription>
         </AlertDialogHeader>
         {!plan ? (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{t("delete.loading")}</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{t("delete.loading")}</p>
         ) : !plan.blocked && (
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3 text-sm">
             <div className="space-y-1">
               <p className="text-xs font-medium text-faint-foreground">{t("delete.files")}</p>
               {plan.files.map((file) => (
@@ -86,7 +86,7 @@ export function DeleteSceneDialog({sceneId, scope, onClose, onDeleted, onUndo}: 
                 <p className="flex items-center gap-1.5 text-danger"><AlertTriangle className="size-3 shrink-0" strokeWidth={2} />{t("delete.incoming", {count: named.length})}</p>
                 <div className="max-h-40 space-y-0.5 overflow-y-auto">
                   {named.map((reference, at) => (
-                    <p key={at} className="flex min-w-0 items-center gap-1.5 pl-4 text-xs text-muted-foreground">
+                    <p key={at} className="flex min-w-0 items-center gap-1.5 pl-4 text-sm text-muted-foreground">
                       <span className="truncate text-foreground/90">{reference.title}</span>
                       {locales.length > 1 && <span className="shrink-0 font-mono text-faint-foreground">{rel(reference.path)}</span>}
                       <span className="shrink-0 font-mono text-faint-foreground">[{reference.kind}] · {t("delete.line", {line: reference.line})}</span>
@@ -96,7 +96,7 @@ export function DeleteSceneDialog({sceneId, scope, onClose, onDeleted, onUndo}: 
               </div>
             )}
             {viaNext.length > 0 && (
-              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
                 <CornerDownRight className="mt-px size-3 shrink-0" strokeWidth={1.75} />
                 <span><span className="text-foreground/90">{viaNext[0]!.title}</span> · {t("delete.continues")}</span>
               </p>

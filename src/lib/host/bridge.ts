@@ -605,6 +605,12 @@ export const project = {
     if (id === null) return {removed: false};
     return call<{removed: boolean}>("project.discardCreated", {processId: id});
   },
+  /** Writes `root` as one dated zip into `folder` (bridge/backup.ts). */
+  backup: (root: string, folder: string, name: string, excludes: string[] = []) =>
+    call<{path: string; files: number; bytes: number; skippedLinks: string[]}>("project.backup", {root, folder, project: name, excludes}),
+  /** Unpacks a backup into a new folder `name` under `parent`; `identity` only for a backup this Studio made. */
+  restore: (zip: string, parent: string, name: string) =>
+    call<{root: string; files: number; madeHere: boolean; project: string | null; identity: ProjectIdentity | null}>("project.restore", {zip, parent, name}),
   /** Whether the project holds code the Studio would run, and whether the author trusted it (bridge/trust.ts). */
   trustState: (root: string, options: {fresh?: boolean} = {}) => call<ProjectTrustInfo>("project.trustState", {root, ...options}),
   /** The identity of the folder a create run (page process id) made; null when it was there before. */

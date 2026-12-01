@@ -68,9 +68,9 @@ export function RecoveryDialog() {
                 <li key={entry.path} className="flex flex-wrap items-center gap-2 px-3 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-foreground">{basename(entry.path)}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{t("recovery.at", {time: when(entry.at)})}</span>
+                    <span className="block truncate text-sm text-muted-foreground">{t("recovery.at", {time: when(entry.at)})}</span>
                     {entry.status !== "ok" && (
-                      <span className="mt-0.5 flex items-center gap-1 text-xs text-warning">
+                      <span className="mt-0.5 flex items-center gap-1 text-sm text-warning">
                         <TriangleAlert className="size-3 shrink-0" strokeWidth={1.75} />
                         {t(entry.status === "changed" ? "recovery.changed" : "recovery.missingFile")}
                       </span>

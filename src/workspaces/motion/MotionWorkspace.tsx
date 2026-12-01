@@ -80,7 +80,7 @@ function FileRow({path, active, onOpen, onDuplicate, onDelete, meta}: {
   return (
     <div className={cn("group/file flex items-center rounded-md transition-colors", active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]")}>
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left">
-        <span className={cn("w-full truncate text-xs", active ? "text-foreground" : "text-muted-foreground group-hover/file:text-foreground")}>
+        <span className={cn("w-full truncate text-sm", active ? "text-foreground" : "text-muted-foreground group-hover/file:text-foreground")}>
           {basename(path).replace(/\.[^.]+$/u, "")}
         </span>
         <span className="flex w-full items-center gap-1 truncate text-xs text-faint-foreground">{folder}{meta}</span>
@@ -130,7 +130,7 @@ function SubNav<T extends string>({items, value, onChange, label}: {items: {id: 
           key={id}
           type="button"
           onClick={() => onChange(id)}
-          className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors",
+          className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
             value === id ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
         >
           <Icon className={cn("size-3.5", value === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
@@ -179,7 +179,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
           >
             <Icon className={cn("size-4", ui.section === id ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs">{t(`section.${id}`)}</span>
+              <span className="block truncate text-sm">{t(`section.${id}`)}</span>
               <span className="block truncate text-xs text-faint-foreground">{t(`section.${id}.hint`)}</span>
             </span>
             {counts[id] !== undefined && counts[id]! > 0 && <Pill>{counts[id]}</Pill>}

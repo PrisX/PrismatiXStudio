@@ -76,7 +76,7 @@ export function Badge({tone, children, title}: {tone: "flow" | "effect" | "syste
     danger: "border-danger/30 bg-danger/10 text-danger",
   };
   return (
-    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-xs leading-none font-medium", tones[tone])}>
+    <span title={title} className={cn("inline-flex h-[1.125rem] shrink-0 items-center gap-1 rounded-full border px-1.5 text-sm leading-none font-medium", tones[tone])}>
       {children}
     </span>
   );
@@ -229,7 +229,7 @@ function ScreenFace({node, linked}: {node: Extract<FlowNode, {kind: "screen"}>; 
               event.stopPropagation();
               void (screen.status === "stock" ? copyStockScreen(screen.route) : convertToStudio(screen.route));
             }}
-            className="nodrag inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-edge-strong px-1.5 text-xs text-muted-foreground hover:border-edge-hover hover:text-foreground"
+            className="nodrag inline-flex h-5 shrink-0 items-center gap-1 rounded-[5px] border border-edge-strong px-1.5 text-sm text-muted-foreground hover:border-edge-hover hover:text-foreground"
           >
             <ArrowRightLeft className="size-3" strokeWidth={1.75} />
             {screen.status === "stock" ? t("node.screen.copyStock") : t("node.screen.convert")}
@@ -347,7 +347,7 @@ export const CardNode = memo(function CardNode({data, selected}: NodeProps<CardF
       body = (
         <>
           <Header icon={LogOut} tint="var(--cat-effect)" title={t("node.quit")} />
-          <div className="flex h-8 items-center px-3 text-xs text-muted-foreground">
+          <div className="flex h-8 items-center px-3 text-sm text-muted-foreground">
             {node.asks ? t("node.quit.asks") : <span className="flex items-center gap-1.5">{t("node.quit.direct")}<span className="rounded-[4px] border border-dashed border-edge-hover px-1 text-xs leading-[0.875rem] text-faint-foreground">{t("node.default")}</span></span>}
           </div>
         </>

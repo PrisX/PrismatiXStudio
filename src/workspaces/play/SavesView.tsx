@@ -106,7 +106,7 @@ export function SavesView() {
               >
                 <Save className={cn("size-3.5 shrink-0", isSave ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs text-foreground">{item.name}</span>
+                  <span className="block truncate text-sm text-foreground">{item.name}</span>
                   <span className="block font-mono text-xs text-faint-foreground">{formatDate(item.mtime, useLocale.getState().locale)} · {formatBytes(item.size)}</span>
                 </span>
               </button>
@@ -125,7 +125,7 @@ export function SavesView() {
         <PanelHeader icon={ScanSearch} title={t("saves.title")} subtitle={save ? basename(save) : undefined} />
         <div className="hairline-b space-y-2 p-3">
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
-            <span className="text-xs text-muted-foreground">{t("saves.package")}</span>
+            <span className="text-sm text-muted-foreground">{t("saves.package")}</span>
             <div className="flex gap-1.5">
               <Picker
                 className="flex-1"
@@ -135,13 +135,13 @@ export function SavesView() {
                 onCommit={(value) => setPkg(value ?? "")}
                 placeholder={t("saves.packagePlaceholder")}
               />
-              <Button size="sm" className="h-7 text-xs" disabled={!save || busy} onClick={() => void inspect()}>
+              <Button size="sm" className="h-7 text-sm" disabled={!save || busy} onClick={() => void inspect()}>
                 {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ScanSearch className="size-3.5" />} {t("saves.inspect")}
               </Button>
             </div>
           </div>
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2">
-            <span className="text-xs text-muted-foreground">{t("saves.file")}</span>
+            <span className="text-sm text-muted-foreground">{t("saves.file")}</span>
             <PathField mode="file" value={save} onChange={setSave} extensions={["pxsav"]} placeholder="…/Save/save_1.pxsav" />
           </div>
           {outputs.length === 0 && (
@@ -157,7 +157,7 @@ export function SavesView() {
           {result && !result.value && (
             <div className="space-y-3">
               <DiagnosticList records={result.diagnostics} />
-              <p className="text-xs leading-relaxed text-muted-foreground">{t("saves.failHint")}</p>
+              <p className="text-sm leading-relaxed text-muted-foreground">{t("saves.failHint")}</p>
             </div>
           )}
           {result?.value && <SaveReport value={result.value} packageInfo={packageInfo} />}
@@ -212,7 +212,7 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
       {anchor && typeof anchor === "object" && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <p className="text-xs font-medium text-muted-foreground">{t("saves.anchor")}</p>
+            <p className="text-sm font-medium text-muted-foreground">{t("saves.anchor")}</p>
             {typeof sourceId === "string" && (
               <Button size="xs" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => void findSource()}>{t("saves.findSource")}</Button>
             )}
@@ -222,12 +222,12 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
       )}
       {variables && typeof variables === "object" && !Array.isArray(variables) && (
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-muted-foreground">{t("saves.variables")}</p>
+          <p className="text-sm font-medium text-muted-foreground">{t("saves.variables")}</p>
           <Facts className="font-mono" rows={Object.entries(variables).map(([key, item]) => [key, JSON.stringify(item)])} />
         </div>
       )}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-muted-foreground">{t("saves.raw")}</p>
+        <p className="text-sm font-medium text-muted-foreground">{t("saves.raw")}</p>
         <div className="well overflow-x-auto rounded-md p-2 font-mono text-xs leading-[1.125rem]">
           <JsonNode name={null} value={value} depth={0} />
         </div>

@@ -1,4 +1,4 @@
-import {BookOpen, Bug, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Info, Keyboard, Languages, Library, Sparkles, Minus, MonitorCog, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
+import {Archive, ArchiveRestore, Lightbulb, BookOpen, Bug, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Info, Keyboard, Languages, Library, Sparkles, Minus, MonitorCog, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
 import {toast} from "sonner";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {openAppDialog} from "./AppDialogs";
@@ -57,6 +57,7 @@ export function PrismMark({className}: {className?: string}) {
 
 export function TitleBar() {
   const t = useT(common);
+  const ta = useT(appBasics);
   const {locale, setLocale} = useLocale();
   const manifest = useProject((state) => state.manifest);
   const root = useProject((state) => state.root);
@@ -76,7 +77,7 @@ export function TitleBar() {
         <PrismMark className="size-[1.125rem]" />
         {root ? (
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
+            <DropdownMenuTrigger data-help="project-menu" className="flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-semibold tracking-[-0.01em] text-foreground hover:bg-white/[0.06]">
               <span className="max-w-56 truncate">{manifest?.name ?? t("common.untitled")}</span>
               <ChevronDown className="size-3 text-faint-foreground" />
             </DropdownMenuTrigger>
@@ -86,6 +87,12 @@ export function TitleBar() {
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(root)}>
                 <Copy /> {t("action.copyPath")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openAppDialog("backup")}>
+                <Archive /> {ta("backup.menu")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openAppDialog("restore")}>
+                <ArchiveRestore /> {ta("restore.menu")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => useNav.getState().go("project")}>
@@ -116,7 +123,7 @@ export function TitleBar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <span className="text-xs font-medium text-muted-foreground">{t("app.name")}</span>
+          <span className="text-sm font-medium text-muted-foreground">{t("app.name")}</span>
         )}
       </div>
 
@@ -125,7 +132,7 @@ export function TitleBar() {
           type="button"
           onClick={() => setPaletteOpen(true)}
           data-tour="palette"
-          className="no-drag absolute left-1/2 flex h-7 w-[min(26.25rem,36vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-xs text-faint-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
+          className="no-drag absolute left-1/2 flex h-7 w-[min(26.25rem,24vw)] -translate-x-1/2 items-center gap-2 rounded-md border border-edge-strong bg-surface px-2.5 text-sm text-muted-foreground transition-colors hover:border-edge-hover hover:text-muted-foreground"
         >
           <CommandIcon className="size-3.5" strokeWidth={1.75} />
           <span className="truncate">{t("palette.placeholder")}</span>
@@ -168,7 +175,7 @@ function LibraryButton() {
           aria-label={t("title")}
           onClick={() => openLibrary()}
           data-tour="library"
-          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
         >
           <Library className="size-4" strokeWidth={1.75} />
           <span className="hidden lg:inline">{t("title")}</span>
@@ -197,7 +204,11 @@ function HelpMenu() {
       >
         <CircleHelp className="size-4" strokeWidth={1.75} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuItem onSelect={() => openAppDialog("howto")}>
+          <Lightbulb /> {ta("howto.menu")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setCheatsheetOpen(true)}>
           <Keyboard /> {t("shortcuts")}
           <ShortcutKeys shortcut="f1" className="ml-auto" />
@@ -216,7 +227,7 @@ function HelpMenu() {
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => openAppDialog("docs")}>
-          <BookOpen /> {t("docs")}
+          <BookOpen /> {ta("howto.devDocs")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => openAppDialog("preferences")}>
           <MonitorCog /> {ta("help.preferences")}

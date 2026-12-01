@@ -82,7 +82,7 @@ function UniformRow({uniform, issues, onChange, onRemove}: {
           <NumberInput value={uniform.slot} min={0} max={7} step={1} unit="slot" onCommit={(slot) => slot !== undefined && onChange({...uniform, slot: Math.round(slot)})} />
         </div>
       </div>
-      {issues.map((issue) => <p key={issue} className="flex items-center gap-1 text-xs text-danger"><CircleAlert className="size-3" />{issue}</p>)}
+      {issues.map((issue) => <p key={issue} className="flex items-center gap-1 text-sm text-danger"><CircleAlert className="size-3" />{issue}</p>)}
     </div>
   );
 }
@@ -128,22 +128,22 @@ function NewEffectDialog({open, onOpenChange}: {open: boolean; onOpenChange(open
       <DialogContent className="glass-strong max-w-md border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("effects.newTitle")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("effects.newDescription")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("effects.newDescription")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <label className="block space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("new.name")}</span>
+            <span className="text-sm text-muted-foreground">{t("new.name")}</span>
             <input autoFocus value={id} placeholder={name} spellCheck={false} onChange={(event) => setId(event.target.value)}
               className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")} />
             <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `${descriptor} · ${shader}`}</p>
           </label>
           <div className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("effects.target")}</span>
+            <span className="text-sm text-muted-foreground">{t("effects.target")}</span>
             <Segmented value={target} className="w-full" options={(["stage", "node", "transition"] as const).map((value) => ({value, label: t(`effects.target.${value}`)}))}
               onChange={(value) => setTarget(value as TargetLayer)} />
           </div>
           {manifest?.graphicsTier !== "gpu-effects" && (
-            <label className="flex items-start gap-2 text-xs text-muted-foreground">
+            <label className="flex items-start gap-2 text-sm text-muted-foreground">
               <Checkbox checked={enableTier} onCheckedChange={(checked) => setEnableTier(checked === true)} className="mt-0.5" />
               <span>{t("effects.enableTierToo")}</span>
             </label>
@@ -265,8 +265,8 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             <div className="hairline-b flex items-start gap-2 bg-warning/[0.06] px-3 py-2.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="text-xs text-foreground">{t("effects.tierTitle")}</p>
-                <p className="text-xs leading-snug text-muted-foreground">{t("effects.tierHint")}</p>
+                <p className="text-sm text-foreground">{t("effects.tierTitle")}</p>
+                <p className="text-sm leading-snug text-muted-foreground">{t("effects.tierHint")}</p>
                 <Button size="xs" onClick={() => void useProject.getState().updateManifest((current) => ({...current, graphicsTier: "gpu-effects"})).then(() => toast.success(t("effects.tierDone")))}>
                   {t("effects.enableTier")}
                 </Button>
@@ -277,7 +277,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             <div className="hairline-b flex items-start gap-2 bg-warning/[0.06] px-3 py-2.5">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="text-xs text-foreground">{registered ? t("issue.effectIdMismatch") : t("issue.effectUnregistered")}</p>
+                <p className="text-sm text-foreground">{registered ? t("issue.effectIdMismatch") : t("issue.effectUnregistered")}</p>
                 <Button size="xs" onClick={() => void useProject.getState().updateManifest((current) => ({
                   ...current,
                   effects: registered
@@ -306,7 +306,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
             <Field label={t("effects.shader")}>
               <Picker value={doc.shader} allowCustom options={shaders.map((item) => ({value: rel(item), label: rel(item)}))} onCommit={(shader) => shader && commit({...doc, shader})} />
             </Field>
-            {general.map((issue) => <p key={issue.key} className="flex items-center gap-1 text-xs text-danger"><CircleAlert className="size-3" />{t(`issue.${issue.key}` as "issue.effectId")}</p>)}
+            {general.map((issue) => <p key={issue.key} className="flex items-center gap-1 text-sm text-danger"><CircleAlert className="size-3" />{t(`issue.${issue.key}` as "issue.effectId")}</p>)}
           </Section>
           <Section title={t("effects.uniforms")} actions={
             <button type="button" disabled={doc.uniforms.length >= 8}
@@ -317,7 +317,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
                 for (let index = 2; names.has(name); index += 1) name = `param${index}`;
                 commit({...doc, uniforms: [...doc.uniforms, {name, type: "number", slot, default: 0.5, minimum: 0, maximum: 1}]});
               }}
-              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
+              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
               <Plus className="size-3" /> {t("effects.addUniform")}
             </button>
           }>
@@ -350,7 +350,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
                 <StoryLine line={transitionLine({durationMs: 1000, effect: doc.id, parameters: storyParameters})} />
               </>
             )}
-            {doc.targetLayer === "node" && <p className="text-xs leading-snug text-warning">{t("effects.useNode")}</p>}
+            {doc.targetLayer === "node" && <p className="text-sm leading-snug text-warning">{t("effects.useNode")}</p>}
             <p className="text-xs leading-snug text-faint-foreground">{t("effects.useScript")}</p>
             <StoryLine line={doc.targetLayer === "transition"
               ? `await ctx.effects.wait(ctx.effects.play("${doc.id}", 0.8, {${amountExample}}));`

@@ -1,14 +1,17 @@
-import {memo, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore} from "react";
+import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  AlertTriangle, Code, CopyPlus, FileCode2, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, PanelRight, PenLine, Play, Plus,
-  Redo2, Search, ShieldAlert, Trash2, UnfoldHorizontal, Undo2,
+  AlertTriangle, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
+  PenLine, Play, Plus, Redo2, Rows3, Search, ShieldAlert, SlidersHorizontal, Trash2, UnfoldHorizontal, Undo2,
 } from "lucide-react";
 import {checksPaused} from "@/lib/project/trust";
 import {PausedState} from "@/components/studio/paused-state";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {useWidth} from "@/lib/use-width";
+import {foldProblems, shownProblemCount} from "@/lib/project/problem-fold";
 import {
   defaultView, densityMetrics, densityOrder, dragWidth, presetOf, presetWidth, widthPresetOrder, type Density, type WidthPreset,
 } from "@/lib/story/editor-view";
@@ -36,13 +39,16 @@ import {
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
-import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {
-  bindDoc, characterResolver, copySelection, deleteSelection, doc, duplicateSelection, newDraftAt, newLineBelow, pasteFromClipboard,
-  pasteText, redo, revealLine, scopeSpeakerAt, selectionText, setMode, setSurface, startEdit, surfaceFocused,
-  tidyLineOptions, toggleCommentSelection, undo, useEditor,
+  bindDoc, characterResolver, copySelection, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
+  pasteFromClipboard, pasteText, placeOpenedScene, redo, rememberPlace, revealLine, rightIsShown, scopeSpeakerAt, selectionText, setMode,
+  setSurface, startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
-import {editFocused, openCheatsheet, togglePanel} from "./commands";
+import {isIdsMarker, isPassiveRow} from "@/lib/story/layout";
+import {keyTrigger} from "@/lib/story/line-triggers";
+import {checkMerge as checkLineMerge, mergeTargetOf} from "@/lib/story/line-options";
+import {editFocused, openCheatsheet} from "./commands";
 import {FindBar} from "./FindBar";
 import {LiveCheck} from "./live-check";
 import {useQuietBlocks} from "./problems";
@@ -56,6 +62,8 @@ import {uiScale, useUiScale} from "@/lib/ui-scale";
 
 function estimate(block: StoryBlock | undefined): number {
   if (!block) return 32;
+  if (isIdsMarker(block)) return 14;
+  if (isPassiveRow(block)) return 0;
   switch (block.kind) {
     case "blank":
       return 10;
@@ -72,7 +80,7 @@ function estimate(block: StoryBlock | undefined): number {
       return 44 + Math.min(8, block.body.length) * 19;
     case "dialogue":
     case "narration":
-      return 8 + Math.ceil(Math.max(1, block.text.length) / 48) * 22;
+      return 8 + Math.ceil(Math.max(1, block.text.length) / 34) * 27;
     default:
       return 28;
   }
@@ -100,7 +108,6 @@ export function BlockEditor({path, text, scene, loading, error}: {
   const draft = useEditor((state) => state.draft);
   const scroll = useEditor((state) => state.scroll);
   const mode = useEditor((state) => state.mode);
-  const inspectorOpen = useEditor((state) => state.inspectorOpen);
   const findOpen = useFind((state) => state.open);
   const findActive = useFind((state) => state.active);
   const highlight = useHighlight();
@@ -208,6 +215,48 @@ export function BlockEditor({path, text, scene, loading, error}: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.nonce]);
 
+  // A scene opens at the line last worked on, scrolled as it was; a new one at its first dialogue line.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (placed.current || loading || text === null || !model) return;
+    const place = placeOpenedScene(path);
+    if (!place) return;
+    placed.current = true;
+    requestAnimationFrame(() => {
+      virtualizer.scrollToIndex(rowOfBlock(place.top), {align: "start"});
+      // Estimated rows above settle as they render: aim again once they have.
+      requestAnimationFrame(() => virtualizer.scrollToIndex(rowOfBlock(place.top), {align: "start"}));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, text, loading, model]);
+  // And remembers where the author is (the focused line and the first line in view).
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const save = () => {
+      timer = null;
+      const first = virtualizer.getVirtualItems().find((item) => item.end > element.scrollTop + 4);
+      rememberPlace(path, useEditor.getState().focus, first ? blockOfRow(first.index) : 0);
+    };
+    const schedule = () => {
+      if (timer === null) timer = setTimeout(save, 400);
+    };
+    element.addEventListener("scroll", schedule, {passive: true});
+    const unsubscribe = useEditor.subscribe((state, previous) => {
+      if (state.focus !== previous.focus) schedule();
+    });
+    return () => {
+      element.removeEventListener("scroll", schedule);
+      unsubscribe();
+      if (timer !== null) {
+        clearTimeout(timer);
+        save();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, mode]);
+
   // Play from here follows the focused line.
   useEffect(() => {
     const block = blocks[focus];
@@ -235,21 +284,18 @@ export function BlockEditor({path, text, scene, loading, error}: {
       }, 80);
       return;
     }
-    if (!mod && !event.altKey && event.key === "/") {
+    // "/" or "@" (or the full-width ／ and ＠ of a Chinese or Japanese keyboard) start a line with that list open.
+    const trigger = keyTrigger(event.key);
+    if (!mod && !event.altKey && trigger) {
       event.preventDefault();
-      newLineBelow({text: "/"});
-      return;
-    }
-    if (!mod && !event.altKey && event.key === "@") {
-      event.preventDefault();
-      newLineBelow({text: "@"});
+      newLineBelow({text: trigger});
     }
   };
 
   if (error) {
     return (
       <EmptyState icon={AlertTriangle} title={t("error.load")} description={t("error.loadHint", {message: error})}>
-        <button type="button" onClick={() => void useProject.getState().reload()} className="h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground">
+        <button type="button" onClick={() => void useProject.getState().reload()} className="h-7 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground">
           {t("error.reload")}
         </button>
       </EmptyState>
@@ -257,7 +303,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
   }
 
   const malformed = useMemo(() => blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length, [blocks]);
-  const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || (block.kind === "comment" && block.text.startsWith("@prismatix-ids"))) && !draft;
+  const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || isPassiveRow(block)) && !draft;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -269,7 +315,7 @@ export function BlockEditor({path, text, scene, loading, error}: {
         redoable={redoable!}
         malformed={malformed}
         problems={problems}
-        inspectorOpen={inspectorOpen}
+        fileProblems={diagnostics}
         mode={mode}
       />
       {findOpen && (mode === "blocks" || useFind.getState().scope === "all") && <FindBar text={text ?? ""} />}
@@ -317,7 +363,8 @@ export function BlockEditor({path, text, scene, loading, error}: {
               className="relative mx-auto w-full outline-none"
               style={{
                 height: virtualizer.getTotalSize(),
-                maxWidth: view.width ?? undefined,
+                // The column's width is set in 100 % pixels: it grows with the interface size.
+                maxWidth: view.width ? view.width * scale : undefined,
                 ["--story-row-py" as string]: `${densityMetrics[view.density].rowPadding / 16}rem`,
                 ["--story-leading" as string]: String(densityMetrics[view.density].leading),
               }}
@@ -331,12 +378,12 @@ export function BlockEditor({path, text, scene, loading, error}: {
                     <button
                       type="button"
                       onClick={() => newDraftAt(blocks.length)}
-                      className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+                      className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
                     >
                       {t("empty.startWriting")} <ShortcutKeys shortcut="enter" className="opacity-70" />
                     </button>
                     {/* The few keys that get a first scene written; the cheatsheet has the rest. */}
-                    <dl className="mt-3 grid basis-full grid-cols-[auto_auto] justify-center gap-x-3 gap-y-1.5 text-left text-xs text-muted-foreground">
+                    <dl className="mt-3 grid basis-full grid-cols-[auto_auto] justify-center gap-x-3 gap-y-1.5 text-left text-sm text-muted-foreground">
                       {([["@", "empty.key.speaker"], ["/", "empty.key.insert"], ["f1", "empty.key.all"]] as const).map(([keys, label]) => (
                         <div key={keys} className="contents">
                           <dt className="flex justify-end"><ShortcutKeys shortcut={keys} /></dt>
@@ -423,7 +470,9 @@ function ColumnEdge({edge, scroller}: {edge: "left" | "right"; scroller: React.R
         const startX = event.clientX;
         const start = column.getBoundingClientRect().width;
         const available = (scroller.current?.clientWidth ?? start) - 16;
-        const move = (moveEvent: PointerEvent) => useEditorView.getState().setWidth(dragWidth(start, moveEvent.clientX - startX, edge, available));
+        // Stored in 100 % pixels, like the presets.
+        const factor = uiScale();
+        const move = (moveEvent: PointerEvent) => useEditorView.getState().setWidth(dragWidth(start / factor, (moveEvent.clientX - startX) / factor, edge, available / factor));
         const up = () => {
           target.removeEventListener("pointermove", move);
           target.removeEventListener("pointerup", up);
@@ -438,41 +487,41 @@ function ColumnEdge({edge, scroller}: {edge: "left" | "right"; scroller: React.R
   );
 }
 
-/** Width presets and row density for the block list (per user; also in the command palette). */
-function ViewMenu() {
+/** Width presets and row density for the block list (per user; also in the command palette), as submenus of ⋯. */
+function ViewSubmenus() {
   const t = useT(story);
   const width = useEditorView((state) => state.width);
   const density = useEditorView((state) => state.density);
   const preset = presetOf(width);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton icon={UnfoldHorizontal} label={t("view.menu")} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="glass-strong w-52 border-white/10">
-        <DropdownMenuLabel className="text-xs text-faint-foreground">{t("view.width")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={preset} onValueChange={(value) => useEditorView.getState().setWidth(presetWidth(value as WidthPreset))}>
-          {widthPresetOrder.map((item) => (
-            <DropdownMenuRadioItem key={item} value={item} className="text-xs">
-              {t(`view.width.${item}`)}
-              {item !== "full" && <span className="ml-auto font-mono text-xs text-faint-foreground">{presetWidth(item)}</span>}
-            </DropdownMenuRadioItem>
-          ))}
-          {preset === "custom" && width !== null && (
-            <DropdownMenuRadioItem value="custom" disabled className="text-xs">{t("view.width.custom", {width})}</DropdownMenuRadioItem>
-          )}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-faint-foreground">{t("view.density")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={density} onValueChange={(value) => useEditorView.getState().setDensity(value as Density)}>
-          {densityOrder.map((item) => (
-            <DropdownMenuRadioItem key={item} value={item} className="text-xs">{t(`view.density.${item}`)}</DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <p className="px-2 py-1 text-xs leading-snug text-faint-foreground">{t("view.resize")}</p>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger className="gap-2 text-sm"><UnfoldHorizontal className="size-4" strokeWidth={1.75} />{t("view.width")}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="glass-strong w-52 border-white/10">
+          <DropdownMenuRadioGroup value={preset} onValueChange={(value) => useEditorView.getState().setWidth(presetWidth(value as WidthPreset))}>
+            {widthPresetOrder.map((item) => (
+              <DropdownMenuRadioItem key={item} value={item} className="text-sm">
+                {t(`view.width.${item}`)}
+                {item !== "full" && <span className="ml-auto font-mono text-meta text-faint-foreground">{presetWidth(item)}</span>}
+              </DropdownMenuRadioItem>
+            ))}
+            {preset === "custom" && width !== null && (
+              <DropdownMenuRadioItem value="custom" disabled className="text-sm">{t("view.width.custom", {width})}</DropdownMenuRadioItem>
+            )}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger className="gap-2 text-sm"><Rows3 className="size-4" strokeWidth={1.75} />{t("view.density")}</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="glass-strong w-44 border-white/10">
+          <DropdownMenuRadioGroup value={density} onValueChange={(value) => useEditorView.getState().setDensity(value as Density)}>
+            {densityOrder.map((item) => (
+              <DropdownMenuRadioItem key={item} value={item} className="text-sm">{t(`view.density.${item}`)}</DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
   );
 }
 
@@ -491,10 +540,26 @@ function LoadingRows() {
 
 function BlockContextMenu() {
   const t = useT(story);
+  // A [show]/[act] that could be written as the next line's options: offered here, never as a chip on the row.
+  const focus = useEditor((state) => state.focus);
+  const mergeHere = useMemo(() => {
+    const list = doc?.model.blocks ?? [];
+    const block = list[focus];
+    if (!block) return null;
+    if (block.kind === "dialogue") {
+      const check = checkLineMerge(list, focus, characterResolver());
+      return check?.ok ? {label: t("merge.do"), run: () => mergeIntoLine(focus)} : null;
+    }
+    if (block.kind === "command" && (block.name === "show" || block.name === "act")) {
+      const check = mergeTargetOf(list, focus, characterResolver());
+      return check?.ok ? {label: t("merge.doFromCommand"), run: () => mergeFrom(focus)} : null;
+    }
+    return null;
+  }, [focus, t]);
   const item = (label: string, shortcut: string | undefined, run: () => void, icon?: typeof Code, danger?: boolean) => {
     const Icon = icon;
     return (
-      <ContextMenuItem onSelect={() => requestAnimationFrame(run)} className={cn("gap-2 text-xs", danger && "text-danger focus:text-danger")}>
+      <ContextMenuItem onSelect={() => requestAnimationFrame(run)} className={cn("gap-2 text-sm", danger && "text-danger focus:text-danger")}>
         {Icon && <Icon className="size-3.5" strokeWidth={1.75} />}
         {label}
         {shortcut && <ContextMenuShortcut><ShortcutKeys shortcut={shortcut} /></ContextMenuShortcut>}
@@ -516,6 +581,7 @@ function BlockContextMenu() {
       {item(t("action.duplicate"), "mod+d", duplicateSelection, CopyPlus)}
       {item(t("action.toggleComment"), "mod+/", toggleCommentSelection, MessageSquareQuote)}
       <ContextMenuSeparator />
+      {mergeHere && item(mergeHere.label, undefined, mergeHere.run, Merge)}
       {item(t("merge.tidy"), undefined, tidyLineOptions, Merge)}
       <ContextMenuSeparator />
       {item(t("action.playHere"), "shift+f5", () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined}), Play)}
@@ -526,30 +592,47 @@ function BlockContextMenu() {
 }
 
 // Memoized: the editor re-renders on every scroll step, the toolbar only when its facts change.
-const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, malformed, problems, inspectorOpen, mode}: {
+const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoable, malformed, fileProblems, mode}: {
   scene: SceneInfo | null;
   path: string;
   undoable: boolean;
   redoable: boolean;
   malformed: number;
   problems: Map<number, Diagnostic[]>;
-  inspectorOpen: boolean;
+  /** Every problem of this file: the badge counts them as the title bar does (lib/project/problem-fold.ts). */
+  fileProblems: Diagnostic[];
   mode: "blocks" | "source";
 }) {
   const t = useT(story);
   const tt = useT(tutorial);
   const tutorialOpen = useTutorial((state) => state.open);
-  const all = [...problems.values()].flat();
+  const size = useEditor((state) => state.size);
+  const rightOn = useEditor((state) => rightIsShown(state));
+  const headerRef = useRef<HTMLElement>(null);
+  const width = useWidth(headerRef);
+  const compact = size === "compact";
+  // A narrow toolbar keeps the main actions and moves the rest into ⋯ (never clipped icons).
+  const roomy = width === 0 || width / uiScale() >= 600;
+  const all = fileProblems;
   const errors = all.filter((problem) => problem.severity === "error").length;
   // Not trusted: checks are paused; the list says so, with no count (lib/project/trust.ts).
   const paused = useProject((state) => checksPaused(state.codeTrust));
   const fileName = path.split("/").pop() ?? path;
+  const playHere = () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
+  const menuItem = (label: string, icon: typeof Code, run: () => void, options: {shortcut?: string; disabled?: boolean} = {}) => {
+    const Icon = icon;
+    return (
+      <DropdownMenuItem disabled={options.disabled} onSelect={() => requestAnimationFrame(run)} className="gap-2 text-sm">
+        <Icon className="size-4" strokeWidth={1.75} />{label}
+        {options.shortcut && <DropdownMenuShortcut><ShortcutKeys shortcut={options.shortcut} /></DropdownMenuShortcut>}
+      </DropdownMenuItem>
+    );
+  };
   return (
-    <header className="@container hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
-      <div className="flex min-w-[4.5rem] flex-1 items-baseline gap-2 pl-1">
-        <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
-        {/* On a narrow editor the scene's name is enough. */}
-        <span className="hidden truncate font-mono text-xs text-faint-foreground @2xl:inline">{scene ? scene.id : path}</span>
+    <header ref={headerRef} className="hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
+      {compact && <IconButton icon={FolderOpen} label={t("nav.expand")} shortcut="mod+b" onClick={toggleNavigator} />}
+      <div className="flex min-w-[3rem] flex-1 items-baseline gap-2 pl-1">
+        <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={scene ? scene.id : path}>{scene?.title ?? fileName}</h2>
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>
@@ -558,63 +641,108 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
         <PopoverTrigger asChild>
           <button type="button" className="shrink-0" aria-label={t("toolbar.problems")} data-tour="story-problems">
             {paused ? <Pill><ShieldAlert className="size-3 text-warning" strokeWidth={2} /></Pill>
-              : all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{all.length}</Pill> : <Pill tone="success">0</Pill>}
+              : all.length > 0 ? <Pill tone={errors > 0 ? "danger" : "warning"}>{shownProblemCount(all)}</Pill> : <Pill tone="success">0</Pill>}
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="glass-strong w-96 border-white/10 p-1">
           {paused && <PausedState />}
-          {!paused && all.length === 0 && <p className="px-3 py-4 text-center text-xs text-muted-foreground">{t("toolbar.noProblems")}</p>}
-          {malformed > 0 && <p className="px-2 py-1.5 text-xs text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
-          <VirtualList
-            className="max-h-80 overflow-y-auto"
-            count={all.length}
-            estimateSize={() => 44}
-            renderRow={(index) => {
-              const problem = all[index]!;
-              return (
-                <div className="rounded-md hover:bg-white/[0.06]">
-                  <button
-                    type="button"
-                    title={diagnosticTitle(problem)}
-                    onClick={() => problem.line && revealLine(problem.line)}
-                    className="flex w-full items-start gap-2 px-2 py-1.5 text-left"
-                  >
-                    <AlertTriangle className={cn("mt-0.5 size-3 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={2} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs text-foreground">{diagnosticHeadline(problem)}</span>
-                      <DiagnosticHintLine record={problem} />
-                      <span className="font-mono text-xs text-faint-foreground">{problem.code} · {t("inspector.line", {line: problem.line ?? 0})}</span>
-                    </span>
-                  </button>
-                  <DiagnosticFix record={problem} className="mb-1.5 ml-[1.75rem]" />
-                </div>
-              );
-            }}
-          />
+          {!paused && all.length === 0 && <p className="px-3 py-4 text-center text-sm text-muted-foreground">{t("toolbar.noProblems")}</p>}
+          {malformed > 0 && <p className="px-2 py-1.5 text-sm text-warning">{t("toolbar.malformed", {count: malformed})}</p>}
+          <ProblemList problems={all} />
         </PopoverContent>
       </Popover>
       <ToolbarDivider />
-      <span data-tour="story-mode" className="inline-flex">
+      <span data-tour="story-mode" className="inline-flex shrink-0">
         <Segmented
           size="xs"
           value={mode}
           onChange={(next) => setMode(next)}
           options={[
-            {value: "blocks", label: t("toolbar.blocks"), icon: LayoutList, title: "Ctrl+E"},
-            {value: "source", label: t("toolbar.source"), icon: FileCode2, title: "Ctrl+E"},
+            {value: "blocks", label: roomy ? t("toolbar.blocks") : undefined, icon: LayoutList, title: `${t("toolbar.blocks")} · Ctrl+E`},
+            {value: "source", label: roomy ? t("toolbar.source") : undefined, icon: FileCode2, title: `${t("toolbar.source")} · Ctrl+E`},
           ]}
         />
       </span>
       <ToolbarDivider />
-      <IconButton icon={Undo2} label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
-      <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
-      <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
-      <IconButton icon={Plus} label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
-      <IconButton icon={GraduationCap} label={tt("title")} active={tutorialOpen} onClick={() => (tutorialOpen ? useTutorial.getState().hide() : useTutorial.getState().show())} />
-      <IconButton icon={Keyboard} label={t("toolbar.shortcuts")} shortcut="mod+shift+?" onClick={openCheatsheet} />
-      {mode === "blocks" && <ViewMenu />}
-      <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={() => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})} />
-      <IconButton icon={PanelRight} label={t("toolbar.inspector")} shortcut="mod+alt+b" active={inspectorOpen} onClick={() => togglePanel("inspectorOpen")} />
+      {roomy && (
+        <>
+          <IconButton icon={Undo2} label={t("toolbar.undo")} shortcut="mod+z" onClick={undo} disabled={!undoable || mode === "source"} />
+          <IconButton icon={Redo2} label={t("toolbar.redo")} shortcut="mod+shift+z" onClick={redo} disabled={!redoable || mode === "source"} />
+          <IconButton icon={Search} label={t("toolbar.find")} shortcut="mod+f" onClick={() => openFind({scope: "scene"})} />
+          <IconButton icon={Plus} data-help="story-insert" label={t("toolbar.insert")} shortcut="mod+space" onClick={() => newLineBelow({text: "/"})} disabled={mode === "source"} />
+        </>
+      )}
+      <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={playHere} />
+      <IconButton icon={Clapperboard} label={rightOn ? t("toolbar.hideStage") : t("toolbar.showStage")} shortcut="mod+alt+b" active={rightOn} onClick={toggleRightColumn} />
+      {compact && <IconButton icon={SlidersHorizontal} label={t("toolbar.details")} onClick={() => useEditor.setState({sheet: true})} />}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton icon={MoreHorizontal} label={t("toolbar.more")} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="glass-strong w-64 border-white/10">
+          {!roomy && (
+            <>
+              {menuItem(t("toolbar.undo"), Undo2, undo, {shortcut: "mod+z", disabled: !undoable || mode === "source"})}
+              {menuItem(t("toolbar.redo"), Redo2, redo, {shortcut: "mod+shift+z", disabled: !redoable || mode === "source"})}
+              {menuItem(t("toolbar.find"), Search, () => openFind({scope: "scene"}), {shortcut: "mod+f"})}
+              {menuItem(t("toolbar.insert"), Plus, () => newLineBelow({text: "/"}), {shortcut: "mod+space", disabled: mode === "source"})}
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {menuItem(tt("title"), GraduationCap, () => (tutorialOpen ? useTutorial.getState().hide() : useTutorial.getState().show()))}
+          {menuItem(t("toolbar.shortcuts"), Keyboard, openCheatsheet, {shortcut: "mod+shift+?"})}
+          {mode === "blocks" && (
+            <>
+              <DropdownMenuSeparator />
+              <ViewSubmenus />
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
 });
+
+/** The Problems list: what is wrong first, consequences folded under one line (lib/project/problem-fold.ts). */
+function ProblemList({problems}: {problems: Diagnostic[]}) {
+  const t = useT(story);
+  const fold = foldProblems(problems);
+  const [unfolded, setUnfolded] = useState(false);
+  const shown = unfolded ? [...fold.lead, ...fold.followers] : fold.lead;
+  return (
+    <>
+      <VirtualList
+        className="max-h-80 overflow-y-auto"
+        count={shown.length}
+        estimateSize={() => 48}
+        renderRow={(index) => {
+          const problem = shown[index]!;
+          return (
+            <div className="rounded-md hover:bg-white/[0.06]">
+              <button
+                type="button"
+                title={diagnosticTitle(problem)}
+                onClick={() => problem.line && revealLine(problem.line)}
+                className="flex w-full items-start gap-2 px-2 py-1.5 text-left"
+              >
+                <AlertTriangle className={cn("mt-1 size-3 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={2} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-foreground">{diagnosticHeadline(problem)}</span>
+                  <DiagnosticHintLine record={problem} />
+                  <span className="text-meta text-faint-foreground">{t("inspector.line", {line: problem.line ?? 0})}</span>
+                </span>
+              </button>
+              <DiagnosticFix record={problem} className="mb-1.5 ml-[1.75rem]" />
+              <DiagnosticActions record={problem} className="mb-1.5 ml-[1.75rem]" />
+            </div>
+          );
+        }}
+      />
+      {fold.followers.length > 0 && !unfolded && (
+        <button type="button" onClick={() => setUnfolded(true)} className="w-full rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+          {t("problems.folded", {count: fold.followers.length})}
+        </button>
+      )}
+    </>
+  );
+}

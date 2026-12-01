@@ -242,7 +242,7 @@ function ExpressionCard({index, expression, portraits, selected, primary, isDefa
           </div>
           <div className={cn("flex min-w-0 items-start gap-1 px-2", size === "s" ? "py-1" : "py-1.5")}>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs text-foreground" title={expression.name}>{expression.name}</p>
+              <p className="truncate text-sm text-foreground" title={expression.name}>{expression.name}</p>
               {size !== "s" && (
                 <p className="truncate font-mono text-xs text-faint-foreground" title={expression.aliases.join(", ")}>
                   {aliases.length > 0 ? aliases.join(" · ") : " "}

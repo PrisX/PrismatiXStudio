@@ -1,5 +1,5 @@
 import {useMemo} from "react";
-import {Info} from "lucide-react";
+import {ChevronRight, Info} from "lucide-react";
 import {localeName, useLocale, useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
@@ -60,6 +60,15 @@ export function GeneralSection() {
         <Row label={t("general.name")} settingKey="name" hint={t("general.name.hint")}>
           <TextInput value={manifest.name} placeholder="PrismatiX Game" onCommit={(value) => void patchManifest(["name"], value.trim() || undefined)} />
         </Row>
+        <Row label={t("general.version")} settingKey="version" hint={t("general.version.hint")}>
+          <TextInput mono value={manifest.version} placeholder={manifestDefaults.version} onCommit={(value) => void patchManifest(["version"], value.trim() || undefined)} />
+        </Row>
+        {/* The ID and the save formats matter to releases and old saves, not to a first game: one click away. */}
+        <details className="group/advanced" open={id !== undefined && !isIdentifier(id) ? true : undefined}>
+          <summary className="flex cursor-pointer list-none items-center gap-1 px-6 py-2 text-sm text-muted-foreground hover:text-foreground">
+            <ChevronRight className="size-3.5 transition-transform group-open/advanced:rotate-90" strokeWidth={1.75} />
+            {t("general.advanced")}
+          </summary>
         <Row
           label={t("general.id")}
           settingKey="id"
@@ -69,9 +78,6 @@ export function GeneralSection() {
         >
           <TextInput mono value={id} placeholder={t("general.id.placeholder")} onCommit={(value) => void patchManifest(["id"], value.trim() || undefined)} />
         </Row>
-        <Row label={t("general.version")} settingKey="version" hint={t("general.version.hint")}>
-          <TextInput mono value={manifest.version} placeholder={manifestDefaults.version} onCommit={(value) => void patchManifest(["version"], value.trim() || undefined)} />
-        </Row>
         <Row label={t("general.contentVersion")} settingKey="contentVersion" hint={t("general.contentVersion.hint")}>
           <TextInput mono value={manifest.contentVersion as string | undefined} placeholder={manifestDefaults.contentVersion} onCommit={(value) => void patchManifest(["contentVersion"], value.trim() || undefined)} />
         </Row>
@@ -80,6 +86,7 @@ export function GeneralSection() {
             <NumberInput value={manifest.saveVersion as number | undefined} min={1} max={1000000} placeholder={String(manifestDefaults.saveVersion)} onCommit={(value) => void patchManifest(["saveVersion"], value)} />
           </div>
         </Row>
+        </details>
       </Group>
 
       <Group title={t("general.display")}>
@@ -152,7 +159,7 @@ export function GeneralSection() {
             onCommit={(value) => void patchManifest(["entry", "story"], value)}
           />
           {storyIndex && entry?.story && entry.story !== storyIndex.entryScene && (
-            <p className="mt-1 flex items-center gap-1 text-xs text-warning"><Info className="size-3" />{t("general.entryStory.mismatch", {scene: storyIndex.entryScene})}</p>
+            <p className="mt-1 flex items-center gap-1 text-sm text-warning"><Info className="size-3" />{t("general.entryStory.mismatch", {scene: storyIndex.entryScene})}</p>
           )}
         </Row>
         <Row label={t("general.entryUi")} settingKey="entry.ui" hint={t("general.entryUi.hint")}>

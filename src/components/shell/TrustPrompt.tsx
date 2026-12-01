@@ -100,12 +100,12 @@ export function TrustPrompt() {
               type="button"
               aria-expanded={more}
               onClick={() => setMore((value) => !value)}
-              className="flex items-center gap-1 rounded px-1 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="flex items-center gap-1 rounded px-1 py-0.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               <ChevronRight className={cn("size-3.5 transition-transform", more && "rotate-90")} strokeWidth={1.75} />
               {t("trust.more")}
             </button>
-            {more && <p className="mt-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">{t("trust.details")}</p>}
+            {more && <p className="mt-1.5 pl-5 text-sm leading-relaxed text-muted-foreground">{t("trust.details")}</p>}
           </div>
           <AlertDialogFooter>
             <Button variant="ghost" disabled={busy} onClick={() => void trust()}>{t("trust.trust")}</Button>

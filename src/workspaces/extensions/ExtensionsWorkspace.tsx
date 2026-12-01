@@ -282,7 +282,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "macros"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "macros" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", selection?.kind === "macros" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <Sparkles className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{t("list.macros.overview")}</span>
@@ -317,7 +317,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "packages"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "packages" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", selection?.kind === "packages" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <PackageOpen className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{tp("list.open")}</span>
@@ -330,7 +330,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "studio"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "studio" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", selection?.kind === "studio" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <Blocks className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{ts("list.open")}</span>
@@ -343,7 +343,7 @@ export default function ExtensionsWorkspace() {
             <button
               type="button"
               onClick={() => setSelection({kind: "host"})}
-              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", selection?.kind === "host" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+              className={cn("flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", selection?.kind === "host" ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
             >
               <Server className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
               <span className="flex-1 truncate">{t("list.host.contract")}</span>
@@ -476,7 +476,7 @@ function ListGroup({title, hint, onAdd, addLabel, children}: {title: string; hin
   return (
     <div className="pt-3">
       <div className="flex items-center gap-1 px-2 pb-1" title={hint}>
-        <span className="flex-1 text-xs font-medium text-muted-foreground">{title}</span>
+        <span className="flex-1 text-sm font-medium text-muted-foreground">{title}</span>
         {onAdd && (
           <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
             <Plus className="size-3" />
@@ -556,7 +556,7 @@ function MacrosOverview({macros, sharedCount, stories, onNewFile, onNewMacro, on
                 <span className="block truncate font-mono text-xs text-faint-foreground">{macro.params.map((param) => (param.defaultRaw === undefined ? param.name : `${param.name}=${param.defaultRaw}`)).join(" ") || "—"}</span>
               </span>
               <span className="truncate font-mono text-xs text-faint-foreground">{macro.rel}:{macro.line}</span>
-              <span className="text-right text-xs text-muted-foreground">{t("macros.calls", {count: counts.get(`${macro.path}#${macro.name}`) ?? 0})}</span>
+              <span className="text-right text-sm text-muted-foreground">{t("macros.calls", {count: counts.get(`${macro.path}#${macro.name}`) ?? 0})}</span>
             </button>
           ))}
         </div>

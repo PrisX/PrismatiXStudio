@@ -38,7 +38,7 @@ function Legend() {
   return (
     <div className="hairline-b flex h-9 shrink-0 items-center gap-4 overflow-x-auto px-3">
       {items.map((item) => (
-        <span key={item.label} className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <span key={item.label} className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
           <svg width="22" height="6" aria-hidden className="shrink-0">
             <line x1="1" y1="3" x2="21" y2="3" stroke={item.color} strokeWidth="1.5" strokeDasharray={item.dashed ? "4 3" : undefined} />
           </svg>

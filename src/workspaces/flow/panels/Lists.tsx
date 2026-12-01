@@ -66,10 +66,10 @@ function VariableRow({variable, graph, open, onToggle}: {variable: VariableSumma
               onDoubleClick={() => openInStory(use.sceneId, {line: use.line})}
               className="flex h-6 w-full items-center gap-2 rounded px-1 text-left hover:bg-white/[0.05]"
             >
-              <span className={cn("w-12 shrink-0 text-xs", use.kind === "set" ? "text-cat-flow" : use.kind === "declare" ? "text-cat-system" : "text-muted-foreground")}>
+              <span className={cn("w-12 shrink-0 text-sm", use.kind === "set" ? "text-cat-flow" : use.kind === "declare" ? "text-cat-system" : "text-muted-foreground")}>
                 {t(`variables.kind.${use.kind}` as const)}
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{graph.byId.get(use.sceneId)?.title ?? use.sceneId}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{graph.byId.get(use.sceneId)?.title ?? use.sceneId}</span>
               <span
                 role="link"
                 tabIndex={-1}
@@ -143,7 +143,7 @@ export function EndingsTab({graph}: {graph: FlowGraph}) {
           >
             <Flag className="size-3.5 shrink-0 text-cat-effect" strokeWidth={1.75} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs text-foreground">{scene?.title ?? ending.sceneId}</span>
+              <span className="block truncate text-sm text-foreground">{scene?.title ?? ending.sceneId}</span>
               <span className="flex items-center gap-1.5 text-xs text-faint-foreground">
                 {ending.section && <span className="font-mono text-cat-flow">*{ending.section}</span>}
                 {ending.kind === "next-last" && <span>{t("endings.nextLast")}</span>}
@@ -176,7 +176,7 @@ function FixButton({children, onClick}: {children: ReactNode; onClick(): void}) 
         event.stopPropagation();
         onClick();
       }}
-      className="h-6 rounded-md bg-white/[0.07] px-2 text-xs text-foreground hover:bg-white/[0.12]"
+      className="h-6 rounded-md bg-white/[0.07] px-2 text-sm text-foreground hover:bg-white/[0.12]"
     >
       {children}
     </button>
@@ -235,7 +235,7 @@ function ProblemRow({graph, problem}: {graph: FlowGraph; problem: FlowProblem}) 
     >
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", problem.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-xs leading-snug text-foreground">{t(`problem.${problem.kind}` as const, {name: problem.name ?? ""})}</p>
+        <p className="text-sm leading-snug text-foreground">{t(`problem.${problem.kind}` as const, {name: problem.name ?? ""})}</p>
         <p className="flex items-center gap-1.5 text-xs text-faint-foreground">
           <span className="truncate">{scene?.title ?? problem.sceneId}</span>
           {problem.line !== undefined && <span className="font-mono tabular-nums">:{problem.line}</span>}
@@ -265,7 +265,7 @@ export function ProblemsTab({graph, complete}: {graph: FlowGraph; complete: bool
             key={option}
             type="button"
             onClick={() => setKind(option)}
-            className={cn("h-6 rounded-md px-2 text-xs", kind === option ? "bg-white/[0.1] text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn("h-6 rounded-md px-2 text-sm", kind === option ? "bg-white/[0.1] text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             {option === "all" ? <Pill>{graph.problems.length}</Pill> : option === "error" ? <Pill tone="danger">{errors}</Pill> : <Pill tone="warning">{warnings}</Pill>}
           </button>

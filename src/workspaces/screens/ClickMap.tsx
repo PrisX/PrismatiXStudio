@@ -113,7 +113,7 @@ export function ClickReadout({outcome, x, y, bounds}: {outcome: ClickOutcome; x:
     >
       <div className="flex items-start gap-1.5">
         <Icon className={cn("mt-px size-3.5 shrink-0", toneClass[readout.tone])} strokeWidth={1.75} />
-        <span className="text-xs leading-snug font-medium text-foreground">{readout.title}</span>
+        <span className="text-sm leading-snug font-medium text-foreground">{readout.title}</span>
       </div>
       {readout.detail && <p className="mt-0.5 pl-5 text-xs leading-snug text-faint-foreground">{readout.detail}</p>}
     </div>
@@ -124,7 +124,7 @@ export function ClickReadout({outcome, x, y, bounds}: {outcome: ClickOutcome; x:
 export function ClickLegend() {
   const t = useT(screens);
   return (
-    <div className="pointer-events-none absolute bottom-3 left-8 flex items-center gap-3 rounded-md border border-edge bg-black/60 px-2 py-1 text-xs text-muted-foreground backdrop-blur">
+    <div className="pointer-events-none absolute bottom-3 left-8 flex items-center gap-3 rounded-md border border-edge bg-black/60 px-2 py-1 text-sm text-muted-foreground backdrop-blur">
       <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[rgb(239_68_68/0.6)]" />{t("click.legend.swallow")}</span>
       <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[2px] bg-[rgb(82_168_255/0.45)]" />{t("click.legend.action")}</span>
     </div>

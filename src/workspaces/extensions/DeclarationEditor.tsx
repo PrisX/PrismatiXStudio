@@ -86,7 +86,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
           <div className="space-y-3">
             <ToggleRow label={t("decl.await")} hint={t("decl.await.hint")} value={command.await === true} onChange={(value) => set({await: value || undefined})} />
             <div className="space-y-1">
-              <span className="text-xs text-foreground">{t("decl.rollback")}</span>
+              <span className="text-sm text-foreground">{t("decl.rollback")}</span>
               <Segmented
                 value={command.rollback ?? "unset"}
                 onChange={(value) => set({rollback: value === "unset" ? undefined : value as ExtensionCommand["rollback"]})}
@@ -99,7 +99,7 @@ export function DeclarationEditor({kind, declaration, at, manifest, issues, usag
         )}
         {action && (
           <div className="space-y-1">
-            <span className="text-xs text-foreground">{t("decl.reentry")}</span>
+            <span className="text-sm text-foreground">{t("decl.reentry")}</span>
             <Segmented
               value={action.reentry ?? "allow"}
               onChange={(value) => set({reentry: value === "allow" ? undefined : value as ExtensionAction["reentry"]})}
@@ -205,7 +205,7 @@ export function SafetyEditor({value, inheritable, inheritedValue, onChange}: {
       {inheritable ? (
         <ToggleRow label={t("safety.inherit")} hint={t("safety.inherit.hint")} value={inheriting} onChange={(on) => onChange(on ? undefined : {...(inheritedValue ?? fullSafety)})} />
       ) : inheriting ? (
-        <div className="flex items-center gap-2 text-xs text-danger">
+        <div className="flex items-center gap-2 text-sm text-danger">
           <CircleAlert className="size-3" /> {t("safety.required")}
           <TextButton onClick={() => onChange({...fullSafety})}>{t("safety.declare")}</TextButton>
         </div>
@@ -235,7 +235,7 @@ function ToggleRow({label, hint, value, onChange}: {label: string; hint: string;
     <label className="flex items-start gap-2.5">
       <Switch checked={value} onCheckedChange={onChange} className="mt-0.5 scale-90" />
       <span className="min-w-0">
-        <span className="block text-xs text-foreground">{label}</span>
+        <span className="block text-sm text-foreground">{label}</span>
         <span className="block text-xs leading-snug text-faint-foreground">{hint}</span>
       </span>
     </label>
@@ -246,7 +246,7 @@ export function Block({title, description, children}: {title: React.ReactNode; d
   return (
     <section className="space-y-2">
       <div>
-        <h3 className="text-xs font-semibold text-foreground">{title}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
         {description && <p className="mt-0.5 text-xs leading-snug text-faint-foreground">{description}</p>}
       </div>
       {children}

@@ -96,7 +96,7 @@ function TransitionEditor({edit, prop, label, phase, onPreview, extra}: {
         <SwitchInput value={!!value} onCommit={(on) => edit.set(prop, on
           ? {seconds: phase === "show" ? 0.4 : 0.25, offset: [0, 0], ...(prop === "itemShowTransition" ? {wipe: "left", ease: "cubic"} : {})}
           : undefined)} />
-        <span className="flex-1 text-xs text-muted-foreground">{label}</span>
+        <span className="flex-1 text-sm text-muted-foreground">{label}</span>
         {value && <IconButton icon={Play} label={t("transition.preview")} onClick={onPreview} />}
       </div>
       {value && (
@@ -129,7 +129,7 @@ function TransitionEditor({edit, prop, label, phase, onPreview, extra}: {
           <div className="grid grid-cols-2 gap-1.5">
             <NumberInput value={typeof value.scale === "number" ? value.scale : undefined} placeholder="1" unit={t("animation.scale")} min={0} max={10} step={0.05}
               onCommit={(next) => set({scale: next === undefined || next === 1 ? undefined : next})} />
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <SwitchInput value={value.fade !== false} onCommit={(fade) => set({fade: fade ? undefined : false})} />
               {t("animation.fade")}
             </label>
@@ -169,7 +169,7 @@ function PresetGallery({nodes, editable}: {nodes: StudioNode[]; editable: boolea
                 )}
               >
                 <PresetThumbnail preset={preset} playing={hovered === preset.id || current === preset.id} />
-                <span className={cn("truncate px-0.5 text-xs", current === preset.id ? "text-foreground" : "text-muted-foreground")}>{t(`motion.preset.${preset.id}`)}</span>
+                <span className={cn("truncate px-0.5 text-sm", current === preset.id ? "text-foreground" : "text-muted-foreground")}>{t(`motion.preset.${preset.id}`)}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-56">{t(`motion.preset.${preset.id}.hint`)}</TooltipContent>
@@ -182,7 +182,7 @@ function PresetGallery({nodes, editable}: {nodes: StudioNode[]; editable: boolea
 
 function Warning({children}: {children: ReactNode}) {
   return (
-    <p className="flex gap-1.5 text-xs leading-relaxed text-warning">
+    <p className="flex gap-1.5 text-sm leading-relaxed text-warning">
       <TriangleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
       <span>{children}</span>
     </p>
@@ -211,7 +211,7 @@ function ScreenClipNotes({moving}: {moving: ReturnType<typeof clipsMoving>}) {
   return (
     <div className="space-y-1 rounded-md bg-blue/[0.06] p-2 ring-1 ring-blue/15 ring-inset">
       {moving.map(({phase, clip, effect}) => (
-        <p key={phase} className="flex gap-1.5 text-xs leading-relaxed text-muted-foreground">
+        <p key={phase} className="flex gap-1.5 text-sm leading-relaxed text-muted-foreground">
           <Clapperboard className="mt-px size-3 shrink-0 text-blue" strokeWidth={1.75} />
           <span>{t(phase === "enter" ? "screenMotion.note.enter" : "screenMotion.note.exit", {
             verb: effect ? t(`screenMotion.verb.${phase}.${effect.kind}` as "screenMotion.verb.enter.fade") : t("screenMotion.verb.custom"),
@@ -219,7 +219,7 @@ function ScreenClipNotes({moving}: {moving: ReturnType<typeof clipsMoving>}) {
           })}</span>
         </p>
       ))}
-      <button type="button" onClick={open} className="ml-[1.125rem] text-xs text-blue hover:underline">{t("screenMotion.note.link")}</button>
+      <button type="button" onClick={open} className="ml-[1.125rem] text-sm text-blue hover:underline">{t("screenMotion.note.link")}</button>
     </div>
   );
 }
@@ -287,7 +287,7 @@ export function AnimationSection({edit, scene, nodes, editable = true, screen}: 
 
       {roots && (
         <div className="space-y-1.5 rounded-md bg-cat-audio/[0.05] p-2 ring-1 ring-cat-audio/15 ring-inset">
-          <p className="text-xs text-foreground">{t("motion.screenSound")}</p>
+          <p className="text-sm text-foreground">{t("motion.screenSound")}</p>
           <SoundField value={showSound} withDelay delayLabel={t("motion.screenSoundDelay")} onCommit={(value) => setSound("showSound", value)} />
           <Hint>{t("motion.screenSoundHint")}</Hint>
         </div>

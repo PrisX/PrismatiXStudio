@@ -10,6 +10,8 @@ export interface Reveal {
   path?: string;
   line?: number;
   label?: string;
+  /** Story: start editing the row there (a command opens its first setting, such as the image picker). */
+  edit?: boolean;
   /** Workspace-specific item id (character alias, asset path, screen route...). */
   item?: string;
   /** Changes on every request, so the same target can be revealed twice. */

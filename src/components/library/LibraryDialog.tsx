@@ -178,7 +178,7 @@ function CategoryButton({icon: Icon, label, count, active, onClick}: {icon: Luci
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-8 items-center gap-2 rounded-md px-2 text-left text-xs transition-colors duration-150",
+        "flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors duration-150",
         active ? "bg-white/[0.08] font-medium text-foreground" : "text-muted-foreground hover:bg-white/[0.04] hover:text-foreground",
         count === 0 && !active && "opacity-45",
       )}
@@ -239,7 +239,7 @@ function ItemCard({item, context, themeFont, label, kind, selected, busy, onSele
             event.stopPropagation();
             onAdd();
           }}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-edge-strong bg-surface px-2 text-xs text-muted-foreground opacity-0 transition-[opacity,color,border-color] duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 hover:border-edge-hover hover:text-foreground focus-visible:opacity-100"
+          className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-edge-strong bg-surface px-2 text-sm text-muted-foreground opacity-0 transition-[opacity,color,border-color] duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 hover:border-edge-hover hover:text-foreground focus-visible:opacity-100"
         >
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" strokeWidth={2} />}
           {addLabel}
@@ -297,13 +297,13 @@ function Detail({item, context, themeFont, busy, onAdd}: {item: LibraryItem; con
             )}
           </div>
         </div>
-        <p className="text-xs leading-5 text-muted-foreground">{locale === "en" ? item.description.en : item.description.zh}</p>
+        <p className="text-sm leading-5 text-muted-foreground">{locale === "en" ? item.description.en : item.description.zh}</p>
         {steps.length > 0 && (
           <div>
             <div className="mb-1.5 text-xs font-semibold text-faint-foreground">{t("plan.title")}</div>
             <ul className="space-y-1">
               {steps.map((step, index) => (
-                <li key={index} className="flex gap-2 text-xs leading-[1.125rem] text-muted-foreground">
+                <li key={index} className="flex gap-2 text-sm leading-[1.125rem] text-muted-foreground">
                   <span className="mt-[0.4375rem] size-1 shrink-0 rounded-full bg-faint-foreground" />
                   <span className="min-w-0 break-words">{step}</span>
                 </li>
@@ -315,7 +315,7 @@ function Detail({item, context, themeFont, busy, onAdd}: {item: LibraryItem; con
       </div>
       </div>
       <div className="hairline-t flex shrink-0 flex-col gap-2 p-4">
-        {reason && <p className="rounded-md border border-warning/25 bg-warning/10 px-2.5 py-2 text-xs text-warning">{reason}</p>}
+        {reason && <p className="rounded-md border border-warning/25 bg-warning/10 px-2.5 py-2 text-sm text-warning">{reason}</p>}
         <Button onClick={onAdd} disabled={busy || reason !== null} className="w-full">
           {busy ? <Loader2 className="size-3.5 animate-spin" /> : item.kind === "snippet" ? <Clapperboard className="size-3.5" /> : item.kind === "piece" ? <Component className="size-3.5" /> : <Plus className="size-3.5" />}
           {busy ? t("adding") : `${t(`kind.${item.kind}`)}`}

@@ -227,6 +227,12 @@ export async function trustCreated(processId: string | null, folder: string): Pr
   return updateSettings((settings) => withTrusted(settings, entryFor(folder, identity, "project"))).then(() => true, () => false);
 }
 
+/** Trusts a project restored from a backup this machine's Studio made (bridge/backup.ts). */
+export async function trustRestored(root: string, identity: ProjectIdentity | null): Promise<boolean> {
+  if (!identity) return false;
+  return updateSettings((settings) => withTrusted(settings, entryFor(root, identity, "bundled"))).then(() => true, () => false);
+}
+
 /** Recent entries written by this version are marked: they were opened with the trust question, and are never migrated. */
 export const recentMark = 2;
 

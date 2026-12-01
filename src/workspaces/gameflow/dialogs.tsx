@@ -76,7 +76,7 @@ export function NewScreenDialog({flow}: {flow: GameFlow}) {
         </DialogHeader>
         <div className="space-y-4">
           <label className="block space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("dialog.newScreen.route")}</span>
+            <span className="text-sm text-muted-foreground">{t("dialog.newScreen.route")}</span>
             <div className="flex items-center gap-2">
               <input
                 autoFocus
@@ -92,7 +92,7 @@ export function NewScreenDialog({flow}: {flow: GameFlow}) {
             {error && trimmed ? <p className="text-xs text-danger">{error}</p> : <p className="text-xs text-faint-foreground">{t("dialog.newScreen.routeHint")}</p>}
           </label>
           <div className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("dialog.newScreen.starter")}</span>
+            <span className="text-sm text-muted-foreground">{t("dialog.newScreen.starter")}</span>
             <Segmented<Starter>
               value={starter}
               onChange={setStarter}
@@ -105,7 +105,7 @@ export function NewScreenDialog({flow}: {flow: GameFlow}) {
             />
           </div>
           {!request.connect && (
-            <label className="flex items-start gap-2 text-xs text-muted-foreground">
+            <label className="flex items-start gap-2 text-sm text-muted-foreground">
               <Checkbox checked={splash} onCheckedChange={(value) => setSplash(value === true)} className="mt-0.5" />
               <span>{t("dialog.newScreen.asSplash")}</span>
             </label>

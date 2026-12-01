@@ -34,7 +34,7 @@ export function StudioSidesView({onOpenExtension}: {onOpenExtension(rel: string)
       </header>
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-3xl space-y-4 px-6 py-5">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("view.description")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("view.description")}</p>
           {list.length === 0 ? (
             <p className="text-xs text-faint-foreground">{t("view.empty")}</p>
           ) : (
@@ -81,22 +81,22 @@ function SideRow({side, onOpen}: {side: StudioSideState; onOpen(): void}) {
         <span className="min-w-0 truncate font-mono text-xs text-faint-foreground" title={side.rel}>{side.rel}</span>
         <TextButton onClick={onOpen}>{t("side.open")}<ArrowUpRight className="size-3" /></TextButton>
       </div>
-      <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+      <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <dt className="text-xs leading-5 text-faint-foreground">{t("side.permissions")}</dt>
         <dd className="font-mono text-xs leading-5 text-muted-foreground">{side.permissions.length > 0 ? side.permissions.join(", ") : t("side.none")}</dd>
         {adds.map((item) => (
           <div key={item.label} className="contents">
             <dt className="text-xs leading-5 text-faint-foreground">{item.label}</dt>
-            <dd className="truncate text-xs leading-5 text-muted-foreground" title={item.names.join(", ")}>{item.names.join(", ")}</dd>
+            <dd className="truncate text-sm leading-5 text-muted-foreground" title={item.names.join(", ")}>{item.names.join(", ")}</dd>
           </div>
         ))}
       </dl>
       {side.status === "incompatible" && (
-        <p className="text-xs text-warning">{t("side.incompatible", {range: side.requiredStudioVersion || "—", version: studioVersion})}</p>
+        <p className="text-sm text-warning">{t("side.incompatible", {range: side.requiredStudioVersion || "—", version: studioVersion})}</p>
       )}
       {side.status === "notAllowed" && <p className="text-xs text-faint-foreground">{t("side.notAllowed")}</p>}
       {side.error && (
-        <div className={cn("flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-xs leading-relaxed",
+        <div className={cn("flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-sm leading-relaxed",
           "border-danger/20 bg-danger/[0.06] text-danger")} data-testid="studio-side-error">
           <CircleAlert className="mt-px size-3 shrink-0" strokeWidth={1.75} />
           <span className="min-w-0 font-mono break-words whitespace-pre-wrap">{side.error}</span>

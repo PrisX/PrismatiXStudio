@@ -144,7 +144,7 @@ export function VirtualPalette({items, placeholder, empty, label, className, lis
           renderRow={(index) => {
             const row = rows[index]!;
             if (row.kind === "group") {
-              return <div role="presentation" className="flex items-end px-2 pb-1.5 text-xs font-medium text-muted-foreground" style={{height: GROUP}}>{row.label}</div>;
+              return <div role="presentation" className="flex items-end px-2 pb-1.5 text-sm font-medium text-muted-foreground" style={{height: GROUP}}>{row.label}</div>;
             }
             const {item} = row;
             const Icon = item.icon;

@@ -1,3 +1,4 @@
+import {restoreBackup, writeBackup} from "./backup.ts";
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
@@ -839,6 +840,23 @@ export const methods: Record<string, Handler> = {
     await trashing.move(create.folder);
     creates.delete(params.processId);
     return {removed: true};
+  },
+
+  // Back up a project into one dated .zip (bridge/backup.ts): its own files only,
+  // never node_modules, caches, build output or anything behind a link.
+  "project.backup": async (params: {root: string; folder: string; project: string; excludes?: string[]}) => {
+    const root = requireAbsolute(params.root, "root");
+    if (!(await stat(path.join(root, "prismatix.json")).then(() => true, () => false)) &&
+      !(await stat(path.join(root, "project.pxproject")).then(() => true, () => false))) {
+      throw Object.assign(new Error("Only a project folder can be backed up"), {code: "not-a-project"});
+    }
+    const excludes = Array.isArray(params.excludes) ? params.excludes.filter((item): item is string => typeof item === "string") : [];
+    return writeBackup({root, folder: requireAbsolute(params.folder, "folder"), project: String(params.project ?? path.basename(root)), extraExcludes: excludes});
+  },
+  // Restore a backup into a new folder (never over an existing one).
+  "project.restore": async (params: {zip: string; parent: string; name: string}) => {
+    const result = await restoreBackup({zip: requireAbsolute(params.zip, "zip"), parent: requireAbsolute(params.parent, "parent"), name: String(params.name ?? "")});
+    return {...result, identity: result.madeHere ? await projectIdentity(result.root) : null};
   },
 
   "cli.locate": async (params: {projectRoot?: string}) => {

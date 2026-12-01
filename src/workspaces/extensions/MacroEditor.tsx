@@ -154,7 +154,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
               <button
                 type="button"
                 onClick={() => writeParams(macro.params.map((item, at) => (at === index ? (item.defaultRaw === undefined ? {...item, defaultRaw: "\"\""} : {name: item.name}) : item)))}
-                className={cn("h-6 rounded-full border px-2 text-xs transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
+                className={cn("h-6 rounded-full border px-2 text-sm transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
               >
                 {param.defaultRaw === undefined ? t("macro.required") : t("macro.optional")}
               </button>

@@ -62,7 +62,7 @@ export function StoryLine({line, hint, className, extra}: {line: string; hint?: 
       <button
         type="button"
         onClick={() => void copy()}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
       >
         {copied ? <Check className="size-3.5" strokeWidth={1.75} /> : <Copy className="size-3.5" strokeWidth={1.75} />}
         {t("copy.line")}
@@ -158,7 +158,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("image.search")}
-          className="mb-2 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+          className="mb-2 h-7 w-full rounded-md bg-white/[0.05] px-2 text-sm outline-none placeholder:text-faint-foreground"
         />
         <div className="grid max-h-80 grid-cols-3 gap-1.5 overflow-y-auto pr-0.5">
           {allowNone && (
@@ -168,7 +168,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
                 onCommit(undefined);
                 setOpen(false);
               }}
-              className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md text-xs text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.06]",
+              className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-md text-sm text-muted-foreground ring-1 ring-white/10 hover:bg-white/[0.06]",
                 !value && "ring-blue")}
             >
               {t("image.none")}
@@ -186,7 +186,7 @@ export function ImagePicker({value, options, onCommit, placeholder, allowNone, c
               className={cn("group flex min-w-0 flex-col gap-1 rounded-md p-1 text-left hover:bg-white/[0.06]", option.value === value && "bg-blue/15")}
             >
               <Thumb path={option.path} contain className={cn("aspect-[4/3] w-full", option.value === value && "ring-blue/70")} />
-              <span className="truncate text-xs text-muted-foreground group-hover:text-foreground">{option.label ?? basename(option.value)}</span>
+              <span className="truncate text-sm text-muted-foreground group-hover:text-foreground">{option.label ?? basename(option.value)}</span>
             </button>
           ))}
         </div>
@@ -364,7 +364,7 @@ export function EasePicker({value, onCommit, placeholder}: {value: string | unde
 export function ControlRow({label, children, hint}: {label: React.ReactNode; children: React.ReactNode; hint?: React.ReactNode}) {
   return (
     <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-2">
-      <span className="truncate text-xs text-muted-foreground">{label}</span>
+      <span className="truncate text-sm text-muted-foreground">{label}</span>
       <div className="min-w-0">
         {children}
         {hint && <p className="mt-1 text-xs leading-snug text-faint-foreground">{hint}</p>}

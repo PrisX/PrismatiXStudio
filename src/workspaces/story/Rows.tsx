@@ -15,7 +15,7 @@ import type {
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {
-  isMalformed, openSpeakerPicker, select, startEdit, useEditor, type Draft, type Editing,
+  doc, isMalformed, openSpeakerPicker, select, startEdit, useEditor, type Draft, type Editing,
 } from "./controller";
 import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
 import {CommandSummary, ConditionText, TargetChip} from "./CommandSummary";
@@ -26,11 +26,13 @@ import {SpeakerPicker} from "./SpeakerPicker";
 import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
 import {Avatar, Chip, useSpeakerLook} from "./media";
 import {DraftExtras, LineExtras} from "./LineExtras";
-import {MergeChip} from "./MergeHint";
+import {isIdsMarker, isTemplateComment} from "@/lib/story/layout";
+import {labelTitleOf} from "@/lib/story/new-label";
 
-// Every block kind drawn in two columns: who or what (speaker, command) on
-// the left, the content on the right, so prose reads as one column and
-// staging reads as margin notes beside it.
+// Every block kind drawn as one writing column: dialogue shows only its
+// speaker in a narrow gutter; stage commands, sections and choices show as
+// compact icon chips at the start of the column. The ids marker is a mark in
+// the line-number gutter and never a row to select (lib/story/layout.ts).
 
 export interface RowProps {
   index: number;
@@ -49,7 +51,8 @@ export interface RowProps {
   merge: MergeCheck | null;
 }
 
-const leftColumn = "w-[7.5rem] shrink-0";
+/** The speaker gutter (dialogue rows only show who speaks). */
+const leftColumn = "w-[6rem] shrink-0";
 
 function interactive(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("button, input, textarea, a, [data-no-select]") !== null;
@@ -97,7 +100,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         startEdit(index);
       }}
     >
-      <div className="flex w-11 shrink-0 items-start justify-end gap-1 pt-[calc(var(--story-row-py,3px)+2px)] pr-2.5">
+      <div className="flex w-9 shrink-0 items-start justify-end gap-1 pt-[calc(var(--story-row-py,3px)+2px)] pr-2">
         {severity && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -110,7 +113,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
                 <p key={at} className="text-xs"><span className="font-mono text-xs opacity-70">{problem.code}</span> {diagnosticHeadline(problem)}</p>
               ))}
               {problems.some((problem) => quickFixes(problem, block, index).length > 0) && (
-                <p className="flex items-center gap-1 pt-0.5 text-xs opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>
+                <p className="flex items-center gap-1 pt-0.5 text-sm opacity-70"><ShortcutKeys shortcut="mod+." />{t("action.quickFix")}</p>
               )}
             </TooltipContent>
           </Tooltip>
@@ -127,7 +130,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         ))}
         <div className="relative min-w-0">
           {children}
-          <RowSquiggle left={depth * 14 + 132} />
+          <RowSquiggle left={depth * 14 + 108} />
         </div>
         {selected && problems.length > 0 && <ProblemNotes problems={problems} block={block} index={index} />}
       </div>
@@ -166,7 +169,7 @@ function ScopeHint({speaker}: {speaker: string}) {
   const look = useSpeakerLook(speaker);
   const t = useT(story);
   return (
-    <span className="flex min-w-0 items-center gap-1 pt-[3px] pl-1 text-xs opacity-55" title={t("block.continues", {speaker: look.label})}>
+    <span className="flex min-w-0 items-center gap-1 pt-[3px] pl-1 text-sm opacity-55" title={t("block.continues", {speaker: look.label})}>
       <CornerDownRight className="size-3 shrink-0" strokeWidth={1.75} style={{color: look.color}} />
       <span className="truncate" style={{color: look.color}}>{look.label}</span>
     </span>
@@ -188,7 +191,7 @@ function startTextEdit(index: number, sub: number | undefined, event: React.Mous
 }
 
 const DialogueRow = memo(function DialogueRow(props: RowProps & {block: DialogueBlock}) {
-  const {block, index, editing, highlight, selected, merge} = props;
+  const {block, index, editing, highlight, selected} = props;
   const t = useT(story);
   const editingText = editing?.target.kind === "text";
   return (
@@ -202,7 +205,6 @@ const DialogueRow = memo(function DialogueRow(props: RowProps & {block: Dialogue
         ) : (
           <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
         )}
-        {merge && <span className="shrink-0 pt-[3px]"><MergeChip check={merge} from="line" selected={selected} /></span>}
         <LineExtras index={index} speaker={block.speaker} options={block.options} form="dialogue" active={selected || editingText} />
       </div>
     </RowFrame>
@@ -290,17 +292,19 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
 
 // Commands -------------------------------------------------------------------------------
 
+/** A command's kind as a compact chip: its icon and a short name (the source form on hover). */
 function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
   const t = useT(story);
   const spec = commandSpec(name);
   const tone = categoryTone[spec?.category ?? "system"];
   const Icon = spec?.icon;
   return (
-    <span className={cn("flex min-w-0 items-center gap-1.5 pt-[1px]", known ? tone.text : "text-muted-foreground")} title={`[${name}]`}>
-      <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-[5px]", known ? tone.soft : "bg-white/[0.06]")}>
-        {Icon ? <Icon className="size-3" strokeWidth={1.75} /> : <span className="font-mono text-xs">[ ]</span>}
-      </span>
-      <span className={cn("truncate text-xs", !known && "font-mono")}>{known ? commandLabel(t, name) : name}</span>
+    <span
+      className={cn("inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded-[5px] py-px pr-1.5 pl-1", known ? cn(tone.soft, tone.text) : "bg-white/[0.06] text-muted-foreground")}
+      title={`[${name}]`}
+    >
+      {Icon ? <Icon className="size-3.5 shrink-0" strokeWidth={1.75} /> : <span className="font-mono text-xs">[ ]</span>}
+      <span className={cn("truncate text-sm", !known && "font-mono")}>{known ? commandLabel(t, name) : name}</span>
     </span>
   );
 }
@@ -314,7 +318,8 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
   return (
     <RowFrame props={props} className={cn(chapter && "mt-3")}>
       <div className={cn("flex min-w-0 items-center gap-3 pr-3", chapter ? "py-1.5" : "py-[var(--story-row-py,3px)]", flowEdge && "opacity-80")}>
-        <div className={leftColumn}><CommandTitle name={block.name} known={!!spec} /></div>
+        <div className={leftColumn} />
+        <CommandTitle name={block.name} known={!!spec} />
         {editing?.target.kind === "param" || editing?.target.kind === "more" ? (
           <ParamInline block={block} index={index} editing={editing as Editing & {target: {kind: "param"; param: string} | {kind: "more"}}} />
         ) : editing?.target.kind === "raw" ? (
@@ -323,11 +328,10 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
           <>
             <CommandSummary block={block} />
             {!spec && <Chip className="shrink-0 text-faint-foreground">{t("block.unknownCommand")}</Chip>}
-            {props.merge && <MergeChip check={props.merge} from="command" selected={props.selected} />}
           </>
         )}
       </div>
-      {chapter && <span aria-hidden className="mr-3 mb-1 ml-[10.25rem] h-px bg-cat-flow/20" />}
+      {chapter && <span aria-hidden className="mr-3 mb-1 ml-[8.25rem] h-px bg-cat-flow/20" />}
     </RowFrame>
   );
 });
@@ -340,10 +344,11 @@ const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
   return (
     <RowFrame props={props} className="mt-2.5">
       <div className="flex min-w-0 items-center gap-3 py-1 pr-3">
-        <div className={cn(leftColumn, "flex items-center gap-1.5 text-cat-flow")}>
-          <span className="flex size-5 items-center justify-center rounded-[5px] bg-cat-flow/10"><Icon className="size-3" strokeWidth={2} /></span>
-          {editing?.target.kind !== "label" && <span className="truncate font-mono text-xs font-medium">{block.name}</span>}
-        </div>
+        <div className={leftColumn} />
+        <span className="inline-flex max-w-[60%] shrink-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 py-px pr-1.5 pl-1 text-cat-flow" title={`*${block.name}`}>
+          <Icon className="size-3.5 shrink-0" strokeWidth={2} />
+          {editing?.target.kind !== "label" && <span className="truncate text-sm font-medium">{labelTitleOf(doc?.model.blocks[index - 1]) ?? block.name}</span>}
+        </span>
         {editing?.target.kind === "label" ? (
           <LabelInline block={block} index={index} editing={editing} />
         ) : editing?.target.kind === "raw" ? (
@@ -358,25 +363,41 @@ const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
 
 const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlock}) {
   const {block, index, editing} = props;
-  const t = useT(story);
-  const marker = block.text.startsWith("@prismatix-ids");
+  // The template's developer comment and a label's title line: kept in the file (text mode shows them), not rows.
+  if ((isTemplateComment(block) || labelTitleOf(block) !== null) && editing?.target.kind !== "raw") return <div aria-hidden className="h-0" />;
+  // The ids marker: a small mark in the line-number gutter, never selected.
+  if (isIdsMarker(block) && editing?.target.kind !== "raw") return <IdsMarker />;
   return (
     <RowFrame props={props}>
       <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
-        <div className={cn(leftColumn, "flex items-center pl-0.5 text-faint-foreground/70")}><Hash className="size-3" strokeWidth={1.75} /></div>
+        <div className={cn(leftColumn, "flex items-center justify-end pr-1 text-faint-foreground/70")}><Hash className="size-3" strokeWidth={1.75} /></div>
         {editing?.target.kind === "comment" ? (
           <CommentInline block={block} index={index} editing={editing} />
         ) : editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
-        ) : marker ? (
-          <Chip className="text-faint-foreground"><Fingerprint className="size-3" strokeWidth={1.75} />{t("block.idsMarker")}</Chip>
         ) : (
-          <span className="min-w-0 flex-1 truncate text-xs text-faint-foreground italic">{block.text}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-faint-foreground italic">{block.text}</span>
         )}
       </div>
     </RowFrame>
   );
 });
+
+function IdsMarker() {
+  const t = useT(story);
+  return (
+    <div data-no-select="" className="flex h-3.5 items-center">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={-1} className="ml-4 flex size-3.5 cursor-help items-center justify-center text-faint-foreground/60 hover:text-muted-foreground" aria-label={t("block.idsMarker")}>
+            <Fingerprint className="size-3" strokeWidth={1.75} />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="right" className="max-w-xs text-sm">{t("block.idsMarkerTip")}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
 
 const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}) {
   const {block, index, editing} = props;
@@ -386,7 +407,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
     return (
       <RowFrame props={props}>
         <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
-          <div className={leftColumn}><CommandTitle name="choice" /></div>
+          <div className={cn(leftColumn, "flex justify-end")}><CommandTitle name="choice" /></div>
           <RawInline block={block} index={index} editing={editing} />
         </div>
       </RowFrame>
@@ -395,7 +416,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
   return (
     <RowFrame props={props}>
       <div className="flex min-w-0 items-start gap-3 py-1 pr-3">
-        <div className={leftColumn}><CommandTitle name="choice" /></div>
+        <div className={cn(leftColumn, "flex justify-end pt-1")}><CommandTitle name="choice" /></div>
         <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-cat-flow/20 bg-cat-flow/[0.04]">
           {block.items.map((item, sub) => {
             if (!item.option) {
@@ -438,7 +459,7 @@ const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}
               </div>
             );
           })}
-          {!closed && <p className="px-2.5 py-1 text-xs text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
+          {!closed && <p className="px-2.5 py-1 text-sm text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
           {editing?.target.kind === "option" && <p className="hairline-t px-2.5 py-1 text-xs text-faint-foreground">{t("option.fieldsHint")}</p>}
         </div>
       </div>
@@ -455,13 +476,14 @@ const BodyRow = memo(function BodyRow(props: RowProps & {block: BodyBlock}) {
   return (
     <RowFrame props={props}>
       <div className="flex min-w-0 items-start gap-3 py-1 pr-3">
-        <div className={leftColumn}><CommandTitle name={block.kind} /></div>
+        <div className={leftColumn} />
         <div className="min-w-0 flex-1 space-y-1">
           {editing?.target.kind === "raw" ? (
             <RawInline block={block} index={index} editing={editing} />
           ) : (
             <>
               <div className="flex min-w-0 items-center gap-2 pt-[1px]">
+                <CommandTitle name={block.kind} />
                 {block.kind === "macro" ? (
                   <span className="truncate font-mono text-xs text-cat-system">{header || "—"}</span>
                 ) : (
@@ -478,7 +500,7 @@ const BodyRow = memo(function BodyRow(props: RowProps & {block: BodyBlock}) {
                   <>
                     <pre className="font-mono text-xs leading-[1.6] break-all whitespace-pre-wrap text-foreground/85">{block.body.slice(0, limit).join("\n")}</pre>
                     {block.body.length > 8 && (
-                      <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-1 text-xs text-muted-foreground hover:text-foreground">
+                      <button type="button" onClick={() => setExpanded((value) => !value)} className="mt-1 text-sm text-muted-foreground hover:text-foreground">
                         {expanded ? "−" : `+${block.body.length - 8}`} {t("block.lines", {count: block.body.length})}
                       </button>
                     )}
@@ -599,7 +621,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
   return (
     <div className="relative flex flex-col">
       {draft.blankBefore && (
-        <div className="flex h-5 items-center pl-11">
+        <div className="flex h-5 items-center pl-9">
           <div className={cn(leftColumn, "flex items-center")}>
             <span className="ml-[0.5625rem] h-px w-6 rounded-full bg-white/25" />
           </div>
@@ -607,7 +629,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
         </div>
       )}
       <div className="flex items-start rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
-        <div className="w-11 shrink-0" />
+        <div className="w-9 shrink-0" />
         <div className="flex min-w-0 flex-1 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={cn(leftColumn, "pt-[1px]")}>
             <DraftSpeaker draft={draft} scopeSpeaker={scopeSpeaker} />

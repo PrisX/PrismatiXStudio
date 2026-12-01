@@ -12,7 +12,7 @@ import {isUntrustedError, showRestricted} from "@/lib/project/trust";
 function RawDetails({text}: {text: string}) {
   return (
     <details className="group mt-0.5">
-      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
         {t(appBasics, "messages.details")}
       </summary>

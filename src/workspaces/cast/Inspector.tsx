@@ -53,9 +53,11 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
   // A bg root may also hold sprites; never offer a character's own images as the backdrop.
   const backgrounds = useMemo(() => {
     const sprites = new Set(characters.flatMap((character) => (character.doc?.expressions ?? []).map((item) => item.assetPath)).filter(Boolean));
-    return allBackgrounds.filter((item) => !sprites.has(item.rel));
+    // Nor the engine's logo and other interface art.
+    return allBackgrounds.filter((item) => !sprites.has(item.rel) && !/(^|[/])(UI|PrismatiX)[/]|logo/iu.test(item.rel));
   }, [allBackgrounds, characters]);
-  const background = ui.stageBackground ?? backgrounds[0]?.name;
+  // A real background when the project has one in a Backgrounds folder; else a neutral backdrop.
+  const background = ui.stageBackground ?? backgrounds.find((item) => /(^|[/])backgrounds?[/]/iu.test(item.rel))?.name;
   const selection = selectedIndexes(ui);
   const index = ui.expression !== null && doc.expressions[ui.expression] ? ui.expression : null;
   const shown = index ?? defaultIndex(doc);
@@ -71,7 +73,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
           slot={ui.stageSlot}
           background={background}
           line={t("stage.sampleLine")}
-          className="well aspect-video w-full rounded-md"
+          className="aspect-video w-full rounded-md bg-[linear-gradient(160deg,#2a2d36_0%,#1b1d24_55%,#121318_100%)]"
         />
         <div className="mt-2 flex items-center gap-1.5">
           <Segmented
@@ -250,13 +252,13 @@ function ExpressionSection({info, handle, index, usage, issues, stories, onRenam
       </Field>
       <Field label={t("field.default")}>
         {isDefault ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-foreground"><Star className="size-3.5 fill-current text-warning" strokeWidth={1.75} />{t("default.isDefault")}</span>
+          <span className="inline-flex items-center gap-1.5 text-sm text-foreground"><Star className="size-3.5 fill-current text-warning" strokeWidth={1.75} />{t("default.isDefault")}</span>
         ) : (
           <Button size="xs" variant="secondary" onClick={() => makeDefault(update, index)}><Star strokeWidth={1.75} />{t("action.makeDefault")}</Button>
         )}
       </Field>
       {shared.length > 0 && (
-        <div className="flex items-start gap-2 rounded-md bg-warning/8 px-2 py-1.5 text-xs text-warning">
+        <div className="flex items-start gap-2 rounded-md bg-warning/8 px-2 py-1.5 text-sm text-warning">
           <Users className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />
           <div className="min-w-0">
             <p>{t("shared.sameImage")}</p>
@@ -272,7 +274,7 @@ function ExpressionSection({info, handle, index, usage, issues, stories, onRenam
         </div>
       )}
       {issues.map((issue, at) => (
-        <p key={at} className={cn("flex items-start gap-1.5 text-xs", issue.severity === "error" ? "text-danger" : "text-warning")}>
+        <p key={at} className={cn("flex items-start gap-1.5 text-sm", issue.severity === "error" ? "text-danger" : "text-warning")}>
           <AlertTriangle className="mt-0.5 size-3 shrink-0" strokeWidth={1.75} />{t(issue.key, issue.values)}
         </p>
       ))}
@@ -390,7 +392,7 @@ function IdentitySection({info, handle, issues, usage, stories, others, onRename
       </Field>
       <div className="flex items-center gap-2 pt-1">
         <ColorDot color={nameColorOf(doc)} />
-        <span className="text-xs font-semibold" style={{color: nameColorOf(doc) ?? "#F2E6C9"}}>{doc.displayName}</span>
+        <span className="text-sm font-semibold" style={{color: nameColorOf(doc) ?? "#F2E6C9"}}>{doc.displayName}</span>
         <span className="ml-auto text-xs text-faint-foreground">{t("overview.lines", {count: usage.lines})}</span>
       </div>
       <div className="flex gap-1.5 pt-1">
@@ -418,7 +420,7 @@ function ProblemsSection({doc, issues}: {doc: CharacterDocument; issues: CastIss
               type="button"
               disabled={issue.expression === undefined}
               onClick={() => issue.expression !== undefined && useCastUi.getState().selectExpression(issue.expression)}
-              className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs text-muted-foreground enabled:hover:bg-white/[0.05] enabled:hover:text-foreground"
+              className="flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-sm text-muted-foreground enabled:hover:bg-white/[0.05] enabled:hover:text-foreground"
             >
               <TriangleAlert className={cn("mt-0.5 size-3 shrink-0", issue.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
               <span className="min-w-0">

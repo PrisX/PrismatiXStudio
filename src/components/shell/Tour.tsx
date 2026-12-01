@@ -202,7 +202,7 @@ function TourStep({index}: {index: number}) {
             type="button"
             data-primary=""
             onClick={() => move(1)}
-            className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf]"
+            className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-[#cfcfcf]"
           >
             {last ? t("tour.done") : t("tour.next")}
             {!last && <ArrowRight className="size-3.5" />}

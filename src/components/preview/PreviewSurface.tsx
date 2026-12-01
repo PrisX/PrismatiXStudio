@@ -169,7 +169,10 @@ function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; 
   if (status.kind === "unavailable") {
     const message = problemMessage(status.problem);
     label = t("sketch");
-    detail = `${t(message.key, message.values)}. ${t(`${message.key}.hint` as typeof message.key)}`;
+    // Authors get one plain line; how to build the engine view is for a development build only.
+    detail = import.meta.env.DEV
+      ? `${t("unavailable.plain")} (${t(message.key, message.values)}: ${t(`${message.key}.hint` as typeof message.key)})`
+      : t("unavailable.plain");
     tone = "warning";
   } else if (status.kind === "error") {
     label = drawn ? t("engine") : t("sketch");

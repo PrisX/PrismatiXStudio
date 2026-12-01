@@ -151,7 +151,7 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
       <DialogContent className="glass-strong max-w-xl border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("rules.createTitle")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("rules.createDescription", {folder, width: resolution.width, height: resolution.height})}</DialogDescription>
+          <DialogDescription className="text-sm">{t("rules.createDescription", {folder, width: resolution.width, height: resolution.height})}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-5 gap-2">
           {rulePatterns.map((pattern) => {
@@ -268,7 +268,7 @@ function TransitionTab() {
       <Panel className="min-w-0 flex-1">
         <PanelHeader title={t("transitions.tab.transition")} subtitle={t("transitions.transition.subtitle")}>
           <button type="button" onClick={() => setShowMask((value) => !value)}
-            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground", showMask && "bg-white/[0.09] text-foreground")}>
+            className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground", showMask && "bg-white/[0.09] text-foreground")}>
             <Eye className="size-3.5" strokeWidth={1.75} /> {t("transitions.showMask")}
           </button>
         </PanelHeader>
@@ -276,7 +276,7 @@ function TransitionTab() {
           <div ref={ref} className="well relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md">
             <canvas ref={canvasRef} className="max-h-full max-w-full shadow-[0_0_0_1px_oklch(1_0_0/0.08)]" style={{aspectRatio: `${resolution.width} / ${resolution.height}`}} />
             {shaderDoc && (
-              <p className="absolute top-2 left-2 rounded-md bg-black/70 px-2 py-1 text-xs text-muted-foreground ring-1 ring-white/10">{t("transitions.shaderPreview")}</p>
+              <p className="absolute top-2 left-2 rounded-md bg-black/70 px-2 py-1 text-sm text-muted-foreground ring-1 ring-white/10">{t("transitions.shaderPreview")}</p>
             )}
           </div>
           <PreviewTransport clock={clock} duration={span} />
@@ -311,7 +311,7 @@ function TransitionTab() {
             <p className="text-xs leading-snug text-faint-foreground">{t("transitions.timingHint")}</p>
           </Section>
           <Section title={t("transitions.rule")} actions={
-            <button type="button" onClick={() => setCreating(true)} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+            <button type="button" onClick={() => setCreating(true)} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
               <Sparkles className="size-3" /> {t("rules.createShort")}
             </button>
           }>
@@ -322,7 +322,7 @@ function TransitionTab() {
               }}
                 className={cn("flex flex-col gap-1 rounded-md p-1 text-left ring-1 ring-white/[0.06] hover:bg-white/[0.05]", !rule && !shaderDoc && "bg-blue/12 ring-blue/50")}>
                 <span className="flex aspect-video w-full overflow-hidden rounded-[4px] ring-1 ring-white/10"><span className="flex-1 bg-black" /><span className="flex-1 bg-white/60" /></span>
-                <span className="truncate text-xs text-muted-foreground">{t("transitions.crossfade")}</span>
+                <span className="truncate text-sm text-muted-foreground">{t("transitions.crossfade")}</span>
               </button>
               {rules.map((item) => (
                 <button key={item.value} type="button" title={item.value} onClick={() => {

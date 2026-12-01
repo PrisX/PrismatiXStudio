@@ -11,7 +11,10 @@ import {checkProject} from "@/lib/engine-missing";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
-import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {foldProblems} from "@/lib/project/problem-fold";
+import {useShipFailure} from "@/lib/ship/failure";
+import {useMemo, useState} from "react";
 
 export function revealDiagnostic(diagnostic: Diagnostic) {
   if (!diagnostic.file) return;
@@ -40,15 +43,15 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; o
       >
         {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
         <span className="min-w-0 flex-1">
-          <span className="block text-xs leading-snug text-foreground">{diagnosticHeadline(diagnostic)}</span>
+          <span className="block text-sm leading-snug text-foreground">{diagnosticHeadline(diagnostic)}</span>
           <DiagnosticHintLine record={diagnostic} />
-          <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
-            {diagnostic.code}
-            {diagnostic.file && ` · ${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}`}
+          <span className="mt-0.5 block truncate text-meta text-faint-foreground" title={diagnostic.code}>
+            {diagnostic.file ? `${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}` : diagnostic.code}
           </span>
         </span>
       </button>
       <DiagnosticFix record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
+      <DiagnosticActions record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
     </div>
   );
 }
@@ -58,16 +61,22 @@ export function ValidationPill() {
   const validation = useProject((state) => state.validation);
   // Not trusted: nothing is checked, and the panel says so rather than "no problems" - and shows no count from before.
   const paused = useProject((state) => checksPaused(state.codeTrust));
-  const diagnostics = useProject((state) => shownDiagnostics(state));
-  const errors = diagnostics.filter((item) => item.severity === "error").length;
-  const warnings = diagnostics.length - errors;
+  const all = useProject((state) => shownDiagnostics(state));
+  // The same count and order as the Story editor's badge (lib/project/problem-fold.ts).
+  const fold = useMemo(() => foldProblems(all), [all]);
+  const [unfolded, setUnfolded] = useState(false);
+  const diagnostics = unfolded ? [...fold.lead, ...fold.followers] : fold.lead;
+  const errors = fold.lead.filter((item) => item.severity === "error").length;
+  const warnings = fold.lead.length - errors;
+  // Ship's last export failed: the title bar must not say there are no problems.
+  const shipFailed = useShipFailure((state) => state.failed);
   const running = validation.state === "running" && !paused;
   const ta = useT(appBasics);
 
   const icon = paused ? <ShieldAlert className="size-3.5 text-warning" />
     : running ? <Loader2 className="size-3.5 animate-spin" />
     : validation.state === "failed" ? <CircleX className="size-3.5 text-danger" />
-    : errors > 0 ? <CircleX className="size-3.5 text-danger" />
+    : errors > 0 || shipFailed ? <CircleX className="size-3.5 text-danger" />
     : warnings > 0 ? <AlertTriangle className="size-3.5 text-warning" />
     : validation.state === "done" ? <CheckCircle2 className="size-3.5 text-success" />
     : <RefreshCw className="size-3.5" />;
@@ -76,15 +85,15 @@ export function ValidationPill() {
     : running ? t("status.validating")
     : validation.state === "failed" ? t("status.checkFailed")
     : validation.state === "idle" ? t("status.notChecked")
-    : errors + warnings === 0 ? t("status.valid")
-    : `${errors > 0 ? errors : warnings}`;
+    : errors + warnings === 0 ? (shipFailed ? t("status.exportFailed") : t("status.valid"))
+    : `${errors + warnings}`;
 
   return (
     <Popover>
       <PopoverTrigger
         data-tour="validation"
         className={cn(
-          "flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+          "flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
         )}
       >
         {icon}
@@ -92,14 +101,14 @@ export function ValidationPill() {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[26.25rem] p-0">
         <div className="hairline-b flex h-10 items-center gap-2 px-3">
-          <span className="text-xs font-medium">{validation.state === "done" && !paused ? t("status.problems", {errors, warnings}) : label}</span>
+          <span className="text-sm font-medium">{validation.state === "done" && !paused ? t("status.problems", {errors, warnings}) : label}</span>
           {/* Paused: the one action is "Trust this project", below. */}
           {!paused && (
             <button
               type="button"
               onClick={() => void checkProject()}
               disabled={running}
-              className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
+              className="ml-auto flex h-6 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-50"
             >
               <RefreshCw className={cn("size-3", running && "animate-spin")} />
               {t("action.validate")}
@@ -110,15 +119,27 @@ export function ValidationPill() {
         {paused ? (
           <PausedState />
         ) : diagnostics.length === 0 ? (
-          <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
         ) : (
-          // A ported project can report thousands: only the rows on screen are drawn.
-          <VirtualList
-            className="max-h-96 overflow-y-auto p-1"
-            count={diagnostics.length}
-            estimateSize={() => 48}
-            renderRow={(index) => <DiagnosticRow diagnostic={diagnostics[index]!} />}
-          />
+          <>
+            {/* A ported project can report thousands: only the rows on screen are drawn. */}
+            <VirtualList
+              className="max-h-96 overflow-y-auto p-1"
+              count={diagnostics.length}
+              estimateSize={() => 52}
+              renderRow={(index) => <DiagnosticRow diagnostic={diagnostics[index]!} />}
+            />
+            {fold.followers.length > 0 && !unfolded && (
+              <button type="button" onClick={() => setUnfolded(true)} className="hairline-t w-full px-3 py-2 text-left text-sm text-muted-foreground hover:bg-white/[0.04] hover:text-foreground">
+                {t("status.folded", {count: fold.followers.length})}
+              </button>
+            )}
+          </>
+        )}
+        {shipFailed && !paused && (
+          <button type="button" onClick={() => useNav.getState().show({workspace: "ship"})} className="hairline-t flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-danger hover:bg-white/[0.04]">
+            <CircleX className="size-3.5 shrink-0" />{t("status.exportFailedOpen")}
+          </button>
         )}
       </PopoverContent>
     </Popover>

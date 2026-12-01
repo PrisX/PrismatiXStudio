@@ -53,7 +53,7 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
       >
         {error ? <CircleX className="mt-0.5 size-3.5 shrink-0 text-danger" strokeWidth={1.75} /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
         <span className="min-w-0 flex-1">
-          <span className="selectable block text-xs leading-snug break-words text-foreground">{diagnosticHeadline(record)}</span>
+          <span className="selectable block text-sm leading-snug break-words text-foreground">{diagnosticHeadline(record)}</span>
           <DiagnosticHintLine record={record} className="selectable break-words" />
           <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
             {record.code}{location ? ` · ${location}` : ""}
@@ -206,7 +206,7 @@ export function PathField({value, onChange, placeholder, mode = "folder", extens
 /** Label and value rows. */
 export function Facts({rows, className}: {rows: [ReactNode, ReactNode][]; className?: string}) {
   return (
-    <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-xs", className)}>
+    <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm", className)}>
       {rows.map(([label, value], index) => (
         <div key={index} className="contents">
           <dt className="text-muted-foreground">{label}</dt>

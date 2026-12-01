@@ -141,7 +141,7 @@ function CloseAsk() {
     <>
       {saving && (
         <div className="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex justify-center">
-          <span className="glass-strong flex items-center gap-2 rounded-md border border-white/10 bg-popover px-3 py-1.5 text-xs text-muted-foreground">
+          <span className="glass-strong flex items-center gap-2 rounded-md border border-white/10 bg-popover px-3 py-1.5 text-sm text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" /> {tr("close.saving")}
           </span>
         </div>

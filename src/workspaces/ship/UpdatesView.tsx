@@ -44,7 +44,7 @@ export function UpdatesView() {
       </PanelHeader>
       <PanelBody className="p-3">
         <div className="mx-auto max-w-3xl space-y-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("updates.explain")}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("updates.explain")}</p>
           {tool === "compare" && <CompareTool />}
           {tool === "update" && <OverlayTool kind="update" />}
           {tool === "pack" && <OverlayTool kind="pack" />}
@@ -75,11 +75,11 @@ function ToolCard({title, description, more, children, taskKey, args, runLabel, 
     <section className="card overflow-hidden rounded-lg">
       <header className="px-4 pt-3.5 pb-3">
         <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</h3>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
+        <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{description}</p>
         {more && (
           <details className="mt-1">
             <summary className="cursor-pointer text-xs text-faint-foreground hover:text-muted-foreground">{t("updates.more")}</summary>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{more}</p>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{more}</p>
           </details>
         )}
       </header>
@@ -100,10 +100,10 @@ function ToolCard({title, description, more, children, taskKey, args, runLabel, 
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <TaskStatusIcon status={task.status} />
-              <div className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="text-xs text-muted-foreground">{t(`status.${task.status}`)}</span>}</div>
+              <div className="min-w-0 flex-1">{running ? <ProgressLine progress={task.progress} running /> : <span className="text-sm text-muted-foreground">{t(`status.${task.status}`)}</span>}</div>
             </div>
             <DiagnosticList records={task.diagnostics} />
-            {task.error && <p className="text-xs text-danger">{task.error}</p>}
+            {task.error && <p className="text-sm text-danger">{task.error}</p>}
             {task.status === "success" && result?.(task)}
             <details open={task.status === "failed"}>
               <summary className="cursor-pointer text-xs text-faint-foreground">{t("updates.log")}</summary>
@@ -120,7 +120,7 @@ function ResourceList({title, items, tone}: {title: string; items: IndexedResour
   if (items.length === 0) return null;
   return (
     <details className="rounded-md border border-white/[0.06]">
-      <summary className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-xs text-foreground">
+      <summary className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-sm text-foreground">
         {title} <Pill tone={tone}>{items.length}</Pill>
       </summary>
       <div className="max-h-56 overflow-auto px-2.5 pb-2">
@@ -218,7 +218,7 @@ function OverlayTool({kind}: {kind: OverlayKind}) {
         {pack && (
           <Field label={t("updates.pack.id")} hint={idError ? undefined : t("updates.pack.idHint")}>
             <TextInput mono value={form.optionalId} onCommit={(value) => form.set({optionalId: value.trim()})} placeholder="voice-ja" />
-            {idError && <p className="mt-1 text-xs text-danger">{t("updates.pack.idInvalid")}</p>}
+            {idError && <p className="mt-1 text-sm text-danger">{t("updates.pack.idInvalid")}</p>}
           </Field>
         )}
         <Field label={t("updates.base")} hint={t("updates.overlay.baseHint")}><PathField value={form.base} onChange={(base) => form.set({base})} placeholder="release/v1" /></Field>
@@ -239,9 +239,9 @@ function OverlayTool({kind}: {kind: OverlayKind}) {
           <>
             <Field label={t("updates.output")} hint={pack ? t("updates.pack.outputHint") : t("updates.update.outputHint")}>
               <PathField mode="file" value={output} onChange={setOutput} placeholder={suggested} />
-              {pack && isUpdateFileName(output) && <p className="mt-1 text-xs text-danger">{t("updates.pack.notUpdateName")}</p>}
+              {pack && isUpdateFileName(output) && <p className="mt-1 text-sm text-danger">{t("updates.pack.notUpdateName")}</p>}
               {!output && form.base && (
-                <button type="button" className="mt-1 text-xs text-blue hover:underline" onClick={() => setOutput(suggested)}>{t("updates.useSuggested", {path: suggested.split("/").pop() ?? suggested})}</button>
+                <button type="button" className="mt-1 text-sm text-blue hover:underline" onClick={() => setOutput(suggested)}>{t("updates.useSuggested", {path: suggested.split("/").pop() ?? suggested})}</button>
               )}
             </Field>
             <Field label={t("updates.overlay.signingKey")} hint={t("updates.overlay.signingKeyHint")}>
@@ -293,7 +293,7 @@ function InstalledPacks() {
       <header className="flex items-start gap-2 px-4 pt-3.5 pb-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("updates.installed.title")}</h3>
-          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{t("updates.installed.description")}</p>
+          <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{t("updates.installed.description")}</p>
         </div>
         <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={state.loading} onClick={load}><RefreshCw className="size-3" strokeWidth={1.75} /> {t("output.refresh")}</Button>
       </header>
@@ -306,7 +306,7 @@ function InstalledPacks() {
             {overlays.length === 0 ? <p className="text-xs text-faint-foreground">{t("updates.installed.none")}</p> : (
               <div className="space-y-0.5">
                 {overlays.map((item) => (
-                  <p key={item.name} className="flex items-center gap-2 py-0.5 text-xs">
+                  <p key={item.name} className="flex items-center gap-2 py-0.5 text-sm">
                     <Pill tone={item.role === "update" ? "success" : "neutral"}>{item.role === "update" ? t("updates.installed.update") : t("updates.installed.pack")}</Pill>
                     <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{item.name}</span>
                     <span className="shrink-0 font-mono text-xs text-faint-foreground">{formatBytes(item.size)}</span>
@@ -314,7 +314,7 @@ function InstalledPacks() {
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm">
               <span className="text-muted-foreground" title={data.preference ?? undefined}>{t("updates.installed.enabled")}</span>
               {enabled.length === 0 ? <span className="text-xs text-faint-foreground">{t("updates.installed.enabledNone")}</span>
                 : enabled.map((pack) => <Pill key={pack} tone="success">{pack}</Pill>)}
@@ -351,7 +351,7 @@ function KeygenCard() {
   const insideProject = privateKey.replaceAll("\\", "/").startsWith(`${root}/`);
   return (
     <details className="group">
-      <summary className="flex cursor-pointer items-center gap-1.5 px-1 text-xs text-muted-foreground hover:text-foreground">
+      <summary className="flex cursor-pointer items-center gap-1.5 px-1 text-sm text-muted-foreground hover:text-foreground">
         <KeyRound className="size-3" strokeWidth={1.75} /> {t("updates.keygen.toggle")}
       </summary>
       <div className="mt-2">
@@ -360,7 +360,7 @@ function KeygenCard() {
           <Field label={t("updates.keygen.private")} hint={insideProject ? undefined : t("updates.keygen.privateHint")}>
             <PathField mode="file" value={privateKey} onChange={setPrivateKey} placeholder="~/keys/first-light-private.txt" />
           </Field>
-          {insideProject && <p className="text-xs text-danger">{t("updates.keygen.inside")}</p>}
+          {insideProject && <p className="text-sm text-danger">{t("updates.keygen.inside")}</p>}
           <Field label={t("updates.keygen.public")} hint={t("updates.keygen.publicHint")}>
             <PathField mode="file" value={publicKey} onChange={setPublicKey} placeholder="keys/public-key.txt" />
           </Field>
@@ -409,7 +409,7 @@ function VerifyPackageCard() {
   return (
     <ToolCard title={t("updates.verifyPackage.title")} description={t("updates.verifyPackage.description")} taskKey="ship.verifyPackage" args={args} ready runLabel={t("updates.verifyPackage.run")}
       result={(task) => (
-        <p className={cn("text-xs", task.result?.verified ? "text-success" : "text-foreground")}>
+        <p className={cn("text-sm", task.result?.verified ? "text-success" : "text-foreground")}>
           {t("updates.verifyPackage.ok", {resources: Number(task.result?.resources ?? 0), archives: Number(task.result?.archives ?? 0), size: formatBytes(Number(task.result?.rawBytes ?? 0))})}
         </p>
       )}>

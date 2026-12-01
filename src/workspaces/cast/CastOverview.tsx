@@ -83,7 +83,7 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
           onChange={(value) => ui.set({overviewView: value})}
           options={[{value: "grid", label: "", icon: LayoutGrid, title: t("view.grid")}, {value: "list", label: "", icon: List, title: t("view.list")}]}
         />
-        <NewButton icon={UserRoundPlus} className="ml-2" onClick={onNew}>{t("action.newCharacter")}</NewButton>
+        <NewButton icon={UserRoundPlus} data-help="cast-new" className="ml-2" onClick={onNew}>{t("action.newCharacter")}</NewButton>
       </PanelHeader>
       <div ref={drop.ref} {...drop.props} className="relative min-h-0 flex-1 overflow-y-auto">
         {characters.length === 0 ? (
@@ -118,7 +118,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
       className="card group flex flex-col overflow-hidden rounded-lg text-left transition-[border-color,background-color] duration-150 hover:border-edge-hover"
     >
       <div className="flex h-11 w-full shrink-0 items-center gap-2.5 border-b border-edge px-3">
-        <IconTile tint={nameColorOf(doc)} className="text-xs font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
+        <IconTile tint={nameColorOf(doc)} className="text-sm font-semibold">{Array.from(character.displayName)[0] ?? "?"}</IconTile>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{character.displayName}</span>
           <span className="block truncate font-mono text-xs leading-[0.875rem] text-faint-foreground">@{character.alias}</span>
@@ -133,7 +133,7 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
         <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(doc)} />} />
       </div>
       <div className="flex h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3">
-        <span className="min-w-0 flex-1 truncate text-xs text-faint-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
         <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
       </div>
     </button>
@@ -144,7 +144,7 @@ function CastTable({characters, usage, portraits}: {characters: CharacterInfo[];
   const t = useT(cast);
   const rel = useProject((state) => state.rel);
   return (
-    <table className="w-full text-xs">
+    <table className="w-full text-sm">
       <thead className="sticky top-0 z-10 bg-surface text-xs text-faint-foreground">
         <tr className="hairline-b">
           <th className="w-14 py-2" />
@@ -231,7 +231,7 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
               <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(character.doc)} small />} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>
+              <span className="block truncate text-sm font-medium" style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>
               <span className="block truncate font-mono text-xs text-faint-foreground">@{character.alias}</span>
             </span>
             <span className="text-xs text-faint-foreground tabular-nums">{character.doc?.expressions.length ?? 0}</span>

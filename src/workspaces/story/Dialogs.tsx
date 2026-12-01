@@ -131,7 +131,7 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
       <DialogContent className="glass-strong max-w-[26.25rem] gap-0 border-white/10 bg-popover p-0 sm:max-w-[26.25rem]">
         <DialogHeader className="hairline-b px-5 py-4 text-left">
           <DialogTitle className="text-sm font-medium">{t("newScene.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("newScene.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("newScene.description")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-3 px-5 py-4"
@@ -157,13 +157,13 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
             </Field>
           )}
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => onOpenChange(false)} className="h-7 rounded-md px-3 text-xs text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+            <button type="button" onClick={() => onOpenChange(false)} className="h-7 rounded-md px-3 text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
               {tc("action.cancel")}
             </button>
             <button
               type="submit"
               disabled={!trimmed || invalid || exists || busy}
-              className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-40"
+              className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-40"
             >
               {busy && <Loader2 className="size-3 animate-spin" />}
               {busy ? t("newScene.creating") : t("newScene.create")}

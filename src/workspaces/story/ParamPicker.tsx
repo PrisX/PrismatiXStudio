@@ -1,3 +1,4 @@
+import {labelTitles} from "@/lib/story/new-label";
 import {useMemo, type ReactNode} from "react";
 import {Play} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -224,7 +225,9 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
           picker: {openOnFocus: true, columns: 3, footer: () => parts(t("picker.anchorHint"), defaultHint)},
         };
       case "label": {
-        const here = (doc?.facts.labels ?? []).map((label) => ({value: label.name, detail: `L${label.line}`, keywords: label.name}));
+        // A label made from a Chinese or Japanese name shows that name (lib/story/new-label.ts).
+        const titles = doc ? labelTitles(doc.model.blocks) : new Map<string, string>();
+        const here = (doc?.facts.labels ?? []).map((label) => ({value: label.name, label: titles.get(label.name), detail: `L${label.line}`, keywords: `${label.name} ${titles.get(label.name) ?? ""}`}));
         // Labels of other scenes jump there: "label scene=id" (jump/call/choice take the scene beside the label).
         const takesScene = commandSpec(block.name)?.params.some((item) => item.name === "scene") ?? false;
         const elsewhere = takesScene ? scenes.filter((item) => item.id !== scene?.id).flatMap((item) =>

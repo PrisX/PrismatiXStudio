@@ -285,8 +285,8 @@ export function StoryboardView() {
             {flash && <div key={`flash-${current}`} className="pointer-events-none absolute inset-0 bg-white" style={{animation: "px-flash 380ms ease-out forwards"}} />}
             {step && (
               <div className="pointer-events-none absolute top-2.5 left-2.5 flex max-w-[70%] flex-wrap items-center gap-1.5">
-                <span className="rounded-md bg-black/60 px-2 py-0.5 text-xs text-white/85 ring-1 ring-white/10 backdrop-blur-sm">{sceneTitle}</span>
-                {snapshot?.stage.chapter && <span className="rounded-md bg-black/60 px-2 py-0.5 text-xs text-cat-flow ring-1 ring-white/10 backdrop-blur-sm">{snapshot.stage.chapter}</span>}
+                <span className="rounded-md bg-black/60 px-2 py-0.5 text-sm text-white/85 ring-1 ring-white/10 backdrop-blur-sm">{sceneTitle}</span>
+                {snapshot?.stage.chapter && <span className="rounded-md bg-black/60 px-2 py-0.5 text-sm text-cat-flow ring-1 ring-white/10 backdrop-blur-sm">{snapshot.stage.chapter}</span>}
                 {snapshot?.stage.bgm && (
                   <span className={cn("rounded-md bg-black/60 px-2 py-0.5 font-mono text-xs text-cat-audio ring-1 ring-white/10 backdrop-blur-sm transition-opacity", bgmChanged && "ring-cat-audio/50")}>
                     ♪ {snapshot.stage.bgm}
@@ -376,7 +376,7 @@ function PlaybackSettingsButton() {
       <PopoverContent align="end" className="w-72 space-y-4 p-4">
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs text-foreground">{t("board.textSpeed")}</span>
+            <span className="text-sm text-foreground">{t("board.textSpeed")}</span>
             <span className="font-mono text-xs text-muted-foreground">
               {settings.textSpeed === 0 ? t("board.instant") : t("board.cps", {value: settings.textSpeed})}
             </span>
@@ -385,7 +385,7 @@ function PlaybackSettingsButton() {
         </div>
         <div className="space-y-2">
           <div className="flex items-baseline justify-between">
-            <span className="text-xs text-foreground">{t("board.autoWait")}</span>
+            <span className="text-sm text-foreground">{t("board.autoWait")}</span>
             <span className="font-mono text-xs text-muted-foreground">{(settings.autoWaitMs / 1000).toFixed(1)} s</span>
           </div>
           <Slider min={0} max={5000} step={100} value={[settings.autoWaitMs]} onValueChange={([value]) => update({autoWaitMs: value ?? 1200})} />

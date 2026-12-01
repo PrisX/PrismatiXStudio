@@ -140,7 +140,7 @@ function VariablesTab({catalog, write}: TabProps) {
         {variables.length === 0 ? (
           <p className="px-3 py-4 text-xs text-faint-foreground">{t("game.variables.empty")}</p>
         ) : (
-          <table className="w-full text-xs">
+          <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-faint-foreground">
                 <th className="px-2 py-2 font-medium">{t("game.variables.name")}</th>
@@ -193,7 +193,7 @@ function VariablesTab({catalog, write}: TabProps) {
             key={`${variable.path}-${variable.line}-${index}`}
             type="button"
             onClick={() => useNav.getState().show({workspace: "story", path: variable.path, line: variable.line})}
-            className="grid w-full grid-cols-[minmax(0,1fr)_5.625rem_7.5rem_5rem_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-white/[0.04]"
+            className="grid w-full grid-cols-[minmax(0,1fr)_5.625rem_7.5rem_5rem_minmax(0,1fr)] items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-white/[0.04]"
           >
             <span className="truncate font-mono text-foreground">{variable.name}</span>
             <span className="text-muted-foreground">{variable.type ?? inferType(variable.value)}</span>

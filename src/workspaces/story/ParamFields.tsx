@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {expressionLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
@@ -143,7 +143,7 @@ export function TextArea({value, onChange, mono, placeholder, rows = 3}: {value:
       onKeyDown={(event) => {
         if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) (event.target as HTMLTextAreaElement).blur();
       }}
-      className={cn("field w-full resize-y rounded-md px-2 py-1.5 text-xs leading-relaxed text-foreground outline-none", mono && "font-mono")}
+      className={cn("field w-full resize-y rounded-md px-2 py-1.5 text-sm leading-relaxed text-foreground outline-none", mono && "font-mono")}
     />
   );
 }
@@ -232,7 +232,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
               }
             }}
             placeholder={t("inspector.searchAssets")}
-            className="mb-1.5 h-7 w-full rounded-md bg-white/[0.05] px-2 text-xs outline-none placeholder:text-faint-foreground"
+            className="mb-1.5 h-7 w-full rounded-md bg-white/[0.05] px-2 text-sm outline-none placeholder:text-faint-foreground"
           />
           <div ref={list} role="listbox" className="max-h-80 overflow-y-auto overscroll-contain">
             {filtered.length === 0 && !query.trim() && <p className="py-6 text-center text-xs text-faint-foreground">{t("inspector.noAssets")}</p>}
@@ -287,7 +287,7 @@ export function AssetField({category, value, onChange}: {category: AssetCategory
                 data-active={active === filtered.length}
                 onMouseEnter={() => setActive(filtered.length)}
                 onClick={() => choose(custom)}
-                className={cn("mt-1 flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground", active === filtered.length ? "bg-white/[0.08] text-foreground" : "hover:bg-white/[0.06]")}
+                className={cn("mt-1 flex h-7 w-full items-center rounded-md px-2 text-left text-sm text-muted-foreground", active === filtered.length ? "bg-white/[0.08] text-foreground" : "hover:bg-white/[0.06]")}
               >
                 {t("inspector.custom", {value: custom})}
               </button>
@@ -433,7 +433,8 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
   return (
     <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto p-0.5">
       {shown.map((expression) => {
-        const written = expression.aliases[0] ?? expression.name;
+        // The expression's own name (what the rows show), not its first alias.
+        const written = expression.name;
         const selected = matches(expression);
         return (
           <button
@@ -444,12 +445,12 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
             className={cn("group/expr overflow-hidden rounded-md border text-left transition", selected ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
           >
             <ExpressionThumb character={character} expression={written} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center font-mono text-xs group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{written}</span>
+            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center text-sm group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{expressionLabel(t, written)}</span>
           </button>
         );
       })}
       {shown.length < expressions.length && (
-        <button type="button" onClick={() => setAll(true)} className="col-span-4 h-7 rounded-md text-xs text-blue hover:bg-white/[0.04]">
+        <button type="button" onClick={() => setAll(true)} className="col-span-4 h-7 rounded-md text-sm text-blue hover:bg-white/[0.04]">
           {t("inspector.allExpressions", {count: expressions.length})}
         </button>
       )}

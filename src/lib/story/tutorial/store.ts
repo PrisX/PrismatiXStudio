@@ -87,10 +87,27 @@ export function lessonOf(id: string | null) {
 
 let nonce = 0;
 
+/** The scene the author was in before a lesson opened the practice scene. */
+let returnTo: string | null = null;
+
+/** The scene the Story editor shows now (the last one it opened in this project). */
+function currentStoryPath(): string | null {
+  const root = useProject.getState().root;
+  if (!root) return null;
+  try {
+    return localStorage.getItem(`prismatix.story.last:${root}`);
+  } catch {
+    return null;
+  }
+}
+
 /** The practice scene, made if needed, opened in the editor, and the lesson started. */
 export async function beginLesson(id: string, step = 0) {
   try {
+    const before = currentStoryPath();
     const practice = await ensurePractice(useTutorial.getState().practice, t(tutorial, "practice.title"), t(tutorial, "practice.header"));
+    // Closing the tutorial goes back to the scene the author was writing.
+    if (before && before.toLowerCase() !== practice.path.toLowerCase()) returnTo = before;
     useTutorial.getState().setPractice(practice);
     useNav.getState().show({workspace: "story", path: practice.path});
     useTutorial.getState().startLesson(id, step);
@@ -111,6 +128,12 @@ export const useTutorial = create<TutorialState>((set, get) => ({
   },
   hide() {
     set({open: false});
+    const practice = get().practice;
+    const current = currentStoryPath();
+    if (returnTo && practice && current?.toLowerCase() === practice.path.toLowerCase()) {
+      useNav.getState().show({workspace: "story", path: returnTo});
+    }
+    returnTo = null;
   },
   home() {
     set({view: "home"});

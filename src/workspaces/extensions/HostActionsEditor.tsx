@@ -44,7 +44,7 @@ export function HostActionsEditor({extensionActionIds}: {extensionActionIds: Rea
           <TextButton icon={Braces} onClick={() => setJson((value) => !value)} className={cn(json && "bg-white/[0.08] text-foreground")}>{json ? t("host.form") : "JSON"}</TextButton>
           <TextButton icon={Plus} tone="primary" onClick={add}>{t("host.add")}</TextButton>
         </div>
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("host.description")}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("host.description")}</p>
         <Callout>{t("host.note")}</Callout>
       </div>
 
@@ -89,7 +89,7 @@ export function HostActionsEditor({extensionActionIds}: {extensionActionIds: Rea
                             onCommit={(type) => type && setParameter({type: type as HostParameterType})}
                             className="font-mono"
                           />
-                          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
                             <Switch checked={parameter.required === true} onCheckedChange={(required) => setParameter({required})} className="scale-90" />
                             {t("host.required")}
                           </label>

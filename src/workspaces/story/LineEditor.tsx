@@ -1,3 +1,4 @@
+import {keyTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {Bold, Gauge, Hourglass, Italic, Palette, Type, Zap} from "lucide-react";
@@ -24,7 +25,7 @@ import {setActiveLineHandle, useActiveLine, type ActiveLineHandle} from "./activ
 import {menuKey} from "./InsertMenu";
 import {MarkupOverlay, TriggerOverlay} from "./Markup";
 import {SpeakerMenu, speakerMenuChoice, speakerMenuMove, speakerMenuNumber} from "./SpeakerPicker";
-import {unquote} from "./media";
+import {unquote, useSpeakerLook} from "./media";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 
 // One line of prose being written: a transparent textarea over the same text
@@ -395,13 +396,19 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       return;
     }
     // "@" or "/" starting an empty line opens its list; the character stays in the text.
-    if ((event.key === "@" || event.key === "/") && empty && !mod && !event.altKey) {
+    const trigger = keyTrigger(event.key);
+    if (trigger && empty && !mod && !event.altKey) {
       if (mode === "block") {
         handled();
-        replaceWithDraft(event.key);
+        replaceWithDraft(trigger);
         return;
       }
-      if (event.key === "@") {
+      if (trigger === "/" && event.key !== "/") {
+        handled();
+        setText("/", [1, 1]);
+        return;
+      }
+      if (trigger === "@") {
         handled();
         useEditor.setState({speakerMenu: "draft", speakerActive: 0});
         setText("@", [1, 1]);
@@ -569,6 +576,18 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     pasteText(pasted);
   };
 
+  /** Opens the list a trigger asks for; true when it did (the text is then set here). */
+  const openTrigger = (trigger: LineTrigger | null): boolean => {
+    if (!trigger) return false;
+    if (mode === "block") {
+      replaceWithDraft(trigger);
+      return true;
+    }
+    if (trigger === "@") useEditor.setState({speakerMenu: "draft", speakerActive: 0});
+    setText(trigger, [1, 1]);
+    return true;
+  };
+
   const showToolbar = (focused || toolbarHold) && selection[0] !== selection[1];
   const recent = useMemo(() => (focused ? speakersNear().slice(0, 5) : []), [focused]);
   const speakerMenu = useEditor((state) => (mode === "draft" ? state.speakerMenu : null));
@@ -597,9 +616,22 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         data-line-editor=""
         data-tour="story-line"
         onChange={(event) => {
+          // An input method's "＠" or "／" (or "@", "/") on an empty line opens its list, like the key does.
+          if (openTrigger(typedTrigger(localRef.current, event.target.value, (event.nativeEvent as InputEvent).isComposing === true))) return;
           lastSelection.current = [event.target.selectionStart, event.target.selectionEnd];
           setText(event.target.value);
           setSelection([event.target.selectionStart, event.target.selectionEnd]);
+        }}
+        onCompositionEnd={(event) => {
+          // Chrome sends the committed text's input before compositionend: look again now.
+          const value = event.currentTarget.value;
+          const before = value === localRef.current ? "" : localRef.current;
+          const trigger = value.length === 1 ? typedTrigger(before, value) : null;
+          if (!trigger) return;
+          // The composed character is not text to keep: the list starts from an empty line.
+          localRef.current = "";
+          setLocal("");
+          openTrigger(trigger);
         }}
         onKeyDown={handleKey}
         onFocus={() => setFocused(true)}
@@ -627,13 +659,12 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
       )}
       {focused && recent.length > 0 && !trigger && (
-        <p className="pointer-events-none absolute top-full right-0 z-10 mt-0.5 flex items-center gap-2 font-mono text-xs text-faint-foreground">
-          {recent.map((name, at) => (
-            <span key={name}>Alt+{at + 1} <span className="font-sans">{unquote(name)}</span></span>
-          ))}
-          <span>Alt+0 {t("block.narration")}</span>
+        // In its own space under the line (never drawn over the next row), with the names the author sees.
+        <p className="pointer-events-none mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pb-0.5 text-meta text-faint-foreground">
+          {recent.map((name, at) => <RecentKey key={name} name={name} number={at + 1} />)}
+          <span><kbd className="font-mono">Alt+0</kbd> {t("block.narration")}</span>
           {(mode === "block" ? lineSpeaker(index, sub) !== null : draftSpeaker !== null) && (
-            <span>Alt+E <span className="font-sans">{t("inspector.expression")}</span> Alt+A <span className="font-sans">{t("inspector.act")}</span></span>
+            <span><kbd className="font-mono">Alt+E</kbd> {t("inspector.expression")} · <kbd className="font-mono">Alt+A</kbd> {t("inspector.act")}</span>
           )}
         </p>
       )}
@@ -760,14 +791,14 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
           <button
             type="button"
             onClick={act(() => onStyle("color", color))}
-            className="h-7 w-full rounded-md bg-primary text-xs font-medium text-primary-foreground"
+            className="h-7 w-full rounded-md bg-primary text-sm font-medium text-primary-foreground"
           >
             {t("markup.apply")}
           </button>
         </div>,
       )}
       {popover("ruby",
-        <button type="button" title={t("markup.ruby")} className="flex h-7 items-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
+        <button type="button" title={t("markup.ruby")} className="flex h-7 items-center rounded-md px-1.5 text-sm text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
           <ruby>字<rt className="text-meta">じ</rt></ruby>
         </button>,
         <form
@@ -786,9 +817,9 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
             value={reading}
             onChange={(event) => setReading(event.target.value)}
             placeholder={t("markup.rubyReading")}
-            className="field h-7 min-w-0 flex-1 rounded-md px-2 text-xs outline-none"
+            className="field h-7 min-w-0 flex-1 rounded-md px-2 text-sm outline-none"
           />
-          <button type="submit" className="h-7 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground">{t("markup.apply")}</button>
+          <button type="submit" className="h-7 rounded-md bg-primary px-2 text-sm font-medium text-primary-foreground">{t("markup.apply")}</button>
         </form>,
       )}
       <span className="mx-0.5 h-4 w-px bg-white/10" />
@@ -813,4 +844,10 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
 /** Flushes and closes any in-place editor (for actions started outside the editor). */
 export function finishEditing() {
   flushEdits();
+}
+
+/** "Alt+1 白音": a recent speaker's key, with the name the author sees (not the script alias). */
+function RecentKey({name, number}: {name: string; number: number}) {
+  const look = useSpeakerLook(name);
+  return <span><kbd className="font-mono">Alt+{number}</kbd> {look.label || unquote(name)}</span>;
 }

@@ -173,7 +173,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
             {entry.registered ? (
               <Pill tone="success"><Link2 className="size-3" />{t("ext.registered")}</Pill>
             ) : (
-              <button type="button" onClick={register} className="inline-flex h-[1.125rem] items-center gap-1 rounded-full bg-warning/12 px-1.5 text-xs font-medium text-warning hover:bg-warning/20">
+              <button type="button" onClick={register} className="inline-flex h-[1.125rem] items-center gap-1 rounded-full bg-warning/12 px-1.5 text-sm font-medium text-warning hover:bg-warning/20">
                 <Unlink className="size-3" />{t("ext.notRegistered")}
               </button>
             )}
@@ -213,10 +213,10 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         </DropdownMenu>
       </header>
       {!entry.registered && (
-        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-xs text-warning">{t("ext.notRegistered.hint")}</div>
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-4 py-1.5 text-sm text-warning">{t("ext.notRegistered.hint")}</div>
       )}
       {installedPackage && (
-        <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-xs text-blue">{tp("ext.package.hint")}</div>
+        <div className="shrink-0 border-b border-blue/15 bg-blue/[0.05] px-4 py-1.5 text-sm text-blue">{tp("ext.package.hint")}</div>
       )}
       {entry.registered && <UserFilesSection manifestRel={entry.rel} />}
       <ExportDialog open={exporting} onOpenChange={setExporting} manifestPath={entry.path} manifestRel={entry.rel} extensionId={manifest.id} />
@@ -366,7 +366,7 @@ function Declarations({manifest, issues, stories, scriptText, selected, onSelect
 function ListHeading({label, hint, onAdd, addLabel}: {label: string; hint: string; onAdd(): void; addLabel: string}) {
   return (
     <div className="flex items-center gap-1 px-2 pt-2 pb-1" title={hint}>
-      <span className="flex-1 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="flex-1 text-sm font-medium text-muted-foreground">{label}</span>
       <button type="button" aria-label={addLabel} title={addLabel} onClick={onAdd} className="inline-flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.08] hover:text-foreground">
         <Plus className="size-3" />
       </button>
@@ -446,7 +446,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 px-2 text-xs"
+          className="h-6 px-2 text-sm"
           disabled={checking}
           title={t("script.check.hint")}
           onClick={() => void checkProject()}
@@ -456,7 +456,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
         {active && <OpenExternalButton path={active} />}
       </div>
       {missing.length > 0 && active === entry.entryPath && (
-        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-xs text-warning">
+        <div className="shrink-0 border-b border-warning/15 bg-warning/[0.05] px-3 py-1.5 text-sm text-warning">
           {t("script.missingHandlers", {ids: missing.map((item) => item.id).join(", ")})}
         </div>
       )}
@@ -467,7 +467,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
               <button
                 type="button"
                 onClick={() => reveal(item)}
-                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-xs hover:bg-white/[0.04]"
+                className="flex w-full items-baseline gap-2 px-3 py-0.5 text-left text-sm hover:bg-white/[0.04]"
               >
                 <CircleAlert className={cn("size-3 shrink-0 self-center", item.severity === "error" ? "text-danger" : "text-warning")} strokeWidth={1.75} />
                 <span className="shrink-0 font-mono text-faint-foreground">
@@ -589,7 +589,7 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
         <StudioBlock manifest={manifest} scripts={scripts.filter((option) => option.value.endsWith(".js"))} fieldIssues={fieldIssues} set={set} />
         <Block title={t("manifest.problems")}>
           {issues.length === 0 ? (
-            <p className="flex items-center gap-1.5 text-xs text-success"><Check className="size-3.5" /> {t("manifest.noProblems")}</p>
+            <p className="flex items-center gap-1.5 text-sm text-success"><Check className="size-3.5" /> {t("manifest.noProblems")}</p>
           ) : (
             <div className="space-y-1">
               {issues.map((issue, index) => (

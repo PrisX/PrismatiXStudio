@@ -361,3 +361,20 @@ export function faceTarget(stem: string): string | undefined {
 export function newCharacterDocument(alias: string, displayName: string): CharacterDocument {
   return {format: "PrismatiXCharacter", schemaRevision: 1, revision: 1, displayName, aliases: [alias], expressions: []};
 }
+
+/**
+ * The script name a new character gets without the author typing one: the
+ * name's ASCII form when it has one ("Hikari" → "hikari"), else `char1`,
+ * `char2`… (the first free). Every alias here is one the engine accepts
+ * today; names in any script come with the engine's next language revision.
+ */
+export function autoAlias(name: string, taken: ReadonlySet<string>): string {
+  const lowerTaken = new Set([...taken].map((item) => item.toLowerCase()));
+  const ascii = /[A-Za-z]/u.test(name) ? slugify(name)?.replace(/^[^A-Za-z]+/u, "").replace(/\./gu, "-").slice(0, 64).toLowerCase() : undefined;
+  if (ascii && newAliasPattern.test(ascii) && !lowerTaken.has(ascii)) return ascii;
+  const base = ascii && newAliasPattern.test(ascii) ? ascii : "char";
+  for (let number = 1; ; number += 1) {
+    const candidate = `${base}${number}`;
+    if (!lowerTaken.has(candidate)) return candidate;
+  }
+}

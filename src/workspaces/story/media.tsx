@@ -54,7 +54,7 @@ export function Avatar({name, character, expression, size = 20, className}: {
       {src && !src.endsWith(".pxportrait") ? (
         <img src={fileUrl(src)} alt="" draggable={false} loading="lazy" className="size-full object-cover object-[50%_12%] [image-rendering:auto]" style={{transform: "scale(1.9)", transformOrigin: "50% 18%"}} />
       ) : (
-        <span className="text-xs font-medium" style={{color: color ?? "var(--muted-foreground)", fontSize: Math.max(12, size * 0.45)}}>
+        <span className="text-sm font-medium" style={{color: color ?? "var(--muted-foreground)", fontSize: Math.max(12, size * 0.45)}}>
           {[...label][0] ?? "?"}
         </span>
       )}

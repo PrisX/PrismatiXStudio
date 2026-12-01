@@ -222,14 +222,14 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
       <DialogContent className="glass-strong flex max-h-[86vh] max-w-3xl flex-col gap-3 border-white/10 bg-popover p-5 sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("bulk.title", {name: doc.displayName})}</DialogTitle>
-          <DialogDescription className="text-xs">{t("bulk.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("bulk.description")}</DialogDescription>
         </DialogHeader>
         <div ref={drop.ref} {...drop.props} className="relative flex min-h-0 flex-1 flex-col">
           {rows.length === 0 ? (
             <button
               type="button"
               onClick={() => void choose()}
-              className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 text-xs text-muted-foreground transition-colors hover:border-white/30 hover:text-foreground"
+              className="flex h-48 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 text-sm text-muted-foreground transition-colors hover:border-white/30 hover:text-foreground"
             >
               <FilePlus2 className="size-5" strokeWidth={1.5} />
               <span>{t("bulk.dropOrChoose")}</span>
@@ -237,7 +237,7 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
             </button>
           ) : (
             <div className="well min-h-0 flex-1 overflow-y-auto rounded-md">
-              <table className="w-full text-xs">
+              <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-popover text-xs text-faint-foreground">
                   <tr className="hairline-b">
                     <th className="w-8 py-1.5 pl-2 text-left font-normal">
@@ -293,9 +293,9 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
         </div>
         {input.element}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <span className="text-xs text-muted-foreground">{t("bulk.folder")}</span>
+          <span className="text-sm text-muted-foreground">{t("bulk.folder")}</span>
           <input value={folder} onChange={(event) => setFolder(event.target.value)} className={cn(inputClass, "font-mono")} spellCheck={false} />
-          <span className="text-xs text-muted-foreground">{t("bulk.whenExists")}</span>
+          <span className="text-sm text-muted-foreground">{t("bulk.whenExists")}</span>
           <Segmented<Conflict> value={conflict} onChange={setConflict} className="w-fit" options={[
             {value: "replace", label: t("bulk.conflict.replace")},
             {value: "both", label: t("bulk.conflict.both")},

@@ -141,7 +141,7 @@ function WhatsNewDialog({onClosed}: {onClosed(): void}) {
             <button
               type="button"
               onClick={() => void shell.openUrl(notesPage).catch((error: unknown) => console.error("PrismatiX Studio: could not open", notesPage, error))}
-              className="flex items-center gap-1 text-xs text-blue hover:underline"
+              className="flex items-center gap-1 text-sm text-blue hover:underline"
             >
               {t("notes.full")} <ArrowUpRight className="size-3" />
             </button>

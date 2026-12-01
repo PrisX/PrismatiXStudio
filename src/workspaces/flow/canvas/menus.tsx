@@ -52,7 +52,7 @@ function Item({icon: Icon, label, shortcut, onSelect, danger, disabled}: {
       disabled={disabled}
       // After the menu has closed and given focus back, so a dialog or an inline field can take it.
       onSelect={() => requestAnimationFrame(onSelect)}
-      className={cn("gap-2 text-xs", danger && "text-danger focus:text-danger [&_svg:not([class*='text-'])]:text-danger")}
+      className={cn("gap-2 text-sm", danger && "text-danger focus:text-danger [&_svg:not([class*='text-'])]:text-danger")}
     >
       {Icon ? <Icon className="size-3.5" strokeWidth={1.75} /> : <span className="size-3.5" />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -104,7 +104,7 @@ function SceneMenu({graph, ids, ops}: {graph: FlowGraph; ids: string[]; ops: Can
       {index && <Item icon={Copy} label={t("menu.copy")} shortcut="mod+c" onSelect={() => ops.copy(ids)} />}
       {index && (
         <ContextMenuSub>
-          <ContextMenuSubTrigger className="gap-2 text-xs">
+          <ContextMenuSubTrigger className="gap-2 text-sm">
             <FolderInput className="size-3.5" strokeWidth={1.75} />{t("menu.moveTo")}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent className="glass-strong max-h-72 w-52 overflow-y-auto border-white/10">

@@ -89,7 +89,7 @@ export function ConditionInput({value, onCommit, placeholder, className}: {
         />
         {error && <CircleAlert className="absolute top-2 right-2 size-3 text-danger" />}
       </div>
-      {error && <p className="mt-0.5 text-xs text-danger">{t("player.condition.error", {reason: error})}</p>}
+      {error && <p className="mt-0.5 text-sm text-danger">{t("player.condition.error", {reason: error})}</p>}
     </div>
   );
 }

@@ -25,7 +25,7 @@ function TaskRow({work, locale}: {work: FinishedWork; locale: string}) {
     <li className="flex items-center gap-2 px-3 py-1.5" title={work.detail}>
       <Icon className={cn("size-3.5 shrink-0", work.outcome === "success" ? "text-success" : work.outcome === "failed" ? "text-danger" : "text-muted-foreground")} strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate text-sm text-foreground">{workLabel(work.kind)}</span>
-      {work.project && <span className="max-w-28 truncate text-xs text-muted-foreground">{work.project}</span>}
+      {work.project && <span className="max-w-28 truncate text-sm text-muted-foreground">{work.project}</span>}
       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{time(work.endedAt, locale)}</span>
     </li>
   );
@@ -44,7 +44,7 @@ function MessageRow({message, locale}: {message: LoggedMessage; locale: string})
       </div>
       {message.details && (
         <>
-          <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="mt-0.5 ml-5.5 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="mt-0.5 ml-5.5 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
             {t("messages.details")}
           </button>
@@ -76,7 +76,7 @@ export function ActivityPopover() {
       </PopoverTrigger>
       <PopoverContent align="end" side="top" className="glass-strong w-96 border-white/10 bg-popover p-0">
         <section className="border-b border-edge py-2">
-          <h2 className="px-3 pb-1 text-xs font-medium text-muted-foreground">{t("tasks.history")}</h2>
+          <h2 className="px-3 pb-1 text-sm font-medium text-muted-foreground">{t("tasks.history")}</h2>
           {running.length === 0 && history.length === 0 ? (
             <p className="px-3 py-1.5 text-sm text-muted-foreground">{t("tasks.empty")}</p>
           ) : (
@@ -93,9 +93,9 @@ export function ActivityPopover() {
         </section>
         <section className="py-2">
           <div className="flex items-center px-3 pb-1">
-            <h2 className="flex-1 text-xs font-medium text-muted-foreground">{t("messages.title")}</h2>
+            <h2 className="flex-1 text-sm font-medium text-muted-foreground">{t("messages.title")}</h2>
             {messages.length > 0 && (
-              <button type="button" onClick={() => useMessagesLog.setState({messages: [], unseen: 0})} className="text-xs text-muted-foreground hover:text-foreground">{t("messages.clear")}</button>
+              <button type="button" onClick={() => useMessagesLog.setState({messages: [], unseen: 0})} className="text-sm text-muted-foreground hover:text-foreground">{t("messages.clear")}</button>
             )}
           </div>
           {messages.length === 0 ? <p className="px-3 py-1.5 text-sm text-muted-foreground">{t("messages.empty")}</p> : (

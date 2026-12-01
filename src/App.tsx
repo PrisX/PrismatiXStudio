@@ -1,10 +1,11 @@
 import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from "react";
-import {BookOpen, Bug, CircleArrowUp, Compass, Database, Gift, GraduationCap, Info, Keyboard, Languages, LayoutGrid, Library, Loader2, Maximize, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {Archive, ArchiveRestore, Lightbulb, BookOpen, Bug, CircleArrowUp, Compass, Database, Gift, GraduationCap, Info, Keyboard, Languages, LayoutGrid, Library, Loader2, Maximize, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {cn} from "@/lib/utils";
 import {TooltipProvider} from "@/components/ui/tooltip";
-import {t as translate, useT} from "@/lib/i18n";
+import {t as translate, useLocale, useT} from "@/lib/i18n";
+import {helpTasks} from "@/lib/help-tasks";
 import {settingsHealth} from "@/lib/settings";
 import {common} from "@/lib/i18n/messages/common";
 import {help} from "@/lib/i18n/messages/help";
@@ -71,6 +72,7 @@ function AppCommands() {
   const tt = useT(tutorial);
   const tu = useT(updateMessages);
   const ta = useT(appBasics);
+  const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root);
   const mode = useWorkspaceMode((state) => state.mode);
   // First project ever opened: offer the tour once, without getting in the way
@@ -100,6 +102,21 @@ function AppCommands() {
     return () => clearTimeout(timer);
   }, [tourTurn, th]);
   useRegisterCommands(() => [
+    {id: "help.howto", title: ta("howto.menu"), icon: Lightbulb, keywords: "help how 說明 怎麼 教學 幫助", group: t("palette.group.general"),
+      run: () => openAppDialog("howto")},
+    // Each How do I…? task, found in the palette in either language.
+    ...helpTasks.map((task) => ({
+      id: `help.task.${task.id}`,
+      title: `${ta("howto.prefix")}${locale === "en" ? task.en.title : task.zh.title}`,
+      keywords: `${task.zh.title} ${task.en.title} ${task.keywords}`,
+      icon: Lightbulb,
+      group: ta("howto.title"),
+      run: () => void import("@/components/shell/HowTo").then((module) => module.runHelpTask(task)),
+    })),
+    {id: "project.backup", title: ta("backup.menu"), icon: Archive, keywords: "backup zip 備份 備份專案 保存", group: t("palette.group.general"),
+      enabled: () => root !== null, run: () => openAppDialog("backup")},
+    {id: "project.restore", title: ta("restore.menu"), icon: ArchiveRestore, keywords: "restore backup zip 還原 備份", group: t("palette.group.general"),
+      run: () => openAppDialog("restore")},
     {id: "help.shortcuts", title: th("shortcuts"), icon: Keyboard, shortcut: "f1", allowInInput: true, group: t("palette.group.general"),
       run: () => useHelp.getState().setCheatsheetOpen(true)},
     {id: "help.shortcuts.question", title: th("shortcuts"), shortcut: "shift+?", hidden: true, group: t("palette.group.general"),
@@ -167,7 +184,7 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, tl, tt, tu, ta, root, mode]);
+  ], [t, th, tl, tt, tu, ta, root, mode, locale]);
   return null;
 }
 

@@ -94,7 +94,8 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
     <div ref={ref} className={cn("relative flex items-center justify-center overflow-hidden", className)}>
       <style>{keyframes}</style>
       {scale > 0 && (
-        <div className="relative shrink-0 overflow-hidden bg-black" style={{width: width * scale, height: height * scale}}>
+        // No background yet: a neutral backdrop (never black, never a logo), so a character reads against it.
+        <div className={cn("relative shrink-0 overflow-hidden", state.background ? "bg-black" : "bg-[linear-gradient(160deg,#2b2e37_0%,#1c1e25_55%,#121318_100%)]")} style={{width: width * scale, height: height * scale}}>
           <div
             className="absolute top-0 left-0 origin-top-left"
             style={{

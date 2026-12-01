@@ -1,3 +1,8 @@
+import {planNewLabel} from "@/lib/story/new-label";
+import {
+  blockOfLine, initialBlock, isPassiveRow, navPinned, panelsKey, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
+  type PanelChoice, type SavedPlace, type SizeClass,
+} from "@/lib/story/layout";
 import {create} from "zustand";
 import {toast} from "sonner";
 import {t as translate} from "@/lib/i18n";
@@ -91,19 +96,24 @@ interface EditorState {
   mode: "blocks" | "source";
   find: {open: boolean; replace: boolean; scope: "scene" | "all"; nonce: number};
   jumpOpen: boolean;
-  navOpen: boolean;
-  inspectorOpen: boolean;
+  /** The workspace's size class (set by the workspace as it resizes). */
+  size: SizeClass;
+  /** What the author chose for the side panels, per size class. */
+  panels: PanelChoice;
+  /** The scene list open as an overlay over the rail. */
+  navOverlay: boolean;
+  /** Compact: the Details sheet is open. */
+  sheet: boolean;
   scroll: {index: number; nonce: number; align: "auto" | "center" | "start"} | null;
   /** Source mode: a line to reveal (1-based). */
   sourceReveal: {line: number; nonce: number} | null;
 }
 
-function readPanels(): {navOpen: boolean; inspectorOpen: boolean} {
+function readPanels(): PanelChoice {
   try {
-    const value = JSON.parse(localStorage.getItem("prismatix.story.panels") ?? "{}") as {nav?: boolean; inspector?: boolean};
-    return {navOpen: value.nav ?? true, inspectorOpen: value.inspector ?? true};
+    return readPanelChoice(localStorage.getItem(panelsKey));
   } catch {
-    return {navOpen: true, inspectorOpen: true};
+    return readPanelChoice(null);
   }
 }
 
@@ -122,19 +132,51 @@ export const useEditor = create<EditorState>(() => ({
   mode: "blocks",
   find: {open: false, replace: false, scope: "scene", nonce: 0},
   jumpOpen: false,
-  ...readPanels(),
+  size: "regular",
+  panels: readPanels(),
+  navOverlay: false,
+  sheet: false,
   scroll: null,
   sourceReveal: null,
 }));
 
 useEditor.subscribe((state, previous) => {
-  if (state.navOpen === previous.navOpen && state.inspectorOpen === previous.inspectorOpen) return;
+  if (state.panels === previous.panels) return;
   try {
-    localStorage.setItem("prismatix.story.panels", JSON.stringify({nav: state.navOpen, inspector: state.inspectorOpen}));
+    localStorage.setItem(panelsKey, JSON.stringify(state.panels));
   } catch {
     // Not persisted; the panels still toggle for this session.
   }
 });
+
+/** The scene list is pinned as a panel at this size (else a rail opening an overlay). */
+export function navIsPinned(state: Pick<EditorState, "panels" | "size"> = useEditor.getState()): boolean {
+  return navPinned(state.panels, state.size);
+}
+
+/** The right column (compact: the floating stage) shows at this size. */
+export function rightIsShown(state: Pick<EditorState, "panels" | "size"> = useEditor.getState()): boolean {
+  return rightShown(state.panels, state.size);
+}
+
+/** Ctrl+B: unpin a pinned scene list, else open or close it as an overlay. */
+export function toggleNavigator() {
+  const state = useEditor.getState();
+  if (navIsPinned(state)) useEditor.setState({panels: withChoice(state.panels, "nav", state.size, false), navOverlay: false});
+  else useEditor.setState({navOverlay: !state.navOverlay});
+}
+
+export function setNavPinned(pinned: boolean) {
+  const state = useEditor.getState();
+  if (state.size === "compact") return;
+  useEditor.setState({panels: withChoice(state.panels, "nav", state.size, pinned), navOverlay: false});
+}
+
+/** Shows or hides the right column (compact: the floating stage), remembered for this size class. */
+export function toggleRightColumn() {
+  const state = useEditor.getState();
+  useEditor.setState({panels: withChoice(state.panels, "right", state.size, !rightIsShown(state))});
+}
 
 let nonce = 0;
 const next = () => (nonce += 1);
@@ -296,7 +338,10 @@ export function select(index: number, options: {extend?: boolean; scroll?: boole
   if (count === 0) return;
   flushEdits();
   const settled = settle(index) ?? index;
-  const clamped = Math.max(0, Math.min(settled, blocks().length - 1));
+  const before = useEditor.getState().focus;
+  const near = Math.max(0, Math.min(settled, blocks().length - 1));
+  // The ids marker and template comments are drawn, never selected.
+  const clamped = Math.max(0, selectableNear(blocks(), near, near < before ? -1 : 1));
   useEditor.setState((state) => ({
     focus: clamped,
     anchor: options.extend ? state.anchor : clamped,
@@ -329,7 +374,8 @@ export function moveFocus(delta: number, extend = false) {
   let remaining = Math.abs(delta);
   while (remaining > 0) {
     let target = index + step;
-    if (!extend) while (target >= 0 && target < list.length && list[target]!.kind === "blank") target += step;
+    if (!extend) while (target >= 0 && target < list.length && (list[target]!.kind === "blank" || isPassiveRow(list[target]))) target += step;
+    else while (target >= 0 && target < list.length && isPassiveRow(list[target])) target += step;
     if (target < 0 || target >= list.length) break;
     index = target;
     remaining -= 1;
@@ -1523,6 +1569,11 @@ export function revealLine(line: number, options: {edit?: boolean} = {}) {
     useEditor.setState({sourceReveal: {line, nonce: next()}, anchor: index, focus: index});
     return;
   }
+  if (options.edit && blocks()[index]?.kind === "command") {
+    select(index, {align: "center"});
+    startEdit(index);
+    return;
+  }
   if (options.edit && isTextBlock(blocks()[index])) {
     const block = blocks()[index]!;
     if (block.kind === "speaker") {
@@ -1561,7 +1612,46 @@ export function resetForPath(path: string | null) {
   const state = useEditor.getState();
   if (state.path === path) return;
   unfinished = null;
+  placedPath = null;
   useEditor.setState({path, anchor: 0, focus: 0, editing: null, draft: null, menuOpen: false, picker: null, extras: null, scroll: null});
+}
+
+// Where a scene opens: the line last worked on (and the scroll), else the first dialogue line. ----
+
+let placedPath: string | null = null;
+
+function readStoredPlace(path: string): SavedPlace | null {
+  try {
+    return readPlace(localStorage.getItem(placeKey(path)));
+  } catch {
+    return null;
+  }
+}
+
+/** Once per opened scene, after its text is bound: selects the opening line and scrolls to where the author was. */
+export function placeOpenedScene(path: string): {focus: number; top: number} | null {
+  if (!doc || doc.path !== path) return null;
+  if (useEditor.getState().path !== path) resetForPath(path);
+  if (placedPath === path) return null;
+  placedPath = path;
+  const saved = readStoredPlace(path);
+  const focus = initialBlock(doc.model.blocks, doc.starts, saved?.line ?? null);
+  useEditor.setState({anchor: focus, focus});
+  // A scene opened for the first time starts at its top (the first dialogue line is near it).
+  const top = saved ? Math.min(blockOfLine(doc.starts, saved.top), doc.model.blocks.length - 1) : 0;
+  return {focus, top};
+}
+
+/** Remembers the focused line and the first line in view (Story reopens there). */
+export function rememberPlace(path: string, focus: number, topBlock: number) {
+  if (!doc || doc.path !== path || placedPath !== path) return;
+  const line = (doc.starts[focus] ?? 0) + 1;
+  const top = (doc.starts[Math.max(0, topBlock)] ?? 0) + 1;
+  try {
+    localStorage.setItem(placeKey(path), JSON.stringify({line, top} satisfies SavedPlace));
+  } catch {
+    // Only a convenience.
+  }
 }
 
 /** Gives keyboard focus back to the line being written or edited. */
@@ -1570,6 +1660,27 @@ export function refocusEditor() {
   if (draft) useEditor.setState({draft: {...draft, nonce: next()}});
   else if (editing) useEditor.setState({editing: {...editing, nonce: next()}});
   else focusSurface();
+}
+
+/**
+ * "+ New label" in a choice option's target: the label after the choice with
+ * a placeholder line and a jump back, the option pointing at it, all as one
+ * undo step; then the placeholder line is selected for writing over
+ * (lib/story/new-label.ts).
+ */
+export function newLabelForOption(choiceIndex: number, sub: number, typed: string, placeholder: string): boolean {
+  if (!doc || !typed.trim()) return false;
+  const plan = planNewLabel(doc.model, choiceIndex, sub, typed, placeholder);
+  if (!plan) return false;
+  useEditor.setState({editing: null, picker: null, extras: null});
+  if (!writeText(plan.text)) return false;
+  requestAnimationFrame(() => {
+    const index = blockIndexAtLine(plan.focusLine - 1);
+    if (index < 0) return;
+    useEditor.setState({anchor: index, focus: index});
+    startEdit(index, {kind: "text"}, "all");
+  });
+  return true;
 }
 
 /** Replaces the whole text (find/replace, source edits) with undo. */

@@ -31,7 +31,7 @@ function ActionButton({icon: Icon, children, onClick, primary, disabled}: {icon:
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs disabled:pointer-events-none disabled:opacity-40",
+        "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm disabled:pointer-events-none disabled:opacity-40",
         primary ? "bg-primary font-medium text-primary-foreground hover:opacity-90" : "bg-white/[0.07] text-foreground hover:bg-white/[0.11]",
       )}
     >
@@ -43,7 +43,7 @@ function ActionButton({icon: Icon, children, onClick, primary, disabled}: {icon:
 function SectionTitle({children, hint}: {children: React.ReactNode; hint?: React.ReactNode}) {
   return (
     <div className="mb-2 space-y-0.5">
-      <h3 className="text-xs font-medium text-muted-foreground">{children}</h3>
+      <h3 className="text-sm font-medium text-muted-foreground">{children}</h3>
       {hint && <p className="text-xs leading-snug text-faint-foreground">{hint}</p>}
     </div>
   );
@@ -114,7 +114,7 @@ function SplashEditor({index, splash}: {index: number; splash: SplashEntry}) {
           <Trash2 className="size-3.5" strokeWidth={1.75} />
         </button>
       </div>
-      {!route && <p className="flex items-center gap-1.5 text-xs text-danger"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("node.splash.unregistered")}</p>}
+      {!route && <p className="flex items-center gap-1.5 text-sm text-danger"><AlertTriangle className="size-3" strokeWidth={1.75} />{t("node.splash.unregistered")}</p>}
       <Field label={t("inspector.minimumDuration")}>
         <NumberInput value={typeof splash.minimumDuration === "number" ? splash.minimumDuration : 2} min={0} step={0.5} unit="s" onCommit={(value) => void editSplash(index, {minimumDuration: value})} />
       </Field>
@@ -181,7 +181,7 @@ function ScreenInspector({node}: {node: Extract<FlowNode, {kind: "screen"}>}) {
         <Field label={t("inspector.route")}><div className="selectable truncate font-mono text-xs text-foreground">{screen.route}</div></Field>
         {screen.source && <Field label={t("inspector.file")}><div className="truncate font-mono text-xs text-faint-foreground" title={screen.source}>{screen.source}</div></Field>}
         {node.start && <p className="text-xs leading-snug text-faint-foreground">{t("inspector.isStart")}</p>}
-        {note && <p className="rounded-md border border-edge bg-white/[0.02] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">{note}</p>}
+        {note && <p className="rounded-md border border-edge bg-white/[0.02] px-2.5 py-2 text-sm leading-relaxed text-muted-foreground">{note}</p>}
         <div className="flex flex-wrap gap-1.5 pt-1">
           {screen.status !== "stock" && screen.status !== "missing" && <ActionButton icon={ExternalLink} primary onClick={() => openScreen(screen.route)}>{t("inspector.openScreens")}</ActionButton>}
           {(screen.status === "code" || screen.status === "canonical") && <ActionButton icon={ArrowRightLeft} primary onClick={() => void convertToStudio(screen.route)}>{t("node.screen.convert")}</ActionButton>}
@@ -214,7 +214,7 @@ function ButtonsSection({node}: {node: Extract<FlowNode, {kind: "screen"}>}) {
           const row = rowOf(flow, node.id, `button:${button.key}`);
           return (
             <div key={button.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2">
-              <span className="truncate text-xs text-foreground" title={`${button.name} · ${button.action.id}`}>{button.label ?? button.name}</span>
+              <span className="truncate text-sm text-foreground" title={`${button.name} · ${button.action.id}`}>{button.label ?? button.name}</span>
               <RowTarget row={row} value={currentKey(row)} />
             </div>
           );
@@ -261,7 +261,7 @@ function StoryInspector({node}: {node: Extract<FlowNode, {kind: "story"}>}) {
           const value = row.kind === "fixed" ? (key.target.kind === "screen" ? `screen:${key.target.route}` : key.target.kind) : currentKey(row);
           return (
             <div key={key.id} className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-2">
-              <span className="flex min-w-0 items-center gap-1 text-xs text-foreground">
+              <span className="flex min-w-0 items-center gap-1 text-sm text-foreground">
                 <span className="truncate">{label}</span>
                 {key.origin === "default" && <span className="shrink-0 rounded-[4px] border border-dashed border-edge-hover px-1 text-xs leading-[0.875rem] text-faint-foreground">{t("node.default")}</span>}
               </span>
@@ -338,7 +338,7 @@ function EdgeInspector({flow, id}: {flow: GameFlow; id: string}) {
         <Pill tone={edge.origin === "default" ? "neutral" : edge.origin === "setting" ? "blue" : "neutral"}>{t(`origin.${edge.origin}` as const)}</Pill>
       </div>
       <Field label={t("inspector.from")}><div className="truncate font-mono text-xs text-foreground">{name(source)}</div></Field>
-      {via && <Field label={t("inspector.via")}><div className="truncate text-xs text-foreground">{via}</div></Field>}
+      {via && <Field label={t("inspector.via")}><div className="truncate text-sm text-foreground">{via}</div></Field>}
       <Field label={t("inspector.to")}>
         {row.kind === "fixed" ? <div className="truncate font-mono text-xs text-foreground">{name(target)}</div> : <RowTarget row={row} value={currentKey(row)} />}
       </Field>
@@ -368,7 +368,7 @@ function Problems({flow}: {flow: GameFlow}) {
             useGameflowUi.getState().select({type: "node", id: problem.node});
             useGameflowUi.getState().focusNode(problem.node);
           }}
-          className="flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-white/[0.05]"
+          className="flex w-full items-start gap-2 rounded-md px-1.5 py-1 text-left text-sm text-muted-foreground hover:bg-white/[0.05]"
         >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-danger" strokeWidth={1.75} />
           <span>{t(`problem.${problem.message}` as const, {detail: problem.detail ?? ""})}</span>

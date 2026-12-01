@@ -172,7 +172,7 @@ export function FindBar({text}: {text: string}) {
                 closeFind();
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-faint-foreground"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint-foreground"
           />
           <Toggle active={find.caseSensitive} onClick={() => useFind.setState({caseSensitive: !find.caseSensitive})} icon={CaseSensitive} label={t("find.case")} />
           <Toggle active={find.wholeWord} onClick={() => useFind.setState({wholeWord: !find.wholeWord})} icon={WholeWord} label={t("find.word")} />
@@ -211,7 +211,7 @@ export function FindBar({text}: {text: string}) {
                   if (find.scope === "scene") replaceCurrent();
                 } else if (event.key === "Escape") closeFind();
               }}
-              className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-faint-foreground"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint-foreground"
             />
           </div>
           {find.scope === "scene" ? (
@@ -225,7 +225,7 @@ export function FindBar({text}: {text: string}) {
               disabled={!results || total === 0}
               onClick={() => void replaceEverywhere()}
               className={cn(
-                "h-7 shrink-0 rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-40",
+                "h-7 shrink-0 rounded-md px-2.5 text-sm font-medium transition-colors disabled:opacity-40",
                 confirmAll ? "bg-danger/80 text-white" : "bg-white/[0.08] text-foreground hover:bg-white/[0.12]",
               )}
             >
@@ -240,7 +240,7 @@ export function FindBar({text}: {text: string}) {
           {results.length > 0 && <p className="px-1 pb-1 text-xs text-faint-foreground">{t("find.results", {count: total, files: results.length})}</p>}
           {results.map((file) => (
             <div key={file.path} className="mb-1">
-              <p className="flex items-center gap-1.5 px-1 py-1 text-xs font-medium text-muted-foreground">
+              <p className="flex items-center gap-1.5 px-1 py-1 text-sm font-medium text-muted-foreground">
                 <FileText className="size-3" strokeWidth={1.75} />
                 <span className="truncate">{file.title}</span>
                 <span className="font-mono text-faint-foreground">{file.sceneId}</span>

@@ -94,7 +94,7 @@ export function EasePicker({value, onChange}: {value: Ease; onChange(value: Ease
               )}
             >
               <EaseCurve ease={ease} active={value === ease} />
-              <span className="text-xs">{t(`transition.ease.${ease}`)}</span>
+              <span className="text-sm">{t(`transition.ease.${ease}`)}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-56">{t(`motion.ease.${ease}.hint`)}</TooltipContent>

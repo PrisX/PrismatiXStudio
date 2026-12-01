@@ -96,7 +96,7 @@ export function ConnectionBanner() {
   if (!content) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-12 z-50 flex justify-center px-4">
-      <div role="status" aria-live="polite" className="glass-strong pointer-events-auto rounded-full border border-white/10 px-3 py-1.5 text-xs text-muted-foreground shadow-lg">
+      <div role="status" aria-live="polite" className="glass-strong pointer-events-auto rounded-full border border-white/10 px-3 py-1.5 text-sm text-muted-foreground shadow-lg">
         {content}
       </div>
     </div>

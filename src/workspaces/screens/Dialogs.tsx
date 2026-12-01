@@ -63,7 +63,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
     >
       <span className={cn("mt-0.5", selected ? "text-blue" : "text-muted-foreground")}>{icon}</span>
       <span className="min-w-0 space-y-0.5">
-        <span className="block text-xs text-foreground">{title}</span>
+        <span className="block text-sm text-foreground">{title}</span>
         <span className="block text-xs leading-snug text-faint-foreground">{hint}</span>
       </span>
     </button>
@@ -78,7 +78,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
         </DialogHeader>
         <div className="space-y-4">
           <section className="space-y-2">
-            <h3 className="text-xs font-medium text-muted-foreground">{t("new.starters")}</h3>
+            <h3 className="text-sm font-medium text-muted-foreground">{t("new.starters")}</h3>
             <div className="grid grid-cols-3 gap-2">
               {option("menu", choice.kind === "starter" && choice.starter === "menu", () => setChoice({kind: "starter", starter: "menu"}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t("new.menu"), t("new.menuHint"))}
               {option("overlay", choice.kind === "starter" && choice.starter === "overlay", () => setChoice({kind: "starter", starter: "overlay"}), <SquareStack className="size-4" strokeWidth={1.75} />, t("new.overlay"), t("new.overlayHint"))}
@@ -87,7 +87,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
           </section>
           {freeStock.length > 0 && (
             <section className="space-y-2">
-              <h3 className="text-xs font-medium text-muted-foreground">{t("new.stock")}</h3>
+              <h3 className="text-sm font-medium text-muted-foreground">{t("new.stock")}</h3>
               <div className="grid grid-cols-4 gap-2">
                 {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}`), stock))}
               </div>
@@ -96,7 +96,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
           )}
           {choice.kind === "starter" ? (
             <label className="block space-y-1.5">
-              <span className="text-xs text-muted-foreground">{t("new.route")}</span>
+              <span className="text-sm text-muted-foreground">{t("new.route")}</span>
               <div className="flex items-center gap-2">
                 <input
                   autoFocus
@@ -111,7 +111,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
               {error ? <p className="text-xs text-danger">{error}</p> : <p className="text-xs text-faint-foreground">{t("new.routeHint")}</p>}
             </label>
           ) : (
-            <label className="flex items-start gap-2 text-xs text-muted-foreground">
+            <label className="flex items-start gap-2 text-sm text-muted-foreground">
               <Checkbox checked={visual} onCheckedChange={(value) => setVisual(value === true)} className="mt-0.5" />
               <span>
                 {t("new.visual")}
@@ -178,7 +178,7 @@ export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: S
           <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("convert.title")}</DialogTitle>
           <DialogDescription className="font-mono text-xs">{entry.source}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+        <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
           <p>{t("convert.what")}</p>
           <ul className="space-y-1.5">
             <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.gain")}</li>

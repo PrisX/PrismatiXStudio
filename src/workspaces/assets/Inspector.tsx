@@ -126,7 +126,7 @@ function VideoPreview({entry}: {entry: LibraryEntry}) {
   if (failed || /\.(wmv|avi|mpg|mpeg|mkv)$/iu.test(entry.name)) {
     return (
       <div className="well flex h-40 flex-col items-center justify-center gap-2 rounded-md px-4 text-center">
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("preview.videoUnsupported")}</p>
+        <p className="text-sm leading-relaxed text-muted-foreground">{t("preview.videoUnsupported")}</p>
         <OpenExternalButton path={entry.path} />
       </div>
     );
@@ -145,7 +145,7 @@ function FontPreview({entry}: {entry: LibraryEntry}) {
       <p className="text-4xl leading-tight text-foreground">{sample.short}</p>
       <p className="text-xl leading-snug text-foreground">{sample.line}</p>
       <p className="text-sm leading-snug text-muted-foreground">{sample.line}</p>
-      <p className="text-xs text-muted-foreground">ABCDEFGHIJKLM abcdefghijklm 0123456789 !?「」…</p>
+      <p className="text-sm text-muted-foreground">ABCDEFGHIJKLM abcdefghijklm 0123456789 !?「」…</p>
     </div>
   );
 }
@@ -168,7 +168,7 @@ function UsageRow({usage, root}: {usage: Usage; root: string}) {
   const t = useT(messages);
   const rel = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
   const row = (icon: ReactNode, label: ReactNode, detail: ReactNode, onClick: () => void, title?: string) => (
-    <button type="button" onClick={onClick} title={title} className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-white/[0.05]">
+    <button type="button" onClick={onClick} title={title} className="flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-white/[0.05]">
       {icon}
       <span className="shrink-0 text-muted-foreground">{label}</span>
       <span className="min-w-0 flex-1 truncate font-mono text-faint-foreground">{detail}</span>
@@ -214,7 +214,7 @@ function Usages({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
         <div className="-mx-1.5 space-y-px">
           {shown.map((usage, index) => <UsageRow key={index} usage={usage} root={model.root} />)}
           {list.length > shown.length && (
-            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-xs text-blue hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
+            <button type="button" onClick={() => setAll(true)} className="px-1.5 py-1 text-sm text-blue hover:underline">{t("health.more", {count: list.length - shown.length})}</button>
           )}
         </div>
       )}
@@ -254,7 +254,7 @@ function StoryName({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
       {owner && (
         <div className="flex items-center gap-2 rounded-md bg-cat-stage/8 px-2 py-1.5">
           <UserRound className="size-3.5 text-cat-stage" strokeWidth={1.75} />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{t("story.ownedBy", {name: owner.displayName})}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{t("story.ownedBy", {name: owner.displayName})}</span>
           <Button size="xs" variant="secondary" className="h-6" onClick={() => useNav.getState().show({workspace: "cast", item: owner.alias})}>{t("action.editInCast")}</Button>
         </div>
       )}
@@ -266,7 +266,7 @@ function StoryName({entry, model}: {entry: LibraryEntry; model: AssetsModel}) {
       </div>
       {!reachable && !owner && (
         <div className="space-y-1.5 rounded-md border border-warning/25 bg-warning/8 p-2">
-          <p className="text-xs leading-relaxed text-muted-foreground">{t("story.notInRoot", {category: t(`category.${category as LibraryCategory}`)})}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{t("story.notInRoot", {category: t(`category.${category as LibraryCategory}`)})}</p>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="xs" variant="secondary" className="h-6"><Plus /> {t("story.addRoot", {folder: entry.dir || "/"})}</Button>
@@ -364,7 +364,7 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
       {shared.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {shared.map((tag) => (
-            <span key={tag} className="inline-flex h-6 items-center gap-1 rounded-full bg-white/[0.07] pr-1 pl-2 text-xs text-muted-foreground">
+            <span key={tag} className="inline-flex h-6 items-center gap-1 rounded-full bg-white/[0.07] pr-1 pl-2 text-sm text-muted-foreground">
               <button type="button" className="hover:text-foreground" onClick={() => useAssetsUi.getState().setCollection({type: "tag", tag})}>#{tag}</button>
               <button type="button" aria-label={t("tags.remove")} className="rounded-full p-0.5 hover:bg-white/10 hover:text-foreground"
                 onClick={() => void useAssetTags.getState().removeTag(entries.map((entry) => entry.rel), tag)}>
@@ -386,7 +386,7 @@ function Tags({entries, model}: {entries: LibraryEntry[]; model: AssetsModel}) {
             if (event.key === "Escape") (event.target as HTMLInputElement).blur();
           }}
           placeholder={t("tags.placeholder")}
-          className="field h-7 min-w-0 flex-1 rounded-md px-2 text-xs text-foreground outline-none placeholder:text-faint-foreground"
+          className="field h-7 min-w-0 flex-1 rounded-md px-2 text-sm text-foreground outline-none placeholder:text-faint-foreground"
         />
         <datalist id="assets-tag-list">{known.map((tag) => <option key={tag} value={tag} />)}</datalist>
       </div>
@@ -414,7 +414,7 @@ function CategoryField({entries, model}: {entries: LibraryEntry[]; model: Assets
         options={allowed.map((category) => ({value: category, label: t(`category.${category}`), icon: <CategoryGlyph category={category} />}))}
         renderValue={(option) => option ? <span className="flex min-w-0 items-center gap-1.5"><CategoryGlyph category={option.value as LibraryCategory} /><span className="truncate">{option.label}</span></span> : undefined}
         onCommit={(value) => value && void changeCategory(entries, value as LibraryCategory)}
-        className="h-7 text-xs"
+        className="h-7 text-sm"
       />
       {chosen.length > 0 && (
         <div className="space-y-1.5">
@@ -448,7 +448,7 @@ function Details({entry}: {entry: LibraryEntry}) {
   const included = includedBy(manifest, entry.rel);
   const roots = storyCategories.filter((category) => model.library.index.inRoot(category, entry.rel));
   const row = (label: string, value: ReactNode) => (
-    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 text-xs">
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-2 text-sm">
       <span className="text-faint-foreground">{label}</span>
       <span className="truncate font-mono text-muted-foreground tabular-nums">{value}</span>
     </div>
@@ -578,7 +578,7 @@ function FolderInspector({node, model}: {node: FolderNode; model: AssetsModel}) 
         <div className="space-y-1 p-3">
           <code className="selectable block truncate font-mono text-xs text-faint-foreground">{rel || "/"}</code>
           {stats.byCategory.map(([category, count]) => (
-            <div key={category} className="flex items-center gap-2 text-xs">
+            <div key={category} className="flex items-center gap-2 text-sm">
               <CategoryGlyph category={category} className="size-3" />
               <span className="flex-1 text-muted-foreground">{t(`category.${category}`)}</span>
               <span className="font-mono text-faint-foreground tabular-nums">{count}</span>

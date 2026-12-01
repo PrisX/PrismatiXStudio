@@ -48,7 +48,7 @@ export function RenameDialog({request, onClose}: {request: RenameRequest | null;
       <DialogContent className="glass-strong max-w-md border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle className="text-sm">{request?.title}</DialogTitle>
-          {request?.description && <DialogDescription className="text-xs">{request.description}</DialogDescription>}
+          {request?.description && <DialogDescription className="text-sm">{request.description}</DialogDescription>}
         </DialogHeader>
         <div className="space-y-3">
           <input
@@ -61,9 +61,9 @@ export function RenameDialog({request, onClose}: {request: RenameRequest | null;
             }}
             className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")}
           />
-          {error && <p className="text-xs text-danger">{error}</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
           {request && request.references > 0 && (
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <Checkbox checked={updateStory} onCheckedChange={(checked) => setUpdateStory(checked === true)} />
               {t("rename.updateStory", {count: request.references})}
             </label>

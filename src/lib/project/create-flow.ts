@@ -7,9 +7,9 @@ import {trustCreated} from "./trust";
  * <route>`). A look from the preset library is applied after the project
  * opens. Without the sample story the project starts empty (`--empty`).
  */
-export function createArgs(options: {id: string; name: string; locale: string; width: number | string; height: number | string; sample: boolean}): string[] {
+export function createArgs(options: {id: string; folder?: string; name: string; locale: string; width: number | string; height: number | string; sample: boolean}): string[] {
   return [
-    "create", options.id,
+    "create", options.folder ?? options.id,
     "--name", options.name || options.id,
     "--id", options.id,
     "--locale", options.locale,
@@ -54,4 +54,47 @@ export async function finishCreated(options: {
   }
   options.step?.("opening");
   await options.open();
+}
+
+// Names -----------------------------------------------------------------------------------
+
+/** The ASCII project ID a name gives ("Rain Stops" → "rain-stops"); "" when it has no ASCII letters or digits. */
+export function slugOf(value: string): string {
+  return value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 64);
+}
+
+/** Six random lowercase letters and digits. */
+export function randomSuffix(random: () => number = Math.random): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let at = 0; at < 6; at += 1) out += alphabet[Math.floor(random() * alphabet.length) % alphabet.length];
+  return out;
+}
+
+/**
+ * The project ID (saves and releases are keyed by it, so it is unique per
+ * game): the name's ASCII slug when the name has ASCII letters, else
+ * `game-` and six random characters (two Chinese-titled games must never
+ * share one ID).
+ */
+export function projectIdFor(name: string, suffix: string = randomSuffix()): string {
+  const slug = slugOf(name);
+  return /[A-Za-z]/u.test(name) && slug !== "" ? slug : `game-${suffix}`;
+}
+
+const reservedWindowsNames = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/iu;
+
+/**
+ * The project's folder name: what the author typed, as the file system allows
+ * it (Chinese and Japanese stay as typed); `fallback` when nothing is left.
+ */
+export function folderNameFor(name: string, fallback: string): string {
+  let folder = name.normalize("NFC")
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/[. ]+$/u, "");
+  if (reservedWindowsNames.test(folder)) folder = `${folder}-game`;
+  if ([...folder].length > 64) folder = [...folder].slice(0, 64).join("").trim();
+  return folder || fallback;
 }

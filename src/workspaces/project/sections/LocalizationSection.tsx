@@ -223,7 +223,7 @@ function TableEditor({field, locales, writeLocale}: {field: "strings" | "resourc
             onKeyDown={(event) => event.key === "Enter" && !isImeKey(event) && addKey()}
             placeholder={field === "strings" ? "ui.start" : "title.logo"}
             spellCheck={false}
-            className={cn("field h-7 w-52 rounded-md px-2 font-mono text-xs text-foreground outline-none placeholder:text-faint-foreground", newKey && (!keyValid || keys.includes(newKey.trim())) && "text-danger")}
+            className={cn("field h-7 w-52 rounded-md px-2 font-mono text-sm text-foreground outline-none placeholder:text-faint-foreground", newKey && (!keyValid || keys.includes(newKey.trim())) && "text-danger")}
           />
           <TextButton icon={Plus} tone="primary" disabled={!keyValid || keys.includes(newKey.trim()) || usable.length === 0} onClick={addKey}>{t("l10n.addKey")}</TextButton>
         </div>

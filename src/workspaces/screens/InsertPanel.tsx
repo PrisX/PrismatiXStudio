@@ -35,7 +35,7 @@ function DragChip() {
   const drag = useInsertDrag((state) => state.drag);
   if (!drag) return null;
   return createPortal(
-    <div className="pointer-events-none fixed top-0 left-0 z-[100] flex items-center gap-1.5 rounded-md border border-glass-border bg-popover px-2 py-1 text-xs text-foreground shadow-lg backdrop-blur" style={{transform: `translate(${drag.x + 12}px, ${drag.y + 14}px)`}}>
+    <div className="pointer-events-none fixed top-0 left-0 z-[100] flex items-center gap-1.5 rounded-md border border-glass-border bg-popover px-2 py-1 text-sm text-foreground shadow-lg backdrop-blur" style={{transform: `translate(${drag.x + 12}px, ${drag.y + 14}px)`}}>
       {drag.preview && <img src={drag.preview} alt="" className="checker size-8 rounded-[3px] object-contain" />}
       <span className="max-w-40 truncate">{drag.label}</span>
     </div>,
@@ -63,7 +63,7 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
   if (shown.length === 0) return null;
   return (
     <section>
-      <h3 className="mb-0.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+      <h3 className="mb-0.5 flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
         <Layers className="size-3" strokeWidth={1.75} /> {t("insert.hudLayers")}
       </h3>
       <p className="mb-1.5 px-1 text-xs leading-snug text-faint-foreground">
@@ -86,7 +86,7 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
               <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="text-xs text-foreground">{t(`hudLayer.${kind}`)}</span>
+                  <span className="text-sm text-foreground">{t(`hudLayer.${kind}`)}</span>
                   <RoleBadge role={hudLayerRoles[kind]} explicit={false} />
                   {existing && <span className="ml-auto flex items-center gap-0.5 text-xs text-faint-foreground"><Check className="size-3" strokeWidth={2} />{t("hudLayer.exists")}</span>}
                 </span>
@@ -129,7 +129,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
       className="group flex flex-col items-center gap-1.5 card rounded-lg px-1 pt-2.5 pb-2 text-center transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
     >
       {icon}
-      <span className="w-full truncate text-xs text-muted-foreground group-hover:text-foreground">{label}</span>
+      <span className="w-full truncate text-sm text-muted-foreground group-hover:text-foreground">{label}</span>
     </button>
   );
 
@@ -142,14 +142,14 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
         <button
           type="button"
           onClick={() => openLibrary({category: "pieces"})}
-          className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
         >
           <Library className="size-3.5" strokeWidth={1.75} />
           <span className="flex-1 text-left">{t("library.pieces")}</span>
         </button>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-3">
-        {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
+        {!editable && <p className="rounded-md bg-white/[0.04] px-2.5 py-2 text-sm leading-relaxed text-muted-foreground">{t("insert.readOnly")}</p>}
         {hudDoc && (
           <HudLayers
             doc={hudDoc}
@@ -161,7 +161,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
         )}
         {patternIds.some(patternMatches) && (
           <section>
-            <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+            <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
               <Sparkles className="size-3" strokeWidth={1.75} /> {t("insert.patterns")}
             </h3>
             <div className="space-y-1">
@@ -174,7 +174,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                   onClick={() => !insertDragJustEnded() && onInsert({kind: "pattern", id})}
                   className="flex w-full flex-col items-start gap-0.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <span className="text-xs text-foreground">{t(`pattern.${id}`)}</span>
+                  <span className="text-sm text-foreground">{t(`pattern.${id}`)}</span>
                   <span className="text-xs leading-snug text-faint-foreground">{t(`pattern.${id}.hint`)}</span>
                 </button>
               ))}
@@ -186,7 +186,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
           if (types.length === 0) return null;
           return (
             <section key={category}>
-              <h3 className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">{t(`category.${category}`)}</h3>
+              <h3 className="mb-1.5 px-1 text-sm font-medium text-muted-foreground">{t(`category.${category}`)}</h3>
               <div className="grid grid-cols-3 gap-1">
                 {types.map((type) => {
                   const Icon = nodeIcons[type];
@@ -198,7 +198,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
         })}
         {shownImages.length > 0 && (
           <section>
-            <h3 className="mb-1.5 px-1 text-xs font-medium text-muted-foreground">{t("insert.images")}</h3>
+            <h3 className="mb-1.5 px-1 text-sm font-medium text-muted-foreground">{t("insert.images")}</h3>
             <div className="grid grid-cols-3 gap-1">
               {shownImages.map((file) => (
                 <button
@@ -211,7 +211,7 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                   className={cn("checker group relative aspect-square overflow-hidden rounded-md border border-white/[0.06] transition-colors hover:border-white/25 disabled:pointer-events-none disabled:opacity-40")}
                 >
                   <img src={fileUrl(file.path, entryVersion(file))} alt="" loading="lazy" draggable={false} className="size-full object-contain" />
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-px text-xs text-muted-foreground opacity-0 group-hover:opacity-100">{file.name}</span>
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 py-px text-sm text-muted-foreground opacity-0 group-hover:opacity-100">{file.name}</span>
                 </button>
               ))}
             </div>

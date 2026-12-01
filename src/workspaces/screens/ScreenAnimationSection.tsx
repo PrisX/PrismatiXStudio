@@ -58,7 +58,7 @@ function ClipSummary({doc, clip}: {doc: StudioDocument; clip: ScreenClip["clip"]
       {rows.map((row, index) => {
         const node = nodeByCanonicalId(doc, row.nodeId);
         return (
-          <li key={index} className="flex min-w-0 items-baseline gap-1.5 text-xs">
+          <li key={index} className="flex min-w-0 items-baseline gap-1.5 text-sm">
             <button type="button" disabled={!node} onClick={() => node && useScreenEditor.getState().select([node.id])}
               className={cn("max-w-24 shrink-0 truncate", node ? "text-foreground hover:underline" : "text-danger")}>
               {node ? nodeName(node) : t("screenMotion.missingTarget")}
@@ -94,7 +94,7 @@ function ClipEasePicker({value, onChange}: {value: ClipEase; onChange(value: Cli
               )}
             >
               <EaseCurve curve={(time) => clipEase(ease, time)} active={value === ease} />
-              <span className="text-xs">{t(`screenMotion.ease.${ease}` as ScreensKey)}</span>
+              <span className="text-sm">{t(`screenMotion.ease.${ease}` as ScreensKey)}</span>
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-56">{t(`screenMotion.ease.${ease}.hint` as ScreensKey)}</TooltipContent>
@@ -139,7 +139,7 @@ function PhaseCard({phase, doc, role, context, editable, children}: {
         type="button"
         disabled={!editable || !fallbackTarget}
         onClick={() => pick("fade")}
-        className="flex w-full items-center gap-2 rounded-md border border-dashed border-edge-strong px-2.5 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground disabled:opacity-40"
+        className="flex w-full items-center gap-2 rounded-md border border-dashed border-edge-strong px-2.5 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-edge-hover hover:text-foreground disabled:opacity-40"
       >
         <Plus className="size-3.5 shrink-0" strokeWidth={1.75} />
         <span className="flex-1">{t(phase === "enter" ? "screenMotion.addEnter" : "screenMotion.addExit")}</span>
@@ -161,7 +161,7 @@ function PhaseCard({phase, doc, role, context, editable, children}: {
   return (
     <div className="space-y-1.5 rounded-md bg-white/[0.025] p-2">
       <div className="flex items-center gap-2">
-        <span className="text-xs text-foreground">{label}</span>
+        <span className="text-sm text-foreground">{label}</span>
         <Pill>{when}</Pill>
         <span className="ml-auto font-mono text-xs text-faint-foreground tabular-nums">{t("screenMotion.seconds", {seconds: Number(role.clip.duration.toFixed(2))})}</span>
         <IconButton icon={Play} label={t(phase === "enter" ? "screenMotion.previewEnter" : "screenMotion.previewExit")} onClick={preview} />
@@ -253,7 +253,7 @@ export function ScreenAnimationSection({doc, clips, context, editable}: {
                     {t("screenMotion.seconds", {seconds: Number(other.clip.duration.toFixed(2))})}{other.clip.loop ? ` · ${t("screenMotion.loop")}` : ""}
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground">{t(`screenMotion.role.${other.role}` as ScreensKey, {states: other.states.map((state) => state.name).join(", ")})}</p>
+                <p className="text-sm text-muted-foreground">{t(`screenMotion.role.${other.role}` as ScreensKey, {states: other.states.map((state) => state.name).join(", ")})}</p>
                 <ClipSummary doc={doc} clip={other.clip} />
               </div>
             ))}

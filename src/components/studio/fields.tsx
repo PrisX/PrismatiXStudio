@@ -28,7 +28,7 @@ export function Field({label, children, hint, onReset, className, stacked}: {
     <FieldA11yContext.Provider value={ids}>
       <div className={cn(stacked ? "space-y-1.5" : "grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2", "group/field", className)}>
         <div className="flex min-w-0 items-center gap-0.5">
-          <span id={ids.labelId} className="truncate text-xs text-muted-foreground" title={labelText}>{label}</span>
+          <span id={ids.labelId} className="truncate text-sm text-muted-foreground" title={labelText}>{label}</span>
           {hint && <InfoTip label={labelText} descriptionId={ids.descriptionId} className="-ml-1">{hint}</InfoTip>}
           {onReset && (
             <button
@@ -204,7 +204,7 @@ export function NumberInput({value, onCommit, min, max, step = 1, unit, placehol
           }
         }}
         className={cn(
-          "h-full min-w-0 flex-1 touch-none bg-transparent pr-1 pl-2 font-mono text-xs tabular-nums text-foreground outline-none focus-visible:outline-none placeholder:text-faint-foreground",
+          "h-full min-w-0 flex-1 touch-none bg-transparent pr-1 pl-2 font-mono text-sm tabular-nums text-foreground outline-none focus-visible:outline-none placeholder:text-faint-foreground",
           // Not focused: the field is a scrubber, so say so with the cursor.
           "cursor-ns-resize focus:cursor-text",
         )}
@@ -301,7 +301,7 @@ export function SwitchInput({value, onCommit, label}: {value: boolean | undefine
   return (
     <label className="flex h-7 items-center gap-2">
       <Switch checked={value ?? false} onCheckedChange={onCommit} {...a11y} />
-      {label && <span className="text-xs text-muted-foreground">{label}</span>}
+      {label && <span className="text-sm text-muted-foreground">{label}</span>}
     </label>
   );
 }
@@ -381,11 +381,11 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               if (rows[active]) choose(rows[active]);
             }
           }}
-          className="field mb-1 h-7 w-full rounded-md px-2 text-xs outline-none placeholder:text-faint-foreground"
+          className="field mb-1 h-7 w-full rounded-md px-2 text-sm outline-none placeholder:text-faint-foreground"
         />
         <div className="max-h-72 overflow-y-auto">
           {emptyLabel && (
-            <button type="button" onClick={() => choose(undefined)} className="flex h-7 w-full items-center rounded-md px-2 text-left text-xs text-muted-foreground hover:bg-white/[0.06]">
+            <button type="button" onClick={() => choose(undefined)} className="flex h-7 w-full items-center rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-white/[0.06]">
               {emptyLabel}
             </button>
           )}
@@ -396,7 +396,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               onMouseEnter={() => setActive(index)}
               onClick={() => choose(option)}
               className={cn(
-                "flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs",
+                "flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm",
                 index === active ? "bg-white/[0.07] text-foreground" : "text-muted-foreground",
               )}
             >

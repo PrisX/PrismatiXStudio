@@ -121,7 +121,7 @@ function ConsentDialog() {
           <>
             <DialogHeader>
               <DialogTitle className="text-base">{t("consent.title")}</DialogTitle>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="text-sm">
                 {t("consent.description", {id: side.id, version: side.version})}
               </DialogDescription>
             </DialogHeader>
@@ -130,15 +130,15 @@ function ConsentDialog() {
             </p>
             <div className="well space-y-2.5 rounded-lg px-3 py-2.5">
               <div>
-                <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-foreground">
                   <ShieldCheck className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("consent.permissions")}
                 </p>
                 {side.permissions.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t("consent.noPermissions")}</p>
+                  <p className="text-sm text-muted-foreground">{t("consent.noPermissions")}</p>
                 ) : (
                   <ul className="space-y-1">
                     {side.permissions.map((permission) => (
-                      <li key={permission} className="flex items-baseline gap-2 text-xs">
+                      <li key={permission} className="flex items-baseline gap-2 text-sm">
                         <code className="w-[6rem] shrink-0 font-mono text-xs text-cat-system">{permission}</code>
                         <span className="text-muted-foreground">{t(`perm.${permission}`)}</span>
                       </li>
@@ -148,10 +148,10 @@ function ConsentDialog() {
               </div>
               {contributions.length > 0 && (
                 <div>
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <p className="mb-1 flex items-center gap-1.5 text-sm font-medium text-foreground">
                     <Boxes className="size-3.5 text-faint-foreground" strokeWidth={1.75} /> {t("consent.adds")}
                   </p>
-                  <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+                  <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm">
                     {contributions.map((item) => (
                       <React.Fragment key={item.key}>
                         <dt className="text-xs leading-5 text-faint-foreground">{t(item.key)}</dt>
@@ -163,7 +163,7 @@ function ConsentDialog() {
               )}
             </div>
             <p className="text-xs leading-relaxed text-faint-foreground">{t("consent.sandbox")}</p>
-            {asking.length > 1 && <p className="text-xs text-muted-foreground">{t("consent.more", {count: asking.length - 1})}</p>}
+            {asking.length > 1 && <p className="text-sm text-muted-foreground">{t("consent.more", {count: asking.length - 1})}</p>}
             <DialogFooter>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => respond(false)}>{t("consent.decline")}</Button>
               <Button size="sm" disabled={busy} onClick={() => respond(true)} autoFocus>{t("consent.allow")}</Button>

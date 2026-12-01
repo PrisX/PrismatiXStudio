@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from "react";
-import {Clapperboard, FlaskConical, MonitorPlay, Save, SquareTerminal, type LucideIcon} from "lucide-react";
+import {ChevronRight, Clapperboard, FlaskConical, MonitorPlay, Save, SquareTerminal, Wrench, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
@@ -7,7 +7,7 @@ import {useNav} from "@/lib/nav";
 import {usePlay} from "@/lib/play";
 import {useEditHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
-import {Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {EmptyState, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
 import {PreviewControl} from "./PreviewControl";
 import {ConsoleView} from "./ConsoleView";
 import {StoryboardView} from "./StoryboardView";
@@ -16,29 +16,49 @@ import {JourneysView} from "./JourneysView";
 import {SavesView} from "./SavesView";
 import {useStoryboardTarget} from "./state";
 
-// Play: run the game natively (Preview), play it with the engine inside the
-// Studio (live), scrub through it (storyboard), run automated journeys
-// against a QA build, and read saves.
+// Play: two ways in (from the start, from this line) run the real game in its
+// own window. Everything else (the live preview inside the Studio, the
+// storyboard, the log, automated tests, the save viewer) sits under Tools,
+// collapsed until the author opens it (both remembered).
 
 export type PlayView = "live" | "storyboard" | "console" | "journeys" | "saves";
 
-const viewKey = "prismatix.play.view";
+const viewKey = "prismatix.play.view2";
+const toolsKey = "prismatix.play.tools";
 
-function initialView(): PlayView {
+function initialView(): PlayView | null {
   try {
     const stored = localStorage.getItem(viewKey);
     if (stored === "live" || stored === "storyboard" || stored === "console" || stored === "journeys" || stored === "saves") return stored;
   } catch {
     // Storage is optional.
   }
-  return "storyboard";
+  return null;
+}
+
+function initialTools(): boolean {
+  try {
+    return localStorage.getItem(toolsKey) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export default function PlayWorkspace() {
   const t = useT(messages);
   // Play writes little (a sample journey); its undo has keys but no toolbar.
   useEditHistory("play", {group: t("title")});
-  const [view, setViewState] = useState<PlayView>(initialView);
+  const [view, setViewState] = useState<PlayView | null>(() => (initialTools() ? initialView() : null));
+  const [toolsOpen, setToolsOpenState] = useState(initialTools);
+  const setToolsOpen = (open: boolean) => {
+    setToolsOpenState(open);
+    if (!open) setViewState(null);
+    try {
+      localStorage.setItem(toolsKey, open ? "1" : "0");
+    } catch {
+      // Not remembered; harmless.
+    }
+  };
   const reveal = useNav((state) => state.reveal);
   const log = usePlay((state) => state.log);
   const files = useProject((state) => state.files);
@@ -46,6 +66,7 @@ export default function PlayWorkspace() {
 
   const setView = (next: PlayView) => {
     setViewState(next);
+    if (!toolsOpen) setToolsOpen(true);
     try {
       localStorage.setItem(viewKey, next);
     } catch {
@@ -85,7 +106,18 @@ export default function PlayWorkspace() {
         <PanelHeader title={t("title")} />
         <PanelBody className="flex flex-col">
           <PreviewControl onShowConsole={() => setView("console")} />
-          <nav className="flex flex-col gap-0.5 p-2" aria-label={t("title")}>
+          <button
+            type="button"
+            onClick={() => setToolsOpen(!toolsOpen)}
+            aria-expanded={toolsOpen}
+            className="mx-2 mt-2 flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+          >
+            <ChevronRight className={cn("size-3.5 transition-transform duration-150", toolsOpen && "rotate-90")} strokeWidth={1.75} />
+            <Wrench className="size-4" strokeWidth={1.75} />
+            <span className="flex-1 text-left">{t("tools.title")}</span>
+            {!toolsOpen && problems > 0 && <Pill tone="danger">{problems}</Pill>}
+          </button>
+          {toolsOpen && <nav className="flex flex-col gap-0.5 px-2 pb-2" aria-label={t("tools.title")}>
             {items.map((item) => {
               const Icon = item.icon;
               const active = view === item.id;
@@ -95,25 +127,26 @@ export default function PlayWorkspace() {
                   type="button"
                   onClick={() => setView(item.id)}
                   aria-current={active ? "page" : undefined}
-                  title={active ? undefined : item.hint}
+                  title={item.hint}
                   className={cn(
-                    "group flex items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-150",
+                    "group flex items-center gap-2.5 rounded-md py-1.5 pr-2.5 pl-7 text-left transition-colors duration-150",
                     active ? "bg-surface-3 ring-1 ring-inset ring-edge-strong" : "hover:bg-white/[0.05]",
                   )}
                 >
-                  <Icon className={cn("mt-[0.1875rem] size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block text-sm font-medium", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
-                    {/* The selected view says what it is for; the others say it on hover and are one click away. */}
-                    {active && <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{item.hint}</span>}
-                  </span>
+                  <Icon className={cn("size-4 shrink-0", active ? "text-foreground" : "text-muted-foreground group-hover:text-foreground")} strokeWidth={1.75} />
+                  <span className={cn("min-w-0 flex-1 truncate text-sm", active ? "font-medium text-foreground" : "text-muted-foreground group-hover:text-foreground")}>{item.label}</span>
                   {item.badge}
                 </button>
               );
             })}
-          </nav>
+          </nav>}
         </PanelBody>
       </Panel>
+      {view === null && (
+        <Panel className="min-w-0 flex-1">
+          <EmptyState icon={MonitorPlay} title={t("placeholder.title")} description={t("placeholder.hint")} />
+        </Panel>
+      )}
       {view === "live" && <LiveView />}
       {view === "storyboard" && <StoryboardView />}
       {view === "console" && <ConsoleView />}

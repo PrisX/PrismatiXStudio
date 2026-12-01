@@ -42,7 +42,7 @@ function Item({icon: Icon, label, shortcut, onSelect, danger, disabled}: {
     <ContextMenuItem
       disabled={disabled}
       onSelect={() => requestAnimationFrame(onSelect)}
-      className={cn("gap-2 text-xs", danger && "text-danger focus:text-danger [&_svg:not([class*='text-'])]:text-danger")}
+      className={cn("gap-2 text-sm", danger && "text-danger focus:text-danger [&_svg:not([class*='text-'])]:text-danger")}
     >
       {Icon ? <Icon className="size-3.5" strokeWidth={1.75} /> : <span className="size-3.5" />}
       <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -169,7 +169,7 @@ function PaneMenu({flow, point, ops}: {flow: GameFlow; point: Point; ops: Canvas
     <ContextMenuContent className={contentClass}>
       <Item icon={FilePlus2} label={t("menu.newScreenHere")} shortcut="n" onSelect={() => ops.newScreenAt(point)} />
       <ContextMenuSub>
-        <ContextMenuSubTrigger className="gap-2 text-xs">
+        <ContextMenuSubTrigger className="gap-2 text-sm">
           <Sparkles className="size-3.5" strokeWidth={1.75} />{t("toolbar.addSplash")}
         </ContextMenuSubTrigger>
         <ContextMenuSubContent className="glass-strong max-h-72 w-52 overflow-y-auto border-white/10">

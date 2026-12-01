@@ -104,10 +104,10 @@ export class AppBoundary extends Component<{children: ReactNode}, State> {
           <TriangleAlert className="size-5 text-faint-foreground" strokeWidth={1.5} />
           <div className="max-w-sm space-y-1">
             <p className="text-sm font-semibold tracking-[-0.01em]">{t(common, "appCrash.title")}</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">{t(common, "appCrash.description")}</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{t(common, "appCrash.description")}</p>
           </div>
           {unsaved && (
-            <p role="alert" className="max-w-sm text-xs leading-relaxed text-warning">{t(common, "appCrash.unsaved", {count: unsaved.count})}</p>
+            <p role="alert" className="max-w-sm text-sm leading-relaxed text-warning">{t(common, "appCrash.unsaved", {count: unsaved.count})}</p>
           )}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" disabled={busy !== null} onClick={() => void this.leave("reload")}>

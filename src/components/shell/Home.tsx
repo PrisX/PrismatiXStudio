@@ -16,7 +16,8 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, finishCreated, sampleDefault} from "@/lib/project/create-flow";
+import {createArgs, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault} from "@/lib/project/create-flow";
+import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -50,7 +51,7 @@ function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
         disabled={missing}
         className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left disabled:cursor-default"
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3 text-xs font-semibold text-foreground">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3 text-sm font-semibold text-foreground">
           {missing ? <FolderX className="size-4 text-muted-foreground" strokeWidth={1.75} /> : item.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
@@ -58,12 +59,16 @@ function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
             <span className="truncate text-sm text-foreground">{item.name}</span>
             {item.pinned && <Pin className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-label={ta("recent.pinned")} />}
           </span>
-          <span className="block truncate font-mono text-xs text-faint-foreground">{item.root}</span>
+          {/* Two projects of the same name differ by their folder: its name first, the path cut in the middle (full on hover). */}
+          <span className="flex min-w-0 items-baseline gap-1.5 text-sm text-muted-foreground" title={item.root}>
+            <span className="shrink-0">{folderOf(item.root)}</span>
+            <span className="min-w-0 truncate text-faint-foreground">{middleTruncate(parentOf(item.root), 32)}</span>
+          </span>
         </span>
         {opening ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : missing ? (
-          <span className="shrink-0 text-xs text-warning">{ta("recent.missing")}</span>
+          <span className="shrink-0 text-sm text-warning">{ta("recent.missing")}</span>
         ) : (
-          <span className="shrink-0 text-xs text-muted-foreground group-hover:hidden group-focus-within:hidden">{relativeTime(item.opened, locale)}</span>
+          <span className="shrink-0 text-sm text-muted-foreground group-hover:hidden group-focus-within:hidden">{relativeTime(item.opened, locale)}</span>
         )}
       </button>
       {missing && <Button size="xs" variant="ghost" className="mr-1" onClick={remove}>{ta("recent.remove")}</Button>}
@@ -94,8 +99,14 @@ function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
   );
 }
 
-function slug(value: string) {
-  return value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 64) || "my-game";
+
+function folderOf(root: string): string {
+  return root.replace(/[/]+$/u, "").split("/").pop() ?? root;
+}
+
+function parentOf(root: string): string {
+  const parts = root.replace(/[/]+$/u, "").split("/");
+  return parts.slice(0, -1).join("/");
 }
 
 function relativeTime(at: number, locale: string) {
@@ -142,12 +153,12 @@ function describeFailure(task: Task, t: Translate<keyof typeof common.zh>): Crea
 function FailureNote({failure}: {failure: CreateFailure}) {
   const t = useT(common);
   return (
-    <div role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
+    <div role="alert" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
       <p>{failure.message}</p>
-      {failure.note && <p className="mt-0.5 text-xs text-danger/80">{failure.note}</p>}
+      {failure.note && <p className="mt-0.5 text-sm text-danger/80">{failure.note}</p>}
       {failure.details && (
         <details className="group mt-1">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-xs text-danger/75 hover:text-danger">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-sm text-danger/75 hover:text-danger">
             <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
             {t("create.details")}
           </summary>
@@ -212,9 +223,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const stopped = useRef(false);
 
   useEffect(() => setLocation(defaultLocation), [defaultLocation]);
-  // The project ID (saves, releases) follows the name; Project → General changes it later.
-  const effectiveId = slug(name);
-  const folder = join(location, effectiveId);
+  // The project ID (saves, releases) follows the name, or is random when the name has no ASCII letters;
+  // Project → General changes it later. The folder is named as the author typed it.
+  const [suffix] = useState(() => randomSuffix());
+  const effectiveId = projectIdFor(name, suffix);
+  const folderName = folderNameFor(name, effectiveId);
+  const folder = join(location, folderName);
   const lookName = (value: StyleId | "builtin") => (value === "builtin" ? t("create.look.builtin") : english ? styleInfo[value].name.en : styleInfo[value].name.zh);
 
   const create = async () => {
@@ -223,16 +237,17 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
     stopped.current = false;
     void setPref("createWithSample", sample);
     try {
-      // A name in Chinese makes the same ID ("my-game") every time: the next free folder is used instead of failing.
-      let id = effectiveId;
-      for (let n = 2; (await fs.stat(join(location, id))).exists; n += 1) {
+      // A folder of that name already there: the next free name ("雨停之後-2") instead of failing.
+      let target = folderName;
+      for (let n = 2; (await fs.stat(join(location, target))).exists; n += 1) {
         if (n > 99) {
           setFailure({message: t("create.folderExists")});
           return;
         }
-        id = `${effectiveId}-${n}`;
+        target = `${folderName}-${n}`;
       }
-      const folder = join(location, id);
+      const id = effectiveId;
+      const folder = join(location, target);
       await fs.mkdir(location);
       if (stopped.current) return;
       const [width, height] = resolution.split("x");
@@ -245,7 +260,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
-          createArgs({id, name, locale, width: width!, height: height!, sample}),
+          createArgs({id, folder: target, name, locale, width: width!, height: height!, sample}),
           {cwd: location},
         );
       } finally {
@@ -345,7 +360,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
                   )}
                 >
                   <LookThumbnail look={value} />
-                  <span className={cn("mt-1 block truncate px-0.5 text-center text-xs", look === value ? "text-foreground" : "text-muted-foreground")}>{lookName(value)}</span>
+                  <span className={cn("mt-1 block truncate px-0.5 text-center text-sm", look === value ? "text-foreground" : "text-muted-foreground")}>{lookName(value)}</span>
                 </button>
               ))}
             </div>
@@ -353,6 +368,22 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           <Field label={t("create.sample")} hint={t("create.sampleHint")} className="grid-cols-[minmax(0,1fr)_auto]">
             <SwitchInput value={sample} onCommit={setSample} />
           </Field>
+          {/* Where it goes: one short line, the full path on hover, and a way to change it. */}
+          <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+            <span className="min-w-0 truncate" title={folder}>{t("create.savedAt", {folder: middleTruncate(folder, 44)})}</span>
+            <button
+              type="button"
+              className="shrink-0 text-blue hover:underline"
+              onClick={async () => {
+                if (isTauri()) {
+                  const picked = await pickFolder(t("create.location"));
+                  if (picked) setLocation(picked);
+                } else setMore(true);
+              }}
+            >
+              {t("create.change")}
+            </button>
+          </p>
           <button
             type="button"
             onClick={() => setMore((value) => !value)}
@@ -397,7 +428,6 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
                       </Button>
                     )}
                   </div>
-                  <p className="selectable truncate font-mono text-meta text-faint-foreground" title={folder}>{t("create.folder", {folder})}</p>
                 </div>
               </Field>
             </div>
@@ -450,6 +480,7 @@ export function Home() {
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
   const {locale, setLocale} = useLocale();
 
   const readInfo = () => app.info().then((info) => {
@@ -499,13 +530,16 @@ export function Home() {
     if (isTauri()) {
       const picked = await pickFolder(t("home.open"));
       if (picked) await open(picked);
-    } else document.getElementById("home-path")?.focus();
+    } else {
+      setAdvanced(true);
+      requestAnimationFrame(() => document.getElementById("home-path")?.focus());
+    }
   };
 
   return (
     <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-auto px-8 pb-10">
       {/* Nothing opened yet: no empty list, just the two ways in. */}
-      <div className={cn("grid w-full gap-12", recent?.length === 0 ? "max-w-[26.25rem]" : "max-w-[55rem] grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+      <div className={cn("grid w-full gap-12", recent?.length === 0 ? "max-w-[26.25rem]" : "max-w-[55rem] grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
         <div className="flex flex-col justify-center">
           <PrismMark className="mb-6 size-10" />
           <h1 className="text-3xl leading-tight font-semibold tracking-[-0.02em] text-foreground">{t("home.title")}</h1>
@@ -519,7 +553,7 @@ export function Home() {
               <Plus className="size-4.5 shrink-0" strokeWidth={2} />
               <span className="flex-1">
                 <span className="block text-sm font-semibold tracking-[-0.01em]">{t("home.new")}</span>
-                <span className="block text-xs text-black/60">{t("home.newHint")}</span>
+                <span className="block text-sm text-black/60">{t("home.newHint")}</span>
               </span>
               <ArrowRight className="size-4 opacity-50 transition-transform group-hover:translate-x-0.5" />
             </button>
@@ -531,12 +565,48 @@ export function Home() {
               <FolderOpen className="size-4.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span className="flex-1">
                 <span className="block text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.open")}</span>
-                <span className="block text-xs text-muted-foreground">{t("home.openHint")}</span>
+                <span className="block text-sm text-muted-foreground">{t("home.openHint")}</span>
               </span>
             </button>
-            {!isTauri() && (
+            {error && <p className="text-sm text-danger">{error}</p>}
+          </div>
+          {/* The expert ways in (a typed path, where the engine is) wait behind Advanced; a missing engine shows at once. */}
+          <div className="mt-8 flex min-w-0 items-center gap-1 text-sm">
+            {engineRoot === null ? (
+              <button
+                type="button"
+                onClick={() => setEngineOpen(true)}
+                className="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-warning transition-colors hover:bg-white/[0.05]"
+              >
+                <Settings2 className="size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t("home.engineMissing")}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAdvanced((value) => !value)}
+                aria-expanded={advanced}
+                className="-ml-1.5 flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+              >
+                <ChevronRight className={cn("size-3.5 transition-transform duration-150", advanced && "rotate-90")} strokeWidth={1.75} />
+                {t("home.advanced")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setLocale(locale === "en" ? "zh-TW" : "en")}
+              title={t("action.switchLanguage")}
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+            >
+              <Languages className="size-3.5" strokeWidth={1.75} />
+              {locale === "en" ? "繁體中文" : "English"}
+            </button>
+          </div>
+          {advanced && (
+            <div className="mt-2 space-y-2 border-l border-edge pl-3">
+              {!isTauri() && (
               <form
-                className="flex gap-1.5 pt-1"
+                className="flex gap-1.5"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (path.trim()) void open(path.trim().replaceAll("\\", "/"));
@@ -552,35 +622,18 @@ export function Home() {
                 />
                 <Button type="submit" variant="secondary" size="sm" className="h-8">{t("action.open")}</Button>
               </form>
-            )}
-            {error && <p className="text-xs text-danger">{error}</p>}
-          </div>
-          <div className="mt-8 flex min-w-0 items-center gap-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setEngineOpen(true)}
-              title={engineRoot ? t("home.engine", {path: engineRoot}) : t("home.engineSettings")}
-              className={cn(
-                "flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 -ml-1.5 transition-colors hover:bg-white/[0.05]",
-                engineRoot === null ? "text-warning hover:text-warning" : "text-faint-foreground hover:text-muted-foreground",
               )}
-            >
-              <Settings2 className="size-3 shrink-0" strokeWidth={1.75} />
-              {/* Where the engine is shows in its dialog (one click) and on hover; a beginner only needs to know it is there. */}
-              <span className="truncate">
-                {engineRoot === null ? t("home.engineMissing") : t("home.engineSettings")}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocale(locale === "en" ? "zh-TW" : "en")}
-              title={t("action.switchLanguage")}
-              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-faint-foreground transition-colors hover:bg-white/[0.05] hover:text-muted-foreground"
-            >
-              <Languages className="size-3" strokeWidth={1.75} />
-              {locale === "en" ? "繁體中文" : "English"}
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setEngineOpen(true)}
+                title={engineRoot ? t("home.engine", {path: engineRoot}) : undefined}
+                className="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+              >
+                <Settings2 className="size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t("home.engineSettings")}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {recent?.length !== 0 && <Card className="min-h-[26.25rem] rounded-xl">

@@ -97,7 +97,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
     // aside and the tools wrap under the title, so the toolbar never grows
     // wider than the browser beneath it.
     <header className="@container hairline-b flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 py-1.5 pr-2 pl-3">
-      <div className="flex min-w-[8rem] flex-1 items-center gap-1 text-xs">
+      <div className="flex min-w-[8rem] flex-1 items-center gap-1 text-sm">
         {crumbs ? (
           <nav className="flex min-w-0 items-center gap-0.5 overflow-hidden" aria-label={t("toolbar.path")}>
             {crumbs.map((crumb, index) => {
@@ -218,6 +218,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
       <IconButton icon={FolderPlus} label={t("action.newFolder")} shortcut="mod+shift+n" onClick={() => setDialogs({newFolder: {parent: collection.type === "folder" ? collection.rel : "Assets"}})} />
       <NewButton
         icon={Download}
+        data-help="assets-import"
         className={cn(importers.length > 0 && "rounded-r-none")}
         onClick={() => setDialogs({importRequest: {files: [], targetFolder: collection.type === "folder" && collection.rel ? collection.rel : undefined}})}
       >
@@ -603,7 +604,7 @@ const Tile = memo(function Tile({item, selected, focused, size, onPointerDown, o
         )}
       </div>
       <div className="flex min-h-0 flex-col justify-center px-2" style={{height: `${(LABEL - 2) / 16}rem`}}>
-        <span className={cn("truncate text-xs font-medium", selected ? "text-foreground" : "text-foreground/90 group-hover:text-foreground")} title={item.type === "file" ? item.entry.rel : item.node.rel}>
+        <span className={cn("truncate text-sm font-medium", selected ? "text-foreground" : "text-foreground/90 group-hover:text-foreground")} title={item.type === "file" ? item.entry.rel : item.node.rel}>
           {item.type === "folder" ? item.node.name : item.entry.name}
         </span>
         {item.type === "file" && (
@@ -751,7 +752,7 @@ const ListRow = memo(function ListRow({item, selected, focused, onPointerDown, o
       onPointerDown={(event) => onPointerDown(event, item)}
       onDoubleClick={() => onDoubleClick(item)}
       className={cn(
-        "absolute left-0 grid w-full items-center gap-3 px-3 text-xs",
+        "absolute left-0 grid w-full items-center gap-3 px-3 text-sm",
         selected ? "bg-blue/14 text-foreground" : "text-muted-foreground hover:bg-white/[0.04]",
         focused && "shadow-[inset_2px_0_0_var(--blue)]",
         dropOver && "bg-blue/25",
@@ -867,7 +868,7 @@ function ListView({items}: {items: BrowserItem[]}) {
 // Browser --------------------------------------------------------------------------
 
 function HealthBanner({children}: {children: ReactNode}) {
-  return <div className="hairline-b flex shrink-0 items-start gap-2 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{children}</div>;
+  return <div className="hairline-b flex shrink-0 items-start gap-2 px-3 py-2 text-sm leading-relaxed text-muted-foreground">{children}</div>;
 }
 
 export function Browser() {

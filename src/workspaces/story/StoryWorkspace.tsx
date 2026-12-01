@@ -1,7 +1,9 @@
+import {useUiScale} from "@/lib/ui-scale";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {FilePlus2, PanelLeftOpen, PanelRightOpen, PenLine} from "lucide-react";
-import {cn} from "@/lib/utils";
-import {fitSides, useWidth} from "@/lib/use-width";
+import {FilePlus2, FolderOpen, GraduationCap, PenLine, Plus, X} from "lucide-react";
+import {useWidth} from "@/lib/use-width";
+import {hasDetails, rightColumnWidth, sizeClass} from "@/lib/story/layout";
+import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useNav} from "@/lib/nav";
@@ -14,22 +16,26 @@ import {EmptyState, IconButton, Panel} from "@/components/studio/primitives";
 import {DeleteSceneDialog} from "@/components/studio/DeleteSceneDialog";
 import {ConflictBanner} from "@/components/studio/document-conflict";
 import {useStatusText} from "@/components/shell/status-slot";
-import {bindDoc, doc, resetForPath, revealLabel, revealLine, storySceneHistory, useEditor} from "./controller";
-import {togglePanel, useStoryCommands} from "./commands";
+import {
+  bindDoc, doc, navIsPinned, resetForPath, revealLabel, revealLine, rightIsShown, storySceneHistory, toggleNavigator, useEditor,
+} from "./controller";
+import {useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
-import {Inspector} from "./Inspector";
+import {Inspector, StagePreview} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
 import {stopPreview} from "./media";
 import {TutorialOffer, TutorialPanel} from "./TutorialPanel";
 import {WriteHint} from "./WriteHint";
 
-// 劇本: scene navigator | block editor | inspector with a live stage. Three
-// glass panels on the 8px gutter; the side panels resize and collapse. While
-// the Story tutorial runs, its panel takes the navigator's place.
-
-/** The Story workspace width below which the inspector collapses by itself (a 1366×768 laptop at 125 % is about 900). */
-const narrowWidth = 1180;
+// 劇本: the writing column in the middle. The scene list is a slim rail that
+// opens as an overlay (pinned as a panel by default only on a wide
+// workspace); on the right, the stage at this line with the row's details
+// under it when the row has any. On a compact workspace (below 1100px) there
+// is one column: the stage floats as a thumbnail and the details open as a
+// sheet. What the author shows or hides is remembered per size class
+// (lib/story/layout.ts). While the Story tutorial runs, its panel takes the
+// scene list's place.
 
 function storageKey(root: string) {
   return `prismatix.story.last:${root}`;
@@ -82,28 +88,34 @@ function Gutter({onDrag}: {onDrag(delta: number): void}) {
 
 export default function StoryWorkspace() {
   const t = useT(story);
+  const tt = useT(tutorial);
   const root = useProject((state) => state.root);
   const scenes = useProject((state) => state.scenes);
   const files = useProject((state) => state.files);
   const manifest = useProject((state) => state.manifest);
   const storyIndex = useProject((state) => state.storyIndex);
   const reveal = useNav((state) => state.reveal);
-  const navOpen = useEditor((state) => state.navOpen);
-  const inspectorOpen = useEditor((state) => state.inspectorOpen);
+  const pinned = useEditor((state) => navIsPinned(state));
+  const navOverlay = useEditor((state) => state.navOverlay);
+  const rightOn = useEditor((state) => rightIsShown(state));
+  const sheet = useEditor((state) => state.sheet);
+  const focus = useEditor((state) => state.focus);
+  const multi = useEditor((state) => state.anchor !== state.focus);
+  const drafting = useEditor((state) => state.draft !== null);
   const tutorialOpen = useTutorial((state) => state.open);
   const [path, setPath] = useState<string | null>(null);
   const [newScene, setNewScene] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 280));
-  const [inspectorWidth, setInspectorWidth] = useState(() => readNumber("prismatix.story.inspectorWidth", 300));
-  const pendingReveal = useRef<{line?: number; label?: string} | null>(null);
+  const pendingReveal = useRef<{line?: number; label?: string; edit?: boolean} | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const width = useWidth(frame);
-  // The inspector shown on a narrow window by the author (until the window is wide again).
-  const [peek, setPeek] = useState(false);
+  // Size classes are in 100 % pixels: at 150 % a 1280 window is a compact one.
+  const scale = useUiScale((state) => state.scale);
+  const size = sizeClass(width / scale);
   useEffect(() => {
-    if (width >= narrowWidth) setPeek(false);
-  }, [width]);
+    if (width > 0 && useEditor.getState().size !== size) useEditor.setState({size, navOverlay: false, sheet: false});
+  }, [size, width]);
 
   useStoryCommands(true);
   useEffect(() => () => stopPreview(), []);
@@ -129,6 +141,7 @@ export default function StoryWorkspace() {
 
   const open = useCallback((next: string) => {
     setPath(next);
+    useEditor.setState({navOverlay: false});
     if (root) writeValue(storageKey(root), next);
   }, [root]);
 
@@ -153,7 +166,7 @@ export default function StoryWorkspace() {
   useEffect(() => {
     if (!reveal || reveal.workspace !== "story") return;
     const next = reveal.path?.replaceAll("\\", "/");
-    pendingReveal.current = {line: reveal.line, label: reveal.label};
+    pendingReveal.current = {line: reveal.line, label: reveal.label, edit: reveal.edit};
     if (next && next.toLowerCase() !== path?.toLowerCase()) open(next);
     else applyPending();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,7 +200,7 @@ export default function StoryWorkspace() {
     pendingReveal.current = null;
     requestAnimationFrame(() => {
       if (target.label) revealLabel(target.label);
-      else if (target.line) revealLine(target.line);
+      else if (target.line) revealLine(target.line, {edit: target.edit});
     });
   };
 
@@ -196,75 +209,107 @@ export default function StoryWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, text]);
 
+  // An open overlay closes on Escape.
+  useEffect(() => {
+    if (!navOverlay && !sheet) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      useEditor.setState({navOverlay: false, sheet: false});
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOverlay, sheet]);
+
   const onLocale = (next: string) => {
     if (scene?.sources[next]) open(scene.sources[next]!);
   };
 
   const noStories = scenes.length === 0 && storyFiles.length === 0;
+  const compact = size === "compact";
+  const showsPinned = pinned && !tutorialOpen && !compact;
+  const hasScene = !!path && !noStories;
+  if (path && text !== null) bindDoc(path, text);
+  const focusedBlock = doc && doc.path === path ? doc.model.blocks[focus] : undefined;
+  const details = hasScene && !drafting && hasDetails(focusedBlock, multi);
+  const showsRight = hasScene && rightOn && !compact;
+  const rightWidth = Math.round(rightColumnWidth(width / scale) * scale);
+  const sidebarWidth = tutorialOpen ? Math.max(300, navWidth) : Math.min(navWidth, Math.max(220, Math.round(width * 0.2)));
 
-  // On a small window the side panels give way before the editor does.
-  const showsNav = navOpen && !tutorialOpen;
-  // Below this width the inspector steps aside by itself (a strip brings it back) so the script stays readable;
-  // it comes back on its own when the window is wide again.
-  const narrow = width > 0 && width < narrowWidth;
-  const inspectorWanted = inspectorOpen && !!path && !noStories;
-  const showsInspector = inspectorWanted && (!narrow || peek);
-  const [fitNav, fitInspector] = fitSides(
-    width - 16,
-    [showsNav ? navWidth : tutorialOpen ? Math.max(300, navWidth) : 40, showsInspector ? inspectorWidth : 0],
-    [showsNav ? 200 : tutorialOpen ? 260 : 40, showsInspector ? 220 : 0],
-    480,
+  const navigator = (overlay: boolean) => (
+    <Navigator
+      currentPath={path}
+      locale={locale}
+      locales={locales}
+      onLocale={onLocale}
+      onOpen={open}
+      onNewScene={() => setNewScene(true)}
+      onDeleteScene={setDeleting}
+      overlay={overlay}
+    />
   );
 
   return (
-    <div ref={frame} className="flex min-h-0 min-w-0 flex-1">
-      {tutorialOpen ? (
+    <div ref={frame} className="relative flex min-h-0 min-w-0 flex-1">
+      {tutorialOpen && !compact ? (
         <>
-          <Panel style={{width: fitNav}} className="shrink-0">
+          <Panel style={{width: sidebarWidth}} className="shrink-0">
             <TutorialPanel />
           </Panel>
-          <Gutter onDrag={(delta) => setNavWidth((width) => {
-            const next = Math.max(300, Math.min(480, Math.max(300, width) + delta));
+          <Gutter onDrag={(delta) => setNavWidth((current) => {
+            const next = Math.max(300, Math.min(480, Math.max(300, current) + delta));
             writeValue("prismatix.story.navWidth", String(next));
             return next;
           })} />
         </>
-      ) : navOpen ? (
+      ) : showsPinned ? (
         <>
-          <Panel style={{width: fitNav}} className="shrink-0">
-            <Navigator
-              currentPath={path}
-              locale={locale}
-              locales={locales}
-              onLocale={onLocale}
-              onOpen={open}
-              onNewScene={() => setNewScene(true)}
-              onDeleteScene={setDeleting}
-            />
+          <Panel style={{width: sidebarWidth}} className="shrink-0">
+            {navigator(false)}
             <TutorialOffer />
           </Panel>
-          <Gutter onDrag={(delta) => setNavWidth((width) => {
-            const next = Math.max(180, Math.min(420, width + delta));
+          <Gutter onDrag={(delta) => setNavWidth((current) => {
+            const next = Math.max(200, Math.min(420, current + delta));
             writeValue("prismatix.story.navWidth", String(next));
             return next;
           })} />
         </>
-      ) : (
+      ) : !compact ? (
         <>
-          <Panel className="w-10 shrink-0 items-center py-1.5">
-            <IconButton icon={PanelLeftOpen} label={t("nav.expand")} shortcut="mod+b" side="right" onClick={() => togglePanel("navOpen")} />
+          <Panel className="w-12 shrink-0 items-center gap-1 py-1.5" data-tour="story-rail">
+            <IconButton icon={FolderOpen} label={t("nav.expand")} shortcut="mod+b" side="right" active={navOverlay} onClick={toggleNavigator} />
+            <IconButton icon={Plus} label={t("nav.newScene")} side="right" onClick={() => setNewScene(true)} />
+            <IconButton icon={GraduationCap} label={tt("title")} side="right" active={tutorialOpen} onClick={() => useTutorial.getState().show()} />
           </Panel>
           <div className="w-2 shrink-0" />
         </>
+      ) : null}
+
+      {/* The scene list as an overlay over the rail (or, compact, over the column). */}
+      {navOverlay && !showsPinned && !(tutorialOpen && !compact) && (
+        <>
+          <div className="absolute inset-0 z-30" onMouseDown={() => useEditor.setState({navOverlay: false})} />
+          <Panel
+            style={{width: Math.min(320, Math.max(260, width - 48))}}
+            className="glass-strong absolute top-0 bottom-0 left-0 z-40 shrink-0 shadow-2xl ring-1 ring-white/10"
+          >
+            {navigator(true)}
+            <TutorialOffer />
+          </Panel>
+        </>
+      )}
+      {tutorialOpen && compact && (
+        <Panel className="glass-strong absolute top-0 bottom-0 left-0 z-40 w-[min(360px,92%)] shadow-2xl ring-1 ring-white/10">
+          <TutorialPanel />
+        </Panel>
       )}
 
-      <Panel className="min-w-0 flex-1">
+      <Panel className="relative min-w-0 flex-1">
         {noStories ? (
           <EmptyState icon={PenLine} title={t("empty.noScenes")} description={t("empty.noScenesHint")}>
             <button
               type="button"
               onClick={() => setNewScene(true)}
-              className="flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+              className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
             >
               <FilePlus2 className="size-3.5" strokeWidth={1.75} /> {t("nav.newScene")}
             </button>
@@ -275,29 +320,40 @@ export default function StoryWorkspace() {
             <ConflictBanner path={path} />
             <WriteHint />
             <BlockEditor key={path} path={path} text={text} scene={scene} loading={handle.loading} error={handle.error} />
+            {compact && rightOn && (
+              <div className="pointer-events-none absolute right-3 bottom-3 z-20 w-[min(232px,40%)]">
+                <div className="pointer-events-auto overflow-hidden rounded-lg shadow-2xl ring-1 ring-white/12">
+                  <StagePreview path={path} floating />
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <EmptyState icon={PenLine} title={t("empty.pick")} description={t("empty.pickHint")} />
         )}
       </Panel>
 
-      {inspectorWanted && !showsInspector && (
+      {showsRight && path && (
         <>
           <div className="w-2 shrink-0" />
-          <Panel className="w-10 shrink-0 items-center py-1.5">
-            <IconButton icon={PanelRightOpen} label={t("toolbar.inspector")} side="left" onClick={() => setPeek(true)} />
+          <Panel style={{width: rightWidth}} className="shrink-0">
+            <StagePreview path={path} />
+            {details && <Inspector path={path} />}
           </Panel>
         </>
       )}
-      {showsInspector && path && (
+
+      {/* Compact: the details open as a sheet over the column. */}
+      {compact && sheet && hasScene && path && (
         <>
-          <Gutter onDrag={(delta) => setInspectorWidth((width) => {
-            const next = Math.max(260, Math.min(520, width - delta));
-            writeValue("prismatix.story.inspectorWidth", String(next));
-            return next;
-          })} />
-          <Panel style={{width: fitInspector}} className={cn("shrink-0")}>
-            <Inspector path={path} />
+          <div className="absolute inset-0 z-30" onMouseDown={() => useEditor.setState({sheet: false})} />
+          <Panel className="glass-strong absolute top-0 right-0 bottom-0 z-40 w-[min(380px,92%)] shadow-2xl ring-1 ring-white/10">
+            <div className="flex h-9 shrink-0 items-center justify-end px-1.5">
+              <IconButton icon={X} label={t("details.close")} onClick={() => useEditor.setState({sheet: false})} />
+            </div>
+            {details ? <Inspector path={path} /> : (
+              <EmptyState icon={PenLine} title={t("details.none")} />
+            )}
           </Panel>
         </>
       )}

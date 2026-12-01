@@ -508,7 +508,7 @@ export function Timeline() {
           <span className="text-foreground">{formatTime(doc, time)}</span>
           <span className="text-faint-foreground">/ {formatTime(doc, duration)}</span>
           {playing && speed !== 1 && (
-            <span className="ml-1 flex items-center gap-0.5 self-center text-xs text-muted-foreground">
+            <span className="ml-1 flex items-center gap-0.5 self-center text-sm text-muted-foreground">
               {speed > 0 ? <FastForward className="size-3" strokeWidth={1.75} aria-hidden /> : <Rewind className="size-3" strokeWidth={1.75} aria-hidden />}
               {Math.abs(speed)}×
             </span>
@@ -550,7 +550,7 @@ export function Timeline() {
             <div className="sticky top-0 z-30 flex" style={{height: rulerHeight}}>
               <div className="hairline-b sticky left-0 z-10 bg-surface flex shrink-0 items-center gap-1 border-r border-white/[0.06] px-2" style={{width: labelWidth}}>
                 <Layers className="size-3.5 text-faint-foreground" strokeWidth={1.75} />
-                <span className="text-xs font-semibold text-foreground">{t("timeline.layers")}</span>
+                <span className="text-sm font-semibold text-foreground">{t("timeline.layers")}</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <IconButton icon={Plus} label={t("layer.add")} className="ml-auto size-6" />
@@ -571,7 +571,7 @@ export function Timeline() {
               <div className="flex" style={{height: markerRow}}>
                 <div className="hairline-b sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-white/[0.06] bg-[oklch(0.17_0_0)] px-2" style={{width: labelWidth}}>
                   <AudioLines className="size-3.5 text-cat-audio" strokeWidth={1.75} />
-                  <span className="text-xs text-muted-foreground">{t("timeline.audio")}</span>
+                  <span className="text-sm text-muted-foreground">{t("timeline.audio")}</span>
                   <IconButton icon={Plus} label={t("marker.add")} className="ml-auto size-6" onClick={addMarker} onPointerDown={(event) => event.stopPropagation()} />
                 </div>
                 <div data-kind="lane" className="hairline-b relative" style={{width: laneWidth}}>
@@ -582,7 +582,7 @@ export function Timeline() {
                       data-marker={marker.id}
                       title={`${marker.id} · ${marker.audio || "—"} (${marker.bus})`}
                       className={cn(
-                        "absolute top-1 bottom-1 flex max-w-40 cursor-grab items-center gap-1 rounded-r-[4px] border-l-2 pr-1.5 pl-1 text-xs whitespace-nowrap",
+                        "absolute top-1 bottom-1 flex max-w-40 cursor-grab items-center gap-1 rounded-r-[4px] border-l-2 pr-1.5 pl-1 text-sm whitespace-nowrap",
                         selectedMarker === marker.id ? "border-blue bg-blue/20 text-blue" : "border-cat-audio bg-cat-audio/10 text-cat-audio",
                         !marker.audio && "border-dashed",
                       )}
@@ -640,7 +640,7 @@ export function Timeline() {
                             {layer.image && <img src={fileUrl(join(root, layer.image))} alt="" className="size-full object-contain" draggable={false} />}
                           </span>
                         )}
-                        <span className={cn("min-w-0 flex-1 truncate text-xs", isSelected ? "text-foreground" : "text-muted-foreground")}>{layer.id}</span>
+                        <span className={cn("min-w-0 flex-1 truncate text-sm", isSelected ? "text-foreground" : "text-muted-foreground")}>{layer.id}</span>
                         {layer.mask && <span className="rounded bg-white/[0.06] px-1 text-xs text-faint-foreground" title={t("layer.maskedBy", {mask: layer.mask})}>M</span>}
                         {layer.blendMode && layer.blendMode !== "normal" && (
                           <span className="rounded bg-white/[0.06] px-1 text-xs text-faint-foreground">{layer.blendMode === "additive" ? "+" : "×"}</span>
@@ -710,7 +710,7 @@ export function Timeline() {
                       >
                         <Diamond className={cn("size-3", atPlayhead && "fill-current")} strokeWidth={1.75} />
                       </button>
-                      <span className={cn("min-w-0 flex-1 truncate text-xs", animated ? "text-foreground" : "text-muted-foreground")}>{t(`prop.${property}`)}</span>
+                      <span className={cn("min-w-0 flex-1 truncate text-sm", animated ? "text-foreground" : "text-muted-foreground")}>{t(`prop.${property}`)}</span>
                       {animated && (
                         <>
                           <button type="button" aria-label={t("transport.prevKey")} onClick={() => jumpPropertyKey(-1, layer.id, property)} className="flex size-5 items-center justify-center rounded text-faint-foreground hover:text-foreground">

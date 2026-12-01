@@ -179,7 +179,7 @@ export function ColorPicker({value, onChange, alpha = false, swatches = []}: {
           onKeyDown={(event) => {
             if (event.key === "Enter") (event.target as HTMLInputElement).blur();
           }}
-          className="field h-7 min-w-0 flex-1 rounded-md px-2 font-mono text-xs uppercase outline-none"
+          className="field h-7 min-w-0 flex-1 rounded-md px-2 font-mono text-sm uppercase outline-none"
         />
         {eyeDropper && (
           <button

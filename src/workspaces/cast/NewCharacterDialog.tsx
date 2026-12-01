@@ -13,7 +13,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, inputClass} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
-import {newAliasPattern, slugify, stripCommonPrefix} from "@/lib/cast/character";
+import {autoAlias, newAliasPattern, stripCommonPrefix} from "@/lib/cast/character";
 import {alignDefault, changeCharacter, createCharacter, expressionsFromFiles} from "@/lib/cast/edit";
 import {bringIntoProject, imageExtensions, incomingName, type IncomingFile} from "@/lib/cast/host";
 import {DropHint, useFileDrop, useFileInput} from "./shared";
@@ -56,7 +56,8 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
   }, [open]);
 
   const taken = React.useMemo(() => new Set(characters.flatMap((character) => [...(character.doc?.aliases ?? [character.alias]), character.displayName])), [characters]);
-  const effectiveAlias = aliasEdited ? alias : slugify(name)?.replace(/^[^A-Za-z]+/u, "").replace(/\./gu, "-").slice(0, 64) ?? "";
+  // The script name is made for the author (lib/cast/character.ts autoAlias); it is shown behind the info mark only.
+  const effectiveAlias = aliasEdited ? alias : autoAlias(name.trim(), taken);
   const aliasError = !effectiveAlias ? t("new.aliasRequired") : !newAliasPattern.test(effectiveAlias) ? t("new.aliasPattern")
     : taken.has(effectiveAlias) ? t("issue.aliasTaken", {alias: effectiveAlias, owner: characters.find((character) => character.alias === effectiveAlias)?.displayName ?? "—"}) : null;
   const nameError = name.trim() && taken.has(name.trim()) ? t("new.nameTaken") : null;
@@ -135,24 +136,14 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
       <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover p-5">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("new.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("new.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Field label={t("field.displayName")} hint={nameError ?? undefined}>
+          <Field label={t("field.displayName")} hint={name.trim() ? t("new.aliasAuto", {alias: effectiveAlias}) : undefined}>
             <input autoFocus value={name} placeholder={t("new.namePlaceholder")} onChange={(event) => setName(event.target.value)} className={cn(inputClass, "h-8 text-sm")} />
           </Field>
-          <Field label={t("field.alias")} hint={aliasError && (aliasEdited || name) ? <span className="text-danger">{aliasError}</span> : t("new.aliasHint", {alias: effectiveAlias || "hikari"})}>
-            <input
-              value={effectiveAlias}
-              placeholder="hikari"
-              spellCheck={false}
-              onChange={(event) => {
-                setAlias(event.target.value.trim());
-                setAliasEdited(true);
-              }}
-              className={cn(inputClass, "h-8 font-mono")}
-            />
-          </Field>
+          {nameError && <p className="pl-[6.5rem] text-sm text-danger">{nameError}</p>}
+          {aliasEdited && aliasError && <p className="pl-[6.5rem] text-sm text-danger">{aliasError}</p>}
           <Field label={t("new.sprites")}>
             <Segmented<Source> value={source} onChange={setSource} options={[
               {value: "empty", label: t("new.source.empty")},
@@ -166,7 +157,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
               <button
                 type="button"
                 onClick={() => void chooseFiles()}
-                className="flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 px-3 py-3 text-xs text-muted-foreground hover:border-white/30 hover:text-foreground"
+                className="flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 px-3 py-3 text-sm text-muted-foreground hover:border-white/30 hover:text-foreground"
               >
                 <FilePlus2 className="size-4" strokeWidth={1.5} />
                 {items.length > 0 ? t("new.filesChosen", {count: items.length}) : t("bulk.dropOrChoose")}

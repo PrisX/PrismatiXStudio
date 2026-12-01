@@ -11,7 +11,8 @@ export interface EditorView {
   density: Density;
 }
 
-export const widthPresets: Record<Exclude<WidthPreset, "full">, number> = {narrow: 680, medium: 920, wide: 1200};
+/** Medium (the default) is about 36 CJK characters of prose with the speaker gutter beside it. */
+export const widthPresets: Record<Exclude<WidthPreset, "full">, number> = {narrow: 600, medium: 720, wide: 1100};
 export const widthPresetOrder: WidthPreset[] = ["narrow", "medium", "wide", "full"];
 export const densityOrder: Density[] = ["compact", "comfortable", "spacious"];
 export const minWidth = 480;

@@ -165,7 +165,7 @@ export function ConsoleView() {
             <button
               type="button"
               onClick={() => setFollow(true)}
-              className="glass-strong absolute right-6 bottom-5 flex h-7 items-center gap-1.5 rounded-full px-3 text-xs text-foreground"
+              className="glass-strong absolute right-6 bottom-5 flex h-7 items-center gap-1.5 rounded-full px-3 text-sm text-foreground"
             >
               <ArrowDownToLine className="size-3" strokeWidth={1.75} /> {t("console.latest")}
               {status === "running" && <span className="size-1.5 animate-pulse rounded-full bg-success" />}
@@ -190,7 +190,7 @@ export function ConsoleView() {
             >
               <LevelIcon level={entry.level} className="mt-0.5" />
               <span className="min-w-0 flex-1">
-                <span className="block text-xs leading-snug text-foreground">{entry.message}</span>
+                <span className="block text-sm leading-snug text-foreground">{entry.message}</span>
                 <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
                   {entry.code}{entry.file ? ` · ${entry.file}${entry.line ? `:${entry.line}` : ""}` : ""}
                 </span>

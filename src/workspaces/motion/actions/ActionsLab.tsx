@@ -105,7 +105,7 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
     >
       <span className="flex items-center gap-1">
         <Icon className={cn("size-3.5 shrink-0", active ? "text-blue" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-xs text-foreground">{t(`act.${name}` as "act.hop")}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{t(`act.${name}` as "act.hop")}</span>
       </span>
       <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--blue)" : "oklch(1 0 0 / 0.4)"} />
       <span className="font-mono text-xs text-faint-foreground">{name}</span>
@@ -194,14 +194,14 @@ function ActTab() {
                 }} />
             )}
           </StageFrame>
-          {portrait && <p className="flex items-center gap-1.5 text-xs text-warning"><Info className="size-3" />{t("actions.portraitNote")}</p>}
+          {portrait && <p className="flex items-center gap-1.5 text-sm text-warning"><Info className="size-3" />{t("actions.portraitNote")}</p>}
           <PreviewTransport clock={clock} duration={forever ? clockSpan : total} marks={forever ? [] : keyMarks}>
             {forever && (
               <button
                 type="button"
                 onClick={() => setStopped({pose, at: clock.elapsed})}
                 disabled={!!stopped}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40"
               >
                 <Square className="size-3" strokeWidth={1.75} /> {t("actions.stop")}
               </button>
@@ -244,7 +244,7 @@ function ActTab() {
                 </ControlRow>
                 <ControlRow label={t("actions.layerName")} hint={t("actions.layerNameHint")}>
                   <input value={layerName} onChange={(event) => setLayerName(event.target.value.replace(/\s+/gu, ""))}
-                    className="field h-7 w-full rounded-md px-2 font-mono text-xs outline-none" />
+                    className="field h-7 w-full rounded-md px-2 font-mono text-sm outline-none" />
                 </ControlRow>
               </>
             )}

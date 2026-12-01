@@ -607,3 +607,16 @@ html[data-ambient="on"] [class~="sticky"][class*="bg-surface"] {
   from { transform: translateX(-100%); }
   to { transform: translateX(250%); }
 }
+
+/* Help → How do I…? points at a control for a moment (components/shell/HowTo.tsx). */
+@keyframes px-help-point {
+  0%, 100% { box-shadow: 0 0 0 2px var(--blue), 0 0 0 6px color-mix(in oklab, var(--blue) 0%, transparent); }
+  50% { box-shadow: 0 0 0 2px var(--blue), 0 0 0 7px color-mix(in oklab, var(--blue) 35%, transparent); }
+}
+.help-highlight {
+  border-radius: 6px;
+  animation: px-help-point 0.85s ease-in-out 3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-highlight { animation: none; box-shadow: 0 0 0 2px var(--blue); }
+}

@@ -41,7 +41,7 @@ export function ClipSettings() {
         <StoryLine line={line} />
         <div className="flex items-center gap-3">
           <SwitchInput value={awaitPlayback && !doc.loop} onCommit={setAwait} label={t("clip.await")} />
-          <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="ml-auto flex items-center gap-1.5 text-sm text-muted-foreground">
             {t("clip.speed")}
             <NumberInput value={speed} min={0.05} max={16} step={0.05} unit="×" onCommit={(value) => setSpeed(value ?? 1)} className="w-24" />
           </span>
@@ -101,11 +101,11 @@ export function ClipSettings() {
 
       <Section
         title={t("clip.checks")}
-        actions={<button type="button" onClick={() => void runSdkValidation()} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+        actions={<button type="button" onClick={() => void runSdkValidation()} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
           <RefreshCw className={cn("size-3", sdk.state === "running" && "animate-spin")} /> {t("clip.recheck")}
         </button>}
       >
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-sm">
           {sdk.state === "running" ? <Loader2 className="size-3.5 animate-spin text-faint-foreground" />
             : sdk.valid === true && local.length === 0 ? <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
             : sdk.state === "unavailable" || sdk.state === "failed" ? <AlertTriangle className="size-3.5 text-warning" strokeWidth={1.75} />
@@ -123,7 +123,7 @@ export function ClipSettings() {
               useProject.getState().setText(path, sdk.canonical!, {immediate: true, history: false});
               toast.success(t("sdk.normalized"));
             }}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
             title={t("sdk.normalizeHint")}
           >
             <Wand2 className="size-3.5" strokeWidth={1.75} /> {t("sdk.normalize")}
@@ -173,7 +173,7 @@ export function IssueList({limit}: {limit?: number}) {
               const store = useClip.getState();
               if (store.doc?.layers.some((layer) => layer.id === row.layer)) store.selectLayer(row.layer);
             }}
-            className="flex w-full items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-xs hover:bg-white/[0.05]"
+            className="flex w-full items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm hover:bg-white/[0.05]"
           >
             <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 leading-snug text-muted-foreground">

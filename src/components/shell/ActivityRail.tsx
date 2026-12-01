@@ -46,7 +46,7 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           >
             <Icon className="size-[1.125rem]" strokeWidth={active ? 2 : 1.6} />
           </span>
-          <span className={cn("max-w-full text-center text-xs leading-tight [overflow-wrap:anywhere]", active ? "font-medium text-foreground" : "")}>{t(`ws.${entry.id}`)}</span>
+          <span className={cn("max-w-full text-center text-sm leading-tight [overflow-wrap:anywhere]", active ? "font-medium text-foreground" : "")}>{t(`ws.${entry.id}`)}</span>
           {entry.id === "play" && playing && <span className="absolute top-2 right-3 size-1.5 rounded-full bg-success" />}
         </button>
       </TooltipTrigger>
@@ -55,7 +55,7 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           <span className="font-medium">{t(`ws.${entry.id}`)}</span>
           <ShortcutKeys shortcut={entry.shortcut} />
         </span>
-        <span className="text-xs text-muted-foreground">{t(`ws.${entry.id}.hint`)}</span>
+        <span className="text-sm text-muted-foreground">{t(`ws.${entry.id}.hint`)}</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -85,12 +85,12 @@ function ModeButton() {
           <span className="flex h-8 w-10 items-center justify-center rounded-lg transition-colors duration-150 group-hover:bg-white/[0.05]">
             <Icon className="size-[1.125rem]" strokeWidth={1.6} />
           </span>
-          <span className="max-w-full text-center text-xs leading-tight">{t(full ? "mode.less" : "mode.more")}</span>
+          <span className="max-w-full text-center text-sm leading-tight">{t(full ? "mode.less" : "mode.more")}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" className="flex flex-col gap-0.5 py-1.5">
         <span className="font-medium">{t(full ? "mode.simple" : "mode.full")}</span>
-        <span className="max-w-52 text-xs text-muted-foreground">{t(full ? "mode.simple.hint" : "mode.full.hint")}</span>
+        <span className="max-w-52 text-sm text-muted-foreground">{t(full ? "mode.simple.hint" : "mode.full.hint")}</span>
       </TooltipContent>
     </Tooltip>
   );

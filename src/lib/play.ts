@@ -1,3 +1,4 @@
+import {isQuickExit, playerStartedAt} from "@/lib/play/quick-exit";
 import {create} from "zustand";
 import {app, cli, fs, on} from "@/lib/host/bridge";
 import {syncManyStoryIds, useProject} from "@/lib/project/store";
@@ -52,6 +53,8 @@ interface PlayState {
   exitCode: number | null;
   startedAt: number | null;
   exitedAt: number | null;
+  /** The last run closed right after it started (the status says so instead of "stopped"). */
+  quickExit: boolean;
   log: PlayLine[];
   /** Whether the open game follows edits, and how the last follow went. */
   follow: FollowState;
@@ -103,6 +106,7 @@ export const usePlay = create<PlayState>((set, get) => ({
   exitCode: null,
   startedAt: null,
   exitedAt: null,
+  quickExit: false,
   log: [],
   follow: "idle",
   followFailure: null,
@@ -157,6 +161,7 @@ export const usePlay = create<PlayState>((set, get) => ({
       exitCode: null,
       startedAt: Date.now(),
       exitedAt: null,
+      quickExit: false,
       log: [...state.log, ...studioLine(`$ prismatix ${args.join(" ")}`)].slice(-maxLines),
     }));
     try {
@@ -444,9 +449,28 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
     exitedAt: Date.now(),
     log: [...appendEntries(state.log, rest, "stderr", maxLines), ...studioLine(`${usePlay.getState().mode === "game" ? "Game" : "Preview"} exited (${event.code ?? "signal"})`)].slice(-maxLines),
   }));
-  if (stopping === event.id || event.code === 0 || event.code === null) return;
+  const {startedAt, log, mode} = usePlay.getState();
+  const stopped = stopping === event.id;
+  // A game that closes right after it starts is never a silent "stopped" (lib/play/quick-exit.ts).
+  if (mode === "game" && (event.code === 0 || event.code === null) &&
+    isQuickExit({startedAt, playerAt: playerStartedAt(log, startedAt ?? 0), exitedAt: Date.now(), stopped, code: event.code})) {
+    reportQuickExit();
+    return;
+  }
+  if (stopped || event.code === 0 || event.code === null) return;
   reportFailure(true);
 });
+
+/** The game closed right after it started: say so, with the log one click away. */
+function reportQuickExit() {
+  const t: Translate<PlayKey> = (key, values) => translate(playMessages, useLocale.getState().locale, key, values);
+  usePlay.setState({quickExit: true});
+  toast.warning(t("quickExit.title"), {
+    description: t("quickExit.hint"),
+    duration: 15_000,
+    action: {label: t("quickExit.log"), onClick: () => useNav.getState().show({workspace: "play", item: "console"})},
+  });
+}
 
 /** A run that ended on its own with errors: say what went wrong and where. */
 function reportFailure(ended: boolean) {

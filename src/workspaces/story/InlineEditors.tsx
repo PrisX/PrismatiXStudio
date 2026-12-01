@@ -11,9 +11,12 @@ import {moreParams, neighbourStop, type ParamStop} from "@/lib/story/tab-stops";
 import type {BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, LabelBlock, StoryBlock} from "@/lib/story/model";
 import {withChanges} from "@/lib/story/parse";
 import {
-  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, registerFlush, setParam, startEdit,
-  stopEdit, useEditor, type Editing, type OptionField,
+  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, registerFlush, setParam,
+  startEdit, stopEdit, useEditor, type Editing, type OptionField,
 } from "./controller";
+
+/** The target picker's "+ New label" row: its value is this and the typed name. */
+const newLabelPrefix = "+new-label:";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel, keepsFocus} from "./floating";
 import {Hint, playSuggestion, useOptionPicker, useParamPicker, type PickerBehavior, type Suggestion} from "./ParamPicker";
@@ -260,7 +263,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
             } else finish("escape");
           }
         }}
-        className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
+        className={cn("h-6 min-w-[6rem] flex-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-foreground outline-none ring-1 ring-blue/50 placeholder:text-faint-foreground", mono && "font-mono")}
       />
       {panelOpen && (
         <FloatingPanel anchor={anchor} width={picker.width ?? 300} className="p-1" tour="story-suggestions">
@@ -290,7 +293,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
                     {...props}
                     title={typeof item.detail === "string" ? item.detail : item.value}
                     className={cn(
-                      "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-xs transition-colors",
+                      "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-sm transition-colors",
                       current ? "border-blue bg-blue/10 text-blue" : index === active ? "border-edge-hover bg-white/[0.08] text-foreground" : "border-transparent bg-white/[0.03] text-muted-foreground",
                     )}
                   >
@@ -301,7 +304,7 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
                   <button
                     key={key}
                     {...props}
-                    className={cn("flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-xs", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
+                    className={cn("flex min-h-7 w-full items-center gap-2 rounded-md px-2 py-0.5 text-left text-sm", index === active ? "bg-white/[0.08] text-foreground" : "text-muted-foreground")}
                   >
                     {item.icon}
                     <span className="min-w-0 flex-1 truncate">{item.label ?? item.value}</span>
@@ -403,7 +406,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
           startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added);
         }}
         className={cn(
-          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-xs transition-colors hover:text-foreground",
+          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-sm transition-colors hover:text-foreground",
           upcoming ? "text-faint-foreground" : "bg-white/[0.05] text-muted-foreground",
         )}
       >
@@ -420,7 +423,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
       {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((stop) => chip(stop, false))}</span>}
       {name ? (
         <>
-          <span className="shrink-0 text-xs text-blue">
+          <span className="shrink-0 text-sm text-blue">
             {paramLabel(t, name)}{param?.required && <span className="text-warning">*</span>}
           </span>
           <InlineInput
@@ -464,7 +467,7 @@ function MoreInline({block, index, editing, onBack}: {block: CommandBlock; index
   };
   return (
     <>
-      <span className="flex shrink-0 items-center gap-1 text-xs text-blue"><Plus className="size-3" strokeWidth={2} />{t("picker.more")}</span>
+      <span className="flex shrink-0 items-center gap-1 text-sm text-blue"><Plus className="size-3" strokeWidth={2} />{t("picker.more")}</span>
       <InlineInput
         key={`more-${editing.nonce}`}
         initial=""
@@ -533,7 +536,20 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
   const t = useT(story);
   const option = block.items[sub]?.option;
   const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
-  const {suggestions, picker} = useOptionPicker(field);
+  const {suggestions, picker: basePicker} = useOptionPicker(field);
+  // The target field offers, first, to make the label that does not exist yet ("+ New label 'umbrella'").
+  const picker = useMemo<PickerBehavior>(() => field !== "target" ? basePicker : {
+    ...basePicker,
+    choices: (typed) => {
+      const name = typed.trim();
+      const base = basePicker.choices ? basePicker.choices(typed) : !name ? suggestions
+        : suggestions.map((item) => ({item, score: Math.max(fuzzyScore(name, item.value), fuzzyScore(name, item.keywords ?? ""))}))
+          .filter((entry) => entry.score >= 0).sort((a, b) => b.score - a.score).map((entry) => entry.item);
+      const exists = suggestions.some((item) => item.value === name || item.value.split(" ")[0] === name);
+      if (!name || exists || /\s|scene=/u.test(name)) return base;
+      return [{value: `${newLabelPrefix}${name}`, label: <span className="text-cat-flow">{t("option.newLabel", {name})}</span>}, ...base];
+    },
+  }, [basePicker, field, suggestions, t]);
   if (!option) return null;
   const subs = block.items.flatMap((item, at) => (item.option ? [at] : []));
   const order = subs.indexOf(sub);
@@ -549,6 +565,20 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       commitBlock(index, withChanges(block, {items}));
     }
     const step = optionFields.indexOf(field);
+    // An option left without text of its own and without a target (the one Enter adds after the last) is
+    // dropped when the author leaves it: it is never kept as a half-written option.
+    const textNow = field === "text" ? trimmed : option.text.trim();
+    const targetNow = field === "target" ? trimmed : option.target.trim();
+    const unwritten = (textNow === "" || textNow === t("insert.newOption")) && targetNow === "";
+    const leavesOption = how === "escape" || how === "blur" || how === "up" || how === "down" ||
+      (how === "backtab" && step === 0) || (how === "tab" && step === optionFields.length - 1);
+    if (unwritten && leavesOption && subs.length > 1) {
+      commitBlock(index, withChanges(block, {items: block.items.filter((_, at) => at !== sub)}));
+      const other = how === "up" ? subs[order - 1] : how === "down" ? subs[order + 1] : undefined;
+      if (other !== undefined) go(other > sub ? other - 1 : other, field);
+      else leaveField(how === "blur" || how === "escape" ? how : "escape", index);
+      return;
+    }
     if (how === "tab") {
       if (step < optionFields.length - 1) go(sub, optionFields[step + 1]!);
       else if (subs[order + 1] !== undefined) go(subs[order + 1]!, "text");
@@ -605,6 +635,11 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
       className={field === "text" ? undefined : "max-w-[55%]"}
       onFinish={onFinish}
+      onAccept={field === "target" ? (value) => {
+        if (!value.startsWith(newLabelPrefix)) return undefined;
+        newLabelForOption(index, sub, value.slice(newLabelPrefix.length), t("option.newLabelLine", {name: value.slice(newLabelPrefix.length)}));
+        return true;
+      } : undefined}
     />
   );
 }
@@ -674,7 +709,7 @@ export function CodeInline({initial, caret, nonce, onFinish, multiline}: {
             requestAnimationFrame(() => element.setSelectionRange(start + 2, start + 2));
           }
         }}
-        className="absolute inset-0 resize-none overflow-hidden rounded-[4px] bg-transparent font-mono text-xs leading-[1.6] break-all text-foreground caret-foreground outline-none"
+        className="absolute inset-0 resize-none overflow-hidden rounded-[4px] bg-transparent font-mono text-sm leading-[1.6] break-all text-foreground caret-foreground outline-none"
       />
     </div>
   );

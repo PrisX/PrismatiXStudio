@@ -86,7 +86,7 @@ function OptionsGroup() {
         <p className="px-3 py-4 text-xs text-faint-foreground">{t("player.options.empty")}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[47.5rem] text-xs">
+          <table className="w-full min-w-[47.5rem] text-sm">
             <thead>
               <tr className="text-left text-xs text-faint-foreground">
                 <th className="px-2 py-2 font-medium">{t("player.options.name")}</th>

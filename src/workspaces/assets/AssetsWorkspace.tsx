@@ -143,7 +143,7 @@ function DragGhost() {
   const t = useT(messages);
   if (!active) return null;
   return (
-    <div className="glass-strong pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-foreground" style={{left: x + 14, top: y + 10}}>
+    <div className="glass-strong pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-foreground" style={{left: x + 14, top: y + 10}}>
       <span className="font-mono tabular-nums">{label}</span>
       <span className="text-muted-foreground">{over !== null ? t("drag.into", {folder: over || "/"}) : t("drag.hint")}</span>
     </div>
@@ -157,7 +157,7 @@ function DropOverlay({folder}: {folder: string | null}) {
       <div className="glass-strong flex flex-col items-center gap-1.5 rounded-xl px-6 py-4 text-center">
         <Download className="size-5 text-blue" strokeWidth={1.75} />
         <p className="text-sm text-foreground">{folder ? t("drop.into", {folder}) : t("drop.title")}</p>
-        <p className="text-xs text-muted-foreground">{t("drop.hint")}</p>
+        <p className="text-sm text-muted-foreground">{t("drop.hint")}</p>
       </div>
     </div>
   );

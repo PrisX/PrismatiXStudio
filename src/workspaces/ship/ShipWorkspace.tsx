@@ -113,7 +113,7 @@ export default function ShipWorkspace() {
         <PanelBody className="flex flex-col">
           <div className="hairline-b space-y-2 p-3">
             <p className="truncate text-sm font-medium text-foreground">{manifest?.name ?? "—"}</p>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
               <dt className="text-faint-foreground">{t("summary.id")}</dt>
               <dd className="truncate font-mono text-muted-foreground">{manifest?.id ?? "—"}</dd>
               <dt className="text-faint-foreground">{t("summary.version")}</dt>

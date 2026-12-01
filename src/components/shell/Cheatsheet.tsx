@@ -153,7 +153,7 @@ export function Cheatsheet() {
         <div className="hairline-b flex shrink-0 flex-col gap-3 px-5 pt-5 pb-4">
           <div>
             <DialogTitle>{t("sheet.title")}</DialogTitle>
-            <DialogDescription className="mt-1.5 text-xs">
+            <DialogDescription className="mt-1.5 text-sm">
               {t("sheet.here", {workspace: tc(`ws.${workspace}` as const)})} · {t("sheet.description")}
             </DialogDescription>
           </div>
@@ -175,7 +175,7 @@ export function Cheatsheet() {
             <div className="columns-1 gap-8 sm:columns-2">
               {filtered.map((section) => (
                 <section key={section.title} className="mb-5 break-inside-avoid">
-                  <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{section.title}</h3>
+                  <h3 className="mb-1.5 text-sm font-medium text-muted-foreground">{section.title}</h3>
                   <ul>
                     {section.rows.map((row, index) => (
                       <li key={`${row.label}-${index}`} className="flex min-h-8 items-center gap-3 border-b border-edge py-1 last:border-b-0">

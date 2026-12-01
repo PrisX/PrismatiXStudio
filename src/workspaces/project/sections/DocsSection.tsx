@@ -203,7 +203,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                     className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.05]"
                   >
                     <span className="block truncate text-xs text-faint-foreground">{doc?.title ?? hit.path}</span>
-                    <span className="line-clamp-2 text-xs text-muted-foreground">{hit.snippet}</span>
+                    <span className="line-clamp-2 text-sm text-muted-foreground">{hit.snippet}</span>
                   </button>
                 );
               })}
@@ -235,7 +235,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                       key={entry.id}
                       type="button"
                       onClick={() => setLocation((value) => value && {...value, anchor: entry.id, nonce: Date.now()})}
-                      className={cn("block w-full truncate rounded px-2 py-0.5 text-left text-xs text-muted-foreground hover:bg-white/[0.05] hover:text-foreground", entry.depth === 1 && "font-medium text-foreground", entry.depth === 3 && "pl-5")}
+                      className={cn("block w-full truncate rounded px-2 py-0.5 text-left text-sm text-muted-foreground hover:bg-white/[0.05] hover:text-foreground", entry.depth === 1 && "font-medium text-foreground", entry.depth === 3 && "pl-5")}
                       title={entry.text}
                     >
                       {entry.text}
@@ -250,7 +250,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="hairline-b flex h-11 shrink-0 items-center gap-2 px-3">
           <IconButton icon={ArrowLeft} label={t("docs.back")} disabled={history.length === 0} onClick={back} />
-          <span className="min-w-0 truncate text-xs text-foreground">{current?.title ?? t("docs.title")}</span>
+          <span className="min-w-0 truncate text-sm text-foreground">{current?.title ?? t("docs.title")}</span>
           {current && <span className="hidden truncate font-mono text-xs text-faint-foreground lg:inline">{current.path.startsWith(`${root}/`) ? current.path.slice(root.length + 1) : current.path.split("/").slice(-2).join("/")}</span>}
           <div className="ml-auto flex items-center gap-1">
             {editable && (
@@ -297,7 +297,7 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
 function DocGroup({title, icon: Icon, children}: {title: string; icon: typeof Library; children: React.ReactNode}) {
   return (
     <div className="pt-3">
-      <p className="flex items-center gap-1.5 px-2 pb-1 text-xs font-medium text-muted-foreground">
+      <p className="flex items-center gap-1.5 px-2 pb-1 text-sm font-medium text-muted-foreground">
         <Icon className="size-3" strokeWidth={1.75} /> {title}
       </p>
       <div className="space-y-px">{children}</div>
@@ -311,7 +311,7 @@ function DocLink({doc, active, onClick}: {doc: DocEntry; active: boolean; onClic
       type="button"
       onClick={onClick}
       className={cn(
-        "flex h-7 w-full items-center rounded-md px-2 text-left text-xs transition-colors",
+        "flex h-7 w-full items-center rounded-md px-2 text-left text-sm transition-colors",
         active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
       )}
       title={doc.path}

@@ -12,8 +12,8 @@ export const assets = defineMessages({
     "folders.empty": "專案裡還沒有素材資料夾。匯入檔案時會自動建立 Assets/ 下的分類資料夾。",
 
     "collection.all": "全部素材",
-    "collection.catalog": "已登錄目錄",
-    "collection.catalog.hint": "prismatix.json 的 assets 目錄：有固定 ID 的素材",
+    "collection.catalog": "專案素材清單",
+    "collection.catalog.hint": "有固定 ID 的素材，介面與存檔可以穩定地引用",
     "collection.unassigned": "未屬於角色",
 
     "category.bg": "背景與 CG",
@@ -347,8 +347,8 @@ export const assets = defineMessages({
     "folders.empty": "No asset folders yet. Importing creates category folders under Assets/ for you.",
 
     "collection.all": "All assets",
-    "collection.catalog": "Catalog",
-    "collection.catalog.hint": "The assets catalog in prismatix.json: media with a stable ID",
+    "collection.catalog": "Project list",
+    "collection.catalog.hint": "Media with a fixed ID that screens and saves can rely on",
     "collection.unassigned": "No character",
 
     "category.bg": "Backgrounds & CG",

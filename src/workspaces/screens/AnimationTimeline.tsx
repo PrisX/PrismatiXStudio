@@ -489,7 +489,7 @@ export function AnimationTimeline({scene, timeline, editable}: {scene: ResolvedS
                 <button
                   type="button"
                   onClick={() => (row.screen ? openScreen() : useScreenEditor.getState().select([row.box.id]))}
-                  className={cn("flex shrink-0 items-center gap-1 truncate pr-2 text-left text-xs", selected ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                  className={cn("flex shrink-0 items-center gap-1 truncate pr-2 text-left text-sm", selected ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
                   style={{width: labelWidth, paddingLeft: 12 + Math.min(6, row.depth) * 10}}
                   title={row.label}
                 >

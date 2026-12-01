@@ -11,8 +11,9 @@ import {decodeValue} from "@/lib/story/args";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
-import {diagnosticHeadline, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
-import {declareVariable, doc, removeBlock, useEditor} from "./controller";
+import {applyReplacement, diagnosticHeadline, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
+import {missingAssetCategory, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
+import {declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 
 // Problems drawn where they are, like a code editor's squiggles: a problem
 // whose span is one word or value (a variable, an asset, a label) underlines
@@ -99,9 +100,9 @@ function ProblemTip({diagnostics}: {diagnostics: Diagnostic[]}) {
   return (
     <>
       {diagnostics.map((diagnostic, at) => (
-        <p key={at} className="text-xs">
+        <p key={at} className="text-sm">
           {diagnosticHeadline(diagnostic)} <span className="font-mono text-xs opacity-60">{diagnostic.code}</span>
-          {diagnosticTitle(diagnostic) && <span className="block text-xs whitespace-pre-line opacity-70">{diagnosticTitle(diagnostic)}</span>}
+          {diagnosticTitle(diagnostic) && <span className="block text-sm whitespace-pre-line opacity-70">{diagnosticTitle(diagnostic)}</span>}
         </p>
       ))}
     </>
@@ -207,6 +208,20 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
       ),
     }];
   }
+  // "Did you mean …": change the name on this line in one click.
+  const replacement = suggestedReplacement(diagnostic);
+  if (replacement) {
+    return [{
+      label: translate(common, "diag.replaceWith", {name: replacement.to}),
+      run: () => void applyReplacement(diagnostic, replacement).then((done) => {
+        if (!done) toast(translate(common, "diag.replaceFailed"));
+      }),
+    }];
+  }
+  // A missing image or sound: open the command's picker.
+  if (missingAssetCategory(diagnostic) && block.kind === "command") {
+    return [{label: translate(common, "diag.pickImage"), run: () => startEdit(index)}];
+  }
   const name = missingVariable(diagnostic);
   if (name && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name)) {
     return [{
@@ -246,12 +261,12 @@ export function runQuickFix() {
 export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; block: StoryBlock; index: number}) {
   const t = useT(story);
   return (
-    <div className="flex flex-col gap-0.5 pb-1.5 pl-[7.5rem]" data-no-select="">
+    <div className="flex flex-col gap-0.5 pb-1.5 pl-[6.75rem]" data-no-select="">
       {problems.slice(0, 3).map((problem, at) => {
         const fixes = quickFixes(problem, block, index);
         return (
-          <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs", problem.severity === "error" ? "text-danger" : "text-warning")}>
-            <span className="min-w-0" title={diagnosticTitle(problem)}>{diagnosticHeadline(problem) || t("toolbar.problems")} <span className="font-mono opacity-60">{problem.code}</span></span>
+          <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm", problem.severity === "error" ? "text-danger" : "text-warning")}>
+            <span className="min-w-0" title={[diagnosticTitle(problem), problem.code].filter(Boolean).join("\n")}>{diagnosticHeadline(problem) || t("toolbar.problems")}</span>
             {fixes.map((fix) => (
               <button
                 key={fix.label}
@@ -260,7 +275,7 @@ export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; 
                   event.stopPropagation();
                   fix.run();
                 }}
-                className="inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-xs text-foreground/90 transition-colors hover:bg-white/[0.11]"
+                className="inline-flex h-6 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-foreground/90 transition-colors hover:bg-white/[0.11]"
               >
                 <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
               </button>

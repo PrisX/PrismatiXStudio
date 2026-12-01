@@ -143,11 +143,11 @@ function NewTimelineDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
       <DialogContent className="glass-strong max-w-md border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("timelines.newTitle")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("timelines.newDescription")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("timelines.newDescription")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <label className="block space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("new.name")}</span>
+            <span className="text-sm text-muted-foreground">{t("new.name")}</span>
             <input autoFocus value={name} placeholder={id} spellCheck={false} onChange={(event) => setName(event.target.value)} className={cn(inputClass, "h-8 font-mono", error && "border-danger/60")} />
             <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? rel}</p>
           </label>
@@ -234,7 +234,7 @@ function TimelineEditor({path}: {path: string}) {
               <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-xs text-faint-foreground"><Flag className="size-3" />{t("timelines.markers")}</div>
               <div ref={laneHost} className="hairline-b relative h-8">
                 {doc.markers.map((marker, index) => (
-                  <span key={index} title={`${marker.name} · ${marker.time}s`} className="absolute top-1 bottom-1 max-w-32 truncate rounded-r-[4px] border-l-2 border-cat-flow bg-cat-flow/10 pr-1.5 pl-1 text-xs text-cat-flow"
+                  <span key={index} title={`${marker.name} · ${marker.time}s`} className="absolute top-1 bottom-1 max-w-32 truncate rounded-r-[4px] border-l-2 border-cat-flow bg-cat-flow/10 pr-1.5 pl-1 text-sm text-cat-flow"
                     style={{left: laneLeft + (marker.time / duration) * (laneWidth - laneLeft * 2)}}>{marker.name}</span>
                 ))}
               </div>
@@ -243,7 +243,7 @@ function TimelineEditor({path}: {path: string}) {
                   <div className="hairline-b flex h-8 items-center gap-1.5 px-2 text-xs text-faint-foreground"><Layers className="size-3" />{t("timelines.nested")}</div>
                   <div className="hairline-b relative h-8">
                     {doc.nested.map((nested, index) => (
-                      <span key={index} className="absolute top-1.5 bottom-1.5 max-w-48 truncate rounded-[4px] bg-cat-system/15 px-1.5 text-xs leading-5 text-cat-system"
+                      <span key={index} className="absolute top-1.5 bottom-1.5 max-w-48 truncate rounded-[4px] bg-cat-system/15 px-1.5 text-sm leading-5 text-cat-system"
                         style={{left: laneLeft + (nested.start / duration) * (laneWidth - laneLeft * 2)}}>
                         {typeof nested.clip === "string" ? basename(nested.clip) : basename(String((nested.clip as {path?: string})?.path ?? "clip"))} ×{nested.speed}
                       </span>
@@ -299,7 +299,7 @@ function TimelineEditor({path}: {path: string}) {
                 keys: [{time: 0, value: 1, curve: "linear"}, {time: doc.duration, value: 1, curve: "linear"}]};
               commit({...doc, tracks: [...doc.tracks, next]});
               setSelectedTrack(doc.tracks.length);
-            }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+            }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
               <Plus className="size-3" /> {t("timelines.addTrack")}
             </button>
           }>
@@ -344,7 +344,7 @@ function TimelineEditor({path}: {path: string}) {
                     const value = sampleTimelineTrack(track, time) ?? 0;
                     const keys = [...track.keys.filter((item) => Math.abs(item.time - time) > 1e-6), {time, value, curve: "linear" as TimelineCurve}].sort((a, b) => a.time - b.time);
                     updateTrack(selectedTrack, {...track, keys});
-                  }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+                  }} className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
                     <Plus className="size-3" /> {t("timelines.keyAtPlayhead", {time: playhead.toFixed(2)})}
                   </button>
                   <IconButton icon={Trash2} label={t("timelines.deleteTrack")} tone="danger" className="ml-auto" onClick={() => {
@@ -358,7 +358,7 @@ function TimelineEditor({path}: {path: string}) {
           </Section>
           <Section title={t("timelines.markers")} defaultOpen={doc.markers.length > 0} actions={
             <button type="button" onClick={() => commit({...doc, markers: [...doc.markers, {...(doc.kind === "timeline" ? {id: `marker-${doc.markers.length + 1}`} : {}), time: Math.round(playhead * 1000) / 1000, name: `marker-${doc.markers.length + 1}`, payload: {}}]})}
-              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"><Plus className="size-3" /> {t("timelines.addMarker")}</button>
+              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"><Plus className="size-3" /> {t("timelines.addMarker")}</button>
           }>
             {doc.markers.map((marker, index) => (
               <div key={index} className="grid grid-cols-[3.75rem_minmax(0,1fr)_minmax(0,1fr)_1.25rem] items-center gap-1">

@@ -426,7 +426,7 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
   return (
     <Panel className="flex-1">
       <PanelHeader title={t("home.title")} icon={LayoutTemplate} subtitle={t("home.count", {count: entries.length})}>
-        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => openLibrary({category: "sets"})}>
+        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-sm" onClick={() => openLibrary({category: "sets"})}>
           <Library className="size-3.5" strokeWidth={1.75} />{t("library.screens")}
         </Button>
         <NewButton onClick={onNew}>{t("home.new")}</NewButton>
@@ -494,7 +494,7 @@ function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEn
             key={entry.key}
             type="button"
             onClick={() => onOpen(entry.key)}
-            className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors", entry.key === active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
+            className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", entry.key === active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
             <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
             <span className="min-w-0 flex-1 truncate">{entry.route ?? entry.label}</span>
@@ -1343,7 +1343,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
 
 function Banner({tone, children}: {tone: "warning" | "neutral"; children: React.ReactNode}) {
   return (
-    <div className={cn("hairline-b flex shrink-0 items-center gap-2 px-3 py-2 text-xs leading-relaxed", tone === "warning" ? "bg-warning/[0.07] text-warning" : "bg-white/[0.025] text-muted-foreground")}>
+    <div className={cn("hairline-b flex shrink-0 items-center gap-2 px-3 py-2 text-sm leading-relaxed", tone === "warning" ? "bg-warning/[0.07] text-warning" : "bg-white/[0.025] text-muted-foreground")}>
       {children}
     </div>
   );
@@ -1378,7 +1378,7 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
   const validation = useProject((state) => state.validation);
   return (
     <div className="hairline-t shrink-0">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-7 w-full items-center gap-2 px-3 text-xs text-muted-foreground hover:text-foreground">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="flex h-7 w-full items-center gap-2 px-3 text-sm text-muted-foreground hover:text-foreground">
         {validation.state === "running" ? <Loader2 className="size-3 animate-spin" /> : diagnostics.length === 0 ? <span className="size-1.5 rounded-full bg-success" /> : null}
         {diagnostics.length === 0 ? t("problems.none") : (
           <>
@@ -1392,14 +1392,14 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
       {open && diagnostics.length > 0 && (
         <ul className="max-h-40 overflow-y-auto pb-1">
           {diagnostics.map((item, index) => (
-            <li key={index} className="flex items-start gap-2 px-3 py-1 text-xs hover:bg-white/[0.04]">
+            <li key={index} className="flex items-start gap-2 px-3 py-1 text-sm hover:bg-white/[0.04]">
               {item.severity === "error" ? <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" /> : <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warning" />}
               <button type="button" onClick={() => onPick(item)} className="min-w-0 flex-1 text-left">
                 <span className="text-foreground">{diagnosticHeadline(item)}</span>
                 {(diagnosticHint(item) ?? item.details) && <span className="block truncate text-xs text-faint-foreground" title={item.details}>{diagnosticHint(item) ?? item.details}</span>}
               </button>
               {item.fix && (
-                <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-xs text-blue hover:bg-blue-soft">
+                <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-sm text-blue hover:bg-blue-soft">
                   <Wrench className="size-3" strokeWidth={1.75} />{item.fix.label}
                 </button>
               )}
@@ -1448,7 +1448,7 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
+        <button type="button" className="h-7 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
       </PopoverTrigger>
       <PopoverContent className="w-80 space-y-3 p-3" align="start">
         <p className="text-xs leading-relaxed text-faint-foreground">{t("preview.popoverHint")}</p>
@@ -1473,12 +1473,12 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
             <input
               defaultValue={String(value(path) ?? "")}
               onBlur={(event) => setMock(path, event.target.value)}
-              className="field h-7 w-full rounded-md px-2 text-xs text-foreground outline-none"
+              className="field h-7 w-full rounded-md px-2 text-sm text-foreground outline-none"
             />
           </label>
         ))}
         {Object.keys(overrides).length > 0 && (
-          <button type="button" className="text-xs text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
+          <button type="button" className="text-sm text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
         )}
       </PopoverContent>
     </Popover>

@@ -180,7 +180,7 @@ export function ClipsEmpty({clipCount}: {clipCount: number}) {
               className="card flex items-start gap-3 rounded-lg p-3 text-left transition-colors hover:border-edge-hover hover:bg-surface-3"
             >
               <span>
-                <span className="block text-xs font-semibold text-foreground">{t(`template.${id}`)}</span>
+                <span className="block text-sm font-semibold text-foreground">{t(`template.${id}`)}</span>
                 <span className="block text-xs leading-snug text-faint-foreground">{t(`template.${id}.hint`)}</span>
               </span>
             </button>

@@ -40,6 +40,8 @@ export interface Prefs {
   showSettingKeys?: boolean;
   /** The last "Include the sample story" choice in New project (lib/project/create-flow.ts). */
   createWithSample?: boolean;
+  /** The folder backups were last written to (Back up project…). */
+  backupFolder?: string;
 }
 
 export type PrefKey = keyof Prefs;
@@ -142,6 +144,7 @@ function pick(settings: Settings): Prefs {
   if (typeof settings.uiScale === "number") prefs.uiScale = settings.uiScale;
   if (typeof settings.showSettingKeys === "boolean") prefs.showSettingKeys = settings.showSettingKeys;
   if (typeof settings.createWithSample === "boolean") prefs.createWithSample = settings.createWithSample;
+  if (typeof settings.backupFolder === "string") prefs.backupFolder = settings.backupFolder;
   return prefs;
 }
 

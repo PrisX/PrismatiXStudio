@@ -87,7 +87,7 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
       <DialogContent className="glass-strong max-w-2xl border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle className="text-sm">{t("new.title")}</DialogTitle>
-          <DialogDescription className="text-xs">{t("new.description")}</DialogDescription>
+          <DialogDescription className="text-sm">{t("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-5 gap-2">
           {templateIds.map((item) => (
@@ -98,14 +98,14 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
               className={cn("flex flex-col gap-1.5 rounded-lg p-1.5 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.05]", template === item && "bg-blue/10 ring-blue/60")}
             >
               <TemplatePreview template={item} />
-              <span className="px-0.5 text-xs text-foreground">{t(`template.${item}`)}</span>
+              <span className="px-0.5 text-sm text-foreground">{t(`template.${item}`)}</span>
               <span className="px-0.5 text-xs leading-snug text-faint-foreground">{t(`template.${item}.hint`)}</span>
             </button>
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("new.name")}</span>
+            <span className="text-sm text-muted-foreground">{t("new.name")}</span>
             <input
               autoFocus
               value={id}
@@ -120,7 +120,7 @@ export function NewClipDialog({open, onOpenChange, initialTemplate}: {open: bool
             <p className={cn("text-xs", error ? "text-danger" : "text-faint-foreground")}>{error ?? `Content/Motion/${name}.pxmotion`}</p>
           </label>
           <label className="space-y-1.5">
-            <span className="text-xs text-muted-foreground">{t("new.image")}</span>
+            <span className="text-sm text-muted-foreground">{t("new.image")}</span>
             <ImagePicker value={image} options={images} onCommit={setImage} allowNone={template === "empty"} />
             <p className="text-xs text-faint-foreground">{t("new.imageHint")}</p>
           </label>

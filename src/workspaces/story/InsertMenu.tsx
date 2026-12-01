@@ -129,7 +129,7 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
           return (
             <div key={item.id}>
               {showGroup && (
-                <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">{groupTitle(t, item.group)}</p>
+                <p className="px-2 pt-2 pb-1 text-sm font-medium text-muted-foreground">{groupTitle(t, item.group)}</p>
               )}
               <button
                 type="button"
@@ -151,10 +151,10 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
-                    <span className="truncate text-xs text-foreground">{item.label}</span>
+                    <span className="truncate text-sm text-foreground">{item.label}</span>
                     <span className="truncate font-mono text-xs text-faint-foreground">{item.name}</span>
                   </span>
-                  {item.hint && <span className="block truncate text-xs text-muted-foreground">{item.hint}</span>}
+                  {item.hint && <span className="block truncate text-sm text-muted-foreground">{item.hint}</span>}
                 </span>
               </button>
             </div>

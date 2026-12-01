@@ -8,7 +8,7 @@ import {useStoryCursor} from "@/lib/story/cursor";
 import {
   canRedoStory, canUndoStory, copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
   newLineBelow, openLineExtras, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
-  startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, undo, useEditor,
+  startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
 import {extraKinds, extrasPanelFocused} from "./LineExtras";
 import {openFind} from "./find-state";
@@ -51,7 +51,8 @@ export function openCheatsheet() {
 }
 
 export function togglePanel(panel: "navOpen" | "inspectorOpen") {
-  useEditor.setState((state) => ({[panel]: !state[panel]}) as Partial<ReturnType<typeof useEditor.getState>>);
+  if (panel === "navOpen") toggleNavigator();
+  else toggleRightColumn();
 }
 
 /** Registers every Story editor command (palette + keys) while the workspace is open. */

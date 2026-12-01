@@ -234,6 +234,20 @@ fixed(["PXSTORY1120"], "wait requires a duration", "syntax.requires.wait");
 fixed(["PXSTORY1121"], "set requires a variable and value", "syntax.requires.set",
   [[/^Write \[set name=value\] or \[set name = expression\]$/u, () => ["syntax.requires.setHint"]]]);
 
+// Sections, options and text tags ----------------------------------------------------------
+
+fixed(["PXSTORY1010"], "Label must be a stable identifier", "label.notIdentifier", [], "label.notIdentifierHint");
+fixed(["PXSTORY1116"], "choice requires text and goto", "option.needsTextAndTarget");
+rule(["PXSTORY1180"], shape(/^\[(.+)\] is not a text tag; the Player hides it$/u, (m) => ["markup.notTag", {tag: m[1]!}]));
+rule(["PXSTORY1182"],
+  shape(/^\[(\S+)\] is not closed; it lasts to the end of the line$/u, (m) => ["markup.notClosed", {tag: m[1]!}]),
+  shape(/^\[\/?(.+?)\] closes no open \[(.+)\]$/u, (m) => ["markup.closesNothing", {tag: m[2]!}]));
+rule(["PXSTORY1184"], shape(/^\[(.+)\] inside a ruby base is shown as written; put (?:style tags )?(?:it )?around \[ruby\]$/u, (m) => ["markup.insideRuby", {tag: m[1]!}]));
+rule(["PXSTORY1181"],
+  shape(/^\[size=(.*)\] must be 1-400 pixels or 10%-400%$/u, (m) => ["markup.size", {value: m[1]!}]),
+  shape(/^\[color=(.*)\] must be #RRGGBB or #RRGGBBAA$/u, (m) => ["markup.color", {value: m[1]!}]),
+  shape(/^\[font=\] needs a font file$/u, () => ["markup.font"]));
+
 // Fonts, the engine itself ------------------------------------------------------------
 
 rule(["PXCLI1060"], shape(/^(\d+) character\(s\) of Story, UI or locale strings have no glyph in any (\S+) fontChain font and would show as empty boxes; add a font that covers them to the locale's fontChain$/u,

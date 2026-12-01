@@ -39,7 +39,7 @@ function Row({active, depth = 0, icon, label, count, tone, onClick, onToggle, op
       title={title}
       onClick={onClick}
       className={cn(
-        "group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-xs transition-colors duration-150",
+        "group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-sm transition-colors duration-150",
         active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
         over && "bg-blue/25 text-foreground ring-1 ring-blue/60",
       )}
@@ -77,7 +77,7 @@ function Row({active, depth = 0, icon, label, count, tone, onClick, onToggle, op
 function SectionTitle({children, actions}: {children: React.ReactNode; actions?: React.ReactNode}) {
   return (
     <div className="flex h-7 items-center gap-1 px-2 pt-2">
-      <span className="flex-1 text-xs font-medium text-muted-foreground">{children}</span>
+      <span className="flex-1 text-sm font-medium text-muted-foreground">{children}</span>
       {actions}
     </div>
   );

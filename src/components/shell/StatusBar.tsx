@@ -97,7 +97,7 @@ export function StatusBar() {
           type="button"
           onClick={() => askTrust()}
           title={ta("restricted.chip.hint")}
-          className="flex shrink-0 items-center gap-1.5 rounded-md border border-warning/30 bg-warning/[0.08] px-1.5 text-xs leading-5 text-warning hover:bg-warning/15"
+          className="flex shrink-0 items-center gap-1.5 rounded-md border border-warning/30 bg-warning/[0.08] px-1.5 text-sm leading-5 text-warning hover:bg-warning/15"
         >
           <ShieldAlert className="size-3.5" strokeWidth={1.75} />
           {ta("restricted.chip")}

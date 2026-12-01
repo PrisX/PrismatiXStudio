@@ -136,7 +136,7 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
             const last = frames[frames.length - 1];
             setFrames([...frames, last ? {...last, x: last.x + last.width} : {x: 0, y: 0, width: Math.round(natural?.width ?? layer.width ?? 64), height: Math.round(natural?.height ?? layer.height ?? 64)}]);
           }}
-          className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
+          className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
         >
           <Plus className="size-3" /> {t("frames.add")}
         </button>
@@ -145,7 +145,7 @@ function FramesEditor({layer, natural, commit}: {layer: MotionLayer; natural: {w
           <input type="number" min={1} max={64} value={columns} onChange={(event) => setColumns(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-xs" aria-label={t("frames.columns")} />
           ×
           <input type="number" min={1} max={64} value={rows} onChange={(event) => setRows(Math.max(1, Number(event.target.value) || 1))} className="field h-6 w-10 rounded px-1 text-center font-mono text-xs" aria-label={t("frames.rows")} />
-          <button type="button" disabled={!natural} onClick={slice} className="inline-flex h-6 items-center rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
+          <button type="button" disabled={!natural} onClick={slice} className="inline-flex h-6 items-center rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground disabled:opacity-40">
             {t("frames.slice")}
           </button>
         </span>
@@ -363,7 +363,7 @@ function MarkerInspector({id}: {id: string}) {
       </Field>
       {marker.audio && (
         <button type="button" onClick={() => void new Audio(fileUrl(join(root, marker.audio))).play().catch(() => undefined)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
+          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">
           <Play className="size-3.5" strokeWidth={1.75} /> {t("marker.preview")}
         </button>
       )}

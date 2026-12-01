@@ -67,7 +67,7 @@ export function RawFilesSection({path, onSelect, goto}: {
               type="button"
               onClick={() => onSelect(file.path)}
               className={cn(
-                "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs transition-colors",
+                "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
                 file.path === selected ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
               )}
               title={file.rel}
@@ -149,11 +149,11 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
         <FileJson2 className="size-3.5 text-muted-foreground" strokeWidth={1.75} />
         <span className="min-w-0 truncate font-mono text-xs text-foreground">{path.slice(root.length + 1)}</span>
         {draft !== null ? (
-          <span className="flex items-center gap-1 text-xs text-warning"><AlertTriangle className="size-3" />{t("raw.held")}</span>
+          <span className="flex items-center gap-1 text-sm text-warning"><AlertTriangle className="size-3" />{t("raw.held")}</span>
         ) : unsaved ? (
           <span className="text-xs text-faint-foreground">{t("raw.saving")}</span>
         ) : document?.conflict ? (
-          <span className="text-xs text-warning">{t("raw.conflict")}</span>
+          <span className="text-sm text-warning">{t("raw.conflict")}</span>
         ) : null}
         <div className="ml-auto flex items-center gap-0.5">
           {draft !== null && <TextButton icon={RotateCcw} onClick={() => setDraft(null)}>{t("raw.discard")}</TextButton>}
@@ -165,7 +165,7 @@ function RawEditor({path, goto}: {path: string; goto: {line: number; nonce: numb
         <button
           type="button"
           onClick={() => setJump({line: parsed.error.line, column: parsed.error.column, nonce: Date.now()})}
-          className="flex shrink-0 items-start gap-2 border-b border-danger/20 bg-danger/[0.07] px-3 py-1.5 text-left text-xs text-danger hover:bg-danger/[0.1]"
+          className="flex shrink-0 items-start gap-2 border-b border-danger/20 bg-danger/[0.07] px-3 py-1.5 text-left text-sm text-danger hover:bg-danger/[0.1]"
         >
           <CircleAlert className="mt-px size-3 shrink-0" />
           <span className="min-w-0 flex-1">

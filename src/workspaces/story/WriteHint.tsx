@@ -21,7 +21,7 @@ export function WriteHint() {
   const turn = usePromptTurn("writeHint", !hidden);
   if (!turn) return null;
   return (
-    <div className="flex h-8 shrink-0 items-center gap-3 border-b border-edge px-3 text-xs text-muted-foreground">
+    <div className="flex h-8 shrink-0 items-center gap-3 border-b border-edge px-3 text-sm text-muted-foreground">
       <span className="flex items-center gap-1.5"><ShortcutKeys shortcut="/" />{t("hint.insert")}</span>
       <span className="flex items-center gap-1.5"><ShortcutKeys shortcut="@" />{t("hint.speaker")}</span>
       <button

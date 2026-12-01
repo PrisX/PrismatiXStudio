@@ -1,3 +1,4 @@
+import {fitMarkers, iconOnlyBelow} from "@/lib/play/timeline-markers";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from "react";
 import {Asterisk, BookOpen, Image, Music, Split} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -45,7 +46,11 @@ interface Marker {
   text: string;
   decided?: boolean;
   waiting?: boolean;
+  /** Room to the next marker on the same row (px): its text is cut there so two never overlap. */
+  room?: number;
 }
+
+
 
 export function Timeline({trace, layout, time, playing, current, zoom, onZoom, onSeek, onScrub, onChoice}: {
   trace: Trace;
@@ -214,7 +219,7 @@ export function Timeline({trace, layout, time, playing, current, zoom, onZoom, o
         } else result.push({key: `${step.index}-${index}`, step: step.index, x, kind: mark.kind, text: mark.text});
       });
     }
-    return result;
+    return fitMarkers(result);
   }, [trace, layout, scale, view]);
 
   const seekFromPointer = useCallback((clientX: number) => {
@@ -268,10 +273,10 @@ function MarkerChip({marker, onChoice}: {marker: Marker; onChoice(step: number):
         title={marker.text}
         onClick={() => onChoice(marker.step)}
         className={cn(
-          "absolute flex h-[1.125rem] max-w-40 -translate-x-px items-center gap-1 rounded-[4px] px-1 text-xs leading-none whitespace-nowrap transition-colors",
+          "absolute flex h-[1.125rem] max-w-40 -translate-x-px items-center gap-1 rounded-[4px] px-1 text-sm leading-none whitespace-nowrap transition-colors",
           marker.waiting ? "bg-cat-flow text-black" : marker.decided ? "bg-cat-flow/25 text-cat-flow ring-1 ring-cat-flow/50" : "bg-black/70 text-cat-flow/90 ring-1 ring-cat-flow/30 hover:bg-black/85",
         )}
-        style={{left: marker.x, top: trackTop + 11}}
+        style={{left: marker.x, top: trackTop + 11, maxWidth: marker.room !== undefined ? Math.max(20, marker.room) : undefined}}
       >
         <Split className="size-2.5 shrink-0" strokeWidth={2} />
         <span className="truncate">{marker.text || "?"}</span>
@@ -281,13 +286,14 @@ function MarkerChip({marker, onChoice}: {marker: Marker; onChoice(step: number):
   const Icon = marker.kind === "label" ? Asterisk : marker.kind === "chapter" ? BookOpen : marker.kind === "bg" ? Image : marker.kind === "bgm" ? Music : null;
   const tone = marker.kind === "scene" ? "text-foreground" : marker.kind === "label" ? "text-muted-foreground"
     : marker.kind === "chapter" ? "text-cat-flow" : marker.kind === "bg" ? "text-cat-stage" : "text-cat-audio";
-  const iconOnly = marker.kind === "bg" || marker.kind === "bgm";
+  // Too close to the next marker for any text: the icon alone, the name on hover.
+  const iconOnly = marker.kind === "bg" || marker.kind === "bgm" || (marker.room !== undefined && marker.room < iconOnlyBelow);
   return (
     <span
       data-marker
       title={marker.text}
-      className={cn("pointer-events-none absolute flex items-center gap-0.5 text-xs leading-none whitespace-nowrap", tone, !iconOnly && "max-w-36")}
-      style={{left: marker.x + (iconOnly ? -1 : 2), top}}
+      className={cn("pointer-events-none absolute flex items-center gap-0.5 text-sm leading-none whitespace-nowrap", tone, !iconOnly && "max-w-36")}
+      style={{left: marker.x + (iconOnly ? -1 : 2), top, maxWidth: marker.room !== undefined && !iconOnly ? marker.room : undefined}}
     >
       {Icon && <Icon className="size-2.5 shrink-0" strokeWidth={2} />}
       {!iconOnly && <span className={cn("truncate", marker.kind === "scene" && "font-medium")}>{marker.text}</span>}
