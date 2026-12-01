@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import {getPref, markOnboarding, onboardingDone, setPrefEntry} from "@/lib/prefs";
 import {toast} from "sonner";
 import {onCommandRun} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
@@ -45,52 +46,39 @@ interface TutorialState extends Progress {
   setPractice(practice: Practice | null): void;
 }
 
-const offerKey = "prismatix.storyTutorial.offer";
-const progressKey = (root: string) => `prismatix.storyTutorial:${root}`;
+// Progress per project and the one-time offer live in the settings file with
+// the other per-user preferences (lib/prefs.ts).
 
 function readProgress(root: string | null): Progress {
   const empty: Progress = {open: false, lesson: null, step: 0, done: [], practice: null};
   if (!root) return empty;
-  try {
-    const value = JSON.parse(localStorage.getItem(progressKey(root)) ?? "null") as Partial<Progress> | null;
-    if (!value) return empty;
-    const lesson = lessons.some((item) => item.id === value.lesson) ? value.lesson! : null;
-    return {
-      open: value.open === true,
-      lesson,
-      step: Math.max(0, Math.min(Number(value.step) || 0, (lessons.find((item) => item.id === lesson)?.steps.length ?? 1) - 1)),
-      done: Array.isArray(value.done) ? value.done.filter((id) => lessons.some((item) => item.id === id)) : [],
-      practice: value.practice && typeof value.practice.path === "string" ? value.practice : null,
-    };
-  } catch {
-    return empty;
-  }
+  const value = getPref("tutorialProgress")?.[root] as Partial<Progress> | null | undefined;
+  if (!value || typeof value !== "object") return empty;
+  const lesson = lessons.some((item) => item.id === value.lesson) ? value.lesson! : null;
+  return {
+    open: value.open === true,
+    lesson,
+    step: Math.max(0, Math.min(Number(value.step) || 0, (lessons.find((item) => item.id === lesson)?.steps.length ?? 1) - 1)),
+    done: Array.isArray(value.done) ? value.done.filter((id) => lessons.some((item) => item.id === id)) : [],
+    practice: value.practice && typeof value.practice.path === "string" ? value.practice : null,
+  };
 }
+
+/** Projects whose progress is kept at most; the oldest are dropped. */
+const maxProgress = 30;
 
 function writeProgress(root: string | null, progress: Progress) {
   if (!root) return;
-  try {
-    localStorage.setItem(progressKey(root), JSON.stringify(progress));
-  } catch {
-    // Progress is a convenience; the lessons still work.
-  }
+  void setPrefEntry("tutorialProgress", root, progress, maxProgress);
 }
 
 /** The tutorial is offered once, until the author starts it or says no. */
 export function tutorialOffered(): boolean {
-  try {
-    return localStorage.getItem(offerKey) !== null;
-  } catch {
-    return true;
-  }
+  return onboardingDone("storyTutorial");
 }
 
 export function markTutorialOffered() {
-  try {
-    localStorage.setItem(offerKey, "offered");
-  } catch {
-    // Offered again next time; harmless.
-  }
+  markOnboarding("storyTutorial");
 }
 
 export function lessonOf(id: string | null) {

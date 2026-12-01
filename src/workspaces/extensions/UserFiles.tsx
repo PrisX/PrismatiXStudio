@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {AlertTriangle, CheckCircle2, ChevronRight, CircleAlert, FileKey, FileUp, FolderOpen, Loader2} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -67,7 +68,7 @@ function useChooseFile() {
           ? t("refused.sha256", {name: check.name, extension: check.extension, sha: error.detail.slice(0, 16)})
           : t("refused.blocked", {path: error.detail}), {duration: 12_000});
       } else {
-        toast.error(t("failed", {message: (error as Error).message}));
+        showError(t("failed", {message: errorText(error)}), error);
       }
       return false;
     }
@@ -145,7 +146,7 @@ async function openFolder(root: string, platform: string) {
     await fs.mkdir(folder);
     await shell.open(folder);
   } catch (error) {
-    toast.error((error as Error).message);
+    showError(null, error);
   }
 }
 

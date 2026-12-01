@@ -1,4 +1,5 @@
 import {toast} from "sonner";
+import {showError} from "@/components/studio/error-toast";
 import {create} from "zustand";
 import {t} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
@@ -141,7 +142,7 @@ export async function performPlan(model: AssetsModel, plan: MovePlan, label: str
     });
     void useAssetScan.getState().scan();
   } catch (error) {
-    toast.error(t(messages, "toast.moveFailed", {count: plan.moves.length}), {description: (error as Error).message});
+    showError(t(messages, "toast.moveFailed", {count: plan.moves.length}), error);
   }
 }
 
@@ -214,7 +215,7 @@ export async function duplicateKeys(model: AssetsModel, keys: string[]) {
     try {
       created.push((await fs.copy(key, `${stem}-copy${extension}`)).path);
     } catch (error) {
-      toast.error((error as Error).message);
+      showError(null, error);
     }
   }
   if (created.length === 0) return;

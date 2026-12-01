@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {showError} from "@/components/studio/error-toast";
 import {ArrowRightLeft, LayoutTemplate, Loader2, Minus, Plus, RotateCcw, Square, SquareStack} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
@@ -165,7 +166,7 @@ export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: S
       });
       void useProject.getState().validate();
     } catch (failure) {
-      toast.error(t("convert.failed"), {description: (failure as Error).message});
+      showError(t("convert.failed"), failure);
     } finally {
       setBusy(false);
     }

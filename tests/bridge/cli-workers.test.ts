@@ -6,6 +6,7 @@
 // skipped without it.
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {existsSync} from "node:fs";
@@ -98,6 +99,7 @@ process.exit(Number(process.argv[3] ?? 0));
 /** A project whose node_modules holds a fake CLI; `api` null leaves the api out (a CLI older than it). */
 async function fakeProject(api: string | null = apiSource("v1")): Promise<{root: string; api: string; dist: string}> {
   const root = await mkdtemp(path.join(tmpdir(), "studio-cli-worker-"));
+  trustProject(root);
   const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);

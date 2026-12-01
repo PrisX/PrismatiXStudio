@@ -27,7 +27,7 @@ export function StepSidebar({trace, current, snapshot, onSeekStep, onChoose}: {
   const [tab, setTab] = useState<Tab>("step");
   const step = trace?.steps[current];
   return (
-    <Panel className="w-80 shrink-0">
+    <Panel className="w-[260px] xl:w-80 shrink-0">
       <PanelHeader>
         <Segmented<Tab>
           size="xs"

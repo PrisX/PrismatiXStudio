@@ -3,20 +3,15 @@ import {X} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {usePromptTurn} from "@/lib/onboarding";
+import {markOnboarding, onboardingDone} from "@/lib/prefs";
 import {ShortcutKeys} from "@/components/studio/primitives";
 
 // One line above the first scene a new author opens: the two keys that write a
 // scene. Dismissed once, it stays away; the empty scene's key list and F1 still
 // carry the rest.
 
-const key = "prismatix.story.writeHint";
-
 function dismissed(): boolean {
-  try {
-    return localStorage.getItem(key) !== null;
-  } catch {
-    return true;
-  }
+  return onboardingDone("writeHint");
 }
 
 export function WriteHint() {
@@ -33,11 +28,7 @@ export function WriteHint() {
         type="button"
         aria-label={t("hint.dismiss")}
         onClick={() => {
-          try {
-            localStorage.setItem(key, "dismissed");
-          } catch {
-            // Shown again next time; harmless.
-          }
+          markOnboarding("writeHint", "dismissed");
           setHidden(true);
         }}
         className="ml-auto flex size-5 items-center justify-center rounded text-faint-foreground transition-colors hover:text-foreground"

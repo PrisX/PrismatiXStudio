@@ -224,7 +224,7 @@ function ActTab() {
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>
@@ -343,7 +343,7 @@ function MoveTab() {
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>
@@ -408,7 +408,7 @@ function ShowTab() {
           <StoryLine line={line} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("actions.target")}>

@@ -22,11 +22,44 @@ export function hostAllowed(host: string | undefined, port: number, dev: boolean
   return match[2] !== undefined && Number(match[2]) === port;
 }
 
-/** The Studio's own pages: Tauri (tauri://localhost on macOS, http://tauri.localhost on Windows) and the Vite dev server. */
-const studioOrigin = /^(?:tauri:\/\/localhost|https?:\/\/tauri\.localhost|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+)$/u;
+/**
+ * Which pages may call the bridge. The desktop app's own page only:
+ * tauri://localhost (macOS, Linux) or http(s)://tauri.localhost (Windows),
+ * plus the exact origins in PRISMATIX_DEV_ORIGINS (a development build of
+ * the app sets it to its Vite address). A development bridge (--dev, for a
+ * browser session) also takes any loopback page, as Vite runs on varying
+ * ports. Never a page served on a port where the bridge itself serves a game
+ * (ship.serveWeb): that page is the game's, and the game is the project's code.
+ */
+export interface OriginPolicy {
+  dev: boolean;
+  /** Exact origins also allowed (PRISMATIX_DEV_ORIGINS). */
+  extra: readonly string[];
+  /** Ports the bridge serves games on now. */
+  servedPorts: () => Iterable<number>;
+}
 
-export function studioOriginAllowed(origin: string | undefined): boolean {
-  return origin !== undefined && studioOrigin.test(origin);
+const tauriOrigin = /^(?:tauri:\/\/localhost|https?:\/\/tauri\.localhost)$/u;
+const loopbackOrigin = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)$/u;
+
+let policy: OriginPolicy = {dev: false, extra: [], servedPorts: () => []};
+
+/** Sets the policy for this bridge (server.ts, once). */
+export function configureOrigins(next: OriginPolicy) {
+  policy = next;
+}
+
+export function devOriginsFrom(value: string | undefined): string[] {
+  return (value ?? "").split(",").map((item) => item.trim().replace(/\/+$/u, "")).filter(Boolean);
+}
+
+export function studioOriginAllowed(origin: string | undefined, rules: OriginPolicy = policy): boolean {
+  if (origin === undefined) return false;
+  const loopback = loopbackOrigin.exec(origin);
+  if (loopback && [...rules.servedPorts()].includes(Number(loopback[1]))) return false;
+  if (tauriOrigin.test(origin)) return true;
+  if (rules.extra.includes(origin)) return true;
+  return rules.dev && loopback !== null;
 }
 
 /**
@@ -34,8 +67,8 @@ export function studioOriginAllowed(origin: string | undefined): boolean {
  * page at all (a tool on this machine); never from another site and never
  * from an opaque origin such as an extension's sandboxed frame (`null`).
  */
-export function originAllowedForChange(origin: string | undefined): boolean {
-  return origin === undefined || studioOriginAllowed(origin);
+export function originAllowedForChange(origin: string | undefined, rules: OriginPolicy = policy): boolean {
+  return origin === undefined || studioOriginAllowed(origin, rules);
 }
 
 /** Compares a presented token with the session's without leaking, through timing, how much of it matched. */

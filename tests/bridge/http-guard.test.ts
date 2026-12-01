@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {FileAccess, isInside} from "../../bridge/access.ts";
-import {hostAllowed, originAllowedForChange, parseRange, tokensEqual} from "../../bridge/http-guard.ts";
+import {devOriginsFrom, hostAllowed, originAllowedForChange, parseRange, studioOriginAllowed, tokensEqual} from "../../bridge/http-guard.ts";
 
 test("byte ranges follow RFC 7233: suffix, open end, clamping and 416", () => {
   const size = 1000;
@@ -47,11 +47,31 @@ test("requests must be addressed to the bridge on loopback (no DNS rebinding)", 
   assert.ok(!hostAllowed("rebind.example:47621", 47621, true));
 });
 
+const released = {dev: false, extra: [] as string[], servedPorts: () => [] as number[]};
+const development = {dev: true, extra: [] as string[], servedPorts: () => [] as number[]};
+
 test("changes come from the Studio's page or from no page", () => {
   for (const origin of [undefined, "http://tauri.localhost", "https://tauri.localhost", "tauri://localhost", "http://localhost:1420", "http://127.0.0.1:1420"])
-    assert.ok(originAllowedForChange(origin), String(origin));
+    assert.ok(originAllowedForChange(origin, development), String(origin));
   for (const origin of ["null", "https://evil.example", "http://localhost", "http://localhost.evil.example:80", "file://", "http://tauri.localhost.evil.example"])
-    assert.ok(!originAllowedForChange(origin), origin);
+    assert.ok(!originAllowedForChange(origin, development), origin);
+});
+
+test("a released bridge takes only the app's own page, and the development origins it is told", () => {
+  for (const origin of ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"]) assert.ok(studioOriginAllowed(origin, released), origin);
+  for (const origin of ["http://localhost:1420", "http://127.0.0.1:5173", "http://localhost:8080"]) assert.ok(!studioOriginAllowed(origin, released), origin);
+  const told = {...released, extra: devOriginsFrom("http://localhost:1420, http://127.0.0.1:1420/")};
+  assert.ok(studioOriginAllowed("http://localhost:1420", told));
+  assert.ok(studioOriginAllowed("http://127.0.0.1:1420", told));
+  assert.ok(!studioOriginAllowed("http://localhost:1421", told));
+});
+
+test("a page from a port the bridge serves a game on is never the Studio", () => {
+  const serving = {dev: true, extra: ["http://127.0.0.1:4500"], servedPorts: () => [4500]};
+  assert.ok(!studioOriginAllowed("http://127.0.0.1:4500", serving), "even when listed");
+  assert.ok(!studioOriginAllowed("http://localhost:4500", serving));
+  assert.ok(!originAllowedForChange("http://127.0.0.1:4500", serving));
+  assert.ok(studioOriginAllowed("http://127.0.0.1:5257", serving), "other loopback pages in development");
 });
 
 test("tokens compare equal only when identical", () => {

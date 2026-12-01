@@ -68,7 +68,7 @@ export const tutorial = defineMessages({
     "home.intro": "Write a scene by doing it: type the lines, try the syntax and press the keys each step asks for. Each step ticks itself off when it is done.",
     "home.lesson": "Lesson {number}",
     "home.done": "Done",
-    "home.steps": "{count} steps",
+    "home.steps": "{count, one {# step} other {# steps}}",
     "home.resume": "Continue lesson {number}",
     "home.resumeStep": "Step {step}: {title}",
     "home.start": "Start with lesson 1",

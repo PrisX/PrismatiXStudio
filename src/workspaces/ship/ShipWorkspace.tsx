@@ -106,7 +106,7 @@ export default function ShipWorkspace() {
 
   return (
     <>
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[208px] xl:w-[280px] shrink-0">
         <PanelHeader title={t("title")}>
           <HistoryButtons history={history} />
         </PanelHeader>

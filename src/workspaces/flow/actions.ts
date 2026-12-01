@@ -18,6 +18,7 @@ import {
 } from "@/lib/flow/story-edit";
 import {splitStory} from "@/lib/flow/split";
 import {deleteScene} from "@/lib/project/scenes";
+import {codeRuns} from "@/lib/project/trust";
 import {analyzeStory} from "@/lib/story/analyze";
 import {parseStoryText} from "@/lib/story/parse";
 
@@ -239,13 +240,34 @@ export function createChapter(chapter: {id: string; title: string}, after?: stri
 }
 
 /**
+ * The story index `add scene` starts from a project with a single Story
+ * (engine packages/cli/src/scaffold.ts singleStoryIndex); null without one.
+ */
+export function singleStoryIndex(chapter: string | null): StoryIndexDocument | null {
+  const state = project();
+  const story = state.scenes.length === 1 && !state.storyIndex ? state.scenes[0] : undefined;
+  if (!story?.path) return null;
+  const manifest = state.manifest ?? {};
+  const entryStory = (manifest as {entry?: {story?: unknown}}).entry?.story;
+  const entry = typeof entryStory === "string" ? entryStory : "main";
+  const locale = manifest.defaultLocale ?? "zh-TW";
+  const name = manifest.name ?? "PrismatiX Game";
+  return {
+    format: "PrismatiXStoryIndex", schemaRevision: 1, id: "main", entryScene: entry,
+    chapters: [{id: chapter ?? "main", title: chapter ?? name, scenes: [entry]}],
+    scenes: [{id: entry, sources: {[locale]: state.rel(story.path)}}],
+  } as unknown as StoryIndexDocument;
+}
+
+/**
  * `add scene` through the CLI (or by hand for project.pxproject projects), then
  * placed after `after`. `quiet`: no toast (part of a larger step).
  */
 export async function createScene(options: {id: string; title: string; chapterId: string | null; after?: string | null; quiet?: boolean}): Promise<boolean> {
   const state = project();
   const root = state.root;
-  const index = state.storyIndex;
+  // A project with one Story and no index yet gets one, as `add scene` makes it.
+  const index = state.storyIndex ?? (root ? singleStoryIndex(options.chapterId) : null);
   if (!root || !index) {
     toast.error(tr("toast.indexReadOnly"));
     return false;
@@ -253,7 +275,8 @@ export async function createScene(options: {id: string; title: string; chapterId
   const chapterId = options.chapterId ?? index.chapters.at(-1)?.id ?? "chapter-1";
   try {
     await historyStep(flowHistory, tr("dialog.newScene.created", {id: options.id}), async () => {
-      if (state.manifestKind === "prismatix.json") {
+      // A project that is not trusted runs no CLI (lib/project/trust.ts): its new scene is written here, as `add scene` would.
+      if (state.manifestKind === "prismatix.json" && codeRuns()) {
         // The CLI writes the files itself: note what they were, then what it made of them.
         await state.saveAll();
         const indexBefore = await currentText(indexPath());
@@ -272,8 +295,9 @@ export async function createScene(options: {id: string; title: string; chapterId
         for (const file of project().files)
           if (file.kind === "file" && !existing.has(file.path) && basename(file.path).startsWith(`${options.id}.`)) await recordDiskChange(file.path, null);
       } else {
-        // The CLI reads prismatix.json only; mirror `add scene` for project.pxproject.
-        const locales = state.locales.length > 0 ? state.locales : [defaultLocale()];
+        // Mirror `add scene` (engine packages/cli/src/scaffold.ts): a source per supported locale, else the default one.
+        const supported = (state.manifest?.supportedLocales ?? []).filter((locale): locale is string => typeof locale === "string");
+        const locales = supported.length > 0 ? supported : state.manifest?.defaultLocale ? [state.manifest.defaultLocale] : state.locales.length > 0 ? state.locales : [defaultLocale()];
         const sources: Record<string, string> = {};
         for (const locale of locales) {
           const source = `Story/${locale}/${options.id}.pxstory`;

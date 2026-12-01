@@ -61,7 +61,7 @@ describe("loadJson", () => {
 });
 
 describe("without browser storage", () => {
-  test("opening and closing a project work, and no project is remembered", async () => {
+  test("opening and closing a project work, and the project is still remembered (the settings file keeps it)", async () => {
     const real = globalThis.localStorage;
     const broken = {
       getItem: () => { throw new Error("blocked"); },
@@ -73,7 +73,7 @@ describe("without browser storage", () => {
       h.project({"Story/main.pxstory": "one"});
       await h.open();
       assert.equal(useProject.getState().root, h.root);
-      assert.equal(lastProject(), null);
+      assert.equal(lastProject(), h.root);
       await h.load(storyPath);
       useProject.getState().close();
       assert.equal(useProject.getState().root, null);

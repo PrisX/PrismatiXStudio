@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
 import {ChevronRight, FileSearch, FolderOpen, HardDrive, Loader2, RefreshCw, Save, ScanSearch} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {fs, shell, type CliRecord} from "@/lib/host/bridge";
 import {pickFiles} from "@/lib/host/native";
@@ -39,7 +39,7 @@ function formatPlaytime(ms: number): string {
 function formatTimestamp(value: Json | undefined): string {
   if (typeof value === "number") {
     const ms = value < 1e12 ? value * 1000 : value;
-    return new Date(ms).toLocaleString();
+    return formatDate(ms, useLocale.getState().locale);
   }
   return typeof value === "string" ? value : "—";
 }
@@ -86,7 +86,7 @@ export function SavesView() {
 
   return (
     <>
-      <Panel className="w-72 shrink-0">
+      <Panel className="w-[240px] xl:w-72 shrink-0">
         <PanelHeader icon={HardDrive} title={t("saves.list")}>
           <IconButton icon={RefreshCw} label={t("saves.refresh")} onClick={() => void refresh()} />
           {userData?.exists && <IconButton icon={FolderOpen} label={t("saves.reveal")} onClick={() => void shell.reveal(userData.saveDirectory)} />}
@@ -107,7 +107,7 @@ export function SavesView() {
                 <Save className={cn("size-3.5 shrink-0", isSave ? "text-cat-system" : "text-faint-foreground")} strokeWidth={1.75} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-foreground">{item.name}</span>
-                  <span className="block font-mono text-2xs text-faint-foreground">{new Date(item.mtime).toLocaleString()} · {formatBytes(item.size)}</span>
+                  <span className="block font-mono text-2xs text-faint-foreground">{formatDate(item.mtime, useLocale.getState().locale)} · {formatBytes(item.size)}</span>
                 </span>
               </button>
             );

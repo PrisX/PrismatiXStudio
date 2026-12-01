@@ -797,7 +797,7 @@ export const motion = defineMessages({
     "sdk.running": "Checking…",
     "sdk.valid": "The SDK accepts it; it will play in the game.",
     "sdk.validShort": "Valid",
-    "sdk.problems": "{count} problems",
+    "sdk.problems": "{count, one {# problem} other {# problems}}",
     "sdk.unavailable": "The project's Authoring SDK was not found; only local checks ran.",
     "sdk.failed": "The SDK check could not run.",
     "sdk.localOnly": "Local checks only",
@@ -988,7 +988,7 @@ export const motion = defineMessages({
     "rules.createDescription": "Creates grayscale rule images at the game resolution {width} × {height} in {folder}.",
     "rules.rootNote": "Also sets {folder} as storyAssets.rule so Stories can write the short name.",
     "rules.create": "Generate {count}",
-    "rules.created": "Generated {count} rule images in {folder}",
+    "rules.created": "Generated {count, one {# rule image} other {# rule images}} in {folder}",
     "rules.failed": "Could not generate rule images",
 
     "effects.emptyTitle": "Custom effects",

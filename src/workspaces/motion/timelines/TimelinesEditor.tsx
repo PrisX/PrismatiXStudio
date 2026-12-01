@@ -280,7 +280,7 @@ function TimelineEditor({path}: {path: string}) {
           <StoryLine line={timelineLine(rel(path), {await: !doc.loop})} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")}>
           <IconButton icon={RefreshCw} label={t("clip.recheck")} onClick={() => commit({...doc})} />
         </PanelHeader>

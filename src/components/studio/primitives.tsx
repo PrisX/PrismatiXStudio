@@ -1,4 +1,6 @@
 import * as React from "react";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
+import {t as translateNow} from "@/lib/i18n";
 import {ChevronRight, Plus, Search, X, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {shortcutKeys} from "@/lib/commands";
@@ -278,7 +280,7 @@ export function SearchInput({value, onChange, placeholder, className, autoFocus,
         className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-faint-foreground"
       />
       {value && (
-        <button type="button" aria-label="Clear" onClick={() => onChange("")} className="text-faint-foreground hover:text-foreground">
+        <button type="button" aria-label={translateNow(commonMessages, "a11y.clear")} onClick={() => onChange("")} className="text-faint-foreground hover:text-foreground">
           <X className="size-3" />
         </button>
       )}
@@ -335,7 +337,7 @@ export function Pill({children, tone = "neutral", className}: {
     warning: "border-warning/25 bg-warning/10 text-warning",
     danger: "border-danger/25 bg-danger/10 text-danger",
   };
-  return <span className={cn("inline-flex h-[18px] items-center gap-1 rounded-full border px-1.5 text-2xs font-medium tabular-nums", tones[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-1.5 text-2xs font-medium whitespace-nowrap tabular-nums", tones[tone], className)}>{children}</span>;
 }
 
 /** A thin vertical separator for toolbars. */

@@ -113,3 +113,20 @@ test("Windows: the ShellExecute script gets the URL and path exactly, through th
     assert.deepEqual(JSON.parse(result.stdout), [target, "\"x & y\"", "C:\\Users\\My Name"]);
   }
 });
+
+test("programs, scripts, shortcuts and code are shown in their folder, never run by the default program", async () => {
+  const {launchesCode} = await import("../../bridge/shell-safety.ts");
+  for (const file of ["C:/x/setup.EXE", "C:/x/run.bat", "C:/x/a.cmd", "C:/x/b.ps1", "C:/x/c.vbs", "C:/x/d.js", "C:/x/e.hta", "C:/x/f.lnk", "C:/x/g.url",
+    "C:/x/h.reg", "C:/x/i.msi", "C:/x/j.jar", "/Applications/Game.app", "/x/run.command", "/x/k.pkg", "/x/l.scpt", "/x/m.desktop", "/x/n.sh",
+    "/x/o.AppImage", "/x/p.run", "/x/screen.tsx", "/x/lib.dll", "/x/lib.dylib"]) {
+    assert.equal(launchesCode(file, "win32"), true, file);
+  }
+  for (const file of ["C:/x/bg.png", "C:/x/song.ogg", "C:/x/movie.mp4", "C:/x/font.ttf", "C:/x/readme.txt", "C:/x/Story/main.pxstory"]) {
+    assert.equal(launchesCode(file, "win32"), false, file);
+  }
+  // Outside Windows a file marked executable runs whatever its name.
+  assert.equal(launchesCode("/x/tool", "linux", 0o100755), true);
+  assert.equal(launchesCode("/x/notes", "linux", 0o100644), false);
+  assert.equal(launchesCode("/x/folder", "darwin", 0o040755), false, "a folder opens in the file manager");
+  assert.equal(launchesCode("/x/tool", "win32", 0o100755), false, "Windows has no exec bit");
+});

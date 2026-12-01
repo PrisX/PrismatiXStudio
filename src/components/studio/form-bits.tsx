@@ -1,4 +1,6 @@
 import * as React from "react";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
+import {t as translateNow} from "@/lib/i18n";
 import {AlertTriangle, ArrowDown, ArrowUp, Braces, Check, CircleAlert, Info, Plus, RotateCcw, X, type LucideIcon} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -155,7 +157,7 @@ export function Snippet({children, className}: {children: string; className?: st
       <code className="selectable min-w-0 flex-1 font-mono text-2xs leading-relaxed break-all whitespace-pre-wrap text-foreground/90">{children}</code>
       <button
         type="button"
-        aria-label="Copy"
+        aria-label={translateNow(commonMessages, "a11y.copy")}
         onClick={() => {
           void navigator.clipboard.writeText(children);
           setCopied(true);

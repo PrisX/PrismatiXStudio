@@ -109,13 +109,13 @@ export function ExpressionGrid({path, handle, usage, portraits, issues, onAddFil
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" ref={drop.ref} {...drop.props}>
       <div className="hairline-b flex h-10 shrink-0 items-center gap-2 px-3">
-        <div data-cast-search>
-          <SearchInput value={ui.expressionQuery} onChange={(value) => ui.set({expressionQuery: value})} placeholder={t("expressions.search")} className="w-56" />
+        <div data-cast-search className="min-w-0 shrink">
+          <SearchInput value={ui.expressionQuery} onChange={(value) => ui.set({expressionQuery: value})} placeholder={t("expressions.search")} className="w-56 max-w-full" />
         </div>
-        <span className="text-2xs text-faint-foreground tabular-nums">
+        <span className="min-w-0 truncate whitespace-nowrap text-2xs text-faint-foreground tabular-nums">
           {query ? t("expressions.filtered", {shown: visible.length, total: doc.expressions.length}) : t("expressions.count", {count: doc.expressions.length})}
         </span>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Segmented size="xs" value={ui.thumb} onChange={(value) => ui.set({thumb: value})} options={[
             {value: "s", label: "S", title: t("thumb.small")}, {value: "m", label: "M", title: t("thumb.medium")}, {value: "l", label: "L", title: t("thumb.large")},
           ]} />

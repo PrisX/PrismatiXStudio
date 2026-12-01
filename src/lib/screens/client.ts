@@ -1,5 +1,9 @@
 import {create} from "zustand";
 import {call} from "@/lib/host/bridge";
+import {t} from "@/lib/i18n";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {useProject} from "@/lib/project/store";
+import {codeRuns} from "@/lib/project/trust";
 import type {CanonicalDocument} from "./canonical.ts";
 import {fallbackPlayerActions, type PlayerActionSpec} from "./actions.ts";
 import type {JsonValue} from "./model.ts";
@@ -44,12 +48,28 @@ export interface ScreenContract {
   version: string | null;
 }
 
+/**
+ * A screen is the project's code: until the open project is trusted it is not
+ * compiled (the bridge would refuse anyway). It shows one line saying so, and
+ * the toast with "Trust this project" (lib/project/trust.ts).
+ */
+function mayRun(projectRoot: string): boolean {
+  // Drawing a screen is not an action the author took: no line here (the status bar says the project is restricted).
+  return useProject.getState().root !== projectRoot || codeRuns();
+}
+
+function restricted(path: string): CompiledScreen {
+  return {path, document: null, sources: {}, diagnostics: [{severity: "information", code: "PXSTUDIOTRUST", message: t(appBasics, "restricted.screen")}], elapsedMs: 0};
+}
+
 export const screensApi = {
   compile: (projectRoot: string, path: string, options: {check?: boolean} = {}) =>
-    call<CompiledScreen>("screens.compile", {projectRoot, path, ...options}),
+    mayRun(projectRoot) ? call<CompiledScreen>("screens.compile", {projectRoot, path, ...options}) : Promise.resolve(restricted(path)),
   compileMany: (projectRoot: string, paths: string[]) =>
-    call<Record<string, CompiledScreen>>("screens.compileMany", {projectRoot, paths}),
-  contract: (projectRoot: string) => call<ScreenContract>("screens.contract", {projectRoot}),
+    mayRun(projectRoot)
+      ? call<Record<string, CompiledScreen>>("screens.compileMany", {projectRoot, paths})
+      : Promise.resolve(Object.fromEntries(paths.map((path) => [path, restricted(path)]))),
+  contract: (projectRoot: string) => (mayRun(projectRoot) ? call<ScreenContract>("screens.contract", {projectRoot}) : Promise.resolve(emptyContract)),
 };
 
 const emptyContract: ScreenContract = {
@@ -119,3 +139,10 @@ export function uiDataOf(settings: Record<string, unknown> | undefined): Record<
   const value = settings?.["player.uiData"];
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, JsonValue> : {};
 }
+
+// Trusting the project (or taking it back) draws its screens afresh.
+useProject.subscribe((state, previous) => {
+  if (state.codeTrust === previous.codeTrust || state.root !== previous.root) return;
+  useCompiledScreens.setState({entries: {}});
+  useScreenContract.setState({root: null, contract: emptyContract, error: null});
+});

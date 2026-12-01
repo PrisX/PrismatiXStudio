@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useRef, useState} from "react";
+import {showError} from "@/components/studio/error-toast";
+import {beginWork, endWork, progressWork} from "@/lib/activity";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {Check, CircleAlert, Copy, Download, FilePlus2, FolderPlus, Loader2, Sparkles} from "lucide-react";
-import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
@@ -94,7 +95,7 @@ export function ImportDialog({request}: {request: ImportRequest}) {
         setTruncated(scanned.truncated);
         all = [...files, ...scanned.files.map((file) => ({rel: file.rel, size: file.size, source: {type: "path" as const, path: file.path}}))];
       } catch (error) {
-        toast.error((error as Error).message);
+        showError(null, error);
       }
     }
     if (all.length === 0) {
@@ -175,19 +176,32 @@ export function ImportDialog({request}: {request: ImportRequest}) {
     const root = model.root;
     setStage("importing");
     signal.current = {cancelled: false};
+    // A long import shows on the taskbar and says when it is done while the window is in the background (lib/activity.ts).
+    const work = beginWork("import");
+    const onProgress = (next: ImportProgress) => {
+      setProgress(next);
+      progressWork(work, next.total > 0 ? next.done / next.total : null);
+    };
     // One undo step: the imported files go to the project trash, the search folders come off.
-    const outcome = await historyStep(assetsHistory, t("history.imported", {count: plan.items.length}), async () => {
-      const imported = await runImport(plan, root, setProgress, signal.current);
-      if (imported.imported.length > 0) addFileAction(trashedFiles(imported.imported, root));
-      if (plan.registrations.length > 0 && imported.imported.length > 0) {
-        await useProject.getState().updateManifest((current) => storyAssetsWith(current, plan.registrations));
-      }
-      // The category chosen here is the one the library shows, wherever the file landed.
-      if (imported.placed.length > 0) {
-        await recordChosenCategories(imported.placed.map(({path, item}) => ({rel: path.slice(root.length + 1), kind: item.kind, category: item.category})), useProject.getState().manifest);
-      }
-      return imported;
-    });
+    let outcome: Awaited<ReturnType<typeof runImport>>;
+    try {
+      outcome = await historyStep(assetsHistory, t("history.imported", {count: plan.items.length}), async () => {
+        const imported = await runImport(plan, root, onProgress, signal.current);
+        if (imported.imported.length > 0) addFileAction(trashedFiles(imported.imported, root));
+        if (plan.registrations.length > 0 && imported.imported.length > 0) {
+          await useProject.getState().updateManifest((current) => storyAssetsWith(current, plan.registrations));
+        }
+        // The category chosen here is the one the library shows, wherever the file landed.
+        if (imported.placed.length > 0) {
+          await recordChosenCategories(imported.placed.map(({path, item}) => ({rel: path.slice(root.length + 1), kind: item.kind, category: item.category})), useProject.getState().manifest);
+        }
+        return imported;
+      });
+    } catch (error) {
+      endWork(work, "failed");
+      throw error;
+    }
+    endWork(work, signal.current.cancelled ? "cancelled" : outcome.failed.length > 0 && outcome.imported.length === 0 ? "failed" : "success");
     await useProject.getState().refreshFiles();
     void useAssetScan.getState().scan();
     setResult(outcome);

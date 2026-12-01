@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {FilePlus2, FolderOpen, Loader2, UserRoundPlus} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -123,7 +124,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
       onOpenChange(false);
       onCreated(path);
     } catch (error) {
-      toast.error(t("error.create", {message: (error as Error).message}));
+      showError(t("error.create", {message: errorText(error)}), error);
     } finally {
       setBusy(false);
     }

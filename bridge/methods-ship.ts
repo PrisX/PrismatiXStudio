@@ -4,6 +4,7 @@
 // static server for previewing a Web export with the headers it requires.
 // Merged into the bridge by server.ts.
 
+import {servedPorts} from "./served-ports.ts";
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
@@ -290,12 +291,14 @@ export const methods: Record<string, Handler> = {
     const id = `web${++serverCounter}`;
     const url = `http://127.0.0.1:${port}/`;
     servers.set(id, {server, directory, url});
+    if (typeof port === "number") servedPorts.add(port);
     return {id, url};
   },
   "ship.stopServe": async (params: {id: string}) => {
     const running = servers.get(params.id);
     if (!running) return false;
     servers.delete(params.id);
+    servedPorts.delete(Number(new URL(running.url).port));
     await new Promise<void>((resolve) => running.server.close(() => resolve()));
     return true;
   },

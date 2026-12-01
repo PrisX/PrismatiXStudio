@@ -61,7 +61,7 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
   const shown = index ?? defaultIndex(doc);
 
   return (
-    <Panel className="w-80 shrink-0">
+    <Panel className="w-[260px] xl:w-80 shrink-0">
       <div className="hairline-b shrink-0 p-2">
         <CastStage
           path={path}

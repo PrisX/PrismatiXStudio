@@ -1,4 +1,6 @@
 import {useEffect, useMemo, useState} from "react";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
+import {t as translateNow} from "@/lib/i18n";
 import {Dialog as DialogPrimitive} from "radix-ui";
 import {
   ArrowRightLeft, BookOpenText, Clapperboard, Component, Film, GalleryHorizontalEnd, History, LayoutTemplate, Library, Loader2, MessageSquareText,
@@ -101,7 +103,7 @@ export default function LibraryDialog() {
                   )})),
                 ]}
               />
-              <DialogPrimitive.Close aria-label="Close" className="ml-1 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+              <DialogPrimitive.Close aria-label={translateNow(commonMessages, "window.close")} className="ml-1 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
                 <X className="size-4" />
               </DialogPrimitive.Close>
             </div>

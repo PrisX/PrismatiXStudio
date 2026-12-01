@@ -1,6 +1,7 @@
 import {create} from "zustand";
 import {cli} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
+import {requireTrust} from "@/lib/project/trust";
 
 // Play, Check and Ship all run the engine's CLI. When the Studio cannot find
 // one for the open project (the status bar's "No CLI found"), those entry
@@ -40,5 +41,5 @@ export async function requireEngine(): Promise<boolean> {
 
 /** Check (Ctrl+Shift+B and the Problems button): the project's full check, when there is an engine to run it. */
 export async function checkProject(): Promise<void> {
-  if (await requireEngine()) await useProject.getState().validate();
+  if (requireTrust(() => void checkProject()) && await requireEngine()) await useProject.getState().validate();
 }

@@ -2,6 +2,7 @@
 // changed since it last synced them (bridge/methods-story.ts).
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -23,6 +24,7 @@ export const serializeStoryIdentityMap = (map) => JSON.stringify(map);
 
 test("an unchanged scene is not parsed again", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-sync-"));
+  trustProject(root);
   try {
     const sdk = path.join(root, "node_modules", "@prismatix", "authoring-sdk", "dist", "src");
     const cli = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
@@ -56,6 +58,7 @@ test("an unchanged scene is not parsed again", async () => {
 
 test("story.syncIdsMany syncs every Story in one call, a failing one apart", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-sync-many-"));
+  trustProject(root);
   try {
     const sdk = path.join(root, "node_modules", "@prismatix", "authoring-sdk", "dist", "src");
     const cli = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");

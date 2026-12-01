@@ -272,9 +272,14 @@ export class FakeBridge {
       case "fs.unwatch":
         return this.watches.delete(String(params.id));
       case "project.detect": {
-        const root = String(params.path);
-        if (this.files.has(`${root}/prismatix.json`)) return {root, manifest: `${root}/prismatix.json`, kind: "prismatix.json"};
-        if (this.files.has(`${root}/project.pxproject`)) return {root, manifest: `${root}/project.pxproject`, kind: "project.pxproject"};
+        // As the real bridge: from a file its folder, then up to the first folder with a manifest.
+        let root = String(params.path).replace(/\/+$/u, "");
+        if (this.files.has(root)) root = dirname(root);
+        else if (!this.directories.has(root)) return null;
+        for (; root; root = dirname(root)) {
+          if (this.files.has(`${root}/prismatix.json`)) return {root, manifest: `${root}/prismatix.json`, kind: "prismatix.json"};
+          if (this.files.has(`${root}/project.pxproject`)) return {root, manifest: `${root}/project.pxproject`, kind: "project.pxproject"};
+        }
         return null;
       }
       case "settings.read":
@@ -286,6 +291,9 @@ export class FakeBridge {
         return {cli: null, source: "project", sdk: null};
       case "cli.exec":
         return {code: 0, stdout: "", stderr: "", records: [{valid: true}]};
+      case "project.trustState":
+        // Trusted unless a test says otherwise (bridge/trust.ts decides in the app).
+        return {state: "trusted", ownCli: false, engine: "bundled", identity: {realRoot: String(params.root), id: "1", created: 1}};
       case "story.syncIds":
         return {status: "unchanged"};
       case "story.syncIdsMany":

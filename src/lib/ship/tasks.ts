@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {cli, on, type CliRecord} from "@/lib/host/bridge";
 import {LineSplitter} from "@/lib/play/console";
 import {requireEngine} from "@/lib/engine-missing";
+import {requireTrust} from "@/lib/project/trust";
 import {useProject} from "@/lib/project/store";
 
 // Long CLI commands (build, pack, release, test, patches) run as tasks: the
@@ -122,8 +123,8 @@ export const useTasks = create<TaskState>((set, get) => ({
   tasks: {},
 
   async run(key, args, options = {}) {
-    // The open project has no engine: the dialog says so, and nothing runs.
-    if (options.projectRoot && options.projectRoot === useProject.getState().root && !await requireEngine()) {
+    // The open project's code may not run yet (it is not trusted), or it has no engine: one line or the dialog says so, and nothing runs.
+    if (options.projectRoot && options.projectRoot === useProject.getState().root && (!requireTrust(() => void get().run(key, args, options)) || !await requireEngine())) {
       return {
         key, args, processId: null, status: "cancelled", startedAt: Date.now(), endedAt: Date.now(), exitCode: null,
         lines: [], diagnostics: [], progress: null, result: null, stdout: "", error: null,

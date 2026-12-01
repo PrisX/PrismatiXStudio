@@ -219,7 +219,7 @@ export const diagnostics = defineMessages({
     "ids.unsavedHint": "Saving the scene adds them; before you release, write the identities in Ship › Save compatibility",
     "ids.unsavedHintReview": "Before you release, review the changes in Ship › Save compatibility, then write the identities",
     "ids.unsavedHintRemovals": "Lines were removed: before you release, check old saves, then write the identities in Ship › Save compatibility",
-    "ids.mapCount": "The save ID file has {entries} entries, but the scene has {operations} steps",
+    "ids.mapCount": "The save ID file has {entries, one {# entry} other {# entries}}, but the scene has {operations, one {# step} other {# steps}}",
     "ids.changedKind": "Step {index} changed its kind or command; check its save ID",
     "ids.moved": "Step {index} seems to have moved; check its save ID",
     "ids.reviewHint": "Saved games find their place by these IDs: review the changes in Ship › Save compatibility, then write the identities",
@@ -239,7 +239,7 @@ export const diagnostics = defineMessages({
     "syntax.requires.set": "[set] needs a variable and a value",
     "syntax.requires.setHint": "Write [set name=value] or [set name = expression]",
 
-    "font.missingGlyphs": "{count} characters have no glyph in any {locale} font and would show as empty boxes",
+    "font.missingGlyphs": "{count, one {# character has no glyph in any {locale} font and would show as an empty box} other {# characters have no glyph in any {locale} font and would show as empty boxes}}",
     "font.missingGlyphsHint": "Add a font that covers them to this language's fontChain; the details list which characters",
 
     "cli.pinnedMissing": "The engine version this project pins is not installed",

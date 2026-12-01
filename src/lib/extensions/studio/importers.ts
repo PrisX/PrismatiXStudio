@@ -8,6 +8,7 @@
 import {fs} from "@/lib/host/bridge";
 import {checkTargets, folderName, importLimits, type ImportPlan, type ImportSource} from "./import-plan.ts";
 import {StudioCallError} from "./paths.ts";
+import {assertInsideOnDisk} from "./calls.ts";
 
 export * from "./import-plan.ts";
 
@@ -33,6 +34,8 @@ export async function copyPlan(root: string, source: ImportSource, plan: ImportP
   const base = root.replaceAll("\\", "/").replace(/\/+$/u, "");
   const target = `${base}/${plan.folder}`;
   if ((await fs.stat(target)).exists) throw new StudioCallError(`${plan.folder} already exists`);
+  // A folder on the way that is a link out of the project is refused (calls.ts).
+  await assertInsideOnDisk(base, target);
   let done = 0;
   // fs.copy creates the folders on the way.
   for (const file of plan.files) {

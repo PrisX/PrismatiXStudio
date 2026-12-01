@@ -6,7 +6,7 @@ import {
   Trash2, Upload, UsersRound,
 } from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
-import {useLocale, useT, type Translate} from "@/lib/i18n";
+import {formatNumber, useLocale, useT, type Translate} from "@/lib/i18n";
 import {assets as messages, type AssetMessage} from "@/lib/i18n/messages/assets";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
@@ -121,7 +121,7 @@ function Toolbar({total, shown}: {total: number; shown: number}) {
           <h2 className="truncate font-medium text-foreground">{title}</h2>
         )}
         <span className="shrink-0 pl-1 font-mono text-2xs text-faint-foreground tabular-nums">
-          {shown === total ? total.toLocaleString() : `${shown.toLocaleString()} / ${total.toLocaleString()}`}
+          {shown === total ? formatNumber(total, useLocale.getState().locale) : `${formatNumber(shown, useLocale.getState().locale)} / ${formatNumber(total, useLocale.getState().locale)}`}
         </span>
       </div>
       <SearchInput

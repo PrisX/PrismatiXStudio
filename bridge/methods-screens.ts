@@ -13,6 +13,7 @@
 
 import path from "node:path";
 import {methods as core, type BridgeContext} from "./methods.ts";
+import {assertProjectCodeAllowed} from "./trust.ts";
 import type {LocatedCli, ScreenDiagnostic} from "./screen-compile.ts";
 import {compileScreenInWorker, screenContractInWorker, ScreenTimeoutError} from "./screen-workers.ts";
 
@@ -29,6 +30,8 @@ interface CompileParams {
 }
 
 async function located(projectRoot: string, context: BridgeContext): Promise<LocatedCli> {
+  // A screen is the project's code: it is evaluated only for a trusted project (bridge/trust.ts).
+  await assertProjectCodeAllowed(path.resolve(String(projectRoot)), {findProject: async () => null});
   const found = await (core["cli.locate"] as unknown as Locate)({projectRoot}, context);
   if (!found.cli || !found.source) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
   return {cli: found.cli, source: found.source};
@@ -57,6 +60,7 @@ export const methods: Record<string, Handler> = {
       try {
         results[item] = await compile({projectRoot: params.projectRoot, path: item}, context);
       } catch (error) {
+        if ((error as {code?: unknown}).code === "untrusted") throw error;
         results[item] = {path: item, document: null, sources: {}, diagnostics: [{severity: "error", code: "PXSTUDIOUI1002", message: (error as Error).message}]};
       }
     }

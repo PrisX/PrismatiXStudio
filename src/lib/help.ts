@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {useWorkspaceMode} from "@/lib/workspace-mode";
 import {inMode} from "@/lib/workspace-tiers";
+import {markOnboarding, onboardingDone} from "@/lib/prefs";
 
 // Help surfaces: the keyboard cheatsheet and the guided tour. The tour walks
 // the workspaces in pipeline order, spotlighting one part of the window per
@@ -36,22 +37,13 @@ export const tourSteps: TourStep[] = [
   {id: "help", target: "help", placement: "bottom"},
 ];
 
-const seenKey = "prismatix.tour";
-
+/** The tour is offered once (kept with the other first-run flags in the settings file, lib/prefs.ts). */
 export function tourOffered(): boolean {
-  try {
-    return localStorage.getItem(seenKey) !== null;
-  } catch {
-    return true;
-  }
+  return onboardingDone("tour");
 }
 
 export function markTourOffered() {
-  try {
-    localStorage.setItem(seenKey, "offered");
-  } catch {
-    // Offered again next time; harmless.
-  }
+  markOnboarding("tour");
 }
 
 interface HelpState {

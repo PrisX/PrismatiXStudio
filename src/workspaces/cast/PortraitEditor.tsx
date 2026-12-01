@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent} from "@dnd-kit/core";
 import {SortableContext, arrayMove, useSortable, verticalListSortingStrategy} from "@dnd-kit/sortable";
 import {CSS} from "@dnd-kit/utilities";
@@ -384,7 +385,7 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
 
   if (!path || !doc) {
     return (
-      <Panel className="w-80 shrink-0">
+      <Panel className="w-[260px] xl:w-80 shrink-0">
         <PanelHeader title={t("layers.inspector")} icon={Layers} />
         <EmptyState title={t("layers.pickPortrait")} />
       </Panel>
@@ -431,7 +432,7 @@ export function PortraitInspector({info, doc: characterDoc}: {info: CharacterInf
 
   const displayOrder = doc.layers.map((_, index) => index).reverse();
   return (
-    <Panel className="w-80 shrink-0">
+    <Panel className="w-[260px] xl:w-80 shrink-0">
       <PanelHeader title={basename(path)} icon={Layers}>
         <OpenExternalButton path={path} />
       </PanelHeader>
@@ -703,7 +704,7 @@ function NewPortraitDialog({open, onOpenChange, info, doc}: {open: boolean; onOp
       onOpenChange(false);
       toast(t("toast.portraitCreated", {name: name.trim()}));
     } catch (error) {
-      toast.error(t("error.create", {message: (error as Error).message}));
+      showError(t("error.create", {message: errorText(error)}), error);
     } finally {
       setBusy(false);
     }

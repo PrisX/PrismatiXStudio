@@ -1,4 +1,6 @@
 import * as React from "react";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
+import {t as translateNow} from "@/lib/i18n";
 import {Pipette} from "lucide-react";
 import {cn} from "@/lib/utils";
 
@@ -182,7 +184,7 @@ export function ColorPicker({value, onChange, alpha = false, swatches = []}: {
         {eyeDropper && (
           <button
             type="button"
-            aria-label="Pick from screen"
+            aria-label={translateNow(commonMessages, "a11y.pickFromScreen")}
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.07] hover:text-foreground"
             onClick={async () => {
               try {

@@ -432,3 +432,9 @@ html[data-ambient="on"] [class~="sticky"][class*="bg-surface"] {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* The opening screen's progress sweep (App.tsx OpeningProject). */
+@keyframes px-opening {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}

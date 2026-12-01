@@ -1,4 +1,5 @@
 import {ChevronsDown, ChevronsUp} from "lucide-react";
+import {t as translateNow} from "@/lib/i18n";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -105,7 +106,7 @@ export function ActivityRail() {
   const core = primary.filter((entry) => simpleWorkspaces.includes(entry.id));
   const more = primary.filter((entry) => !simpleWorkspaces.includes(entry.id));
   return (
-    <nav aria-label="Workspaces" data-tour="rail" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 overflow-y-auto px-1 pb-2 [scrollbar-width:none]">
+    <nav aria-label={translateNow(common, "a11y.workspaces")} data-tour="rail" className="flex w-[60px] shrink-0 flex-col items-stretch gap-0.5 overflow-y-auto px-1 pb-2 [scrollbar-width:none]">
       {core.map((entry) => <RailButton key={entry.id} entry={entry} />)}
       {more.length > 0 && <Divider />}
       {more.map((entry) => <RailButton key={entry.id} entry={entry} />)}

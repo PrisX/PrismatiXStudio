@@ -28,7 +28,8 @@ import {pipeline} from "node:stream/promises";
 import path from "node:path";
 import {readdirSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {hostAllowed, originAllowedForChange, parseRange, studioOriginAllowed, tokensEqual} from "./http-guard.ts";
+import {configureOrigins, devOriginsFrom, hostAllowed, originAllowedForChange, parseRange, studioOriginAllowed, tokensEqual} from "./http-guard.ts";
+import {servedPorts} from "./served-ports.ts";
 import {stopCliWorkers} from "./cli-workers.ts";
 import {fileServable, methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
@@ -42,6 +43,8 @@ const option = (name: string) => {
 };
 
 const dev = flag("dev");
+// Which pages may call: the app's own, PRISMATIX_DEV_ORIGINS, any loopback page for --dev; never a game it serves.
+configureOrigins({dev, extra: devOriginsFrom(process.env.PRISMATIX_DEV_ORIGINS), servedPorts: () => servedPorts});
 // A restarted bridge is handed its predecessor's token by the shell, so the
 // file URLs the page already holds stay valid.
 const token = option("token") ?? process.env.PRISMATIX_BRIDGE_TOKEN ?? (dev ? "dev" : randomBytes(24).toString("hex"));

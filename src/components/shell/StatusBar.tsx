@@ -1,4 +1,6 @@
-import {Check, CircleAlert, CircleDot, FlaskConical, Loader2, RefreshCw, Terminal} from "lucide-react";
+import {Check, CircleAlert, CircleDot, FlaskConical, Loader2, RefreshCw, ShieldAlert, Terminal} from "lucide-react";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {askTrust} from "@/lib/project/trust";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -9,6 +11,7 @@ import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {useNav} from "@/lib/nav";
 import {useStatusSlot} from "./status-slot";
+import {ActivityPopover} from "./ActivityPopover";
 
 /**
  * How the open game follows edits, beside "Game running": reloading, up to
@@ -55,6 +58,8 @@ export function StatusBar() {
   const go = useNav((state) => state.go);
 
   const {saving, unsaved} = useDocumentStatus();
+  const ta = useT(appBasics);
+  const restricted = useProject((state) => state.codeTrust === "restricted" || state.codeTrust === "ask");
 
   return (
     <footer className="flex h-7 shrink-0 items-center gap-3 px-3 text-2xs text-faint-foreground tabular-nums">
@@ -88,6 +93,20 @@ export function StatusBar() {
           <FollowIndicator />
         </>
       )}
+      {restricted && (
+        // Restricted (not trusted): said here as long as it lasts, with the way to trust it.
+        <button
+          type="button"
+          onClick={() => askTrust()}
+          title={ta("restricted.chip.hint")}
+          className="flex shrink-0 items-center gap-1.5 rounded-md border border-warning/30 bg-warning/[0.08] px-1.5 text-xs leading-5 text-warning hover:bg-warning/15"
+        >
+          <ShieldAlert className="size-3.5" strokeWidth={1.75} />
+          {ta("restricted.chip")}
+          <span className="font-medium text-foreground underline underline-offset-2">{ta("restricted.chipAction")}</span>
+        </button>
+      )}
+      <ActivityPopover />
       <span className={cn("flex items-center gap-1", cliSource === null && "text-warning")}>
         <Terminal className="size-3" />
         {cliSource === "project" ? t("status.cli.project") : cliSource === "engine" ? t("status.cli.engine") : t("status.cli.none")}

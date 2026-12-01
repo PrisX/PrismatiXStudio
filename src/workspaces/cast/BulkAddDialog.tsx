@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {FilePlus2, Loader2, Smile} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -210,7 +211,7 @@ export function BulkAddDialog({open, onOpenChange, path, doc, alias, initial}: {
         } : undefined,
       });
     } catch (error) {
-      toast.error(t("error.import", {message: (error as Error).message}));
+      showError(t("error.import", {message: errorText(error)}), error);
     } finally {
       setBusy(false);
     }

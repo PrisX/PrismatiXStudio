@@ -6,6 +6,7 @@ import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, windowCh
 import {EditFollower, followTarget, textOnlyEdit, type FollowOutcome, type FollowState} from "@/lib/play/follow";
 import {writeSetting} from "@/lib/settings";
 import {requireEngine} from "@/lib/engine-missing";
+import {requireTrust} from "@/lib/project/trust";
 import {toast} from "sonner";
 import {translate, useLocale, type MessageTable, type Translate} from "@/lib/i18n";
 import {play as playMessages} from "@/lib/i18n/messages/play";
@@ -115,7 +116,9 @@ export const usePlay = create<PlayState>((set, get) => ({
 
   async start(options = {}) {
     const root = useProject.getState().root;
-    if (!root || !await requireEngine()) return;
+    // Play runs the project's screens and scripts: only once it is trusted.
+    // Trusted from here, Play goes on by itself.
+    if (!root || !requireTrust(() => void get().start(options)) || !await requireEngine()) return;
     // Only showing one screen needs the live Preview; everything else is the real game.
     const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
     const request = {mode, at: options.at, route: options.route};

@@ -536,10 +536,11 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   const errors = all.filter((problem) => problem.severity === "error").length;
   const fileName = path.split("/").pop() ?? path;
   return (
-    <header className="hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
-      <div className="flex min-w-0 flex-1 items-baseline gap-2 pl-1">
+    <header className="@container hairline-b flex h-11 shrink-0 items-center gap-1.5 px-2.5">
+      <div className="flex min-w-[4.5rem] flex-1 items-baseline gap-2 pl-1">
         <h2 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{scene?.title ?? fileName}</h2>
-        <span className="truncate font-mono text-2xs text-faint-foreground">{scene ? scene.id : path}</span>
+        {/* On a narrow editor the scene's name is enough. */}
+        <span className="hidden truncate font-mono text-2xs text-faint-foreground @2xl:inline">{scene ? scene.id : path}</span>
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>

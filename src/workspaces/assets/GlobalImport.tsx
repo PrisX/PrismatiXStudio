@@ -1,12 +1,14 @@
 import {useEffect} from "react";
 import {onFileDrop} from "@/lib/host/native";
+import {isProjectFolder, openPaths} from "@/lib/project/open-path";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {useAssetDialogs} from "./actions";
 import {AssetsProvider, useBuildModel} from "./data";
 import {ImportDialog} from "./ImportDialog";
 
 // The import dialog outside the Assets workspace: files dropped from the OS
-// onto any workspace that has no drop handling of its own open it, and other
+// onto any workspace that has no drop handling of its own open it (a dropped
+// project folder opens that project instead), and other
 // workspaces (Screens) open it with a callback that uses what was imported.
 
 /** Workspaces that handle OS file drops themselves. */
@@ -21,7 +23,11 @@ export default function GlobalImport() {
     let alive = true;
     void onFileDrop((paths) => {
       if (paths.length === 0 || ownDrops.has(useNav.getState().workspace)) return;
-      useAssetDialogs.getState().set({importRequest: {files: [], paths}});
+      // A project folder (or its prismatix.json) dropped here opens that project instead of being imported.
+      void (paths.length === 1 ? isProjectFolder(paths[0]!) : Promise.resolve(false)).then((project) => {
+        if (project) void openPaths(paths);
+        else useAssetDialogs.getState().set({importRequest: {files: [], paths}});
+      });
     }).then((unlisten) => {
       if (alive) dispose = unlisten;
       else unlisten();

@@ -166,7 +166,7 @@ function Sidebar({onNewClip}: {onNewClip(): void}) {
   };
 
   return (
-    <Panel className="w-[280px] shrink-0">
+    <Panel className="w-[208px] xl:w-[280px] shrink-0">
       <PanelHeader icon={Clapperboard} title={t("ws.title")} subtitle={t("ws.subtitle")} />
       <nav className="hairline-b space-y-0.5 p-1.5">
         {sections.map(({id, icon: Icon}) => (

@@ -1,4 +1,6 @@
 import {fs} from "@/lib/host/bridge";
+import {useProject} from "@/lib/project/store";
+import {frameGuard} from "./frame-guard";
 import type {StudioPermission} from "@/lib/extensions/manifest";
 import {hostCall, StudioCallError} from "./calls";
 import type {ImportSource} from "./import-plan.ts";
@@ -267,6 +269,7 @@ export function bootstrapDocument(): string {
     "<meta name=\"color-scheme\" content=\"light dark\">",
     "<style>html,body{margin:0;padding:0;background:transparent}body{font:12px/1.5 system-ui,sans-serif}</style>",
     "</head><body><div id=\"root\"></div>",
+    `<script>${frameGuard}</script>`,
     "<script>window.__prismatixImport=(url)=>import(url);</script>",
     `<script>${main}</script>`,
     "</body></html>",
@@ -377,7 +380,7 @@ export class SandboxFrame {
         try {
           const method = String(message.method);
           const result = method.startsWith("source.") ? await this.sourceCall(method, message.params)
-            : await hostCall(this.options.root, this.options.permissions, method, message.params, this.options.afterWrite);
+            : await hostCall(this.options.root, this.options.permissions, method, message.params, {afterWrite: this.options.afterWrite, extensions: useProject.getState().manifest?.extensions ?? []});
           this.send({type: "result", id, value: result.value}, result.transfer);
         } catch (error) {
           this.send({type: "result", id, error: (error as Error).message});

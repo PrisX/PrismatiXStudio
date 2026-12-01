@@ -81,7 +81,7 @@ export default function PlayWorkspace() {
 
   return (
     <>
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[208px] xl:w-[280px] shrink-0">
         <PanelHeader title={t("title")} />
         <PanelBody className="flex flex-col">
           <PreviewControl onShowConsole={() => setView("console")} />

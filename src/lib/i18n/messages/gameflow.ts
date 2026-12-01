@@ -236,8 +236,8 @@ export const gameflowMessages = defineMessages({
   },
   en: {
     "title": "Screen flow",
-    "subtitle": "{screens} screens · {edges} transitions",
-    "status": "Screen flow: {screens} screens · {edges} transitions · {problems} problems",
+    "subtitle": "{screens, one {# screen} other {# screens}} · {edges, one {# transition} other {# transitions}}",
+    "status": "Screen flow: {screens, one {# screen} other {# screens}} · {edges, one {# transition} other {# transitions}} · {problems, one {# problem} other {# problems}}",
     "loading": "Reading screens…",
     "empty.title": "No project open",
     "empty.body": "Open a project to see how the game goes from launch through the startup screens and the title to every menu.",
@@ -259,7 +259,7 @@ export const gameflowMessages = defineMessages({
 
     "node.launch": "Launch",
     "node.launch.body": "When the game opens",
-    "node.launch.splashes": "{count} startup screens",
+    "node.launch.splashes": "{count, one {# startup screen} other {# startup screens}}",
     "node.launch.none": "No startup screens; straight to the title",
     "node.splash": "Startup screen {n}",
     "node.splash.duration": "at least {seconds}s",

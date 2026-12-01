@@ -18,8 +18,8 @@
         "title": "PrismatiX Studio",
         "width": 1440,
         "height": 900,
-        "minWidth": 1100,
-        "minHeight": 700,
+        "minWidth": 960,
+        "minHeight": 560,
         "center": true,
         "decorations": false,
         "transparent": false,
@@ -84,6 +84,15 @@
     "category": "DeveloperTool",
     "shortDescription": "Visual authoring studio for PrismatiXEngine",
     "longDescription": "PrismatiX Studio edits PrismatiXEngine visual novel projects: story, characters, assets, UI screens, preview and release.",
+    "fileAssociations": [
+      {
+        "ext": ["pxproject"],
+        "name": "PrismatiX project",
+        "description": "PrismatiX project",
+        "role": "Editor",
+        "mimeType": "application/x-prismatix-project"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

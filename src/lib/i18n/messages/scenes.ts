@@ -26,7 +26,7 @@ export const sceneMessages = defineMessages({
     "delete.title": "Delete scene “{title}”?",
     "delete.body": "Its Story files move to the project trash (.prismatix-studio/trash) and it leaves the story index. Ctrl+Z brings it back.",
     "delete.files": "Moved to the trash",
-    "delete.incoming": "{count} places go to this scene and will break:",
+    "delete.incoming": "{count, one {# place goes} other {# places go}} to this scene and will break:",
     "delete.continues": "follows the previous scene's [jump scene=next]; it will continue with the next scene instead",
     "delete.entry": "This is the story's entry scene; the story will start at “{next}” instead.",
     "delete.only": "A story needs at least one scene; the last one cannot be deleted.",

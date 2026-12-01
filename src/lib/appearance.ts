@@ -1,18 +1,12 @@
 import {create} from "zustand";
+import {getPref, setPref} from "@/lib/prefs";
 
-// Studio-wide appearance preferences, kept in this machine's browser storage.
+// Studio-wide appearance preferences, kept in the settings file with the
+// other per-user preferences (lib/prefs.ts).
 
 interface AppearanceState {
   ambient: boolean;
   setAmbient(on: boolean): void;
-}
-
-function stored(): boolean {
-  try {
-    return localStorage.getItem("prismatix.ambient") !== "off";
-  } catch {
-    return true;
-  }
 }
 
 function apply(on: boolean) {
@@ -20,16 +14,19 @@ function apply(on: boolean) {
 }
 
 export const useAppearance = create<AppearanceState>((set) => ({
-  ambient: stored(),
+  ambient: true,
   setAmbient(on) {
-    try {
-      localStorage.setItem("prismatix.ambient", on ? "on" : "off");
-    } catch {
-      // Not persisted; still applies now.
-    }
+    void setPref("ambientLight", on);
     apply(on);
     set({ambient: on});
   },
 }));
 
-apply(useAppearance.getState().ambient);
+/** Applies the stored appearance once the preferences are read (main.tsx). */
+export function applyStoredAppearance() {
+  const on = getPref("ambientLight") !== false;
+  apply(on);
+  useAppearance.setState({ambient: on});
+}
+
+apply(true);

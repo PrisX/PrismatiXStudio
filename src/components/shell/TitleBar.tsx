@@ -1,11 +1,18 @@
-import {BookOpen, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Keyboard, Languages, Library, Sparkles, Minus, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
+import {BookOpen, Bug, Check, ChevronDown, CircleArrowUp, CircleHelp, Command as CommandIcon, Compass, Gift, GraduationCap, Info, Keyboard, Languages, Library, Sparkles, Minus, MonitorCog, Square, X, Copy, FolderOpen, LogOut, LayoutGrid, Settings2} from "lucide-react";
+import {toast} from "sonner";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {openAppDialog} from "./AppDialogs";
+import {openLogsFolder} from "@/lib/report";
+import {startTutorialInNewProject} from "@/lib/home-requests";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
 import {useT, useLocale} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
+import {closeProject} from "@/lib/project/leave";
 import {isTauri, platform, windowAction} from "@/lib/host/native";
+import {useWindowFrame} from "@/lib/host/window-frame";
 import {shell} from "@/lib/host/bridge";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ValidationPill} from "./ValidationPill";
@@ -53,12 +60,12 @@ export function TitleBar() {
   const {locale, setLocale} = useLocale();
   const manifest = useProject((state) => state.manifest);
   const root = useProject((state) => state.root);
-  const close = useProject((state) => state.close);
   const setPaletteOpen = useNav((state) => state.setPaletteOpen);
   const {ambient, setAmbient} = useAppearance();
   const {mode, setMode} = useWorkspaceMode();
   const native = isTauri();
   const mac = platform === "macos";
+  const maximized = useWindowFrame((state) => state.maximized);
 
   return (
     <header
@@ -103,7 +110,7 @@ export function TitleBar() {
                 {ambient && <Check className="ml-auto" />}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => close()}>
+              <DropdownMenuItem onSelect={() => void closeProject()}>
                 <LogOut /> {t("action.closeProject")}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -137,8 +144,8 @@ export function TitleBar() {
             <button type="button" aria-label={t("window.minimize")} onClick={() => void windowAction("minimize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
               <Minus className="size-3.5" />
             </button>
-            <button type="button" aria-label={t("window.maximize")} onClick={() => void windowAction("toggleMaximize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
-              <Square className="size-3" />
+            <button type="button" aria-label={t(maximized ? "window.restore" : "window.maximize")} title={t(maximized ? "window.restore" : "window.maximize")} onClick={() => void windowAction("toggleMaximize")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+              {maximized ? <Copy className="size-3 -scale-x-100" /> : <Square className="size-3" />}
             </button>
             <button type="button" aria-label={t("window.close")} onClick={() => void windowAction("close")} className="flex h-8 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-danger/80 hover:text-white">
               <X className="size-3.5" />
@@ -174,6 +181,7 @@ function LibraryButton() {
 
 function HelpMenu() {
   const t = useT(help);
+  const ta = useT(appBasics);
   const tl = useT(library);
   const tt = useT(tutorial);
   const tu = useT(updateMessages);
@@ -197,22 +205,40 @@ function HelpMenu() {
         <DropdownMenuItem disabled={!root} onSelect={() => startTour()}>
           <Compass /> {t("tour")}
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={!root} onSelect={() => useTutorial.getState().show()}>
+        {/* Without a project the tutorial starts in a new one. */}
+        <DropdownMenuItem onSelect={() => (root ? useTutorial.getState().show() : startTutorialInNewProject())}>
           <GraduationCap /> {tt("title")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => openLibrary()} disabled={!root}>
-          <Library /> {tl("title")}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => useNav.getState().show({workspace: "project", item: "docs"})} disabled={!root}>
+        {root && (
+          <DropdownMenuItem onSelect={() => openLibrary()}>
+            <Library /> {tl("title")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={() => openAppDialog("docs")}>
           <BookOpen /> {t("docs")}
         </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openAppDialog("preferences")}>
+          <MonitorCog /> {ta("help.preferences")}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openAppDialog("report")}>
+          <Bug /> {ta("help.report")}
+        </DropdownMenuItem>
+        {isTauri() && (
+          <DropdownMenuItem onSelect={() => void openLogsFolder().then((opened) => opened || toast.error(ta("help.logs.none")))}>
+            <FolderOpen /> {ta("help.logs")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openWhatsNew()}>
           <Gift /> {tu("whatsNew")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void useUpdate.getState().check(true)}>
           <CircleArrowUp /> {tu("check")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openAppDialog("about")}>
+          <Info /> {ta("help.about")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

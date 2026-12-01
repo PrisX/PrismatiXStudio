@@ -217,14 +217,17 @@ export function DocsSection({request}: {request: {path?: string; anchor?: string
                   <DocLink key={doc.path} doc={doc} active={doc.path === current?.path} onClick={() => go(doc.path)} />
                 ))}
               </DocGroup>
-              <DocGroup title={t("docs.project")} icon={FileText}>
-                {ownDocs.map((doc) => (
-                  <DocLink key={doc.path} doc={doc} active={doc.path === current?.path} onClick={() => go(doc.path)} />
-                ))}
-                {!ownDocs.some((doc) => /readme\.md$/iu.test(doc.path)) && (
-                  <TextButton icon={FilePlus2} onClick={() => void createReadme()} className="w-full justify-start">{t("docs.createReadme")}</TextButton>
-                )}
-              </DocGroup>
+              {/* Without an open project (Help > Documentation on Home) there are only the engine's docs. */}
+              {root && (
+                <DocGroup title={t("docs.project")} icon={FileText}>
+                  {ownDocs.map((doc) => (
+                    <DocLink key={doc.path} doc={doc} active={doc.path === current?.path} onClick={() => go(doc.path)} />
+                  ))}
+                  {!ownDocs.some((doc) => /readme\.md$/iu.test(doc.path)) && (
+                    <TextButton icon={FilePlus2} onClick={() => void createReadme()} className="w-full justify-start">{t("docs.createReadme")}</TextButton>
+                  )}
+                </DocGroup>
+              )}
               {toc.length > 1 && mode === "read" && (
                 <DocGroup title={t("docs.contents")} icon={BookOpen}>
                   {toc.map((entry) => (

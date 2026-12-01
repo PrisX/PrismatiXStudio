@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {Compass, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
@@ -112,7 +113,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
     try {
       await work();
     } catch (error) {
-      toast.error(t("failed", {message: (error as Error).message}));
+      showError(t("failed", {message: errorText(error)}), error);
     } finally {
       setBusy(null);
     }

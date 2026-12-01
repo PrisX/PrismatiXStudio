@@ -5,6 +5,7 @@
 // nothing lands in the real one.
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
 import {mkdir, mkdtemp, rename, rm, writeFile} from "node:fs/promises";
@@ -27,6 +28,7 @@ afterEach(() => (trashing.move = realMove));
 
 async function setup() {
   const root = await mkdtemp(path.join(tmpdir(), "studio-discard-"));
+  trustProject(root);
   const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);

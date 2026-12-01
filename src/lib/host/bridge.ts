@@ -281,6 +281,14 @@ async function failure(response: Response): Promise<BridgeError> {
   return new BridgeError(`http-${response.status}`, `Bridge request failed (${response.status})`);
 }
 
+const untrustedListeners = new Set<() => void>();
+
+/** Called when the bridge refused to run project code because the project is not trusted (code `untrusted`). */
+export function onUntrusted(listener: () => void): () => void {
+  untrustedListeners.add(listener);
+  return () => void untrustedListeners.delete(listener);
+}
+
 export async function call<T = unknown>(method: string, params?: unknown): Promise<T> {
   const {base, token} = await endpoint();
   const of = generation;
@@ -305,7 +313,11 @@ export async function call<T = unknown>(method: string, params?: unknown): Promi
   }
   if (!response.ok) throw await failure(response);
   const body = (await response.json()) as {result?: T; error?: {code: string; message: string}};
-  if (body.error) throw new BridgeError(body.error.code, body.error.message);
+  if (body.error) {
+    // Project code that may not run yet (lib/project/trust.ts says so, once).
+    if (body.error.code === "untrusted") for (const listener of untrustedListeners) listener();
+    throw new BridgeError(body.error.code, body.error.message);
+  }
   remember(method, params, body.result);
   return (processMethods.has(method) ? withPageIds(method, body.result, of) : body.result) as T;
 }
@@ -498,6 +510,8 @@ export const fs = {
   writeBytes,
   list: (path: string, options: {recursive?: boolean; depth?: number; hidden?: boolean} = {}) =>
     call<FileEntry[]>("fs.list", {path, ...options}),
+  /** Whether `path` is inside `root` on disk, links and junctions followed (false for a path that does not exist). */
+  within: (path: string, root: string) => call<{inside: boolean; real?: string}>("fs.within", {path, root}),
   stat: (path: string) => call<{exists: boolean; kind?: "file" | "directory"; size?: number; mtime?: number}>("fs.stat", {path}),
   mkdir: (path: string) => call<boolean>("fs.mkdir", {path}),
   rename: (from: string, to: string) => call<{path: string}>("fs.rename", {from, to}),
@@ -554,13 +568,28 @@ export const story = {
       "story.check", {projectRoot, path, text, revision}),
 };
 
+let cliGuard: ((projectRoot: string | undefined) => void) | null = null;
+
+/**
+ * Checked before every CLI call: lib/project/trust.ts throws (code
+ * `untrusted`, in the author's language) for the open project while it is
+ * not trusted, so nothing is sent that the bridge would refuse anyway.
+ */
+export function setCliGuard(guard: ((projectRoot: string | undefined) => void) | null) {
+  cliGuard = guard;
+}
+
 export const cli = {
   locate: (projectRoot?: string) =>
     call<{cli: string | null; source: "project" | "engine" | null; sdk: string | null}>("cli.locate", {projectRoot}),
-  run: (args: string[], options: {projectRoot?: string; cwd?: string; label?: string} = {}) =>
-    call<{id: string; source: string}>("cli.run", {args, ...options}),
-  exec: (args: string[], options: {projectRoot?: string; cwd?: string; timeoutMs?: number} = {}) =>
-    call<{code: number | null; stdout: string; stderr: string; records: CliRecord[]}>("cli.exec", {args, ...options}),
+  run: async (args: string[], options: {projectRoot?: string; cwd?: string; label?: string} = {}) => {
+    cliGuard?.(options.projectRoot);
+    return call<{id: string; source: string}>("cli.run", {args, ...options});
+  },
+  exec: async (args: string[], options: {projectRoot?: string; cwd?: string; timeoutMs?: number} = {}) => {
+    cliGuard?.(options.projectRoot);
+    return call<{code: number | null; stdout: string; stderr: string; records: CliRecord[]}>("cli.exec", {args, ...options});
+  },
   kill: (id: string) => call<boolean>("proc.kill", {id}),
 };
 
@@ -576,7 +605,29 @@ export const project = {
     if (id === null) return {removed: false};
     return call<{removed: boolean}>("project.discardCreated", {processId: id});
   },
+  /** Whether the project holds code the Studio would run, and whether the author trusted it (bridge/trust.ts). */
+  trustState: (root: string, options: {fresh?: boolean} = {}) => call<ProjectTrustInfo>("project.trustState", {root, ...options}),
+  /** The identity of the folder a create run (page process id) made; null when it was there before. */
+  createdIdentity: async (processId: string): Promise<ProjectIdentity | null> => {
+    const id = bridgeProcessId(processId, generation);
+    if (id === null) return null;
+    return call<ProjectIdentity | null>("project.createdIdentity", {processId: id});
+  },
 };
+
+export interface ProjectIdentity {
+  realRoot: string;
+  id: string;
+  /** When the folder was made (ms). */
+  created: number;
+}
+
+export interface ProjectTrustInfo {
+  state: "trusted" | "untrusted";
+  ownCli: boolean;
+  engine: "project" | "bundled" | null;
+  identity: ProjectIdentity | null;
+}
 
 /**
  * Opens an http(s) link in the browser: through the opener plugin in the
@@ -598,8 +649,23 @@ async function openUrl(url: string): Promise<boolean> {
   return call<boolean>("shell.openUrl", {url: parsed.href});
 }
 
+const revealedListeners = new Set<(path: string) => void>();
+
+/** Called when the bridge showed a file in its folder instead of running it (a program, a script, a shortcut). */
+export function onRevealedInstead(listener: (path: string) => void): () => void {
+  revealedListeners.add(listener);
+  return () => void revealedListeners.delete(listener);
+}
+
 export const shell = {
-  open: (path: string) => call<boolean>("shell.open", {path}),
+  open: async (path: string): Promise<boolean> => {
+    const result = await call<boolean | {revealed: true}>("shell.open", {path});
+    if (result && typeof result === "object" && result.revealed) {
+      for (const listener of revealedListeners) listener(path);
+      return false;
+    }
+    return result === true;
+  },
   openUrl,
   reveal: (path: string) => call<boolean>("shell.reveal", {path}),
   editors: () => call<{id: string; command: string; path: string}[]>("shell.editors"),

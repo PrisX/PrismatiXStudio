@@ -1,6 +1,8 @@
 import {create} from "zustand";
-import {app, BridgeError, call, cli, fs, on, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
+import {app, BridgeError, call, cli, fs, on, project, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
 import {updateSettings} from "@/lib/settings";
+import {getPref, setPref} from "@/lib/prefs";
+import {recentList, withOpened} from "./recent";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
   CharacterDocument,
@@ -90,6 +92,14 @@ export interface ProjectState {
   diagnostics: Diagnostic[];
   validation: {state: "idle" | "running" | "done" | "failed"; at: number | null; valid: boolean | null};
   cliSource: "project" | "engine" | null;
+  /**
+   * Whether the project's code may run (lib/project/trust.ts): "trusted",
+   * "ask" (the question shows) or "restricted" (opened without running its
+   * code). Null while nothing is open.
+   */
+  codeTrust: "trusted" | "ask" | "restricted" | null;
+  /** The engine a trusted project runs with (its own, or the Studio's). */
+  projectEngine: "project" | "bundled" | null;
   loading: boolean;
   /** Bumped on every file change, so views can refresh cheaply. */
   revision: number;
@@ -134,6 +144,14 @@ type WriteListener = (path: string, before: string | undefined, after: string, o
 const writeListeners = new Set<WriteListener>();
 const reloadListeners = new Set<(path: string) => void>();
 
+const savedListeners = new Set<(path: string, text: string) => void>();
+
+/** Called after a document's text reached its file (any save: autosave, save all, a close or switch flush). */
+export function onDocumentSaved(listener: (path: string, text: string) => void): () => void {
+  savedListeners.add(listener);
+  return () => void savedListeners.delete(listener);
+}
+
 export function onDocumentWrite(listener: WriteListener): () => void {
   writeListeners.add(listener);
   return () => void writeListeners.delete(listener);
@@ -166,15 +184,9 @@ function flushPendingEdits() {
   }
 }
 
-const lastProjectKey = "prismatix.lastProject";
-
-/** The project open when the Studio last closed, reopened on launch. */
+/** The project open when the Studio last closed, reopened on launch (kept in the settings file, lib/prefs.ts). */
 export function lastProject(): string | null {
-  try {
-    return localStorage.getItem(lastProjectKey);
-  } catch {
-    return null;
-  }
+  return getPref("lastProject") ?? null;
 }
 
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -299,12 +311,7 @@ function toDiagnostic(root: string, record: CliRecord): Diagnostic {
 
 async function rememberRecent(root: string, name: string) {
   try {
-    await updateSettings((settings) => {
-      const recent = (Array.isArray(settings.recentProjects) ? settings.recentProjects as {root: string; name: string; opened: number}[] : [])
-        .filter((item) => item?.root !== root);
-      recent.unshift({root, name, opened: Date.now()});
-      return {...settings, recentProjects: recent.slice(0, 12)};
-    });
+    await updateSettings((settings) => ({...settings, recentProjects: withOpened(recentList(settings), root, name)}));
   } catch {
     // Recent projects are a convenience; failing to record one (settings unreadable) is harmless.
   }
@@ -324,6 +331,8 @@ export const useProject = create<ProjectState>((set, get) => ({
   diagnostics: [],
   validation: {state: "idle", at: null, valid: null},
   cliSource: null,
+  codeTrust: null,
+  projectEngine: null,
   loading: false,
   revision: 0,
   editedAt: 0,
@@ -337,13 +346,16 @@ export const useProject = create<ProjectState>((set, get) => ({
     get().close({keepLast: true});
     const mine = session;
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
-    // Finding the CLI (which also starts its worker) does not wait for the listing.
+    // Finding the CLI (which also starts its worker) and whether the project's code may run do not wait for the listing.
     const locating = cli.locate(detected.root).catch(() => null);
+    const trusting = project.trustState(detected.root).catch(() => null);
     await get().reload();
     if (session !== mine) return;
-    const located = await locating;
+    const [located, trust] = await Promise.all([locating, trusting]);
     if (session !== mine) return;
-    set({cliSource: located?.source ?? null, loading: false});
+    // Unknown (an older bridge, an error) counts as not trusted.
+    const codeTrust = trust?.state === "trusted" ? "trusted" : "ask";
+    set({cliSource: located?.source ?? null, codeTrust, projectEngine: trust?.engine ?? null, loading: false});
     const watched = await fs.watch(detected.root).catch(() => null);
     if (session !== mine) {
       // Closed while the watch was being set up: nothing is left watching.
@@ -364,23 +376,14 @@ export const useProject = create<ProjectState>((set, get) => ({
       stopState();
     };
     void rememberRecent(detected.root, get().manifest?.name ?? basename(detected.root));
-    try {
-      localStorage.setItem(lastProjectKey, detected.root);
-    } catch {
-      // Without storage the Studio simply starts at Home next time.
-    }
-    void get().validate();
+    void setPref("lastProject", detected.root);
+    // A project is checked once the author trusted it (TrustPrompt).
+    if (codeTrust === "trusted") void get().validate();
   },
 
   close(options?: {keepLast?: boolean}) {
     session += 1;
-    if (!options?.keepLast && get().root) {
-      try {
-        localStorage.removeItem(lastProjectKey);
-      } catch {
-        // Nothing to forget.
-      }
-    }
+    if (!options?.keepLast && get().root) void setPref("lastProject", undefined);
     for (const timer of saveTimers.values()) clearTimeout(timer);
     saveTimers.clear();
     for (const path of [...retryTimers.keys()]) clearRetry(path);
@@ -391,7 +394,7 @@ export const useProject = create<ProjectState>((set, get) => ({
     set({
       root: null, manifestPath: null, manifestKind: null, manifest: null, files: [], characters: [],
       storyIndex: null, scenes: [], locales: [], documents: {}, diagnostics: [],
-      validation: {state: "idle", at: null, valid: null}, cliSource: null, loading: false,
+      validation: {state: "idle", at: null, valid: null}, cliSource: null, codeTrust: null, projectEngine: null, loading: false,
     });
     notifySaveProblems();
   },
@@ -530,8 +533,10 @@ export const useProject = create<ProjectState>((set, get) => ({
   },
 
   async validate() {
-    const {root} = get();
+    const {root, codeTrust} = get();
     if (!root) return;
+    // Checking loads the project's screens and scripts: only once its code may run.
+    if (codeTrust !== "trusted") return;
     await get().saveAll();
     set((state) => ({validation: {...state.validation, state: "running"}}));
     try {
@@ -641,6 +646,7 @@ async function runSave(path: string) {
     const hadError = !!document.error;
     patchDocument(path, {saved: text, mtime: written.mtime, saving: false, onDisk: true, error: null});
     if (hadError) notifySaveProblems();
+    for (const listener of savedListeners) listener(path, text);
     useProject.setState({editedAt: Date.now()});
     noteWritten(path, written.size, written.mtime);
     const root = state.root;

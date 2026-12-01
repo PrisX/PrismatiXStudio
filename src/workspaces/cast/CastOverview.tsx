@@ -206,7 +206,7 @@ export function CastList({characters, usage, selected, onNew, searchRef}: {
   const sorted = useSortedCast(characters, usage);
   const portraits = useDefaultPortraits(characters);
   return (
-    <Panel className="w-[280px] shrink-0">
+    <Panel className="w-[208px] xl:w-[280px] shrink-0">
       <header className="hairline-b flex h-11 shrink-0 items-center gap-1 pr-1.5 pl-1">
         <IconButton icon={ArrowLeft} label={t("action.backToCast")} shortcut="escape" onClick={() => ui.open(null)} />
         <span className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">{t("title")}</span>

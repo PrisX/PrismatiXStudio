@@ -1,7 +1,8 @@
 import {lazy, Suspense, useEffect, useState, useSyncExternalStore} from "react";
-import {BookOpen, CircleArrowUp, Compass, Database, Gift, GraduationCap, Keyboard, Languages, LayoutGrid, Library, Loader2, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
+import {BookOpen, Bug, CircleArrowUp, Compass, Database, Gift, GraduationCap, Info, Keyboard, Languages, LayoutGrid, Library, Loader2, Maximize, MonitorCog, Play, RefreshCw, Save, Search} from "lucide-react";
 import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
+import {cn} from "@/lib/utils";
 import {TooltipProvider} from "@/components/ui/tooltip";
 import {t as translate, useT} from "@/lib/i18n";
 import {settingsHealth} from "@/lib/settings";
@@ -12,16 +13,21 @@ import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {usePromptTurn} from "@/lib/onboarding";
 import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
-import {useNav, type WorkspaceId} from "@/lib/nav";
+import {useNav} from "@/lib/nav";
 import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
 import {registerUndoElsewhere} from "@/lib/project/undo-hint";
 import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
-import {lastProject, useProject} from "@/lib/project/store";
+import {basename, useProject} from "@/lib/project/store";
 import {checkProject} from "@/lib/engine-missing";
 import {useStoryCursor} from "@/lib/story/cursor";
-import {isTauri} from "@/lib/host/native";
-import {bridgeEndpointVersion, onBridgeEndpoint} from "@/lib/host/bridge";
+import {isTauri, platform} from "@/lib/host/native";
+import {followWindowFrame, setWindowTitle, toggleFullscreen} from "@/lib/host/window-frame";
+import {onNativeMenu} from "@/lib/host/desktop-events";
+import {launch} from "@/lib/launch";
+import {followActivity} from "@/lib/activity";
+import {startRecoveryJournal} from "@/lib/project/recovery";
+import {bridgeEndpointVersion, onBridgeEndpoint, onRevealedInstead} from "@/lib/host/bridge";
 import {listenForStudioLinks} from "@/lib/host/links";
 import "@/lib/ship/project-switch";
 import {workspaces} from "@/workspaces/registry";
@@ -35,18 +41,20 @@ import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
 import {EngineMissingDialog} from "@/components/shell/EngineSetup";
+import {TrustPrompt} from "@/components/shell/TrustPrompt";
+import {RecoveryDialog} from "@/components/shell/RecoveryDialog";
+import {AppDialogs, openAppDialog} from "@/components/shell/AppDialogs";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
 import {StudioExtensionsHost} from "@/lib/extensions/studio/StudioExtensionsHost";
 import {useUserFiles} from "@/lib/extensions/user-files-store";
 import {library} from "@/lib/i18n/messages/library";
+import {appBasics} from "@/lib/i18n/messages/app";
 import {update as updateMessages} from "@/lib/i18n/messages/update";
 import {useUpdate} from "@/lib/update/store";
 import {openWhatsNew, WhatsNew} from "@/components/shell/WhatsNew";
 import {openLibrary, useLibrary} from "@/components/library/store";
-
-let launchOpened = false;
 
 // The import dialog for drops outside the Assets workspace, loaded with the first project.
 const GlobalImport = lazy(() => import("@/workspaces/assets/GlobalImport"));
@@ -61,6 +69,7 @@ function AppCommands() {
   const tl = useT(library);
   const tt = useT(tutorial);
   const tu = useT(updateMessages);
+  const ta = useT(appBasics);
   const root = useProject((state) => state.root);
   const mode = useWorkspaceMode((state) => state.mode);
   // First project ever opened: offer the tour once, without getting in the way
@@ -102,6 +111,8 @@ function AppCommands() {
       run: () => void useUpdate.getState().check(true)},
     {id: "help.whatsNew", title: tu("whatsNew"), icon: Gift, keywords: tu("whatsNew.keywords"), group: t("palette.group.general"),
       run: () => openWhatsNew()},
+    {id: "window.fullscreen", title: t("window.fullscreen"), icon: Maximize, shortcut: platform === "macos" ? "mod+ctrl+f" : "f11", allowInInput: true,
+      group: t("palette.group.general"), run: () => void toggleFullscreen()},
     {id: "palette.open", title: t("palette.open"), icon: Search, shortcut: "mod+k", allowInInput: true, hidden: true,
       run: () => useNav.getState().setPaletteOpen(true)},
     {id: "palette.open.alt", title: t("palette.open"), shortcut: "mod+shift+p", allowInInput: true, hidden: true,
@@ -139,9 +150,12 @@ function AppCommands() {
         if (play.status === "running") void play.stop();
         else void play.start();
       }},
+    // Docs and Preferences open without a project too (as dialogs).
+    {id: "project.open.docs", title: t("action.openDocs"), icon: BookOpen, group: t("palette.group.general"), run: () => openAppDialog("docs")},
+    {id: "project.open.preferences", title: t("action.openPreferences"), icon: MonitorCog, group: t("palette.group.general"), run: () => openAppDialog("preferences")},
+    {id: "help.about", title: ta("help.about"), icon: Info, group: t("palette.group.general"), run: () => openAppDialog("about")},
+    {id: "help.report", title: ta("help.report"), icon: Bug, group: t("palette.group.general"), run: () => openAppDialog("report")},
     ...([
-      ["docs", t("action.openDocs"), BookOpen],
-      ["preferences", t("action.openPreferences"), MonitorCog],
       ["localization", t("action.openLocalization"), Languages],
       ["game", t("action.openGameData"), Database],
     ] as const).map(([item, title, icon]) => ({
@@ -151,7 +165,7 @@ function AppCommands() {
     {id: "play.fromCursor", title: t("action.playHere"), icon: Play, shortcut: "shift+f5", allowInInput: true, group: t("palette.group.project"),
       enabled: () => root !== null && useStoryCursor.getState().at !== null,
       run: () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined})},
-  ], [t, th, tl, tt, tu, root, mode]);
+  ], [t, th, tl, tt, tu, ta, root, mode]);
   return null;
 }
 
@@ -230,12 +244,14 @@ function Workspace() {
   // could not keep them, the workspace is drawn afresh so every image, sound
   // and font (and anything that kept one) is asked for at the new address.
   const endpoint = useSyncExternalStore(onBridgeEndpoint, bridgeEndpointVersion);
+  // Trusting the project draws the workspace afresh, so what waited for it (code screens, checks) runs.
+  const codeRuns = useProject((state) => state.codeTrust === "trusted");
   const entry = workspaces.find((item) => item.id === active) ?? workspaces[0]!;
   const Component = entry.component;
   return (
     <main data-tour="workspace" className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-2 pr-2">
       <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Loader2 className="size-4 animate-spin text-faint-foreground" /></div>}>
-        <WorkspaceBoundary key={`${root}|${entry.id}|${endpoint}`} name={entry.id}>
+        <WorkspaceBoundary key={`${root}|${entry.id}|${endpoint}|${codeRuns}`} name={entry.id}>
           <Component />
         </WorkspaceBoundary>
       </Suspense>
@@ -243,9 +259,32 @@ function Workspace() {
   );
 }
 
+/** While a project opens: its name and how far the listing got, instead of a bare spinner. */
+function OpeningProject() {
+  const ta = useT(appBasics);
+  const name = useProject((state) => state.manifest?.name ?? (state.root ? basename(state.root) : ""));
+  const files = useProject((state) => state.files.length);
+  // A short open shows nothing but the name; the details come after a moment.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 600);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 pb-10">
+      <p className="text-sm text-muted-foreground">{ta("startup.opening", {name})}</p>
+      <div className="relative h-0.5 w-40 overflow-hidden rounded-full bg-white/[0.08]">
+        <div className="absolute inset-y-0 w-2/5 animate-[px-opening_1.2s_ease-in-out_infinite] rounded-full bg-white/40 motion-reduce:animate-none" />
+      </div>
+      <p className={cn("text-xs text-muted-foreground tabular-nums transition-opacity", slow && files > 0 ? "opacity-100" : "opacity-0")}>{ta("startup.files", {count: files})}</p>
+    </div>
+  );
+}
+
 export default function App() {
   const root = useProject((state) => state.root);
   const loading = useProject((state) => state.loading);
+  const codeRuns = useProject((state) => state.codeTrust === "trusted");
 
   useEffect(() => installGlobalShortcuts(), []);
   // A settings file that exists but cannot be read is left untouched; the Studio runs on defaults and says so once.
@@ -255,46 +294,43 @@ export default function App() {
     });
   }, []);
   useEffect(() => registerUndoElsewhere(), []);
+  // A program or script the author tried to open is shown in its folder instead: one line says so.
+  useEffect(() => onRevealedInstead(() => toast(translate(appBasics, "shell.refused"), {id: "shell-refused"})), []);
+  // Finished tasks are kept, shown on the taskbar while they run, and notify when the window is in the background (lib/activity.ts).
+  useEffect(() => followActivity(), []);
+  // Text that cannot reach the disk is kept outside the project until it does (lib/project/recovery.ts).
+  useEffect(() => startRecoveryJournal(), []);
   // Self-update: learns what this build can do and checks now and then (lib/update/store.ts).
   useEffect(() => void useUpdate.getState().init(), []);
-  // Pick up where the author left off; a project that moved just shows Home.
-  // `?project=<folder>&ws=<workspace>` opens a project directly (automation, docs
-  // screenshots); otherwise the Studio picks up where the author left off.
-  useEffect(() => {
-    // Effects can run twice (React dev mode); opening twice races and resets.
-    if (launchOpened) return;
-    launchOpened = true;
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get("project");
-    const workspace = params.get("ws");
-    if (workspace && workspaces.some((entry) => entry.id === workspace)) useNav.getState().go(workspace as WorkspaceId);
-    const target = requested ?? lastProject();
-    if (!target || useProject.getState().root) return;
-    const open = () => useProject.getState().open(target);
-    // `&item=`, `&path=` and `&line=` reveal something inside the workspace once the project is open.
-    const item = params.get("item");
-    const path = params.get("path");
-    const line = Number(params.get("line")) || undefined;
-    const reveal = () => {
-      if (!workspace || (!item && !path && !line)) return;
-      const story = workspace === "story" && !path ? useProject.getState().scenes[0]?.path : undefined;
-      setTimeout(() => useNav.getState().show({
-        workspace: workspace as WorkspaceId,
-        ...(item ? {item} : {}),
-        ...(path ? {path: useProject.getState().abs(path)} : story ? {path: story} : {}),
-        ...(line ? {line} : {}),
-      }), 400);
-    };
-    void open()
-      .catch(() => new Promise((resolve) => setTimeout(resolve, 800)).then(open))
-      .then(reveal)
-      .catch((error: unknown) => {
-        console.error("PrismatiX Studio: could not reopen", target, error);
-        useProject.getState().close();
-      });
-  }, []);
+  // What to open at start: a project in the address, one the system handed over, or the last one (lib/launch.ts).
+  useEffect(() => void launch(workspaces.map((entry) => entry.id)), []);
   useEffect(() => {
     if (isTauri()) document.documentElement.dataset.windowEffects = "on";
+  }, []);
+  // The title bar's maximise/restore button and full screen follow the window.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void followWindowFrame().then((unlisten) => {
+      if (cancelled) unlisten();
+      else stop = unlisten;
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, []);
+  // The taskbar, Alt+Tab and the Dock name the open project.
+  const projectName = useProject((state) => (state.root ? state.manifest?.name ?? basename(state.root) : null));
+  useEffect(() => void setWindowTitle(projectName), [projectName]);
+  // The macOS app menu's About, Settings and Help open the Studio's own.
+  useEffect(() => {
+    const stops = [
+      onNativeMenu("about", () => openAppDialog("about")),
+      onNativeMenu("preferences", () => openAppDialog("preferences")),
+      onNativeMenu("help", () => openAppDialog("docs")),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, []);
   // prismatix:// links from the registry's website ("Open in Studio").
   useEffect(() => {
@@ -335,7 +371,7 @@ export default function App() {
             <Workspace />
           </div>
         ) : root && loading ? (
-          <div className="flex flex-1 items-center justify-center"><Loader2 className="size-5 animate-spin text-faint-foreground" /></div>
+          <OpeningProject />
         ) : (
           <Home />
         )}
@@ -346,9 +382,13 @@ export default function App() {
       <SaveGuard />
       <ConnectionBanner />
       <WhatsNew />
+      <AppDialogs />
+      {root && <TrustPrompt />}
+      {root && <RecoveryDialog />}
       {root && <EngineMissingDialog />}
       {root && <ExtensionCatalogSync key={root} />}
-      {root && !loading && <StudioExtensionsHost key={`studio:${root}`} />}
+      {/* A project's Studio extensions are its code: they load once it may run (lib/project/trust.ts). */}
+      {root && !loading && codeRuns && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}
       <LibraryHost />
       <UserFilesHost />

@@ -1,4 +1,5 @@
 import {useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} from "react";
+import {showError} from "@/components/studio/error-toast";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
@@ -262,7 +263,7 @@ export default function ScreensWorkspace() {
         try {
           await convertWithUndo(created, t("history.converted", {name: created.route ?? created.label}));
         } catch (error) {
-          toast.error(t("convert.failed"), {description: (error as Error).message});
+          showError(t("convert.failed"), error);
         }
       }
       open(created.key);
@@ -1085,7 +1086,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   return (
     <>
       {/* Left: layers, insert, screens. */}
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[236px] xl:w-[280px] shrink-0">
         <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
           <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
           <Segmented
@@ -1123,7 +1124,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
 
       {/* Centre: toolbar, canvas, problems. */}
       <Panel className="min-w-0 flex-1">
-        <header className="hairline-b flex h-11 shrink-0 items-center gap-1 px-2">
+        {/* On a small window the toolbar scrolls sideways instead of squeezing its buttons. */}
+        <header className="hairline-b flex h-11 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
           <div className="flex min-w-0 items-center gap-2 pr-1">
             <span className="truncate text-[13px] font-semibold tracking-[-0.01em] text-foreground">{entry.route ?? entry.label}</span>
             <StatusPill status={status} />
@@ -1252,7 +1254,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       </Panel>
 
       {/* Right: inspector. */}
-      <Panel className="w-[300px] shrink-0">
+      <Panel className="w-[248px] xl:w-[300px] shrink-0">
         <PanelHeader title={t("inspector.title")} subtitle={selection.length > 0 ? t("inspector.selected", {count: selection.length}) : undefined}>
           {selectedLine !== undefined && <IconButton icon={Code2} label={t("cmd.openAtLine")} onClick={() => void openExternally(tsxPath, selectedLine)} />}
         </PanelHeader>

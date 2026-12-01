@@ -4,6 +4,7 @@ import {t} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {isTauri, platform} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
+import {journalNow} from "@/lib/project/recovery";
 import {Button} from "@/components/ui/button";
 
 // The last line of defence: an error that escapes every workspace boundary
@@ -68,6 +69,8 @@ export class AppBoundary extends Component<{children: ReactNode}, State> {
         return;
       }
     }
+    // Leaving with edits that could not be saved: they wait in the recovery journal for the next open.
+    if (confirmed) await journalNow().catch(() => undefined);
     if (how === "reload") window.location.reload();
     else void closeWindow().catch((error: unknown) => console.error("PrismatiX Studio: could not close the window", error));
   }

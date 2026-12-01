@@ -76,7 +76,7 @@ const context = 3;
 type Row = DiffLine | {kind: "skip"; count: number};
 
 /** The diff with long unchanged runs folded. */
-function foldUnchanged(lines: DiffLine[]): Row[] {
+export function foldUnchanged(lines: DiffLine[]): Row[] {
   const rows: Row[] = [];
   let index = 0;
   while (index < lines.length) {
@@ -133,22 +133,7 @@ function ConflictCompare({path}: {path: string}) {
           <p className="px-3 py-2 text-faint-foreground">{t("conflict.gone")}</p>
         ) : stats.added + stats.removed === 0 ? (
           <p className="px-3 py-2 text-faint-foreground">{t("conflict.same")}</p>
-        ) : rows.map((row, index) => row.kind === "skip" ? (
-          <div key={index} className="px-3 py-0.5 text-faint-foreground">⋯ {t("conflict.skipped", {count: row.count})}</div>
-        ) : (
-          <div
-            key={index}
-            className={cn(
-              "flex gap-3 px-3 whitespace-pre",
-              row.kind === "added" && "bg-success/[0.08] text-success",
-              row.kind === "removed" && "bg-danger/[0.08] text-danger",
-              row.kind === "same" && "text-muted-foreground",
-            )}
-          >
-            <span className="w-3 shrink-0 select-none">{row.kind === "added" ? "+" : row.kind === "removed" ? "−" : " "}</span>
-            <span>{row.text || " "}</span>
-          </div>
-        ))}
+        ) : <DiffRows rows={rows} />}
       </div>
       <DialogFooter className="items-center sm:justify-between">
         <span className="text-2xs text-faint-foreground">{t("conflict.legend")}</span>
@@ -162,5 +147,30 @@ function ConflictCompare({path}: {path: string}) {
         </div>
       </DialogFooter>
     </DialogContent>
+  );
+}
+
+/** A line diff as rows, long unchanged runs folded (the conflict and recovery dialogs). */
+export function DiffRows({rows}: {rows: ReturnType<typeof foldUnchanged>}) {
+  const t = useT(messages);
+  return (
+    <>
+      {rows.map((row, index) => row.kind === "skip" ? (
+        <div key={index} className="px-3 py-0.5 text-faint-foreground">⋯ {t("conflict.skipped", {count: row.count})}</div>
+      ) : (
+        <div
+          key={index}
+          className={cn(
+            "flex gap-3 px-3 whitespace-pre",
+            row.kind === "added" && "bg-success/[0.08] text-success",
+            row.kind === "removed" && "bg-danger/[0.08] text-danger",
+            row.kind === "same" && "text-muted-foreground",
+          )}
+        >
+          <span className="w-3 shrink-0 select-none">{row.kind === "added" ? "+" : row.kind === "removed" ? "−" : " "}</span>
+          <span>{row.text || " "}</span>
+        </div>
+      ))}
+    </>
   );
 }

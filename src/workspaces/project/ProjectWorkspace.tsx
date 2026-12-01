@@ -110,7 +110,7 @@ export default function ProjectWorkspace() {
   if (!root) return null;
   return (
     <>
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[208px] xl:w-[280px] shrink-0">
         <PanelHeader title={t("workspace.title")}>
           <HistoryButtons history={history} />
         </PanelHeader>

@@ -6,13 +6,14 @@ import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
-import {startCliJob, warmCliWorker} from "./cli-workers.ts";
+import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
+import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {writeAtomic} from "./atomic.ts";
 import {listDirectory} from "./list.ts";
 import {readText} from "./text-stream.ts";
 import {moveToTrash} from "./trash.ts";
 import {feedChange, feedWatching, isIgnoredWatchPath} from "./watch-feed.ts";
-import {applicationInvocation, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
+import {applicationInvocation, launchesCode, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
 export {writeAtomic};
 
@@ -23,8 +24,8 @@ export interface BridgeContext {
 type Handler = (params: never, context: BridgeContext) => unknown;
 
 const studioRoot = path.resolve(import.meta.dirname, "..");
-const settingsDirectory = path.join(homedir(), ".prismatix-studio");
-const settingsFile = path.join(settingsDirectory, "settings.json");
+// PRISMATIX_STUDIO_SETTINGS_DIR moves the settings elsewhere (tests keep theirs apart from the real ones).
+const settingsFile = settingsFilePath();
 const isWindows = platform() === "win32";
 
 export function toPosix(value: string) {
@@ -129,11 +130,19 @@ function engineRootCandidates(settings: StudioSettings) {
   ].filter((value): value is string => typeof value === "string" && value.length > 0);
 }
 
+// A project's own CLI (node_modules/@prismatix/cli) is the project's code: it
+// runs only for a project the author trusted and chose to run with its own
+// engine (bridge/trust.ts). Every other project gets the Studio's engine.
+
 async function locateCli(projectRoot?: string) {
   const settings = await readJson<StudioSettings>(settingsFile, {});
   if (projectRoot) {
-    const local = path.join(projectRoot, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
-    if (existsSync(local)) return {cli: toPosix(local), source: "project" as const, sdk: sdkEntry(projectRoot)};
+    const local = projectCliPath(projectRoot);
+    if (local) {
+      const trust = await projectTrustInfo(projectRoot);
+      // Its own engine is the one it pins: it may hand commands on to it (it is the same).
+      if (trust.state === "trusted" && trust.engine === "project") return {cli: toPosix(local), source: "project" as const, sdk: sdkEntry(projectRoot), delegate: true};
+    }
   }
   for (const engine of engineRootCandidates(settings)) {
     const cli = path.join(engine, "packages", "cli", "dist", "src", "cli.js");
@@ -154,6 +163,20 @@ function sdkEntry(projectRoot: string) {
   return existsSync(local) ? toPosix(local) : null;
 }
 
+/**
+ * Every CLI command but `create` loads the project's screens, tests and
+ * extension scripts: it runs only for a trusted project (bridge/trust.ts).
+ */
+async function assertCommandAllowed(params: {projectRoot?: string; cwd?: string; args: string[]}) {
+  // `create` makes a new folder from the Studio's own engine; it runs no project's code.
+  if (params.args?.[0] === "create" && !params.projectRoot) return;
+  await assertProjectCodeAllowed(params.projectRoot ? requireAbsolute(params.projectRoot, "projectRoot") : undefined, {
+    cwd: params.cwd && path.isAbsolute(params.cwd) ? params.cwd : undefined,
+    args: params.args ?? [],
+    findProject: async (from) => (await detectProject(from))?.root ?? null,
+  });
+}
+
 // Processes -----------------------------------------------------------------
 
 // A command runs in a CLI worker thread (cli-workers.ts) when its CLI offers
@@ -171,7 +194,7 @@ interface Running {
 const processes = new Map<string, Running>();
 let processCounter = 0;
 
-type LocatedCli = {cli: string; sdk?: string | null};
+type LocatedCli = {cli: string; sdk?: string | null; delegate?: boolean};
 
 function killProcess(child: ChildProcess) {
   if (isWindows && child.pid) spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {windowsHide: true});
@@ -222,7 +245,7 @@ function startCli(located: LocatedCli, args: string[], cwd: string, context: Bri
   const asProcess = () => {
     const child = spawn(process.execPath, [located.cli, ...args], {
       cwd,
-      env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+      env: cliEnvironment(located.delegate),
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -281,14 +304,14 @@ async function execCli(located: LocatedCli, args: string[], cwd: string, timeout
       clearTimeout(timer);
     }
   }
-  return execProcess(located.cli, args, cwd, timeoutMs);
+  return execProcess(located.cli, args, cwd, timeoutMs, located.delegate);
 }
 
-function execProcess(cli: string, args: string[], cwd: string, timeoutMs: number) {
+function execProcess(cli: string, args: string[], cwd: string, timeoutMs: number, delegate?: boolean) {
   return new Promise<{code: number | null; stdout: string; stderr: string}>((resolve) => {
     const child = spawn(process.execPath, [cli, ...args], {
       cwd,
-      env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+      env: cliEnvironment(delegate),
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -363,8 +386,20 @@ function launch(invocation: Invocation, options: {shown?: boolean; wait?: boolea
 /** Opens a file, folder, program or URL with what the system uses for it; a program starts in its own folder. */
 async function openWithDefault(target: string) {
   let cwd: string | undefined;
-  if (path.isAbsolute(target)) cwd = (await stat(target).catch(() => null))?.isDirectory() ? target : path.dirname(target);
+  const info = path.isAbsolute(target) ? await stat(target).catch(() => null) : null;
+  // A program, script or shortcut is never run from here: it is shown in its folder (shell-safety.ts).
+  if (path.isAbsolute(target) && launchesCode(target, platform(), info?.isFile() ? info.mode : undefined)) {
+    await revealInFolder(target);
+    return {revealed: true};
+  }
+  if (path.isAbsolute(target)) cwd = info?.isDirectory() ? target : path.dirname(target);
   return launch(openInvocation(target, platform(), {cwd}), {wait: isWindows});
+}
+
+function revealInFolder(target: string) {
+  if (isWindows) return detached("explorer", [`/select,${target}`], {shown: true});
+  if (platform() === "darwin") return detached("open", ["-R", target]);
+  return detached("xdg-open", [path.dirname(target)]);
 }
 
 /** The image or audio editor chosen in Preferences; any other program is refused. */
@@ -781,6 +816,17 @@ export const methods: Record<string, Handler> = {
   },
 
   "project.detect": async (params: {path: string}) => detectProject(requireAbsolute(params.path)),
+  // Whether the project holds code and whether the author trusted it (bridge/trust.ts).
+  "project.trustState": async (params: {root: string; fresh?: boolean}) => {
+    return projectTrustInfo(requireAbsolute(params.root, "root"));
+  },
+  // The identity of the folder a create run made, so the Studio can trust a
+  // project it made itself; null when the folder was there before the run.
+  "project.createdIdentity": async (params: {processId: string}) => {
+    const create = typeof params.processId === "string" ? creates.get(params.processId) : undefined;
+    if (!create || create.running || create.existed) return null;
+    return projectIdentity(create.folder);
+  },
   // Takes back what a `create` run made (a project the author abandoned
   // half-way): its folder goes to the system trash, never deleted outright.
   // Only for a create run that has ended and whose folder it made itself.
@@ -798,22 +844,24 @@ export const methods: Record<string, Handler> = {
   "cli.locate": async (params: {projectRoot?: string}) => {
     const located = await locateCli(params.projectRoot);
     // The first command of a project should not wait for a worker to start.
-    if (located.cli) warmCliWorker({cli: located.cli, sdk: located.sdk});
+    if (located.cli) warmCliWorker({cli: located.cli, sdk: located.sdk, delegate: located.delegate});
     return located;
   },
   // Starts a CLI command and streams its output as proc.* events.
   "cli.run": async (params: {projectRoot?: string; cwd?: string; args: string[]; label?: string}, context) => {
+    await assertCommandAllowed(params);
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
     const cwd = params.cwd ?? params.projectRoot ?? homedir();
-    const id = startCli({cli: located.cli, sdk: located.sdk}, params.args, cwd, context, params.label);
+    const id = startCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, cwd, context, params.label);
     return {id, source: located.source};
   },
   // Runs a CLI command to completion and returns its NDJSON records.
   "cli.exec": async (params: {projectRoot?: string; cwd?: string; args: string[]; timeoutMs?: number}) => {
+    await assertCommandAllowed(params);
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
-    const result = await execCli({cli: located.cli, sdk: located.sdk}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
+    const result = await execCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
     return {...result, records: [...parseNdjson(result.stdout), ...parseNdjson(result.stderr)]};
   },
   "proc.kill": async (params: {id: string}) => {
@@ -851,12 +899,7 @@ export const methods: Record<string, Handler> = {
 
   "shell.open": async (params: {path: string}) => openWithDefault(requireAbsolute(params.path)),
   "shell.openUrl": async (params: {url: string}) => openWithDefault(safeBrowserUrl(params.url)),
-  "shell.reveal": async (params: {path: string}) => {
-    const target = requireAbsolute(params.path);
-    if (isWindows) return detached("explorer", [`/select,${target}`], {shown: true});
-    if (platform() === "darwin") return detached("open", ["-R", target]);
-    return detached("xdg-open", [path.dirname(target)]);
-  },
+  "shell.reveal": async (params: {path: string}) => revealInFolder(requireAbsolute(params.path)),
   "shell.editors": async () => {
     const found: {id: string; command: string; path: string}[] = [];
     await Promise.all(Object.entries(editorCommands).map(async ([id, editor]) => {

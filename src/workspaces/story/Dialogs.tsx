@@ -1,9 +1,12 @@
 import {useMemo, useState} from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
 import {Asterisk, BookOpen, FileText, Loader2, Split} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {cli} from "@/lib/host/bridge";
+import {codeRuns, requireTrust} from "@/lib/project/trust";
+import {createScene} from "@/workspaces/flow/actions";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject} from "@/lib/project/store";
 import {outlineOf} from "@/lib/story/outline";
@@ -91,6 +94,17 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
     if (!root || !trimmed || invalid || exists) return;
     setBusy(true);
     try {
+      // Not trusted: no CLI runs (lib/project/trust.ts); the scene's files are written here as `add scene` would.
+      if (!codeRuns()) {
+        if (!await createScene({id: trimmed, title: title.trim(), chapterId: chapterId ?? null, quiet: true})) return;
+        toast(t("newScene.created", {id: trimmed}));
+        onOpenChange(false);
+        setId("");
+        setTitle("");
+        onCreated(trimmed);
+        return;
+      }
+      if (!requireTrust()) return;
       const args = ["add", "scene", trimmed, "--project", root];
       if (title.trim()) args.push("--title", title.trim());
       if (chapterId) args.push("--chapter", chapterId);
@@ -106,7 +120,7 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
       setTitle("");
       onCreated(trimmed);
     } catch (error) {
-      toast.error(t("newScene.failed", {message: (error as Error).message}));
+      showError(t("newScene.failed", {message: errorText(error)}), error);
     } finally {
       setBusy(false);
     }

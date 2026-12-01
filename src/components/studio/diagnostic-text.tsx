@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
 import {Loader2, Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -95,7 +96,7 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
         event.stopPropagation();
         setBusy(true);
         void syncIdsFor(target)
-          .then(() => toast(t("diag.synced")), (error: unknown) => toast.error(t("diag.syncFailed", {message: (error as Error).message})))
+          .then(() => toast(t("diag.synced")), (error: unknown) => showError(t("diag.syncFailed", {message: errorText(error)}), error))
           .finally(() => setBusy(false));
       }}
       className={cn("inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-2xs text-foreground/90 transition-colors hover:bg-white/[0.11] disabled:opacity-60", className)}

@@ -148,7 +148,7 @@ export function ClipEditor() {
             <StoryLine line={motionLine(rel(path), {await: !doc.loop})} hint={t("copy.where")} />
           </div>
         </Panel>
-        <Panel className="w-[300px] shrink-0">
+        <Panel className="w-[248px] xl:w-[300px] shrink-0">
           <Inspector />
         </Panel>
       </div>

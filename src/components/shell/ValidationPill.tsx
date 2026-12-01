@@ -1,4 +1,6 @@
-import {AlertTriangle, CheckCircle2, CircleX, Loader2, RefreshCw} from "lucide-react";
+import {AlertTriangle, CheckCircle2, CircleX, Loader2, RefreshCw, ShieldAlert} from "lucide-react";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {askTrust} from "@/lib/project/trust";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -57,15 +59,20 @@ export function ValidationPill() {
   const errors = diagnostics.filter((item) => item.severity === "error").length;
   const warnings = diagnostics.length - errors;
   const running = validation.state === "running";
+  const ta = useT(appBasics);
+  // Not trusted: nothing is checked, and the panel says so rather than "no problems".
+  const paused = useProject((state) => state.codeTrust === "restricted" || state.codeTrust === "ask");
 
-  const icon = running ? <Loader2 className="size-3.5 animate-spin" />
+  const icon = paused ? <ShieldAlert className="size-3.5 text-warning" />
+    : running ? <Loader2 className="size-3.5 animate-spin" />
     : validation.state === "failed" ? <CircleX className="size-3.5 text-danger" />
     : errors > 0 ? <CircleX className="size-3.5 text-danger" />
     : warnings > 0 ? <AlertTriangle className="size-3.5 text-warning" />
     : validation.state === "done" ? <CheckCircle2 className="size-3.5 text-success" />
     : <RefreshCw className="size-3.5" />;
 
-  const label = running ? t("status.validating")
+  const label = paused ? ta("restricted.pill")
+    : running ? t("status.validating")
     : validation.state === "failed" ? t("status.checkFailed")
     : validation.state === "idle" ? t("status.notChecked")
     : errors + warnings === 0 ? t("status.valid")
@@ -96,7 +103,14 @@ export function ValidationPill() {
             <ShortcutKeys shortcut="mod+shift+b" />
           </button>
         </div>
-        {diagnostics.length === 0 ? (
+        {paused ? (
+          <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
+            <p className="text-sm text-muted-foreground">{ta("restricted.problems")}</p>
+            <button type="button" onClick={() => askTrust()} className="rounded-md border border-edge-strong px-2.5 py-1 text-xs text-foreground hover:bg-white/[0.06]">
+              {ta("restricted.trust")}
+            </button>
+          </div>
+        ) : diagnostics.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">{validation.state === "done" ? t("status.valid") : t("status.notChecked")}</p>
         ) : (
           // A ported project can report thousands: only the rows on screen are drawn.

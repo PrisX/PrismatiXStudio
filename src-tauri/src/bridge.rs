@@ -465,6 +465,12 @@ fn launch(app: &AppHandle, port: u16, token: Option<&str>) -> Result<Output, Pro
     } else {
         command.env_remove(TOKEN_VAR);
     }
+    // A development build's page comes from Vite (tauri.conf.json devUrl); a
+    // released one only from the app itself, so the bridge takes no other page.
+    #[cfg(debug_assertions)]
+    command.env("PRISMATIX_DEV_ORIGINS", "http://localhost:1420,http://127.0.0.1:1420");
+    #[cfg(not(debug_assertions))]
+    command.env_remove("PRISMATIX_DEV_ORIGINS");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

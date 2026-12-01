@@ -8,9 +8,33 @@
     <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <link rel="icon" type="image/svg+xml" href="/prismatix.svg" />
     <title>PrismatiX Studio</title>
+    <!-- The starting screen, drawn before any script runs and replaced when the app mounts (src/main.tsx). -->
+    <style>
+      html, body { margin: 0; height: 100%; }
+      /* Until the app sets the window's translucency (App.tsx), the page is plainly dark. */
+      html:not([data-window-effects]) body { background: #000; }
+      #root { height: 100%; }
+      .px-starting { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; color: #a1a1a1;
+        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif; -webkit-user-select: none; user-select: none; cursor: default; }
+      .px-starting svg { width: 44px; height: 44px; }
+      .px-starting-bar { position: relative; width: 120px; height: 2px; overflow: hidden; border-radius: 1px; background: rgb(255 255 255 / 0.08); }
+      .px-starting-bar::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: 1px; background: rgb(255 255 255 / 0.45);
+        animation: px-starting 1.2s ease-in-out infinite; }
+      @keyframes px-starting { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) { .px-starting-bar::after { animation: none; width: 100%; opacity: 0.4; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="px-starting" role="status" aria-label="PrismatiX Studio" data-tauri-drag-region>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <defs><linearGradient id="px-start" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#c3b2ff"/><stop offset=".5" stop-color="#7fd6ee"/><stop offset="1" stop-color="#ffb0c6"/></linearGradient></defs>
+          <path d="M32 8 56 52 32 40Z" fill="url(#px-start)"/><path d="M32 8 32 40 8 52Z" fill="url(#px-start)"/><path d="M32 8 32 40 8 52Z" fill="#fff" fill-opacity=".35"/>
+          <path d="M8 52 32 40 56 52Z" fill="url(#px-start)"/><path d="M8 52 32 40 56 52Z" fill="#000" fill-opacity=".45"/>
+        </svg>
+        <div class="px-starting-bar"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -193,7 +193,8 @@ export async function createCharacter(input: {alias: string; displayName: string
   if (!root) throw new Error("no project");
   const target = join(root, `Characters/${input.alias}.pxcharacter`);
   let viaCli = false;
-  if (state.manifestKind === "prismatix.json") {
+  // A project that is not trusted runs no CLI (lib/project/trust.ts): the character file is written here, as `add character` would.
+  if (state.manifestKind === "prismatix.json" && useProject.getState().codeTrust === "trusted") {
     const args = ["add", "character", input.alias, "--name", input.displayName, "--project", root];
     if (input.from) args.push("--from", input.from);
     try {

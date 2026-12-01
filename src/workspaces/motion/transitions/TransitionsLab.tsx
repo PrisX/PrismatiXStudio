@@ -1,4 +1,5 @@
 import * as React from "react";
+import {showError} from "@/components/studio/error-toast";
 import {Eye, Loader2, Sparkles, WandSparkles} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -140,7 +141,7 @@ function CreateRulesDialog({open, onOpenChange}: {open: boolean; onOpenChange(op
       toast.success(t("rules.created", {count: written.length, folder}));
       onOpenChange(false);
     } catch (error) {
-      toast.error(t("rules.failed"), {description: (error as Error).message});
+      showError(t("rules.failed"), error);
     } finally {
       setBusy(false);
     }
@@ -288,7 +289,7 @@ function TransitionTab() {
           <StoryLine line={line} hint={mode === "transition" || shaderDoc ? t("transitions.transition.hint") : undefined} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.scenes")}>
@@ -424,7 +425,7 @@ function FlashTab() {
           <StoryLine line={flashLine({color, alpha, durationMs, loop})} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.flash")}>
@@ -480,7 +481,7 @@ function ShakeTab() {
           <StoryLine line={shakeLine({durationMs, amplitude, dir: dir || undefined, count: dir ? count : undefined, target})} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.shake")}>
@@ -517,7 +518,7 @@ function ToneTab() {
           <StoryLine line={toneLine(mode)} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.tone")}>
@@ -564,7 +565,7 @@ function CameraTab() {
           <StoryLine line={cameraLine({x, y, zoom, durationMs, ease: easeName, wait})} />
         </div>
       </Panel>
-      <Panel className="w-[340px] shrink-0">
+      <Panel className="w-[272px] xl:w-[340px] shrink-0">
         <PanelHeader title={t("actions.controls")} />
         <PanelBody>
           <Section title={t("transitions.tab.camera")}>

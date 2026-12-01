@@ -6,6 +6,7 @@
 // given.
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -36,6 +37,7 @@ export function compileJsxUi(element) {
 
 async function project() {
   const root = await mkdtemp(path.join(tmpdir(), "studio-screen-worker-"));
+  trustProject(root);
   const modules = path.join(root, "node_modules");
   const cli = path.join(modules, "@prismatix", "cli");
   const sdk = path.join(modules, "@prismatix", "authoring-sdk");

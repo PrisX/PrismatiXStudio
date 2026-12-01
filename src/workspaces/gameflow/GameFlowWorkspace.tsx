@@ -150,7 +150,7 @@ export default function GameFlowWorkspace() {
           </div>
         </Panel>
         {panelOpen && (
-          <Panel className="w-[320px] shrink-0">
+          <Panel className="w-[260px] xl:w-[320px] shrink-0">
             <PanelHeader title={t("toolbar.panel")} />
             <Inspector flow={flow} />
           </Panel>

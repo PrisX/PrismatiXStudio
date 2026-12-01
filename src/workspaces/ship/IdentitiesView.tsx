@@ -2,7 +2,7 @@ import {useState} from "react";
 import {CheckCircle2, CircleAlert, Fingerprint, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, ScanSearch} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
 import {shell} from "@/lib/host/bridge";
 import {useNav} from "@/lib/nav";
@@ -145,7 +145,7 @@ export function IdentitiesView() {
         </PanelBody>
       </Panel>
 
-      <Panel className="w-80 shrink-0">
+      <Panel className="w-[260px] xl:w-80 shrink-0">
         <PanelHeader icon={GitCommitHorizontal} title={t("lineage.title")} />
         <PanelBody className="space-y-3 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("lineage.explain")}</p>
@@ -155,7 +155,7 @@ export function IdentitiesView() {
                 [t("lineage.game"), recorded.gameId ?? "—"],
                 [t("lineage.fingerprint"), <span className="font-mono">{shortHash(recorded.packageFingerprint, 16)}</span>],
                 [t("lineage.version"), `${recorded.contentVersion ?? "—"} / ${recorded.saveVersion ?? "—"}`],
-                [t("lineage.updated"), lineage?.mtime ? new Date(lineage.mtime).toLocaleString() : "—"],
+                [t("lineage.updated"), lineage?.mtime ? formatDate(lineage.mtime, useLocale.getState().locale) : "—"],
               ]} />
               {versionChanged && (
                 <p className="rounded-md bg-white/[0.05] px-2.5 py-2 text-2xs leading-relaxed text-foreground" title={t("lineage.versionChangedDetail")}>

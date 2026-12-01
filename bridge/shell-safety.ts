@@ -135,3 +135,38 @@ export function applicationInvocation(application: string, file: string, platfor
   if (platform === "darwin" && /\.app\/?$/iu.test(application)) return {command: "open", args: ["-a", application, file]};
   return programInvocation(application, [file], platform);
 }
+
+// Opening a file with the system's default program is safe for a picture or
+// a sound, and runs the file for a program, a script or a shortcut. Those
+// are shown in their folder instead (shell.open, bridge/methods.ts), on
+// every system, whatever the extension's case. Code the author opens on
+// purpose goes to their code editor (shell.edit with an editor).
+
+const launchingExtensions = new Set([
+  // Windows programs, scripts, installers and shortcuts
+  ".exe", ".com", ".scr", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".msi", ".msp",
+  ".lnk", ".url", ".reg", ".cpl", ".msc", ".application", ".jar", ".pif", ".gadget", ".appref-ms", ".settingcontent-ms",
+  // macOS
+  ".app", ".command", ".terminal", ".pkg", ".dmg", ".workflow", ".scpt", ".scptd", ".tool",
+  // Linux
+  ".desktop", ".sh", ".run", ".appimage", ".bash", ".zsh",
+  // Code a default program might run
+  ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".mts", ".cts", ".py", ".pyw", ".rb", ".pl", ".php",
+  // Native libraries
+  ".dll", ".so", ".dylib", ".node",
+]);
+
+/**
+ * Whether opening `file` with the system's default program could run it:
+ * its type is a program, script, shortcut or code, or (outside Windows) it
+ * is marked executable (`mode`, from stat).
+ */
+export function launchesCode(file: string, platform: NodeJS.Platform, mode?: number): boolean {
+  const name = file.replaceAll("\\", "/").split("/").pop() ?? "";
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot).toLowerCase() : "";
+  if (launchingExtensions.has(extension)) return true;
+  // A macOS bundle is a folder that ends in .app.
+  if (/\.app\/?$/iu.test(file)) return true;
+  return platform !== "win32" && mode !== undefined && (mode & 0o111) !== 0 && (mode & 0o170000) === 0o100000;
+}

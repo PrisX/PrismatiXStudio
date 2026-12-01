@@ -1,4 +1,5 @@
 import {useEffect, useState, type ReactNode} from "react";
+import {showError} from "@/components/studio/error-toast";
 import {
   AppWindow, CheckCircle2, CircleAlert, Download, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
   Play, Smartphone, Square,
@@ -622,7 +623,7 @@ function WebCard() {
       setServer(started);
       await shell.openUrl(started.url);
     } catch (error) {
-      toast.error((error as Error).message);
+      showError(null, error);
     }
   };
 

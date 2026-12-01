@@ -116,20 +116,28 @@ function typingTarget(target: EventTarget | null, combo: string): boolean {
   return false;
 }
 
+/** The command a key press runs, if any (the newest registration wins). */
+export function commandForKey(event: KeyboardEvent): Command | null {
+  if (isImeKey(event)) return null;
+  const combo = normalizeEvent(event);
+  const typing = typingTarget(event.target, combo);
+  const commands = [...useCommands.getState().commands.values()].reverse();
+  for (const command of commands) {
+    if (command.shortcut !== combo) continue;
+    if (typing && !command.allowInInput) continue;
+    if (command.enabled && !command.enabled()) continue;
+    return command;
+  }
+  return null;
+}
+
 export function installGlobalShortcuts(): () => void {
   const handler = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || isImeKey(event)) return;
-    const combo = normalizeEvent(event);
-    const typing = typingTarget(event.target, combo);
-    const commands = [...useCommands.getState().commands.values()].reverse();
-    for (const command of commands) {
-      if (command.shortcut !== combo) continue;
-      if (typing && !command.allowInInput) continue;
-      if (command.enabled && !command.enabled()) continue;
-      event.preventDefault();
-      runCommand(command);
-      return;
-    }
+    if (event.defaultPrevented) return;
+    const command = commandForKey(event);
+    if (!command) return;
+    event.preventDefault();
+    runCommand(command);
   };
   window.addEventListener("keydown", handler);
   return () => window.removeEventListener("keydown", handler);

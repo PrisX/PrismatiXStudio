@@ -1,12 +1,22 @@
 import {useEffect, useRef, useState} from "react";
-import {ArrowRight, ChevronRight, Clock, FolderOpen, Languages, Loader2, Plus, Settings2} from "lucide-react";
+import {errorText, showError} from "@/components/studio/error-toast";
+import {ArrowRight, ChevronRight, Clock, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, Settings2, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
-import {app, fs, project} from "@/lib/host/bridge";
-import {isTauri, pickFolder} from "@/lib/host/native";
-import {useProject, join} from "@/lib/project/store";
+import {app, fs, project, shell} from "@/lib/host/bridge";
+import {changeRecent, orderRecent, recentList, withoutRecent, withPinned, type RecentProject} from "@/lib/project/recent";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
+import {isTauri, onFileDrop, pickFolder, platform} from "@/lib/host/native";
+import {openPaths} from "@/lib/project/open-path";
+import {useHomeRequests} from "@/lib/home-requests";
+import {defaultProjectLocation} from "@/lib/project/location";
+import {setPref} from "@/lib/prefs";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {join} from "@/lib/project/store";
+import {openProject} from "@/lib/project/leave";
+import {finishCreated} from "@/lib/project/create-flow";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -17,10 +27,71 @@ import {EngineDialog} from "./EngineSetup";
 import {library} from "@/lib/i18n/messages/library";
 import {styleIds, styleInfo, type StyleId} from "@/lib/library/styles";
 
-interface Recent {
-  root: string;
-  name: string;
-  opened: number;
+/** One recent project: opens on click; its menu pins it, shows its folder or takes it off the list. */
+function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
+  item: RecentProject;
+  missing: boolean;
+  opening: boolean;
+  locale: string;
+  onOpen(): void;
+  onChange(next: RecentProject[]): void;
+}) {
+  const ta = useT(appBasics);
+  const change = (update: (list: RecentProject[]) => RecentProject[]) => void changeRecent(update).then(onChange, (error: unknown) => showError(null, error));
+  const remove = () => {
+    change((list) => withoutRecent(list, item.root));
+    toast(ta("recent.removed"), {description: item.name});
+  };
+  return (
+    <div className={cn("group relative flex items-center transition-colors hover:bg-white/[0.04]", missing && "opacity-70")}>
+      <button
+        type="button"
+        onClick={missing ? undefined : onOpen}
+        disabled={missing}
+        className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left disabled:cursor-default"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3 text-xs font-semibold text-foreground">
+          {missing ? <FolderX className="size-4 text-muted-foreground" strokeWidth={1.75} /> : item.name.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-sm text-foreground">{item.name}</span>
+            {item.pinned && <Pin className="size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-label={ta("recent.pinned")} />}
+          </span>
+          <span className="block truncate font-mono text-2xs text-faint-foreground">{item.root}</span>
+        </span>
+        {opening ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : missing ? (
+          <span className="shrink-0 text-xs text-warning">{ta("recent.missing")}</span>
+        ) : (
+          <span className="shrink-0 text-xs text-muted-foreground group-hover:hidden group-focus-within:hidden">{relativeTime(item.opened, locale)}</span>
+        )}
+      </button>
+      {missing && <Button size="xs" variant="ghost" className="mr-1" onClick={remove}>{ta("recent.remove")}</Button>}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={ta("recent.menu")}
+          className={cn("mr-2 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground data-[state=open]:flex",
+            missing ? "flex" : "hidden group-hover:flex group-focus-within:flex")}
+        >
+          <MoreHorizontal className="size-4" strokeWidth={1.75} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          <DropdownMenuItem onSelect={() => change((list) => withPinned(list, item.root, !item.pinned))}>
+            {item.pinned ? <PinOff /> : <Pin />} {ta(item.pinned ? "recent.unpin" : "recent.pin")}
+          </DropdownMenuItem>
+          {!missing && (
+            <DropdownMenuItem onSelect={() => void shell.reveal(item.root)}>
+              <FolderOpen /> {ta(platform === "macos" ? "recent.reveal.mac" : "recent.reveal")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={remove}>
+            <X /> {ta("recent.remove")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
 }
 
 function slug(value: string) {
@@ -89,7 +160,6 @@ function FailureNote({failure}: {failure: CreateFailure}) {
 
 function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onOpenChange(open: boolean): void; defaultLocation: string}) {
   const t = useT(common);
-  const openProject = useProject((state) => state.open);
   const [name, setName] = useState("");
   const [id, setId] = useState("");
   const [idTouched, setIdTouched] = useState(false);
@@ -156,21 +226,35 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
         else setFailure({...describeFailure(task, t), note: leftover});
         return;
       }
-      // An empty project still opens on a background with two characters (the sample brings its own).
-      if (!sample) {
-        setStep("starter");
-        const {addStarterContent} = await import("@/components/library/starter");
-        await addStarterContent(folder, {titleBackdrop: look === "builtin"})
-          .catch((failure: unknown) => toast.error(t("create.starterFailed", {message: (failure as Error).message})));
-      }
-      setStep("opening");
-      onOpenChange(false);
-      await openProject(folder);
+      // Trusted at once (a folder this run made), then the starter content, then it opens (lib/project/create-flow.ts).
+      await finishCreated({
+        processId, folder, sample,
+        starter: async () => {
+          const {addStarterContent} = await import("@/components/library/starter");
+          await addStarterContent(folder, {titleBackdrop: look === "builtin"});
+        },
+        onStarterFailed: (failure) => showError(t("create.starterFailed", {message: errorText(failure)}), failure),
+        step: (next) => {
+          setStep(next);
+          if (next === "opening") {
+            onOpenChange(false);
+            // The next project starts in the same folder.
+            void setPref("lastProjectLocation", location);
+          }
+        },
+        open: () => openProject(folder),
+      });
       // The library's catalog is large and only needed here: loaded on demand.
       const set = look === "builtin" ? undefined : (await import("@/lib/library/catalog")).findItem(`set-${look}`);
       if (set) {
         const {addLibraryItem} = await import("@/components/library/apply");
         await addLibraryItem(set);
+      }
+      // Asked for from the Help menu: the Story tutorial starts in the new project.
+      if (useHomeRequests.getState().tutorialAfterCreate) {
+        useHomeRequests.setState({tutorialAfterCreate: false});
+        const {useTutorial} = await import("@/lib/story/tutorial/store");
+        useTutorial.getState().show();
       }
     } catch (error) {
       setFailure({message: t("create.failed"), details: (error as Error).message});
@@ -189,14 +273,15 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
+      {/* On a small window the fields scroll and the buttons stay in view. */}
+      <DialogContent className="glass-strong flex max-w-lg flex-col overflow-hidden border-white/10 bg-popover">
         <DialogHeader>
           <DialogTitle>{t("create.title")}</DialogTitle>
           <DialogDescription>{t("home.newHint")}</DialogDescription>
         </DialogHeader>
         <form
           id="create-project"
-          className="space-y-3 py-1"
+          className="-mx-1 min-h-0 flex-1 space-y-3 overflow-y-auto px-1 py-1"
           onSubmit={(event) => {
             event.preventDefault();
             if (!busy && effectiveId) void create();
@@ -318,12 +403,26 @@ function CreateDialog({open, onOpenChange, defaultLocation}: {open: boolean; onO
 
 export function Home() {
   const t = useT(common);
-  const openProject = useProject((state) => state.open);
+  const ta = useT(appBasics);
   // null until the settings are read, so the layout does not jump.
-  const [recent, setRecent] = useState<Recent[] | null>(null);
+  const [recent, setRecent] = useState<RecentProject[] | null>(null);
+  // Recent projects whose folder is gone (moved, renamed or deleted).
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!recent) return;
+    let alive = true;
+    void Promise.all(recent.map(async (item) => ((await fs.stat(item.root).catch(() => ({exists: true}))).exists ? null : item.root)))
+      .then((gone) => alive && setMissing(new Set(gone.filter((root): root is string => root !== null))));
+    return () => {
+      alive = false;
+    };
+  }, [recent]);
   const [engineRoot, setEngineRoot] = useState<string | null | undefined>(undefined);
-  const [home, setHome] = useState("");
-  const [creating, setCreating] = useState(false);
+  // Where new projects go: the last folder used, else the system's Documents folder (lib/project/location.ts).
+  const [location, setLocation] = useState("");
+  // The Help menu can ask for a new project (to start the tutorial in it).
+  const creating = useHomeRequests((state) => state.creating);
+  const setCreating = (open: boolean) => useHomeRequests.setState(open ? {creating: true} : {creating: false, tutorialAfterCreate: false});
   const [path, setPath] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -332,12 +431,29 @@ export function Home() {
 
   const readInfo = () => app.info().then((info) => {
     setEngineRoot(info.engineRoot);
-    setHome(info.home);
+    void defaultProjectLocation(info.home).then(setLocation);
   }).catch(() => setEngineRoot(null));
 
   useEffect(() => {
-    void app.readSettings().then((settings) => setRecent((settings.recentProjects as Recent[] | undefined) ?? [])).catch(() => setRecent([]));
+    void app.readSettings().then((settings) => setRecent(orderRecent(recentList(settings)))).catch(() => setRecent([]));
     void readInfo();
+  }, []);
+
+  // A project folder (or anything in one) dropped on Home opens it.
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    let dispose: (() => void) | undefined;
+    let alive = true;
+    void onFileDrop((paths) => {
+      if (paths.length > 0) void openPaths(paths);
+    }, setDropping).then((unlisten) => {
+      if (alive) dispose = unlisten;
+      else unlisten();
+    });
+    return () => {
+      alive = false;
+      dispose?.();
+    };
   }, []);
 
   const open = async (target: string) => {
@@ -346,9 +462,11 @@ export function Home() {
     try {
       await openProject(target);
     } catch (failure) {
-      const message = (failure as Error).message;
-      setError(message === "not-a-project" ? t("home.notProject") : message);
-      toast.error(message === "not-a-project" ? t("home.notProject") : message);
+      const notProject = (failure as Error).message === "not-a-project";
+      // The author's language first; the system's own text is behind "Details".
+      setError(notProject ? t("home.notProject") : errorText(failure));
+      if (notProject) toast.error(t("home.notProject"));
+      else showError(null, failure);
     } finally {
       setOpening(null);
     }
@@ -445,28 +563,27 @@ export function Home() {
           <CardHeader icon={Clock} title={t("home.recent")} meta={recent ? <Pill>{recent.length}</Pill> : undefined} />
           <div className="flex-1 divide-y divide-edge overflow-y-auto">
             {(recent ?? []).map((item) => (
-              <button
+              <RecentRow
                 key={item.root}
-                type="button"
-                onClick={() => void open(item.root)}
-                className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-edge-strong bg-surface-3 text-xs font-semibold text-foreground">
-                  {item.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-foreground">{item.name}</span>
-                  <span className="block truncate font-mono text-2xs text-faint-foreground">{item.root}</span>
-                </span>
-                {opening === item.root ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : (
-                  <span className="text-2xs text-faint-foreground">{relativeTime(item.opened, locale)}</span>
-                )}
-              </button>
+                item={item}
+                missing={missing.has(item.root)}
+                opening={opening === item.root}
+                locale={locale}
+                onOpen={() => void open(item.root)}
+                onChange={(next) => setRecent(next)}
+              />
             ))}
           </div>
         </Card>}
       </div>
-      <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={home ? `${home}/Documents/PrismatiX` : ""} />
+      {dropping && (
+        <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-blue/60 bg-blue/[0.06]">
+          <span className="glass-strong flex items-center gap-2 rounded-md border border-white/10 px-3 py-2 text-sm text-foreground">
+            <FolderOpen className="size-4" strokeWidth={1.75} /> {ta("open.dropHere")}
+          </span>
+        </div>
+      )}
+      <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} />
       <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
   );

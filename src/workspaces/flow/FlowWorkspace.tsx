@@ -226,7 +226,7 @@ function SidePanel({graph, labelScene, faces, uiEntries, variables, complete}: {
   const tab = useFlowUi((state) => state.tab);
   const errors = graph.problems.filter((problem) => problem.severity === "error").length;
   return (
-    <Panel className="w-[320px] shrink-0">
+    <Panel className="w-[260px] xl:w-[320px] shrink-0">
       <div role="tablist" className="hairline-b flex h-11 shrink-0 items-stretch gap-1 px-2">
         {tabs.map((item) => {
           const count = item.id === "variables" ? graph.variables.length : item.id === "endings" ? graph.endings.length : item.id === "problems" ? graph.problems.length : 0;
@@ -398,7 +398,7 @@ export default function FlowWorkspace() {
     <ReactFlowProvider>
       <div className="flex min-h-0 min-w-0 flex-1 gap-2">
         {outlineOpen && !labelScene && (
-          <Panel className="w-[280px] shrink-0">
+          <Panel className="w-[208px] xl:w-[280px] shrink-0">
             <PanelHeader icon={ListTree} title={t("outline.title")}>
               <IconButton icon={Plus} label={t("toolbar.newScene")} shortcut="n" onClick={newScene} />
               <IconButton icon={FolderPlus} label={t("toolbar.newChapter")} shortcut="shift+n" onClick={newChapter} />

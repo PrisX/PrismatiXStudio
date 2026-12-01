@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {FilePlus2, PanelLeftOpen, PenLine} from "lucide-react";
+import {FilePlus2, PanelLeftOpen, PanelRightOpen, PenLine} from "lucide-react";
 import {cn} from "@/lib/utils";
+import {fitSides, useWidth} from "@/lib/use-width";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {useNav} from "@/lib/nav";
@@ -26,6 +27,9 @@ import {WriteHint} from "./WriteHint";
 // 劇本: scene navigator | block editor | inspector with a live stage. Three
 // glass panels on the 8px gutter; the side panels resize and collapse. While
 // the Story tutorial runs, its panel takes the navigator's place.
+
+/** The Story workspace width below which the inspector collapses by itself (a 1366×768 laptop at 125 % is about 900). */
+const narrowWidth = 1180;
 
 function storageKey(root: string) {
   return `prismatix.story.last:${root}`;
@@ -93,6 +97,13 @@ export default function StoryWorkspace() {
   const [navWidth, setNavWidth] = useState(() => readNumber("prismatix.story.navWidth", 280));
   const [inspectorWidth, setInspectorWidth] = useState(() => readNumber("prismatix.story.inspectorWidth", 300));
   const pendingReveal = useRef<{line?: number; label?: string} | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const width = useWidth(frame);
+  // The inspector shown on a narrow window by the author (until the window is wide again).
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (width >= narrowWidth) setPeek(false);
+  }, [width]);
 
   useStoryCommands(true);
   useEffect(() => () => stopPreview(), []);
@@ -156,9 +167,9 @@ export default function StoryWorkspace() {
   useStatusText(
     stats && stats.lines > 0 ? (
       <span title={t("stats.detail", {characters: stats.characters, words: stats.words, cjk: stats.cjk, lines: stats.lines})}>
-        {countsByCharacter(stats) ? t("stats.characters", {count: stats.characters.toLocaleString()}) : t("stats.words", {count: stats.words.toLocaleString()})}
+        {countsByCharacter(stats) ? t("stats.characters", {count: stats.characters}) : t("stats.words", {count: stats.words})}
         {" · "}
-        {t("stats.lines", {count: stats.lines.toLocaleString()})}
+        {t("stats.lines", {count: stats.lines})}
       </span>
     ) : null,
     [stats, t],
@@ -191,11 +202,25 @@ export default function StoryWorkspace() {
 
   const noStories = scenes.length === 0 && storyFiles.length === 0;
 
+  // On a small window the side panels give way before the editor does.
+  const showsNav = navOpen && !tutorialOpen;
+  // Below this width the inspector steps aside by itself (a strip brings it back) so the script stays readable;
+  // it comes back on its own when the window is wide again.
+  const narrow = width > 0 && width < narrowWidth;
+  const inspectorWanted = inspectorOpen && !!path && !noStories;
+  const showsInspector = inspectorWanted && (!narrow || peek);
+  const [fitNav, fitInspector] = fitSides(
+    width - 16,
+    [showsNav ? navWidth : tutorialOpen ? Math.max(300, navWidth) : 40, showsInspector ? inspectorWidth : 0],
+    [showsNav ? 200 : tutorialOpen ? 260 : 40, showsInspector ? 220 : 0],
+    480,
+  );
+
   return (
-    <div className="flex min-h-0 min-w-0 flex-1">
+    <div ref={frame} className="flex min-h-0 min-w-0 flex-1">
       {tutorialOpen ? (
         <>
-          <Panel style={{width: Math.max(300, navWidth)}} className="shrink-0">
+          <Panel style={{width: fitNav}} className="shrink-0">
             <TutorialPanel />
           </Panel>
           <Gutter onDrag={(delta) => setNavWidth((width) => {
@@ -206,7 +231,7 @@ export default function StoryWorkspace() {
         </>
       ) : navOpen ? (
         <>
-          <Panel style={{width: navWidth}} className="shrink-0">
+          <Panel style={{width: fitNav}} className="shrink-0">
             <Navigator
               currentPath={path}
               locale={locale}
@@ -256,14 +281,22 @@ export default function StoryWorkspace() {
         )}
       </Panel>
 
-      {inspectorOpen && path && !noStories && (
+      {inspectorWanted && !showsInspector && (
+        <>
+          <div className="w-2 shrink-0" />
+          <Panel className="w-10 shrink-0 items-center py-1.5">
+            <IconButton icon={PanelRightOpen} label={t("toolbar.inspector")} side="left" onClick={() => setPeek(true)} />
+          </Panel>
+        </>
+      )}
+      {showsInspector && path && (
         <>
           <Gutter onDrag={(delta) => setInspectorWidth((width) => {
             const next = Math.max(260, Math.min(520, width - delta));
             writeValue("prismatix.story.inspectorWidth", String(next));
             return next;
           })} />
-          <Panel style={{width: inspectorWidth}} className={cn("shrink-0")}>
+          <Panel style={{width: fitInspector}} className={cn("shrink-0")}>
             <Inspector path={path} />
           </Panel>
         </>

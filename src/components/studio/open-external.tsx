@@ -56,7 +56,8 @@ export async function openExternally(path: string, line?: number) {
   if (kind === "audio" && tools.audioApp) return shell.edit(path, {application: tools.audioApp});
   if (["image", "audio", "video", "font"].includes(kind)) return shell.open(path);
   if (tools.preferredEditor) return shell.edit(path, {editor: tools.preferredEditor, line});
-  return shell.open(path);
+  // Code and text without a code editor: shown in its folder, never handed to the system's default program.
+  return shell.reveal(path);
 }
 
 export function OpenExternalButton({path, line, label}: {path: string; line?: number; label?: string}) {
@@ -86,11 +87,7 @@ export function OpenExternalButton({path, line, label}: {path: string; line?: nu
             <AppWindow /> {t("action.openExternal")}
           </DropdownMenuItem>
         )}
-        {code && (
-          <DropdownMenuItem onSelect={() => void shell.open(path)}>
-            <AppWindow /> {t("action.openExternal")}
-          </DropdownMenuItem>
-        )}
+        {/* Code goes to a code editor only: the system's default program might run it. */}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void shell.reveal(path)}>
           <FolderSearch /> {t("action.reveal")}

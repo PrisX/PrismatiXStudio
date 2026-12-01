@@ -1,35 +1,15 @@
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
-import {writeSetting} from "@/lib/settings";
+import {getPref, setPref} from "@/lib/prefs";
 import {isFirstStartAfterUpdate, resolveMode, type WorkspaceMode} from "@/lib/workspace-tiers";
 
 // Simple or Full workspaces, remembered per user in the Studio settings (the
-// bridge's settings.json). The last choice is also kept in browser storage so
-// the rail does not flash the wrong set while the settings load.
-
-const cacheKey = "prismatix.workspaceMode";
-
-function cached(): WorkspaceMode {
-  try {
-    const value = localStorage.getItem(cacheKey);
-    if (value === "simple" || value === "full") return value;
-  } catch {
-    // Storage can be unavailable; the settings decide.
-  }
-  return "simple";
-}
-
-function remember(mode: WorkspaceMode) {
-  try {
-    localStorage.setItem(cacheKey, mode);
-  } catch {
-    // Kept in the settings file only.
-  }
-}
+// bridge's settings.json). The preferences are read before the first frame
+// (lib/prefs.ts), so the rail starts with the right set.
 
 async function save(mode: WorkspaceMode) {
-  // Settings that cannot be read are left alone; the mode is still cached in this browser.
-  await writeSetting("workspaceMode", mode).catch(() => undefined);
+  // Settings that cannot be read are left alone; the mode still applies for this session.
+  await setPref("workspaceMode", mode);
 }
 
 interface ModeState {
@@ -38,9 +18,8 @@ interface ModeState {
 }
 
 export const useWorkspaceMode = create<ModeState>((set) => ({
-  mode: cached(),
+  mode: "simple",
   setMode(mode) {
-    remember(mode);
     set({mode});
     void save(mode);
   },
@@ -60,9 +39,14 @@ export async function loadWorkspaceMode(): Promise<{firstStartAfterUpdate: boole
   }
   const mode = resolveMode(settings);
   const firstStartAfterUpdate = isFirstStartAfterUpdate(settings);
-  remember(mode);
   useWorkspaceMode.setState({mode});
   // Saved now, so what a returning user had is not taken away later and the notice is shown once.
   if (settings.workspaceMode === undefined) void save(mode);
   return {firstStartAfterUpdate};
+}
+
+/** The mode as the preferences hold it, applied before the first frame (main.tsx). */
+export function applyStoredWorkspaceMode() {
+  const mode = getPref("workspaceMode");
+  if (mode) useWorkspaceMode.setState({mode});
 }

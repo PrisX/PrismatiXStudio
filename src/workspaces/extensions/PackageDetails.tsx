@@ -2,7 +2,7 @@ import * as React from "react";
 import {Marked} from "marked";
 import DOMPurify from "dompurify";
 import {ArrowLeft, Cpu, Download, ExternalLink, GitBranch, Loader2, PackageOpen, ShieldCheck} from "lucide-react";
-import {useT} from "@/lib/i18n";
+import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
@@ -115,7 +115,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
             <Meta label={t("details.license")}>{details.license ?? "—"}</Meta>
             <Meta label={t("details.platforms")}>{details.platforms?.length ? details.platforms.map(platformLabel(t)).join(", ") : t("badge.allPlatforms")}</Meta>
             <Meta label={t("details.updated", {date: ""}).trim()}>
-              {details.updatedAt ? new Date(details.updatedAt).toLocaleDateString() : "—"}
+              {details.updatedAt ? formatDate(new Date(details.updatedAt), useLocale.getState().locale, {dateStyle: "medium"}) : "—"}
               {typeof details.downloads === "number" && <span className="block text-faint-foreground">{t("details.downloads", {count: details.downloads})}</span>}
             </Meta>
           </dl>
@@ -181,7 +181,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
                   {version.version === details.latestVersion && <Pill tone="blue">{t("details.latest")}</Pill>}
                   {version.version === details.compatibleVersion && version.version !== details.latestVersion && <Pill tone="success">{t("details.installs", {version: ""}).trim()}</Pill>}
                   {version.yanked && <Pill tone="warning">{t("details.yanked")}</Pill>}
-                  {version.publishedAt && <span className="text-faint-foreground">{new Date(version.publishedAt).toLocaleDateString()}</span>}
+                  {version.publishedAt && <span className="text-faint-foreground">{formatDate(new Date(version.publishedAt), useLocale.getState().locale, {dateStyle: "medium"})}</span>}
                 </li>
               ))}
             </ul>

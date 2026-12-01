@@ -1,6 +1,6 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {FolderInput} from "lucide-react";
-import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {cast} from "@/lib/i18n/messages/cast";
 import {fileUrl} from "@/lib/host/bridge";
@@ -78,7 +78,7 @@ export function useImportFiles(folder: string, onImported: (relPaths: string[]) 
       await useProject.getState().refreshFiles();
       onImported(results.map((result) => result.path.slice(root.length + 1)));
     } catch (error) {
-      toast.error(t("error.import", {message: (error as Error).message}));
+      showError(t("error.import", {message: errorText(error)}), error);
     }
   }, [root, folder, onImported, options.multiple, t]);
   const input = useFileInput((items) => void handle(items));

@@ -237,7 +237,7 @@ export default function AssetsWorkspace() {
   const browserDrop = !isTauri();
   return (
     <AssetsProvider value={model}>
-      <Panel className="w-[280px] shrink-0">
+      <Panel className="w-[208px] xl:w-[280px] shrink-0">
         <Sidebar />
       </Panel>
       <Panel
@@ -270,7 +270,7 @@ export default function AssetsWorkspace() {
         </div>
         {dropping && <DropOverlay folder={dropping.folder} />}
       </Panel>
-      <Panel className="w-80 shrink-0">
+      <Panel className="w-[260px] xl:w-80 shrink-0">
         <Inspector />
       </Panel>
       <AssetDialogs />

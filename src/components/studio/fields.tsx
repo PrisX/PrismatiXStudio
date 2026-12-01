@@ -1,4 +1,6 @@
 import * as React from "react";
+import {common as commonMessages} from "@/lib/i18n/messages/common";
+import {t as translateNow} from "@/lib/i18n";
 import {Check, ChevronDown, RotateCcw} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
@@ -23,7 +25,7 @@ export function Field({label, children, hint, onReset, className, stacked}: {
         {onReset && (
           <button
             type="button"
-            aria-label="Reset"
+            aria-label={translateNow(commonMessages, "a11y.reset")}
             onClick={onReset}
             className="text-faint-foreground opacity-0 transition-opacity group-hover/field:opacity-100 hover:text-foreground focus-visible:opacity-100"
           >

@@ -1,4 +1,5 @@
 import * as React from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {Check, Grid3x3, Loader2, Plus, Sparkles, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -154,7 +155,7 @@ export function VariantMatrix({info, handle, portraits}: {
         },
       });
     } catch (error) {
-      toast.error(t("error.create", {message: (error as Error).message}));
+      showError(t("error.create", {message: errorText(error)}), error);
     } finally {
       setBusy(false);
     }

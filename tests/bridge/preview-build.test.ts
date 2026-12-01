@@ -4,6 +4,7 @@
 // same result either way. The CLI is a stand-in written to a temp folder.
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -41,6 +42,7 @@ ${buildSource("process")}
 
 async function fakeProject(withApi: boolean) {
   const root = await mkdtemp(path.join(tmpdir(), "studio-preview-build-"));
+  trustProject(root);
   const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);

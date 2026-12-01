@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from "react";
 import {AppWindow, Boxes, FileArchive, FolderOpen, FolderOutput, Globe, Loader2, Play, RefreshCw, ShieldCheck, Smartphone, type LucideIcon} from "lucide-react";
-import {useT} from "@/lib/i18n";
+import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
 import {shell} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
@@ -80,7 +80,7 @@ export function OutputView() {
                       {verifyTask && <TaskStatusIcon status={verifyTask.status} />}
                     </div>
                     <p className="mt-0.5 truncate font-mono text-2xs text-faint-foreground">
-                      {relative} · {formatBytes(item.bytes)} · {t("output.files", {count: item.files})} · {new Date(item.mtime).toLocaleString()}
+                      {relative} · {formatBytes(item.bytes)} · {t("output.files", {count: item.files})} · {formatDate(item.mtime, useLocale.getState().locale)}
                       {item.manifest?.packageFingerprint ? ` · ${shortHash(item.manifest.packageFingerprint, 10)} · v${item.manifest.contentVersion ?? "?"}/${item.manifest.saveVersion ?? "?"}` : ""}
                     </p>
                   </div>

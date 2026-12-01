@@ -45,7 +45,7 @@ test("a plan cannot read or write outside what was picked and the project", () =
     "names differing in case are one file on Windows and macOS");
   assert.throws(broken({open: "elsewhere.json"}), /opens a file it does not copy/u);
   assert.throws(broken({folder: "NativeUserFiles/win32-x64"}), /NativeUserFiles/u, "an importer never places native files");
-  assert.throws(broken({files: [{from: "haru.cmo3", to: "run.bat"}]}), /executables/u);
+  assert.throws(broken({files: [{from: "haru.cmo3", to: "run.bat"}]}), /cannot be written/u);
   assert.throws(broken({folder: ".git/hooks"}), /hidden/u);
 });
 

@@ -73,6 +73,20 @@ export interface CliTarget {
   cli: string;
   /** The Authoring SDK beside it, when found: part of the identity. */
   sdk?: string | null;
+  /**
+   * Whether the CLI may hand dev/run/play/test to the project's pinned engine
+   * (node_modules/@prismatix/cli). Only a trusted project the author runs
+   * with its own engine may; every other run gets PRISMATIX_NO_DELEGATE=1.
+   */
+  delegate?: boolean;
+}
+
+/** The environment of every CLI process and worker the bridge starts. */
+export function cliEnvironment(delegate: boolean | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"};
+  if (delegate) delete env.PRISMATIX_NO_DELEGATE;
+  else env.PRISMATIX_NO_DELEGATE = "1";
+  return env;
 }
 
 export type CliOutcome =
@@ -168,7 +182,7 @@ class Slot {
     const data: CliWorkerData = {api: pathToFileURL(pool.api).href};
     this.worker = new Worker(new URL("./cli-worker.ts", import.meta.url), {
       workerData: data,
-      env: {...process.env, FORCE_COLOR: "0", NO_COLOR: "1"},
+      env: cliEnvironment(pool.delegate),
       // A command's own text arrives as messages. Whatever else a worker
       // writes must not reach the bridge's stdout (the shell reads its first line).
       stdout: true,
@@ -343,10 +357,13 @@ class Pool {
   brokenReason = "";
 
   readonly api: string;
+  /** Whether this CLI's workers may hand commands to a project's pinned engine (CliTarget.delegate). */
+  delegate: boolean;
 
-  constructor(api: string, current: string) {
+  constructor(api: string, current: string, delegate: boolean) {
     this.api = api;
     this.current = current;
+    this.delegate = delegate;
   }
 
   /**
@@ -381,7 +398,8 @@ function poolFor(target: CliTarget): Pool | null {
   let now: string;
   try {
     real = realpathSync(api);
-    now = identity(api, target.sdk);
+    // Whether it may delegate is part of the identity: a change starts new workers.
+    now = `${identity(api, target.sdk)}|${target.delegate ? "delegate" : "own"}`;
   } catch {
     return null;
   }
@@ -395,6 +413,7 @@ function poolFor(target: CliTarget): Pool | null {
       // Imported modules never reload: new commands go to new workers.
       for (const slot of [...pool.slots]) slot.retire();
       pool.current = now;
+      pool.delegate = !!target.delegate;
       pool.broken = null;
     }
   } else {
@@ -403,7 +422,7 @@ function poolFor(target: CliTarget): Pool | null {
       pools.delete(oldest);
       for (const slot of [...idle.slots]) slot.retire();
     }
-    pool = new Pool(real, now);
+    pool = new Pool(real, now, !!target.delegate);
     pools.set(key, pool);
   }
   return pool.broken === now ? null : pool;

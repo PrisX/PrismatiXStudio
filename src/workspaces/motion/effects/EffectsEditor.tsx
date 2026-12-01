@@ -251,7 +251,7 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
           {doc.targetLayer === "transition" ? t("effects.interfaceTransition") : t("effects.interfaceStage")}
         </div>
       </Panel>
-      <Panel className="w-[360px] shrink-0">
+      <Panel className="w-[280px] xl:w-[360px] shrink-0">
         <PanelHeader icon={WandSparkles} title={doc.id} subtitle={relPath}>
           {sdk.state === "running" ? <Loader2 className="size-3.5 animate-spin text-faint-foreground" />
             : issues.length + sdk.diagnostics.length === 0 ? <Pill tone="success"><CheckCircle2 className="size-2.5" />{t("sdk.validShort")}</Pill>

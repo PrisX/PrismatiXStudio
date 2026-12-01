@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState, type ReactNode} from "react";
-import {AlertTriangle, Loader2} from "lucide-react";
+import {AlertTriangle, Loader2, ShieldAlert} from "lucide-react";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {askTrust} from "@/lib/project/trust";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {preview} from "@/lib/i18n/messages/preview";
@@ -17,7 +19,34 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 /** After a save, how long to wait for more saves before rebuilding. */
 const refreshDelayMs = 400;
 
-export function PreviewSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true}: {
+type SurfaceProps = Parameters<typeof EngineSurface>[0];
+
+/**
+ * The engine's picture builds and runs the project: until the project is
+ * trusted it shows the Studio's sketch with one calm line and the way to
+ * trust it (lib/project/trust.ts), never an error.
+ */
+export function PreviewSurface(props: SurfaceProps) {
+  const trusted = useProject((state) => state.codeTrust === "trusted");
+  if (!trusted) return <RestrictedSurface placeholder={props.placeholder} className={props.className} />;
+  return <EngineSurface {...props} />;
+}
+
+function RestrictedSurface({placeholder, className}: {placeholder?: ReactNode; className?: string}) {
+  const ta = useT(appBasics);
+  return (
+    <div className={cn("relative overflow-hidden bg-black", className)}>
+      {placeholder}
+      <div className="absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-center gap-2 rounded-md border border-white/10 bg-black/70 px-2.5 py-1.5 text-xs text-white/80 backdrop-blur-sm">
+        <ShieldAlert className="size-3.5 shrink-0 text-warning" strokeWidth={1.75} />
+        <span>{ta("restricted.preview")}</span>
+        <button type="button" onClick={() => askTrust()} className="font-medium text-white underline underline-offset-2 hover:text-white/80">{ta("restricted.trust")}</button>
+      </div>
+    </div>
+  );
+}
+
+function EngineSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true}: {
   target: ViewTarget;
   /** Shown under the engine's picture until it draws, and instead of it when it cannot. */
   placeholder?: ReactNode;

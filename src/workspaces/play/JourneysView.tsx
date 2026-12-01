@@ -181,7 +181,7 @@ export function JourneysView() {
         </PanelBody>
       </Panel>
 
-      <Panel className="w-80 shrink-0">
+      <Panel className="w-[260px] xl:w-80 shrink-0">
         <PanelHeader icon={Package} title={t("qa.title")} />
         <PanelBody className="space-y-4 p-3">
           <p className="text-xs leading-relaxed text-muted-foreground">{t("qa.explain")}</p>

@@ -1,5 +1,6 @@
 import * as React from "react";
-import {FolderOpen, Save} from "lucide-react";
+import {errorText, showError} from "@/components/studio/error-toast";
+import {FolderOpen, RotateCcw, Save, Shield, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
 import {useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -13,12 +14,21 @@ import {Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
 import {Callout, Group, PageHeader, Row, TextButton} from "@/components/studio/form-bits";
 import {UpdatesGroup} from "./UpdatesGroup";
+import {appBasics} from "@/lib/i18n/messages/app";
+import {resetPrefs, setPref, usePref} from "@/lib/prefs";
+import {applyStoredLocale} from "@/lib/i18n";
+import {applyStoredAppearance} from "@/lib/appearance";
+import {useWorkspaceMode} from "@/lib/workspace-mode";
+import {readTrust, revokeTrust, type TrustEntry} from "@/lib/project/trust";
+import {basename} from "@/lib/project/store";
 
 export function PreferencesSection() {
   const t = useT(messages);
   const tc = useT(common);
   const {locale, setLocale} = useLocale();
   const {ambient, setAmbient} = useAppearance();
+  const ta = useT(appBasics);
+  const reopen = usePref("reopenLastProject");
   const [prefs, setPrefs] = React.useState<StudioPreferences | null>(null);
   const [editors, setEditors] = React.useState<{id: string; command: string; path: string}[]>([]);
   const native = isTauri();
@@ -34,7 +44,7 @@ export function PreferencesSection() {
       setPrefs(next);
       toast.success(t("prefs.saved"));
     } catch (error) {
-      toast.error(error instanceof SettingsUnreadableError ? tc("settings.unreadable") : t("prefs.saveFailed", {message: (error as Error).message}));
+      showError(error instanceof SettingsUnreadableError ? tc("settings.unreadable") : t("prefs.saveFailed", {message: errorText(error)}), error);
     }
   };
 
@@ -47,7 +57,7 @@ export function PreferencesSection() {
     <div className="pb-10">
       <PageHeader title={t("prefs.title")} description={t("prefs.description")} />
 
-      <Group title={t("prefs.interface")}>
+      <Group title={t("prefs.interface")} footer={false}>
         <Row label={t("prefs.language")} hint={t("prefs.language.hint")}>
           <Segmented
             value={locale}
@@ -58,11 +68,14 @@ export function PreferencesSection() {
         <Row label={t("prefs.ambient")} hint={t("prefs.ambient.hint")}>
           <SwitchInput value={ambient} onCommit={setAmbient} />
         </Row>
+        <Row label={ta("prefs.reopen")}>
+          <SwitchInput value={reopen !== false} onCommit={(value) => void setPref("reopenLastProject", value)} />
+        </Row>
       </Group>
 
       <UpdatesGroup />
 
-      <Group title={t("prefs.tools")} description={t("prefs.tools.description")}>
+      <Group title={t("prefs.tools")} description={t("prefs.tools.description")} footer={false}>
         <Row label={t("prefs.editor")} settingKey="preferredEditor" hint={editors.length === 0 ? t("prefs.editor.none") : t("prefs.editor.hint")}>
           <Picker
             value={prefs?.preferredEditor ?? editors[0]?.id}
@@ -82,7 +95,7 @@ export function PreferencesSection() {
         ))}
       </Group>
 
-      <Group title={t("prefs.engine")}>
+      <Group title={t("prefs.engine")} footer={false}>
         <Row label={t("prefs.engineRoot")} settingKey="engineRoot" hint={t("prefs.engineRoot.hint")}>
           <div className="flex items-center gap-1.5">
             <TextInput mono value={prefs?.engineRoot} placeholder={t("prefs.engineRoot.auto")} onCommit={(value) => void save({engineRoot: value || null})} />
@@ -96,11 +109,86 @@ export function PreferencesSection() {
         </Row>
       </Group>
 
-      <Group title={t("prefs.saving")}>
+      <TrustGroup />
+
+      <Group title={t("prefs.saving")} footer={false}>
         <div className="p-3">
           <Callout icon={Save}>{t("prefs.autosave", {mod: modKey})}</Callout>
         </div>
       </Group>
+
+      <ResetGroup />
     </div>
+  );
+}
+
+/** Projects that bring their own engine, and which engine the author chose for each (lib/project/trust.ts). */
+function TrustGroup() {
+  const t = useT(appBasics);
+  const [entries, setEntries] = React.useState<TrustEntry[] | null>(null);
+  React.useEffect(() => {
+    void readTrust().then(setEntries).catch(() => setEntries([]));
+  }, []);
+  const revoke = async (root: string) => {
+    try {
+      await revokeTrust(root);
+      setEntries((current) => current?.filter((entry) => entry.root !== root) ?? null);
+      toast(t("prefs.trust.revoked"));
+    } catch (error) {
+      showError(t("trust.saveFailed", {message: errorText(error)}), error);
+    }
+  };
+  return (
+    <Group title={t("prefs.trust")} description={t("prefs.trust.hint")} footer={false}>
+      {entries?.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">{t("prefs.trust.empty")}</p>}
+      {entries?.map((entry) => (
+        <div key={entry.root} className="flex items-center gap-3 px-4 py-2.5">
+          {entry.engine === "project" ? <ShieldCheck className="size-4 shrink-0 text-warning" strokeWidth={1.75} /> : <Shield className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm text-foreground">{basename(entry.root)}</span>
+            <span className="block truncate text-xs text-muted-foreground">{t(entry.engine === "project" ? "prefs.trust.project" : "prefs.trust.bundled")}</span>
+            <span className="block truncate font-mono text-2xs text-faint-foreground" title={entry.root}>{entry.root}</span>
+          </span>
+          <TextButton onClick={() => void revoke(entry.root)}>{t("prefs.trust.revoke")}</TextButton>
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+/** What the Studio sends (nothing but the update check and the extension catalog), and putting preferences back to their defaults (lib/prefs.ts). */
+function ResetGroup() {
+  const t = useT(appBasics);
+  const tc = useT(common);
+  const [asking, setAsking] = React.useState(false);
+  const reset = async () => {
+    setAsking(false);
+    try {
+      await resetPrefs();
+      applyStoredLocale(undefined);
+      applyStoredAppearance();
+      useWorkspaceMode.setState({mode: "simple"});
+      toast.success(t("prefs.reset.done"));
+    } catch (error) {
+      showError(null, error);
+    }
+  };
+  return (
+    <Group footer={false}>
+      <div className="flex items-start gap-2 px-4 py-3 text-sm text-muted-foreground">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
+        <p>{t("prefs.privacy")}</p>
+      </div>
+      <Row label={t("prefs.reset")} hint={t("prefs.reset.hint")}>
+        {asking ? (
+          <div className="flex items-center gap-1.5">
+            <TextButton tone="danger" icon={RotateCcw} onClick={() => void reset()}>{t("prefs.reset.confirm")}</TextButton>
+            <TextButton onClick={() => setAsking(false)}>{tc("action.cancel")}</TextButton>
+          </div>
+        ) : (
+          <TextButton icon={RotateCcw} onClick={() => setAsking(true)}>{t("prefs.reset")}</TextButton>
+        )}
+      </Row>
+    </Group>
   );
 }

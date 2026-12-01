@@ -3,6 +3,7 @@
 // U+FFFD and what follows still arrives (bridge/text-stream.ts).
 // Run: pnpm test
 
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
@@ -54,6 +55,7 @@ test("a truncated character at the end is flushed, and a failing pipe is not an 
 test("cli.exec reads the records after output that is not UTF-8", async () => {
   // A CLI without the worker api: it runs as a `node cli.js` process.
   const root = await mkdtemp(path.join(tmpdir(), "studio-text-stream-"));
+  trustProject(root);
   try {
     const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
     await mkdir(dist, {recursive: true});

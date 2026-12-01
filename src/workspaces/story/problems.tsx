@@ -1,4 +1,5 @@
 import {createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode} from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
 import {Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -202,7 +203,7 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
       label: translate(common, "diag.syncIds"),
       run: () => void syncIdsFor(scene).then(
         () => toast(translate(common, "diag.synced")),
-        (error: unknown) => toast.error(translate(common, "diag.syncFailed", {message: (error as Error).message})),
+        (error: unknown) => showError(translate(common, "diag.syncFailed", {message: errorText(error)}), error),
       ),
     }];
   }

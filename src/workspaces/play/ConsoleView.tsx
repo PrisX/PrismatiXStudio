@@ -173,7 +173,7 @@ export function ConsoleView() {
           )}
         </div>
       </Panel>
-      <Panel className="w-72 shrink-0">
+      <Panel className="w-[240px] xl:w-72 shrink-0">
         <PanelHeader title={t("console.problems")}>
           {problems.length > 0 && <Pill tone={errors > 0 ? "danger" : "warning"}>{problems.length}</Pill>}
         </PanelHeader>

@@ -1,4 +1,5 @@
 import {useEffect, useState} from "react";
+import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
@@ -31,7 +32,7 @@ function EngineLocationField({open, found, onSaved}: {open: boolean; found?: str
       await writePreferences({engineRoot: engineRoot || null});
       onSaved();
     } catch (error) {
-      toast.error(error instanceof SettingsUnreadableError ? t("settings.unreadable") : tp("prefs.saveFailed", {message: (error as Error).message}));
+      showError(error instanceof SettingsUnreadableError ? t("settings.unreadable") : tp("prefs.saveFailed", {message: errorText(error)}), error);
     }
   };
 

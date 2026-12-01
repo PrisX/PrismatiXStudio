@@ -225,7 +225,7 @@ export default function ExtensionsWorkspace() {
 
   return (
     <>
-      <Panel className="w-[280px] shrink-0" {...browserDrop}>
+      <Panel className="w-[208px] xl:w-[280px] shrink-0" {...browserDrop}>
         <PanelHeader title={t("ws.title")}>
           <HistoryButtons history={history} />
           <NewButton tooltip={t("cmd.newExtension")} shortcut="alt+n" onClick={() => setDialog("extension")}>{t("list.new")}</NewButton>
