@@ -7,6 +7,8 @@
 // or ../PrismatiXEngine); that part is skipped without it.
 // Run: pnpm test
 
+// A settings folder of its own (before any bridge module loads), where the test trusts the Starter.
+import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
 import {existsSync, readFileSync} from "node:fs";
 import path from "node:path";
@@ -81,6 +83,9 @@ test("the Starter's TSX splash previews the enter and exit the Player plays", {s
   assert.equal(readFileSync(splashPath!, "utf8").replaceAll("\r\n", "\n"), authored);
   const previous = process.env.PRISMATIX_ENGINE_ROOT;
   process.env.PRISMATIX_ENGINE_ROOT = engine!;
+  // A screen is the project's code: the bridge compiles it only for a project
+  // the author trusted, and the engine's own sample is no exception.
+  trustProject(starter!, "bundled");
   try {
     const {methods} = await import("../../bridge/methods-screens.ts");
     const compile = methods["screens.compile"] as (params: {projectRoot: string; path: string}) => Promise<{

@@ -1,5 +1,7 @@
 import {memo, useContext, type ReactNode} from "react";
-import {CornerDownLeft, Gauge, Hourglass, Zap} from "lucide-react";
+import {ArrowRightToLine, CornerDownLeft, FastForward, Gauge, GitBranch, Hourglass, MousePointerClick, Zap} from "lucide-react";
+import {useT} from "@/lib/i18n";
+import {story} from "@/lib/i18n/messages/story";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {styledRuns, tokenizeMarkup} from "@/lib/story/markup";
@@ -49,6 +51,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
   varTitle?: (name: string) => string;
   unknownTitle?: string;
 }) {
+  const t = useT(story);
   const runs = styledRuns(text);
   const marks = useContext(ProblemContext);
   return (
@@ -61,6 +64,9 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
             if (run.color) style.color = run.color.startsWith("#") || /^[a-z]+$/iu.test(run.color) ? run.color : `#${run.color}`;
             if (run.scale && run.scale !== 1) style.fontSize = `${Math.min(1.6, Math.max(0.72, run.scale))}em`;
             if (run.font) style.textDecoration = "underline dotted oklch(1 0 0 / 0.3)";
+            const lines = [run.underline || run.link ? "underline" : "", run.strike ? "line-through" : ""].filter(Boolean).join(" ");
+            if (lines) style.textDecoration = lines;
+            if (run.link) style.color ??= "var(--color-blue)";
             const className = cn(run.bold && "font-semibold", run.italic && "italic", run.timed && "underline decoration-white/15 decoration-wavy underline-offset-4");
             if (run.kind === "ruby") {
               return (
@@ -80,7 +86,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
                 key={index}
                 data-e={run.end}
                 data-problem={problem?.code}
-                title={problem ? diagnosticHeadline(problem) : varTitle?.(run.text)}
+                title={problem ? diagnosticHeadline(problem) : /^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(run.text) ? varTitle?.(run.text) : t("markup.mark.calc", {expression: run.text})}
                 className={cn("rounded-[3px] bg-cat-system/12 px-0.5 font-mono text-[0.92em] text-cat-system", problem && squiggleClass(problem.severity))}
               >
                 {run.text}
@@ -93,6 +99,18 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
             return <Token key={index} end={run.end}><Gauge className="size-2.5" strokeWidth={2} />{run.value}</Token>;
           case "nowait":
             return <Token key={index} end={run.end}><Zap className="size-2.5" strokeWidth={2} /></Token>;
+          case "click":
+            return <Token key={index} end={run.end} title={t("markup.mark.click")} className="text-cat-flow/90"><MousePointerClick className="size-2.5" strokeWidth={2} /></Token>;
+          case "flow":
+            return <Token key={index} end={run.end} title={t("markup.mark.flow")} className="text-cat-flow/90"><FastForward className="size-2.5" strokeWidth={2} /></Token>;
+          case "extend":
+            return <Token key={index} end={run.end} title={t("markup.mark.extend")} className="text-cat-flow/90"><ArrowRightToLine className="size-2.5" strokeWidth={2} /></Token>;
+          case "if":
+            return <Token key={index} end={run.end} title={t("markup.mark.if", {condition: run.value ?? ""})} className="max-w-48 text-cat-system"><GitBranch className="size-2.5 shrink-0" strokeWidth={2} /><span className="truncate">{run.value}</span></Token>;
+          case "else":
+            return <Token key={index} end={run.end} title={t("markup.mark.else")} className="text-cat-system">{t("markup.mark.else")}</Token>;
+          case "endif":
+            return <Token key={index} end={run.end} title={t("markup.mark.endif")} className="text-cat-system">/</Token>;
           case "break":
             return (
               <span key={index} data-e={run.end}>
@@ -124,8 +142,10 @@ export function MarkupOverlay({text}: {text: string}) {
           return <span key={index} className={cn("text-cat-system", problem && squiggleClass(problem.severity))}>{token.raw}</span>;
         }
         if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
-        const timing = token.name === "w" || token.name === "speed" || token.name === "nowait";
-        return <span key={index} className={timing ? "text-cat-flow/80" : "text-blue/85"}>{token.raw}</span>;
+        if (token.type === "escape") return <span key={index} className="text-foreground/60">{token.raw}</span>;
+        const timing = token.name === "w" || token.name === "speed" || token.name === "nowait" || token.name === "nw" || token.name === "extend";
+        const condition = token.name === "if" || token.name === "else";
+        return <span key={index} className={timing ? "text-cat-flow/80" : condition ? "text-cat-system/90" : "text-blue/85"}>{token.raw}</span>;
       })}
       {"​"}
     </>

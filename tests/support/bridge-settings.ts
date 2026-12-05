@@ -19,14 +19,14 @@ function read(): Record<string, unknown> {
   }
 }
 
-/** The author trusted `root`: its own CLI runs. */
-export function trustProject(root: string) {
+/** The author trusted `root`: its own CLI runs (or the Studio's engine, `engine: "bundled"`). */
+export function trustProject(root: string, engine: "project" | "bundled" = "project") {
   mkdirSync(settingsDir, {recursive: true});
   const settings = read();
   const entries = Array.isArray(settings.projectTrust) ? settings.projectTrust : [];
   // Keyed as bridge/trust.ts keys it: the folder's real path and its identity on disk.
   const realRoot = realpathSync.native(root).replaceAll("\\", "/");
   const info = statSync(realRoot, {bigint: true});
-  const entry = {root: root.replaceAll("\\", "/"), realRoot, id: `${info.birthtimeMs}:${info.ino}`, engine: "project", at: Date.now()};
+  const entry = {root: root.replaceAll("\\", "/"), realRoot, id: `${info.birthtimeMs}:${info.ino}`, engine, at: Date.now()};
   writeFileSync(file, JSON.stringify({...settings, projectTrust: [entry, ...entries]}));
 }

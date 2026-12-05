@@ -1,0 +1,65 @@
+// The stock screens' words (title, settings, save, load, backlog, gallery,
+// input card) in the languages the engine ships, as the Player picks them by
+// the locale's language (PrismatiXEngine/Engine/UI/StockText.h). A project
+// replaces any of them with the locale string `ui.<key>` in
+// Content/Localization/<locale>.json. A test keeps this table equal to the
+// engine's when an engine checkout is at hand.
+
+export type StockLanguage = "en" | "zh-TW" | "zh-CN" | "ja";
+
+export const stockLanguages: StockLanguage[] = ["en", "zh-TW", "zh-CN", "ja"];
+
+/** key → [en, zh-TW, zh-CN, ja] */
+export const stockTexts: [string, [string, string, string, string]][] = [
+  ["title.start", ["New Game", "開始遊戲", "开始游戏", "はじめから"]],
+  ["title.continue", ["Continue", "繼續遊戲", "继续游戏", "つづきから"]],
+  ["title.load", ["Load", "讀取進度", "读取进度", "ロード"]],
+  ["title.gallery", ["Gallery", "CG 鑑賞", "CG 鉴赏", "CGモード"]],
+  ["title.settings", ["Settings", "設定", "设置", "コンフィグ"]],
+  ["title.quit", ["Quit", "結束遊戲", "退出游戏", "終了"]],
+  ["backlog.title", ["History", "對話紀錄", "对话记录", "バックログ"]],
+  ["save.title", ["Save", "存檔", "存档", "セーブ"]],
+  ["load.title", ["Load", "讀取", "读取", "ロード"]],
+  ["gallery.title", ["Gallery", "CG 鑑賞", "CG 鉴赏", "CGモード"]],
+  ["back", ["Back", "返回", "返回", "戻る"]],
+  ["settings.title", ["Settings", "設定", "设置", "コンフィグ"]],
+  ["settings.soundText", ["Sound and text", "聲音與文字", "声音与文字", "サウンドとテキスト"]],
+  ["settings.bgm", ["Music", "音樂", "音乐", "BGM"]],
+  ["settings.se", ["Sound effects", "音效", "音效", "効果音"]],
+  ["settings.voice", ["Voice", "語音", "语音", "ボイス"]],
+  ["settings.textSpeed", ["Text speed", "文字速度", "文字速度", "文字速度"]],
+  ["settings.textScale", ["Text size", "文字大小", "文字大小", "文字サイズ"]],
+  ["settings.display", ["Display and accessibility", "顯示與輔助", "显示与辅助", "表示とアクセシビリティ"]],
+  ["settings.language", ["Language", "語言 / Language", "语言 / Language", "言語 / Language"]],
+  ["settings.skipRead", ["Skip only text already read", "只跳過已讀文字", "只跳过已读文字", "既読のみスキップ"]],
+  ["settings.fullscreen", ["Full screen", "全螢幕", "全屏", "フルスクリーン"]],
+  ["settings.highContrast", ["High contrast", "高對比", "高对比度", "ハイコントラスト"]],
+  ["settings.reducedMotion", ["Reduce motion", "減少動態效果", "减少动态效果", "動きを減らす"]],
+  ["settings.selfVoicing", ["Read text aloud", "朗讀文字", "朗读文字", "テキストの読み上げ"]],
+  ["settings.timedChoices", ["Time limits on choices", "限時選項", "限时选项", "選択肢の制限時間"]],
+  ["settings.done", ["Done", "完成", "完成", "閉じる"]],
+  ["input.cancel", ["Cancel", "取消", "取消", "キャンセル"]],
+  ["input.ok", ["OK", "確定", "确定", "決定"]],
+];
+
+/** The language the Player picks for a locale tag (the script wins over the region, as CLDR reads Chinese). */
+export function stockLanguageOf(locale: string): StockLanguage {
+  const tag = locale.trim().replace(/_/gu, "-").toLowerCase();
+  const [language, ...rest] = tag.split("-");
+  if (language === "ja") return "ja";
+  if (language !== "zh") return "en";
+  if (rest.includes("hans") || rest.includes("chs")) return "zh-CN";
+  if (rest.includes("hant") || rest.includes("cht") || rest.some((part) => part === "tw" || part === "hk" || part === "mo")) return "zh-TW";
+  return "zh-CN";
+}
+
+/** What the stock screens show for `key` in `locale` before the project changes it. */
+export function stockText(key: string, locale: string): string | undefined {
+  const entry = stockTexts.find(([name]) => name === key);
+  return entry?.[1][stockLanguages.indexOf(stockLanguageOf(locale))];
+}
+
+/** The locale string that replaces a stock word. */
+export function stockStringKey(key: string): string {
+  return `ui.${key}`;
+}

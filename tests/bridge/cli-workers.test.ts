@@ -433,6 +433,8 @@ test("validate in a worker returns what the CLI process returns", {skip: engine 
     await mkdir(path.join(root, "Story"), {recursive: true});
     await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "Mini", id: "mini", defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
     await writeFile(path.join(root, "Story", "main.pxstory"), "Hello.\n");
+    // The bridge runs a project's commands only once it is trusted (bridge/trust.ts).
+    trustProject(root);
     return root;
   };
   /** The run's text with its project path (as written, and as JSON escapes it) replaced. */

@@ -1,16 +1,20 @@
 import {tokenizeMarkup, type InlineTagName} from "./markup.ts";
 
 // Whole-line and selection text styles over the inline markup: colour, size,
-// reveal speed, bold, italic and no-wait. A style "applies to the whole line"
+// reveal speed, bold, italic, underline, strikethrough and no-wait. A style "applies to the whole line"
 // when the line is wrapped in its tag from the first character to the last
 // (outside or inside a 「」-style frame); styles that wrap only part of the
 // text are counted, not edited. Rewrites keep every other character as it is.
 
-export type StyleKey = "b" | "i" | "color" | "size" | "speed" | "nowait";
+export type StyleKey = "b" | "i" | "u" | "s" | "color" | "size" | "speed" | "nowait";
 
 export interface TextStyle {
   b?: boolean;
   i?: boolean;
+  /** Underlined. */
+  u?: boolean;
+  /** Struck through. */
+  s?: boolean;
   color?: string;
   size?: string;
   speed?: string;
@@ -23,7 +27,7 @@ interface Layer {
 }
 
 /** Tags that style a run of text (ruby, pauses and line breaks are not layers). */
-const layerTags = new Set<InlineTagName>(["b", "i", "color", "size", "speed", "nowait", "font"]);
+const layerTags = new Set<InlineTagName>(["b", "i", "u", "s", "color", "size", "speed", "nowait", "font"]);
 const frames: Record<string, string> = {"「": "」", "『": "』", "（": "）", "(": ")", "“": "”"};
 
 export function openTag(layer: Layer): string {
@@ -78,6 +82,8 @@ function styleOf(layers: readonly Layer[]): TextStyle {
   for (const layer of layers) {
     if (layer.name === "b") style.b = true;
     else if (layer.name === "i") style.i = true;
+    else if (layer.name === "u") style.u = true;
+    else if (layer.name === "s") style.s = true;
     else if (layer.name === "nowait") style.nowait = true;
     else if (layer.name === "color") style.color = layer.value;
     else if (layer.name === "size") style.size = layer.value;
@@ -180,7 +186,7 @@ function around(text: string, start: number, end: number): {layers: Layer[]; fro
  * and a style tag whose other half lies outside the selection is left out of
  * it, so a new tag never crosses an existing one.
  */
-function snap(text: string, start: number, end: number): [number, number] {
+export function snap(text: string, start: number, end: number): [number, number] {
   const tokens = tokenizeMarkup(text);
   for (const token of tokens) {
     if (token.type === "text") continue;

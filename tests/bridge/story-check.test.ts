@@ -240,7 +240,9 @@ test("hints arrive with the diagnostic, and the author's ignoreWarnings are left
     const hints = await sdkHasHints();
     const file = path.join(root, "Story", "s1.pxstory");
     const check = (text: string, revision: number) => cached({projectRoot: root, path: file, text, revision}, sdkPath!);
-    const text = `${scene(1)}\n見到 {nobody} 了。\n[jump scene=s01]\n`;
+    // PXSTORY1253 warns about braces that look like a slip (here one letter
+    // off `affection`); other braces are shown as written without a warning.
+    const text = `${scene(1)}\n見到 {affectio} 了。\n[jump scene=s01]\n`;
     const first = await check(text, 1);
     const unknownScene = first.diagnostics.find((item) => item.code === "PXSTORY1304");
     const undeclared = first.diagnostics.find((item) => item.code === "PXSTORY1253");

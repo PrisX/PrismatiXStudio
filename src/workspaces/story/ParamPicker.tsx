@@ -19,6 +19,7 @@ import {doc} from "./controller";
 import {AssetThumb, Avatar, ExpressionThumb, PositionGlyph, Swatch, togglePreview, unquote} from "./media";
 import {EaseCurve, resourceTest, siblingValues} from "./ParamFields";
 import {useProjectScan, type ScannedVariable} from "./scan";
+import {labelChoices, rowOf, variablesAt, type ReachVariable} from "./reach";
 
 // What each kind of parameter offers when it gets focus in the block editor:
 // the list (characters with portraits, expressions as a grid, assets with
@@ -102,8 +103,10 @@ export function effectiveKind(block: CommandBlock, param: ParamSpec, variables: 
 const basicColors = ["#FFFFFF", "#000000", "#FF5A5F", "#FFB547", "#FFE066", "#7BD88F", "#4FC3F7", "#7C8CFF", "#C792EA", "#F78FB3", "#9E9E9E", "#5C4033"];
 
 /** The list and keys for one parameter of `block` (null: nothing being edited). */
-export function useParamPicker(block: CommandBlock | null, param: ParamSpec | null): {suggestions: Suggestion[]; picker: PickerBehavior} {
+export function useParamPicker(block: CommandBlock | null, param: ParamSpec | null, at?: number): {suggestions: Suggestion[]; picker: PickerBehavior} {
   const t = useT(story);
+  // Where the line is: what is in reach depends on it.
+  const row = at ?? rowOf(block?.id);
   const characters = useProject((state) => state.characters);
   const files = useProject((state) => state.files);
   const root = useProject((state) => state.root) ?? "";
@@ -227,12 +230,20 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
       case "label": {
         // A label made from a Chinese or Japanese name shows that name (lib/story/new-label.ts).
         const titles = doc ? labelTitles(doc.model.blocks) : new Map<string, string>();
-        const here = (doc?.facts.labels ?? []).map((label) => ({value: label.name, label: titles.get(label.name), detail: `L${label.line}`, keywords: `${label.name} ${titles.get(label.name) ?? ""}`}));
         // Labels of other scenes jump there: "label scene=id" (jump/call/choice take the scene beside the label).
         const takesScene = commandSpec(block.name)?.params.some((item) => item.name === "scene") ?? false;
-        const elsewhere = takesScene ? scenes.filter((item) => item.id !== scene?.id).flatMap((item) =>
-          (scan.labels.get(item.id) ?? []).map((label) => ({value: `${label} scene=${item.id}`, label, detail: item.title, keywords: `${label} ${item.id} ${item.title}`}))) : [];
-        return {suggestions: [...here, ...elsewhere], picker: {openOnFocus: true, footer: () => parts(here.length === 0 && elsewhere.length === 0 && t("picker.noLabels"))}};
+        // Only the labels this line may go to: never into or out of a subroutine, never into a loop (reach.ts).
+        const choices = labelChoices(scan, row, block.name === "call" ? "call" : "jump", scene?.id, takesScene);
+        const list = choices.map((choice) => {
+          const other = choice.sceneId ? scenes.find((item) => item.id === choice.sceneId) : undefined;
+          return {
+            value: choice.value,
+            label: other ? choice.name : titles.get(choice.name),
+            detail: other ? other.title : choice.line !== undefined ? `L${choice.line}` : undefined,
+            keywords: `${choice.name} ${titles.get(choice.name) ?? ""} ${other ? `${other.id} ${other.title}` : ""}`,
+          };
+        });
+        return {suggestions: list, picker: {openOnFocus: true, footer: () => parts(list.length === 0 && t("picker.noLabels"))}};
       }
       case "scene":
         return {
@@ -325,18 +336,25 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         };
       }
       case "condition":
-      case "formula":
+      case "formula": {
+        // What this line can read: its subroutine's parameters and locals and its loops' variables, then the game's.
+        const reach = variablesAt(scan, row);
         return {
-          suggestions: scan.variables.map((variable) => ({value: variable.name, detail: valueLabel(t, variable.type)})),
-          picker: {openOnFocus: true, footer: () => parts(t("picker.operators"), scan.variables.length === 0 && t("inspector.noVariables"))},
+          suggestions: reach.map((variable) => ({value: variable.name, detail: reachDetail(t, variable)})),
+          picker: {openOnFocus: true, footer: () => parts(t("picker.operators"), reach.length === 0 && t("inspector.noVariables"))},
         };
+      }
       case "variable": {
-        const fits = scan.variables.filter((variable) => !kind.varType || variable.type === kind.varType || (kind.varType === "number" && variable.type === "integer"));
+        // A list command takes a list, a table command a table; [set] and [add] take neither.
+        const wanted = /^list\./u.test(block.name) ? ["list"] : /^table\./u.test(block.name) ? ["table"] : null;
+        const fits = variablesAt(scan, row).filter((variable) => (wanted ? wanted.includes(variable.type)
+          : variable.type !== "list" && variable.type !== "table" && variable.kind !== "loop" &&
+            (!kind.varType || variable.type === kind.varType || (kind.varType === "number" && variable.type === "integer"))));
         return {
           suggestions: fits.map((variable) => ({
             value: variable.name,
             label: <span className="font-mono">{variable.name}</span>,
-            detail: `${valueLabel(t, variable.type)}${variable.scope === "profile" ? ` · ${valueLabel(t, "profile")}` : ""}`,
+            detail: reachDetail(t, variable),
             keywords: variable.name,
           })),
           picker: {openOnFocus: true, footer: () => parts(fits.length === 0 && t("inspector.noVariables"))},
@@ -369,7 +387,7 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
       case "identifier":
         return {suggestions: [], picker: {footer: defaultHint ? () => parts(defaultHint) : undefined}};
     }
-  }, [kind, block, param, category, assets, files, root, characters, scenes, manifest, scan, t, extensionOptions]);
+  }, [kind, block, param, row, category, assets, files, root, characters, scenes, manifest, scan, t, extensionOptions]);
 }
 
 const jumpTarget: ParamSpec = {name: "target", kind: {type: "label"}};
@@ -377,8 +395,15 @@ const choiceCondition: ParamSpec = {name: "if", kind: {type: "condition"}};
 const jumpBlock: CommandBlock = {kind: "command", id: "", name: "jump", args: [], lines: ["[jump]"]};
 
 /** A choice option's target (labels here and in other scenes) or condition (variables), as [jump] and [if] offer them. */
-export function useOptionPicker(field: "text" | "target" | "condition"): {suggestions: Suggestion[]; picker: PickerBehavior} {
-  return useParamPicker(field === "text" ? null : jumpBlock, field === "target" ? jumpTarget : field === "condition" ? choiceCondition : null);
+export function useOptionPicker(field: "text" | "target" | "condition", row?: number): {suggestions: Suggestion[]; picker: PickerBehavior} {
+  return useParamPicker(field === "text" ? null : jumpBlock, field === "target" ? jumpTarget : field === "condition" ? choiceCondition : null, row);
+}
+
+/** A variable's type, and where it lives when only this place reaches it. */
+export function reachDetail(t: Translate<StoryKey>, variable: ReachVariable): string {
+  const kind = variable.kind === "game" ? "" : t(`markup.scope.${variable.kind}` as StoryKey);
+  const type = variable.type === "unknown" ? "" : valueLabel(t, variable.type);
+  return [kind, type, variable.scope === "profile" ? valueLabel(t, "profile") : ""].filter(Boolean).join(" · ");
 }
 
 /** Shift+Space on a highlighted sound. */

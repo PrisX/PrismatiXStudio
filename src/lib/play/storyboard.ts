@@ -5,8 +5,8 @@ import {assignment, readParam} from "@/lib/story/edit";
 import type {ChoiceOption, CommandBlock, OptionBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {applyBlock, emptyStage, type StageState} from "@/lib/story/stage";
-import {inlineWaitMs, interpolate, stripMarkup} from "@/components/stage/markup";
-import {decodeStoryValue, evaluateCondition, formatStoryValue, type StoryValue} from "./expression";
+import {inlineWaitMs, interpolate, lineClicks, stripMarkup} from "@/components/stage/markup";
+import {decodeStoryValue, evaluateCondition, evaluateValue, formatStoryValue, type StoryValue} from "./expression";
 
 // The in-Studio storyboard player: walks a Story the way the Player would,
 // following labels, jumps, calls, choices and conditions across scenes, and
@@ -95,6 +95,10 @@ export interface Step {
   /** Characters the typewriter reveals. */
   textLength: number;
   inlineWaitMs: number;
+  /** Click waits (`[w]`) inside the line. */
+  clickWaits?: number;
+  /** The line goes on by itself once shown (`[nw]`). */
+  noWait?: boolean;
   /** Time a command holds the story (transitions, waits). */
   fixedMs: number;
   marks: StepMark[];
@@ -187,7 +191,8 @@ export function commandHoldMs(block: CommandBlock): number {
   const off = (name: string) => read(name) === "false";
   switch (block.name) {
     case "wait":
-      return duration ?? 0;
+      // Without a time it waits for a click: auto mode moves on after its usual wait.
+      return duration ?? defaultPlayback.autoWaitMs;
     case "bg":
       return off("transition") ? 0 : duration ?? 500;
     case "show":
@@ -406,16 +411,25 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
     return true;
   };
 
-  const lookup = (name: string) => {
-    const value = snapshot.vars.get(name);
-    return value === undefined ? undefined : typeof value === "string" ? value : formatStoryValue(value);
+  const lookup = (expression: string) => {
+    // A variable, or a calculation in the [set] language; what cannot be worked out here stays as written.
+    const found = snapshot.vars.has(expression) ? {value: snapshot.vars.get(expression)!} : evaluateValue(expression, snapshot.vars);
+    if (!("value" in found)) return undefined;
+    const value = found.value;
+    return typeof value === "string" ? value : formatStoryValue(value);
+  };
+  const decide = (condition: string) => {
+    const result = evaluateCondition(condition, snapshot.vars);
+    return "value" in result ? result.value : undefined;
   };
 
   const pushText = (block: StoryBlock, text: string, who: string | null, line: number, sub: number) => {
     const shown = interpolate(text, lookup);
+    const clicks = lineClicks(shown);
     push({
       blockIndex: index, sub, line, kind: "text", category: "text", name: "line", speaker: who, text: shown,
-      textLength: stripMarkup(shown).replace(/\s+/gu, "").length, inlineWaitMs: inlineWaitMs(shown), fixedMs: 0,
+      textLength: stripMarkup(shown, decide).replace(/\s+/gu, "").length, inlineWaitMs: inlineWaitMs(shown), fixedMs: 0,
+      clickWaits: clicks.waits, ...(clicks.noWait ? {noWait: true} : {}),
     });
     void block;
   };
@@ -713,7 +727,9 @@ export function stepDuration(step: Step, settings: PlaybackSettings): number {
   if (step.kind === "choice") return choiceStepMs;
   if (step.kind === "text") {
     const typing = settings.textSpeed > 0 ? (step.textLength * 1000) / settings.textSpeed : 0;
-    return Math.max(minimumStepMs, typing + step.inlineWaitMs + settings.autoWaitMs);
+    // Auto mode waits its usual time at each [w] and at the end, except after a line that goes on by itself ([nw]).
+    const waits = (step.clickWaits ?? 0) + (step.noWait ? 0 : 1);
+    return Math.max(minimumStepMs, typing + step.inlineWaitMs + settings.autoWaitMs * waits);
   }
   return Math.max(minimumStepMs, step.fixedMs);
 }

@@ -185,6 +185,11 @@ function sdkEntry(projectRoot: string) {
 async function assertCommandAllowed(params: {projectRoot?: string; cwd?: string; args: string[]}) {
   // `create` makes a new folder from the Studio's own engine; it runs no project's code.
   if (params.args?.[0] === "create" && !params.projectRoot) return;
+  // `import <format> <source> <project>` converts another engine's scripts and media into files
+  // (Story, characters, a report): it writes the project, it does not load or run its code (no
+  // screens, tests or extensions), and with no projectRoot the Studio's own CLI runs it without
+  // delegating. The project is trusted, or not, when it is opened.
+  if (params.args?.[0] === "import" && !params.projectRoot && ["renpy", "kag"].includes(params.args[1] ?? "")) return;
   await assertProjectCodeAllowed(params.projectRoot ? requireAbsolute(params.projectRoot, "projectRoot") : undefined, {
     cwd: params.cwd && path.isAbsolute(params.cwd) ? params.cwd : undefined,
     args: params.args ?? [],

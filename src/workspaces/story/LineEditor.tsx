@@ -1,12 +1,15 @@
 import {composedTrigger, keyTrigger, shortcutTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
-import {Bold, Gauge, Hourglass, Italic, Palette, Type, Zap} from "lucide-react";
+import {Bold, GitBranch, Gauge, Hourglass, Italic, Link2, Palette, Strikethrough, Type, Underline, Zap} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {breakGroup} from "@/lib/story/history";
-import {insertAt, wrapRange} from "@/lib/story/markup";
+import {deleteMarkBefore, insertAt, wrapRange} from "@/lib/story/markup";
+import {insertClickWait, insertMark, wrapCondition, wrapLink} from "@/lib/story/inline-tools";
+import {ConditionForm, LinkForm, ValueForm} from "./InlineTools";
+import {rowOf} from "./reach";
 import {applySelectionStyle, selectionStyle, type StyleKey, type TextStyle} from "@/lib/story/text-style";
 import {parseSpeakerLine} from "@/lib/story/parse";
 import {useProject} from "@/lib/project/store";
@@ -216,7 +219,25 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     const result = applySelectionStyle(localRef.current, start, end, key, value);
     setText(result.text, [result.start, result.end]);
   };
-  const toggle = (key: "b" | "i" | "nowait") => {
+  /** A whole piece of markup around the selection (a link, conditional text): never across a tag, never left open. */
+  const wrapWith = (make: (text: string, start: number, end: number) => {text: string; start: number; end: number}) => {
+    const element = area.current;
+    if (!element) return;
+    const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
+    if (start === end) return;
+    const result = make(localRef.current, start, end);
+    setText(result.text, [result.start, result.end]);
+  };
+  /** A mark at the caret: a click wait or a `{…}` value. */
+  const placeMark = (make: (text: string, caret: number) => {text: string; caret: number} | null) => {
+    const element = area.current;
+    if (!element) return;
+    const [, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
+    const result = make(localRef.current, end);
+    if (result) setText(result.text, [result.caret, result.caret]);
+  };
+  const [valuePanel, setValuePanel] = useState(false);
+  const toggle = (key: "b" | "i" | "u" | "s" | "nowait") => {
     const element = area.current;
     if (!element) return;
     const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
@@ -371,6 +392,33 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       else commit(false);
       speakerByNumber(Number(event.code.slice(5)));
       return;
+    }
+    // Alt+W: wait for a click at the caret; Alt+I: a value ({…}) at the caret.
+    if (event.altKey && !mod && !event.shiftKey && (event.code === "KeyW" || event.code === "KeyI")) {
+      handled();
+      lastSelection.current = [element.selectionStart, element.selectionEnd];
+      if (event.code === "KeyW") placeMark(insertClickWait);
+      else {
+        setToolbarHold(true);
+        setValuePanel(true);
+      }
+      return;
+    }
+    // Ctrl+U: underline the selected text.
+    if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "u") {
+      handled();
+      lastSelection.current = [element.selectionStart, element.selectionEnd];
+      if (element.selectionStart !== element.selectionEnd) toggle("u");
+      return;
+    }
+    // Backspace right after a mark (a tag, a value, a click wait) takes the whole mark, and a pair's partner.
+    if (event.key === "Backspace" && !mod && !event.altKey && collapsed && element.selectionStart > 0) {
+      const removed = deleteMarkBefore(text, element.selectionStart);
+      if (removed) {
+        handled();
+        setText(removed.text, [removed.caret, removed.caret]);
+        return;
+      }
     }
     if (mod && !event.altKey && (event.key.toLowerCase() === "b" || event.key.toLowerCase() === "i") && !event.shiftKey) {
       handled();
@@ -677,6 +725,8 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
           onStyle={style}
           onToggle={toggle}
           onWrap={wrap}
+          onWrapWith={wrapWith}
+          row={mode === "draft" ? rowOf() : index}
           onInsert={insert}
           onHold={setToolbarHold}
           onDone={() => {
@@ -684,6 +734,25 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
             requestAnimationFrame(() => area.current?.focus({preventScroll: true}));
           }}
         />
+      )}
+      {valuePanel && (
+        <FloatingPanel
+          anchor={area.current}
+          onClose={() => {
+            setValuePanel(false);
+            setToolbarHold(false);
+            requestAnimationFrame(() => area.current?.focus({preventScroll: true}));
+          }}
+        >
+          <ValueForm
+            row={mode === "draft" ? rowOf() : index}
+            onInsert={(mark) => {
+              setValuePanel(false);
+              setToolbarHold(false);
+              placeMark((text, caret) => insertMark(text, caret, mark));
+            }}
+          />
+        </FloatingPanel>
       )}
       {speakerOpen && (
         <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
@@ -723,13 +792,67 @@ function ToolbarButton({icon: Icon, label, onClick, active}: {icon: typeof Bold;
   );
 }
 
-function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, onHold, onDone}: {
+/** A panel under the line being written (the value picker), closed by Escape or a click outside it. */
+function FloatingPanel({anchor, onClose, children}: {anchor: HTMLElement | null; onClose(): void; children: React.ReactNode}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (anchor) setRect(anchor.getBoundingClientRect());
+  }, [anchor]);
+  // Placed by its real height: under the line when it fits, else right above it.
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    setHeight(element.offsetHeight);
+    return () => observer.disconnect();
+  }, [rect]);
+  useEffect(() => {
+    const down = (event: MouseEvent) => {
+      if (panel.current && !panel.current.contains(event.target as Node)) onClose();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("mousedown", down, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("mousedown", down, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [onClose]);
+  if (!rect) return null;
+  const below = rect.bottom + 6;
+  const top = below + height + 8 > window.innerHeight ? Math.max(8, rect.top - height - 6) : below;
+  return createPortal(
+    <div
+      ref={panel}
+      data-story-keep=""
+      className="glass-strong fixed z-50 rounded-lg border border-white/10 p-1.5"
+      style={{left: Math.max(8, Math.min(rect.left, window.innerWidth - 310)), top}}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
+function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapWith, onInsert, onHold, onDone}: {
   anchor: HTMLElement | null;
   /** The selection's style (tags wrapping exactly it), shown as pressed buttons. */
   current: TextStyle;
+  /** Where the line is (what its conditions can read). */
+  row: number;
   onStyle(key: StyleKey, value: string | boolean | undefined): void;
-  onToggle(key: "b" | "i" | "nowait"): void;
+  onToggle(key: "b" | "i" | "u" | "s" | "nowait"): void;
   onWrap(open: string, close: string): void;
+  onWrapWith(make: (text: string, start: number, end: number) => {text: string; start: number; end: number}): void;
   onInsert(text: string): void;
   onHold(hold: boolean): void;
   onDone(): void;
@@ -806,6 +929,20 @@ function MarkupToolbar({anchor, current, onStyle, onToggle, onWrap, onInsert, on
     >
       <ToolbarButton icon={Bold} label={`${t("markup.bold")} (Ctrl+B)`} active={!!current.b} onClick={() => onToggle("b")} />
       <ToolbarButton icon={Italic} label={`${t("markup.italic")} (Ctrl+I)`} active={!!current.i} onClick={() => onToggle("i")} />
+      <ToolbarButton icon={Underline} label={`${t("markup.underline")} (Ctrl+U)`} active={!!current.u} onClick={() => onToggle("u")} />
+      <ToolbarButton icon={Strikethrough} label={t("markup.strike")} active={!!current.s} onClick={() => onToggle("s")} />
+      {popover("link",
+        <button type="button" title={t("markup.link")} aria-label={t("markup.link")} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
+          <Link2 className="size-3.5" strokeWidth={1.75} />
+        </button>,
+        <LinkForm onApply={(target) => act(() => onWrapWith((text, start, end) => wrapLink(text, start, end, target)))()} />,
+      )}
+      {popover("condition",
+        <button type="button" title={t("markup.condition")} aria-label={t("markup.condition")} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
+          <GitBranch className="size-3.5" strokeWidth={1.75} />
+        </button>,
+        <ConditionForm row={row} onApply={(condition, otherwise) => act(() => onWrapWith((text, start, end) => wrapCondition(text, start, end, condition, otherwise)))()} />,
+      )}
       {popover("size",
         <button type="button" title={t("markup.size")} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
           <Type className="size-3.5" strokeWidth={1.75} />

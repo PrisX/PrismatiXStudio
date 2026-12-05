@@ -2,6 +2,7 @@ import {useEffect, useState} from "react";
 import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import {decodeValue, parseArgs, tokenize} from "@/lib/story/args";
+import {labelHead, type LabelParam} from "@/lib/story/scope";
 
 // A quick read of every Story in the project (through the store), for things the
 // editor needs across scenes: declared variables and each scene's labels.
@@ -9,7 +10,7 @@ import {decodeValue, parseArgs, tokenize} from "@/lib/story/args";
 
 export interface ScannedVariable {
   name: string;
-  type: "boolean" | "integer" | "number" | "string";
+  type: "boolean" | "integer" | "number" | "string" | "list" | "table";
   value: string;
   scope?: string;
   sceneId: string;
@@ -18,29 +19,39 @@ export interface ScannedVariable {
 
 export interface ProjectScan {
   variables: ScannedVariable[];
+  /** Each scene's labels by name (a subroutine's parameters left out). */
   labels: Map<string, string[]>;
+  /** Each scene's labels that declare parameters (subroutines), with them. */
+  subroutines: Map<string, {name: string; params: LabelParam[]}[]>;
   texts: Map<string, string>;
 }
 
-const empty: ProjectScan = {variables: [], labels: new Map(), texts: new Map()};
+const empty: ProjectScan = {variables: [], labels: new Map(), subroutines: new Map(), texts: new Map()};
 let cached: {key: string; value: ProjectScan} | null = null;
 let pending: Promise<ProjectScan> | null = null;
 
-function inferType(value: string, declared?: string): ScannedVariable["type"] {
+export function inferType(value: string, declared?: string): ScannedVariable["type"] {
   if (declared === "boolean" || declared === "integer" || declared === "number" || declared === "string") return declared;
-  if (value === "true" || value === "false") return "boolean";
-  if (/^-?\d+$/u.test(value)) return "integer";
-  if (/^-?\d*\.\d+$/u.test(value)) return "number";
+  const trimmed = value.trim();
+  if (trimmed.startsWith("[")) return "list";
+  if (trimmed.startsWith("{")) return "table";
+  if (trimmed === "true" || trimmed === "false") return "boolean";
+  if (/^-?\d+$/u.test(trimmed)) return "integer";
+  if (/^-?\d*\.\d+$/u.test(trimmed)) return "number";
   return "string";
 }
 
 export function scanText(sceneId: string, text: string, into: ProjectScan) {
   const labels: string[] = [];
+  const subroutines: {name: string; params: LabelParam[]}[] = [];
   const lines = text.split(/\r?\n/u);
   lines.forEach((raw, index) => {
     const line = raw.trim();
-    if (line.startsWith("*")) labels.push(line.slice(1).trim());
-    else if (line.startsWith("[var ") && line.endsWith("]")) {
+    if (line.startsWith("*")) {
+      const head = labelHead(line.slice(1));
+      labels.push(head.name);
+      if (head.params.length > 0) subroutines.push(head);
+    } else if (line.startsWith("[var ") && line.endsWith("]")) {
       const {tokens} = tokenize(line.slice(5, -1));
       const args = parseArgs(tokens);
       const type = args.find((arg) => arg.name === "type")?.raw;
@@ -53,13 +64,14 @@ export function scanText(sceneId: string, text: string, into: ProjectScan) {
     }
   });
   into.labels.set(sceneId, labels);
+  into.subroutines.set(sceneId, subroutines);
 }
 
 async function runScan(): Promise<ProjectScan> {
   const {scenes} = useProject.getState();
   // Through the store, sharing reads under way (the macro catalog reads every scene on open).
   await loadTexts(scenes.map((scene) => scene.path).filter(Boolean)).catch(() => undefined);
-  const result: ProjectScan = {variables: [], labels: new Map(), texts: new Map()};
+  const result: ProjectScan = {variables: [], labels: new Map(), subroutines: new Map(), texts: new Map()};
   const latest = useProject.getState().documents;
   for (const scene of scenes) {
     const text = latest[scene.path]?.text ?? null;

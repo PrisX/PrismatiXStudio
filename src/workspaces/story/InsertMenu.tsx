@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef} from "react";
-import {AlignLeft, Asterisk, Braces, GitBranch, Hash, MessageSquare, MessagesSquare, Minus, ScrollText, Split, type LucideIcon} from "lucide-react";
+import {AlignLeft, Asterisk, Braces, GitBranch, Hash, List, MessageSquare, MessagesSquare, Minus, MousePointerClick, ScrollText, Split, Table2, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
@@ -35,6 +35,9 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
     {id: "comment", entry: {type: "comment"}, label: t("insert.comment"), hint: t("insert.comment.hint"), icon: Hash, group: "structure", name: ";", keywords: "comment note 註解 備註"},
     {id: "blank", entry: {type: "blank"}, label: t("insert.blank"), hint: t("insert.blank.hint"), icon: Minus, group: "structure", name: "blank", keywords: "blank empty line 空行"},
     {id: "macroBlock", entry: {type: "macro"}, label: t("insert.macroBlock"), hint: t("insert.macroBlock.hint"), icon: Braces, group: "structure", name: "macro", keywords: "macro define 巨集"},
+    {id: "waitClick", entry: {type: "waitClick"}, label: t("c.waitClick"), hint: t("h.waitClick"), icon: MousePointerClick, group: "flow", name: "wait", keywords: "wait click pause 等待 點擊 停"},
+    {id: "newList", entry: {type: "collection", kind: "list", name: t("insert.listName")}, label: t("insert.newList"), hint: t("insert.newList.hint"), icon: List, group: "system", name: "list", keywords: "list array var 清單 列表 陣列"},
+    {id: "newTable", entry: {type: "collection", kind: "table", name: t("insert.tableName")}, label: t("insert.newTable"), hint: t("insert.newTable.hint"), icon: Table2, group: "system", name: "table", keywords: "table dict map var 表格 對照"},
     {id: "creditsBlock", entry: {type: "credits"}, label: t("insert.creditsBlock"), hint: t("insert.creditsBlock.hint"), icon: ScrollText, group: "text", name: "credits", keywords: "credits staff roll 工作人員 名單"},
   ];
   for (const category of categoryOrder) {

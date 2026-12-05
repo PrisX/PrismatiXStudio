@@ -4,7 +4,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, PenLine, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
+  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, Type, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {useUiScale} from "@/lib/ui-scale";
@@ -71,6 +71,7 @@ import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
+import {StockTextPanel} from "./StockTextPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
 import {EngineOverlay} from "./EngineOverlay";
 import {dropInsert} from "./drag";
@@ -459,6 +460,15 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
                 <div className="flex items-center gap-1">
                   <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.builtin")}</h2>
                   <InfoTip label={t("home.builtin")}>{t("home.builtin.hint")}</InfoTip>
+                  {/* The built-in screens' words, per language: the default and the project's own version. */}
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button size="sm" variant="ghost" className="ml-auto"><Type />{t("tab.text")}</Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="glass-strong flex h-[min(32rem,70vh)] w-80 flex-col border-white/10 p-0">
+                      <StockTextPanel />
+                    </PopoverContent>
+                  </Popover>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
                   {builtin.map((route) => <BuiltinCard key={route} route={route} onCreated={onCreated} />)}

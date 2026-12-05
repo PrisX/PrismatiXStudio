@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
-import {ArrowRight, ChevronRight, Clock, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, Settings2, X} from "lucide-react";
+import {ArrowRight, ChevronRight, Clock, FileInput, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, Settings2, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT, type Translate} from "@/lib/i18n";
@@ -25,6 +25,7 @@ import {Field, inputClass, Picker, SwitchInput, TextInput} from "@/components/st
 import {Card, CardHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {PrismMark} from "./TitleBar";
 import {EngineDialog} from "./EngineSetup";
+import {ImportDialog} from "./ImportDialog";
 import {styleIds, styleInfo, styles, type StyleId} from "@/lib/library/styles";
 import {libraryAssetUrl} from "@/components/library/assets";
 
@@ -494,6 +495,7 @@ export function Home() {
   const [error, setError] = useState<string | null>(null);
   const [engineOpen, setEngineOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const [importing, setImporting] = useState(false);
   const {locale, setLocale} = useLocale();
 
   const readInfo = () => app.info().then((info) => {
@@ -638,6 +640,14 @@ export function Home() {
               )}
               <button
                 type="button"
+                onClick={() => setImporting(true)}
+                className="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+              >
+                <FileInput className="size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{t("home.import")}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setEngineOpen(true)}
                 title={engineRoot ? t("home.engine", {path: engineRoot}) : undefined}
                 className="-ml-1.5 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
@@ -674,6 +684,7 @@ export function Home() {
         </div>
       )}
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} firstProject={recent !== null && recent.length === 0} />
+      <ImportDialog open={importing} onOpenChange={setImporting} defaultLocation={location} />
       <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
   );

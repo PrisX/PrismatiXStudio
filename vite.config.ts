@@ -33,7 +33,9 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     proxy: {"/bridge": {target: `http://127.0.0.1:${bridgePort}`, changeOrigin: false}},
-    watch: {ignored: ["**/src-tauri/**"]},
+    // Tests, their fixtures and the bridge are not part of the page: a change there (a test run, a
+    // scanner touching a fixture) must never reach the dev page's watcher.
+    watch: {ignored: ["**/src-tauri/**", "**/tests/**", "**/bridge/**"]},
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {target: "es2022", chunkSizeWarningLimit: 4000},

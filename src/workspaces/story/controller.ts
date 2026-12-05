@@ -1277,7 +1277,11 @@ export type InsertEntry =
   | {type: "choice"; option: string}
   | {type: "macro"}
   | {type: "credits"}
-  | {type: "command"; name: string};
+  | {type: "command"; name: string}
+  /** A bare [wait]: the story waits for a click, what is on screen stays. */
+  | {type: "waitClick"}
+  /** A new list or table variable (`[var 名稱=[]]`), named by the author next. */
+  | {type: "collection"; kind: "list" | "table"; name: string};
 
 export function insertEntry(entry: InsertEntry) {
   const {draft} = useEditor.getState();
@@ -1336,6 +1340,13 @@ export function insertEntry(entry: InsertEntry) {
     case "credits":
       lines = ["[credits]", "# Staff", "[endcredits]"];
       edit = {kind: "body"};
+      break;
+    case "waitClick":
+      lines = ["[wait]"];
+      break;
+    case "collection":
+      lines = [`[var ${entry.name}=${entry.kind === "list" ? "[]" : "{}"}]`];
+      edit = {kind: "param", param: "name"};
       break;
     case "command": {
       const spec = commandSpec(entry.name);

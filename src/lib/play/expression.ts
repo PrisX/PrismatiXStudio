@@ -12,10 +12,11 @@ type Node =
   | {kind: "literal"; value: StoryValue}
   | {kind: "variable"; name: string}
   | {kind: "unary"; op: "not" | "negate"; operand: Node}
-  | {kind: "binary"; op: string; left: Node; right: Node};
+  | {kind: "binary"; op: string; left: Node; right: Node}
+  | {kind: "call"; name: string; args: Node[]};
 
 interface Token {
-  kind: "identifier" | "literal" | "operator" | "left" | "right" | "end";
+  kind: "identifier" | "literal" | "operator" | "left" | "right" | "comma" | "end";
   text: string;
   value?: StoryValue;
 }
@@ -31,6 +32,11 @@ function tokenize(source: string): Token[] {
   while (offset < source.length) {
     const character = source[offset]!;
     if (/\s/u.test(character)) {
+      offset += 1;
+      continue;
+    }
+    if (character === ",") {
+      tokens.push({kind: "comma", text: character});
       offset += 1;
       continue;
     }
@@ -80,7 +86,8 @@ function tokenize(source: string): Token[] {
       offset += number.length;
       continue;
     }
-    const word = /^\$?[A-Za-z_][A-Za-z0-9._-]*/u.exec(source.slice(offset))?.[0];
+    // Names in any script, read as the SDK reads them (no `-` or `.`: `hp-1` is a subtraction).
+    const word = /^\$?[\p{ID_Start}_][\p{ID_Continue}]*/u.exec(source.slice(offset))?.[0];
     if (word) {
       const name = word.startsWith("$") ? word.slice(1) : word;
       if (name === "true" || name === "false") tokens.push({kind: "literal", text: name, value: name === "true"});
@@ -120,6 +127,17 @@ export function parseExpression(source: string): Node {
     }
     if (token.kind === "identifier") {
       index += 1;
+      if (current().kind === "left") {
+        index += 1;
+        const args: Node[] = [];
+        while (current().kind !== "right") {
+          args.push(binary(1));
+          if (current().kind === "comma") index += 1;
+          else if (current().kind !== "right") throw new Error("missing )");
+        }
+        index += 1;
+        return {kind: "call", name: token.text, args};
+      }
       return {kind: "variable", name: token.text};
     }
     throw new Error(token.kind === "end" ? "incomplete condition" : `unexpected "${token.text}"`);
@@ -142,8 +160,10 @@ export function parseExpression(source: string): Node {
 }
 
 export class UnknownVariable extends Error {
-  constructor(public readonly variable: string) {
+  readonly variable: string;
+  constructor(variable: string) {
     super(`unknown variable ${variable}`);
+    this.variable = variable;
   }
 }
 
@@ -160,6 +180,20 @@ function evaluateNode(node: Node, variables: ReadonlyMap<string, StoryValue>): S
     case "variable":
       if (!variables.has(node.name)) throw new UnknownVariable(node.name);
       return variables.get(node.name)!;
+    case "call": {
+      // The number functions only: random draws, lists and tables are the Player's to work out.
+      const args = node.args.map((arg) => Number(evaluateNode(arg, variables)));
+      const one = args[0] ?? Number.NaN;
+      switch (node.name) {
+        case "min": return args.length > 0 ? Math.min(...args) : Number.NaN;
+        case "max": return args.length > 0 ? Math.max(...args) : Number.NaN;
+        case "abs": return Math.abs(one);
+        case "floor": return Math.floor(one);
+        case "ceil": return Math.ceil(one);
+        case "round": return Math.sign(one) * Math.round(Math.abs(one));
+        default: throw new Error(`function ${node.name}`);
+      }
+    }
     case "unary": {
       const value = evaluateNode(node.operand, variables);
       return node.op === "not" ? !truthy(value) : -Number(value);
@@ -199,6 +233,15 @@ function evaluateNode(node: Node, variables: ReadonlyMap<string, StoryValue>): S
 export function evaluateCondition(source: string, variables: ReadonlyMap<string, StoryValue>): {value: boolean} | {error: string} {
   try {
     return {value: truthy(evaluateNode(parseExpression(source), variables))};
+  } catch (error) {
+    return {error: (error as Error).message};
+  }
+}
+
+/** A `{…}` value or a calculation, or the reason it cannot be worked out here. */
+export function evaluateValue(source: string, variables: ReadonlyMap<string, StoryValue>): {value: StoryValue} | {error: string} {
+  try {
+    return {value: evaluateNode(parseExpression(source), variables)};
   } catch (error) {
     return {error: (error as Error).message};
   }

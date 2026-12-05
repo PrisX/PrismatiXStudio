@@ -10,6 +10,11 @@ import {acceptsChildren, findNode, nodeName, nodeSpecs, record, type StudioDocum
 import {reparent, setEditorFlags, setProps, topLevel} from "@/lib/screens/ops";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {playerName} from "@/lib/screens/player-names";
+
+/** Player controls whose names mean nothing to an author, shown by what they do (the name stays in the tooltip). */
+const readableNames: Record<string, "layers.named.noticePanel" | "layers.named.chapterNotice" | "layers.named.musicNotice"> = {
+  NoticePanel: "layers.named.noticePanel", ChapterNotice: "layers.named.chapterNotice", MusicNotice: "layers.named.musicNotice",
+};
 import {SearchInput} from "@/components/studio/primitives";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {nodeIcons} from "./icons";
@@ -507,7 +512,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
                   className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-sm text-foreground outline-1 outline-blue"
                 />
               ) : (
-                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <span className="min-w-0 flex-1 truncate" title={readableNames[name] ? name : undefined}>{readableNames[name] ? t(readableNames[name]) : name}</span>
               )}
               {/* Status icons: hidden while the row's actions take their place on hover. */}
               <span className={cn("ml-1 flex shrink-0 items-center gap-1", !(node.editor?.hidden || node.editor?.locked) && "group-focus-within/layer:hidden group-hover/layer:hidden")}>

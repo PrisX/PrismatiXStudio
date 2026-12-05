@@ -28,7 +28,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {
   addLineToBranch, addOption, applySpeaker, bindDoc, branchToLabelUnavailable, commitBlock, convertBranchToLabel, convertLabelToBranch, deleteSelection,
   doc, duplicateSelection, isMalformed, labelToBranchUnavailable, moveOption, removeOption, select, selectionRange, setLineOption, setOption, setParam,
-  toggleCommentSelection, toggleRightColumn, useEditor, writeText,
+  startEdit, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
 import {InfoTip} from "@/components/studio/info-tip";
 import {
@@ -37,6 +37,10 @@ import {
 import {quickFixes, useQuietBlocks} from "./problems";
 import {useSpeakerLook} from "./media";
 import {TextStyleSection} from "./TextStyle";
+import {InlineSection} from "./InlineTools";
+import {CallFields, LabelParamsEditor} from "./SubroutineFields";
+import {CollectionDefault, ForFields} from "./CollectionFields";
+import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
 
 // The right panel: every setting of the selected block as a control, its
 // source, its problems and the Stage as it looks at this line.
@@ -163,7 +167,24 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
   const target = useMemo(() => ({story: {sourceUri: rel(path), line}}), [rel, path, line]);
   // The engine draws the line itself; the Studio's sketch shows at once and
   // stays when the engine view is unavailable.
-  const sketch = empty ? (
+  // A background that is not drawn yet: a labelled stand-in (as the Player draws while writing), one click from picking the real one.
+  const missingBackground = state.background && !resolve("bg", state.background.asset) ? state.background.asset : null;
+  const pickBackground = () => {
+    for (let row = index; row >= 0; row -= 1) {
+      const block = blocks[row];
+      if (block?.kind === "command" && block.name === "bg") {
+        startEdit(row, {kind: "param", param: "asset"}, "all");
+        return;
+      }
+    }
+  };
+  const sketch = missingBackground ? (
+    <div className="flex size-full flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(135deg,#2a2c33_0_12px,#24262c_12px_24px)] px-4 text-center">
+      <span className="max-w-full truncate rounded-md bg-black/40 px-2 py-0.5 text-sm text-foreground">{missingBackground}</span>
+      <span className="text-sm text-muted-foreground">{t("stage.missingPicture")}</span>
+      <button type="button" onClick={pickBackground} className="h-7 rounded-md bg-primary px-2.5 text-sm font-medium text-primary-foreground">{t("stage.pickPicture")}</button>
+    </div>
+  ) : empty ? (
     <div className="well flex size-full flex-col items-center justify-center gap-2 px-4 text-center">
       <span className="flex size-8 items-center justify-center rounded-md border border-edge-strong bg-surface-3">
         <Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} />
@@ -298,6 +319,7 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
         </Field>
       </div>
       <TextStyleSection index={index} text={block.text} />
+      <InlineSection index={index} text={block.text} />
       <Section title={t("inspector.lineOptions")}>
         {!look.character && <p className="text-xs text-faint-foreground">{t("inspector.optionsNeedCharacter")}</p>}
         <Field label={t("inspector.expression")} stacked onReset={read("expression") ? () => write("expression", undefined) : undefined}>
@@ -357,6 +379,7 @@ function NarrationInspector({block, index, where}: {block: NarrationBlock; index
         </Field>
       </div>
       <TextStyleSection index={index} text={block.text} />
+      <InlineSection index={index} text={block.text} />
     </>
   );
 }
@@ -388,6 +411,7 @@ function SpeakerInspector({block, index, where}: {block: SpeakerBlock; index: nu
           lines={block.texts.length > 1 && editingSub === null ? {count: block.texts.length, current: styled, choose: setChosen} : undefined}
         />
       )}
+      {block.texts.length > 0 && <InlineSection key={`inline:${styled}`} index={index} sub={styled} text={block.texts[styled] ?? ""} />}
     </>
   );
 }
@@ -444,6 +468,9 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   }
 
   if (block.name === "set" || block.name === "var") return <>{header}<AssignmentInspector block={block} index={index} /></>;
+  // A call is a form: the subroutine, a value for each of its parameters, where the result goes.
+  if (block.name === "call") return <>{header}<CallFields block={block} index={index} /></>;
+  if (block.name === "for") return <>{header}<ForFields block={block} index={index} /></>;
 
   const set = (param: string) => (value: string | undefined) => setParam(index, param, value);
   const main = spec.params.filter((param) => !param.advanced);
@@ -516,14 +543,17 @@ function AssignmentInspector({block, index}: {block: CommandBlock; index: number
       <Field label={t("inspector.variable")}>
         <TextInput value={pair?.name} mono onCommit={(name) => name.trim() && writePair(name.trim(), encode(pair?.value ?? "0"))} />
       </Field>
-      <Field label={t("inspector.value")}>
+      {isVar && pair && /^[[{]/u.test(pair.value.trim()) ? (
+        // A list or a table: its starting items, without typing brackets or quotes.
+        <CollectionDefault raw={pair.value} onChange={(raw) => writePair(pair.name, raw)} />
+      ) : <Field label={t("inspector.value")}>
         {(pair?.value === "true" || pair?.value === "false") ? (
           <EnumField values={["true", "false"]} value={pair.value} onChange={(value) => value && pair && writePair(pair.name, value)} />
         ) : (
           <TextInput value={pair?.value} mono onCommit={(value) => pair && writePair(pair.name, encode(value))} />
         )}
-      </Field>
-      {isVar && (
+      </Field>}
+      {isVar && !(pair && /^[[{]/u.test(pair.value.trim())) && (
         <>
           <Field label={t("inspector.varType")} onReset={type ? () => setNamed("type", undefined) : undefined}>
             <EnumField values={["boolean", "integer", "number", "string"]} value={type} onChange={(value) => setNamed("type", value)} />
@@ -652,34 +682,39 @@ function OptionInspector({block, index, where}: {block: OptionBlock; index: numb
 function LabelInspector({block, index, where}: {block: LabelBlock; index: number; where: string}) {
   const t = useT(story);
   const [updateRefs, setUpdateRefs] = useState(true);
-  const references = (doc?.facts.edges ?? []).filter((edge) => edge.label === block.name && !edge.scene).length;
+  // The label line holds its name and, for a subroutine, its parameters (*値段 品物="" 個数=1).
+  const head = labelHead(block.name);
+  const written = (name: string, params: LabelParam[]) => labelLine(name, params).slice(1);
+  const references = (doc?.facts.edges ?? []).filter((edge) => edge.label === head.name && !edge.scene).length;
   const rename = (name: string) => {
     const next = name.trim().replace(/\s+/gu, "_");
-    if (!next || next === block.name || !doc) return;
+    if (!next || next === head.name || !doc) return;
+    const renamedBlock = withChanges(block, {name: written(next, head.params)});
     if (!updateRefs || references === 0) {
-      commitBlock(index, withChanges(block, {name: next}));
+      commitBlock(index, renamedBlock);
       return;
     }
-    const lines = doc.model.blocks.flatMap((item, at) => (at === index ? withChanges(block, {name: next}).lines : item.lines));
-    const renamed = renameLabelReferences(lines, block.name, next);
+    const lines = doc.model.blocks.flatMap((item, at) => (at === index ? renamedBlock.lines : item.lines));
+    const renamed = renameLabelReferences(lines, head.name, next);
     writeText(serializeBlocks(doc.model, [rawBlock(renamed.lines)]));
   };
   return (
     <>
-      <Header icon={Asterisk} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={<span className="font-mono">*{block.name}</span>} subtitle={`${t("block.label")} · ${where}`}>
+      <Header icon={Asterisk} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={<span>*{head.name}</span>} subtitle={`${t("block.label")} · ${where}`}>
         <BlockActions />
       </Header>
       <div className="space-y-2.5 px-3 py-3">
         <Field label={t("inspector.labelName")}>
-          <TextInput value={block.name} mono onCommit={rename} />
+          <TextInput value={head.name} onCommit={rename} />
         </Field>
+        <LabelParamsEditor params={head.params} onChange={(params) => commitBlock(index, withChanges(block, {name: written(head.name, params)}))} />
         {references > 0 && (
           <label className="flex items-center gap-2 text-sm text-muted-foreground">
             <Checkbox checked={updateRefs} onCheckedChange={(value) => setUpdateRefs(value === true)} />
             {t("inspector.renameRefs", {count: references})}
           </label>
         )}
-        <p className="text-xs leading-relaxed text-faint-foreground">{t("inspector.references", {count: references})} · {t("inspector.label", {name: block.name})}</p>
+        <p className="text-xs leading-relaxed text-faint-foreground">{t("inspector.references", {count: references})} · {t("inspector.label", {name: head.name})}</p>
       </div>
     </>
   );

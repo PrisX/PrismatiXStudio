@@ -23,6 +23,7 @@ import {findCharacter} from "@/components/stage/StageView";
 import {doc} from "./controller";
 import {AssetThumb, AudioButton, Avatar, ExpressionThumb, PositionGlyph, unquote} from "./media";
 import {useProjectScan} from "./scan";
+import {labelChoices, rowOf, variablesAt} from "./reach";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -497,7 +498,17 @@ export function PositionField({value, onChange}: {value: string | undefined; onC
 export function LabelField({value, onChange, sceneId}: {value: string | undefined; onChange(value: string | undefined): void; sceneId?: string}) {
   const t = useT(story);
   const scan = useProjectScan(sceneId !== undefined);
-  const labels = sceneId !== undefined ? scan.labels.get(sceneId) ?? [] : (doc?.facts.labels ?? []).map((label) => label.name);
+  const scenes = useProject((state) => state.scenes);
+  // Only labels this line may go to (reach.ts); the line is the one selected or edited.
+  const row = rowOf();
+  const here = doc?.model.blocks[row];
+  const purpose = here?.kind === "command" && here.name === "call" ? "call" : "jump";
+  const open = doc?.path.toLowerCase();
+  const current = scenes.find((item) => Object.values(item.sources).some((source) => source.toLowerCase() === open))?.id;
+  const labels = sceneId !== undefined
+    ? (sceneId === current ? labelChoices(scan, row, purpose, current, false).map((choice) => choice.name)
+      : (scan.labels.get(sceneId) ?? []).filter((name) => (purpose === "call") === (scan.subroutines.get(sceneId) ?? []).some((sub) => sub.name === name)))
+    : labelChoices(scan, row, purpose, current, false).map((choice) => choice.name);
   return (
     <Picker
       value={value}
@@ -542,7 +553,7 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
     setDraft(value ?? "");
   }
   const word = /([A-Za-z_][A-Za-z0-9_.]*)$/u.exec(draft)?.[1] ?? "";
-  const suggestions = focused && !dismissed ? scan.variables.filter((variable) => !word || (variable.name.toLowerCase().startsWith(word.toLowerCase()) && variable.name !== word)).slice(0, 8) : [];
+  const suggestions = focused && !dismissed ? variablesAt(scan, rowOf()).filter((variable) => !word || (variable.name.toLowerCase().startsWith(word.toLowerCase()) && variable.name !== word)).slice(0, 8) : [];
   const commit = (next: string) => {
     if (next.trim() !== (value ?? "")) onChange(next.trim() === "" ? undefined : next.trim());
   };
@@ -615,13 +626,14 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
 }
 
 export function VariableField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
+  const t = useT(story);
   const scan = useProjectScan(true);
   return (
     <Picker
       value={value}
       allowCustom
       onCommit={onChange}
-      options={scan.variables.map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: variable.type, keywords: variable.name}))}
+      options={variablesAt(scan, rowOf()).filter((variable) => variable.kind !== "loop").map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: valueLabel(t, variable.type), keywords: variable.name}))}
     />
   );
 }

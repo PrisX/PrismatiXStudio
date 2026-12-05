@@ -248,8 +248,18 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
 }
 
 function say(state: StageState, speaker: string | null, text: string, voice?: string) {
+  // `[extend]`: the line goes on in the message on screen, with its speaker (an ordinary line when none is shown).
+  const extend = /^\[extend\]/u.test(text);
+  if (extend) text = text.slice("[extend]".length);
   if (state.nvl) {
-    state.nvl.push({speaker, text});
+    const last = state.nvl[state.nvl.length - 1];
+    if (extend && last) last.text += text;
+    else state.nvl.push({speaker, text});
+    return;
+  }
+  if (extend && state.dialogue) {
+    state.dialogue = {...state.dialogue, text: state.dialogue.text + text, ...(voice ? {voice} : {})};
+    state.hudVisible = true;
     return;
   }
   state.dialogue = {speaker, text, voice};

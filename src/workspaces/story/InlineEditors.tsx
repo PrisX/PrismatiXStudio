@@ -565,7 +565,7 @@ export function OptionInline({block, index, editing}: {block: OptionBlock; index
   const t = useT(story);
   const option = block.option;
   const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
-  const {suggestions, picker: basePicker} = useOptionPicker(field);
+  const {suggestions, picker: basePicker} = useOptionPicker(field, index);
   // The target field offers, first, to make the label that does not exist yet ("+ New label 'umbrella'"),
   // except where a new label would have to go inside an [if] or an option's lines: one line says why instead.
   const unavailable = field === "target" && doc ? newLabelUnavailable(doc.model, index) : null;

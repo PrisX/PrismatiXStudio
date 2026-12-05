@@ -38,6 +38,8 @@ import {Avatar, Chip, useSpeakerLook} from "./media";
 import {DraftExtras, LineExtras} from "./LineExtras";
 import {isIdsMarker, isStrayIdsMarker, isTemplateComment} from "@/lib/story/layout";
 import {labelTitleOf} from "@/lib/story/new-label";
+import {labelHead} from "@/lib/story/scope";
+import {shownValue} from "@/lib/story/value";
 
 // Every block kind drawn as one writing column: dialogue shows only its
 // speaker in a narrow gutter; stage commands, sections and choices show as
@@ -357,8 +359,14 @@ const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
         <div className={leftColumn} />
         <span className="inline-flex max-w-[60%] shrink-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 py-px pr-1.5 pl-1 text-cat-flow" title={`*${block.name}`}>
           <Icon className="size-3.5 shrink-0" strokeWidth={2} />
-          {editing?.target.kind !== "label" && <span className="truncate text-sm font-medium">{labelTitleOf(doc?.model.blocks[index - 1]) ?? block.name}</span>}
+          {editing?.target.kind !== "label" && <span className="truncate text-sm font-medium">{labelTitleOf(doc?.model.blocks[index - 1]) ?? labelHead(block.name).name}</span>}
         </span>
+        {/* A subroutine's parameters, each with its default. */}
+        {editing?.target.kind !== "label" && editing?.target.kind !== "raw" && labelHead(block.name).params.map((param) => (
+          <span key={param.name} className="shrink-0 rounded-[5px] border border-cat-flow/25 px-1.5 text-sm text-cat-flow/90">
+            {param.name}<span className="text-faint-foreground"> = {shownValue(param.raw) || "“”"}</span>
+          </span>
+        ))}
         {editing?.target.kind === "label" ? (
           <LabelInline block={block} index={index} editing={editing} />
         ) : editing?.target.kind === "raw" ? (

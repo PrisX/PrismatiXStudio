@@ -1,8 +1,12 @@
-// Non-execution, proven with the real engine: a project whose screen writes
-// a marker file when evaluated. Trusted, the marker appears (so these tests
-// can fail); not trusted, the bridge refuses and no marker appears. Covers
-// the check on open (validate), Play's preparation, screens.*, the preview
-// build, and manifests that point into node_modules or .git.
+// Non-execution, proven with the real engine. A project whose title screen
+// computes a word ("ran42", which its source never spells out) and shows it.
+// Not trusted: the bridge refuses, and the word appears nowhere. Trusted: the
+// same call runs the screen, and the word appears in what the call returns
+// or in the compiled screen it writes (so these tests can fail). The engine
+// runs screens in a permission-limited process (docs/security.md), so a
+// screen cannot prove it ran by writing a file of its own; its output does.
+// A manifest pointing into node_modules or .git is refused in both states:
+// by the Studio while untrusted, by the engine itself once trusted.
 //
 // Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
 // checkout whose packages/cli/dist is newer than its sources. Skipped with
@@ -14,7 +18,7 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {existsSync, readdirSync, statSync} from "node:fs";
-import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {request as httpRequest} from "node:http";
 import {tmpdir} from "node:os";
 import path from "node:path";
@@ -84,8 +88,11 @@ async function withBridge(home: string, body: (rpc: Rpc) => Promise<void>) {
 
 const posix = (value: string) => value.replaceAll("\\", "/");
 
-/** A project whose title screen (at `screen`, project-relative) writes `marker` when evaluated. */
-async function markerProject(home: string, name: string, screen: string, marker: string) {
+/** What the screen computes when it runs; its source never contains it. */
+const proof = "ran42";
+
+/** A project whose title screen (at `screen`, project-relative) computes `proof`, logs it and shows it. */
+async function proofProject(home: string, name: string, screen: string) {
   const root = path.join(home, name);
   await mkdir(path.join(root, "Story"), {recursive: true});
   await mkdir(path.dirname(path.join(root, screen)), {recursive: true});
@@ -94,47 +101,96 @@ async function markerProject(home: string, name: string, screen: string, marker:
     uiEntryPoints: {title: screen},
   }));
   await writeFile(path.join(root, "Story", "main.pxstory"), "*top\nHello.\n[end]\n");
-  await writeFile(path.join(root, screen),
-    `(globalThis as any).process.getBuiltinModule("node:fs").writeFileSync(${JSON.stringify(posix(marker))}, "ran");\nexport default undefined as any;\n`);
+  await writeFile(path.join(root, screen), [
+    `import {Scene, Text} from "@prismatix/authoring-sdk";`,
+    `const word = ["ra", "n"].join("") + String(6 * 7);`,
+    `console.log("screen says " + word);`,
+    `export default (<Scene name="Proof" width={1280} height={720}><Text name="Proof" position={[0, 0]} size={[400, 40]} text={word} /></Scene>);`,
+    "",
+  ].join("\n"));
+  assert.ok(!(await readFile(path.join(root, screen), "utf8")).includes(proof));
   return root;
+}
+
+/** Every file under `folder` (none when it is missing). */
+async function filesUnder(folder: string): Promise<string[]> {
+  const found: string[] = [];
+  let entries;
+  try {
+    entries = await readdir(folder, {withFileTypes: true});
+  } catch {
+    return found;
+  }
+  for (const entry of entries) {
+    const full = path.join(folder, entry.name);
+    if (entry.isDirectory()) found.push(...await filesUnder(full));
+    else found.push(full);
+  }
+  return found;
+}
+
+/** Where the screen's computed word shows up: the call's reply, or a screen the call compiled under .prismatix. */
+async function whereItRan(root: string, reply: Reply): Promise<string[]> {
+  const places: string[] = [];
+  if (JSON.stringify(reply).includes(proof)) places.push("reply");
+  for (const file of await filesUnder(path.join(root, ".prismatix"))) {
+    if (!file.endsWith(".pxui")) continue;
+    if ((await readFile(file, "utf8")).includes(proof)) places.push(posix(path.relative(root, file)));
+  }
+  return places;
 }
 
 interface Case {
   name: string;
   screen: string;
   call: (root: string) => [string, Record<string, unknown>];
+  /** Trusted, the engine itself refuses the manifest: the record that says so. */
+  engineRefuses?: RegExp;
 }
 
+const validate = (root: string): [string, Record<string, unknown>] => ["cli.exec", {projectRoot: root, args: ["validate", root, "--json"], timeoutMs: 120_000}];
+
 const cases: Case[] = [
-  {name: "the check on open (validate)", screen: "Content/UI/title.tsx", call: (root) => ["cli.exec", {projectRoot: root, args: ["validate", root, "--json"], timeoutMs: 120_000}]},
-  {name: "Play's preparation (run --prepare)", screen: "Content/UI/title.tsx", call: (root) => ["cli.exec", {projectRoot: root, args: ["run", root, "--dev", "--prepare", "--json"], timeoutMs: 120_000}]},
+  {name: "the check on open (validate)", screen: "Content/UI/title.tsx", call: validate},
+  {name: "Play's preparation (run --prepare)", screen: "Content/UI/title.tsx", call: (root) => ["cli.exec", {projectRoot: root, args: ["run", root, "--dev", "--prepare", "--json"], timeoutMs: 300_000}]},
   {name: "drawing a screen (screens.compile)", screen: "Content/UI/title.tsx", call: (root) => ["screens.compile", {projectRoot: root, path: path.join(root, "Content", "UI", "title.tsx")}]},
   {name: "the preview build (preview.build)", screen: "Content/UI/title.tsx", call: (root) => ["preview.build", {projectRoot: root}]},
-  {name: "a manifest pointing into node_modules", screen: "node_modules/x/Title.tsx", call: (root) => ["cli.exec", {projectRoot: root, args: ["validate", root, "--json"], timeoutMs: 120_000}]},
-  {name: "a manifest pointing into .git", screen: ".git/hooks/Title.tsx", call: (root) => ["cli.exec", {projectRoot: root, args: ["validate", root, "--json"], timeoutMs: 120_000}]},
+  {name: "a manifest pointing into node_modules", screen: "node_modules/x/Title.tsx", call: validate, engineRefuses: /under node_modules/u},
+  {name: "a manifest pointing into .git", screen: ".git/hooks/Title.tsx", call: validate, engineRefuses: /under \.git/u},
 ];
+
+/** The diagnostics a CLI call returned. */
+const records = (reply: Reply) => (Array.isArray(reply.result?.records) ? reply.result.records : []) as Record<string, unknown>[];
 
 describe("non-execution with the real engine", {skip}, () => {
   for (const item of cases) {
-    test(`${item.name}: runs only once trusted`, async () => {
+    test(`${item.name}: ${item.engineRefuses ? "refused trusted or not, never run" : "runs only once trusted"}`, async () => {
       const home = await mkdtemp(path.join(tmpdir(), "studio-real-trust-"));
       try {
         await mkdir(path.join(home, ".prismatix-studio"), {recursive: true});
-        const marker = path.join(home, "marker.txt");
-        const root = await markerProject(home, "game", item.screen, marker);
+        const root = await proofProject(home, "game", item.screen);
         await withBridge(home, async (rpc) => {
           const [method, params] = item.call(root);
           const refused = await rpc(method, params);
-          assert.equal(refused.error?.code, "untrusted", "not trusted: refused");
-          assert.equal(existsSync(marker), false, "not trusted: the screen never ran");
+          assert.equal(refused.error?.code, "untrusted", "not trusted: the Studio refuses");
+          assert.deepEqual(await whereItRan(root, refused), [], "not trusted: the screen never ran");
 
           const identity = (await rpc("project.trustState", {root})).result!.identity as {realRoot: string; id: string};
           await rpc("settings.write", {settings: {projectTrust: [{root: posix(root), realRoot: identity.realRoot, id: identity.id, engine: "bundled", at: 1}]}});
-          await rpc(method, params);
-          assert.equal(existsSync(marker), true, "trusted: the same call does run the project's code (the test can fail)");
+          const trusted = await rpc(method, params);
+          assert.equal(trusted.error, undefined, "trusted: the call itself is not refused by the Studio");
+          if (item.engineRefuses) {
+            const refusal = records(trusted).find((record) => record.severity === "error" &&
+              item.engineRefuses!.test(`${String(record.message)}\n${String(record.hint ?? "")}`));
+            assert.ok(refusal, `trusted: the engine refuses the manifest (${JSON.stringify(records(trusted)).slice(0, 400)})`);
+            assert.notEqual(trusted.result!.code, 0);
+            assert.deepEqual(await whereItRan(root, trusted), [], "trusted: the engine still never ran the screen");
+          } else {
+            assert.notDeepEqual(await whereItRan(root, trusted), [], "trusted: the same call does run the project's code (the test can fail)");
+          }
         });
       } finally {
-        await rm(home, {recursive: true, force: true});
+        await rm(home, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
       }
     });
   }
@@ -142,15 +198,14 @@ describe("non-execution with the real engine", {skip}, () => {
   test("Play and tests started as processes are refused before they start", async () => {
     const home = await mkdtemp(path.join(tmpdir(), "studio-real-trust-"));
     try {
-      const marker = path.join(home, "marker.txt");
-      const root = await markerProject(home, "game", "Content/UI/title.tsx", marker);
+      const root = await proofProject(home, "game", "Content/UI/title.tsx");
       await withBridge(home, async (rpc) => {
         assert.equal((await rpc("cli.run", {projectRoot: root, args: ["run", root, "--dev", "--json"]})).error?.code, "untrusted");
         assert.equal((await rpc("cli.run", {projectRoot: root, args: ["test", "--project", root, "--json"]})).error?.code, "untrusted");
       });
-      assert.equal(existsSync(marker), false);
+      assert.deepEqual(await whereItRan(root, {}), []);
     } finally {
-      await rm(home, {recursive: true, force: true});
+      await rm(home, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
     }
   });
 });

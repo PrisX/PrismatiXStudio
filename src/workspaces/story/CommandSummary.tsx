@@ -16,6 +16,8 @@ import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, S
 import {doc, revealLabel} from "./controller";
 import {labelTitles} from "@/lib/story/new-label";
 import {Flagged} from "./problems";
+import {readCall} from "@/lib/story/scope";
+import {shownValue} from "@/lib/story/value";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -233,8 +235,29 @@ export function CommandSummary({block}: {block: CommandBlock}) {
         </>
       );
       break;
-    case "jump":
     case "call": {
+      // The subroutine, the values it gets and where its result goes, without the line's syntax.
+      const call = readCall(block.args);
+      body = (
+        <>
+          <Flagged value={call.target} also={call.scene}><TargetChip label={call.target} scene={call.scene} /></Flagged>
+          {call.args.map((arg) => <Chip key={arg.name}><span className="text-faint-foreground">{arg.name}</span>{shownValue(arg.raw)}</Chip>)}
+          {call.result && <><span className="text-faint-foreground">→</span><Chip>{call.result}</Chip></>}
+        </>
+      );
+      return <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{body}</span>;
+    }
+    case "return":
+      // A calculation is written with spaces: shown whole.
+      body = block.args.length > 0 ? <Chip>{shownValue(block.args.map((arg) => (arg.name ? `${arg.name}=${arg.raw}` : arg.raw)).join(" "))}</Chip> : null;
+      return <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{body}</span>;
+    case "for": {
+      const words = block.args.filter((arg) => !arg.name).map((arg) => arg.raw);
+      const at = words.indexOf("in");
+      body = at > 0 ? <><Chip>{words[at - 1]}</Chip><span className="text-faint-foreground">←</span><Chip>{words.slice(at + 1).join(" ")}</Chip></> : <Chip>{words.join(" ")}</Chip>;
+      return <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">{body}</span>;
+    }
+    case "jump": {
       const scene = block.args.find((arg) => arg.name === "scene");
       body = (
         <Flagged value={read("target")} also={scene ? decodeValue(scene.raw) : undefined}>
@@ -251,7 +274,8 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = <span className="truncate text-sm font-medium text-foreground">{read("title")}</span>;
       break;
     case "wait":
-      body = <TimingBar value={read("duration")} tone="bg-cat-flow" />;
+      // Without a time it waits for a click.
+      body = read("duration") ? <TimingBar value={read("duration")} tone="bg-cat-flow" /> : <Chip>{t("c.waitClick")}</Chip>;
       break;
     case "transition":
       body = (
