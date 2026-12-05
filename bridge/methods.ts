@@ -5,6 +5,7 @@ import {existsSync, watch, type FSWatcher} from "node:fs";
 import {copyFile, cp, mkdir, readFile, realpath, rename, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
+import {importAllowed, noteCreate} from "./import-guard.ts";
 import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
@@ -184,12 +185,15 @@ function sdkEntry(projectRoot: string) {
  */
 async function assertCommandAllowed(params: {projectRoot?: string; cwd?: string; args: string[]}) {
   // `create` makes a new folder from the Studio's own engine; it runs no project's code.
-  if (params.args?.[0] === "create" && !params.projectRoot) return;
+  if (params.args?.[0] === "create" && !params.projectRoot) {
+    noteCreate(params.args, params.cwd && path.isAbsolute(params.cwd) ? params.cwd : undefined);
+    return;
+  }
   // `import <format> <source> <project>` converts another engine's scripts and media into files
-  // (Story, characters, a report): it writes the project, it does not load or run its code (no
-  // screens, tests or extensions), and with no projectRoot the Studio's own CLI runs it without
-  // delegating. The project is trusted, or not, when it is opened.
-  if (params.args?.[0] === "import" && !params.projectRoot && ["renpy", "kag"].includes(params.args[1] ?? "")) return;
+  // (Story, characters, a report): it does not load or run the project's code, and with no
+  // projectRoot the Studio's own CLI runs it without delegating. Only into a folder `create` just
+  // made in the same flow (import-guard.ts): an existing project is opened, and trusted, first.
+  if (params.args?.[0] === "import" && !params.projectRoot && importAllowed(params.args, params.cwd && path.isAbsolute(params.cwd) ? params.cwd : undefined)) return;
   await assertProjectCodeAllowed(params.projectRoot ? requireAbsolute(params.projectRoot, "projectRoot") : undefined, {
     cwd: params.cwd && path.isAbsolute(params.cwd) ? params.cwd : undefined,
     args: params.args ?? [],

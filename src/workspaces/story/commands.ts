@@ -23,7 +23,17 @@ function extrasKeysApply(): boolean {
   return surfaceFocused() || document.activeElement?.hasAttribute("data-line-editor") === true || extrasPanelFocused();
 }
 
-/** Enter on the focused block: edit what it holds, or start a line below it. */
+/** Enter on a selected (not edited) line: a new line below it (the ids marker and an empty scene too). */
+export function enterOnSelected() {
+  const blocks = doc?.model.blocks ?? [];
+  if (blocks.length === 0) {
+    newDraftAt(0);
+    return;
+  }
+  newLineBelow();
+}
+
+/** F2 (or a double click) on the focused block: edit what it holds, or start a line below it. */
 export function editFocused() {
   const blocks = doc?.model.blocks ?? [];
   const {focus} = useEditor.getState();
@@ -74,8 +84,10 @@ export function useStoryCommands(active: boolean) {
       base({id: "story.pageDown", title: t("action.nextBlock"), shortcut: "pagedown", hidden: true, enabled: onBlocks, run: () => moveFocus(12)}),
       base({id: "story.first", title: t("action.firstBlock"), icon: ArrowUpToLine, shortcut: "mod+home", enabled: onBlocks, run: () => select(0)}),
       base({id: "story.last", title: t("action.lastBlock"), icon: ArrowDownToLine, shortcut: "mod+end", enabled: onBlocks, run: () => select((doc?.model.blocks.length ?? 1) - 1)}),
-      base({id: "story.edit", title: t("action.edit"), icon: Pencil, shortcut: "enter", enabled: onBlocks, run: editFocused}),
-      base({id: "story.editRaw", title: t("action.editRaw"), icon: Code, shortcut: "f2", enabled: onBlocks, run: () => startEdit(useEditor.getState().focus, {kind: "raw"}, "end")}),
+      // Enter on a selected line writes the next one below it; editing the line is F2, a double click, or typing.
+      base({id: "story.enterBelow", title: t("action.newBelow"), icon: CornerDownLeft, shortcut: "enter", enabled: onBlocks, run: enterOnSelected}),
+      base({id: "story.edit", title: t("action.edit"), icon: Pencil, shortcut: "f2", enabled: onBlocks, run: editFocused}),
+      base({id: "story.editRaw", title: t("action.editRaw"), icon: Code, shortcut: "shift+f2", enabled: onBlocks, run: () => startEdit(useEditor.getState().focus, {kind: "raw"}, "end")}),
       base({id: "story.collapse", title: t("action.exitEdit"), shortcut: "escape", hidden: true, enabled: onBlocks, run: () => useEditor.setState((state) => ({anchor: state.focus}))}),
       base({id: "story.newBelow", title: t("action.newBelow"), icon: CornerDownLeft, shortcut: "mod+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow()}),
       base({id: "story.newAbove", title: t("action.newAbove"), shortcut: "mod+shift+enter", allowInInput: true, enabled: inBlocks, run: () => newLineBelow({above: true})}),

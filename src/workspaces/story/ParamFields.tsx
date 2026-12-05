@@ -12,7 +12,8 @@ import {resourceMatcher} from "@/lib/extensions/patterns";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
-import {formulaValue, shownValue} from "@/lib/story/value";
+import {flipValueKind, formulaValue, numberOrText, shownValue} from "@/lib/story/value";
+import {ValueKindToggle} from "./ValueKind";
 import {hexToRgba, rgbaToHex} from "@/lib/story/picker-keys";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {
@@ -94,7 +95,17 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
       return <ConditionField value={value} onChange={onChange} />;
     case "formula":
       // Text is quoted by itself (lib/story/value.ts): the field shows it without the quotes.
-      return <ConditionField value={shownValue(value)} onChange={(next) => onChange(next === undefined || next === "" ? undefined : formulaValue(next, knownVariables()))} />;
+      return (
+        <span className="flex items-start gap-1">
+          <span className="min-w-0 flex-1">
+            <ConditionField value={shownValue(value)} onChange={(next) => onChange(next === undefined || next === "" ? undefined : formulaValue(next, knownVariables()))} />
+          </span>
+          {/* Digits could be a number or text (an ID like 007): the field says which, one click for the other. */}
+          {value !== undefined && numberOrText(value) && (
+            <ValueKindToggle kind={/^\s*["']/u.test(value) ? "text" : "number"} onFlip={() => onChange(flipValueKind(value))} />
+          )}
+        </span>
+      );
     case "variable":
       return <VariableField value={value} onChange={onChange} />;
     case "text":

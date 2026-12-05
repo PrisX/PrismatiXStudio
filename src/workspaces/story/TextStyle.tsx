@@ -1,5 +1,5 @@
 import {useMemo, useState} from "react";
-import {Bold, Italic, Zap, type LucideIcon} from "lucide-react";
+import {Bold, Italic, Strikethrough, Underline, Zap, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
@@ -137,6 +137,8 @@ export function TextStyleSection({index, sub, text, title, lines}: {
           <div className="flex items-center gap-1">
             <Toggle icon={Bold} label={t("style.bold")} shortcut="Ctrl+B" on={!!style.b} onChange={(on) => apply("b", on)} />
             <Toggle icon={Italic} label={t("style.italic")} shortcut="Ctrl+I" on={!!style.i} onChange={(on) => apply("i", on)} />
+            <Toggle icon={Underline} label={t("style.underline")} shortcut="Ctrl+U" on={!!style.u} onChange={(on) => apply("u", on)} />
+            <Toggle icon={Strikethrough} label={t("style.strike")} on={!!style.s} onChange={(on) => apply("s", on)} />
             <Toggle icon={Zap} label={t("style.nowait")} on={!!style.nowait} onChange={(on) => apply("nowait", on)} />
           </div>
           <Field label={t("style.color")} onReset={style.color ? () => apply("color", undefined) : undefined}>

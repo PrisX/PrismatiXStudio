@@ -42,7 +42,24 @@ export function locateParam(spec: CommandSpec, param: ParamSpec, args: readonly 
   return at >= 0 ? at : writtenAlias(spec, param, args)?.at ?? -1;
 }
 
+/**
+ * Parameters that are the whole rest of the line, as the compiler reads
+ * them: `[while count < 3]`, `[for item in bag]`, `[return price * 2]` (the
+ * SDK's syntax does the same for `[if]`, `[elseif]` and `[chapter]`). Read
+ * as every word joined, written back as written.
+ */
+const wholeLine: Record<string, string> = {while: "condition", for: "loop", return: "value"};
+
+export function isWholeLineParam(command: string, paramName: string): boolean {
+  return wholeLine[command] === paramName;
+}
+
 export function readParam(block: CommandBlock, paramName: string): string | undefined {
+  if (isWholeLineParam(block.name, paramName)) {
+    const named = block.args.find((arg) => arg.name === paramName);
+    if (named) return readStoryParam(block, paramName, undefined);
+    return block.args.filter((arg) => !arg.name).map((arg) => arg.raw).join(" ") || undefined;
+  }
   const spec = commandSpec(block.name);
   const param = paramOf(spec, paramName);
   if (!spec || !param) return readStoryParam(block, paramName, spec);
@@ -54,6 +71,9 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
 
 /** Returns new args with `paramName` set to `value` (or removed when undefined). */
 export function writeParam(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] {
+  // A value written back as it reads keeps the line as the author wrote it (quotes, an older name, spacing).
+  if (readParam(block, paramName) === value) return block.args.map((arg) => ({...arg}));
+  if (isWholeLineParam(block.name, paramName)) return value === undefined || value.trim() === "" ? [] : [{raw: value.trim()}];
   const spec = commandSpec(block.name);
   const param = paramOf(spec, paramName);
   if (!spec || !param) return writeStoryParam(block, paramName, value, spec);
@@ -66,6 +86,7 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
 
 /** Arguments the catalog does not describe (kept and shown as raw); one written under an older name is described. */
 export function unknownArgs(block: CommandBlock): StoryArg[] {
+  if (wholeLine[block.name] !== undefined) return [];
   const spec = commandSpec(block.name);
   const aliases = spec?.params.flatMap((param) => (param.aliases ?? []).map((alias): ParamSpec => ({name: alias, kind: param.kind}))) ?? [];
   return unknownStoryArgs(block, spec && aliases.length > 0 ? {...spec, params: [...spec.params, ...aliases]} : spec);

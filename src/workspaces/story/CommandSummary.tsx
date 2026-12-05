@@ -268,6 +268,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     }
     case "if":
     case "elseif":
+    case "while":
       body = <ConditionText value={read("condition")} />;
       break;
     case "chapter":

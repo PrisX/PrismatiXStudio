@@ -1,4 +1,3 @@
-import {isGeneratedLabel} from "@/lib/story/analyze";
 import {labelHead, mayLeaveScene, namesInScope, reachableLabelRows, subroutines} from "@/lib/story/scope";
 import {doc, useEditor} from "./controller";
 import {inferType, type ProjectScan, type ScannedVariable} from "./scan";
@@ -75,15 +74,9 @@ export function labelChoices(scan: ProjectScan, row: number, purpose: "jump" | "
       choices.push({value: name, name, line: lineOf(index)});
     }
   } else {
-    // Any label may be called; subroutines first, then the rest (not one inside a subroutine).
+    // Only subroutines: calling an ordinary label would make it one, and the story that runs into it or jumps there would break.
     const subs = subroutines(blocks);
     for (const sub of subs) choices.push({value: sub.name, name: sub.name, line: lineOf(sub.row), params: sub.params});
-    blocks.forEach((block, index) => {
-      if (block.kind !== "label" || isGeneratedLabel(block.name)) return;
-      if (subs.some((sub) => index >= sub.row && index <= sub.end)) return;
-      const name = labelHead(block.name).name;
-      choices.push({value: name, name, line: lineOf(index)});
-    });
   }
   if (!takesScene || (purpose === "jump" && !mayLeaveScene(blocks, row))) return choices;
   for (const [id, labels] of scan.labels) {

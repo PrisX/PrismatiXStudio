@@ -7,6 +7,17 @@ import {storySyntaxRevision, storySyntaxSdkVersion} from "./sdk/story-syntax.js"
 
 export const bundledStorySyntax = {version: storySyntaxSdkVersion, revision: storySyntaxRevision} as const;
 
+/**
+ * Whether the engine reads two `[choice]` blocks with nothing but blank
+ * lines, comments or `[id]` lines between them as one menu (Story syntax
+ * revision 4 and before do). While it does, block-mode edits never make two
+ * choices meet that way. The engine's fix bumps storySyntaxRevision; after
+ * `pnpm sync:sdk` brings it in, this turns false and the guard goes away.
+ */
+export function adjacentChoicesMerge(revision: number = bundledStorySyntax.revision): boolean {
+  return revision <= 4;
+}
+
 export type StorySyntaxSkew = "same" | "compatible" | "material" | "unknown";
 
 function parts(version: string): [number, number, number] | undefined {

@@ -40,10 +40,10 @@ test("every text tool writes Story the engine accepts", {skip: !sdkPath && "no A
       applySelectionStyle("下線と取り消し", 3, 7, "s", true).text,
       wrapLink("蒼月のことは知らない。", 0, 2, target.target).text,
       wrapLink("[b]ログ[/b]を開く", 0, 8, "action:backlog.open").text,
-      `@湊「${wrapCondition("ずっと一緒にいたい", 0, 9, conditionText("好感度", ">=", "3", known), "……またね").text}」`,
-      wrapCondition("鍵がある", 0, 4, conditionText("所持品", "has", "古い鍵", known)).text,
-      wrapCondition("名前を呼んだ", 0, 6, conditionText("名前", "==", "湊", known)).text,
-      wrapCondition("初めまして", 0, 5, conditionText("met", "false", "", known)).text,
+      `@湊「${wrapCondition("ずっと一緒にいたい", 0, 9, conditionText("好感度", ">=", "3", known), "……またね")!.text}」`,
+      wrapCondition("鍵がある", 0, 4, conditionText("所持品", "has", "古い鍵", known))!.text,
+      wrapCondition("名前を呼んだ", 0, 6, conditionText("名前", "==", "湊", known))!.text,
+      wrapCondition("初めまして", 0, 5, conditionText("met", "false", "", known))!.text,
       insertClickWait("待って……やっぱり、なんでもない。", 3)!.text,
       setNoWait("行こうか。", true),
       setExtend("と言いかけて、彼は黙った。", true),
@@ -52,7 +52,12 @@ test("every text tool writes Story the engine accepts", {skip: !sdkPath && "no A
       // Backspace after a tool's mark leaves no half of it.
       deleteMarkBefore("[u]底[/u]です", 3)!.text,
       deleteMarkBefore("[if met]a[else]b[/if]", 21)!.text,
+      // Conditional text over a line that already has one: the outer [else] is a boundary (review finding 10).
+      wrapCondition("[if met]a[else]bc[/if]", 8, 18, conditionText("好感度", ">=", "3", known))!.text,
+      wrapCondition("[if met]ab[else]c[/if]", 0, 22, conditionText("好感度", ">=", "3", known))!.text,
     ];
+    // A value with a bracket cannot go inside a line's [if …]: the tool refuses it.
+    assert.equal(wrapCondition("名前を呼んだ", 0, 6, conditionText("名前", "==", "a]b", known)), null);
     const text = ["[var 好感度=0]", "[var 名前=\"\"]", "[var 所持品=[]]", "[var gold=100]", "[var met=false]",
       // What the list and table editors write (lib/story/collections.ts).
       `[var 持ち物=${writeList([itemOf("薬草"), itemOf("2")])}]`, `[var 回数=${writeTable([["会話", itemOf("1")]])}]`,

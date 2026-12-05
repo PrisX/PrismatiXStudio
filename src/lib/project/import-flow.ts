@@ -90,3 +90,33 @@ export function findImported(source: string, stories: ReadonlyMap<string, string
   }
   return null;
 }
+
+/** The one-line explanations a report item can have (messages `import.why.*`). */
+export type ReportReason =
+  | "unresolved" | "unknownLabel" | "unmapped" | "translationMissing" | "translationStructure" | "translationLanguage" | "textEffect"
+  | "dynamic" | "subroutine" | "expression" | "voice" | "layout" | "untranslated" | "approximated" | "unsupported" | "missingAsset";
+
+/**
+ * What a report item means, in one line the interface can say (the
+ * importer's keys, `translation.ja-JP.missing`, `text.nw`, are never shown):
+ * by the key's family, else by its group. `name` fills the message (a
+ * language, a file).
+ */
+export function reportReason(item: Pick<ReportItem, "group" | "what">): {reason: ReportReason; name?: string} {
+  const key = item.what;
+  if (item.group === "missingAssets") return {reason: "missingAsset", name: key};
+  if (item.group === "untranslated") return {reason: "untranslated"};
+  const translation = /^translation\.([^.]+)\.(missing|structure)$/u.exec(key);
+  if (translation) return {reason: translation[2] === "missing" ? "translationMissing" : "translationStructure", name: translation[1]};
+  if (key === "translation.language") return {reason: "translationLanguage"};
+  if (/\.unresolved(?:Target|EffectTarget)?$/u.test(key)) return {reason: "unresolved"};
+  if (/\.unknownLabel$/u.test(key)) return {reason: "unknownLabel"};
+  if (/\.unmapped$/u.test(key) || /\.iconWithoutAsset$/u.test(key)) return {reason: "unmapped"};
+  if (key.startsWith("text.")) return {reason: "textEffect"};
+  if (key.startsWith("dynamic.")) return {reason: "dynamic"};
+  if (key === "jump.subroutine") return {reason: "subroutine"};
+  if (/^(?:eval|select|variable)\./u.test(key)) return {reason: "expression"};
+  if (/^(?:vo|voice)\./u.test(key)) return {reason: "voice"};
+  if (/^(?:show|scene|trans|image|bg|fg|quake|channel)\./u.test(key) || key === "graph" || key === "xchgbgm") return {reason: "layout"};
+  return {reason: item.group === "approximated" ? "approximated" : "unsupported"};
+}

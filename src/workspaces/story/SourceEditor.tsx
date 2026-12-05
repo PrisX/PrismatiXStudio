@@ -8,7 +8,8 @@ import {bracketMatching, foldGutter, foldKeymap, foldService, indentOnInput, ind
 import type {Text} from "@codemirror/state";
 import {parseStoryText} from "@/lib/story/parse";
 import {choiceStructure} from "@/lib/story/flat";
-import {formatStory, setStoryTextFocused, storyIndentationAfter} from "@/lib/story/format";
+import {formatStory, setStoryTextFocused, storyEditedHere, storyIndentationAfter} from "@/lib/story/format";
+import {restoreEndings} from "@/lib/story/line-endings";
 import {getPref} from "@/lib/prefs";
 import type {StoryDocumentModel} from "@/lib/story/model";
 import {highlightSelectionMatches, openSearchPanel, search, searchKeymap} from "@codemirror/search";
@@ -116,11 +117,13 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
 
   useEffect(() => {
     if (!host.current) return;
+    // CodeMirror joins lines with a line feed: the file's own endings go back on, and nothing is written unless the author changed the text.
     const flush = (value: string) => {
       clearTimeout(timer.current);
-      if (value === written.current) return;
-      written.current = value;
-      writeText(value, "source");
+      const next = restoreEndings(written.current, value);
+      if (next === written.current) return;
+      written.current = next;
+      writeText(next, "source");
     };
     const instance = new EditorView({
       parent: host.current,
@@ -169,7 +172,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
             blur: (_, editor) => {
               // Format on save lays the text out now that nobody is typing in it.
               setStoryTextFocused(path, false);
-              if (getPref("formatOnSave") !== false) layOut(editor);
+              if (getPref("formatOnSave") !== false && storyEditedHere(path)) layOut(editor);
               flush(editor.state.doc.toString());
               return false;
             },

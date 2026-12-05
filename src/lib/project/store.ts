@@ -2,7 +2,8 @@ import {create} from "zustand";
 import {app, BridgeError, call, cli, fs, on, project, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
 import {updateSettings} from "@/lib/settings";
 import {getPref, setPref} from "@/lib/prefs";
-import {formatStory, isStoryFormatted, storyTextFocused} from "@/lib/story/format";
+import {formatStory, isStoryFormatted, storyEditedHere, storyTextFocused} from "@/lib/story/format";
+import {takeMovedLines} from "@/lib/story/identity-moves";
 import {recentList, withOpened} from "./recent";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
@@ -644,8 +645,8 @@ async function runSave(path: string) {
   const document = state.documents[path];
   if (!document || document.conflict || document.text === document.saved) return;
   let text = document.text;
-  // A Story is written in `prismatix format`'s layout (Preferences, default on), except while its text is being typed in.
-  if (path.endsWith(".pxstory") && getPref("formatOnSave") !== false && !storyTextFocused(path) && !isStoryFormatted(text)) {
+  // A Story the author edited here is written in `prismatix format`'s layout (Preferences, default on), except while its text is being typed in.
+  if (path.endsWith(".pxstory") && getPref("formatOnSave") !== false && storyEditedHere(path) && !storyTextFocused(path) && !isStoryFormatted(text)) {
     text = formatStory(text);
     patchDocument(path, {text});
   }
@@ -692,6 +693,10 @@ async function runSave(path: string) {
  */
 export async function syncStoryIds(root: string, path: string) {
   selfWrites.set(`${path}.pxids.json`, Date.now());
+  // HOOK(story-identity-moves): the lines moved since the last save (lib/story/identity-moves.ts). The engine's
+  // synchronizeStoryIdentityMap takes no move mapping yet, so they are dropped here; pass them to story.syncIds
+  // once it does, and moved options keep their save identities.
+  takeMovedLines(path);
   try {
     const result = await story.syncIds(root, path);
     if (result?.status === "updated") notifyIdsSynced(root, path);

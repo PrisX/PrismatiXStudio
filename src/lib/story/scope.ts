@@ -3,6 +3,7 @@ import {decodeValue} from "./args.ts";
 import {isGeneratedLabel} from "./analyze.ts";
 import {readParam} from "./edit.ts";
 import type {StoryBlock} from "./model.ts";
+import {choiceStructure} from "./flat.ts";
 
 // Where a name is in reach, by position in a scene, the way the compiler
 // decides it (docs/story-reference.md, "Subroutines" and "Lists and tables"):
@@ -10,7 +11,8 @@ import type {StoryBlock} from "./model.ts";
 // - A label with `name=default` pairs is a subroutine, and so is one a
 //   `[call]` in the scene names, or one whose lines hold a `[local]` or a
 //   `[return value]`. Its lines run from the label to its first `[return]`
-//   outside an `[if]` or loop; labels before that are inside it.
+//   outside an `[if]`, a loop and an option's lines; labels before that are
+//   inside it.
 // - A subroutine's parameters and `[local]`s are in reach only inside it
 //   (a `[local]` from its line on); a `[for x in L]` loop's `x` only inside
 //   the loop.
@@ -154,13 +156,18 @@ export function subroutines(blocks: readonly StoryBlock[]): Subroutine[] {
       if (item.kind === "command" && (item.name === "local" || (item.name === "return" && item.args.length > 0))) own = true;
     }
     if (head.params.length === 0 && !called.has(head.name) && !own) continue;
-    // Its lines: to the first [return] outside an [if] or loop.
+    // Its lines: to the first [return] outside an [if], a loop and an option's lines (one there runs only when the option is picked).
     let depth = 0;
     let end = blocks.length - 1;
     let returns = false;
+    const branches = choiceStructure(blocks).owner;
     for (let at = row + 1; at < blocks.length; at += 1) {
       const item = blocks[at]!;
       if (item.kind !== "command") continue;
+      if ((branches[at] ?? -1) >= 0) {
+        if (item.name === "return" && item.args.length > 0) returns = true;
+        continue;
+      }
       if (item.name === "if" || item.name === "while" || item.name === "for") depth += 1;
       else if (item.name === "endif" || item.name === "endwhile" || item.name === "endfor") depth = Math.max(0, depth - 1);
       else if (item.name === "return") {

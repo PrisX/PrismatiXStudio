@@ -107,6 +107,7 @@ export const storyKeymap: KeyGroup[] = [
   {
     title: {zh: "選取與區塊", en: "Selection and blocks"},
     items: [
+      {keys: ["enter"], label: {zh: "選取區塊時：在下方新增一句（編輯這一句用 F2、雙擊或直接打字）", en: "With a block selected: add a line below (edit it with F2, a double click or by typing)"}},
       {keys: ["/"], label: {zh: "選取區塊時：在下方新增一句並開啟插入選單", en: "With a block selected: add a line below and open the insert menu"}},
       {keys: ["@"], label: {zh: "選取區塊時：在下方新增一句並選說話者", en: "With a block selected: add a line below and pick its speaker"}},
       {keys: ["delete"], label: {zh: "場景列表中：刪除選到的場景（會先確認，可復原）", en: "In the scene list: delete the focused scene (asks first; undoable)"}},

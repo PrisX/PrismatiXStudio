@@ -95,3 +95,18 @@ test("a list's and a table's starting items are read and written without the aut
   assert.equal(writeTable([["ルート", itemOf("葵")]]), "{\"ルート\": \"葵\"}");
   assert.equal(listItems("[[1]]"), null);
 });
+
+// Review finding 7: a [return] in an option's lines runs only when that option is picked; the subroutine goes on after the choice.
+test("a [return] inside an option's lines does not end the subroutine", () => {
+  const blocks = parseStoryText([
+    "*start", "[call 値段 n=1 -> 結果]", "[end]",
+    "*値段 n=1", "[local t=0]",
+    "[choice]", "- 早く", "  [return n]", "- 続ける", "[endchoice]",
+    "*値段の続き", "[return n + t]", "",
+  ].join("\n")).blocks;
+  const sub = subroutines(blocks).find((item) => item.name === "値段")!;
+  const last = blocks.findIndex((block) => block.lines[0] === "[return n + t]");
+  assert.equal(sub.end, last, "it ends at the [return] outside the choice");
+  const inner = blocks.findIndex((block) => block.lines[0] === "*値段の続き");
+  assert.equal(subroutineAt(blocks, inner)?.name, "値段", "a label after the choice is still inside it");
+});

@@ -49,7 +49,10 @@ export function indentOfLine(line: string | undefined): string {
  */
 export function proseToLines(text: string, indent = ""): string[] {
   const parts = text.split("\n");
-  return parts.map((part, index) => `${indent}${escapeOptionText(part)}${index < parts.length - 1 ? "\\" : ""}`);
+  // A continued line is written as typed, at the left edge: the engine this Studio runs on shows a continuation
+  // line's indentation and a "-- " as written, and never reads it as an option. When the engine trims and unescapes
+  // continuation lines like first lines, they can take the indentation and the escape too (see placeRow, shownProse).
+  return parts.map((part, index) => `${index === 0 ? `${indent}${escapeOptionText(part)}` : part}${index < parts.length - 1 ? "\\" : ""}`);
 }
 
 /** For each displayed line of a speaker block: its first and last line index in `block.lines`. */

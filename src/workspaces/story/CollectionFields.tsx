@@ -4,7 +4,8 @@ import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {withChanges} from "@/lib/story/parse";
 import type {CommandBlock} from "@/lib/story/model";
-import {itemOf, listItems, tableEntries, writeList, writeTable} from "@/lib/story/collections";
+import {itemKind, itemOf, listItems, tableEntries, writeList, writeTable} from "@/lib/story/collections";
+import {ValueKindToggle} from "./ValueKind";
 import {Field, TextInput} from "@/components/studio/fields";
 import {commitBlock} from "./controller";
 import {rowOf, variablesAt} from "./reach";
@@ -19,8 +20,28 @@ export function CollectionDefault({raw, onChange}: {raw: string; onChange(raw: s
   const t = useT(story);
   const [adding, setAdding] = useState("");
   const [value, setValue] = useState("");
+  // The 文字 / 數字 switch for what is being typed (null: decided by what it reads as).
+  const [as, setAs] = useState<"text" | "number" | undefined>(undefined);
+  const enter = (add: () => void) => (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    add();
+  };
   const list = raw.trim().startsWith("[") ? listItems(raw) : null;
   const table = raw.trim().startsWith("{") ? tableEntries(raw) : null;
+  const addItem = () => {
+    if (!list || !adding.trim()) return;
+    onChange(writeList([...list, itemOf(adding, as)]));
+    setAdding("");
+    setAs(undefined);
+  };
+  const addEntry = () => {
+    if (!table || !adding.trim()) return;
+    onChange(writeTable([...table.filter(([key]) => key !== adding.trim()), [adding.trim(), itemOf(value || "0", as)]]));
+    setAdding("");
+    setValue("");
+    setAs(undefined);
+  };
   if (list) {
     return (
       <Field label={t("list.items")} stacked>
@@ -36,11 +57,10 @@ export function CollectionDefault({raw, onChange}: {raw: string; onChange(raw: s
           ))}
           <form className="flex min-w-32 flex-1 items-center gap-1" onSubmit={(event) => {
             event.preventDefault();
-            if (!adding.trim()) return;
-            onChange(writeList([...list, itemOf(adding)]));
-            setAdding("");
+            addItem();
           }}>
-            <TextInput value={adding} live onCommit={setAdding} placeholder={t("list.add")} aria-label={t("list.add")} />
+            <TextInput value={adding} live onCommit={setAdding} onKeyDown={enter(addItem)} placeholder={t("list.add")} aria-label={t("list.add")} />
+            {itemKind(adding, as) && <ValueKindToggle kind={itemKind(adding, as)!} onFlip={() => setAs(itemKind(adding, as) === "number" ? "text" : "number")} />}
             <button type="submit" aria-label={t("list.add")} title={t("list.add")} className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
               <Plus className="size-3.5" strokeWidth={1.75} />
             </button>
@@ -66,13 +86,11 @@ export function CollectionDefault({raw, onChange}: {raw: string; onChange(raw: s
           ))}
           <form className="flex items-center gap-1" onSubmit={(event) => {
             event.preventDefault();
-            if (!adding.trim()) return;
-            onChange(writeTable([...table.filter(([key]) => key !== adding.trim()), [adding.trim(), itemOf(value || "0")]]));
-            setAdding("");
-            setValue("");
+            addEntry();
           }}>
-            <TextInput value={adding} live onCommit={setAdding} placeholder={t("table.key")} aria-label={t("table.key")} />
-            <TextInput value={value} live onCommit={setValue} placeholder="0" aria-label={t("table.value")} />
+            <TextInput value={adding} live onCommit={setAdding} onKeyDown={enter(addEntry)} placeholder={t("table.key")} aria-label={t("table.key")} />
+            <TextInput value={value} live onCommit={setValue} onKeyDown={enter(addEntry)} placeholder="0" aria-label={t("table.value")} />
+            {itemKind(value, as) && <ValueKindToggle kind={itemKind(value, as)!} onFlip={() => setAs(itemKind(value, as) === "number" ? "text" : "number")} />}
             <button type="submit" aria-label={t("list.add")} title={t("list.add")} className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
               <Plus className="size-3.5" strokeWidth={1.75} />
             </button>

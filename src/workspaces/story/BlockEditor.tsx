@@ -1,5 +1,5 @@
 import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
-import {AtSign} from "lucide-react";
+import {ArrowDown, ArrowUp, AtSign} from "lucide-react";
 import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {useHintFolded} from "./WriteHint";
 import {SceneSwitcher, type SceneSwitch} from "./SceneSwitcher";
@@ -46,7 +46,7 @@ import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} f
 import {VirtualList} from "@/components/studio/virtual-list";
 import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {
-  bindDoc, characterResolver, copySelection, formatScene, hiddenRows, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
+  bindDoc, canMoveToOption, characterResolver, copySelection, moveSelectionToOption, formatScene, hiddenRows, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
   pasteFromClipboard, pasteText, placeOpenedScene, redo, rememberPlace, revealLine, rightIsShown, scopeSpeakerAt, selectionText, setMode,
   setSurface, startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
@@ -612,8 +612,8 @@ function BlockContextMenu() {
   };
   return (
     <ContextMenuContent className="glass-strong w-60 border-white/10">
-      {item(t("action.edit"), "enter", editFocused, PenLine)}
-      {item(t("action.editRaw"), "f2", () => startEdit(useEditor.getState().focus, {kind: "raw"}), Code)}
+      {item(t("action.edit"), "f2", editFocused, PenLine)}
+      {item(t("action.editRaw"), "shift+f2", () => startEdit(useEditor.getState().focus, {kind: "raw"}), Code)}
       <ContextMenuSeparator />
       {item(t("action.newBelow"), "mod+enter", () => newLineBelow(), Plus)}
       {item(t("action.newAbove"), "mod+shift+enter", () => newLineBelow({above: true}))}
@@ -623,6 +623,9 @@ function BlockContextMenu() {
       {item(t("action.cut"), "mod+x", () => copySelection(true))}
       {item(t("action.paste"), "mod+v", () => void pasteFromClipboard())}
       {item(t("action.duplicate"), "mod+d", duplicateSelection, CopyPlus)}
+      {(canMoveToOption(-1) || canMoveToOption(1)) && <ContextMenuSeparator />}
+      {canMoveToOption(-1) && item(t("choice.moveToPrevious"), "", () => moveSelectionToOption(-1), ArrowUp)}
+      {canMoveToOption(1) && item(t("choice.moveToNext"), "", () => moveSelectionToOption(1), ArrowDown)}
       {item(t("action.toggleComment"), "mod+/", toggleCommentSelection, MessageSquareQuote)}
       <ContextMenuSeparator />
       {mergeHere && item(mergeHere.label, undefined, mergeHere.run, Merge)}

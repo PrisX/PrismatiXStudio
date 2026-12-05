@@ -5,6 +5,7 @@ import {shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {fs} from "@/lib/host/bridge";
 import {t, useLocale} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
+import {clearStoryEdits} from "@/lib/story/format";
 import {StepStack, TextStack, type TextChange} from "./history-store";
 import type {RecentEdit} from "./undo-elsewhere";
 import {basename, missingFiles, onDocumentWrite, onExternalChange, useProject} from "./store";
@@ -253,7 +254,10 @@ onExternalChange((path) => {
 });
 
 useProject.subscribe((state, previous) => {
-  if (state.root !== previous.root) clearHistory();
+  if (state.root !== previous.root) {
+    clearHistory();
+    clearStoryEdits();
+  }
 });
 
 if (typeof window !== "undefined") {

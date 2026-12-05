@@ -58,8 +58,15 @@ export function balancedSelection(text: string, start: number, end: number): [nu
     const inside = tokens.filter((token) => token.start >= start && token.end <= end);
     const open: Extract<MarkupToken, {type: "tag"}>[] = [];
     let strayClose: MarkupToken | undefined;
+    let strayElse: MarkupToken | undefined;
     for (const token of inside) {
-      if (token.type !== "tag" || !closingTags.has(token.name)) continue;
+      if (token.type !== "tag") continue;
+      // An [else] of an [if] that opens before the selection splits it: the selection stays on its own side.
+      if (token.name === "else" && !token.close && !open.some((item) => item.name === "if")) {
+        strayElse ??= token;
+        continue;
+      }
+      if (!closingTags.has(token.name)) continue;
       if (!token.close) open.push(token);
       else {
         const at = open.map((item) => item.name).lastIndexOf(token.name);
@@ -67,7 +74,10 @@ export function balancedSelection(text: string, start: number, end: number): [nu
         else strayClose ??= token;
       }
     }
-    if (strayClose) {
+    if (strayElse && (!strayClose || strayElse.start < strayClose.start)) {
+      end = strayElse.start;
+      changed = true;
+    } else if (strayClose) {
       start = strayClose.end;
       changed = true;
     } else if (open.length > 0) {
@@ -92,8 +102,17 @@ export function wrapLink(text: string, start: number, end: number, target: strin
   return wrapSelection(text, start, end, `[link=${target}]`, "[/link]");
 }
 
-/** The selected text shown only while `condition` holds, and `otherwise` (typed text) when it does not. */
-export function wrapCondition(text: string, start: number, end: number, condition: string, otherwise = ""): {text: string; start: number; end: number} {
+/**
+ * Whether a condition can go inside a line's `[if …]`: a `[` or `]` in it
+ * (text in quotes too) would end the tag early, so the tool says so instead.
+ */
+export function conditionFits(condition: string): boolean {
+  return condition.trim() !== "" && !/[[\]]/u.test(condition);
+}
+
+/** The selected text shown only while `condition` holds, and `otherwise` (typed text) when it does not; null when the condition cannot go in a line (conditionFits). */
+export function wrapCondition(text: string, start: number, end: number, condition: string, otherwise = ""): {text: string; start: number; end: number} | null {
+  if (!conditionFits(condition)) return null;
   const rest = otherwise.trim() === "" ? "" : `[else]${literalText(otherwise)}`;
   return wrapSelection(text, start, end, `[if ${condition.trim()}]`, `${rest}[/if]`);
 }

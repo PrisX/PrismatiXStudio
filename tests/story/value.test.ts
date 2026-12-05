@@ -51,3 +51,30 @@ test("the compiler's labels are never the author's", () => {
   const facts = analyzeStory(parseStoryText("*start\n[choice]\n- A\n  a\n[endchoice]\n*pxchoice.x\n*撐傘\n"));
   assert.deepEqual(facts.labels.map((label) => label.name), ["start", "撐傘"]);
 });
+
+// Review finding 11: forms never change a typed value silently.
+test("full-width digits and digit groups are numbers; digits with a leading 0 stay text, and the field can say so", async () => {
+  const {itemKind, itemOf, writeList} = await import("../../src/lib/story/collections.ts");
+  const {flipValueKind, numberOrText, typedNumber, valueKind} = await import("../../src/lib/story/value.ts");
+  assert.equal(formulaValue("１０", variables), "10", "an input method's digits");
+  assert.equal(formulaValue("－３．５", variables), "-3.5");
+  assert.equal(formulaValue("1,000", variables), "1000");
+  assert.equal(formulaValue("007", variables), "\"007\"", "an ID keeps its zeros");
+  assert.equal(formulaValue("0", variables), "0");
+  assert.equal(formulaValue("0.25", variables), "0.25");
+  assert.equal(formulaValue("１０個", variables), "\"１０個\"", "not a number: text as typed");
+  assert.equal(typedNumber("1,00"), null);
+  assert.equal(valueKind("007", variables), "text");
+  assert.equal(valueKind("１０", variables), "number");
+  assert.equal(valueKind("gold", variables), "other");
+  assert.ok(numberOrText("\"007\"") && numberOrText("10") && !numberOrText("\"Aoi\""));
+  assert.equal(flipValueKind("\"007\""), "7");
+  assert.equal(flipValueKind("10"), "\"10\"");
+  // List items: the same decisions, and the 文字 / 數字 switch overrides them.
+  assert.equal(writeList(["薬草", itemOf("007"), itemOf("１０"), itemOf("1,000")]), "[\"薬草\", \"007\", 10, 1000]");
+  assert.equal(itemKind("007"), "text");
+  assert.equal(itemKind("007", "number"), "number");
+  assert.equal(itemOf("007", "number"), 7);
+  assert.equal(itemOf("10", "text"), "10");
+  assert.equal(itemKind("薬草"), null, "plain text needs no switch");
+});

@@ -22,3 +22,22 @@ export function setStoryTextFocused(path: string, focused: boolean) {
 export function storyTextFocused(path: string): boolean {
   return typing.has(path);
 }
+
+// Format on save lays out only the Stories the author edited in this session
+// (in the block editor or as text): a file another tool or a refactor
+// rewrote, or one only opened, keeps its layout.
+const edited = new Set<string>();
+
+/** The author changed `path` in the Story editor. */
+export function noteStoryEdited(path: string) {
+  edited.add(path);
+}
+
+export function storyEditedHere(path: string): boolean {
+  return edited.has(path);
+}
+
+/** Forgets the session's edits (a project closed, a test starting). */
+export function clearStoryEdits() {
+  edited.clear();
+}

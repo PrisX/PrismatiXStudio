@@ -4,7 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {
-  conditionOps, conditionText, insertClickWait, insertMark, linkActions, linkTarget, valueMark,
+  conditionFits, conditionOps, conditionText, insertClickWait, insertMark, linkActions, linkTarget, valueMark,
   type CalcOp, type ConditionOp, type LinkKind,
 } from "@/lib/story/inline-tools";
 import {canWaitAt, lineFlow, setExtend, setNoWait} from "@/lib/story/markup";
@@ -122,8 +122,11 @@ export function ConditionForm({row, onApply}: {row: number; onApply(condition: s
   const [otherwise, setOtherwise] = useState("");
   const current = op && ops.includes(op) ? op : ops[0]!;
   const needsValue = current !== "true" && current !== "false";
-  const ready = chosen !== null && (!needsValue || value.trim() !== "");
   const known = new Set(variables.map((variable) => variable.name));
+  const written = chosen !== null && (!needsValue || value.trim() !== "") ? conditionText(chosen.name, current, value, known) : null;
+  // A [ or ] in the value would end the line's [if …] early.
+  const fits = written === null || conditionFits(written);
+  const ready = written !== null && fits;
   const opLabel = (item: ConditionOp) => (["true", "false", "has", "lacks"].includes(item) ? t(`markup.op.${item}` as StoryKey)
     : ({"==": "=", "!=": "≠", ">=": "≥", "<=": "≤"} as Record<string, string>)[item] ?? item);
   return (
@@ -131,7 +134,7 @@ export function ConditionForm({row, onApply}: {row: number; onApply(condition: s
       className="w-72 space-y-2 p-1"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onApply(conditionText(chosen.name, current, value, known), otherwise);
+        if (ready) onApply(written, otherwise);
       }}
     >
       <p className="px-1 text-sm text-muted-foreground">{t("markup.condWhen")}</p>
@@ -158,6 +161,7 @@ export function ConditionForm({row, onApply}: {row: number; onApply(condition: s
           )}
         </div>
       )}
+      {!fits && <p className="px-1 text-sm text-warning">{t("markup.condBracket")}</p>}
       <input value={otherwise} onChange={(event) => setOtherwise(event.target.value)} placeholder={`${t("markup.condElse")}（${t("markup.condElseEmpty")}）`} className={field} />
       <div className="flex justify-end">
         <button type="submit" disabled={!ready} className={primary}>{t("markup.apply")}</button>

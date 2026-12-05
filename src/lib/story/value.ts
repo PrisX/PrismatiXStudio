@@ -21,12 +21,64 @@ export function calculationFunctions(): Set<string> {
 }
 
 /**
+ * A typed number in the half-width form the language reads: full-width
+ * digits, signs and points (an input method's `１０`, `－３．５`) and digit
+ * groups (`1,000`) become `10`, `-3.5`, `1000`. Null when it is no number, or
+ * when it starts with a 0 followed by more digits (`007`, `0912`: an ID or a
+ * phone number, kept as text).
+ */
+export function typedNumber(typed: string): string | null {
+  const value = typed.trim()
+    .replace(/[０-９]/gu, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xFF10 + 48))
+    .replace(/[－−‐‑‒–]/gu, "-")
+    .replace(/＋/gu, "+")
+    .replace(/[．]/gu, ".")
+    .replace(/[，]/gu, ",");
+  const grouped = /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/u.test(value) ? value.replace(/,/gu, "") : value;
+  if (!/^[-+]?\d+(?:\.\d+)?$/u.test(grouped)) return null;
+  if (/^[-+]?0\d/u.test(grouped)) return null;
+  return grouped.replace(/^\+/u, "");
+}
+
+/** How a typed value will be written: a number, text (quoted), or as typed (a variable, a calculation, true/false, a list). */
+export type ValueKind = "number" | "text" | "other";
+
+/** What formulaValue makes of `typed`, for the field to show (文字 / 數字). */
+export function valueKind(typed: string, variables: ReadonlySet<string>, functions: ReadonlySet<string> = calculationFunctions()): ValueKind {
+  const written = formulaValue(typed, variables, functions);
+  if (/^-?\d+(?:\.\d+)?$/u.test(written)) return "number";
+  return quoted.test(written) && !quoted.test(typed.trim()) ? "text" : quoted.test(typed.trim()) ? "text" : "other";
+}
+
+/** Whether `typed` could be read either way (digits): the field offers the other one. */
+export function numberOrText(typed: string): boolean {
+  const value = shownValue(typed.trim()) ?? "";
+  return /^[-+]?[\d０-９][\d０-９,.，．]*$/u.test(value.replace(/^[－−]/u, "-"));
+}
+
+/** `typed` written as the other kind: a number as text, digits in text as a number (when they read as one). */
+export function flipValueKind(written: string): string {
+  const value = written.trim();
+  if (quoted.test(value)) {
+    const inner = shownValue(value) ?? "";
+    const number = typedNumber(inner) ?? (/^[-+]?\d+(?:\.\d+)?$/u.test(inner) ? String(Number(inner)) : null);
+    return number ?? value;
+  }
+  return JSON.stringify(value);
+}
+
+/**
  * What to write for a typed value: as typed when it is already a value or a
- * calculation over `variables` (and functions), quoted text otherwise.
+ * calculation over `variables` (and functions), quoted text otherwise. A
+ * number typed with full-width digits or digit groups is written half-width;
+ * digits with a leading 0 stay text.
  */
 export function formulaValue(typed: string, variables: ReadonlySet<string>, functions: ReadonlySet<string> = calculationFunctions()): string {
   const value = typed.trim();
   if (value === "") return "\"\"";
+  const number = typedNumber(value);
+  if (number !== null) return number;
+  if (/^[-+]?\d+(?:\.\d+)?$/u.test(value)) return JSON.stringify(value);
   if (quoted.test(value) || literal.test(value)) return value;
   if ((value.startsWith("[") && value.endsWith("]")) || (value.startsWith("{") && value.endsWith("}"))) return value;
   // A calculation: every name is a variable or a function, and the rest is operators, numbers and quoted text.

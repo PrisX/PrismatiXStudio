@@ -7,10 +7,11 @@ import {fs} from "@/lib/host/bridge";
 import {isTauri, pickFolder} from "@/lib/host/native";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
+import {revealWhenOpened} from "@/lib/story/reveal-on-open";
 import {useNav} from "@/lib/nav";
 import {getPref, setPref} from "@/lib/prefs";
 import {createArgs, folderNameFor, projectIdFor} from "@/lib/project/create-flow";
-import {findImported, importArgs, importFormatOf, readImportReport, type ImportFormat, type ImportReport, type ReportGroup, type ReportItem} from "@/lib/project/import-flow";
+import {findImported, importArgs, importFormatOf, readImportReport, reportReason, type ImportFormat, type ImportReport, type ReportGroup, type ReportItem} from "@/lib/project/import-flow";
 import {useTasks} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -104,6 +105,8 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
   const openAt = async (at?: {path: string; line: number}) => {
     try {
       onOpenChange(false);
+      // Registered before the project opens: the scene lands on the line once it is shown, after the question about its code too.
+      if (at) revealWhenOpened(at.path, at.line);
       if (!(await openProject(folder))) return;
       if (at) useNav.getState().show({workspace: "story", path: at.path, line: at.line});
     } catch (error) {
@@ -176,16 +179,23 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
 
 function ReportRow({item, where, onOpen}: {item: ReportItem; where: {path: string; line: number} | null; onOpen(place: {path: string; line: number}): void}) {
   const t = useT(common);
+  // What happened, in one line (the importer's own key only on hover).
+  const {reason, name} = reportReason(item);
+  const why = t(`import.why.${reason}`, {name: name ?? ""});
   return (
     <button
       type="button"
       disabled={!where}
+      title={item.what}
       onClick={() => where && onOpen(where)}
       className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-white/[0.05] disabled:cursor-default disabled:hover:bg-transparent"
     >
-      <span className="min-w-0 flex-1 truncate text-foreground">{item.preview ?? item.what}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-foreground">{item.preview ?? why}</span>
+        {item.preview && <span className="block truncate text-xs text-muted-foreground">{why}</span>}
+      </span>
       {item.source && <span className="shrink-0 text-xs text-faint-foreground">{item.source}</span>}
-      {where && <span className="shrink-0 text-xs text-blue">{t("import.goto")}</span>}
+      <span className={cn("shrink-0 text-xs", where ? "text-blue" : "text-faint-foreground")}>{t(where ? "import.goto" : "import.noPlace")}</span>
     </button>
   );
 }

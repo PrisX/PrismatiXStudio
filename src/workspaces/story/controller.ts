@@ -1,12 +1,13 @@
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
 import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {
-  branchEnd, branchToLabel, branchToLabelBlock as branchToLabelCheck, deleteUnits, labelToBranchBlock as labelToBranchCheck, depthBefore, duplicateUnits, indentAtDepth, insertionPoint, keepsChoices, labelToBranch, moveUnits,
-  newOptionRow, pasteRows, placeRow, reread, widenToUnits, type RowsEdit,
+  branchEnd, branchToLabel, branchToLabelBlock as branchToLabelCheck, deleteUnits, labelToBranchBlock as labelToBranchCheck, depthBefore, duplicateUnits, indentAtDepth, insertionPoint, labelToBranch, moveUnits, moveUnitsToOption, neighbourOption,
+  newOptionRow, pasteRows, placeRow, widenToUnits, type RowsEdit,
 } from "@/lib/story/choice-edit";
 import {isUnwrittenOption} from "@/lib/story/option-exit";
+import {closingLineAt, settleRowsEdit, storyShape, wholeBlockDelete, type EditKind, type RowsRefusal} from "@/lib/story/edit-guard";
 import {
-  blockOfLine, initialBlock, isPassiveRow, navPinned, panelsKey, placeAnchor, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
+  blockOfLine, idsMarkerIndex, initialBlock, isPassiveRow, navPinned, panelsKey, placeAnchor, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
   type PanelChoice, type SavedPlace, type SizeClass,
 } from "@/lib/story/layout";
 import {create} from "zustand";
@@ -14,6 +15,7 @@ import {toast} from "sonner";
 import {t as translate} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {registerPendingEdits, useProject} from "@/lib/project/store";
+import {loadTexts} from "@/lib/project/load-texts";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
@@ -33,8 +35,11 @@ import {formatArgs} from "@/lib/story/args";
 import {formatChoiceOption, optionLine, unescapeOptionText, withChanges} from "@/lib/story/parse";
 import {findCharacter} from "@/components/stage/StageView";
 import {useActiveLine} from "./active-line";
-import {formatStory} from "@/lib/story/format";
+import {formatStory, noteStoryEdited} from "@/lib/story/format";
+import {takeRevealOnOpen} from "@/lib/story/reveal-on-open";
+import {noteMovedLines} from "@/lib/story/identity-moves";
 import {formulaValue} from "@/lib/story/value";
+import {labelHead} from "@/lib/story/scope";
 import {formatOpenStory} from "./SourceEditor";
 
 // The Story editor's state (selection, what is being edited, the line being
@@ -233,6 +238,7 @@ function write(nextBlocks: readonly StoryBlock[], group?: string): boolean {
   const text = serializeBlocks(doc.model, nextBlocks);
   const path = doc.path;
   if (!writeWithHistory(path, text, {group, state: selectionState()})) return false;
+  noteStoryEdited(path);
   bindDoc(path, text);
   return true;
 }
@@ -485,7 +491,8 @@ export function unitText(block: StoryBlock, sub?: number): string {
 
 /** Prose as the player sees it: `-- a` (text starting with "- ", escaped) shows `- a`. */
 export function shownProse(text: string): string {
-  return text.split("\n").map(unescapeOptionText).join("\n");
+  // Only a first line's "-- " is an escape: the engine shows a continuation line as written (see proseToLines).
+  return text.split("\n").map((line, at) => (at === 0 ? unescapeOptionText(line) : line)).join("\n");
 }
 
 /**
@@ -546,9 +553,20 @@ export function setParam(index: number, param: string, value: string | undefined
   if (kind?.type === "formula" && value !== undefined && value.trim() !== "") {
     const variables = new Set<string>(doc?.facts.variables.map((variable) => variable.name) ?? []);
     for (const item of blocks()) if (item.kind === "command" && (item.name === "local" || item.name === "var")) for (const arg of item.args) if (arg.name) variables.add(arg.name);
+    // A subroutine's parameters and a loop's item are names too ([return price * 2]).
+    for (const item of blocks()) {
+      if (item.kind === "label") for (const param of labelHead(item.name).params) variables.add(param.name);
+      if (item.kind === "command" && item.name === "for") {
+        const word = item.args.find((arg) => !arg.name)?.raw;
+        if (word) variables.add(word);
+      }
+    }
     value = formulaValue(value, variables);
   }
-  return commitBlock(index, withChanges(block, {args: writeParam(block, param, value)}), group ?? `param:${index}:${param}`);
+  const args = writeParam(block, param, value);
+  // The same arguments: the line stays as written (its spacing, its quotes).
+  if (JSON.stringify(args) === JSON.stringify(block.args)) return true;
+  return commitBlock(index, withChanges(block, {args}), group ?? `param:${index}:${param}`);
 }
 
 export function currentCommand(index: number): CommandBlock | undefined {
@@ -1408,7 +1426,8 @@ export function boundStory(): {path: string; text: string} | null {
 let unfinished: {index: number; edit: number; lines: string[]} | null = null;
 
 function needsParams(name: string): boolean {
-  if (name === "var" || name === "set" || name === "if") return true;
+  // A [call] or [jump] with nowhere to go is no line either (Escape on its picker leaves nothing behind).
+  if (name === "var" || name === "set" || name === "if" || name === "call" || name === "jump") return true;
   return commandSpec(name)?.params.some((param) => param.required) ?? false;
 }
 
@@ -1539,54 +1558,164 @@ export function unitRange(): [number, number] {
   return units ? [units.first, units.last] : [first, last];
 }
 
-/** Writes a rows edit when the story still reads as the same choices afterwards; a note otherwise. */
-function writeRows(edit: RowsEdit | null, group?: string): RowsEdit | null {
-  if (!edit || !doc) return null;
-  const after = reread(doc.model, edit.blocks);
-  if (!keepsChoices(blocks(), after)) {
-    toast(translate(story, "choice.cannotMove"));
-    return null;
+/** Says in one line why a block-mode edit was not made. */
+function refusalNote(reason: RowsRefusal) {
+  if (reason === "nothing") return;
+  if (reason === "unclosed") {
+    const line = closingLineAt(blocks(), useEditor.getState().focus);
+    toast(translate(story, "guard.unclosed"), line ? {action: {label: translate(story, "guard.closeHere", {line: line.trim()}), onClick: () => closeOpenBlockHere()}} : undefined);
+    return;
   }
-  return write(edit.blocks, group) ? edit : null;
+  toast(translate(story, `guard.${reason}`));
 }
 
+/** Closes the innermost choice, [if] or loop left open, right after the selected row. */
+export function closeOpenBlockHere(): boolean {
+  settle();
+  const list = blocks();
+  const row = Math.max(0, Math.min(useEditor.getState().focus, list.length - 1));
+  const line = closingLineAt(list, row);
+  if (!line) return false;
+  if (!write(spliceLines(list, row + 1, 0, [line]), "closeBlock")) return false;
+  useEditor.setState({anchor: row + 1, focus: row + 1, editing: null});
+  requestScroll(row + 1);
+  return true;
+}
+
+/**
+ * Writes a rows edit when it keeps the story (lib/story/edit-guard.ts: no
+ * line changes speaker, branch, block or subroutine unless the edit moves
+ * it there; no structural problem appears), as one undo step, and selects
+ * the rows it wrote where they are now. A one-line note otherwise.
+ */
+function writeRows(edit: RowsEdit | null, kind: EditKind, group?: string, pastedSpeakers?: readonly (string | null | undefined)[]): {first: number; last: number} | null {
+  if (!edit || !doc) return null;
+  const settled = settleRowsEdit(doc.model, edit, kind, pastedSpeakers ? {pastedSpeakers} : {});
+  if ("refused" in settled) {
+    refusalNote(settled.refused);
+    return null;
+  }
+  const path = doc.path;
+  if (!writeText(settled.text, group)) return null;
+  if (settled.moved) noteMovedLines(path, settled.moved);
+  const count = blocks().length;
+  const first = settled.lines ? blockIndexAtLine(settled.lines[0]) : Math.max(0, Math.min(edit.first, count - 1));
+  const last = settled.lines ? blockIndexAtLine(settled.lines[1]) : first;
+  if (settled.joined) {
+    toast(translate(story, "guard.joined", {speaker: settled.joined.speaker.replace(/^"|"$/gu, ""), count: settled.joined.count}), {
+      action: {label: translate(story, "action.undo"), onClick: () => undo()},
+    });
+  }
+  if (settled.clearedDefault) toast(translate(story, "guard.clearedDefault"));
+  return {first: Math.max(0, first), last: Math.max(0, last)};
+}
+
+/** Rows `[first, last]` with blank rows at either end left out. */
+function trimmedSelection(list: readonly StoryBlock[], first: number, last: number): [number, number] {
+  let from = first;
+  let to = last;
+  while (from <= to && list[from]?.kind === "blank") from += 1;
+  while (to >= from && list[to]?.kind === "blank") to -= 1;
+  return [from, to];
+}
+
+/** Deletes the selection; a choice, [if] or loop goes whole only when asked for by name (deleteWholeUnit). */
 export function deleteSelection() {
   settle();
   const [first, last] = selectionRange();
   if (last < first || !doc) return;
-  const units = widenToUnits(blocks(), first, last);
-  const edit = writeRows(deleteUnits(blocks(), first, last));
-  if (!edit || !units) return;
-  const count = units.last - units.first + 1;
+  const list = blocks();
+  const [from, to] = trimmedSelection(list, first, last);
+  const marker = idsMarkerIndex(list);
+  if (marker >= first && marker <= last) {
+    toast(translate(story, "guard.idsMarker"));
+    return;
+  }
+  if (from > to) {
+    // Only blank lines: they go as they are.
+    deleteRows(first, last);
+    return;
+  }
+  const units = widenToUnits(list, from, to);
+  if (!units) return;
+  // A [choice], [endchoice], [if], [else] or end line alone: the whole block would go. Only when asked for by name, with its count.
+  const whole = wholeBlockDelete(list, first, last, units);
+  if (whole) {
+    toast(translate(story, "guard.wholeBlock", {count: whole.lines}), {
+      action: {label: translate(story, "guard.deleteWhole", {count: whole.lines}), onClick: () => deleteWholeUnit(whole.first, whole.last)},
+    });
+    return;
+  }
+  deleteRows(first, last);
+}
+
+/** Deletes rows `[first, last]` (whole units), with Undo in the note. */
+function deleteRows(first: number, last: number): boolean {
+  const list = blocks();
+  const edit = deleteUnits(list, first, last);
+  const units = widenToUnits(list, first, last) ?? {first, last};
+  if (!edit) return false;
+  const lines = Math.max(1, blockLines(list, units.first, units.last).filter((line) => line.trim() !== "").length);
+  const done = writeRows(edit, "delete");
+  if (!done) return false;
   const remaining = blocks().length;
-  const index = Math.max(0, Math.min(edit.first, remaining - 1));
+  const index = Math.max(0, Math.min(units.first, remaining - 1));
   useEditor.setState({anchor: index, focus: index, editing: null});
   requestScroll(index);
   focusSurface();
-  toast(translate(story, "action.deleted", {count}), {
+  toast(translate(story, "action.deleted", {count: lines}), {
     action: {label: translate(story, "action.undo"), onClick: () => undo()},
   });
+  return true;
+}
+
+/** "Delete the whole choice" (or [if], loop): the unit at rows `[first, last]` with every line in it. */
+export function deleteWholeUnit(first: number, last: number): boolean {
+  settle();
+  return deleteRows(first, last);
 }
 
 export function moveSelection(delta: -1 | 1) {
   settle();
   const [first, last] = selectionRange();
-  const edit = writeRows(moveUnits(blocks(), first, last, delta), `move:${first}:${last}`);
-  if (!edit) return;
-  // The rows moved may have been rewritten (indentation, escapes): select them by where they are now.
-  expandToShow(edit.first);
-  useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
-  requestScroll(edit.last);
+  const done = writeRows(moveUnits(blocks(), first, last, delta), "move", `move:${doc?.path}`);
+  if (!done) return;
+  // Select the rows moved by where their lines are now (they may have been rewritten or joined others).
+  expandToShow(done.first);
+  useEditor.setState({anchor: done.first, focus: done.last, editing: null});
+  requestScroll(done.last);
+}
+
+/** Whether the selected lines can move to the previous (-1) or next (1) option of their choice. */
+export function canMoveToOption(delta: -1 | 1): boolean {
+  const [first, last] = selectionRange();
+  return neighbourOption(blocks(), first, last, delta) !== null;
+}
+
+/** "Move to the previous / next option": the selected lines go to the end of the previous option's lines, or the start of the next one's. */
+export function moveSelectionToOption(delta: -1 | 1) {
+  settle();
+  const [first, last] = selectionRange();
+  const done = writeRows(moveUnitsToOption(blocks(), first, last, delta), "move", `moveToOption:${doc?.path}`);
+  if (!done) return;
+  expandToShow(done.first);
+  useEditor.setState({anchor: done.first, focus: done.last, editing: null});
+  requestScroll(done.last);
 }
 
 export function duplicateSelection() {
   settle();
   const [first, last] = selectionRange();
   if (last < first) return;
-  const edit = writeRows(duplicateUnits(blocks(), first, last));
-  if (!edit) return;
-  useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
-  requestScroll(edit.last);
+  const marker = idsMarkerIndex(blocks());
+  if (marker >= first && marker <= last) {
+    toast(translate(story, "guard.idsMarker"));
+    return;
+  }
+  const done = writeRows(duplicateUnits(blocks(), first, last), "duplicate");
+  if (!done) return;
+  useEditor.setState({anchor: done.first, focus: done.last, editing: null});
+  requestScroll(done.last);
 }
 
 export function toggleCommentSelection() {
@@ -1601,6 +1730,8 @@ export function toggleCommentSelection() {
 }
 
 let internalClipboard = "";
+/** Who says each line copied (lib/story/edit-guard.ts), so pasting them elsewhere keeps their speakers. */
+let internalSpeakers: (string | null | undefined)[] | null = null;
 
 export function selectionText(): string {
   const [first, last] = unitRange();
@@ -1613,8 +1744,10 @@ export function copySelection(cut = false) {
   const text = selectionText();
   if (!text) return;
   internalClipboard = text;
-  void navigator.clipboard?.writeText(text).catch(() => undefined);
   const [first, last] = unitRange();
+  const starts = lineStarts(blocks());
+  internalSpeakers = storyShape(blocks()).lines.slice(starts[first] ?? 0, starts[last + 1] ?? 0).map((line) => line.speaker);
+  void navigator.clipboard?.writeText(text).catch(() => undefined);
   if (cut) deleteSelection();
   else toast(translate(story, "action.copied", {count: last - first + 1}));
 }
@@ -1634,7 +1767,8 @@ export function pasteText(text: string) {
     const [, last] = unitRange();
     at = blocks().length === 0 ? 0 : last + 1;
   }
-  const edit = writeRows(pasteRows(blocks(), at, lines));
+  const same = internalSpeakers && textToLines(internalClipboard).join("\n") === lines.join("\n") ? internalSpeakers : undefined;
+  const edit = writeRows(pasteRows(blocks(), at, lines), "paste", undefined, same);
   if (!edit) return;
   useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
   requestScroll(edit.last);
@@ -1806,6 +1940,13 @@ export function placeOpenedScene(path: string): {focus: number; top: number} | n
   if (useEditor.getState().path !== path) resetForPath(path);
   if (placedPath === path) return null;
   placedPath = path;
+  // A line asked for before the scene opened (the import report's "Go there") wins over the remembered place.
+  const asked = takeRevealOnOpen(path);
+  if (asked !== null) {
+    const index = Math.max(0, blockIndexAtLine(asked - 1));
+    useEditor.setState({anchor: index, focus: index});
+    return {focus: index, top: Math.max(0, index - 3)};
+  }
   const saved = readStoredPlace(path);
   // Found again by its [id] or its text when the file was edited elsewhere (lib/story/layout.ts resolvePlace).
   const focus = initialBlock(doc.model.blocks, doc.starts, saved);
@@ -1892,6 +2033,7 @@ export function writeText(next: string, group?: string): boolean {
   if (!doc) return false;
   const path = doc.path;
   if (!writeWithHistory(path, next, {group, state: selectionState()})) return false;
+  noteStoryEdited(path);
   bindDoc(path, next);
   return true;
 }
@@ -2021,17 +2163,13 @@ export function removeOption(row: number): boolean {
   settle();
   const list = blocks();
   if (list[row]?.kind !== "option") return false;
-  const edit = writeRows(deleteUnits(list, row, row));
-  if (!edit) return false;
-  const index = Math.max(0, Math.min(edit.first, blocks().length - 1));
-  useEditor.setState({anchor: index, focus: index, editing: null});
-  return true;
+  return deleteRows(row, row);
 }
 
 /** Moves option `row` (with its lines) one place up or down among its choice's options. */
 export function moveOption(row: number, delta: -1 | 1): boolean {
   settle();
-  const edit = writeRows(moveUnits(blocks(), row, row, delta), `moveOption:${row}`);
+  const edit = writeRows(moveUnits(blocks(), row, row, delta), "move", `moveOption:${doc?.path}`);
   if (!edit) return false;
   useEditor.setState({anchor: edit.first, focus: edit.first, editing: null});
   requestScroll(edit.first);
@@ -2064,21 +2202,31 @@ export function convertBranchToLabel(row: number): boolean {
   return true;
 }
 
-/** References to `label` of this scene from other scenes (jumps, calls and options naming this scene). */
+/**
+ * References to `label` of this scene from other Story files (jumps, calls
+ * and options naming this scene), in every language's copy. A file not read
+ * yet counts as one, to be safe, and is read now: the count is exact once it
+ * is.
+ */
 function otherSceneReferences(label: string): number {
   const project = useProject.getState();
-  const here = project.scenes.find((scene) => scene.path === doc?.path)?.id;
+  const here = project.scenes.find((scene) => scene.path === doc?.path || Object.values(scene.sources).includes(doc?.path ?? ""))?.id;
   if (!here) return 0;
   let count = 0;
+  const unread: string[] = [];
   for (const scene of project.scenes) {
-    if (scene.path === doc?.path) continue;
-    const text = project.documents[scene.path]?.text;
-    if (text === undefined || text === null) {
-      // Not loaded: a mention of the label's name with this scene is counted, to be safe.
-      continue;
+    for (const source of new Set([scene.path, ...Object.values(scene.sources)])) {
+      if (!source || source === doc?.path) continue;
+      const text = project.documents[source]?.text;
+      if (text === undefined || text === null) {
+        unread.push(source);
+        count += 1;
+        continue;
+      }
+      for (const edge of storyFacts(source, text).facts.edges) if (edge.scene === here && edge.label === label) count += 1;
     }
-    for (const edge of storyFacts(scene.path, text).facts.edges) if (edge.scene === here && edge.label === label) count += 1;
   }
+  if (unread.length > 0) void loadTexts(unread).catch(() => undefined);
   return count;
 }
 
@@ -2096,7 +2244,7 @@ export function convertLabelToBranch(row: number): boolean {
   if (!doc) return false;
   const block = blocks()[row];
   const label = block?.kind === "option" && block.option ? block.option.target.trim().split(/\s+/u)[0] ?? "" : "";
-  const plan = labelToBranch(doc.model, doc.facts, row, label ? otherSceneReferences(label) : 0);
+  const plan = labelToBranch(doc.model, doc.facts, row, label ? otherSceneReferences(label) : 0, generatedLabelNames().rejoin);
   if (!plan) return false;
   useEditor.setState({editing: null, picker: null, extras: null});
   if (!writeText(plan.text)) return false;

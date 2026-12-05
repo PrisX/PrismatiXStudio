@@ -50,3 +50,4 @@ test("each item finds its line in the converted Story", () => {
   assert.deepEqual(findImported("script.rpy:5", stories), {path: "H:/p/Story/en/script.pxstory", line: 3});
   assert.equal(findImported("script.rpy:1", stories), null);
 });
+

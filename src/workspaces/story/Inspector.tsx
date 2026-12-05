@@ -482,7 +482,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
       {header}
       {hint && <p className="px-3 pt-2.5 text-xs leading-relaxed text-faint-foreground">{hint}</p>}
       <div className="space-y-2.5 px-3 py-3">
-        {block.name === "if" || block.name === "elseif" ? (
+        {block.name === "if" || block.name === "elseif" || block.name === "while" ? (
           <Field label={paramLabel(t, "condition")} stacked>
             <ConditionField value={read("condition")} onChange={set("condition")} />
           </Field>
@@ -493,7 +493,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         ) : (
           main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
         )}
-        {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "chapter" && (
+        {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
       </div>

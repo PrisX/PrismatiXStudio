@@ -220,13 +220,13 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     setText(result.text, [result.start, result.end]);
   };
   /** A whole piece of markup around the selection (a link, conditional text): never across a tag, never left open. */
-  const wrapWith = (make: (text: string, start: number, end: number) => {text: string; start: number; end: number}) => {
+  const wrapWith = (make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null) => {
     const element = area.current;
     if (!element) return;
     const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
     if (start === end) return;
     const result = make(localRef.current, start, end);
-    setText(result.text, [result.start, result.end]);
+    if (result) setText(result.text, [result.start, result.end]);
   };
   /** A mark at the caret: a click wait or a `{…}` value. */
   const placeMark = (make: (text: string, caret: number) => {text: string; caret: number} | null) => {
@@ -852,7 +852,7 @@ function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapW
   onStyle(key: StyleKey, value: string | boolean | undefined): void;
   onToggle(key: "b" | "i" | "u" | "s" | "nowait"): void;
   onWrap(open: string, close: string): void;
-  onWrapWith(make: (text: string, start: number, end: number) => {text: string; start: number; end: number}): void;
+  onWrapWith(make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null): void;
   onInsert(text: string): void;
   onHold(hold: boolean): void;
   onDone(): void;

@@ -2,6 +2,8 @@
 // (`[var 所持品=["薬草", 2]]`, `[var 回数={"会話": 1}]`), read and written
 // for the editors that show them as chips and rows (no React: node tests run it).
 
+import {numberOrText, typedNumber} from "./value.ts";
+
 export type CollectionItem = string | number;
 
 /** The items of a list default, or null when it is not one an editor can show. */
@@ -26,10 +28,27 @@ export function tableEntries(raw: string): [string, CollectionItem][] | null {
   }
 }
 
-/** One item as typed: a number stays a number, anything else is text (quoted when written). */
-export function itemOf(typed: string): CollectionItem {
+/**
+ * One item as typed: a number is a number (full-width digits and digit groups
+ * read as one: `１０`, `1,000`), anything else is text (quoted when written);
+ * digits with a leading 0 (`007`) stay text. `as` overrides the decision (the
+ * field's 文字 / 數字 switch).
+ */
+export function itemOf(typed: string, as?: "text" | "number"): CollectionItem {
   const value = typed.trim();
-  return /^-?\d+(?:\.\d+)?$/u.test(value) ? Number(value) : value;
+  const number = typedNumber(value);
+  if (as === "text") return value;
+  if (as === "number") {
+    const digits = number ?? (/^[-+]?\d+(?:\.\d+)?$/u.test(value) ? value : null);
+    return digits === null ? value : Number(digits);
+  }
+  return number !== null ? Number(number) : value;
+}
+
+/** How itemOf will store `typed` (shown on the field), or null when it is plainly text. */
+export function itemKind(typed: string, as?: "text" | "number"): "text" | "number" | null {
+  if (!typed.trim() || !numberOrText(typed)) return null;
+  return typeof itemOf(typed, as) === "number" ? "number" : "text";
 }
 
 export function writeList(items: readonly CollectionItem[]): string {

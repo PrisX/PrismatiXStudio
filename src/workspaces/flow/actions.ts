@@ -1,4 +1,5 @@
 import {toast} from "sonner";
+import {prevailingEndingOf, withEnding} from "@/lib/story/line-endings";
 import {cli, fs} from "@/lib/host/bridge";
 import {t} from "@/lib/i18n";
 import {flowMessages, type FlowKey} from "@/lib/i18n/messages/flow";
@@ -308,8 +309,10 @@ export async function createScene(options: {
           if ((await fs.stat(state.abs(source))).exists) throw new Error(`${source} already exists`);
           sources[locale] = source;
         }
+        // The line ending most of the project's scenes use.
+        const eol = prevailingEndingOf(Object.entries(state.documents).filter(([path]) => path.endsWith(".pxstory")).map(([, item]) => item.text));
         for (const source of Object.values(sources)) {
-          await fs.write(state.abs(source), `*top\n; ${options.title.trim() || options.id}\n[jump scene=next]\n`);
+          await fs.write(state.abs(source), withEnding(`*top\n; ${options.title.trim() || options.id}\n[jump scene=next]\n`, eol));
           await recordDiskChange(state.abs(source), null);
         }
         await state.writeJson(indexPath(), addSceneEntry(index, {id: options.id, title: options.title.trim() || undefined, sources}, chapterId));

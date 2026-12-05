@@ -78,8 +78,11 @@ test("conditional text from a variable, an operator and a value; text is quoted 
   assert.equal(conditionText("met", "false", "", known), "!met");
   assert.equal(conditionText("所持品", "has", "古い鍵", known), "has(所持品, \"古い鍵\")");
   const wrapped = wrapCondition("「ずっと一緒」", 1, 6, "好感度 >= 3", "[またね]");
-  assert.equal(wrapped.text, "「[if 好感度 >= 3]ずっと一緒[else][[またね][/if]」");
-  assert.equal(wrapCondition("ab", 0, 2, "met").text, "[if met]ab[/if]");
+  assert.equal(wrapped!.text, "「[if 好感度 >= 3]ずっと一緒[else][[またね][/if]」");
+  assert.equal(wrapCondition("ab", 0, 2, "met")!.text, "[if met]ab[/if]");
+  // Review finding 10: an outer [else] is a boundary, and a value with a bracket is refused.
+  assert.equal(wrapCondition("[if met]a[else]bc[/if]", 8, 18, "好感度 >= 3")!.text, "[if met][if 好感度 >= 3]a[/if][else]bc[/if]");
+  assert.equal(wrapCondition("x", 0, 1, "名前 == \"a]b\""), null);
   assert.equal(literalText("{x}[y]"), "{{x}[[y]");
 });
 
