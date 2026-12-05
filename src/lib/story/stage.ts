@@ -1,8 +1,11 @@
-import {decodeValue} from "./args";
-import {readParam} from "./edit";
-import type {StoryBlock} from "./model";
-import {isIdentifier} from "./parse";
-import {rowsLeadingTo} from "./flat";
+import {decodeValue} from "./args.ts";
+import {readParam} from "./edit.ts";
+import type {StoryBlock} from "./model.ts";
+import {isIdentifier} from "./parse.ts";
+import {rowsLeadingTo} from "./flat.ts";
+import {commandSpec} from "./catalog.ts";
+import {expandCall} from "./macros.ts";
+import {arrangedFractions, isPositionWord, positionFraction, positionName, transitionHolds, type StagePosition} from "./staging.ts";
 
 // What the Stage shows after a run of Story blocks, replayed in reading order
 // (jumps and conditions are not followed: this is the author's linear view).
@@ -13,8 +16,22 @@ export interface StageCharacter {
   expression?: string;
   /** `[show alias asset=...]`: an image or .pxportrait shown instead of the expression's. */
   asset?: string;
-  /** 1 left, 2 center, 3 right. */
-  slot: 1 | 2 | 3;
+  /** The named position it was given; undefined: arranged with the others (with arrangement off, the centre). */
+  position?: StagePosition;
+  /**
+   * Where its anchor point stands, as a fraction of the stage width (the
+   * Player's target x): its position's fraction, or its share of the
+   * arranged stage. Offstage positions depend on the picture's width:
+   * `offstage` says which side, and `at` is 0 or 1.
+   */
+  at: number;
+  offstage?: "left" | "right";
+  /** The order it came on stage (the Player's node order), for arranging. */
+  order: number;
+  /** In front of characters with a lower z (−99 to 99). */
+  z?: number;
+  /** Mirrored to face the other way. */
+  flip?: boolean;
   x?: number;
   /** y and scale left out are the character's own size (`.pxcharacter` stage), as in the Player. */
   y?: number;
@@ -34,6 +51,14 @@ export interface StageImage {
 
 export interface StageState {
   background?: {asset: string; x?: number; y?: number; zoom?: number};
+  /** `[arrange off]` turned automatic arrangement off (it holds across scenes, as in the Player). */
+  arrange: boolean;
+  /** The order the next character to come on stage gets. */
+  nextOrder: number;
+  /** The scene's `[transition.default]` style, what a later `[bg]` without one uses. */
+  defaultTransition?: string;
+  /** The last change holds the story with a whole-screen transition (not a dissolve): its style. */
+  holding?: string;
   characters: StageCharacter[];
   images: StageImage[];
   bgm?: string;
@@ -52,10 +77,42 @@ export interface StageState {
 }
 
 export function emptyStage(): StageState {
-  return {characters: [], images: [], nvl: null, hudVisible: true, camera: {x: 0, y: 0, zoom: 1}, events: []};
+  return {characters: [], images: [], nvl: null, hudVisible: true, camera: {x: 0, y: 0, zoom: 1}, events: [], arrange: true, nextOrder: 1};
 }
 
-const slots: Record<string, 1 | 2 | 3> = {left: 1, "1": 1, center: 2, centre: 2, "2": 2, right: 3, "3": 3};
+/** Places a character at a named position (the anchor's fraction, or offstage). */
+function placeAt(character: StageCharacter, position: StagePosition | undefined) {
+  character.position = position;
+  character.offstage = position === "offstage-left" ? "left" : position === "offstage-right" ? "right" : undefined;
+  if (position !== undefined) character.at = positionFraction(position) ?? (character.offstage === "left" ? 0 : 1);
+}
+
+/**
+ * Stage::Arrange: every arranged character (no named position) shares the
+ * stage evenly in the order it came on. With arrangement off a newcomer
+ * stands at the centre and nobody moves for others.
+ */
+export function arrange(state: StageState, entering?: string) {
+  if (!state.arrange) {
+    const newcomer = entering === undefined ? undefined : state.characters.find((item) => item.alias === entering);
+    if (newcomer && newcomer.position === undefined) newcomer.at = 0.5;
+    return;
+  }
+  const arranged = state.characters.filter((item) => item.position === undefined).sort((a, b) => a.order - b.order);
+  const fractions = arrangedFractions(arranged.length);
+  arranged.forEach((character, index) => {
+    character.at = fractions[index]!;
+  });
+}
+
+/** Where everyone stands if `alias` left the arranged characters (the ghosts while dragging it). */
+export function arrangedWithout(state: StageState, alias: string): Map<string, number> {
+  const copy: StageState = {...state, characters: state.characters.map((item) => ({...item}))};
+  const moved = copy.characters.find((item) => item.alias === alias);
+  if (moved) moved.position = "center";
+  arrange(copy);
+  return new Map(copy.characters.filter((item) => item.alias !== alias).map((item) => [item.alias, item.at]));
+}
 
 function number(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -63,14 +120,24 @@ function number(value: string | undefined): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+/** [show]: a newcomer comes on (arranged without a position); a visible character keeps its place unless one is given. */
 function showOptions(state: StageState, alias: string, options: {expression?: string; position?: string}) {
   const existing = state.characters.find((character) => character.alias === alias);
-  const slot = options.position ? slots[options.position.toLowerCase()] : undefined;
+  const position = positionName(options.position);
   if (existing) {
     if (options.expression) existing.expression = options.expression;
-    if (slot) existing.slot = slot;
-  } else state.characters.push({alias, expression: options.expression, slot: slot ?? 2});
+    if (position) placeAt(existing, position);
+    arrange(state);
+    return;
+  }
+  const character: StageCharacter = {alias, expression: options.expression, at: 0.5, order: state.nextOrder++};
+  placeAt(character, position);
+  state.characters.push(character);
+  arrange(state, alias);
 }
+
+/** How deep the macro calls being played are (a macro may call macros; 16 as the SDK). */
+let macroDepth = 0;
 
 /** Applies one block to `state` (mutating it). */
 export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: {current: string | null}) {
@@ -86,8 +153,8 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
     case "dialogue": {
       activeSpeaker.current = null;
       const options = block.options ?? [];
-      const expression = options.find((arg) => !arg.name && !slots[arg.raw.toLowerCase()])?.raw;
-      const position = options.find((arg) => !arg.name && slots[arg.raw.toLowerCase()])?.raw;
+      const expression = options.find((arg) => !arg.name && !isPositionWord(arg.raw))?.raw;
+      const position = options.find((arg) => !arg.name && isPositionWord(arg.raw))?.raw;
       // Like [show]: the line's expression or position brings the character on stage if it is not there yet
       // (by alias; a display name only reaches a character already shown under it).
       const onStage = state.characters.some((character) => character.alias === block.speaker);
@@ -118,7 +185,20 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
   }
   const name = block.name;
   const read = (param: string) => readParam(block, param);
+  state.holding = undefined;
+  // A whole-screen transition on the change holds the story (a dissolve does not).
+  if (name === "bg" || name === "show" || name === "hide" || name === "face") {
+    const style = read("transition") ?? (name === "bg" ? state.defaultTransition : undefined);
+    if (transitionHolds(style)) state.holding = style;
+  }
   switch (name) {
+    case "transition.default":
+      state.defaultTransition = read("style");
+      break;
+    case "arrange":
+      state.arrange = read("mode") !== "off";
+      if (state.arrange) arrange(state);
+      break;
     case "bg": {
       const asset = read("asset");
       if (!asset) break;
@@ -137,6 +217,9 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       if (!alias) break;
       showOptions(state, alias, {expression: read("expression"), position: read("position")});
       const character = state.characters.find((item) => item.alias === alias)!;
+      const z = number(read("z"));
+      if (z !== undefined) character.z = Math.max(-99, Math.min(99, Math.round(z)));
+      if (read("flip") !== undefined) character.flip = read("flip") === "true";
       const asset = read("asset") ?? block.args.find((arg) => arg.name === "sprite")?.raw;
       if (asset) character.asset = decodeValue(asset);
       else if (read("expression")) character.asset = undefined;
@@ -164,8 +247,12 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
     case "move": {
       const character = state.characters.find((item) => item.alias === read("character"));
       if (!character) break;
-      const position = read("position");
-      if (position && slots[position.toLowerCase()]) character.slot = slots[position.toLowerCase()]!;
+      const position = positionName(read("position"));
+      if (position) {
+        placeAt(character, position);
+        // Stage::MoveCharacter: leaving (or joining) the arranged ones moves the others.
+        arrange(state);
+      }
       character.x = number(read("x")) ?? character.x;
       character.y = number(read("y")) ?? character.y;
       character.scale = number(read("scale")) ?? character.scale;
@@ -182,6 +269,8 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       }
       const alias = read("character");
       state.characters = alias === "all" ? [] : state.characters.filter((character) => character.alias !== alias);
+      // The others close up while it fades where it stood.
+      if (alias !== "all") arrange(state);
       break;
     }
     case "image": {
@@ -241,9 +330,36 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
     case "chapter":
       state.chapter = read("title");
       break;
-    default:
-      if (["shake", "flash", "transition", "se", "voice", "wait", "act", "motion", "video"].includes(name)) state.events.push(name);
+    case "transition": {
+      // [transition] waits for itself (any style but none) unless wait=false.
+      const style = read("style") ?? "dissolve";
+      if (read("wait") !== "false" && style !== "none") state.holding = read("effect") !== undefined ? "effect" : style;
+      state.events.push(name);
       break;
+    }
+    default: {
+      // An author-defined command plays its lines (the Player expands it the same way).
+      const expanded = macroDepth < 16 ? expandCall(block, commandSpec(name)) : null;
+      if (expanded) {
+        macroDepth += 1;
+        try {
+          const events: string[] = [];
+          let holding: string | undefined;
+          for (const inner of expanded) {
+            applyBlock(state, inner, activeSpeaker);
+            events.push(...state.events);
+            holding ??= state.holding;
+          }
+          state.events = events;
+          state.holding = holding;
+        } finally {
+          macroDepth -= 1;
+        }
+        break;
+      }
+      if (["shake", "flash", "se", "voice", "wait", "act", "motion", "video"].includes(name)) state.events.push(name);
+      break;
+    }
   }
 }
 

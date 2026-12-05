@@ -382,8 +382,8 @@ function transitionItems(): LibraryItem[] {
   }));
   const rules = ruleIds.map((rule): LibraryItem => ({
     id: `rule-${rule}`, category: "transitions", kind: "snippet", name: {zh: `規則轉場・${ruleNames[rule].zh}`, en: `Rule transition · ${ruleNames[rule].en}`},
-    description: {zh: "加入規則圖，並在 Story 游標處插入 [transition]：把之前以 transition=false 換好的背景與立繪，依這張圖由暗到亮一次揭開。",
-      en: "Adds the rule image and, at the Story cursor, a [transition] that reveals everything staged with transition=false through it, dark areas first."},
+    description: {zh: "加入規則圖，並在 Story 游標處插入 [transition]：把之前以 transition=none 換好的背景與立繪，依這張圖由暗到亮一次揭開。",
+      en: "Adds the rule image and, at the Story cursor, a [transition] that reveals everything staged with transition=none through it, dark areas first."},
     tags: ["rule", "transition", "wipe", "轉場", "規則圖"],
     preview: () => ({lines: ruleTransition(rule).lines, caption: {zh: `規則圖 ${rule}.png`, en: `Rule image ${rule}.png`}, image: `rules/${rule}.png`}),
     plan: (context) => ({...empty(), assets: [{key: `rules/${rule}.png`, to: `${ruleFolder(context.manifest)}/${rule}.png`}],

@@ -1,6 +1,6 @@
 import {labelTitles} from "@/lib/story/new-label";
 import {useMemo, type ReactNode} from "react";
-import {Play} from "lucide-react";
+import {Columns3, Play} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
 import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
@@ -16,7 +16,9 @@ import {
 } from "@/lib/story/picker-keys";
 import {findCharacter} from "@/components/stage/StageView";
 import {doc} from "./controller";
-import {AssetThumb, Avatar, ExpressionThumb, PositionGlyph, Swatch, togglePreview, unquote} from "./media";
+import {AssetThumb, Avatar, ExpressionThumb, Swatch, togglePreview, unquote} from "./media";
+import {PositionGlyph9, TransitionThumb, transitionLabel} from "./staging-ui";
+import {stagePositionNames, transitionStyles} from "@/lib/story/staging";
 import {EaseCurve, resourceTest, siblingValues} from "./ParamFields";
 import {useProjectScan, type ScannedVariable} from "./scan";
 import {labelChoices, rowOf, variablesAt, type ReachVariable} from "./reach";
@@ -130,8 +132,17 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
       case "asset": {
         const image = category === "bg" || category === "rule" || category === "sprite";
         const audio = category === "bgm" || category === "se" || category === "voice" || category === "ambience";
+        // The rule images every Player carries come first; a project file of the same name is reached by its path.
+        const builtins = (kind.builtins ?? []).map((name) => ({
+          value: name, label: t(`rule.${name}` as StoryKey), detail: name,
+          icon: <img src={`/rules/${name}.png`} alt="" className="h-5 w-8 rounded-[3px] object-cover" />,
+          keywords: `${name} ${t(`rule.${name}` as StoryKey)}`,
+          preview: <img src={`/rules/${name}.png`} alt="" className="h-24 w-full rounded-[4px] object-contain" />,
+        }));
         return {
-          suggestions: assets.map((asset) => ({
+          // With built-in rules, only the project's rule folders' pictures are rules too.
+          suggestions: [...builtins, ...assets.filter((asset) => !kind.builtins || (!kind.builtins.includes(asset.name) &&
+            (manifest?.storyAssets?.rule ?? []).some((root) => asset.rel.startsWith(`${root.replace(/\/+$/u, "")}/`)))).map((asset) => ({
             value: asset.name,
             detail: asset.rel !== asset.name ? asset.rel : undefined,
             keywords: asset.rel,
@@ -139,7 +150,7 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
               : audio ? <Play className="size-3 text-faint-foreground" strokeWidth={1.75} /> : undefined,
             audio: audio ? asset.path : undefined,
             preview: image && fileKind(asset.path) === "image" ? <AssetThumb category={category} name={asset.name} fit="contain" className="h-24 w-full" /> : undefined,
-          })),
+          }))],
           picker: {
             openOnFocus: true,
             width: image ? 340 : 300,
@@ -212,13 +223,30 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         };
       }
       case "position":
+        // 自動排列 (no position) first: what a new [show] does when left alone.
         return {
-          suggestions: (["left", "center", "right"] as const).map((value, at) => ({
-            value, label: valueLabel(t, value), detail: String(at + 1),
-            icon: <PositionGlyph value={value} className="scale-150" />, keywords: `${value} ${at + 1} ${valueLabel(t, value)}`,
-          })),
-          picker: {openOnFocus: true, columns: 3, footer: () => parts(t("picker.positionKeys"))},
+          suggestions: [
+            ...(block.name === "show" ? [{value: "", label: t("stage.auto"), icon: <Columns3 className="size-3.5 text-faint-foreground" strokeWidth={1.75} />, keywords: `auto ${t("stage.auto")}`}] : []),
+            ...stagePositionNames.map((value) => ({
+              value, label: valueLabel(t, value), detail: value,
+              icon: <PositionGlyph9 value={value} />, keywords: `${value} ${valueLabel(t, value)}`,
+            })),
+          ],
+          picker: {openOnFocus: true, footer: () => parts(block.name === "show" && t("stage.autoHint"))},
         };
+      case "transition": {
+        const styles = [...transitionStyles, ...(kind.allowAuto ? ["auto"] : [])];
+        return {
+          suggestions: styles.map((value) => ({
+            value, label: transitionLabel(t, value), detail: value,
+            icon: <TransitionThumb look={{style: value, rule: "/rules/iris.png"}} className="h-6 w-auto" />,
+            keywords: `${value} ${transitionLabel(t, value)}`,
+          })),
+          picker: {openOnFocus: true, width: 320, footer: () => parts(t("tr.preview"), defaultHint)},
+        };
+      }
+      case "loopPoint":
+        return {suggestions: [], picker: {footer: () => parts(t("picker.loopPoint"))}};
       case "vec2":
         return {
           suggestions: anchorPresets.map((anchor) => ({

@@ -182,5 +182,8 @@ export const reservedStoryNames = new Set([
   "ambience", "ambience.stop", "video", "timeline", "motion", "motion.stop", "ui", "hud", "unlock", "effect", "flash", "tone",
   "shake", "camera", "act", "se.stop", "voice.stop", "nvl", "adv", "nvl.clear", "auto", "skip.stop", "skip.disable",
   "skip.enable", "macro", "endmacro", "endchoice", "var", "face", "credits", "endcredits", "input",
+  "arrange", "transition.default", "bgm.queue", "bgm.queue.clear", "bgm.next", "bgm.pause", "bgm.resume",
+  "local", "while", "endwhile", "for", "endfor", "break", "continue", "list.add", "list.remove", "list.clear",
+  "table.set", "table.add", "table.remove", "table.clear",
   "b", "i", "br", "font", "size", "color", "ruby", "w", "speed", "nowait",
 ]);

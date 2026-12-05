@@ -113,7 +113,8 @@ export type RuleId = (typeof ruleIds)[number];
 
 /** A whole-screen transition through a rule image. */
 export function ruleTransition(rule: RuleId, seconds = 1.2, vague = 64): Snippet {
-  return {lines: [`[transition ${seconds}s rule=${rule} vague=${vague}]`]};
+  const softness = Math.round(Math.max(0, Math.min(1, vague / 255)) * 100) / 100;
+  return {lines: [`[transition wipe ${seconds}s rule=${rule}${softness === 0.25 ? "" : ` softness=${softness}`}]`]};
 }
 
 /** Character reactions with the engine's [act] presets (one runs at a time per character). */

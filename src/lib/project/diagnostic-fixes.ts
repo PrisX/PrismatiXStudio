@@ -113,6 +113,14 @@ function commandLines(hint: string): string[] | null {
 export function hintLine(record: DiagnosticRecord, line: string): string | null {
   let hint = typeof record.hint === "string" ? record.hint.trim() : "";
   if (!hint || hint.includes("\n")) return null;
+  // Staging (b873de50): these hints write the command anew and drop the line's other arguments
+  // (`[bg street transition=none]` for `[bg street duration=1s transition=false]`): stagingFix and the
+  // older-spelling update change only what is wrong instead.
+  if (record.code === "PXSTORY1285" || record.code === "PXSTORY1286" || record.code === "PXSTORY1287" || record.code === "PXSTORY1128") return null;
+  // An author-defined command's call written in full, every value by name (PXSTORY1195, 1198).
+  // A missing value's hint holds a made-up example (`who=yuki`): the row's picker asks for it instead (missingMacroValue).
+  if (record.code === "PXSTORY1195" && missingMacroValue(record) !== null) return null;
+  if (record.code === "PXSTORY1195" || record.code === "PXSTORY1198") hint = hint.replace(/^Write the call as (\[.+\])$/u, "$1");
   const indent = /^[ \t　]*/u.exec(line)![0];
   const written = line.trim();
   let fixed: string[] | null = null;
@@ -147,4 +155,36 @@ export function hintLine(record: DiagnosticRecord, line: string): string | null 
   }
   if (fixed === null || (fixed.length === 1 && fixed[0] === written)) return null;
   return fixed.map((item) => indent + item).join("\n");
+}
+
+/** The parameter a custom command's call leaves out (PXSTORY1195 "greet needs who"), or null. */
+export function missingMacroValue(record: DiagnosticRecord): string | null {
+  const message = typeof record.message === "string" ? record.message.trim() : "";
+  return record.code === "PXSTORY1195" ? /^\S+ needs (\S+?)(?:;.*)?$/u.exec(message)?.[1] ?? null : null;
+}
+
+/** A staging word to change in place: a position or a transition the engine reads as another (PXSTORY1128, 1285). */
+export interface StagingFix {
+  from: string;
+  to: string;
+  /** The parameter it is: the position, or the transition's style. */
+  argument: "position" | "transition";
+}
+
+export function stagingFix(record: DiagnosticRecord): StagingFix | null {
+  const message = typeof record.message === "string" ? record.message.trim() : "";
+  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  if (record.code === "PXSTORY1128") {
+    const from = /^Unknown character position: (\S+?)(?:;.*)?$/u.exec(message)?.[1];
+    const to = /^\[(?:show|move)\b.*?\b([a-z-]+)\]$/u.exec(hint)?.[1];
+    return from && to && from !== to ? {from, to, argument: "position"} : null;
+  }
+  if (record.code === "PXSTORY1285") {
+    const from = /^Unknown transition (\S+)$/u.exec(message)?.[1];
+    // true/false are the older on/off: the update rewrites them (staging.ts migrateStaging).
+    if (!from || from === "true" || from === "false") return null;
+    const to = /(?:transition=|\[transition )([a-z-]+)\]$/u.exec(hint)?.[1];
+    return to && to !== from ? {from, to, argument: "transition"} : null;
+  }
+  return null;
 }

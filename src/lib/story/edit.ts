@@ -1,8 +1,12 @@
 import {
   locateStoryParam, readStoryParam, storyAssignment, unknownStoryArgs, writeStoryAssignment, writeStoryParam,
 } from "./sdk/story-syntax.js";
+import {
+  decodeStoryArgValue, encodeStoryArgValue,
+} from "./sdk/story-syntax.js";
 import {commandSpec, type CommandSpec, type ParamSpec} from "./catalog.ts";
 import type {CommandBlock, StoryArg} from "./model.ts";
+import {durationMs, isPositionWord, trackWords} from "./staging.ts";
 
 // Reading and writing one argument of a command the way an author would: in
 // place when it is already written, by name when it is new. The rules are the
@@ -127,7 +131,92 @@ function writeCollectionParam(block: CommandBlock, paramName: string, value: str
   return result;
 }
 
+// Staging (engine b873de50) ---------------------------------------------------------------
+//
+// `[show kei far-left happy]`: after the character, the unnamed words are
+// the expression and the position in either order; a position is one of the
+// nine names (the SDK's Story syntax still knows only left/center/right).
+// `[transition fade 1s]` / `[transition 1s fade]`: the style and the time in
+// either order. `[move kei far-right]`: the position is the second word.
+
+/** Where `[show]`'s expression or position is written, or -1. */
+function showSlot(args: readonly StoryArg[], which: "expression" | "position"): number {
+  const named = args.findIndex((arg) => arg.name === which);
+  if (named >= 0) return named;
+  const slots = positionalIndexes(args);
+  const start = args.some((arg) => arg.name === "character") ? 0 : 1;
+  for (const slot of slots.slice(start)) {
+    const position = isPositionWord(decodeStoryArgValue(args[slot]!.raw));
+    if (which === "position" ? position : !position) return slot;
+  }
+  return -1;
+}
+
+/** Where `[transition]`'s style or duration is written, or -1. */
+function transitionSlot(args: readonly StoryArg[], which: "style" | "duration"): number {
+  const named = args.findIndex((arg) => arg.name === which);
+  if (named >= 0) return named;
+  for (const slot of positionalIndexes(args)) {
+    const time = durationMs(args[slot]!.raw) !== undefined;
+    if (which === "duration" ? time : !time) return slot;
+  }
+  return -1;
+}
+
+const anyOrderSlot: Record<string, (args: readonly StoryArg[], which: string) => number> = {
+  show: (args, which) => (which === "expression" || which === "position" ? showSlot(args, which) : -2),
+  transition: (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
+  "transition.default": (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
+};
+
+function readAnyOrder(block: CommandBlock, paramName: string): string | undefined | null {
+  const locate = anyOrderSlot[block.name];
+  const at = locate ? locate(block.args, paramName) : -2;
+  if (at === -2) return null;
+  return at >= 0 ? decodeStoryArgValue(block.args[at]!.raw) : undefined;
+}
+
+function writeAnyOrder(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] | null {
+  const locate = anyOrderSlot[block.name];
+  const at = locate ? locate(block.args, paramName) : -2;
+  if (at === -2) return null;
+  const args = block.args.map((arg) => ({...arg}));
+  if (value === undefined || value.trim() === "") {
+    if (at >= 0) args.splice(at, 1);
+    return args;
+  }
+  const raw = encodeStoryArgValue(value.trim());
+  if (at >= 0) {
+    args[at] = {...args[at]!, raw};
+    return args;
+  }
+  const slots = positionalIndexes(args);
+  if (block.name === "show") {
+    // After the character (and the other word), unnamed.
+    if (slots.length === 0 && !args.some((arg) => arg.name === "character")) return [...args, {name: paramName, raw}];
+    args.splice(slots.length > 0 ? slots[slots.length - 1]! + 1 : 0, 0, {raw});
+    return args;
+  }
+  // [transition]: the style first, the time after it.
+  if (paramName === "style") args.splice(slots.length > 0 ? slots[0]! : 0, 0, {raw});
+  else args.splice(slots.length > 0 ? slots[slots.length - 1]! + 1 : 0, 0, {raw});
+  return args;
+}
+
+/** `[move kei far-right]`: a new position is the second word, right after the character. */
+function writeMovePosition(block: CommandBlock, value: string | undefined): StoryArg[] | null {
+  if (block.name !== "move" || value === undefined || value.trim() === "") return null;
+  if (block.args.some((arg) => arg.name === "position")) return null;
+  const slots = positionalIndexes(block.args);
+  if (slots.length !== 1) return null;
+  const args = block.args.map((arg) => ({...arg}));
+  args.splice(slots[0]! + 1, 0, {raw: encodeStoryArgValue(value.trim())});
+  return args;
+}
+
 export function readParam(block: CommandBlock, paramName: string): string | undefined {
+  const anyOrder = readAnyOrder(block, paramName);
+  if (anyOrder !== null) return anyOrder;
   const collection = readCollectionParam(block, paramName);
   if (collection !== null) return collection;
   if (isWholeLineParam(block.name, paramName)) {
@@ -148,6 +237,10 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
 export function writeParam(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] {
   // A value written back as it reads keeps the line as the author wrote it (quotes, an older name, spacing).
   if (readParam(block, paramName) === value) return block.args.map((arg) => ({...arg}));
+  const anyOrder = writeAnyOrder(block, paramName, value);
+  if (anyOrder !== null) return anyOrder;
+  const move = paramName === "position" ? writeMovePosition(block, value) : null;
+  if (move !== null) return move;
   const collection = writeCollectionParam(block, paramName, value);
   if (collection !== null) return collection;
   if (isWholeLineParam(block.name, paramName)) return value === undefined || value.trim() === "" ? [] : [{raw: value.trim()}];
@@ -164,6 +257,20 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
 /** Arguments the catalog does not describe (kept and shown as raw); one written under an older name is described. */
 export function unknownArgs(block: CommandBlock): StoryArg[] {
   if (wholeLine[block.name] !== undefined) return [];
+  // `[bgm opening then theme]`: every track (and each `then`) is the music.
+  if ((block.name === "bgm" || block.name === "bgm.queue") && trackWords(block.args).length > 1) {
+    const first = positionalIndexes(block.args)[0];
+    block = {...block, args: block.args.filter((arg, index) => arg.name !== undefined || index === first)};
+  }
+  // [show] and [transition] read their unnamed words in either order (above).
+  if (anyOrderSlot[block.name]) {
+    const spec = commandSpec(block.name);
+    const claimed = new Set((spec?.params ?? []).map((param) => {
+      const at = anyOrderSlot[block.name]!(block.args, param.name);
+      return at >= -1 ? at : locateParam(spec!, param, block.args);
+    }));
+    return block.args.filter((_, index) => !claimed.has(index));
+  }
   const tail = collectionParams[block.name]?.tail;
   // The words of a list or table command's calculation are its value, not unknown arguments.
   if (tail) block = {...block, args: block.args.filter((arg, index) => arg.name !== undefined || positionalIndexes(block.args).indexOf(index) <= tail.at)};

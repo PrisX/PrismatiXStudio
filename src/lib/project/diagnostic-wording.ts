@@ -1,5 +1,6 @@
 import {translate, type Locale} from "@/lib/i18n";
 import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
+import {story as storyMessages} from "@/lib/i18n/messages/story";
 import {diagnosticHints} from "../story/sdk/diagnostic-hints.js";
 
 // The problems a beginner meets, in the author's language. The engine writes
@@ -85,6 +86,10 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData",
   PXBUILD1106: "catalogue.uiNames", PXBUILD1141: "catalogue.neverSet", PXBUILD1140: "asset.unusedHint",
   PXSTORY1290: "catalogue.loops", PXSTORY1292: "catalogue.loopOnly", PXSTORY1253: "catalogue.declare",
+  // Staging (b873de50).
+  PXSTORY1285: "transition.unknownHint", PXSTORY1286: "transition.argumentForHint", PXSTORY1287: "transition.needsRuleHint",
+  PXSTORY1148: "music.tracksHint", PXSTORY1143: "music.loopPointsHint", PXSTORY1263: "arrange.modeHint", PXSTORY1235: "show.zRangeHint",
+  PXSTORY1195: "macro.callHint", PXSTORY1198: "macro.wrongTypeHint", PXSTORY1192: "macro.paramTypeHint",
 };
 
 /** Own hints (written for the line) whose shape is the same on every line of a code. */
@@ -178,8 +183,70 @@ rule(["PXSTORY1114"], shape(/^Unknown expression (\S+) for (.+)$/u, (m) => ["exp
   [/^(.+?) has (.+)$/u, (m) => ["expression.unknownHint.list", {character: m[1]!, list: listOf(m[2]!)}]],
 ]));
 
-rule(["PXSTORY1128", "PXSTORY1131"], shape(/^Unknown character position: (.+); expected left, center, right, 1, 2, or 3$/u,
-  (m) => ["position.unknown", {position: m[1]!}], [], () => ["position.unknownHint"]));
+// Staging (engine b873de50) -----------------------------------------------------------------
+
+/** A position or transition in the author's words (the Story editor's own labels). */
+const staged = (value: string) => {
+  const key = `v.${value}`;
+  const family = /^(slide|push|wipe)-(left|right|up|down)$/u.exec(value);
+  if (family) return translate(storyMessages, locale(), "tr.withDirection", {
+    style: translate(storyMessages, locale(), `tr.family.${family[1] === "wipe" ? "wipe-edge" : family[1]}` as never),
+    direction: translate(storyMessages, locale(), `tr.dir.${family[2]}` as never)});
+  if (["dissolve", "fade", "wipe", "pixellate", "none", "auto"].includes(value)) return translate(storyMessages, locale(), `tr.family.${value}` as never);
+  return key in storyMessages.zh ? translate(storyMessages, locale(), key as never) : value;
+};
+/** The last word of a corrected line: `[show kei center]` → center, `[bg x transition=none]` → none. */
+const lastWord: (pattern: RegExp, word: (value: string) => Part) => HintShape = (pattern, word) => [pattern, (m) => word(m[1]!)];
+
+rule(["PXSTORY1128", "PXSTORY1131"], shape(/^Unknown character position: (.+?)(?:; expected left, center, right, 1, 2, or 3)?$/u,
+  (m) => ["position.unknown", {position: m[1]!}],
+  [lastWord(/^\[(?:show|move)\b.*?\b([a-z-]+)\]$/u, (value) => ["position.didYouMean", {position: staged(value)}])],
+  () => ["position.unknownHint"]));
+rule(["PXSTORY1285"],
+  // `transition=true/false` was the older on/off.
+  shape(/^Unknown transition (true|false)$/u, () => ["transition.legacyFlag"], [[/.*/u, () => ["transition.legacyFlagHint"]]]),
+  shape(/^Unknown transition (\S+)$/u, (m) => ["transition.unknown", {style: m[1]!}], [
+    lastWord(/^\[.*?(?:transition=|\[transition )([a-z-]+)\]$/u, (value) => ["transition.didYouMean", {style: staged(value)}]),
+    [/./u, () => ["transition.unknownHint"]],
+  ]),
+  shape(/^\[transition\.default\] needs a transition$/u, () => ["transition.unknownHint"]));
+rule(["PXSTORY1286"],
+  shape(/^rule= goes with wipe transitions, not (?:dissolve|true)$/u, () => ["transition.legacyRule"], [[/.*/u, () => ["transition.legacyRuleHint"]]]),
+  shape(/^(\S+)= goes with (fade|wipe transitions), not (\S+)$/u,
+    (m) => ["transition.argumentFor", {argument: translate(storyMessages, locale(), `p.${m[1]}` as never), owner: translate(table, locale(), m[2] === "fade" ? "transition.ownerFade" : "transition.ownerWipe")}],
+    [[/.*/u, () => ["transition.argumentForHint"]]]),
+  shape(/^(?:fade |show |)(color|hold|softness|reverse|z)\b.*$/u, (m) => ["transition.badValue", {argument: translate(storyMessages, locale(), `p.${m[1]}` as never)}], [[/.*/u, () => ["transition.badValueHint"]]]),
+  shape(/^transition=auto picks its own fade.*$/u, () => ["transition.badValue", {argument: translate(storyMessages, locale(), "p.transition")}], [[/.*/u, () => ["transition.badValueHint"]]]));
+rule(["PXSTORY1287"], shape(/^wipe needs a rule image/u, () => ["transition.needsRule"], [[/.*/u, () => ["transition.needsRuleHint"]]]));
+rule(["PXSTORY1148"], shape(/^(?:bgm|bgm\.queue) (?:lists tracks with then between them|needs a track.*)$/u, () => ["music.tracks"], [[/.*/u, () => ["music.tracksHint"]]]));
+rule(["PXSTORY1143"],
+  shape(/^loop-end must come after loop-start$/u, () => ["music.loopOrder"], [[/.*/u, () => ["music.loopPointsHint"]]]),
+  shape(/^loop-(?:start|end)=\S+ is \S+ samples.*$/u, () => ["music.loopSamples"], [[/.*/u, () => ["music.loopPointsHint"]]]),
+  shape(/^loop(?:-start|-end| points).*$/u, () => ["music.loopPoints"], [[/.*/u, () => ["music.loopPointsHint"]]]));
+rule(["PXSTORY1263"], shape(/^arrange must be on or off$/u, () => ["arrange.mode"], [[/.*/u, () => ["arrange.modeHint"]]]));
+rule(["PXSTORY1235"], shape(/^show z must be .*$/u, () => ["show.zRange"], [[/.*/u, () => ["show.zRangeHint"]]]));
+// Author-defined commands: the call is checked against the [macro] line.
+const callHint: HintShape = [/^Write the call as \[.+\]$/u, () => ["macro.callHint"]];
+rule(["PXSTORY1195"],
+  shape(/^(\S+) needs (\S+)$/u, (m) => ["macro.callMissing", {name: m[1]!, param: m[2]!}], [callHint]),
+  shape(/^(\S+) has no parameter (\S+)$/u, (m) => ["macro.callExtra", {name: m[1]!, param: m[2]!}], [callHint]),
+  shape(/^(\S+) takes \d+ value\(s\); .+ is one too many$/u, (m) => ["macro.callTooMany", {name: m[1]!}], [callHint]),
+  shape(/^(\S+) is given twice$/u, (m) => ["macro.callTwice", {param: m[1]!}], [callHint]),
+  // Several problems at once (joined with "; "): the first one's words.
+  shape(/^(\S+) needs (\S+);.*$/u, (m) => ["macro.callMissing", {name: m[1]!, param: m[2]!}], [callHint]));
+rule(["PXSTORY1198"], shape(/^(\S+): (\S+) must be (a number|true or false|a stage position|a transition|a character of the project|one of .+|a \S+ file of the project).*$/u,
+  (m) => ["macro.wrongType", {name: m[1]!, param: m[2]!, type: translate(table, locale(), (
+    m[3] === "a number" ? "macro.type.number" : m[3] === "true or false" ? "macro.type.flag" : m[3]!.startsWith("a stage position") ? "macro.type.position"
+      : m[3] === "a transition" ? "macro.type.transition" : m[3] === "a character of the project" ? "macro.type.character"
+      : m[3]!.startsWith("one of") ? "macro.type.choice" : "macro.type.asset") as Key)}],
+  [[/^Write the call as \[.+\]$/u, () => ["macro.wrongTypeHint"]]]));
+rule(["PXSTORY1192"], shape(/^macro (\S+) parameter (\S+)(?::| has no type| must be).*$/u, (m) => ["macro.paramType", {name: m[1]!, param: m[2]!}], [[/.*/u, () => ["macro.paramTypeHint"]]]));
+/** Older spellings the engine now calls unknown arguments: worded as what they became. */
+function legacyArgument(_record: DiagnosticRecord, message: string): Wording | null {
+  if (/^Unknown (?:bg|transition) argument: vague$/u.test(message)) return {message: ["legacy.vague"], hint: ["legacy.vagueHint"]};
+  if (/^Unknown bgm argument: intro$/u.test(message)) return {message: ["legacy.intro"], hint: ["legacy.introHint"]};
+  return null;
+}
 
 const labelHints: HintShape[] = [
   didYouMean,
@@ -215,6 +282,7 @@ rule(["PXSTORY1199"], shape(/^Unknown Story command: (.+)$/u, (m) => ["command.u
 ]));
 
 rule(["PXSTORY1017"],
+  legacyArgument,
   shape(/^Unknown speaker option: (.+)$/u, (m) => ["argument.unknownSpeaker", {name: m[1]!}]),
   shape(/^Unknown (\S+) argument: (.+)$/u, (m) => ["argument.unknown", {command: m[1]!, name: m[2]!}], [
     [/^Did you mean (.+)=\?$/u, (m) => ["argument.didYouMean", {suggestion: m[1]!}]],

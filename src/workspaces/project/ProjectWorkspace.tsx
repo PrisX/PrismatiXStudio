@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  Braces, BookOpen, Gamepad2, Info, Languages, MonitorCog, ScrollText, SlidersHorizontal, Settings2, type LucideIcon,
+  Blocks, Braces, BookOpen, Gamepad2, Info, Languages, MonitorCog, ScrollText, SlidersHorizontal, Settings2, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -15,6 +15,7 @@ import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {useUiScale} from "@/lib/ui-scale";
 import {GeneralSection} from "./sections/GeneralSection";
 import {StorySection} from "./sections/StorySection";
+import {CommandsSection} from "./sections/CommandsSection";
 import {PlayerSection} from "./sections/PlayerSection";
 import {GameSection} from "./sections/GameSection";
 import {LocalizationSection} from "./sections/LocalizationSection";
@@ -27,11 +28,12 @@ import {AboutSection} from "./sections/AboutSection";
 // page per concern, each a structured lens on prismatix.json and the
 // project's other JSON files, plus the engine docs and Studio preferences.
 
-export type ProjectSectionId = "general" | "story" | "player" | "game" | "localization" | "raw" | "docs" | "preferences" | "about";
+export type ProjectSectionId = "general" | "story" | "commands" | "player" | "game" | "localization" | "raw" | "docs" | "preferences" | "about";
 
 const sections: {id: ProjectSectionId; icon: LucideIcon; group: "project" | "reference" | "studio"; full?: boolean}[] = [
   {id: "general", icon: Settings2, group: "project"},
   {id: "story", icon: ScrollText, group: "project"},
+  {id: "commands", icon: Blocks, group: "project"},
   {id: "player", icon: SlidersHorizontal, group: "project"},
   {id: "game", icon: Gamepad2, group: "project"},
   {id: "localization", icon: Languages, group: "project", full: true},
@@ -171,6 +173,7 @@ export default function ProjectWorkspace() {
           <PanelBody key={active}>
             {active === "general" && <GeneralSection />}
             {active === "story" && <StorySection />}
+            {active === "commands" && <CommandsSection />}
             {active === "player" && <PlayerSection />}
             {active === "game" && <GameSection />}
             {active === "preferences" && <PreferencesSection />}

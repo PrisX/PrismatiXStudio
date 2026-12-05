@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {Maximize2, Ratio, Users} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {cast} from "@/lib/i18n/messages/cast";
@@ -10,7 +10,10 @@ import {Field, NumberInput} from "@/components/studio/fields";
 import {Section} from "@/components/studio/primitives";
 import type {CharacterHandle} from "@/lib/cast/edit";
 import type {PortraitDocument} from "@/lib/cast/portrait";
-import {castHeights, median, setStageSize, stageScale, stageY} from "@/lib/cast/stage-size";
+import {castHeights, median, setStageAnchor, setStageSize, stageAnchor, stageScale, stageY} from "@/lib/cast/stage-size";
+import {fileUrl} from "@/lib/host/bridge";
+import {join} from "@/lib/project/store";
+import {InfoTip} from "@/components/studio/info-tip";
 import {useSpriteSize} from "./CastStage";
 
 // The character's size on stage, set once: every [show] that names no
@@ -88,6 +91,15 @@ export function StageSizeSection({info, handle, expression, portraits}: {
       <Field label={t("size.y")} hint={t("size.yHint")} onReset={doc.stage?.y !== undefined ? () => set({y: 0}, "stage.reset") : undefined}>
         <NumberInput value={y} step={1} min={-16384} max={16384} unit="px" onCommit={(value) => set({y: value ?? 0}, "stage.y")} />
       </Field>
+      <Field label={t("size.anchor")} hint={<span className="flex items-center gap-1">{t("size.anchorShort")}<InfoTip>{t("size.anchorHint")}</InfoTip></span>}
+        onReset={doc.stage?.anchor !== undefined ? () => update((current) => setStageAnchor(current, 0.5), {coalesce: "stage.anchor"}) : undefined} stacked>
+        <AnchorPicker
+          anchor={stageAnchor(doc)}
+          src={expression?.assetPath && !expression.assetPath.endsWith(".pxportrait") ? join(root, expression.assetPath) : undefined}
+          label={t("size.anchor")}
+          onChange={(anchor) => update((current) => setStageAnchor(current, anchor), {coalesce: "stage.anchor"})}
+        />
+      </Field>
       <p className="text-sm leading-snug text-muted-foreground">
         {sprite
           ? t("size.summary", {
@@ -98,5 +110,53 @@ export function StageSizeSection({info, handle, expression, portraits}: {
           : t("size.noSprite")}
       </p>
     </Section>
+  );
+}
+
+/**
+ * The stage anchor as a point on the portrait: the picture with a vertical
+ * line where it stands on a position; drag it (or use the arrow keys).
+ */
+function AnchorPicker({anchor, src, label, onChange}: {anchor: number; src?: string; label: string; onChange(anchor: number): void}) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const shown = dragging ?? anchor;
+  const at = (clientX: number) => {
+    const rect = frame.current?.getBoundingClientRect();
+    return rect && rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : anchor;
+  };
+  return (
+    <div
+      ref={frame}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(shown * 100)}
+      onKeyDown={(event) => {
+        const delta = event.key === "ArrowLeft" ? -0.01 : event.key === "ArrowRight" ? 0.01 : 0;
+        if (delta === 0) return;
+        event.preventDefault();
+        onChange(anchor + delta * (event.shiftKey ? 5 : 1));
+      }}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setDragging(at(event.clientX));
+      }}
+      onPointerMove={(event) => dragging !== null && setDragging(at(event.clientX))}
+      onPointerUp={(event) => {
+        if (dragging === null) return;
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        onChange(at(event.clientX));
+        setDragging(null);
+      }}
+      className="checker relative mx-auto h-40 w-fit max-w-full cursor-ew-resize touch-none overflow-hidden rounded-md ring-1 ring-white/10 outline-none focus-visible:ring-2 focus-visible:ring-blue"
+    >
+      {src ? <img src={fileUrl(src)} alt="" draggable={false} className="block h-full w-auto max-w-none select-none" />
+        : <div className="h-full w-24 bg-white/[0.06]" />}
+      <span className="pointer-events-none absolute inset-y-0 w-px bg-blue" style={{left: `${shown * 100}%`}} />
+      <span className="pointer-events-none absolute bottom-1 size-3 -translate-x-1/2 rounded-full border-2 border-white bg-blue shadow" style={{left: `${shown * 100}%`}} />
+    </div>
   );
 }

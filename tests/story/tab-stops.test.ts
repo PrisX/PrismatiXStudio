@@ -33,9 +33,10 @@ function command(line: string): CommandBlock {
   return block;
 }
 
-test("[move] reaches every parameter after the character, position and duration first", () => {
+test("[move] reaches the character and the position first, the rest behind the last stop", () => {
   const stops = paramStops(spec("move"), none);
-  assert.deepEqual(names(stops), ["character", "position", "duration", "ease", "wait", "x", "y", "scale", "rotate"]);
+  assert.deepEqual(names(stops), ["character", "position", "+"]);
+  assert.deepEqual(moreParams(spec("move"), none).map((param) => param.name), ["duration", "ease", "wait", "x", "y", "scale", "rotate"]);
   assert.deepEqual(walk(stops), names(stops));
   assert.deepEqual(walk(stops, -1), [...names(stops)].reverse());
 });
@@ -43,21 +44,23 @@ test("[move] reaches every parameter after the character, position and duration 
 test("advanced parameters wait behind one last stop, and become stops once written or picked", () => {
   const show = spec("show");
   assert.deepEqual(names(paramStops(show, none)), ["character", "expression", "position", "transition", "+"]);
-  assert.deepEqual(moreParams(show, none).map((param) => param.name), ["x", "y", "scale", "rotate", "asset"]);
+  assert.deepEqual(moreParams(show, none).map((param) => param.name),
+    ["z", "flip", "duration", "color", "hold", "rule", "softness", "reverse", "x", "y", "scale", "rotate", "asset"]);
   assert.deepEqual(names(paramStops(show, (name) => name === "x")), ["character", "expression", "position", "transition", "x", "+"]);
   assert.deepEqual(names(paramStops(show, none, ["asset"])), ["character", "expression", "position", "transition", "asset", "+"]);
   const all = show.params.filter((param) => param.advanced).map((param) => param.name);
-  assert.deepEqual(names(paramStops(show, none, all)), ["character", "expression", "position", "transition", "x", "y", "scale", "rotate", "asset"]);
+  assert.deepEqual(names(paramStops(show, none, all)), ["character", "expression", "position",
+    "z", "flip", "transition", "duration", "color", "hold", "rule", "softness", "reverse", "x", "y", "scale", "rotate", "asset"]);
 });
 
 test("positional parameters come first in written order, then required, then optional", () => {
   assert.deepEqual(names(paramStops(spec("act"), none)), ["character", "preset", "size", "duration", "loop", "ease", "+"]);
-  assert.deepEqual(names(paramStops(spec("bg"), none)), ["asset", "duration", "rule", "vague", "transition", "+"]);
+  assert.deepEqual(names(paramStops(spec("bg"), none)), ["asset", "transition", "duration", "+"]);
   assert.deepEqual(names(paramStops(spec("var"), none)), ["name", "value", "type", "scope"]);
   assert.deepEqual(names(paramStops(spec("set"), none)), ["name", "value"]);
   assert.deepEqual(names(paramStops(spec("jump"), none)), ["target", "scene"]);
   assert.deepEqual(names(paramStops(spec("if"), none)), ["condition"]);
-  assert.deepEqual(names(paramStops(spec("transition"), none)), ["duration", "rule", "vague", "wait", "effect"]);
+  assert.deepEqual(names(paramStops(spec("transition"), none)), ["style", "duration", "wait", "effect", "+"]);
   assert.deepEqual(names(paramStops(spec("else"), none)), []);
 });
 
@@ -128,7 +131,20 @@ const refinedKinds: Record<string, string> = {
   // A project .pxeffect by name (the SDK: identifier / text).
   "transition.effect": "effect",
   "effect.value": "effect",
+  // A transition style (the SDK: an enum of the styles): the picker with moving thumbnails.
+  "bg.transition": "transition",
+  "show.transition": "transition",
+  "hide.transition": "transition",
+  "face.transition": "transition",
+  "transition.style": "transition",
+  "transition.default.style": "transition",
 };
+/**
+ * Behind the inspector's disclosure in the Studio although the SDK lists
+ * them as main arguments: who stands in front, which way a character faces,
+ * and how a move travels (the position is what an author picks first).
+ */
+const studioAdvanced = new Set(["show.z", "show.flip", "show.duration", "move.duration", "move.ease", "move.wait", "move.x", "move.y", "move.scale", "move.rotate"]);
 // [var]'s name=value pair, which the SDK does not list as parameters.
 const studioOnly = new Set(["var.name", "var.value", "local.name", "local.value"]);
 
@@ -143,7 +159,7 @@ test("every SDK command and parameter is in the catalog, as the SDK describes it
       assert.equal(param.kind.type, refinedKinds[key] ?? parameter.kind.type, `${key} kind`);
       assert.equal(param.positional, parameter.positional, `${key} positional`);
       assert.equal(!!param.required, !!parameter.required, `${key} required`);
-      assert.equal(!!param.advanced, !!parameter.advanced, `${key} advanced`);
+      assert.equal(!!param.advanced, !!parameter.advanced || studioAdvanced.has(key), `${key} advanced`);
       assert.equal(param.defaultValue, parameter.default, `${key} default`);
       assert.deepEqual(param.aliases ?? [], parameter.aliases ?? [], `${key} aliases`);
     }

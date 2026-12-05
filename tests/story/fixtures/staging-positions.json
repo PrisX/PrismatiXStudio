@@ -1,0 +1,344 @@
+{
+ "$comment": "Dumped by the QA Player from engine b873de50 (H:/prismatix-wt/tmp/staging-qa, journey 01-positions, zh-TW): where each character stands (targetX at 1280x720) at each line of the positions scene.",
+ "width": 1280,
+ "macros": "; 角色登場：角色從左邊走進來，站好，播放音效\n[macro 角色登場 誰:character 表情:text=neutral 位置:position=center-left 音效:se=門 音量:number=80]\n[show %誰 %表情 offstage-left transition=none]\n[move %誰 %位置 duration=800ms]\n[se %音效 volume=%音量]\n[endmacro]\n\n; 章節標題：換到標題卡，停一下\n[macro 章節標題 標題:text 停留:text=2s 樣式:fade|dissolve=fade]\n[transition %樣式 1s]\n[chapter %標題]\n[wait %停留]\n[endmacro]\n",
+ "story": "*站位\n[arrange on]\n[hide all transition=none]\n[bg room transition=none]\n[show 人偶甲 neutral]\n@人偶甲 一個人：站在正中間。\n[show 人偶乙 happy]\n@人偶乙 兩個人：自動站到三分之一與三分之二。\n[show 人偶丙 neutral]\n@人偶丙 三個人：平均排開。\n[show 人偶丁 sad]\n@人偶丁 四個人：大家讓出位置。\n[hide 人偶乙]\n@人偶甲 人偶乙離開，其他人重新排好。\n[arrange off]\n[show 人偶戊 happy]\n@人偶戊 關掉自動排列：新來的站在正中間，其他人不動。\n[arrange on]\n[hide all transition=none]\n[show 人偶甲 neutral far-left transition=none]\n[show 人偶乙 neutral left transition=none]\n[show 人偶丙 neutral center-left transition=none]\n[show 人偶丁 neutral center transition=none]\n[show 人偶戊 neutral center-right transition=none]\n[show 人偶己 neutral right transition=none]\n[show 人偶庚 neutral far-right transition=none]\n@人偶丁 七個位置：最左、左、中左、中、中右、右、最右。\n[hide all transition=none]\n[show 人偶甲 neutral left]\n[show 人偶乙 happy right flip=true]\n@人偶乙 我轉身面向左邊。\n[move 人偶乙 center-left duration=600ms]\n[show 人偶乙 z=5]\n@人偶乙 我站到人偶甲前面。\n[move 人偶甲 far-right duration=3s ease=inOutSine]\n@人偶甲 慢慢走到最右邊……\n[角色登場 人偶丙 happy center]\n@人偶丙 用自訂指令登場。\n[move 人偶丙 offstage-left duration=1s]\n@人偶丙 走出畫面。\n",
+ "checkpoints": [
+  {
+   "name": "pos-zh-01-one",
+   "text": "一個人：站在正中間。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-02-two-b-after",
+   "text": "兩個人：自動站到三分之一與三分之二。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 427,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 853,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-03-three",
+   "text": "三個人：平均排開。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 960,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-04-four-b-after",
+   "text": "四個人：大家讓出位置。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 256,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 512,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 768,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丁",
+     "targetX": 1024,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-05-leave-b-after",
+   "text": "人偶乙離開，其他人重新排好。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丁",
+     "targetX": 960,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-06-arrange-off",
+   "text": "關掉自動排列：新來的站在正中間，其他人不動。",
+   "arrange": false,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶戊",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    },
+    {
+     "alias": "人偶丁",
+     "targetX": 960,
+     "z": 0,
+     "flip": false,
+     "slot": 0
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-07-seven",
+   "text": "七個位置：最左、左、中左、中、中右、右、最右。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 160,
+     "z": 0,
+     "flip": false,
+     "slot": 4
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 1
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 480,
+     "z": 0,
+     "flip": false,
+     "slot": 5
+    },
+    {
+     "alias": "人偶丁",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 2
+    },
+    {
+     "alias": "人偶戊",
+     "targetX": 800,
+     "z": 0,
+     "flip": false,
+     "slot": 6
+    },
+    {
+     "alias": "人偶己",
+     "targetX": 960,
+     "z": 0,
+     "flip": false,
+     "slot": 3
+    },
+    {
+     "alias": "人偶庚",
+     "targetX": 1120,
+     "z": 0,
+     "flip": false,
+     "slot": 7
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-08-flip",
+   "text": "我轉身面向左邊。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 1
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 960,
+     "z": 0,
+     "flip": true,
+     "slot": 3
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-09-z-front",
+   "text": "我站到人偶甲前面。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶甲",
+     "targetX": 320,
+     "z": 0,
+     "flip": false,
+     "slot": 1
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 480,
+     "z": 5,
+     "flip": true,
+     "slot": 5
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-10-move-b-arrived",
+   "text": "慢慢走到最右邊……",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶乙",
+     "targetX": 480,
+     "z": 5,
+     "flip": true,
+     "slot": 5
+    },
+    {
+     "alias": "人偶甲",
+     "targetX": 1120,
+     "z": 0,
+     "flip": false,
+     "slot": 7
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-11-macro-entrance",
+   "text": "用自訂指令登場。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶乙",
+     "targetX": 480,
+     "z": 5,
+     "flip": true,
+     "slot": 5
+    },
+    {
+     "alias": "人偶丙",
+     "targetX": 640,
+     "z": 0,
+     "flip": false,
+     "slot": 2
+    },
+    {
+     "alias": "人偶甲",
+     "targetX": 1120,
+     "z": 0,
+     "flip": false,
+     "slot": 7
+    }
+   ]
+  },
+  {
+   "name": "pos-zh-12-offstage",
+   "text": "走出畫面。",
+   "arrange": true,
+   "actors": [
+    {
+     "alias": "人偶丙",
+     "targetX": -166,
+     "z": 0,
+     "flip": false,
+     "slot": 8
+    },
+    {
+     "alias": "人偶乙",
+     "targetX": 480,
+     "z": 5,
+     "flip": true,
+     "slot": 5
+    },
+    {
+     "alias": "人偶甲",
+     "targetX": 1120,
+     "z": 0,
+     "flip": false,
+     "slot": 7
+    }
+   ]
+  }
+ ]
+}

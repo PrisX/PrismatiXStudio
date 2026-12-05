@@ -43,7 +43,16 @@ export function useElementSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
-const slotX: Record<number, number> = {1: 0.25, 2: 0.5, 3: 0.75};
+/** The point across a character's picture that stands on its position (`stage.anchor`, 0.5 when left out). */
+export function anchorOf(character: CharacterInfo | undefined): number {
+  const anchor = character?.doc?.stage?.anchor;
+  return typeof anchor === "number" && Number.isFinite(anchor) ? Math.max(0, Math.min(1, anchor)) : 0.5;
+}
+
+/** The characters in drawing order: lower z behind, then the order they came on (the Player's node order). */
+export function drawingOrder<T extends {z?: number; order: number}>(characters: readonly T[]): T[] {
+  return [...characters].sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || a.order - b.order);
+}
 
 // New pictures cross-fade in (a stand-in for the Player's transitions).
 const fade = "px-stage-fade 260ms ease-out";
@@ -118,21 +127,25 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
               />
             )}
             {state.images.filter((image) => image.z < 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
-            {state.characters.map((character) => {
+            {drawingOrder(state.characters).map((character) => {
               const info = findCharacter(characters, character.alias);
               const src = character.asset
                 ? resolve("sprite", character.asset) ?? join(root, character.asset)
                 : expressionPath(root, info, character.expression);
-              // As the Player's Stage: native size × scale, centred on the slot
-              // (25% / 50% / 75% of the width) and standing on the bottom edge.
-              // A scale or y the Story leaves out is the character's own size.
+              // As the Player's Stage: native size × scale, its anchor point
+              // (stage.anchor across the picture) on its position or its share
+              // of the arranged stage, standing on the bottom edge; offstage
+              // just outside the screen. A scale or y the Story leaves out is
+              // the character's own size.
               const stage = info?.doc?.stage;
+              const anchor = anchorOf(info);
+              const shift = character.offstage === "left" ? "-100%" : character.offstage === "right" ? "0%" : `${-anchor * 100}%`;
               const style = {
-                left: width * slotX[character.slot]! + (character.x ?? 0),
+                left: (character.offstage === "left" ? 0 : character.offstage === "right" ? width : width * character.at) + (character.x ?? 0),
                 bottom: -(character.y ?? stage?.y ?? 0),
-                transform: `translateX(-50%) scale(${character.scale ?? stage?.scale ?? 1}) rotate(${character.rotate ?? 0}deg)`,
-                transformOrigin: "50% 100%",
-                transition: "left 320ms var(--ease-out), transform 320ms var(--ease-out)",
+                transform: `translateX(${shift}) scale(${character.scale ?? stage?.scale ?? 1}) rotate(${character.rotate ?? 0}deg)${character.flip ? " scaleX(-1)" : ""}`,
+                transformOrigin: `${anchor * 100}% 100%`,
+                transition: "left 300ms var(--ease-out), transform 320ms var(--ease-out)",
                 animation: fade,
               };
               if (src?.endsWith(".pxportrait")) {

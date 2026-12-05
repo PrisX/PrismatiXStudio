@@ -21,6 +21,7 @@ import {loadTexts} from "@/lib/project/load-texts";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
+import {migrateStaging, withTracks} from "@/lib/story/staging";
 import {firstStop, paramStops, type ParamStop} from "@/lib/story/tab-stops";
 import {
   blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, proseToLines, recentSpeakers,
@@ -579,10 +580,46 @@ export function setParam(index: number, param: string, value: string | undefined
     }
     value = formulaValue(value, variables);
   }
-  const args = writeParam(block, param, value);
+  // A line in an older spelling (transition=false, vague=, a bare rule=, intro=) is brought up to date in the same step.
+  const current = migratedCommand(block);
+  const args = writeParam(current, param, value);
   // The same arguments: the line stays as written (its spacing, its quotes).
   if (JSON.stringify(args) === JSON.stringify(block.args)) return true;
   return commitBlock(index, withChanges(block, {args}), group ?? `param:${index}:${param}`);
+}
+
+/** The command with its older staging spellings written the current way (itself when none). */
+export function migratedCommand(block: CommandBlock): CommandBlock {
+  const migrated = migrateStaging(block.name, block.args);
+  return migrated ? withChanges(block, {args: migrated}) as CommandBlock : block;
+}
+
+/** Brings a line in an older staging spelling up to date ("更新寫法"), one undo step. */
+export function migrateLine(index: number): boolean {
+  const block = blocks()[index];
+  if (!block || block.kind !== "command") return false;
+  const migrated = migratedCommand(block);
+  return migrated !== block && commitBlock(index, migrated, `migrate:${index}`);
+}
+
+/** `[bgm a then b]`: the music's tracks, each played once and the last looped (one undo step). */
+export function setTracks(index: number, tracks: readonly string[]): boolean {
+  const block = blocks()[index];
+  if (!block || block.kind !== "command") return false;
+  const current = migratedCommand(block);
+  const next = withChanges(current, {args: withTracks(current.args, tracks.filter((track) => track.trim() !== ""))}) as CommandBlock;
+  if (JSON.stringify(next.args) === JSON.stringify(block.args)) return true;
+  return commitBlock(index, next, `tracks:${index}`);
+}
+
+/** Sets several parameters of one command at once: one undo step (a transition's style with what it takes). */
+export function setParams(index: number, changes: Record<string, string | undefined>, group?: string): boolean {
+  const block = blocks()[index];
+  if (!block || block.kind !== "command") return false;
+  let next = migratedCommand(block);
+  for (const [param, value] of Object.entries(changes)) next = withChanges(next, {args: writeParam(next, param, value)}) as CommandBlock;
+  if (JSON.stringify(next.args) === JSON.stringify(block.args)) return true;
+  return commitBlock(index, next, group ?? `params:${index}:${Object.keys(changes).join(",")}`);
 }
 
 export function currentCommand(index: number): CommandBlock | undefined {
@@ -1675,6 +1712,25 @@ function writeRows(edit: RowsEdit | null, kind: EditKind, group?: string, pasted
   }
   if (settled.clearedDefault) toast(translate(story, "guard.clearedDefault"));
   return {first: Math.max(0, first), last: Math.max(0, last)};
+}
+
+/**
+ * Replaces rows `[first, last]` with one line (a custom command's call, "存成自訂指令…"):
+ * one undo step, checked like a paste (lib/story/edit-guard.ts). The rows it
+ * replaced keep their indentation's depth.
+ */
+export function replaceRowsWithLine(first: number, last: number, line: string): boolean {
+  settle();
+  const list = blocks();
+  if (!doc || first < 0 || last < first || last >= list.length) return false;
+  const indent = /^[ 	]*/u.exec(list[first]!.lines[0] ?? "")?.[0] ?? "";
+  const [row] = spliceLines([], 0, 0, [`${indent}${line}`]);
+  const next = [...list.slice(0, first), row!, ...list.slice(last + 1)];
+  const done = writeRows({blocks: next, first, last: first}, "paste", `macro:${first}`);
+  if (!done) return false;
+  useEditor.setState({anchor: done.first, focus: done.first, editing: null});
+  requestScroll(done.first);
+  return true;
 }
 
 /** Rows `[first, last]` with blank rows at either end left out. */

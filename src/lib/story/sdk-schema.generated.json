@@ -42,9 +42,15 @@
     "inout"
   ],
   "characterPositions": [
+    "far-left",
     "left",
+    "center-left",
     "center",
-    "right"
+    "center-right",
+    "right",
+    "far-right",
+    "offstage-left",
+    "offstage-right"
   ],
   "actorActions": [
     "hop",
@@ -75,6 +81,59 @@
     "bgm",
     "se",
     "ambience",
+    "video"
+  ],
+  "transitionStyles": [
+    "dissolve",
+    "fade",
+    "none",
+    "slide-left",
+    "slide-right",
+    "slide-up",
+    "slide-down",
+    "push-left",
+    "push-right",
+    "push-up",
+    "push-down",
+    "wipe-left",
+    "wipe-right",
+    "wipe-up",
+    "wipe-down",
+    "wipe",
+    "pixellate"
+  ],
+  "builtinRules": [
+    "horizontal",
+    "vertical",
+    "diagonal",
+    "iris",
+    "blinds",
+    "checker",
+    "noise"
+  ],
+  "positionFractions": {
+    "far-left": 0.125,
+    "left": 0.25,
+    "center-left": 0.375,
+    "center": 0.5,
+    "center-right": 0.625,
+    "right": 0.75,
+    "far-right": 0.875
+  },
+  "macroParameterTypes": [
+    "text",
+    "number",
+    "flag",
+    "character",
+    "position",
+    "transition",
+    "bg",
+    "sprite",
+    "bgm",
+    "se",
+    "voice",
+    "ambience",
+    "rule",
     "video"
   ],
   "commands": [
@@ -211,7 +270,7 @@
     {
       "name": "bg",
       "family": "stage",
-      "description": "Changes the background.",
+      "description": "Changes the background; transition= names how (the Story's [transition.default] when left out).",
       "parameters": [
         {
           "name": "asset",
@@ -223,11 +282,31 @@
           "required": true
         },
         {
-          "name": "rule",
+          "name": "transition",
           "kind": {
-            "type": "asset",
-            "category": "rule"
-          }
+            "type": "enum",
+            "values": [
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate"
+            ]
+          },
+          "default": "dissolve",
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
         },
         {
           "name": "duration",
@@ -236,25 +315,78 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "description": "Fade time; 600ms with a rule when left out."
+          "description": "How long the transition takes; also the time a reframing pans.",
+          "default": "400ms"
         },
         {
-          "name": "vague",
+          "name": "color",
           "kind": {
-            "type": "integer",
-            "min": 0,
-            "max": 255
+            "type": "color",
+            "alpha": false
           },
-          "default": "64",
-          "description": "Rule edge softness."
+          "default": "000000",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through."
         },
         {
-          "name": "transition",
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour."
+        },
+        {
+          "name": "rule",
+          "kind": {
+            "type": "asset",
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first."
+        },
+        {
+          "name": "softness",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+        },
+        {
+          "name": "reverse",
           "kind": {
             "type": "boolean"
           },
-          "default": "true",
-          "description": "false changes the background without a fade (for a later [transition])."
+          "default": "false",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first."
         },
         {
           "name": "x",
@@ -548,7 +680,7 @@
     {
       "name": "show",
       "family": "stage",
-      "description": "Shows a character, or changes its expression or position.",
+      "description": "Shows a character, or changes its expression or position. Without a position a new character joins the others, spread evenly ([arrange off] turns that off).",
       "parameters": [
         {
           "name": "character",
@@ -570,24 +702,141 @@
           "kind": {
             "type": "position",
             "values": [
+              "far-left",
               "left",
+              "center-left",
               "center",
-              "right"
+              "center-right",
+              "right",
+              "far-right",
+              "offstage-left",
+              "offstage-right"
             ]
           },
           "positional": 2
+        },
+        {
+          "name": "z",
+          "kind": {
+            "type": "integer",
+            "min": -99,
+            "max": 99
+          },
+          "description": "Who stands in front: higher is nearer. Kept until changed."
+        },
+        {
+          "name": "flip",
+          "kind": {
+            "type": "boolean"
+          },
+          "description": "true faces the other way. Kept until changed."
         },
         {
           "name": "transition",
           "kind": {
             "type": "enum",
             "values": [
-              "true",
-              "false",
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate",
               "auto"
             ]
           },
-          "default": "true"
+          "default": "dissolve",
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "description": "How long the transition takes."
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through."
+        },
+        {
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour."
+        },
+        {
+          "name": "rule",
+          "kind": {
+            "type": "asset",
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first."
+        },
+        {
+          "name": "softness",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+        },
+        {
+          "name": "reverse",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "false",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first."
         },
         {
           "name": "x",
@@ -660,9 +909,124 @@
         {
           "name": "transition",
           "kind": {
+            "type": "enum",
+            "values": [
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate"
+            ]
+          },
+          "default": "dissolve",
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "description": "How long the transition takes.",
+          "positional": 1
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through.",
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour.",
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "rule",
+          "kind": {
+            "type": "asset",
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first.",
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "softness",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "reverse",
+          "kind": {
             "type": "boolean"
           },
-          "default": "true",
+          "default": "false",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first.",
           "conflicts": [
             "image"
           ]
@@ -677,19 +1041,6 @@
           "conflicts": [
             "character"
           ]
-        },
-        {
-          "name": "duration",
-          "kind": {
-            "type": "duration",
-            "minMs": 0,
-            "maxMs": 2147483647
-          },
-          "positional": 1,
-          "requires": [
-            "image"
-          ],
-          "advanced": true
         }
       ],
       "positionals": "shift",
@@ -697,6 +1048,26 @@
         "character",
         "image"
       ]
+    },
+    {
+      "name": "arrange",
+      "family": "stage",
+      "description": "Turns the even spreading of characters shown without a position on or off; it lasts until changed.",
+      "parameters": [
+        {
+          "name": "mode",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ]
+          },
+          "positional": 0,
+          "required": true
+        }
+      ],
+      "positionals": "fixed"
     },
     {
       "name": "move",
@@ -716,11 +1087,18 @@
           "kind": {
             "type": "position",
             "values": [
+              "far-left",
               "left",
+              "center-left",
               "center",
-              "right"
+              "center-right",
+              "right",
+              "far-right",
+              "offstage-left",
+              "offstage-right"
             ]
-          }
+          },
+          "positional": 1
         },
         {
           "name": "x",
@@ -836,11 +1214,107 @@
           "kind": {
             "type": "enum",
             "values": [
-              "true",
-              "false",
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate",
               "auto"
             ]
-          }
+          },
+          "default": "auto",
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "description": "How long the transition takes."
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through."
+        },
+        {
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour."
+        },
+        {
+          "name": "rule",
+          "kind": {
+            "type": "asset",
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first."
+        },
+        {
+          "name": "softness",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+        },
+        {
+          "name": "reverse",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "false",
+          "requires": [
+            "transition"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first."
         }
       ],
       "positionals": "shift"
@@ -1082,7 +1556,7 @@
     {
       "name": "bgm",
       "family": "audio",
-      "description": "Plays background music.",
+      "description": "Plays music: [bgm opening then theme] plays opening once, then loops theme. A playing track cross-fades into it over fade=.",
       "parameters": [
         {
           "name": "asset",
@@ -1091,7 +1565,9 @@
             "category": "bgm"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "separator": "then",
+          "description": "One track, or several with then between them: each plays once, the last loops."
         },
         {
           "name": "fade",
@@ -1099,7 +1575,8 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
-          }
+          },
+          "description": "Fade in, or cross-fade from the music playing."
         },
         {
           "name": "loop",
@@ -1109,12 +1586,20 @@
           "default": "true"
         },
         {
-          "name": "intro",
+          "name": "loop-start",
           "kind": {
-            "type": "asset",
-            "category": "bgm"
+            "type": "loopPoint"
           },
-          "description": "Plays once before the looping body; not with loop=false."
+          "advanced": true,
+          "description": "Where the loop starts again; read from the file's LOOPSTART tag (or WAV smpl loop) when left out."
+        },
+        {
+          "name": "loop-end",
+          "kind": {
+            "type": "loopPoint"
+          },
+          "advanced": true,
+          "description": "Where the loop goes back; the file's LOOPEND/LOOPLENGTH, else its end."
         },
         {
           "name": "volume",
@@ -1128,6 +1613,85 @@
           "description": "Per-play gain in percent of the bus volume."
         }
       ],
+      "positionals": "fixed"
+    },
+    {
+      "name": "bgm.queue",
+      "family": "audio",
+      "description": "Plays tracks after the current one's pass: [bgm.queue ending then credits].",
+      "parameters": [
+        {
+          "name": "asset",
+          "kind": {
+            "type": "asset",
+            "category": "bgm"
+          },
+          "positional": 0,
+          "required": true,
+          "separator": "then"
+        },
+        {
+          "name": "loop",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "true",
+          "description": "Whether the last track loops."
+        },
+        {
+          "name": "loop-start",
+          "kind": {
+            "type": "loopPoint"
+          },
+          "advanced": true
+        },
+        {
+          "name": "loop-end",
+          "kind": {
+            "type": "loopPoint"
+          },
+          "advanced": true
+        }
+      ],
+      "positionals": "fixed"
+    },
+    {
+      "name": "bgm.queue.clear",
+      "family": "audio",
+      "description": "Forgets the tracks waiting after the current one; it then loops.",
+      "parameters": [],
+      "positionals": "fixed"
+    },
+    {
+      "name": "bgm.next",
+      "family": "audio",
+      "description": "Goes on to the next queued track now.",
+      "parameters": [
+        {
+          "name": "fade",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "positional": 0,
+          "description": "Cross-fades over this time; cuts when left out."
+        }
+      ],
+      "positionals": "fixed"
+    },
+    {
+      "name": "bgm.pause",
+      "family": "audio",
+      "description": "Pauses the music where it is.",
+      "parameters": [],
+      "positionals": "fixed"
+    },
+    {
+      "name": "bgm.resume",
+      "family": "audio",
+      "description": "Plays paused music on from where it stopped.",
+      "parameters": [],
       "positionals": "fixed"
     },
     {
@@ -1273,7 +1837,7 @@
     {
       "name": "ambience",
       "family": "audio",
-      "description": "Plays a looping ambient sound.",
+      "description": "Plays a looping ambient sound on its own channel, beside the music.",
       "parameters": [
         {
           "name": "asset",
@@ -1298,6 +1862,20 @@
             "type": "boolean"
           },
           "default": "true"
+        },
+        {
+          "name": "loop-start",
+          "kind": {
+            "type": "loopPoint"
+          },
+          "advanced": true
+        },
+        {
+          "name": "loop-end",
+          "kind": {
+            "type": "loopPoint"
+          },
+          "advanced": true
         },
         {
           "name": "volume",
@@ -2011,8 +2589,36 @@
     {
       "name": "transition",
       "family": "effect",
-      "description": "Reveals every change since the last shown frame together.",
+      "description": "Reveals every change since the last shown frame together: [transition wipe-left 1s].",
       "parameters": [
+        {
+          "name": "style",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate"
+            ]
+          },
+          "default": "dissolve",
+          "positional": 0,
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+        },
         {
           "name": "duration",
           "kind": {
@@ -2020,24 +2626,79 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0,
+          "description": "How long the transition takes.",
+          "positional": 1,
           "default": "500ms"
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through."
+        },
+        {
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour."
         },
         {
           "name": "rule",
           "kind": {
             "type": "asset",
-            "category": "rule"
-          }
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first."
         },
         {
-          "name": "vague",
+          "name": "softness",
           "kind": {
-            "type": "integer",
+            "type": "number",
             "min": 0,
-            "max": 255
+            "max": 1
           },
-          "default": "64"
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+        },
+        {
+          "name": "reverse",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "false",
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first."
         },
         {
           "name": "wait",
@@ -2052,13 +2713,138 @@
             "type": "identifier"
           },
           "conflicts": [
-            "rule",
-            "vague"
+            "style",
+            "rule"
           ],
-          "description": "A project transition effect (.pxeffect); its uniforms are further name=value arguments."
+          "description": "A project transition effect (.pxeffect); its uniforms are further name=value arguments (softness=, color=... are then its own)."
         }
       ],
-      "positionals": "fixed"
+      "positionals": "shift",
+      "anyOrder": [
+        "style",
+        "duration"
+      ]
+    },
+    {
+      "name": "transition.default",
+      "family": "effect",
+      "description": "The transition a later [bg] in this Story uses when it names none.",
+      "parameters": [
+        {
+          "name": "style",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "dissolve",
+              "fade",
+              "none",
+              "slide-left",
+              "slide-right",
+              "slide-up",
+              "slide-down",
+              "push-left",
+              "push-right",
+              "push-up",
+              "push-down",
+              "wipe-left",
+              "wipe-right",
+              "wipe-up",
+              "wipe-down",
+              "wipe",
+              "pixellate"
+            ]
+          },
+          "default": "dissolve",
+          "positional": 0,
+          "required": true,
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "description": "How long the transition takes.",
+          "positional": 1
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "fade: the colour it goes through."
+        },
+        {
+          "name": "hold",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "fade: how much of the duration stays on the colour."
+        },
+        {
+          "name": "rule",
+          "kind": {
+            "type": "asset",
+            "category": "rule",
+            "builtins": [
+              "horizontal",
+              "vertical",
+              "diagonal",
+              "iris",
+              "blinds",
+              "checker",
+              "noise"
+            ]
+          },
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "wipe: the rule image; dark parts change first."
+        },
+        {
+          "name": "softness",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0.25",
+          "advanced": true,
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+        },
+        {
+          "name": "reverse",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "false",
+          "requires": [
+            "style"
+          ],
+          "advanced": true,
+          "description": "wipe: light parts change first."
+        }
+      ],
+      "positionals": "shift",
+      "anyOrder": [
+        "style",
+        "duration"
+      ]
     },
     {
       "name": "shake",

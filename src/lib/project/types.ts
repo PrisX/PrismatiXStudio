@@ -81,7 +81,9 @@ export interface CharacterDocument {
   /** How the HUD draws this character's name, and its own name plate. */
   nameStyle?: NameStyle;
   /** On-stage size every [show] without scale= / y= uses (1 and 0 when absent). */
-  stage?: {scale?: number; y?: number};
+  stage?: {scale?: number; y?: number;
+    /** The point across the picture (0–1, 0.5 when left out) that stands on the stage position. */
+    anchor?: number};
   expressions: CharacterExpression[];
   [key: string]: unknown;
 }

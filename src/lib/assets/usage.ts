@@ -1,3 +1,4 @@
+import {builtinRules} from "@/lib/story/catalog";
 import type {AssetCategory} from "@/lib/story/catalog";
 import type {CharacterInfo, ProjectManifest} from "@/lib/project/types";
 import type {Library} from "./library";
@@ -65,7 +66,8 @@ export function buildUsage(input: UsageInput): UsageModel {
     }
     if (lookup.kind === "resolved") push(lookup.rel, {type: "story", ref, via: lookup.via});
     else if (lookup.kind === "ambiguous") ambiguous.push({ref, lookup});
-    else missing.push({ref, lookup});
+    // The rule images every Player carries (iris, blinds…) are no project file and never missing.
+    else if (!(ref.category === "rule" && (builtinRules as readonly string[]).includes(ref.written))) missing.push({ref, lookup});
   }
 
   for (const character of characters) {

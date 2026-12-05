@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
-import {ListMinus, ListPlus, ListX, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
+import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -12,11 +12,17 @@ export type CommandCategory = "text" | "stage" | "audio" | "flow" | "effect" | "
 export type AssetCategory = "bg" | "rule" | "sprite" | "voice" | "bgm" | "se" | "ambience" | "video";
 
 export type ParamKind =
-  | {type: "asset"; category: AssetCategory}
+  /** `builtins`: names the Player carries itself (the rule images of a wipe), offered before the project's files. */
+  | {type: "asset"; category: AssetCategory; builtins?: readonly string[]}
   | {type: "resource"; extensions: string[]; filter?: string}
   | {type: "character"; allowAll?: boolean; allowTargets?: boolean}
   | {type: "expression"}
+  /** A named stage position; left out, the character is arranged with the others. */
   | {type: "position"}
+  /** A transition style (the SDK lists them as an enum); `auto` crossfades only a layered face. */
+  | {type: "transition"; allowAuto?: boolean}
+  /** A loop point of a music file: a time (12.5s, 800ms) or a number of samples. */
+  | {type: "loopPoint"}
   | {type: "label"}
   | {type: "scene"}
   | {type: "duration"; minMs?: number; maxMs?: number; presets?: number[]}
@@ -56,6 +62,8 @@ export interface ParamSpec {
    */
   aliases?: string[];
   advanced?: boolean;
+  /** Several values joined by this word: `[bgm opening then theme]`. */
+  separator?: "then";
 }
 
 export interface CommandSpec {
@@ -76,6 +84,10 @@ export interface CommandSpec {
   extension?: string;
   /** The Story file that defines this macro (a macro is called like a command). */
   macro?: string;
+  /** A macro's body lines (`%param` in them), so the stage preview can play a call. */
+  macroBody?: string[];
+  /** A macro's 1-based line in its file. */
+  macroLine?: number;
   /** Written as `name=value` (`[set]`, `[var]`): its `name` and `value` parameters are that pair. */
   assignment?: boolean;
 }
@@ -108,6 +120,34 @@ const framing = (withAlpha: boolean): ParamSpec[] => [
   ...(withAlpha ? [{name: "from-alpha", kind: num({min: 0, max: 1, step: 0.05}), advanced: true}] : []),
 ];
 
+/** The rule images every Player carries (SDK storyBuiltinRules). */
+export const builtinRules = ["horizontal", "vertical", "diagonal", "iris", "blinds", "checker", "noise"] as const;
+
+/**
+ * How a change appears: the style (`transition=` on a command, the first
+ * word of [transition]), its time, and what each style takes besides.
+ */
+const transitionParams = (options: {styleName?: string; allowAuto?: boolean; positional?: boolean; durationDefault?: string; styleDefault?: string; required?: boolean} = {}): ParamSpec[] => [
+  {name: options.styleName ?? "transition", kind: {type: "transition", ...(options.allowAuto ? {allowAuto: true} : {})},
+    defaultValue: options.styleDefault ?? "dissolve", ...(options.positional ? {positional: 0} : {}), ...(options.required ? {required: true} : {})},
+  {name: "duration", kind: duration(), ...(options.positional ? {positional: 1} : {}), ...(options.durationDefault ? {defaultValue: options.durationDefault} : {})},
+  {name: "color", kind: {type: "color", alpha: false}, defaultValue: "000000", advanced: true},
+  {name: "hold", kind: duration(), advanced: true},
+  {name: "rule", kind: {type: "asset", category: "rule", builtins: builtinRules}, advanced: true},
+  {name: "softness", kind: num({min: 0, max: 1, step: 0.05}), defaultValue: "0.25", advanced: true},
+  {name: "reverse", kind: bool, defaultValue: "false", advanced: true},
+];
+
+/** Stage positions, left to right, then the two just outside the screen (SDK storyCharacterPositions). */
+export const stagePositions = [
+  "far-left", "left", "center-left", "center", "center-right", "right", "far-right", "offstage-left", "offstage-right",
+] as const;
+
+const loopPoints: ParamSpec[] = [
+  {name: "loop-start", kind: {type: "loopPoint"}, advanced: true},
+  {name: "loop-end", kind: {type: "loopPoint"}, advanced: true},
+];
+
 const audio = (category: AssetCategory, extra: ParamSpec[]): ParamSpec[] => [
   {name: "asset", kind: {type: "asset", category}, positional: 0, required: true},
   ...extra,
@@ -138,17 +178,17 @@ export const commandSpecs: CommandSpec[] = [
   // Stage -------------------------------------------------------------------
   {name: "bg", category: "stage", icon: Image, template: "bg ", params: [
     {name: "asset", kind: {type: "asset", category: "bg"}, positional: 0, required: true},
-    {name: "duration", kind: duration({presets: [0, 300, 500, 1000, 2000]})},
-    {name: "rule", kind: {type: "asset", category: "rule"}},
-    {name: "vague", kind: {type: "integer", min: 0, max: 255}, defaultValue: "64"},
-    {name: "transition", kind: bool, defaultValue: "true"},
+    ...transitionParams({durationDefault: "400ms"}),
     ...framing(false),
   ]},
   {name: "show", category: "stage", icon: UserRoundPlus, template: "show ", params: [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
     {name: "expression", kind: {type: "expression"}, positional: 1},
     {name: "position", kind: {type: "position"}, positional: 2},
-    {name: "transition", kind: {type: "enum", values: ["true", "false", "auto"]}, defaultValue: "true"},
+    // Who stands in front and which way the character faces: rarely changed, behind the disclosure.
+    {name: "z", kind: {type: "integer", min: -99, max: 99}, advanced: true},
+    {name: "flip", kind: bool, advanced: true},
+    ...transitionParams({allowAuto: true}).map((param) => (param.name === "duration" ? {...param, advanced: true} : param)),
     {name: "x", kind: num({unit: "px"}), advanced: true},
     {name: "y", kind: num({unit: "px"}), advanced: true},
     {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
@@ -157,25 +197,28 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
     {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
-    {name: "transition", kind: bool, defaultValue: "true"},
+    ...transitionParams().map((param) => (param.name === "duration" ? {...param, positional: 1} : param)),
     {name: "image", kind: {type: "imageLayer", allowAll: true}, advanced: true},
-    {name: "duration", kind: duration(), positional: 1, advanced: true},
+  ]},
+  {name: "arrange", category: "stage", icon: Columns3, template: "arrange off", params: [
+    {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
   ]},
   {name: "move", category: "stage", icon: Move, template: "move ", params: [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
-    {name: "position", kind: {type: "position"}},
-    {name: "duration", kind: duration({presets: [200, 400, 800, 1200]}), defaultValue: "600ms"},
-    {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic"},
-    {name: "wait", kind: bool, defaultValue: "false"},
-    {name: "x", kind: num({unit: "px"})},
-    {name: "y", kind: num({unit: "px"})},
-    {name: "scale", kind: num({min: 0.01, step: 0.05})},
-    {name: "rotate", kind: num({unit: "°"})},
+    {name: "position", kind: {type: "position"}, positional: 1},
+    // The time, the curve and fine offsets: behind the disclosure (the position is the move).
+    {name: "duration", kind: duration({presets: [200, 400, 800, 1200]}), defaultValue: "600ms", advanced: true},
+    {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic", advanced: true},
+    {name: "wait", kind: bool, defaultValue: "false", advanced: true},
+    {name: "x", kind: num({unit: "px"}), advanced: true},
+    {name: "y", kind: num({unit: "px"}), advanced: true},
+    {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
+    {name: "rotate", kind: num({unit: "°"}), advanced: true},
   ]},
   {name: "face", category: "stage", icon: Smile, template: "face ", params: [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
     {name: "face", kind: {type: "expression"}, positional: 1, required: true},
-    {name: "transition", kind: {type: "enum", values: ["auto", "true", "false"]}},
+    ...transitionParams({allowAuto: true, styleDefault: "auto"}),
   ]},
   {name: "act", category: "stage", icon: PersonStanding, template: "act ", params: [
     {name: "character", kind: {type: "character", allowTargets: true}, positional: 0},
@@ -211,8 +254,17 @@ export const commandSpecs: CommandSpec[] = [
   {name: "bgm", category: "audio", icon: Music, template: "bgm ", params: audio("bgm", [
     {name: "fade", kind: duration()},
     {name: "loop", kind: bool, defaultValue: "true"},
-    {name: "intro", kind: {type: "asset", category: "bgm"}},
-  ])},
+    ...loopPoints,
+  ]).map((param) => (param.name === "asset" ? {...param, separator: "then" as const} : param))},
+  {name: "bgm.queue", category: "audio", icon: ListMusic, template: "bgm.queue ", params: [
+    {name: "asset", kind: {type: "asset", category: "bgm"}, positional: 0, required: true, separator: "then"},
+    {name: "loop", kind: bool, defaultValue: "true"},
+    ...loopPoints,
+  ]},
+  {name: "bgm.queue.clear", category: "audio", icon: ListX, params: []},
+  {name: "bgm.next", category: "audio", icon: SkipForward, params: [{name: "fade", kind: duration(), positional: 0}]},
+  {name: "bgm.pause", category: "audio", icon: Pause, params: []},
+  {name: "bgm.resume", category: "audio", icon: Play, params: []},
   {name: "bgm.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0, aliases: ["duration"]}]},
   {name: "se", category: "audio", icon: AudioWaveform, template: "se ", params: audio("se", [
     {name: "channel", kind: {type: "integer", min: 1, max: 64}},
@@ -228,6 +280,7 @@ export const commandSpecs: CommandSpec[] = [
   {name: "ambience", category: "audio", icon: Wind, template: "ambience ", params: audio("ambience", [
     {name: "fade", kind: duration()},
     {name: "loop", kind: bool, defaultValue: "true"},
+    ...loopPoints,
   ])},
   {name: "ambience.stop", category: "audio", icon: VolumeX, params: [{name: "fade", kind: duration(), positional: 0, aliases: ["duration"]}]},
 
@@ -289,11 +342,13 @@ export const commandSpecs: CommandSpec[] = [
 
   // Effect ------------------------------------------------------------------
   {name: "transition", category: "effect", icon: Blend, template: "transition ", params: [
-    {name: "duration", kind: duration({presets: [300, 500, 1000, 2000]}), positional: 0, defaultValue: "500ms"},
-    {name: "rule", kind: {type: "asset", category: "rule"}},
-    {name: "vague", kind: {type: "integer", min: 0, max: 255}, defaultValue: "64"},
+    ...transitionParams({styleName: "style", positional: true, durationDefault: "500ms"}),
     {name: "wait", kind: bool, defaultValue: "true"},
     {name: "effect", kind: {type: "effect"}},
+  ]},
+  // The transition every later [bg] of the scene uses when it names none.
+  {name: "transition.default", category: "effect", icon: Blend, template: "transition.default ", params: [
+    ...transitionParams({styleName: "style", positional: true, required: true}),
   ]},
   {name: "shake", category: "effect", icon: Activity, template: "shake ", params: [
     {name: "duration", kind: duration({presets: [300, 630, 1000]}), positional: 0, required: true},

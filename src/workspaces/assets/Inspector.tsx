@@ -32,6 +32,7 @@ import {
 } from "./actions";
 import {useAssetsModel, type AssetsModel} from "./data";
 import {ExtensionInspectors} from "./ExtensionInspectors";
+import {LoopEditor} from "@/components/studio/LoopEditor";
 import {folderKey, folderOfKey, isFolderKey, useAssetsUi} from "./state";
 
 // Previews ---------------------------------------------------------------------
@@ -497,6 +498,12 @@ function FileInspector({entry, model}: {entry: LibraryEntry; model: AssetsModel}
         <Section title={t("inspector.story")}>
           <StoryName entry={entry} model={model} />
         </Section>
+        {/* Music and ambience: where the loop starts again and ends, on the waveform, with the seam to listen to. */}
+        {entry.kind === "audio" && (entry.category === "bgm" || entry.category === "ambience") && (
+          <Section title={t("loop.title")} defaultOpen={false}>
+            <LoopEditor path={entry.path} />
+          </Section>
+        )}
         <Usages entry={entry} model={model} />
         <Details entry={entry} />
         <Catalog entries={[entry]} model={model} />

@@ -1,7 +1,8 @@
 import {useEffect, useMemo} from "react";
-import {extensionCommandSpec, macroCommandSpec, setExtensionCommands, setMacroCommands} from "@/lib/story/catalog";
+import {extensionCommandSpec, setExtensionCommands, setMacroCommands} from "@/lib/story/catalog";
+import {macroCommandSpecOf, macrosOfText} from "@/lib/story/macros";
 import {useExtensions} from "./discover";
-import {macrosIn, reservedStoryNames, useProjectStories} from "./stories";
+import {reservedStoryNames, useProjectStories} from "./stories";
 
 // Keeps the Story command catalog in step with the project's registered
 // `.pxextension` manifests and its macros, so their commands get typed
@@ -35,14 +36,15 @@ function MacroCatalogSync() {
   const macros = useMemo(() => {
     const seen = new Set<string>();
     const ordered = [...stories].sort((a, b) => Number(b.shared) - Number(a.shared));
-    return ordered.flatMap((story) => macrosIn(story)).filter((macro) => {
+    // Typed parameters and the comment above [macro] (engine b873de50): each is a command with pickers.
+    return ordered.flatMap((story) => (story.text === null ? [] : macrosOfText(story.text, story.rel, story.shared))).filter((macro) => {
       if (!macro.name || reservedStoryNames.has(macro.name) || seen.has(macro.name)) return false;
       seen.add(macro.name);
       return true;
     });
   }, [stories]);
   useEffect(() => {
-    setMacroCommands(macros.map((macro) => macroCommandSpec(macro.name, macro.params, macro.rel)));
+    setMacroCommands(macros.map(macroCommandSpecOf));
   }, [macros]);
   useEffect(() => () => setMacroCommands([]), []);
   return null;

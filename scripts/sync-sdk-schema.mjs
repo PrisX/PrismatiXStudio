@@ -8,7 +8,11 @@
 //     engine view reads compiled games with; and the diagnostic hint
 //     catalogue (diagnostic-hints), so the Studio can tell an engine's
 //     fallback hint from one written for the line and keep made-up names
-//     out of what it shows.
+//     out of what it shows; and the staging modules (story-staging,
+//     story-music, story-macro-types): positions, transitions, music tracks
+//     and typed macro parameters, all browser-safe;
+//   - public/rules/: the rule images every Player carries for wipes
+//     (Resources/Rules, CC0), shown as thumbnails in the transition picker.
 //
 //   node scripts/sync-sdk-schema.mjs [--engine <PrismatiXEngine root>] [--check]
 //   (pnpm sync:sdk)
@@ -62,11 +66,22 @@ const generated = {
   characterPositions: sdk.storyCharacterPositions,
   actorActions: sdk.storyActorActions,
   assetCategories: sdk.storyAssetCategories,
+  transitionStyles: sdk.storyTransitionStyles,
+  builtinRules: sdk.storyBuiltinRules,
+  positionFractions: sdk.storyPositionFractions,
+  macroParameterTypes: sdk.storyMacroParameterTypes,
   commands: sdk.storyCommandSchema(),
 };
 
 /** The modules the Studio vendors; each comes with every file it imports. */
-const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js"];
+const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js",
+  "story-staging.js", "story-music.js", "story-macro-types.js"];
+
+/** The built-in rule images, copied as they are (Resources/Rules in the engine). */
+const rulesSource = path.join(engineRoot, "Resources", "Rules");
+const rulesOutput = path.join(studioRoot, "public", "rules");
+const ruleFiles = () => (sdk.storyBuiltinRules ?? []).map((name) => [`${name}.png`, path.join(rulesSource, `${name}.png`)])
+  .filter(([, source]) => existsSync(source));
 
 /**
  * A declaration file's type-only imports of SDK files that are not vendored
@@ -136,6 +151,10 @@ if (argv.includes("--check")) {
     if (!existsSync(target) || readFileSync(target, "utf8").replaceAll("\r\n", "\n") !== content) stale.push(relative(target));
   }
   for (const file of vendored) if (!syntax.has(file)) stale.push(relative(path.join(syntaxOutput, file)));
+  for (const [file, source] of ruleFiles()) {
+    const target = path.join(rulesOutput, file);
+    if (!existsSync(target) || !readFileSync(target).equals(readFileSync(source))) stale.push(relative(target));
+  }
   if (stale.length > 0) {
     console.error(`Out of date (run node scripts/sync-sdk-schema.mjs): ${stale.join(", ")}`);
     process.exit(1);
@@ -146,6 +165,8 @@ if (argv.includes("--check")) {
   mkdirSync(syntaxOutput, {recursive: true});
   for (const file of vendored) if (!syntax.has(file)) rmSync(path.join(syntaxOutput, file));
   for (const [file, content] of syntax) writeFileSync(path.join(syntaxOutput, file), content);
+  mkdirSync(rulesOutput, {recursive: true});
+  for (const [file, source] of ruleFiles()) writeFileSync(path.join(rulesOutput, file), readFileSync(source));
   console.log(`Wrote ${relative(output)}: ${generated.commands.length} commands, and ${relative(syntaxOutput)}: ` +
     `${syntax.size} files, from SDK ${version} (${engineRoot}).`);
 }

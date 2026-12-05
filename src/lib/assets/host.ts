@@ -59,6 +59,19 @@ export async function probe(paths: string[]): Promise<ProbeResult[] | undefined>
   return tryCall<ProbeResult[]>("assets.probe", {paths});
 }
 
+/** A music file's own loop points (bridge/audio-loop.ts): sample frames at `sampleRate`, end exclusive. */
+export interface LoopTags {
+  sampleRate?: number;
+  start?: number;
+  end?: number;
+  source: "comments" | "smpl" | null;
+  format: "ogg" | "opus" | "flac" | "wav" | "other";
+}
+
+export async function loopTags(path: string): Promise<LoopTags | undefined> {
+  return tryCall<LoopTags>("assets.loopPoints", {path});
+}
+
 export async function scanSources(sources: string[]): Promise<{files: ScannedFile[]; truncated: boolean}> {
   const result = await tryCall<{files: ScannedFile[]; truncated: boolean}>("assets.scan", {sources});
   if (result) return result;

@@ -39,7 +39,7 @@ export function moveLine(alias: string, options: {position?: string; x?: number;
 }
 
 export function showLine(alias: string, expression: string | undefined, position: string, transition: boolean): string {
-  return `[show ${alias}${expression ? ` ${expression}` : ""} ${position}${transition ? "" : " transition=false"}]`;
+  return `[show ${alias}${expression ? ` ${expression}` : ""} ${position}${transition ? "" : " transition=none"}]`;
 }
 
 /** A project effect uniform as Story writes it: `0.5`, `0.5,0.5` or `#RRGGBBAA`. */
@@ -57,9 +57,16 @@ function effectParameters(parameters: Record<string, string> | undefined): strin
   return Object.entries(parameters ?? {}).map(([name, value]) => ` ${name}=${value}`).join("");
 }
 
+/** A rule's soft edge (the Motion lab's 0–255 `vague`) as the engine's softness (0–1; 0.25 by default, the old 64). */
+function softnessOption(vague: number | undefined): string {
+  if (vague === undefined || vague === 64) return "";
+  return option("softness", Math.round(Math.max(0, Math.min(1, vague / 255)) * 100) / 100);
+}
+
 export function transitionLine(options: {durationMs: number; rule?: string; vague?: number; wait?: boolean; effect?: string; parameters?: Record<string, string>}): string {
   if (options.effect) return `[transition ${formatMs(options.durationMs)} effect=${options.effect}${effectParameters(options.parameters)}${options.wait === false ? " wait=false" : ""}]`;
-  return `[transition ${formatMs(options.durationMs)}${option("rule", options.rule)}${options.rule && options.vague !== undefined && options.vague !== 64 ? option("vague", options.vague) : ""}${options.wait === false ? " wait=false" : ""}]`;
+  // A rule image goes with the wipe style (engine b873de50).
+  return `[transition ${options.rule ? "wipe " : ""}${formatMs(options.durationMs)}${option("rule", options.rule)}${options.rule ? softnessOption(options.vague) : ""}${options.wait === false ? " wait=false" : ""}]`;
 }
 
 /** [effect id duration uniforms…] for a project Stage effect; 500ms is the engine default. */
@@ -68,8 +75,8 @@ export function effectLine(id: string, options: {durationMs?: number; parameters
 }
 
 export function bgLine(asset: string, options: {durationMs?: number; rule?: string; vague?: number}): string {
-  return `[bg ${asset}${options.durationMs !== undefined ? option("duration", formatMs(options.durationMs)) : ""}${option("rule", options.rule)}${
-    options.rule && options.vague !== undefined && options.vague !== 64 ? option("vague", options.vague) : ""}]`;
+  return `[bg ${asset}${options.rule ? option("transition", "wipe") : ""}${options.durationMs !== undefined ? option("duration", formatMs(options.durationMs)) : ""}${option("rule", options.rule)}${
+    options.rule ? softnessOption(options.vague) : ""}]`;
 }
 
 export function shakeLine(options: {durationMs: number; amplitude?: number; dir?: string; count?: number; target?: string}): string {

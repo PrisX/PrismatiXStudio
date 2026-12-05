@@ -6,6 +6,7 @@ import type {ChoiceOption, CommandBlock, OptionBlock, StoryBlock, StoryDocumentM
 import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {shownStoryText} from "@/lib/story/parse";
 import {applyBlock, emptyStage, type StageState} from "@/lib/story/stage";
+import {transitionHolds} from "@/lib/story/staging";
 import {inlineWaitMs, interpolate, lineClicks, stripMarkup} from "@/components/stage/markup";
 import {decodeStoryValue, evaluateCondition, evaluateValue, formatStoryValue, type StoryValue} from "./expression";
 
@@ -176,6 +177,15 @@ function conditionOf(block: CommandBlock): string {
   return block.args.map((arg) => (arg.name === undefined ? arg.raw : `${arg.name}=${arg.raw}`)).join(" ");
 }
 
+/** The last [transition.default] above `index` in the file (what a [bg] without a style uses): its style and time. */
+export function sceneDefaultTransition(blocks: readonly StoryBlock[], index: number): {style?: string; duration?: string} | undefined {
+  for (let row = index - 1; row >= 0; row -= 1) {
+    const block = blocks[row];
+    if (block?.kind === "command" && block.name === "transition.default") return {style: readParam(block, "style"), duration: readParam(block, "duration")};
+  }
+  return undefined;
+}
+
 /** `500ms`, `1.5s`, `2` (ms) as Story writes durations. */
 export function parseStoryDuration(value: string | undefined): number | undefined {
   if (!value) return undefined;
@@ -185,8 +195,15 @@ export function parseStoryDuration(value: string | undefined): number | undefine
   return match[2] === "s" ? amount * 1000 : amount;
 }
 
-/** How long a command holds the story before the next line, as the Player plays it. */
-export function commandHoldMs(block: CommandBlock): number {
+/**
+ * How long a command holds the story before the next line, as the Player
+ * plays it (engine b873de50). On [bg], [show], [hide] and [face] a dissolve
+ * is the command's own fade and the story goes on at once; any other style
+ * plays over the whole screen and the story waits for it (500 ms when no
+ * time is given). A [bg] without a style takes the scene's
+ * [transition.default] (`sceneDefault`: its style and time).
+ */
+export function commandHoldMs(block: CommandBlock, sceneDefault?: {style?: string; duration?: string}): number {
   const read = (name: string) => readParam(block, name);
   const duration = parseStoryDuration(read("duration"));
   const off = (name: string) => read(name) === "false";
@@ -194,18 +211,22 @@ export function commandHoldMs(block: CommandBlock): number {
     case "wait":
       // Without a time it waits for a click: auto mode moves on after its usual wait.
       return duration ?? defaultPlayback.autoWaitMs;
-    case "bg":
-      return off("transition") ? 0 : duration ?? 500;
+    case "bg": {
+      const style = read("transition") ?? sceneDefault?.style;
+      if (!transitionHolds(style)) return 0;
+      return duration ?? parseStoryDuration(read("transition") === undefined ? sceneDefault?.duration : undefined) ?? 500;
+    }
     case "show":
     case "hide":
     case "face":
-      return off("transition") ? 0 : duration ?? 300;
+      if (block.name === "hide" && block.args.some((arg) => arg.name === "image")) return 0;
+      return transitionHolds(read("transition")) ? duration ?? 500 : 0;
     case "move":
-      return read("wait") === "true" ? duration ?? 400 : 0;
+      return read("wait") === "true" ? duration ?? 600 : 0;
     case "camera":
       return off("wait") ? 0 : duration ?? 600;
     case "transition":
-      return off("wait") ? 0 : duration ?? 500;
+      return off("wait") || read("style") === "none" ? 0 : duration ?? 500;
     case "shake":
       return duration ?? 630;
     case "flash":
@@ -682,7 +703,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
     if (name === "bg") pendingMarks.push({kind: "bg", text: readParam(block, "asset") ?? ""});
     if (name === "bgm") pendingMarks.push({kind: "bgm", text: readParam(block, "asset") ?? ""});
     if (name === "bgm.stop") pendingMarks.push({kind: "bgm", text: ""});
-    push({...base, fixedMs: commandHoldMs(block), ...(assign ? {assign: [assign]} : {})});
+    push({...base, fixedMs: commandHoldMs(block, name === "bg" ? sceneDefaultTransition(scene.scene.model.blocks, index) : undefined), ...(assign ? {assign: [assign]} : {})});
     index += 1;
   }
 

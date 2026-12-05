@@ -394,7 +394,7 @@ function ShowTab() {
   const spritePath = expressionPath(root, character, choice.expression);
   const line = mode === "show"
     ? showLine(choice.alias ?? "alias", choice.expression, choice.slot, transition)
-    : `[hide ${choice.alias ?? "alias"}${transition ? "" : " transition=false"}]`;
+    : `[hide ${choice.alias ?? "alias"}${transition ? "" : " transition=none"}]`;
   return (
     <>
       <Panel className="min-w-0 flex-1">

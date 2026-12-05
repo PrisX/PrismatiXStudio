@@ -27,7 +27,7 @@ import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
   addLineToBranch, addOption, applySpeaker, bindDoc, branchToLabelUnavailable, commitBlock, convertBranchToLabel, convertLabelToBranch, deleteSelection,
-  doc, duplicateSelection, isMalformed, labelToBranchUnavailable, moveOption, removeOption, select, selectionRange, setLineOption, setOption, setParam,
+  doc, duplicateSelection, isMalformed, labelToBranchUnavailable, moveOption, removeOption, select, selectionRange, setLineOption, setOption, setParam, setParams,
   startEdit, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -40,6 +40,10 @@ import {TextStyleSection} from "./TextStyle";
 import {InlineSection} from "./InlineTools";
 import {CallFields, LabelParamsEditor} from "./SubroutineFields";
 import {CollectionDefault, ForFields} from "./CollectionFields";
+import {TransitionField} from "./staging-ui";
+import {StageDragLayer} from "./stage-drag";
+import {MusicFields} from "./MusicFields";
+import {SaveMacroDialog, selectedCommandRows} from "./SaveMacroDialog";
 import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
 
 // The right panel: every setting of the selected block as a control, its
@@ -224,6 +228,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
       <div data-tour="story-stage" className="bg-background">
         <div className="relative">
           <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full" />
+          <StageDragLayer state={state} index={index} />
           {pick}
         </div>
         <div className="flex h-8 items-center justify-between gap-2 px-2">
@@ -241,6 +246,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
       </div>
       <div className="relative">
         <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+        <StageDragLayer state={state} index={index} />
         {pick}
       </div>
     </div>
@@ -262,11 +268,26 @@ function MultiInspector() {
   const t = useT(story);
   const [first, last] = selectionRange();
   const lines = (doc?.starts[last + 1] ?? 0) - (doc?.starts[first] ?? 0);
+  const [saving, setSaving] = useState(false);
+  // Command rows only (stage, sound...): they can become a custom command.
+  const commands = selectedCommandRows() !== null;
   return (
     <>
       <Header icon={MessagesSquare} tone="bg-blue/15 text-blue" title={t("inspector.multi", {count: last - first + 1})} subtitle={t("inspector.blockLines", {from: (doc?.starts[first] ?? 0) + 1, to: (doc?.starts[first] ?? 0) + lines})}>
         <BlockActions />
       </Header>
+      {commands && (
+        <div className="px-3 py-3">
+          <button
+            type="button"
+            onClick={() => setSaving(true)}
+            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-edge-strong text-sm text-foreground transition-colors hover:bg-white/[0.06]"
+          >
+            <Braces className="size-3.5" strokeWidth={1.75} />{t("macro.save")}
+          </button>
+        </div>
+      )}
+      <SaveMacroDialog open={saving} onOpenChange={setSaving} />
     </>
   );
 }
@@ -339,7 +360,7 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
           <ExpressionGrid character={block.speaker} value={read("expression")} onChange={(value) => write("expression", value)} />
         </Field>
         <Field label={t("inspector.position")} onReset={read("position") ? () => write("position", undefined) : undefined}>
-          <PositionField value={read("position")} onChange={(value) => write("position", value)} />
+          <PositionField value={read("position")} onChange={(value) => write("position", value)} character={block.speaker} expression={read("expression")} />
         </Field>
         <Field label={t("inspector.voice")} onReset={read("voice") ? () => write("voice", undefined) : undefined}>
           <AssetField category="voice" value={read("voice")} onChange={(value) => write("voice", value)} />
@@ -486,8 +507,13 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   if (block.name === "for") return <>{header}<ForFields block={block} index={index} /></>;
 
   const set = (param: string) => (value: string | undefined) => setParam(index, param, value);
-  const main = spec.params.filter((param) => !param.advanced);
-  const advanced = spec.params.filter((param) => param.advanced);
+  // How the change appears: one section with the style's picture, its time and what it takes.
+  const transition = transitionOf(block);
+  // Music: the tracks (接著播放) and the loop points on the waveform stand in for the asset and loop fields.
+  const music = block.name === "bgm" || block.name === "bgm.queue" || block.name === "ambience";
+  const inSection = new Set([...(transition ? [transition.styleName, ...transitionParamNames] : []), ...(music ? ["asset", "loop-start", "loop-end"] : [])]);
+  const main = spec.params.filter((param) => !param.advanced && !inSection.has(param.name));
+  const advanced = spec.params.filter((param) => param.advanced && !inSection.has(param.name));
   const extra = unknownArgs(block);
 
   return (
@@ -495,6 +521,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
       {header}
       {hint && <p className="px-3 pt-2.5 text-xs leading-relaxed text-faint-foreground">{hint}</p>}
       <div className="space-y-2.5 px-3 py-3">
+        {music && <MusicFields block={block} index={index} />}
         {block.name === "if" || block.name === "elseif" || block.name === "while" ? (
           <Field label={paramLabel(t, "condition")} stacked>
             <ConditionField value={read("condition")} onChange={set("condition")} />
@@ -510,6 +537,25 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
       </div>
+      {transition && (
+        <Section title={t("tr.section")}>
+          <TransitionField
+            values={{
+              style: read(transition.styleName), duration: read("duration"), color: read("color"), hold: read("hold"),
+              rule: read("rule"), softness: read("softness"), reverse: read("reverse"),
+            }}
+            allowAuto={block.name === "show" || block.name === "face"}
+            defaultStyle={block.name === "face" ? "auto" : "dissolve"}
+            defaultDuration={block.name === "bg" ? "400ms" : "500ms"}
+            sceneDefault={block.name === "bg" ? sceneDefaultTransition(index) : undefined}
+            onChange={(changes) => {
+              const written: Record<string, string | undefined> = {};
+              for (const [name, value] of Object.entries(changes)) written[name === "style" ? transition.styleName : name] = value;
+              setParams(index, written);
+            }}
+          />
+        </Section>
+      )}
       {advanced.length > 0 && (
         <Section title={t("inspector.advanced")} defaultOpen={advanced.some((param) => read(param.name) !== undefined)}>
           {advanced.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)}
@@ -528,6 +574,25 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
       )}
     </>
   );
+}
+
+const transitionParamNames = ["duration", "color", "hold", "rule", "softness", "reverse"];
+
+/** The transition a command takes (its style's parameter), or null: [hide image=] fades a layer only. */
+function transitionOf(block: CommandBlock): {styleName: string} | null {
+  if (block.name === "transition" || block.name === "transition.default") return block.args.some((arg) => arg.name === "effect") ? null : {styleName: "style"};
+  if (block.name === "hide" && block.args.some((arg) => arg.name === "image")) return null;
+  return block.name === "bg" || block.name === "show" || block.name === "hide" || block.name === "face" ? {styleName: "transition"} : null;
+}
+
+/** The style of the last [transition.default] above `index`: what a [bg] without one uses. */
+function sceneDefaultTransition(index: number): string | undefined {
+  const list = doc?.model.blocks ?? [];
+  for (let row = index - 1; row >= 0; row -= 1) {
+    const item = list[row];
+    if (item?.kind === "command" && item.name === "transition.default") return readParam(item, "style");
+  }
+  return undefined;
 }
 
 function ParamRow({block, param, onChange}: {block: CommandBlock; param: ParamSpec; onChange(value: string | undefined): void}) {

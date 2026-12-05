@@ -1,10 +1,10 @@
 import type {ReactNode} from "react";
 import {
-  ArrowRight, Eye, EyeOff, FileText, Hash, Lock, Repeat, Volume2, Waves,
+  ArrowRight, Blend, Columns3, Eye, EyeOff, FileText, Hash, Lock, Repeat, Volume2, Waves,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {expressionLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {expressionLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
@@ -12,7 +12,9 @@ import {decodeValue, positionals} from "@/lib/story/args";
 import {commandSpec} from "@/lib/story/catalog";
 import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
-import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, PositionGlyph, Swatch, TimingBar, unquote, useCharacter} from "./media";
+import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
+import {PositionGlyph9, transitionLabel} from "./staging-ui";
+import {builtinRuleNames, trackWords} from "@/lib/story/staging";
 import {doc, revealLabel} from "./controller";
 import {labelTitles} from "@/lib/story/new-label";
 import {Flagged} from "./problems";
@@ -26,6 +28,42 @@ import {shownValue} from "@/lib/story/value";
 
 function Name({children, mono = true, className}: {children: ReactNode; mono?: boolean; className?: string}) {
   return <span className={cn("min-w-0 truncate text-xs text-foreground/90", mono && "font-mono", className)}>{children}</span>;
+}
+
+/** How a change appears, when it is not the command's own dissolve: its name, and whether the story waits for it. */
+function TransitionChip({style, block}: {style: string | undefined; block?: CommandBlock}) {
+  const t = useT(story);
+  if (style === undefined || style === "dissolve") return null;
+  const rule = block ? readParam(block, "rule") : undefined;
+  return (
+    <Flagged value={style}>
+      <Chip className="text-cat-effect">
+        <Blend className="size-3" strokeWidth={1.75} />
+        {transitionLabel(t, style)}
+        {rule && <span className="text-faint-foreground">· {builtinRuleLabel(t, rule)}</span>}
+      </Chip>
+    </Flagged>
+  );
+}
+
+function builtinRuleLabel(t: ReturnType<typeof useT<StoryKey>>, rule: string): string {
+  return (builtinRuleNames as readonly string[]).includes(rule) ? t(`rule.${rule}` as StoryKey) : rule;
+}
+
+/** `[bgm opening then theme]`: each track with its play button, joined by an arrow. */
+function Tracks({block, category}: {block: CommandBlock; category: "bgm"}) {
+  const tracks = trackWords(block.args);
+  return (
+    <>
+      {tracks.map((track, at) => (
+        <span key={at} className="inline-flex min-w-0 items-center gap-1.5">
+          {at > 0 && <ArrowRight className="size-3 shrink-0 text-faint-foreground" strokeWidth={1.75} />}
+          <AudioButton category={category} name={track} />
+          <Flagged value={track}><Name>{track}</Name></Flagged>
+        </span>
+      ))}
+    </>
+  );
 }
 
 function CharacterRef({alias, expression, position}: {alias: string | undefined; expression?: string; position?: string}) {
@@ -45,8 +83,8 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
       )}
       {position && (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
-          <PositionGlyph value={position} />
-          <span className="text-sm">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span>
+          <PositionGlyph9 value={position} />
+          <Flagged value={position}><span className="text-sm">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span></Flagged>
         </span>
       )}
     </span>
@@ -125,14 +163,18 @@ function AudioLine({block, category}: {block: CommandBlock; category: "bgm" | "s
   const volume = read("volume");
   return (
     <>
-      <AudioButton category={category} name={asset} />
-      <Flagged value={asset}><Name>{asset ?? "—"}</Name></Flagged>
+      {category === "bgm" ? <Tracks block={block} category="bgm" /> : (
+        <>
+          <AudioButton category={category} name={asset} />
+          <Flagged value={asset}><Name>{asset ?? "—"}</Name></Flagged>
+        </>
+      )}
       {read("fade") && <TimingBar value={read("fade")} tone="bg-cat-audio" />}
       {volume && <Chip><Volume2 className="size-3" strokeWidth={1.75} />{volume}%</Chip>}
       {read("loop") === "true" && category !== "bgm" && <Repeat className="size-3 text-muted-foreground" strokeWidth={1.75} />}
       {read("loop") === "false" && category === "bgm" && <Chip>loop=false</Chip>}
       {read("channel") && <Chip mono>ch {read("channel")}</Chip>}
-      {read("intro") && <Chip mono>intro {read("intro")}</Chip>}
+      {(read("loop-start") || read("loop-end")) && <Chip><Repeat className="size-3" strokeWidth={1.75} />{read("loop-start") ?? "0"}–{read("loop-end") ?? "∎"}</Chip>}
     </>
   );
 }
@@ -150,8 +192,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
           <AssetThumb category="bg" name={read("asset")} className="h-6 w-10" />
           <Flagged value={read("asset")}><Name>{read("asset") ?? "—"}</Name></Flagged>
           {read("duration") && <Flagged value={read("duration")}><TimingBar value={read("duration")} tone="bg-cat-stage" /></Flagged>}
-          {read("rule") && <Flagged value={read("rule")}><Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip></Flagged>}
-          {read("transition") === "false" && <Chip>{t("block.noWait")}</Chip>}
+          <TransitionChip style={read("transition")} block={block} />
         </>
       );
       break;
@@ -175,12 +216,22 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       );
       break;
     case "show":
-      body = <CharacterRef alias={read("character")} expression={read("expression")} position={read("position")} />;
+      body = (
+        <>
+          <CharacterRef alias={read("character")} expression={read("expression")} position={read("position")} />
+          {/* No position: the character shares the stage with the others (自動排列). */}
+          {!read("position") && <Chip className="text-faint-foreground"><Columns3 className="size-3" strokeWidth={1.75} />{t("stage.auto")}</Chip>}
+          <TransitionChip style={read("transition")} block={block} />
+        </>
+      );
+      break;
+    case "arrange":
+      body = <Chip>{t(read("mode") === "off" ? "stage.arrangeOff" : "stage.arrangeOn")}</Chip>;
       break;
     case "hide": {
       const image = block.args.find((arg) => arg.name === "image");
       body = image ? <Chip mono>{decodeValue(image.raw)}</Chip> : <CharacterRef alias={read("character") ?? "all"} />;
-      if (read("transition") === "false") body = <>{body}<Chip>{t("block.noWait")}</Chip></>;
+      body = <>{body}<TransitionChip style={read("transition")} block={block} /></>;
       break;
     }
     case "move":
@@ -193,7 +244,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       );
       break;
     case "face":
-      body = <CharacterRef alias={read("character")} expression={read("face")} />;
+      body = <><CharacterRef alias={read("character")} expression={read("face")} />{read("transition") !== "auto" && <TransitionChip style={read("transition")} block={block} />}</>;
       break;
     case "act":
       body = (
@@ -224,6 +275,12 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "voice":
     case "ambience":
       body = <AudioLine block={block} category={block.name} />;
+      break;
+    case "bgm.queue":
+      body = <><Tracks block={block} category="bgm" />{read("loop") === "false" && <Chip>{t("music.once")}</Chip>}</>;
+      break;
+    case "bgm.next":
+      body = read("fade") ? <TimingBar value={read("fade")} tone="bg-cat-audio" /> : null;
       break;
     case "bgm.stop":
     case "ambience.stop":
@@ -279,11 +336,12 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = read("duration") ? <TimingBar value={read("duration")} tone="bg-cat-flow" /> : <Chip>{t("c.waitClick")}</Chip>;
       break;
     case "transition":
+    case "transition.default":
       body = (
         <>
-          <TimingBar value={read("duration") ?? "500ms"} tone="bg-cat-effect" />
-          {read("rule") && <Chip><AssetThumb category="rule" name={read("rule")} className="size-3.5" />{read("rule")}</Chip>}
-          {read("vague") && <Chip mono>vague {read("vague")}</Chip>}
+          {read("effect") ? <Chip mono>{read("effect")}</Chip> : <Chip className="text-cat-effect"><Blend className="size-3" strokeWidth={1.75} />{transitionLabel(t, read("style") ?? "dissolve")}
+            {read("rule") && <span className="text-faint-foreground">· {builtinRuleLabel(t, read("rule")!)}</span>}</Chip>}
+          {(block.name === "transition" || read("duration")) && <TimingBar value={read("duration") ?? "500ms"} tone="bg-cat-effect" />}
           {read("wait") === "false" && <Chip>{t("block.noWait")}</Chip>}
         </>
       );
@@ -401,6 +459,27 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = <Name className="text-faint-foreground">{read("value")}</Name>;
       break;
     default:
+      // A custom command: each value as its picker shows it (a character's face, a position's label, a sound's play button).
+      if (spec?.macro) {
+        body = (
+          <>
+            {spec.params.map((param) => {
+              const value = read(param.name);
+              if (value === undefined) return null;
+              const kind = param.kind;
+              if (kind.type === "character") return <CharacterRef key={param.name} alias={value} />;
+              if (kind.type === "position") return <Chip key={param.name}><PositionGlyph9 value={value} />{valueLabel(t, value)}</Chip>;
+              if (kind.type === "transition") return <TransitionChip key={param.name} style={value} />;
+              if (kind.type === "asset" && (kind.category === "bgm" || kind.category === "se" || kind.category === "voice" || kind.category === "ambience"))
+                return <span key={param.name} className="inline-flex items-center gap-1"><AudioButton category={kind.category} name={value} /><Flagged value={value}><Name>{value}</Name></Flagged></span>;
+              if (kind.type === "asset") return <span key={param.name} className="inline-flex items-center gap-1"><AssetThumb category={kind.category} name={value} className="h-5 w-8" /><Flagged value={value}><Name>{value}</Name></Flagged></span>;
+              if (kind.type === "boolean") return <Chip key={param.name}><span className="text-faint-foreground">{param.name}</span>{valueLabel(t, value)}</Chip>;
+              return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{param.name}</span>{value}</Chip></Flagged>;
+            })}
+          </>
+        );
+        break;
+      }
       if (!spec) {
         body = block.args.length > 0 ? (
           <>

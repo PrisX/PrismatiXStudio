@@ -19,7 +19,7 @@ interface MenuItem {
   label: string;
   hint?: string;
   icon: LucideIcon;
-  group: "write" | "structure" | CommandCategory;
+  group: "write" | "structure" | "custom" | CommandCategory;
   name: string;
   keywords: string;
 }
@@ -40,9 +40,17 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
     {id: "newTable", entry: {type: "collection", kind: "table", name: t("insert.tableName")}, label: t("insert.newTable"), hint: t("insert.newTable.hint"), icon: Table2, group: "system", name: "table", keywords: "table dict map var 表格 對照"},
     {id: "creditsBlock", entry: {type: "credits"}, label: t("insert.creditsBlock"), hint: t("insert.creditsBlock.hint"), icon: ScrollText, group: "text", name: "credits", keywords: "credits staff roll 工作人員 名單"},
   ];
+  // The project's own commands (typed macros), by their description, first among the commands.
+  for (const spec of allCommandSpecs()) {
+    if (!spec.macro) continue;
+    items.push({
+      id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
+      hint: spec.label ? spec.name : t("macro.kind"), icon: spec.icon, group: "custom", name: spec.name, keywords: `${spec.name} ${spec.label ?? ""} macro 自訂指令`,
+    });
+  }
   for (const category of categoryOrder) {
     for (const spec of allCommandSpecs()) {
-      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if") continue;
+      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro) continue;
       items.push({
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
         hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,
@@ -52,15 +60,17 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
   return items;
 }
 
-const groupOrder: MenuItem["group"][] = ["write", "structure", ...categoryOrder];
+const groupOrder: MenuItem["group"][] = ["write", "structure", "custom", ...categoryOrder];
 
 function groupTitle(t: Translate<StoryKey>, group: MenuItem["group"]): string {
   if (group === "write") return t("insert.group.write");
   if (group === "structure") return t("insert.group.structure");
+  if (group === "custom") return t("macro.group");
   return t(`family.${group}`);
 }
 
 function toneOf(group: MenuItem["group"]) {
+  if (group === "custom") return categoryTone.system;
   return group === "write" || group === "structure" ? (group === "write" ? categoryTone.text : categoryTone.flow) : categoryTone[group];
 }
 

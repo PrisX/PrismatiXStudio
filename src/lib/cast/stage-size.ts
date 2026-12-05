@@ -39,6 +39,26 @@ export function setStageSize(doc: CharacterDocument, change: {scale?: number; y?
   return Object.fromEntries(entries) as CharacterDocument;
 }
 
+/** The point across the picture that stands on a stage position (0–1, 0.5 when left out). */
+export function stageAnchor(doc: CharacterDocument | null | undefined): number {
+  const value = doc?.stage?.anchor;
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.5;
+}
+
+/** Writes `stage.anchor` (left out at the engine's 0.5), keeping the rest of `stage` and where it stands in the file. */
+export function setStageAnchor(doc: CharacterDocument, anchor: number): CharacterDocument {
+  const value = Math.round(Math.max(0, Math.min(1, anchor)) * 1000) / 1000;
+  const stage: Record<string, unknown> = {...(doc.stage ?? {})};
+  if (value === 0.5) delete stage.anchor;
+  else stage.anchor = value;
+  const entries = Object.entries(doc).filter(([key]) => key !== "stage");
+  if (Object.keys(stage).length === 0) return Object.fromEntries(entries) as CharacterDocument;
+  const existing = Object.keys(doc).indexOf("stage");
+  const before = entries.findIndex(([key]) => key === "defaultExpressionId" || key === "expressions");
+  entries.splice(existing >= 0 ? existing : before >= 0 ? before : entries.length, 0, ["stage", stage]);
+  return Object.fromEntries(entries) as CharacterDocument;
+}
+
 /** The pixel size of an image or `.pxportrait` canvas (absolute path). */
 export async function spriteSize(path: string): Promise<ImageSize | null> {
   if (isPortrait(path)) {

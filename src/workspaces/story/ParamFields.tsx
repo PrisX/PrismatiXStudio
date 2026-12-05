@@ -22,10 +22,11 @@ import {
 import {Segmented} from "@/components/studio/primitives";
 import {findCharacter} from "@/components/stage/StageView";
 import {doc} from "./controller";
-import {AssetThumb, AudioButton, Avatar, ExpressionThumb, PositionGlyph, unquote} from "./media";
+import {AssetThumb, AudioButton, Avatar, ExpressionThumb, unquote} from "./media";
 import {useProjectScan} from "./scan";
 import {labelChoices, rowOf, variablesAt} from "./reach";
 import {CreateSubroutineButton, CreateVariableButton} from "./CreateInPicker";
+import {PositionStrip, RulePicker, TransitionField} from "./staging-ui";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -43,7 +44,8 @@ export function ParamField({spec, value, onChange, read}: ParamFieldProps) {
   const t = useT(story);
   const label = paramLabel(t, spec.name);
   const reset = value !== undefined ? () => onChange(undefined) : undefined;
-  const stacked = spec.kind.type === "expression" || spec.kind.type === "asset" && spec.kind.category !== "rule" || (spec.kind.type === "text" && spec.kind.multiline) || spec.kind.type === "condition" || spec.kind.type === "duration";
+  const stacked = spec.kind.type === "expression" || spec.kind.type === "asset" || (spec.kind.type === "text" && spec.kind.multiline) || spec.kind.type === "condition" || spec.kind.type === "duration" ||
+    spec.kind.type === "position" || spec.kind.type === "transition";
   return (
     <Field label={label} onReset={reset} stacked={stacked} hint={spec.required && value === undefined ? <span className="text-warning">{label} *</span> : undefined}>
       <ParamControl spec={spec} value={value} onChange={onChange} read={read} />
@@ -57,7 +59,22 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
   const placeholder = spec.defaultValue;
   switch (kind.type) {
     case "asset":
+      if (kind.builtins) return <RulePicker value={value} onChange={onChange} />;
       return <AssetField category={kind.category} value={value} onChange={onChange} />;
+    case "transition":
+      return (
+        <TransitionField
+          values={{style: value}}
+          allowAuto={kind.allowAuto}
+          defaultStyle={placeholder ?? "dissolve"}
+          onChange={(changes) => {
+            if ("style" in changes) onChange(changes.style);
+          }}
+          stylesOnly
+        />
+      );
+    case "loopPoint":
+      return <TextInput value={value} mono onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder="12.5s" />;
     case "resource":
       return <ResourceField extensions={kind.extensions} filter={kind.filter} value={value} onChange={onChange} />;
     case "options":
@@ -67,7 +84,7 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
     case "expression":
       return <ExpressionGrid character={read("character")} value={value} onChange={onChange} />;
     case "position":
-      return <PositionField value={value} onChange={onChange} />;
+      return <PositionStrip value={value} onChange={onChange} character={read("character")} expression={read("expression")} />;
     case "label":
       return <LabelField value={value} onChange={onChange} />;
     case "scene":
@@ -489,20 +506,9 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
   );
 }
 
-export function PositionField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
-  const t = useT(story);
-  const normalized = value === undefined ? "none" : value.toLowerCase() === "1" ? "left" : value === "2" || value.toLowerCase() === "centre" ? "center" : value === "3" ? "right" : value.toLowerCase();
-  return (
-    <Segmented
-      value={normalized as "none" | "left" | "center" | "right"}
-      onChange={(next) => onChange(next === "none" ? undefined : next)}
-      className="w-full"
-      options={[
-        {value: "none", label: "—", title: t("inspector.none")},
-        ...(["left", "center", "right"] as const).map((slot) => ({value: slot, label: <span className="flex items-center gap-1"><PositionGlyph value={slot} />{valueLabel(t, slot)}</span>})),
-      ]}
-    />
-  );
+/** A position: the stage strip with its nine slots (and 自動排列 when it may be left out). */
+export function PositionField({value, onChange, character, expression}: {value: string | undefined; onChange(value: string | undefined): void; character?: string; expression?: string}) {
+  return <PositionStrip value={value} onChange={onChange} character={character} expression={expression} />;
 }
 
 // Flow ------------------------------------------------------------------------------------

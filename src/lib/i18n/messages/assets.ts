@@ -2,6 +2,18 @@ import {defineMessages} from "@/lib/i18n";
 
 export const assets = defineMessages({
   zh: {
+    "loop.title": "循環點",
+    "loop.start": "循環起點",
+    "loop.end": "循環終點",
+    "loop.loading": "正在讀取聲音…",
+    "loop.cannotRead": "無法讀取這個聲音檔",
+    "loop.fromFile": "檔案裡有循環點",
+    "loop.noneInFile": "檔案裡沒有循環點",
+    "loop.hint": "遊戲會用檔案裡的循環點（LOOPSTART／LOOPEND 或 WAV 的循環）。要換成別的點，在音樂列上設定，只影響那一列。",
+    "loop.playTrack": "播放",
+    "loop.playSeam": "試聽接縫",
+    "loop.apply": "用在這一列",
+    "loop.useFile": "改回檔案的",
     "ws.title": "素材",
     "library.count": "{count} 個檔案",
 
@@ -337,6 +349,18 @@ export const assets = defineMessages({
     "toast.replaced": "已改寫 {count} 處為 {name}",
   },
   en: {
+    "loop.title": "Loop points",
+    "loop.start": "Loop start",
+    "loop.end": "Loop end",
+    "loop.loading": "Reading the sound…",
+    "loop.cannotRead": "This sound file cannot be read",
+    "loop.fromFile": "The file has loop points",
+    "loop.noneInFile": "The file has no loop points",
+    "loop.hint": "The game uses the file's own loop points (LOOPSTART/LOOPEND, or a WAV loop). To use other points, set them on a music row; they apply to that row only.",
+    "loop.playTrack": "Play",
+    "loop.playSeam": "Hear the seam",
+    "loop.apply": "Use on this row",
+    "loop.useFile": "Back to the file's",
     "ws.title": "Assets",
     "library.count": "{count, one {# file} other {# files}}",
 
