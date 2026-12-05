@@ -98,6 +98,12 @@ jobs:
       - name: Fetch the bundled Node.js
         run: node scripts/fetch-node.mjs
 
+      # The licence list (scripts/collect-licenses.mjs, run by `pnpm build` in
+      # beforeBuildCommand) reads the crates offline, so they are downloaded first.
+      - name: Download the crates
+        working-directory: src-tauri
+        run: cargo fetch --locked
+
       # --- The engine inside ------------------------------------------------------
       # The engine's npm tarballs (cli, authoring-sdk, runtime and this system's
       # native-<platform>-<arch>) come from a PrismatiXEngine GitHub Release and
@@ -125,7 +131,10 @@ jobs:
           if [ -n "$requested" ]; then
             tag="v${requested#v}"
           else
-            tag="$(gh release view --repo "$ENGINE_REPOSITORY" --json tagName --jq .tagName)"
+            if ! tag="$(gh release view --repo "$ENGINE_REPOSITORY" --json tagName --jq .tagName)"; then
+              echo "::error title=No engine release::$ENGINE_REPOSITORY has no GitHub Release to put inside the installers. Name one (the run's engine input or the ENGINE_VERSION variable), or run with engine: none."
+              exit 1
+            fi
           fi
           {
             echo "version=${tag#v}"
