@@ -127,9 +127,10 @@ jobs:
       - name: Test
         run: pnpm test
 
-      # The Tauri shell, from here on.
+      # The Tauri shell, from here on. It runs even when a test failed, so one
+      # run reports every problem (`!cancelled()`: a failed step does not stop it).
       - name: Install Tauri's Linux libraries
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -138,16 +139,19 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev
 
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !cancelled() }}
         with:
           components: rustfmt, clippy
 
       - uses: swatinem/rust-cache@v2
+        if: ${{ !cancelled() }}
         with:
           workspaces: src-tauri
 
       # The licence list (scripts/collect-licenses.mjs, part of `pnpm build`)
       # reads the crates offline, so they are downloaded first.
       - name: Download the crates
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         run: cargo fetch --locked
 
@@ -155,44 +159,51 @@ jobs:
       # Node.js runtime has to be fetched; this also checks scripts/fetch-node.mjs
       # (pinned SHA-256, archive layout) on every platform.
       - name: Cache the Node.js runtime download
+        if: ${{ !cancelled() }}
         uses: actions/cache@v4
         with:
           path: node_modules/.cache/prismatix-node
           key: prismatix-node-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/fetch-node.mjs') }}
 
       - name: Fetch the bundled Node.js
+        if: ${{ !cancelled() }}
         run: node scripts/fetch-node.mjs
 
       - name: Build the UI
+        if: ${{ !cancelled() }}
         run: pnpm build
 
       - name: Rust format
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         run: cargo fmt --check
 
       - name: Rust lint
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Rust check
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         run: cargo check --locked --all-targets
 
       - name: Rust tests
+        if: ${{ !cancelled() }}
         working-directory: src-tauri
         run: cargo test --locked
 
       # A released build compiles code a debug build leaves out
       # (cfg(not(debug_assertions))). Windows builds the installers instead.
       - name: Rust check (release)
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         working-directory: src-tauri
         run: cargo check --locked --release --all-targets
 
       # The installers as build.yml makes them, without the engine inside,
       # code signing or the updater key: packaging breaks here, not at a release.
       - name: Build the installers (unsigned)
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: bash
         run: |
           echo "::notice title=Unsigned installers::CI builds the installers without code signing, the updater key (TAURI_SIGNING_PRIVATE_KEY, UPDATER_PUBLIC_KEY) or the engine inside; build.yml adds them."
