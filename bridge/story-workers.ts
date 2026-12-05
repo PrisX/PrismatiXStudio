@@ -49,19 +49,39 @@ class Pool {
   private watcher: FSWatcher | null = null;
   /** Without a folder watch: the SDK entry's time when the worker started. */
   private startedWith = 0;
+  /** When the current worker started (Date.now()). */
+  private startedAt = 0;
   closed = false;
   readonly sdkPath: string;
 
   constructor(sdkPath: string) {
     this.sdkPath = sdkPath;
     try {
-      this.watcher = watch(path.dirname(sdkPath), {recursive: true, persistent: false}, () => (this.stale = true));
+      const folder = path.dirname(sdkPath);
+      this.watcher = watch(folder, {recursive: true, persistent: false}, (_event, file) => {
+        if (this.stale || !this.worker) return;
+        // macOS (FSEvents) also reports files written shortly before the
+        // watch began; a file last changed before this worker started is
+        // what the worker already imported.
+        if (file && this.changedBefore(path.join(folder, String(file)), this.startedAt)) return;
+        this.stale = true;
+      });
       this.watcher.on("error", () => {
         this.watcher?.close();
         this.watcher = null;
       });
     } catch {
       this.watcher = null;
+    }
+  }
+
+  /** Whether `file` is still there and was last written (or linked, or moved) before `time`. */
+  private changedBefore(file: string, time: number): boolean {
+    try {
+      const stats = statSync(file);
+      return Math.max(stats.mtimeMs, stats.ctimeMs) < time;
+    } catch {
+      return false;
     }
   }
 
@@ -76,6 +96,7 @@ class Pool {
   private start(): Worker {
     this.worker?.terminate().catch(() => undefined);
     this.stale = false;
+    this.startedAt = Date.now();
     this.startedWith = this.watcher ? 0 : this.sdkTime();
     const worker = new Worker(new URL("./story-worker.ts", import.meta.url));
     worker.on("message", (message: {id: number; result?: unknown; error?: {message: string; code?: string}}) => {
