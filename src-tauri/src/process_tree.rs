@@ -152,7 +152,12 @@ mod windows {
     #[link(name = "kernel32")]
     extern "system" {
         fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> Handle;
-        fn SetInformationJobObject(job: Handle, class: i32, information: *const c_void, length: u32) -> i32;
+        fn SetInformationJobObject(
+            job: Handle,
+            class: i32,
+            information: *const c_void,
+            length: u32,
+        ) -> i32;
         fn AssignProcessToJobObject(job: Handle, process: Handle) -> i32;
         fn TerminateJobObject(job: Handle, exit_code: u32) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
@@ -232,7 +237,12 @@ mod unix {
 
     pub fn watcher(group: i32) -> io::Result<(Child, ChildStdin)> {
         let mut child = Command::new("/bin/sh")
-            .args(["-c", WATCHER, "prismatix-bridge-watcher", &group.to_string()])
+            .args([
+                "-c",
+                WATCHER,
+                "prismatix-bridge-watcher",
+                &group.to_string(),
+            ])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

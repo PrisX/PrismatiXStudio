@@ -37,7 +37,11 @@ pub struct Entry {
 /// FNV-1a, 64 bit: a stable file name for a path (case folded, as Windows compares paths).
 fn key(value: &str) -> String {
     let normal = value.replace('\\', "/");
-    let normal = if cfg!(windows) { normal.to_lowercase() } else { normal };
+    let normal = if cfg!(windows) {
+        normal.to_lowercase()
+    } else {
+        normal
+    };
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in normal.trim_end_matches('/').bytes() {
         hash ^= u64::from(byte);
@@ -47,7 +51,10 @@ fn key(value: &str) -> String {
 }
 
 fn folder<R: Runtime>(app: &AppHandle<R>, project: &str) -> Result<PathBuf, String> {
-    let base = app.path().app_local_data_dir().map_err(|error| error.to_string())?;
+    let base = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
     Ok(base.join("recovery").join(key(project)))
 }
 
@@ -92,7 +99,9 @@ pub async fn recovery_write<R: Runtime>(
         return Err("too-large".into());
     }
     let dir = folder(&app, &project)?;
-    fs::create_dir_all(&dir).await.map_err(|error| error.to_string())?;
+    fs::create_dir_all(&dir)
+        .await
+        .map_err(|error| error.to_string())?;
     let entry = Entry {
         project,
         path: path.clone(),
@@ -104,8 +113,12 @@ pub async fn recovery_write<R: Runtime>(
     let name = key(&path);
     let target = dir.join(format!("{name}.json"));
     let temporary = dir.join(format!("{name}.json.tmp"));
-    fs::write(&temporary, body).await.map_err(|error| error.to_string())?;
-    fs::rename(&temporary, &target).await.map_err(|error| error.to_string())?;
+    fs::write(&temporary, body)
+        .await
+        .map_err(|error| error.to_string())?;
+    fs::rename(&temporary, &target)
+        .await
+        .map_err(|error| error.to_string())?;
     let mut files = files_in(&dir).await;
     if files.len() > MAX_ENTRIES {
         files.sort_by_key(|(_, modified)| *modified);
@@ -119,7 +132,11 @@ pub async fn recovery_write<R: Runtime>(
 
 /// Forgets one file's text (it saved, or the author restored or discarded it).
 #[tauri::command]
-pub async fn recovery_remove<R: Runtime>(app: AppHandle<R>, project: String, path: String) -> Result<(), String> {
+pub async fn recovery_remove<R: Runtime>(
+    app: AppHandle<R>,
+    project: String,
+    path: String,
+) -> Result<(), String> {
     let dir = folder(&app, &project)?;
     match fs::remove_file(dir.join(format!("{}.json", key(&path)))).await {
         Ok(()) => {}
@@ -133,7 +150,10 @@ pub async fn recovery_remove<R: Runtime>(app: AppHandle<R>, project: String, pat
 
 /// The texts kept for a project, newest first.
 #[tauri::command]
-pub async fn recovery_list<R: Runtime>(app: AppHandle<R>, project: String) -> Result<Vec<Entry>, String> {
+pub async fn recovery_list<R: Runtime>(
+    app: AppHandle<R>,
+    project: String,
+) -> Result<Vec<Entry>, String> {
     let dir = folder(&app, &project)?;
     let mut entries = Vec::new();
     for (file, _) in files_in(&dir).await {

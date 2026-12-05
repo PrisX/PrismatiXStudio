@@ -105,7 +105,9 @@ pub fn hide_tokens(text: &str) -> String {
         let (before, after) = rest.split_at(at + KEY.len());
         out.push_str(before);
         let end = after
-            .find(|c: char| matches!(c, '&' | '"' | '\'' | '<' | '>' | ')' | ']') || c.is_whitespace())
+            .find(|c: char| {
+                matches!(c, '&' | '"' | '\'' | '<' | '>' | ')' | ']') || c.is_whitespace()
+            })
             .unwrap_or(after.len());
         if end > 0 {
             out.push_str("[hidden]");
@@ -175,8 +177,15 @@ pub fn menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
     let name = app.package_info().name.clone();
     let about = MenuItem::with_id(app, "about", format!("About {name}"), true, None::<&str>)?;
-    let preferences = MenuItem::with_id(app, "preferences", "Settings…", true, Some("CmdOrCtrl+,"))?;
-    let quit = MenuItem::with_id(app, "quit", format!("Quit {name}"), true, Some("CmdOrCtrl+Q"))?;
+    let preferences =
+        MenuItem::with_id(app, "preferences", "Settings…", true, Some("CmdOrCtrl+,"))?;
+    let quit = MenuItem::with_id(
+        app,
+        "quit",
+        format!("Quit {name}"),
+        true,
+        Some("CmdOrCtrl+Q"),
+    )?;
     let app_menu = Submenu::with_items(
         app,
         &name,
@@ -253,14 +262,16 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
     let asked = QUIT_ASKED.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit(MENU_EVENT, "quit".to_owned());
     let handle = app.clone();
-    let _ = std::thread::Builder::new().name("quit".into()).spawn(move || {
-        std::thread::sleep(QUIT_ACK_WAIT);
-        if QUIT_ACKED.load(Ordering::SeqCst) < asked {
-            applog::line("quit: the page did not answer; exiting");
-            QUITTING.store(true, Ordering::SeqCst);
-            handle.exit(0);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("quit".into())
+        .spawn(move || {
+            std::thread::sleep(QUIT_ACK_WAIT);
+            if QUIT_ACKED.load(Ordering::SeqCst) < asked {
+                applog::line("quit: the page did not answer; exiting");
+                QUITTING.store(true, Ordering::SeqCst);
+                handle.exit(0);
+            }
+        });
 }
 
 /// The page got the quit request and is closing the window itself.
@@ -291,7 +302,9 @@ mod tests {
             "--flag".to_owned(),
             "prismatix://extension/a/b".to_owned(),
             existing.clone(),
-            dir.join("surely-not-here-1234").to_string_lossy().into_owned(),
+            dir.join("surely-not-here-1234")
+                .to_string_lossy()
+                .into_owned(),
         ];
         assert_eq!(
             paths_from_args(&args, None),

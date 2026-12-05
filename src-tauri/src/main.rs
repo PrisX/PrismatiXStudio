@@ -95,7 +95,10 @@ fn main() {
             // A project (or a file in one) named on the command line.
             let cwd = std::env::current_dir().ok();
             let args: Vec<String> = std::env::args().collect();
-            desktop::deliver(app.handle(), desktop::paths_from_args(&args, cwd.as_deref()));
+            desktop::deliver(
+                app.handle(),
+                desktop::paths_from_args(&args, cwd.as_deref()),
+            );
             register_links(app);
             bridge::start(app.handle().clone());
             Ok(())
@@ -192,8 +195,17 @@ fn trim_context_menu(window: &tauri::WebviewWindow) {
     use webview2_com::{take_pwstr, ContextMenuRequestedEventHandler};
     use windows_core::{Interface, PWSTR};
     const BROWSER_ITEMS: [&str; 11] = [
-        "back", "forward", "reload", "saveAs", "saveImageAs", "print", "share", "createQrCode", "webCapture",
-        "inspectElement", "copyLinkLocation",
+        "back",
+        "forward",
+        "reload",
+        "saveAs",
+        "saveImageAs",
+        "print",
+        "share",
+        "createQrCode",
+        "webCapture",
+        "inspectElement",
+        "copyLinkLocation",
     ];
     let result = window.with_webview(|platform| unsafe {
         let webview = platform

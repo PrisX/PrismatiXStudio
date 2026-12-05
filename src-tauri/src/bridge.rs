@@ -206,7 +206,11 @@ pub fn stop(app: &AppHandle) {
         let _ = process.child.wait();
     }
     process.tree.end();
-    applog::line(if stopped { "bridge stopped" } else { "bridge killed" });
+    applog::line(if stopped {
+        "bridge stopped"
+    } else {
+        "bridge killed"
+    });
 }
 
 fn set_status(app: &AppHandle, state: Phase, endpoint: Option<BridgeEndpoint>) {
@@ -250,7 +254,9 @@ fn supervise(app: AppHandle) {
         if stopping(&app) {
             return;
         }
-        applog::line(format!("bridge: stopped unexpectedly ({reason}); restarting"));
+        applog::line(format!(
+            "bridge: stopped unexpectedly ({reason}); restarting"
+        ));
         set_status(&app, Phase::Restarting, None);
         output = match restart(&app, &mut restarts) {
             Some(output) => output,
@@ -278,7 +284,10 @@ fn restart(app: &AppHandle, restarts: &mut Vec<Instant>) -> Option<Output> {
             restarts.clear();
             set_status(app, Phase::Restarting, None);
         }
-        if !pause(app, Duration::from_millis(RESTART_DELAYS_MS[restarts.len()])) {
+        if !pause(
+            app,
+            Duration::from_millis(RESTART_DELAYS_MS[restarts.len()]),
+        ) {
             return None;
         }
         restarts.push(Instant::now());
@@ -468,7 +477,10 @@ fn launch(app: &AppHandle, port: u16, token: Option<&str>) -> Result<Output, Pro
     // A development build's page comes from Vite (tauri.conf.json devUrl); a
     // released one only from the app itself, so the bridge takes no other page.
     #[cfg(debug_assertions)]
-    command.env("PRISMATIX_DEV_ORIGINS", "http://localhost:1420,http://127.0.0.1:1420");
+    command.env(
+        "PRISMATIX_DEV_ORIGINS",
+        "http://localhost:1420,http://127.0.0.1:1420",
+    );
     #[cfg(not(debug_assertions))]
     command.env_remove("PRISMATIX_DEV_ORIGINS");
     #[cfg(windows)]
@@ -552,7 +564,10 @@ fn launch(app: &AppHandle, port: u16, token: Option<&str>) -> Result<Output, Pro
             .map(|lines| lines.join("\n"))
             .unwrap_or_default();
         if let Ok(mut slot) = app.state::<BridgeState>().process.lock() {
-            if slot.as_ref().is_some_and(|process| process.child.id() == pid) {
+            if slot
+                .as_ref()
+                .is_some_and(|process| process.child.id() == pid)
+            {
                 if let Some(mut process) = slot.take() {
                     let _ = process.child.kill();
                     let _ = process.child.wait();
@@ -805,8 +820,7 @@ fn login_shell_node() -> Option<PathBuf> {
     let text = String::from_utf8_lossy(&output.stdout);
     text.lines()
         .map(str::trim)
-        .filter(|line| line.starts_with('/'))
-        .last()
+        .rfind(|line| line.starts_with('/'))
         .map(PathBuf::from)
 }
 
