@@ -177,7 +177,7 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
   );
 }
 
-function ReportRow({item, where, onOpen}: {item: ReportItem; where: {path: string; line: number} | null; onOpen(place: {path: string; line: number}): void}) {
+function ReportRow({item, where, onOpen}: {item: ReportItem; where: {path: string; line: number; sceneOnly?: true} | null; onOpen(place: {path: string; line: number}): void}) {
   const t = useT(common);
   // What happened, in one line (the importer's own key only on hover).
   const {reason, name} = reportReason(item);
@@ -195,7 +195,7 @@ function ReportRow({item, where, onOpen}: {item: ReportItem; where: {path: strin
         {item.preview && <span className="block truncate text-xs text-muted-foreground">{why}</span>}
       </span>
       {item.source && <span className="shrink-0 text-xs text-faint-foreground">{item.source}</span>}
-      <span className={cn("shrink-0 text-xs", where ? "text-blue" : "text-faint-foreground")}>{t(where ? "import.goto" : "import.noPlace")}</span>
+      <span className={cn("shrink-0 text-xs", where ? "text-blue" : "text-faint-foreground")}>{t(!where ? "import.noPlace" : where.sceneOnly ? "import.gotoScene" : "import.goto")}</span>
     </button>
   );
 }

@@ -51,6 +51,13 @@ const changes: [string, string, string, string, string][] = [
   ["[for もの in 所持品]", "loop", "もの in 所持品", "品 in 所持品", "[for 品 in 所持品]"],
   ["[return n + t]", "value", "n + t", "n * 2", "[return n * 2]"],
   ["[chapter 第一章 天台]", "title", "第一章 天台", "第二章 屋上", "[chapter 第二章 屋上]"],
+  // Engine e3233a78: after the list (and the key) the rest of the line is one calculation, spaces and all.
+  ["[list.add 所持品 \"薬草\"]", "value", "\"薬草\"", "回数 + 3", "[list.add 所持品 回数 + 3]"],
+  ["[list.add 所持品 回数 + 3]", "value", "回数 + 3", "max(1, 2)", "[list.add 所持品 max(1, 2)]"],
+  ["[list.remove 所持品 max(1, 2)]", "value", "max(1, 2)", "\"薬草\"", "[list.remove 所持品 \"薬草\"]"],
+  ["[table.set 表 \"会話\" 回数 + 2]", "value", "回数 + 2", "max(回数, 2) * 3", "[table.set 表 \"会話\" max(回数, 2) * 3]"],
+  ["[table.add 表 \"会話\" 回数 * 2]", "amount", "回数 * 2", "回数 + 1", "[table.add 表 \"会話\" 回数 + 1]"],
+  ["[table.set 表 \"会話\" 回数 + 2]", "key", "\"会話\"", "\"買い物\"", "[table.set 表 \"買い物\" 回数 + 2]"],
 ];
 
 interface Engine {
@@ -78,7 +85,7 @@ function sceneWith(line: string): string {
   const close = name === "while" ? "[add 回数 1]\n[endwhile]\n" : name === "for" ? "[endfor]\n" : name === "if" ? "[endif]\n" : "";
   const body = name === "elseif" ? `[if 回数 > 0]\n${line}\n[endif]\n` : name === "return" ? `[local t=0]\n${line}\n` : `${line}\n${close}`;
   const head = name === "return" ? "*start\n[call 計算 n=1 -> 結果]\n[end]\n*計算 n=1\n" : "*start\n";
-  return `[var 好感度=0]\n[var 回数=0]\n[var 結果=0]\n[var 所持品=["薬草"]]\n${head}${body}${name === "return" ? "" : "[end]\n"}`;
+  return `[var 好感度=0]\n[var 回数=0]\n[var 結果=0]\n[var 所持品=["薬草"]]\n[var 表={}]\n${head}${body}${name === "return" ? "" : "[end]\n"}`;
 }
 
 for (const [line, param, read, value, written] of changes) {

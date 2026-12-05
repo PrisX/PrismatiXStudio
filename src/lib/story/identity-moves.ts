@@ -19,10 +19,15 @@ export interface MovedLines {
   to: number;
 }
 
-/** A line pair for the engine (1-based lines of the saved Story and of the Story being saved). */
+/**
+ * A move for the engine (1-based lines of the saved Story and of the Story
+ * being saved): line `from` is now line `to`; with `lines`, the block of that
+ * many lines starting there moved as one (the SDK's `moves: [{from, to, lines}]`).
+ */
 export interface StoryMove {
   from: number;
   to: number;
+  lines?: number;
 }
 
 interface Tracked {
@@ -158,11 +163,13 @@ export function notePaste(path: string, text: string, lines: readonly number[]) 
 }
 
 /**
- * The line pairs for the save of `text` whose sidecar was written for
- * `previous` (1-based, `from` in `previous`, `to` in `text`): every carried
- * line, and every line whose words occur more than once (the engine cannot
- * tell those apart itself). Empty when the tracking does not start from
- * `previous`. Tracking starts again from `text`.
+ * The moves for the save of `text` whose sidecar was written for `previous`
+ * (1-based, `from` in `previous`, `to` in `text`): every carried line, and
+ * every line whose words occur more than once (the engine cannot tell those
+ * apart itself). Lines that moved together (their origins in a row) are one
+ * block entry with `lines`, as the engine takes a block move; blank lines and
+ * comments inside such a block belong to it. Empty when the tracking does not
+ * start from `previous`. Tracking starts again from `text`.
  */
 export function takeStoryMoves(path: string, previous: string, text: string): StoryMove[] {
   const state = tracked.get(path);
@@ -175,14 +182,24 @@ export function takeStoryMoves(path: string, previous: string, text: string): St
     const key = line.trim();
     if (key) count.set(key, (count.get(key) ?? 0) + 1);
   }
-  const moves: StoryMove[] = [];
-  state.origin.forEach((from, to) => {
-    if (from < 0) return;
+  const wanted = (to: number) => {
     const key = lines[to]!.trim();
-    if (!key || key.startsWith(";")) return;
+    if (state.origin[to]! < 0 || !key || key.startsWith(";")) return false;
     // Seen twice means only "this line, before and after"; more means lines that read alike.
-    if (state.carried.has(to) || (count.get(key) ?? 0) > 2) moves.push({from: from + 1, to: to + 1});
-  });
+    return state.carried.has(to) || (count.get(key) ?? 0) > 2;
+  };
+  const moves: StoryMove[] = [];
+  for (let to = 0; to < lines.length; to += 1) {
+    if (!wanted(to)) continue;
+    const from = state.origin[to]!;
+    // The block runs on while the origins stay in a row; it ends at its last wanted line.
+    let last = to;
+    for (let next = to + 1; next < lines.length && state.origin[next] === from + (next - to); next += 1)
+      if (wanted(next)) last = next;
+    const size = last - to + 1;
+    moves.push(size > 1 ? {from: from + 1, to: to + 1, lines: size} : {from: from + 1, to: to + 1});
+    to = last;
+  }
   return moves;
 }
 

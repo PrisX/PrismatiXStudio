@@ -1,7 +1,7 @@
 import {stat} from "node:fs/promises";
 import path from "node:path";
 import {methods as core, writeAtomic, type BridgeContext} from "./methods.ts";
-import {checkStoryInWorker, syncIdsInWorker} from "./story-workers.ts";
+import {checkStoryInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
 import {feedChange} from "./watch-feed.ts";
 
 // Story methods: keep a Story's save-identity sidecar (<story>.pxids.json)
@@ -42,13 +42,16 @@ async function identity(sdk: string, story: string, sidecar: string): Promise<st
   } catch { return undefined; }
 }
 
-/** Lines the editor moved since the last save (1-based), with the text the sidecar was written for. */
-type Carried = {moves: {from: number; to: number}[]; previousSource: string};
+/** Lines the editor moved since the last save (1-based; a block as one entry with `lines`), with the text the sidecar was written for. */
+type Carried = {moves: {from: number; to: number; lines?: number}[]; previousSource: string};
 
 function carriedOf(params: {moves?: unknown; previousSource?: unknown}): Carried | undefined {
   if (!Array.isArray(params.moves) || params.moves.length === 0 || typeof params.previousSource !== "string") return undefined;
-  const moves = params.moves.filter((move): move is {from: number; to: number} =>
-    !!move && Number.isInteger((move as {from?: unknown}).from) && Number.isInteger((move as {to?: unknown}).to));
+  const moves = params.moves.flatMap((move): {from: number; to: number; lines?: number}[] => {
+    const {from, to, lines} = (move ?? {}) as {from?: unknown; to?: unknown; lines?: unknown};
+    if (!Number.isInteger(from) || !Number.isInteger(to)) return [];
+    return [{from: from as number, to: to as number, ...(Number.isInteger(lines) && (lines as number) > 1 ? {lines: lines as number} : {})}];
+  });
   return moves.length > 0 ? {moves, previousSource: params.previousSource} : undefined;
 }
 
@@ -88,6 +91,14 @@ export const methods = {
   /** Live diagnostics for one scene's unsaved text (see story-check.ts). */
   "story.check": async (params: {projectRoot: string; path: string; text: string; revision?: number}, context: BridgeContext) => {
     return checkStoryInWorker(params, await sdkFor(params.projectRoot, context));
+  },
+  /** Where save identities are now: a save's line, or where it goes on when that line is gone (the Play workspace's save viewer). */
+  "story.locateIds": async (params: {projectRoot: string; paths: string[]; ids: string[]}, context: BridgeContext) => {
+    if (!Array.isArray(params.paths) || !Array.isArray(params.ids)) throw Object.assign(new Error("paths and ids must be lists"), {code: "bad-params"});
+    const sdk = await sdkFor(params.projectRoot, context);
+    if (!sdk || params.ids.length === 0) return {};
+    return locateIdsInWorker({projectRoot: params.projectRoot, paths: params.paths.filter((item) => typeof item === "string"),
+      ids: params.ids.filter((item) => typeof item === "string").slice(0, 512)}, sdk);
   },
   "story.syncIds": async (params: {projectRoot: string; path: string; moves?: unknown; previousSource?: unknown}, context: BridgeContext) =>
     syncIds(params.projectRoot, params.path, await sdkFor(params.projectRoot, context), carriedOf(params)),

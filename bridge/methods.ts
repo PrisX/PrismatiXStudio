@@ -305,7 +305,7 @@ function startCli(located: LocatedCli, args: string[], cwd: string, context: Bri
   return id;
 }
 
-async function execCli(located: LocatedCli, args: string[], cwd: string, timeoutMs = 300_000) {
+export async function execCli(located: LocatedCli, args: string[], cwd: string, timeoutMs = 300_000) {
   let stdout = "";
   let stderr = "";
   const job = startCliJob(located, args, cwd, (stream, text) => {

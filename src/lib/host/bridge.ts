@@ -580,9 +580,12 @@ export const story = {
    * (1-based lines of `previousSource`, the text the sidecar was written for,
    * and of the saved text) are lines that kept their identity where they went.
    */
-  syncIds: (projectRoot: string, path: string, carried?: {moves: {from: number; to: number}[]; previousSource: string}) =>
+  syncIds: (projectRoot: string, path: string, carried?: {moves: {from: number; to: number; lines?: number}[]; previousSource: string}) =>
     call<StoryIdsSync>("story.syncIds", {projectRoot, path, ...(carried ? {moves: carried.moves, previousSource: carried.previousSource} : {})}),
   /** syncIds for many Stories in one call, answered by path; one that fails does not stop the others. */
+  /** Where save identities are in the Stories on disk: {id: {path, line}} for each one found. */
+  locateIds: (projectRoot: string, paths: string[], ids: string[]) =>
+    call<Record<string, {path: string; line: number}>>("story.locateIds", {projectRoot, paths, ids}),
   syncIdsMany: (projectRoot: string, paths: string[]) =>
     call<Record<string, StoryIdsSync | {status: "error"; code: string; message: string}>>("story.syncIdsMany", {projectRoot, paths}),
   /** Compile one scene's unsaved text with the project's SDK (live diagnostics); "superseded": a newer check of the scene replaced it. */

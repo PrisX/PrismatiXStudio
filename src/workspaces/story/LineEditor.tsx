@@ -3,6 +3,7 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from
 import {createPortal} from "react-dom";
 import {Bold, GitBranch, Gauge, Hourglass, Italic, Link2, Palette, Strikethrough, Type, Underline, Zap} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
+import {compositionStart, markKey, snapSelection} from "@/lib/story/mark-units";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {breakGroup} from "@/lib/story/history";
@@ -198,6 +199,15 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   const rememberSelection = () => {
     const element = area.current;
     if (!element) return;
+    // A click wait, a no-wait or an extend is one unit: the caret never stops inside one, and a
+    // selection that cuts into one takes it whole (lib/story/mark-units.ts). Not while composing.
+    if (composeFrom.current === null) {
+      const previous = lastSelection.current;
+      const direction = previous && element.selectionStart === element.selectionEnd
+        ? (element.selectionStart < previous[0] ? -1 : element.selectionStart > previous[1] ? 1 : undefined) : undefined;
+      const [start, end] = snapSelection(element.value, element.selectionStart, element.selectionEnd, direction);
+      if (start !== element.selectionStart || end !== element.selectionEnd) element.setSelectionRange(start, end);
+    }
     lastSelection.current = [element.selectionStart, element.selectionEnd];
     setSelection([element.selectionStart, element.selectionEnd]);
     publish(element.value, element.selectionStart, element.selectionEnd);
@@ -338,6 +348,18 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     const element = event.currentTarget;
     const mod = event.ctrlKey || event.metaKey;
     const text = localRef.current;
+    // Left, Right and Delete at a click wait, a no-wait or an extend take it as one unit.
+    const unit = markKey(text, element.selectionStart, element.selectionEnd,
+      {key: event.key, shift: event.shiftKey, mod, alt: event.altKey}, event.nativeEvent.isComposing || composeFrom.current !== null);
+    if (unit) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (unit.kind === "select") {
+        element.setSelectionRange(unit.start, unit.end);
+        rememberSelection();
+      } else setText(unit.text, [unit.caret, unit.caret]);
+      return;
+    }
     const empty = text.length === 0;
     const state = useEditor.getState();
     const collapsed = element.selectionStart === element.selectionEnd;
@@ -695,7 +717,11 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
           setText(event.target.value);
           setSelection([event.target.selectionStart, event.target.selectionEnd]);
         }}
-        onCompositionStart={() => {
+        onCompositionStart={(event) => {
+          // An input method types at the caret: never inside a mark, never over half of one.
+          const element = event.currentTarget;
+          const [start, end] = compositionStart(element.value, element.selectionStart, element.selectionEnd);
+          if (start !== element.selectionStart || end !== element.selectionEnd) element.setSelectionRange(start, end);
           composeFrom.current = localRef.current;
         }}
         onCompositionEnd={(event) => {

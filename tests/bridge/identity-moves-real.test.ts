@@ -8,8 +8,8 @@
 // must keep its save identity, also in a scene whose two choices read alike
 // line for line (a duplicated choice), where only the editor knows which
 // copy a line is. Without the editor's moves (a text-mode edit) the engine
-// matches on its own: lines that occur once keep theirs; what it does with
-// lines that read alike is recorded below.
+// matches on its own (options as units since e3233a78): every kept line keeps
+// its identity except the documented limit, asserted below.
 //
 // Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
 // checkout. Skipped otherwise.
@@ -202,17 +202,40 @@ describe("save identities across moves, with the real engine", {skip}, () => {
     }
   }
 
-  // Without the editor's moves (an edit in the text view): the engine's own matching.
+  test("a block the editor moved goes to the engine as one entry with its line count", async () => {
+    const saved = await start(false);
+    edit((model) => moveUnits(model.blocks, rowOf("[choice]", 0), rowOf("[choice]", 0), 1), "move");
+    const {lost, moves} = await save(saved, true);
+    assert.deepEqual(lost, []);
+    assert.ok(moves.some((move) => (move.lines ?? 1) >= 9), `a whole choice is one block entry: ${JSON.stringify(moves)}`);
+    assert.ok(moves.length < 9, `not one entry per line: ${JSON.stringify(moves)}`);
+  });
+
+  // Without the editor's moves (an edit in the text view): the engine's own
+  // matching. Since engine e3233a78 options are matched as units within their
+  // choice and a line that occurs once is matched wherever it went, so every
+  // kept line keeps its identity, also in a scene whose two choices read
+  // alike. The one documented limit (docs/story-reference.md, "What --sync
+  // guarantees"): a line whose text repeats, moved in the same edit as lines
+  // that read the same (here an option's [add 好感度 1] moved next to the
+  // next option's own [add 好感度 1]), cannot be told from its twin.
+  const limit = "moving an option's line into the next option";
   const report: string[] = [];
   for (const twins of [false, true]) {
     for (const kind of kinds) {
-      test(`without the editor's moves, ${kind.name}${twins ? " (two choices that read alike)" : ""}: lines that occur once keep theirs`, async () => {
+      test(`without the editor's moves, ${kind.name}${twins ? " (two choices that read alike)" : ""}: ${kind.name === limit ? "only the moved twin line is renewed" : "every kept line keeps its identity"}`, async () => {
         const saved = await start(twins);
+        // The line the limit case moves: the fourth [add 好感度 1] (1-based line of the saved text).
+        const movedFrom = saved.split("\n").map((line, index) => [line.trim(), index + 1] as const)
+          .filter(([text]) => text === "[add 好感度 1]")[3]![1];
         kind.make();
         const {lost} = await save(saved, false);
-        // A line written once in the scene is matched by its words wherever it went.
-        const once = (text: string) => current.split("\n").filter((line) => line.trim() === text).length === 1;
-        assert.deepEqual(lost.filter((entry) => once(entry.slice(entry.indexOf(" ") + 1))), []);
+        if (kind.name === limit) {
+          // Exactly the moved line, whose text repeats in the scene, and nothing else.
+          assert.equal(lost.length, 1, lost.join("; "));
+          assert.match(lost[0]!, new RegExp(`^${movedFrom}->\\d+ \\[add 好感度 1\\]$`, "u"));
+          assert.ok(current.split("\n").filter((line) => line.trim() === "[add 好感度 1]").length > 1);
+        } else assert.deepEqual(lost, []);
         report.push(`${twins ? "twins" : "plain"} / ${kind.name}: ${lost.length === 0 ? "all kept" : `${lost.length} lost: ${lost.join("; ")}`}`);
       });
     }

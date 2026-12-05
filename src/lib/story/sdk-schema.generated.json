@@ -1718,7 +1718,7 @@
           },
           "positional": 1,
           "required": true,
-          "description": "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable)."
+          "description": "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable). Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
         }
       ],
       "positionals": "fixed"
@@ -1759,7 +1759,8 @@
             ]
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "description": "The item to take out: quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
         }
       ],
       "positionals": "fixed"
@@ -1817,7 +1818,8 @@
             ]
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "description": "One word: quoted text or a variable holding text."
         },
         {
           "name": "value",
@@ -1841,7 +1843,8 @@
             ]
           },
           "positional": 2,
-          "required": true
+          "required": true,
+          "description": "Quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.set T \"k\" n + 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
         }
       ],
       "positionals": "fixed"
@@ -1906,7 +1909,8 @@
             ]
           },
           "positional": 2,
-          "default": "1"
+          "default": "1",
+          "description": "A whole number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.add T \"k\" n * 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
         }
       ],
       "positionals": "fixed"

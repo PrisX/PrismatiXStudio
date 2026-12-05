@@ -27,6 +27,9 @@ import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language
 
 const external = Annotation.define<boolean>();
 
+/** The file's byte order mark, if it has one (the SDK reads past it; line 1 starts after it). */
+const bomOf = (text: string) => (text.startsWith("﻿") ? "﻿" : "");
+
 /** Lays the editor's text out as `prismatix format` does (only lines whose leading whitespace changes are touched). */
 function layOut(editor: EditorView): boolean {
   const text = editor.state.doc.toString();
@@ -120,7 +123,8 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     // CodeMirror joins lines with a line feed: the file's own endings go back on, and nothing is written unless the author changed the text.
     const flush = (value: string) => {
       clearTimeout(timer.current);
-      const next = restoreEndings(written.current, value);
+      // The byte order mark is the file's, not text: kept out of the editor and put back first.
+      const next = restoreEndings(written.current, bomOf(written.current) + value);
       if (next === written.current) return;
       written.current = next;
       writeText(next, "source");
@@ -128,7 +132,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     const instance = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: text,
+        doc: text.slice(bomOf(text).length),
         extensions: [
           lineNumbers(),
           highlightActiveLineGutter(),
@@ -210,17 +214,19 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     const instance = view.current;
     if (!instance) return;
     const current = instance.state.doc.toString();
-    if (text === current || text === written.current) return;
+    if (text === written.current) return;
     written.current = text;
+    const shown = text.slice(bomOf(text).length);
+    if (shown === current) return;
     let start = 0;
-    while (start < current.length && start < text.length && current[start] === text[start]) start += 1;
+    while (start < current.length && start < shown.length && current[start] === shown[start]) start += 1;
     let endCurrent = current.length;
-    let endText = text.length;
-    while (endCurrent > start && endText > start && current[endCurrent - 1] === text[endText - 1]) {
+    let endText = shown.length;
+    while (endCurrent > start && endText > start && current[endCurrent - 1] === shown[endText - 1]) {
       endCurrent -= 1;
       endText -= 1;
     }
-    instance.dispatch({changes: {from: start, to: endCurrent, insert: text.slice(start, endText)}, annotations: external.of(true)});
+    instance.dispatch({changes: {from: start, to: endCurrent, insert: shown.slice(start, endText)}, annotations: external.of(true)});
   }, [text]);
 
   useEffect(() => {

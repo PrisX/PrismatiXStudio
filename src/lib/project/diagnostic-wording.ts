@@ -219,6 +219,44 @@ rule(["PXSTORY1405"],
 rule(["PXSTORY1408"], shape(/^Story operation (\d+) changed kind or command; review its saved identity$/u, (m) => ["ids.changedKind", {index: m[1]!}], [reviewHint]));
 rule(["PXSTORY1409"], shape(/^Story operation (\d+) appears to have moved; review its saved identity$/u, (m) => ["ids.moved", {index: m[1]!}], [reviewHint]));
 
+// Since engine e3233a78 an ambiguous sync names the lines in its hint; the
+// Studio puts them in the message and says what to do in its own words.
+/** "5 and 7", "5" (the engine's line lists) in the author's language. */
+const lineList = (text: string) => text.split(/ and |,\s*/u).map((item) => item.replace(/^line /u, "").trim()).filter(Boolean).join(locale() === "en" ? ", " : "、");
+const sameTextHint = /^Lines (.+?) read the same, so it cannot be told which one moved or changed\. Undo the move, run prismatix ids --sync --write, then move the line again with no other edit \(or change one of the lines so they differ\)$/u;
+rule(["PXSTORY1413"],
+  (record, message) => {
+    if (message !== "Story operation appears to have moved; review its saved identity manually") return null;
+    const match = sameTextHint.exec(typeof record.hint === "string" ? record.hint.trim() : "");
+    return match ? {message: ["ids.sameText", {lines: lineList(match[1]!)}], hint: ["ids.sameTextHint"]} : null;
+  },
+  (record, message) => {
+    if (message !== "Removed Story operation appears elsewhere; review its saved identity manually") return null;
+    const match = /^Operation \d+ of the sidecar is gone from its place and reads the same as line (.+?)\. Lines .+$/u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
+    return match ? {message: ["ids.removedTwin", {lines: lineList(match[1]!)}], hint: ["ids.sameTextHint"]} : null;
+  });
+rule(["PXSTORY1414"], (record, message) => {
+  if (!message.startsWith("Story edits are ambiguous: changed and inserted/removed operations overlap")) return null;
+  const match = /^Lines (\d+) to (\d+) were both rewritten and added or removed\. /u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
+  return match ? {message: ["ids.rewriteAndInsert", {first: match[1]!, last: match[2]!}], hint: ["ids.rewriteFirstHint"]} : null;
+});
+rule(["PXSTORY1415"], (record, message) => {
+  if (message !== "Story operation changed kind or command; review its saved identity manually") return null;
+  const match = /^Line (\d+) was .+ and is now .+: a save made there cannot resume on it\. /u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
+  return match ? {message: ["ids.kindChangedLine", {line: match[1]!}], hint: ["ids.kindChangedHint"]} : null;
+});
+rule(["PXSTORY1416"], (record, message) => {
+  if (message !== "Inserted Story operation duplicates an existing operation; review identities manually") return null;
+  const match = /^Line (\d+) reads the same as (.+?), so it cannot be told which one is new\. /u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
+  if (!match) return null;
+  const others = match[2] === "a line that was removed" ? translate(table, current, "ids.removedLine") : translate(table, current, "ids.lineList", {lines: lineList(match[2]!)});
+  return {message: ["ids.insertedTwin", {line: match[1]!, others}], hint: ["ids.insertSeparatelyHint"]};
+});
+rule(["PXSTORY1417"], (record, message) => {
+  if (!/^(?:Moved lines need the Story the sidecar was written for \(previousSource\)|previousSource is not the Story this sidecar was written for|Moved line \d+ -> \d+(?: \(\d+ lines\))? names no matching operation)$/u.test(message)) return null;
+  return hintOf(record, [[/./u, () => ["ids.movesOutOfStepHint"]]]) === unmatched ? null : {message: ["ids.movesOutOfStep"], hint: ["ids.movesOutOfStepHint"]};
+});
+
 // Story syntax -----------------------------------------------------------------------
 
 const fixed = (codes: readonly string[], text: string, key: Key, hints: readonly HintShape[] = [], absent?: Key) =>
@@ -259,6 +297,26 @@ rule(["PXSTORY1312"], shape(/^(\S+) is the \[for\] loop's variable; it takes eac
 fixed(["PXSTORY1325"], "[return value] gives a value back to a [call], but this line is not in a subroutine", "sub.returnOutside",
   [[/^Put it under a label/u, () => ["sub.returnOutsideHint"]]]);
 fixed(["PXSTORY1241"], "[choice] block is missing its [endchoice]", "syntax.choiceUnclosed");
+rule(["PXSTORY1241"], shape(/^\[choice\] block is missing its \[endchoice\]; line (\d+) writes it with full-width brackets ［ ］$/u,
+  (m) => ["syntax.endchoiceFullWidth", {line: m[1]!}], [[/^\[endchoice\]$/u, () => ["syntax.fullWidthHint"]]]));
+// Engine e3233a78: slips of an input method, an arrow look-alike, words after an option's label.
+const dashSlip = shape(/^This line starts with (\S), not the hyphen of an option, so it is text in the option above$/u,
+  (m) => ["syntax.dashSlip", {dash: m[1]!}], [[/^- .+$/u, () => ["syntax.dashSlipHint"]]]);
+rule(["PXSTORY1294", "PXSTORY1240"], dashSlip);
+rule(["PXSTORY1294"], shape(/^This command is written with full-width brackets ［ ］, so it is shown as text$/u, () => ["syntax.fullWidthCommand"],
+  [[/^\[.+\]$/u, () => ["syntax.fullWidthHint"]]]));
+rule(["PXSTORY1240"],
+  shape(/^(.+) is not the arrow of a choice option; write -> \(a hyphen and >\)$/u, (m) => ["syntax.arrowLookalike", {arrow: m[1]!}],
+    [[/^- .+ {2,}\(quote the text if .+\)$/u, (m) => ["syntax.arrowLookalikeHint", {arrow: /quote the text if (.+?) is part of it/u.exec(m[0])?.[1] ?? "→"}]]]),
+  shape(/^(.+) after the label is not part of an option; after -> come the label and if <condition>$/u, (m) => ["syntax.afterLabel", {words: m[1]!}],
+    [[/^- .+ if <condition> .+$/u, () => ["syntax.afterLabelConditionHint"]], [/^- .+$/u, () => ["hint.removeExtra"]]]));
+// [list.add] and the like take one calculation after the list (and the key); commas only inside parentheses.
+const oneLineEach: HintShape = [/^\[[^\]]+\](?: \[[^\]]+\])+$/u, () => ["list.oneLineEachHint"]];
+rule(["PXSTORY1310"],
+  shape(/^(?:list|table)\.\S+ takes its values without commas$/u, () => ["list.noCommas"], [oneLineEach, [/^\[.+\]$/u, () => ["list.removeCommasHint"]]]),
+  shape(/^table\.remove takes only a key; (.+) is left over$/u, (m) => ["list.removeKeyOnly", {words: m[1]!}], [[/^\[table\.remove .+\]$/u, () => ["hint.removeExtra"]]]),
+  shape(/^(?:list|table)\.\S+ takes one calculation as (?:an item|a value|an amount); (.+) is left over$/u, (m) => ["list.leftover", {words: m[1]!}],
+    [oneLineEach, [/^\[.+\], or join the words into one calculation with an operator such as \+$/u, () => ["list.joinHint"]]]));
 fixed(["PXSTORY1241"], "[endchoice] closes no [choice] block", "syntax.endchoiceAlone");
 fixed(["PXSTORY1242"], "[choice] block has no options", "syntax.choiceEmpty");
 fixed(["PXSTORY1110"], "bg requires a resource", "syntax.requires.bg");
@@ -305,6 +363,25 @@ fixed(["PXCLI1151"], "This artifact was built with --placeholder-images: missing
   [[/^Add the missing pictures, then build the artifact again without --placeholder-images$/u, () => ["ship.placeholderArtifactHint"]]], "ship.placeholderArtifactHint");
 fixed(["PXCLI1150"], "This artifact was built with --provisional-ids: some Story lines have temporary save IDs", "ship.provisionalArtifact",
   [[/^Run prismatix ids --sync --write, then build the artifact again without --provisional-ids$/u, () => ["ship.provisionalArtifactHint"]]], "ship.provisionalArtifactHint");
+// Engine e3233a78: pack also refuses a development build's artifact (it carries both markers).
+fixed(["PXCLI1150"], "This artifact is a development build or was built with --provisional-ids: Story lines may have temporary save IDs", "ship.devArtifactIds",
+  [[/^Run prismatix ids --sync --write, then prismatix build --artifact-only \(without --provisional-ids\)$/u, () => ["ship.devArtifactIdsHint"]]], "ship.devArtifactIdsHint");
+fixed(["PXCLI1151"], "This artifact is a development build or was built with --placeholder-images: missing pictures may be stand-ins", "ship.devArtifactImages",
+  [[/^Add any missing pictures, then prismatix build --artifact-only \(without --placeholder-images\)$/u, () => ["ship.devArtifactImagesHint"]]], "ship.devArtifactImagesHint");
+// The game's own licences (release, since e3233a78): a font or a native extension without one. The fix button adds it (lib/ship/licence-files.ts).
+rule(["PXCLI1233"],
+  shape(/^Warning: (.+?) ships without its licence: its name table says it is under the SIL Open Font License 1\.1\./u,
+    (m) => ["ship.fontNoLicenceOfl", {font: m[1]!}], [], () => ["ship.fontLicenceHint"]),
+  shape(/^Warning: (.+?) ships without its licence: its name table says "(.*?)"\./u,
+    (m) => ["ship.fontNoLicenceNamed", {font: m[1]!, licence: m[2]!}], [], () => ["ship.fontLicenceHint"]),
+  shape(/^Warning: (.+?) ships without a licence, and its name table names none\./u,
+    (m) => ["ship.fontNoLicence", {font: m[1]!}], [], () => ["ship.fontAskLicenceHint"]));
+rule(["PXCLI1234"], shape(/^Warning: the native extension (\S+) ships libraries without a licence: put its LICENSE next to (.+?); /u,
+  (m) => ["ship.extensionNoLicence", {id: m[1]!}], [], () => ["ship.extensionLicenceHint"]));
+rule(["PXPKG1332"],
+  shape(/^The runtime has no notice-map\.json \(share\/PrismatiX\), so the game's libraries cannot be matched with their licences$/u, () => ["ship.runtimeNoNoticeMap"], [[/./u, () => ["ship.runtimeRebuildHint"]]], () => ["ship.runtimeRebuildHint"]),
+  shape(/^The game's Notices\/ has no notice-map\.json, so nothing says which licences its libraries need$/u, () => ["ship.runtimeNoNoticeMap"], [[/./u, () => ["ship.runtimeRebuildHint"]]], () => ["ship.runtimeRebuildHint"]));
+rule(["PXPKG1333"], shape(/notice-map\.json|Notices\/|LGPL/u, () => ["ship.noticesMismatch"], [[/./u, () => ["ship.runtimeRebuildHint"]]], () => ["ship.runtimeRebuildHint"]));
 rule(["PXCLI1229"], shape(/^Warning: no screen opens the Licenses screen \(licenses\.open\)/u, () => ["ship.noLicensesRoute"], [], () => ["ship.noLicensesRouteHint"]));
 // A Player and Packager from another build (the runtime manifest's contentFormat): the hint lists every place looked in.
 rule(["PXCLI1204"], (record, message) => {
@@ -331,6 +408,8 @@ rule(["PXSTUDIOUI1003"], shape(/^The screen did not finish within (\d+) s and wa
 rule(["PXSTUDIOUI1002"], shape(/^No PrismatiX CLI was found for this project$/u, () => ["cli.notFound"], [], () => ["cli.notFoundHint"]));
 fixed(["PXSTUDIOUI1001"], "The UI document is not valid JSON", "screen.notJson");
 fixed(["PXCLIJSX1002"], "JSX UI module could not be evaluated", "screen.evaluate");
+// The engine's permission-limited evaluator (prismatix ui compile): a screen reaches only the SDK and the project's own modules.
+fixed(["PXCLIJSX1004"], "A screen may import only @prismatix/authoring-sdk and the project's own modules", "screen.importNotAllowed");
 fixed(["PXCLIJSX1002"], "JSX UI modules must provide a default Scene or Component export", "screen.noDefault");
 fixed(["PXBUILD1108"], "The HUD has no control named Dialogue, so Story text is never shown; name the dialogue Label or RichTextLabel Dialogue",
   "screen.noDialogue", [], "screen.noDialogueHint");

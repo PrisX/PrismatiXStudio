@@ -222,8 +222,8 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
   const fixed = block.lines.length === 1 ? hintLine(diagnostic, block.lines[0]!) : null;
   if (fixed !== null) {
     return [{
-      label: translate(common, "diag.applyHint", {line: fixed.trim()}),
-      run: () => void commitLines(index, [fixed]),
+      label: translate(common, "diag.applyHint", {line: fixed.split("\n").map((item) => item.trim()).join("  ")}),
+      run: () => void commitLines(index, fixed.split("\n")),
     }];
   }
   // A missing image or sound: open the command's picker.

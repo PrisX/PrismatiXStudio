@@ -77,28 +77,60 @@ export function missingAssetCategory(record: DiagnosticRecord): string | null {
   return null;
 }
 
+/** A whole command line: `[name ...]` (with bracketed tags inside allowed). */
+const wholeCommand = /^\[[^[\]]+(?:\[[^\]]*\][^[\]]*)*\]$/u;
+const commandName = (text: string) => /^\[\s*([^\s\]]+)/u.exec(text)?.[1]?.normalize("NFKC");
+/** Dashes an input method may type for the hyphen of an option. */
+const dashes = /^[-－‐‑‒–—―−ー]/u;
+
+/** `[a ...] [a ...]`: the commands of a hint that writes one line per value (PXSTORY1310), or null. */
+function commandLines(hint: string): string[] | null {
+  const lines: string[] = [];
+  let rest = hint;
+  while (rest !== "") {
+    const match = /^\[(?:[^[\]"]|"(?:[^"\\]|\\.)*")+\]/u.exec(rest);
+    if (!match) return null;
+    lines.push(match[0]);
+    rest = rest.slice(match[0].length).replace(/^ +/u, "");
+  }
+  return lines.length > 0 ? lines : null;
+}
+
 /**
  * The corrected line a problem's hint spells out, when it is one (the
  * engine's hints show the fixed text: `[var gold=0]` for a `[local]` outside
  * a subroutine, `[call shop item="sword"]` for an unquoted argument, `- C`
- * for an option whose `->` names no label). Null when the hint is advice
- * rather than a line. `line` is the problem's line as written now.
+ * for an option whose `->` names no label, `- 雨` for a line an input method
+ * started with `－`, `[set x = 1]` for full-width brackets, `- 行く -> shop`
+ * for an arrow look-alike). Several lines are joined with "\n" (a list
+ * command with two values left over is one line per value). Null when the
+ * hint is advice rather than a line, or holds a placeholder (`<condition>`).
+ * `line` is the problem's line as written now.
  */
 export function hintLine(record: DiagnosticRecord, line: string): string | null {
-  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  let hint = typeof record.hint === "string" ? record.hint.trim() : "";
   if (!hint || hint.includes("\n")) return null;
-  const indent = /^[ \t\u3000]*/u.exec(line)![0];
+  const indent = /^[ \t　]*/u.exec(line)![0];
   const written = line.trim();
-  let fixed: string | null = null;
+  let fixed: string[] | null = null;
+  // An arrow look-alike: the line as meant, then advice in parentheses (quote the text if the arrow is part of it).
+  hint = hint.replace(/ {2,}\(quote the text if .+\)$/u, "");
   // An option missing its label: the hint offers both ways; the one that needs no label is the fix.
   const option = /^- .+? -> label, or (- .+?) \(without ->\)/u.exec(hint);
-  if (option) fixed = option[1]!;
+  if (option) fixed = [option[1]!];
+  // An option line as it should be written, for an option line (or one an input method started with another dash).
+  else if (/^- \S/u.test(hint) && !hint.includes("<condition>") && dashes.test(written) &&
+    (record.code === "PXSTORY1240" || record.code === "PXSTORY1294")) fixed = [hint];
   // A whole command line, written the way it should be.
-  else if (/^\[[^[\]]+(?:\[[^\]]*\][^[\]]*)*\]$/u.test(hint) && written.startsWith("[")) {
-    const name = (text: string) => /^\[\s*([^\s\]]+)/u.exec(text)?.[1];
+  else if (wholeCommand.test(hint) && (written.startsWith("[") || written.startsWith("［"))) {
+    const shown = written.replace(/［/gu, "[").replace(/］/gu, "]");
     // Only for the same kind of line, or a [local] that becomes a [var].
-    if (name(hint) === name(written) || (name(written) === "local" && name(hint) === "var")) fixed = hint;
+    if (commandName(hint) === commandName(shown) || (commandName(shown) === "local" && commandName(hint) === "var")) fixed = [hint];
+  } else if (written.startsWith("[")) {
+    // One line per value: `[list.add L "a"] [list.add L "b"]`.
+    const lines = commandLines(hint);
+    if (lines && lines.length > 1 && lines.every((item) => commandName(item) === commandName(written))) fixed = lines;
   }
-  if (fixed === null || fixed === written) return null;
-  return indent + fixed;
+  if (fixed === null || (fixed.length === 1 && fixed[0] === written)) return null;
+  return fixed.map((item) => indent + item).join("\n");
 }

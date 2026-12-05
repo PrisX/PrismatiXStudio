@@ -51,3 +51,13 @@ test("each item finds its line in the converted Story", () => {
   assert.equal(findImported("script.rpy:1", stories), null);
 });
 
+test("a line converted in a close way, which carries no source comment, opens the scene made from its file", () => {
+  const stories = new Map([
+    ["H:/p/Story/ja/flow.pxstory", "; @prismatix-ids\n; Imported from scenario/flow.ks by prismatix import kag; untranslated parts stay in comments.\n*start\n"],
+    ["H:/p/Story/en/script.pxstory", "; @prismatix-ids\n; Imported from game/script.rpy by prismatix import renpy; untranslated parts stay in comments.\n"],
+  ]);
+  assert.deepEqual(findImported("scenario/flow.ks:14", stories), {path: "H:/p/Story/ja/flow.pxstory", line: 1, sceneOnly: true});
+  assert.deepEqual(findImported("script.rpy:16", stories), {path: "H:/p/Story/en/script.pxstory", line: 1, sceneOnly: true});
+  assert.equal(findImported("other.rpy:3", stories), null);
+});
+

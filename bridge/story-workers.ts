@@ -2,7 +2,7 @@ import {statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
 import type {CheckResult} from "./story-check.ts";
-import type {Job, SyncOutcome, SyncParams, WorkerMessage} from "./story-worker.ts";
+import type {Job, Located, LocateParams, SyncOutcome, SyncParams, WorkerMessage} from "./story-worker.ts";
 import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 
 // Runs Story checks and identity syncs in a worker thread (story-worker.ts),
@@ -210,6 +210,11 @@ export function checkStoryInWorker(params: CheckParams, sdkPath: string | null):
 /** A saved Story's renewed identity map (story-worker.ts), in the worker. */
 export function syncIdsInWorker(params: SyncParams, sdkPath: string): Promise<SyncOutcome> {
   return pool(sdkPath).run<SyncOutcome>({id: ++jobs, kind: "sync", params, sdkPath});
+}
+
+/** Where save identities are in the Stories on disk (story-worker.ts locateIds), in the worker. */
+export function locateIdsInWorker(params: LocateParams, sdkPath: string): Promise<Located> {
+  return pool(sdkPath).run<Located>({id: ++jobs, kind: "locate", params, sdkPath});
 }
 
 /** Stops every worker (tests, benchmarks). */

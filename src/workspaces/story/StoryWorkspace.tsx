@@ -172,6 +172,14 @@ export default function StoryWorkspace() {
     return {scenes: [...listed, ...others], recent, onOpen: open, onNewScene: () => setNewScene(true)};
   }, [scenes, storyFiles, locale, recent, open]);
 
+  // Another project opened while this workspace stayed on screen: a scene of the one before is not this project's.
+  useEffect(() => {
+    if (!path) return;
+    const inside = root && path.replaceAll("\\", "/").toLowerCase().startsWith(`${root.replaceAll("\\", "/").replace(/\/+$/u, "").toLowerCase()}/`);
+    if (!inside) setPath(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
   // First scene to show: the last one opened here, else the entry scene, else the first.
   useEffect(() => {
     if (!root || path) return;
@@ -193,6 +201,8 @@ export default function StoryWorkspace() {
   useEffect(() => {
     if (!reveal || reveal.workspace !== "story") return;
     const next = reveal.path?.replaceAll("\\", "/");
+    // A request left from another project (shown again when this workspace mounts) is not this project's.
+    if (next && (!root || !next.toLowerCase().startsWith(`${root.replaceAll("\\", "/").replace(/\/+$/u, "").toLowerCase()}/`))) return;
     pendingReveal.current = {line: reveal.line, label: reveal.label, edit: reveal.edit};
     if (next && next.toLowerCase() !== path?.toLowerCase()) open(next);
     else applyPending();

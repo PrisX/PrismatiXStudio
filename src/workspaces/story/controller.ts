@@ -1,4 +1,5 @@
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
+import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
 import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {
   branchEnd, branchToLabel, branchToLabelBlock as branchToLabelCheck, deleteUnits, labelToBranchBlock as labelToBranchCheck, depthBefore, duplicateUnits, indentAtDepth, insertionPoint, labelToBranch, moveUnits, moveUnitsToOption, neighbourOption,
@@ -232,12 +233,29 @@ function selectionState() {
   return {anchor, focus};
 }
 
+/** While set (asOneStep), every write joins this undo group. */
+let joinGroup: string | null = null;
+
+/**
+ * Runs `make` so every write it makes is one undo step: an action the author
+ * was doing and what it needed created first ("新增變數" in a picker).
+ */
+export function asOneStep<T>(make: () => T): T {
+  const outer = joinGroup;
+  joinGroup ??= `create:${Date.now()}:${Math.random()}`;
+  try {
+    return make();
+  } finally {
+    joinGroup = outer;
+  }
+}
+
 /** Writes new blocks to the document (with undo) and rebinds at once. */
 function write(nextBlocks: readonly StoryBlock[], group?: string): boolean {
   if (!doc) return false;
   const text = serializeBlocks(doc.model, nextBlocks);
   const path = doc.path;
-  if (!writeWithHistory(path, text, {group, state: selectionState()})) return false;
+  if (!writeWithHistory(path, text, {group: joinGroup ?? group, state: selectionState()})) return false;
   noteStoryEdited(path);
   bindDoc(path, text);
   return true;
@@ -1529,6 +1547,36 @@ export function declareVariable(name: string, value: string, usedAt: number): bo
   const {focus, anchor} = useEditor.getState();
   useEditor.setState({focus: focus >= at ? focus + 1 : focus, anchor: anchor >= at ? anchor + 1 : anchor, editing: null});
   return true;
+}
+
+/** Inserts `lines` before row `at`, keeping the selection on the same rows. */
+function insertRows(at: number, lines: readonly string[]): boolean {
+  const list = blocks();
+  const added = spliceLines([], 0, 0, [...lines]);
+  const nextBlocks = list.slice();
+  nextBlocks.splice(at, 0, ...added);
+  if (!write(nextBlocks)) return false;
+  const {focus, anchor, editing} = useEditor.getState();
+  const shift = (row: number) => (row >= at ? row + added.length : row);
+  useEditor.setState({focus: shift(focus), anchor: shift(anchor), editing: editing ? {...editing, index: shift(editing.index)} : null});
+  return true;
+}
+
+/**
+ * Creates a variable for the row being edited ("新增變數" in a picker): a
+ * `[local]` of the subroutine `row` is in when `local`, else a game variable
+ * with the scene's other declarations (lib/story/create-in-picker.ts).
+ * Call it inside asOneStep, after the action that uses the name.
+ */
+export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean}): boolean {
+  const plan = planVariable(blocks(), row, variable);
+  return insertRows(plan.at, [plan.line]);
+}
+
+/** Creates a subroutine at the end of the scene ("新增副程式" in the call picker); inside asOneStep, after the [call] names it. */
+export function createSubroutine(subroutine: {name: string; params: {name: string; type: NewVariableType; value?: string}[]}): boolean {
+  const plan = planSubroutine(blocks(), subroutine);
+  return insertRows(plan.at, plan.lines);
 }
 
 /** Removes one block (a quick fix for a line that cannot be repaired). */

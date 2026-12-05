@@ -25,6 +25,7 @@ import {doc} from "./controller";
 import {AssetThumb, AudioButton, Avatar, ExpressionThumb, PositionGlyph, unquote} from "./media";
 import {useProjectScan} from "./scan";
 import {labelChoices, rowOf, variablesAt} from "./reach";
+import {CreateSubroutineButton, CreateVariableButton} from "./CreateInPicker";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -520,7 +521,7 @@ export function LabelField({value, onChange, sceneId}: {value: string | undefine
     ? (sceneId === current ? labelChoices(scan, row, purpose, current, false).map((choice) => choice.name)
       : (scan.labels.get(sceneId) ?? []).filter((name) => (purpose === "call") === (scan.subroutines.get(sceneId) ?? []).some((sub) => sub.name === name)))
     : labelChoices(scan, row, purpose, current, false).map((choice) => choice.name);
-  return (
+  const picker = (
     <Picker
       value={value}
       allowCustom
@@ -529,6 +530,14 @@ export function LabelField({value, onChange, sceneId}: {value: string | undefine
       onCommit={onChange}
       options={labels.map((label) => ({value: label, label: <span className="font-mono">{label}</span>, keywords: label}))}
     />
+  );
+  // A [call] in this scene can ask for a subroutine that does not exist yet (新增副程式, one undo step).
+  if (purpose !== "call" || (sceneId !== undefined && sceneId !== current)) return picker;
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <span className="min-w-0 flex-1">{picker}</span>
+      <CreateSubroutineButton onUse={(name) => onChange(name)} />
+    </span>
   );
 }
 
@@ -640,12 +649,18 @@ export function VariableField({value, onChange}: {value: string | undefined; onC
   const t = useT(story);
   const scan = useProjectScan(true);
   return (
-    <Picker
-      value={value}
-      allowCustom
-      onCommit={onChange}
-      options={variablesAt(scan, rowOf()).filter((variable) => variable.kind !== "loop").map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: valueLabel(t, variable.type), keywords: variable.name}))}
-    />
+    <span className="flex min-w-0 items-center gap-1">
+      <span className="min-w-0 flex-1">
+        <Picker
+          value={value}
+          allowCustom
+          onCommit={onChange}
+          options={variablesAt(scan, rowOf()).filter((variable) => variable.kind !== "loop").map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: valueLabel(t, variable.type), keywords: variable.name}))}
+        />
+      </span>
+      {/* 新增變數: the field takes the new name and its declaration is written, one undo step. */}
+      <CreateVariableButton onUse={(name) => onChange(name)} />
+    </span>
   );
 }
 

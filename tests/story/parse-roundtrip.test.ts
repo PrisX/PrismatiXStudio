@@ -265,8 +265,9 @@ test("a choice block keeps lines it cannot read as options, as raw items; other 
   const [choice] = nested(fixture("choice-malformed-options")).blocks;
   assert.equal(choice!.kind, "choice");
   const items = choice!.kind === "choice" ? choice!.items : [];
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "option"]);
-  assert.deepEqual(items.map((item) => item.raw), [undefined, "-> missing text", "- text ->", undefined, undefined]);
+  // Engine e3233a78: words after an option's label (`- text -> a b c`) are PXSTORY1240, so that line is raw too.
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "raw", "option"]);
+  assert.deepEqual(items.map((item) => item.raw), [undefined, "-> missing text", "- text ->", "- text -> a b c", undefined]);
   assert.deepEqual(items[3]!.body?.map((block) => block.lines.join("\n")), ["not an option line"]);
   // Laid out flat, the stray lines are option rows the check reports, and the body line a row of its own.
   assert.deepEqual(parseStoryText(fixture("choice-malformed-options")).blocks.map((block) => block.kind),

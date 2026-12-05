@@ -3,7 +3,8 @@ import {ChevronRight, FileSearch, FolderOpen, HardDrive, Loader2, RefreshCw, Sav
 import {cn} from "@/lib/utils";
 import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
-import {fs, shell, type CliRecord} from "@/lib/host/bridge";
+import {fs, shell, story, type CliRecord} from "@/lib/host/bridge";
+import {landingIds, saveLanding, type Landing} from "@/lib/play/save-landing";
 import {pickFiles} from "@/lib/host/native";
 import {basename, join, useProject} from "@/lib/project/store";
 import {execJson, formatBytes} from "@/lib/ship/tasks";
@@ -177,7 +178,32 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
   const matches = typeof fingerprint === "string" && packageInfo?.manifest?.packageFingerprint === fingerprint;
   const sourceId = anchor && typeof anchor === "object" ? (anchor.sourceId ?? findKey(anchor, ["sourceId"])) : undefined;
 
+  // Where a load goes on in today's Story (the engine's rule, lib/play/save-landing.ts): the saved line,
+  // or, when an update deleted it, the next line of the option's lines, the menu, or after the choice.
+  const root = useProject((state) => state.root);
+  const [landing, setLanding] = useState<{landing: Landing; at?: {path: string; line: number}} | null>(null);
+  useEffect(() => {
+    let live = true;
+    const ids = landingIds(value);
+    const paths = [...new Set(scenes.flatMap((scene) => Object.values(scene.sources)))];
+    if (!root || ids.length === 0 || paths.length === 0) return setLanding(null);
+    void story.locateIds(root, paths, ids).then((found) => {
+      if (!live) return;
+      const result = saveLanding(value, (id) => found[id] !== undefined);
+      // Nothing found at all: the Stories keep no save-ID files (or are out of step), so nothing can be told.
+      if (Object.keys(found).length === 0) return setLanding(null);
+      setLanding({landing: result, ...(result.id && found[result.id] ? {at: found[result.id]} : {})});
+    }, () => live && setLanding(null));
+    return () => {
+      live = false;
+    };
+  }, [root, scenes, value]);
+
   const findSource = async () => {
+    if (landing?.at) {
+      useNav.getState().show({workspace: "story", path: landing.at.path, line: landing.at.line});
+      return;
+    }
     if (typeof sourceId !== "string") return;
     const id = sourceId.replace(/^source:/u, "");
     for (const scene of scenes) {
@@ -217,6 +243,9 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
               <Button size="xs" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => void findSource()}>{t("saves.findSource")}</Button>
             )}
           </div>
+          {landing && landing.landing.kind !== "exact" && (
+            <p className="text-sm text-warning">{t(`saves.landing.${landing.landing.kind}`)}</p>
+          )}
           <Facts className="font-mono" rows={Object.entries(anchor).map(([key, item]) => [key, typeof item === "object" ? JSON.stringify(item) : String(item)])} />
         </div>
       )}

@@ -77,7 +77,7 @@ export function readImportReport(report: unknown, summary: Record<string, unknow
  * Where a source place (`script.rpy:10`) ended up: the Story file and line
  * whose comment names it (`(game/script.rpy:10-10)`, `(game/script.rpy:5)`).
  */
-export function findImported(source: string, stories: ReadonlyMap<string, string>): {path: string; line: number} | null {
+export function findImported(source: string, stories: ReadonlyMap<string, string>): {path: string; line: number; sceneOnly?: true} | null {
   const match = /^(.*):(\d+)$/u.exec(source.trim());
   if (!match) return null;
   const [, file, line] = match;
@@ -87,6 +87,13 @@ export function findImported(source: string, stories: ReadonlyMap<string, string
     const lines = text.split(/\r?\n/u);
     const at = lines.findIndex((item) => marks.some((mark) => item.includes(mark)));
     if (at >= 0) return {path, line: at + 1};
+  }
+  // Lines converted in a close way carry no comment naming their source (the importer marks only
+  // what it left out): the scene made from that file, from its first lines' "Imported from …".
+  for (const [path, text] of stories) {
+    const header = text.split(/\r?\n/u, 4).find((item) => /^; Imported from \S+ by prismatix import/u.test(item));
+    const from = header ? /^; Imported from (\S+) by/u.exec(header)![1]! : undefined;
+    if (from && (from === name || from.endsWith(`/${name}`))) return {path, line: 1, sceneOnly: true};
   }
   return null;
 }

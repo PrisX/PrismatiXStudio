@@ -143,6 +143,19 @@ export function MarkupOverlay({text}: {text: string}) {
         }
         if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
         if (token.type === "escape") return <span key={index} className="text-foreground/60">{token.raw}</span>;
+        // A click wait, a no-wait and an extend show as their mark while the line is written too: the tag's
+        // characters keep their width (the caret of the textarea above stays aligned) and are not drawn.
+        if (!token.close && (token.name === "w" || token.name === "nw" || token.name === "extend")) {
+          const Icon = token.name === "nw" ? FastForward : token.name === "extend" ? ArrowRightToLine : token.value ? Hourglass : MousePointerClick;
+          return (
+            <span key={index} data-mark={token.name} className="relative text-transparent">
+              {token.raw}
+              <span className="absolute inset-y-[0.2em] inset-x-[0.05em] flex items-center justify-center rounded-[4px] bg-cat-flow/[0.14] text-cat-flow ring-1 ring-cat-flow/35">
+                <Icon className="size-[0.7em]" strokeWidth={2.25} />
+              </span>
+            </span>
+          );
+        }
         const timing = token.name === "w" || token.name === "speed" || token.name === "nowait" || token.name === "nw" || token.name === "extend";
         const condition = token.name === "if" || token.name === "else";
         return <span key={index} className={timing ? "text-cat-flow/80" : condition ? "text-cat-system/90" : "text-blue/85"}>{token.raw}</span>;

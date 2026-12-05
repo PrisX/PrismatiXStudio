@@ -352,6 +352,8 @@ export interface CompileParams {
   path: string;
   check?: boolean;
   kind?: "scene" | "component";
+  /** false: only the type check (`check`), without running the screen (its document comes from `prismatix ui compile`). */
+  evaluate?: boolean;
 }
 
 export async function compileScreen(params: CompileParams, located: LocatedCli) {
@@ -375,6 +377,7 @@ export async function compileScreen(params: CompileParams, located: LocatedCli) 
   }
 
   if (params.check) diagnostics.push(...typeCheck(toolchain, root, file));
+  if (params.evaluate === false) return {...base, document: null, sources: {}, diagnostics, elapsedMs: Date.now() - started};
 
   let authored: unknown;
   try {

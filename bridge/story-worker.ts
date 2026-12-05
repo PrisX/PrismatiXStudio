@@ -9,11 +9,18 @@ import {checkStory, feedStoryChange, resetStoryCaches, setStoryFeed} from "./sto
 // so image requests and every other call keep being answered meanwhile. It
 // imports the SDK once; when the SDK is rebuilt the pool starts a new worker.
 
+/** A move as the SDK takes it: line `from` is now `to`; with `lines`, that many lines moved as one block. */
+export interface Move {
+  from: number;
+  to: number;
+  lines?: number;
+}
+
 export interface SyncParams {
   projectRoot: string;
   path: string;
-  /** Lines the editor moved (1-based: `from` in previousSource, `to` in the saved Story). */
-  moves?: {from: number; to: number}[];
+  /** Lines the editor moved (1-based: `from` in previousSource, `to` in the saved Story; a block as one entry with `lines`). */
+  moves?: Move[];
   /** The Story the sidecar was written for. */
   previousSource?: string;
 }
@@ -66,9 +73,11 @@ interface ParsedNode {kind: string; name?: string; span?: {start?: {line?: numbe
 /**
  * The moves that name an operation on both sides with the same kind (the
  * engine refuses the whole list otherwise): blank lines, comments, a prose
- * line's continuation and declarations are left out.
+ * line's continuation and declarations are left out. A block stays one entry
+ * when every operation in it lands on one of the same kind at its offset;
+ * otherwise its lines are checked one by one.
  */
-function operationMoves(sdk: Record<string, unknown>, moves: readonly {from: number; to: number}[], previous: string, source: string, rel: string) {
+function operationMoves(sdk: Record<string, unknown>, moves: readonly Move[], previous: string, source: string, rel: string): Move[] {
   const parse = sdk.parseStory as ((source: string, path: string) => {nodes: ParsedNode[]}) | undefined;
   if (!parse) return [];
   const starts = (text: string) => {
@@ -86,21 +95,102 @@ function operationMoves(sdk: Record<string, unknown>, moves: readonly {from: num
     const after = starts(source);
     const usedFrom = new Set<number>();
     const usedTo = new Set<number>();
-    return moves.filter((move) => {
-      const shape = before.get(move.from);
-      if (shape === undefined || shape !== after.get(move.to) || usedFrom.has(move.from) || usedTo.has(move.to)) return false;
-      usedFrom.add(move.from);
-      usedTo.add(move.to);
-      return true;
-    });
+    /** The operation lines of a block (offsets from its first line), or null when one does not land on its kind. */
+    const pairsOf = (move: Move): [number, number][] | null => {
+      const pairs: [number, number][] = [];
+      for (let offset = 0; offset < Math.max(1, move.lines ?? 1); offset += 1) {
+        const from = move.from + offset;
+        const to = move.to + offset;
+        const shape = before.get(from);
+        if (shape === undefined) {
+          if (after.has(to) && (move.lines ?? 1) > 1) return null;
+          continue;
+        }
+        if (shape !== after.get(to) || usedFrom.has(from) || usedTo.has(to)) return null;
+        pairs.push([from, to]);
+      }
+      return pairs.length > 0 ? pairs : null;
+    };
+    const take = (pairs: readonly [number, number][]) => {
+      for (const [from, to] of pairs) {
+        usedFrom.add(from);
+        usedTo.add(to);
+      }
+    };
+    const kept: Move[] = [];
+    for (const move of moves) {
+      const whole = pairsOf(move);
+      if (whole) {
+        take(whole);
+        kept.push(move);
+        continue;
+      }
+      for (let offset = 0; offset < (move.lines ?? 1); offset += 1) {
+        const single = pairsOf({from: move.from + offset, to: move.to + offset});
+        if (!single) continue;
+        take(single);
+        kept.push({from: move.from + offset, to: move.to + offset});
+      }
+    }
+    return kept;
   } catch {
     return [];
   }
 }
 
+/** Save identities to find in a project's Stories (a save's line, the lines after it in an option). */
+export interface LocateParams {
+  projectRoot: string;
+  /** The Stories (absolute paths) to look in. */
+  paths: string[];
+  /** Identities as a save writes them (with or without "source:" / "id:"). */
+  ids: string[];
+}
+
+/** Where each identity found is now: its Story and 1-based line, by the identity as asked. */
+export type Located = Record<string, {path: string; line: number}>;
+
+/**
+ * Each identity's line in the Stories as they are on disk: the sidecar's
+ * entries are the Story's operations in order, so entry i is operation i's
+ * line. A Story whose sidecar is out of step with it is skipped (its lines
+ * cannot be told), as is one without a sidecar.
+ */
+export async function locateIds(params: LocateParams, sdkPath: string): Promise<Located> {
+  const sdk = await import(pathToFileURL(sdkPath).href) as Record<string, unknown>;
+  const parse = sdk.parseStory as ((source: string, path: string) => {nodes: ParsedNode[]}) | undefined;
+  if (!parse) return {};
+  const bare = (id: string) => id.replace(/^(?:source|id):/u, "");
+  const wanted = new Map(params.ids.map((id) => [bare(id), id] as const));
+  const found: Located = {};
+  for (const story of params.paths) {
+    if (wanted.size === Object.keys(found).length) break;
+    const mapText = await readFile(`${story}.pxids.json`, "utf8").catch(() => null);
+    let entries: {sourceId?: string; id?: string}[] = [];
+    try { entries = (JSON.parse(mapText ?? "null") as {entries?: typeof entries} | null)?.entries ?? []; } catch { continue; }
+    const hits = entries.flatMap((entry, index) => {
+      const asked = wanted.get(entry.sourceId ?? "") ?? wanted.get(entry.id ?? "");
+      return asked === undefined ? [] : [[index, asked] as const];
+    });
+    if (hits.length === 0) continue;
+    const source = await readFile(story, "utf8").catch(() => null);
+    if (source === null) continue;
+    const rel = path.relative(params.projectRoot, story).split(path.sep).join("/");
+    const nodes = parse(source, rel).nodes.filter((node) => node.kind !== "comment" && node.kind !== "speaker" &&
+      !(node.kind === "command" && ["id", "choice.wait", "macro", "var"].includes(node.name ?? "")));
+    if (nodes.length !== entries.length) continue;
+    for (const [index, asked] of hits) {
+      const line = nodes[index]?.span?.start?.line;
+      if (typeof line === "number") found[asked] = {path: story, line};
+    }
+  }
+  return found;
+}
+
 export type Job =
   | {id: number; kind: "check"; params: Parameters<typeof checkStory>[0]; sdkPath: string}
-  | {id: number; kind: "sync"; params: SyncParams; sdkPath: string};
+  | {id: number; kind: "sync"; params: SyncParams; sdkPath: string}
+  | {id: number; kind: "locate"; params: LocateParams; sdkPath: string};
 
 /** What the bridge tells the worker about the project files it watches (watch-feed.ts). */
 export type WorkerMessage =
@@ -113,7 +203,8 @@ if (!isMainThread && parentPort) {
     if (job.kind === "feed-watching") return setStoryFeed(job.root, job.on);
     if (job.kind === "feed-change") return feedStoryChange(job.root, job.relative);
     try {
-      const result = job.kind === "check" ? await checkStory(job.params, job.sdkPath) : await computeIdsSync(job.params, job.sdkPath);
+      const result = job.kind === "check" ? await checkStory(job.params, job.sdkPath)
+        : job.kind === "locate" ? await locateIds(job.params, job.sdkPath) : await computeIdsSync(job.params, job.sdkPath);
       port.postMessage({id: job.id, result});
     } catch (error) {
       const failure = error as NodeJS.ErrnoException;

@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
-import {ImagePlus, Loader2, ScrollText, Settings2, Type, Wrench} from "lucide-react";
+import {FilePlus2, ImagePlus, Loader2, ScrollText, Settings2, Type, Wrench} from "lucide-react";
 import {missingAssetCategory, replaceInLine, suggestedReplacement, type Replacement} from "@/lib/project/diagnostic-fixes";
 import {writeWithHistory} from "@/lib/project/history";
 import {useNav} from "@/lib/nav";
@@ -13,6 +13,8 @@ import {syncStoryIds, useProject} from "@/lib/project/store";
 import {runtimeFromOtherBuild, wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
 import {addLanguageFonts} from "@/lib/project/language-fonts";
 import {addLicensesButton} from "@/lib/screens/licenses-route";
+import {addLicenceFile} from "@/lib/ship/add-licence";
+import {licenceTarget} from "@/lib/ship/licence-files";
 import {screens as screensMessages} from "@/lib/i18n/messages/screens";
 import {useEngineMissing} from "@/lib/engine-missing";
 import {diagnosticFamily} from "@/lib/project/diagnostic-family";
@@ -129,7 +131,7 @@ export async function syncIdsFor(path: string): Promise<void> {
 /** The one-click fix the Studio offers for a problem, or null (lib/project/diagnostic-wording.ts words them). */
 type CommonKey = typeof common extends {zh: infer Z} ? keyof Z & string : never;
 
-export type FixKind = "syncIds" | "addFonts" | "addLicenses" | "engineSettings";
+export type FixKind = "syncIds" | "addFonts" | "addLicenses" | "addLicence" | "engineSettings";
 
 export function fixKindOf(record: CliRecord & {file?: string}): FixKind | null {
   if (idsFixTarget(record)) return "syncIds";
@@ -137,6 +139,8 @@ export function fixKindOf(record: CliRecord & {file?: string}): FixKind | null {
   // Missing characters the language's own stock font has (the engine's hint names prismatix add fonts).
   if (record.code === "PXCLI1060" && /prismatix add fonts/u.test(hint)) return "addFonts";
   if (record.code === "PXCLI1229") return "addLicenses";
+  // A font or a native extension released without its licence: pick the file, the Studio puts it where the engine looks.
+  if (licenceTarget(record)) return "addLicence";
   if (record.code === "PXCLI1204" && runtimeFromOtherBuild(`${hint} ${typeof record.details === "string" ? record.details : ""}`)) return "engineSettings";
   return null;
 }
@@ -148,6 +152,9 @@ async function runFix(kind: FixKind, record: CliRecord & {file?: string}): Promi
     toast(t("diag.synced"));
   } else if (kind === "addFonts") {
     if ((await addLanguageFonts()).ok) await useProject.getState().validate();
+  } else if (kind === "addLicence") {
+    const written = await addLicenceFile(record, t("diag.addLicence"), (stem) => t("diag.licenceAssetName", {name: stem}));
+    if (written) toast(t("diag.licenceAdded", {path: written}));
   } else if (kind === "addLicenses") {
     const fixed = await addLicensesButton("screens", t("diag.addLicenses"));
     if (fixed.done === "added") {
@@ -164,7 +171,7 @@ async function runFix(kind: FixKind, record: CliRecord & {file?: string}): Promi
   }
 }
 
-const fixIcons = {syncIds: Wrench, addFonts: Type, addLicenses: ScrollText, engineSettings: Settings2} as const;
+const fixIcons = {syncIds: Wrench, addFonts: Type, addLicenses: ScrollText, addLicence: FilePlus2, engineSettings: Settings2} as const;
 
 /** The fix for a problem the Studio can fix itself (sync save IDs, add a font, add a Licenses button, engine settings); nothing for any other. */
 export function DiagnosticFix({record, className}: {record: CliRecord & {file?: string}; className?: string}) {
@@ -173,7 +180,7 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
   const kind = fixKindOf(record);
   if (!kind) return null;
   const Icon = fixIcons[kind];
-  const label = {syncIds: t("diag.syncIds"), addFonts: t("diag.addFonts"), addLicenses: t("diag.addLicenses"), engineSettings: t("diag.engineSettings")}[kind];
+  const label = {syncIds: t("diag.syncIds"), addFonts: t("diag.addFonts"), addLicenses: t("diag.addLicenses"), addLicence: t("diag.addLicence"), engineSettings: t("diag.engineSettings")}[kind];
   return (
     <button
       type="button"
