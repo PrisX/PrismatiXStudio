@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 // The browser globals the bridge client reads when it loads.
 import "../support/project-env.ts";
-import {blocksRelease, releaseStageOf, stageArgs, type ShipOptions} from "../../src/lib/ship/pipeline.ts";
+import {blocksRelease, freshArtifact, releaseStageOf, stageArgs, type ShipOptions} from "../../src/lib/ship/pipeline.ts";
 import type {Task} from "../../src/lib/ship/tasks.ts";
 import type {CliRecord} from "../../src/lib/host/bridge.ts";
 
@@ -44,4 +44,20 @@ test("Check passes with Story lines that have no save identity yet, but a releas
   assert.equal(blocksRelease(task("success", [])), false);
   // Already failed: nothing to add.
   assert.equal(blocksRelease(task("failed", [unsynced])), false);
+});
+
+test("Pack uses Build's artifact only while nothing changed since that build started", () => {
+  const build = (args: string[], startedAt: number, status: Task["status"] = "success"): Task => ({
+    key: "ship.build", args, processId: null, status, startedAt, endedAt: startedAt + 5, exitCode: status === "success" ? 0 : 1,
+    lines: [], diagnostics: [], progress: null, result: null, stdout: "", error: null,
+  });
+  const args = ["build", "C:/game", "--artifact-only", "--output", "C:/game/.prismatix/artifact", "--json"];
+  assert.equal(freshArtifact("C:/game", build(args, 200), 100), true);
+  assert.equal(freshArtifact("C:/game", build(args, 200), 300), false, "an edit after the build: pack compiles again");
+  assert.equal(freshArtifact("C:/game", build(args, 200), 200), false, "an edit as the build started");
+  assert.equal(freshArtifact("C:/other", build(args, 200), 100), false, "another project's build");
+  assert.equal(freshArtifact("C:/game", build(args, 200, "failed"), 100), false);
+  assert.equal(freshArtifact("C:/game", undefined, 0), false, "nothing built in this session");
+  assert.equal(freshArtifact("C:/game", build([...args.slice(0, 3), "--placeholder-images", ...args.slice(3)], 200), 100), false,
+    "a Preview's artifact never ships");
 });

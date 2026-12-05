@@ -27,17 +27,22 @@ export function isStoryOptionLine(trimmed) {
     return /^-(?:[ \t　>]|$)/u.test(trimmed);
 }
 /**
- * A text line written `-- text`: the escape for text that starts with `- `
- * (which in a choice block would start an option), shown with one hyphen
- * fewer, as `[[` shows `[`; `--- text` shows `-- text`. It means the same
- * inside and outside a choice, so a line reads alike wherever it moves.
+ * A text line written `-- text` or `-->text`: the escape for text that
+ * starts with `- ` or `->` (which in a choice block would start an option),
+ * shown with one hyphen fewer, as `[[` shows `[`; `--- text` shows `-- text`.
+ * It means the same inside and outside a choice, on a first line and on a
+ * `\` continuation line, so a line reads alike wherever it moves.
  */
 export function isStoryOptionEscape(trimmed) {
-    return /^-{2,}(?:[ \t　]|$)/u.test(trimmed);
+    return /^-{2,}(?:[ \t　>]|$)/u.test(trimmed);
 }
-/** Text as a Story text line writes it so that it is never read as an option (escapeStoryOptionText("- a") is "-- a"). */
+/**
+ * Text as a Story text line writes it so that it is never read as an option:
+ * escapeStoryOptionText("- a") is "-- a" and ("->次へ") is "-->次へ". Each line
+ * of a text with line breaks is escaped, as each `\` continuation line is read.
+ */
 export function escapeStoryOptionText(text) {
-    return /^-+(?:[ \t　]|$)/u.test(text) ? `-${text}` : text;
+    return text.split("\n").map((line) => /^-+(?:[ \t　>]|$)/u.test(line) ? `-${line}` : line).join("\n");
 }
 // Block identities -------------------------------------------------------------
 // A prefix per module instance keeps identities unique when an editor
@@ -207,7 +212,11 @@ export function readStoryProse(lines, index, to = lines.length) {
     while (storyLineContinues(lines[end].trim()) && end + 1 < to && lines[end + 1].trim().length > 0) {
         end += 1;
         const next = lines[end].trim();
-        parts.push(storyLineContinues(next) ? next.slice(0, -1).trimEnd() : next);
+        // A continuation line is written like a first line: `-- text` (and
+        // `-->text`) shows one hyphen fewer, so in an option's body it can start
+        // with `- ` or `->` without becoming an option.
+        const shown = isStoryOptionEscape(next) ? next.slice(1) : next;
+        parts.push(storyLineContinues(shown) ? shown.slice(0, -1).trimEnd() : shown);
     }
     return { text: parts.join("\n"), end };
 }

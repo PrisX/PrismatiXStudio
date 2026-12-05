@@ -3,7 +3,8 @@
 // the story still reads as the same choices. Indentation means nothing to
 // the language; the lines the Studio writes or moves get the indentation
 // `prismatix format` gives them (two spaces per branch level), and text that
-// starts with "- " is written "-- " so it never reads as an option.
+// starts with "- " or "->" is written "-- " or "-->" so it never reads as an
+// option.
 //
 // Units: a `[choice] … [endchoice]` moves, copies and deletes whole; an
 // option moves, copies and deletes with its branch; a selection is widened to
@@ -12,7 +13,7 @@
 import {storyIndentUnit} from "./sdk/story-syntax.js";
 import type {OptionBlock, StoryBlock, StoryDocumentModel} from "./model.ts";
 import {bodyRange, choiceRange, choiceShapeProblems, choiceStructure, optionRowsOf, speakerScopes} from "./flat.ts";
-import {escapeOptionText, optionLine, parseStoryText, serializeStory} from "./parse.ts";
+import {escapeOptionText, optionLine, parseStoryText, readsAsOption, serializeStory} from "./parse.ts";
 import {conditionDepths, labelIdFor, labelTitleOf, newLabelUnavailable, planNewLabel} from "./new-label.ts";
 import {parseFlowTarget, type StoryFacts} from "./analyze.ts";
 import {blockId} from "./model.ts";
@@ -37,26 +38,22 @@ export function continuesLine(line: string): boolean {
 
 /**
  * A row's lines at choice depth `depth`: leading whitespace replaced (a macro
- * or credits body's own lines keep theirs), and a prose line that starts with
- * "- " escaped as "-- ".
- *
- * A continuation line (after a line ending in `\`) is written exactly as it
- * is: the engine this Studio runs on shows such a line's indentation and a
- * "-- " as written, and never reads it as an option. When the engine trims
- * and unescapes continuation lines like first lines, this can re-indent and
- * escape them too (see also shownProse in the story controller).
+ * or credits body's own lines keep theirs), and a text line that would read
+ * as an option (`- x`, `->x`) escaped (`-- x`, `-->x`). A `\` continuation
+ * line of a text, a speaker's or a dialogue line is read like a first line
+ * (trimmed and unescaped), so it is placed the same way.
  */
 export function placeRow(block: StoryBlock, depth: number): string[] {
   const indent = indentAtDepth(depth);
   const raw = block.kind === "macro" || block.kind === "credits";
   return block.lines.map((line, at) => {
     const body = line.replace(leading, "");
-    if (at > 0 && continuesLine(block.lines[at - 1]!) && block.kind !== "macro" && block.kind !== "credits") return line;
     if (body.length === 0) return "";
     if (raw && at > 0 && at < block.lines.length - (block.closed ? 1 : 0)) return line;
     // A text line written "- x" (fine outside a choice) would be an option inside one: "-- x" means the same everywhere.
-    const prose = block.kind === "narration" || (block.kind === "speaker" && at > 0);
-    return indent + (prose && /^-(?:[ \t　]|$)/u.test(body) ? escapeOptionText(body) : body);
+    const continued = at > 0 && block.kind === "dialogue" && continuesLine(block.lines[at - 1]!);
+    const prose = block.kind === "narration" || (block.kind === "speaker" && at > 0) || continued;
+    return indent + (prose && readsAsOption(body) ? escapeOptionText(body) : body);
   });
 }
 

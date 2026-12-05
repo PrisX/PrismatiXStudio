@@ -5,7 +5,7 @@
 
 import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
 import {act, group, ornament, picture, px, screenDocument, show, skinButton, stack, text, type Ctx} from "./kit.ts";
-import {confirmDialog} from "./pieces.ts";
+import {confirmDialog, titleLicensesLink} from "./pieces.ts";
 import {styles, type Style} from "./styles.ts";
 import {word} from "./words.ts";
 
@@ -78,6 +78,7 @@ export function titleWashiScroll(ctx: Ctx, options: TitleOptions = {}): StudioDo
     menuColumn(ctx, style, entries, px(ctx, 130), Math.round(ctx.h - px(ctx, 120) - menuH), px(ctx, 384), itemH, 0,
       [style.ink, style.plateText], 31, {x: -24}),
     text(ctx, "Copyright", {x: ctx.w - px(ctx, 760), y: ctx.h - px(ctx, 70), w: px(ctx, 680), h: px(ctx, 32)}, copyright(ctx), {size: 20, color: style.muted, align: "Right", font: style.font}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
@@ -106,6 +107,7 @@ export function titleWashiBand(ctx: Ctx, options: TitleOptions = {}): StudioDocu
         {skin: style.art.menu, size: 28, color: style.ink, hover: style.plateText, font: style.font},
         {accessibilityFocusOrder: index + 1, showTransition: show(ctx, 0.45, {y: 10, delay: 0.8, ease: "cubic"})})), {stagger: 0.06}),
     text(ctx, "Copyright", {x: 0, y: ctx.h - px(ctx, 46), w: ctx.w, h: px(ctx, 30)}, copyright(ctx), {size: 19, color: style.muted, align: "Center", font: style.font}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
@@ -128,6 +130,7 @@ export function titlePastelSky(ctx: Ctx, options: TitleOptions = {}): StudioDocu
     menuColumn(ctx, style, entries, ctx.w - px(ctx, 140) - px(ctx, 420), Math.round((ctx.h - menuH) / 2 + px(ctx, 40)), px(ctx, 420), itemH, gap,
       [style.ink, "#FFFFFFFF"], 29, {x: 40}),
     text(ctx, "Copyright", {x: px(ctx, 140), y: ctx.h - px(ctx, 74), w: px(ctx, 800), h: px(ctx, 32)}, copyright(ctx), {size: 20, color: style.muted}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
@@ -152,6 +155,7 @@ export function titlePastelRow(ctx: Ctx, options: TitleOptions = {}): StudioDocu
       skinButton(ctx, style, entry.name, {x: 0, y: 0, w: itemW, h: itemH}, entry.label, entry.action, {skin: style.art.menu, size: 27, color: style.ink, hover: "#FFFFFFFF"},
         {accessibilityFocusOrder: index + 1, hoverScale: 1.06, showTransition: show(ctx, 0.5, {y: 30, delay: 0.6, ease: "back"})})), {stagger: 0.06}),
     text(ctx, "Copyright", {x: 0, y: ctx.h - px(ctx, 70), w: ctx.w, h: px(ctx, 32)}, copyright(ctx), {size: 20, color: style.muted, align: "Center"}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
@@ -174,6 +178,7 @@ export function titleNocturneCrest(ctx: Ctx, options: TitleOptions = {}): Studio
     ornament(ctx, style, "TitleDivider", {file: "divider.png", w: 560, h: 36, scale: 2}, Math.round((ctx.w - dividerW) / 2), px(ctx, 370), {showTransition: show(ctx, 1, {scale: 0.4, delay: 1.1, ease: "cubic"})}),
     menuColumn(ctx, style, entries, Math.round((ctx.w - itemW) / 2), px(ctx, 452), itemW, itemH, px(ctx, 2), [style.ink, "#F4DFA8FF"], 30, {y: 10}),
     text(ctx, "Copyright", {x: 0, y: ctx.h - px(ctx, 52), w: ctx.w, h: px(ctx, 30)}, copyright(ctx), {size: 19, color: style.muted, align: "Center", font: style.font, spacing: 2}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }
@@ -196,6 +201,7 @@ export function titleNocturneMoon(ctx: Ctx, options: TitleOptions = {}): StudioD
     ornament(ctx, style, "TitleDivider", {file: "divider.png", w: 560, h: 36, scale: 2}, px(ctx, 140), ctx.h - px(ctx, 284), {showTransition: show(ctx, 1, {wipe: "left", fade: false, delay: 0.9})}),
     menuColumn(ctx, style, entries, ctx.w - px(ctx, 170) - itemW, Math.round((ctx.h - menuH) / 2 + px(ctx, 60)), itemW, itemH, 0, [style.ink, "#F4DFA8FF"], 29, {x: 30}),
     text(ctx, "Copyright", {x: px(ctx, 150), y: ctx.h - px(ctx, 210), w: px(ctx, 800), h: px(ctx, 30)}, copyright(ctx), {size: 19, color: style.muted, font: style.font, spacing: 2}),
+    titleLicensesLink(ctx, style),
     confirmDialog(ctx, style),
   ]);
 }

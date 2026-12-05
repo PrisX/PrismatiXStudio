@@ -32,12 +32,12 @@ import {
 } from "@/lib/story/line-options";
 import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {formatArgs} from "@/lib/story/args";
-import {formatChoiceOption, optionLine, unescapeOptionText, withChanges} from "@/lib/story/parse";
+import {formatChoiceOption, optionLine, shownStoryText, withChanges} from "@/lib/story/parse";
 import {findCharacter} from "@/components/stage/StageView";
 import {useActiveLine} from "./active-line";
 import {formatStory, noteStoryEdited} from "@/lib/story/format";
 import {takeRevealOnOpen} from "@/lib/story/reveal-on-open";
-import {noteMovedLines} from "@/lib/story/identity-moves";
+import {noteCut, notePaste, noteRowsEdit} from "@/lib/story/identity-moves";
 import {formulaValue} from "@/lib/story/value";
 import {labelHead} from "@/lib/story/scope";
 import {formatOpenStory} from "./SourceEditor";
@@ -489,11 +489,8 @@ export function unitText(block: StoryBlock, sub?: number): string {
   return "";
 }
 
-/** Prose as the player sees it: `-- a` (text starting with "- ", escaped) shows `- a`. */
-export function shownProse(text: string): string {
-  // Only a first line's "-- " is an escape: the engine shows a continuation line as written (see proseToLines).
-  return text.split("\n").map((line, at) => (at === 0 ? unescapeOptionText(line) : line)).join("\n");
-}
+/** Prose as the player sees it: `-- a` shows `- a`, `-->a` shows `->a` (lib/story/parse.ts shownStoryText). */
+export const shownProse = shownStoryText;
 
 /**
  * Writes the text of a line being edited in place. Non-final commits (while
@@ -1588,7 +1585,7 @@ export function closeOpenBlockHere(): boolean {
  * it there; no structural problem appears), as one undo step, and selects
  * the rows it wrote where they are now. A one-line note otherwise.
  */
-function writeRows(edit: RowsEdit | null, kind: EditKind, group?: string, pastedSpeakers?: readonly (string | null | undefined)[]): {first: number; last: number} | null {
+function writeRows(edit: RowsEdit | null, kind: EditKind, group?: string, pastedSpeakers?: readonly (string | null | undefined)[], pastedText?: string): {first: number; last: number} | null {
   if (!edit || !doc) return null;
   const settled = settleRowsEdit(doc.model, edit, kind, pastedSpeakers ? {pastedSpeakers} : {});
   if ("refused" in settled) {
@@ -1597,7 +1594,11 @@ function writeRows(edit: RowsEdit | null, kind: EditKind, group?: string, pasted
   }
   const path = doc.path;
   if (!writeText(settled.text, group)) return null;
-  if (settled.moved) noteMovedLines(path, settled.moved);
+  if (settled.origins) noteRowsEdit(path, settled.origins, settled.moved);
+  if (kind === "paste" && settled.origins && pastedText !== undefined) {
+    // Lines cut from this scene and pasted back are the same lines (their save identities stay).
+    notePaste(path, pastedText, settled.origins.flatMap((origin, line) => (origin < 0 ? [line] : [])));
+  }
   const count = blocks().length;
   const first = settled.lines ? blockIndexAtLine(settled.lines[0]) : Math.max(0, Math.min(edit.first, count - 1));
   const last = settled.lines ? blockIndexAtLine(settled.lines[1]) : first;
@@ -1748,6 +1749,11 @@ export function copySelection(cut = false) {
   const starts = lineStarts(blocks());
   internalSpeakers = storyShape(blocks()).lines.slice(starts[first] ?? 0, starts[last + 1] ?? 0).map((line) => line.speaker);
   void navigator.clipboard?.writeText(text).catch(() => undefined);
+  if (cut && doc) {
+    // A paste of these lines back into this scene keeps their save identities (lib/story/identity-moves.ts).
+    const lines = textToLines(text);
+    noteCut(doc.path, starts[first] ?? 0, (starts[first] ?? 0) + lines.length - 1, lines.join("\n"));
+  }
   if (cut) deleteSelection();
   else toast(translate(story, "action.copied", {count: last - first + 1}));
 }
@@ -1768,7 +1774,7 @@ export function pasteText(text: string) {
     at = blocks().length === 0 ? 0 : last + 1;
   }
   const same = internalSpeakers && textToLines(internalClipboard).join("\n") === lines.join("\n") ? internalSpeakers : undefined;
-  const edit = writeRows(pasteRows(blocks(), at, lines), "paste", undefined, same);
+  const edit = writeRows(pasteRows(blocks(), at, lines), "paste", undefined, same, lines.join("\n"));
   if (!edit) return;
   useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
   requestScroll(edit.last);

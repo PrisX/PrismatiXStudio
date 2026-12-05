@@ -112,13 +112,18 @@ export interface StoryChoiceBlock extends StoryBlockBase {
  */
 export declare function isStoryOptionLine(trimmed: string): boolean;
 /**
- * A text line written `-- text`: the escape for text that starts with `- `
- * (which in a choice block would start an option), shown with one hyphen
- * fewer, as `[[` shows `[`; `--- text` shows `-- text`. It means the same
- * inside and outside a choice, so a line reads alike wherever it moves.
+ * A text line written `-- text` or `-->text`: the escape for text that
+ * starts with `- ` or `->` (which in a choice block would start an option),
+ * shown with one hyphen fewer, as `[[` shows `[`; `--- text` shows `-- text`.
+ * It means the same inside and outside a choice, on a first line and on a
+ * `\` continuation line, so a line reads alike wherever it moves.
  */
 export declare function isStoryOptionEscape(trimmed: string): boolean;
-/** Text as a Story text line writes it so that it is never read as an option (escapeStoryOptionText("- a") is "-- a"). */
+/**
+ * Text as a Story text line writes it so that it is never read as an option:
+ * escapeStoryOptionText("- a") is "-- a" and ("->次へ") is "-->次へ". Each line
+ * of a text with line breaks is escaped, as each `\` continuation line is read.
+ */
 export declare function escapeStoryOptionText(text: string): string;
 /** `[macro ...]` / `[credits ...]`: a header, a body of raw lines and a closer. */
 export interface StoryBodyBlock extends StoryBlockBase {

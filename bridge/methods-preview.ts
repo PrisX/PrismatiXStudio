@@ -16,7 +16,8 @@ import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 //   then out/package/wasm-preview), then the engine bundled with the
 //   Studio (<resources>/engine/preview, scripts/bundle-engine.mjs --preview).
 // preview.build {projectRoot} -> the compiled game the Preview loads:
-//   `prismatix build --artifact-only` into <project>/.prismatix/studio-preview,
+//   `prismatix build --artifact-only --provisional-ids --placeholder-images`
+//   into <project>/.prismatix/studio-preview,
 //   rebuilt only after a project file changed (the bridge's watch feed).
 
 type Handler = (params: never, context: BridgeContext) => unknown;
@@ -178,7 +179,12 @@ interface BuildState {
   last: PreviewBuild | null;
   running: Promise<PreviewBuild> | null;
   generation: number;
+  /** The engine has no --provisional-ids / --placeholder-images (older than 7760dd28): build without them. */
+  plainBuild?: boolean;
 }
+
+/** A Preview of work in progress: temporary save IDs for unsynced lines, labelled stand-ins for pictures not drawn yet. */
+export const previewFlags = ["--provisional-ids", "--placeholder-images"];
 
 const builds = new Map<string, BuildState>();
 
@@ -241,8 +247,15 @@ async function build(root: string, context: BridgeContext): Promise<PreviewBuild
   // Like every other CLI command: in a warm CLI worker when the CLI offers
   // its API, else in a `node cli.js` process (methods.ts cli.exec); a project
   // without a CLI fails with `no-cli`.
-  const run = await (core["cli.exec"] as unknown as Exec)(
-    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
+  // Pack, release and create-overlay refuse such an artifact (PXCLI1150, PXCLI1151); it is the Preview's own
+  // folder, never Ship's (.prismatix/artifact). An engine without these options builds as before.
+  const exec = (extra: readonly string[]) => (core["cli.exec"] as unknown as Exec)(
+    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", ...extra, "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
+  let run = await exec(state.plainBuild ? [] : previewFlags);
+  if (!state.plainBuild && run.code === 2 && /provisional-ids|placeholder-images/u.test(run.stderr + run.stdout)) {
+    state.plainBuild = true;
+    run = await exec([]);
+  }
   const records = [...parseRecords(run.stdout), ...parseRecords(run.stderr)];
   const result = records.find((record) => record.built === true);
   const diagnostics: PreviewBuildDiagnostic[] = records

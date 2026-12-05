@@ -12,6 +12,10 @@ import {checkStory, feedStoryChange, resetStoryCaches, setStoryFeed} from "./sto
 export interface SyncParams {
   projectRoot: string;
   path: string;
+  /** Lines the editor moved (1-based: `from` in previousSource, `to` in the saved Story). */
+  moves?: {from: number; to: number}[];
+  /** The Story the sidecar was written for. */
+  previousSource?: string;
 }
 
 export type SyncOutcome =
@@ -44,11 +48,54 @@ export async function computeIdsSync(params: SyncParams, sdkPath: string): Promi
   if (!requires || !synchronize || !serialize) return {status: "no-sdk"};
   if (!requires(source)) return {status: "none"};
   const rel = path.relative(params.projectRoot, params.path).split(path.sep).join("/");
-  const result = synchronize(source, JSON.parse(mapText), {path: rel, renew: true});
+  const map = JSON.parse(mapText) as unknown;
+  const moves = params.moves && params.previousSource !== undefined
+    ? operationMoves(sdk, params.moves, params.previousSource, source, rel) : [];
+  // The editor's moves keep moved lines that read alike as they were; when the engine cannot use them
+  // (an older SDK, or a sidecar out of step with the text before), it matches the lines on its own.
+  let result = moves.length > 0 ? synchronize(source, map, {path: rel, renew: true, moves, previousSource: params.previousSource}) : undefined;
+  if (!result || !result.valid) result = synchronize(source, map, {path: rel, renew: true});
   if (!result.valid || !result.map) return {status: "failed", diagnostics: result.diagnostics.map(({code, message}) => ({code, message}))};
   const next = serialize(result.map);
   if (next === mapText) return {status: "unchanged"};
   return {status: "write", next, added: result.added, removed: result.removed.length};
+}
+
+interface ParsedNode {kind: string; name?: string; span?: {start?: {line?: number}}}
+
+/**
+ * The moves that name an operation on both sides with the same kind (the
+ * engine refuses the whole list otherwise): blank lines, comments, a prose
+ * line's continuation and declarations are left out.
+ */
+function operationMoves(sdk: Record<string, unknown>, moves: readonly {from: number; to: number}[], previous: string, source: string, rel: string) {
+  const parse = sdk.parseStory as ((source: string, path: string) => {nodes: ParsedNode[]}) | undefined;
+  if (!parse) return [];
+  const starts = (text: string) => {
+    const shapes = new Map<number, string>();
+    for (const node of parse(text, rel).nodes) {
+      if (node.kind === "comment" || node.kind === "speaker") continue;
+      if (node.kind === "command" && ["id", "choice.wait", "macro", "var"].includes(node.name ?? "")) continue;
+      const line = node.span?.start?.line;
+      if (typeof line === "number") shapes.set(line, `${node.kind}:${node.kind === "command" ? node.name ?? "" : ""}`);
+    }
+    return shapes;
+  };
+  try {
+    const before = starts(previous);
+    const after = starts(source);
+    const usedFrom = new Set<number>();
+    const usedTo = new Set<number>();
+    return moves.filter((move) => {
+      const shape = before.get(move.from);
+      if (shape === undefined || shape !== after.get(move.to) || usedFrom.has(move.from) || usedTo.has(move.to)) return false;
+      usedFrom.add(move.from);
+      usedTo.add(move.to);
+      return true;
+    });
+  } catch {
+    return [];
+  }
 }
 
 export type Job =

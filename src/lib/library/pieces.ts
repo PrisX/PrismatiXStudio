@@ -326,6 +326,26 @@ export function screenHeading(ctx: Ctx, style: Style, title: string): StudioNode
   ];
 }
 
+/**
+ * A quiet text button that opens the Licenses screen (the licences the game
+ * ships, its Notices/ folder). The stock title and settings carry one; a
+ * game that replaces both keeps it this way (pack warns otherwise, PXCLI1229).
+ * `at`: the button's box.
+ */
+export function licensesLink(ctx: Ctx, style: Style, box: Rect): StudioNode {
+  return button(ctx, "Licenses", box, word(ctx, "licenses"), act("licenses.open"),
+    {surface: {backgroundColor: "#00000000"}, size: 18, font: style.font}, {
+      style: {backgroundColor: "#00000000", hoverBackgroundColor: "#FFFFFF14", textColor: style.muted, hoverTextColor: style.ink, cornerRadius: px(ctx, 6)},
+      accessibilityLabel: word(ctx, "licenses"),
+    });
+}
+
+/** The Licenses link in a title's top-right corner. */
+export function titleLicensesLink(ctx: Ctx, style: Style): StudioNode {
+  const w = px(ctx, 160);
+  return licensesLink(ctx, style, {x: ctx.w - px(ctx, 40) - w, y: px(ctx, 28), w, h: px(ctx, 40)});
+}
+
 /** The back button in the bottom-right corner of a menu screen. */
 export function backButton(ctx: Ctx, style: Style, label = word(ctx, "back")): StudioNode {
   const w = px(ctx, 220);

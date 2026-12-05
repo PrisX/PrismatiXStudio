@@ -3,6 +3,7 @@ import {ChevronRight, Info} from "lucide-react";
 import {localeName, useLocale, useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
+import {addLanguageFonts} from "@/lib/project/language-fonts";
 import {
   commonLocales, isIdentifier, isLocale, isSafePath, manifestDefaults, patchManifest, resolutionPresets,
 } from "@/lib/project-settings/manifest";
@@ -142,7 +143,11 @@ export function GeneralSection() {
             render={(item) => <span title={item}>{localeName(item)}</span>}
             onChange={(items) => {
               const next = defaultLocale && items.length > 0 && !items.includes(defaultLocale) ? [defaultLocale, ...items] : items;
-              void patchManifest(["supportedLocales"], next.length === 0 ? undefined : next);
+              const added = next.some((locale) => !supported.includes(locale) && locale !== defaultLocale);
+              // A new game language gets its own font (prismatix add fonts), with one line of progress and result.
+              void patchManifest(["supportedLocales"], next.length === 0 ? undefined : next).then(() => {
+                if (added) void addLanguageFonts();
+              });
             }}
           />
         </Row>

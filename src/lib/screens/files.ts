@@ -37,8 +37,10 @@ export interface ScreenEntry {
   label: string;
 }
 
-export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
+export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video", "licenses"] as const;
 export type StockRoute = (typeof stockRoutes)[number];
+/** The built-in screens `prismatix eject ui` copies into a project (the Licenses screen is the Player's own and is not copied). */
+export const ejectableStockRoutes: readonly StockRoute[] = stockRoutes.filter((route) => route !== "licenses");
 
 export function studioPathFor(path: string): string {
   return path.replace(/\.(?:tsx|jsx|pxui|pxuicomponent)$/iu, ".studio.json");

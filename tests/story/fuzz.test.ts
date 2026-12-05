@@ -29,6 +29,8 @@ import path from "node:path";
 import {test} from "node:test";
 import {pathToFileURL} from "node:url";
 import {generate, rng} from "./fuzz-gen.ts";
+import {storyCapabilities} from "../../bridge/story-capabilities.ts";
+import {adjacentChoicesMerge, setAdjacentChoicesProbe} from "../../src/lib/story/sdk-version.ts";
 import {deleteUnits, duplicateUnits, keepsChoices, moveUnits, pasteRows, reread, widenToUnits, type RowsEdit} from "../../src/lib/story/choice-edit.ts";
 import {settleRowsEdit, storyShape, type EditKind} from "../../src/lib/story/edit-guard.ts";
 import type {StoryDocumentModel} from "../../src/lib/story/model.ts";
@@ -56,6 +58,8 @@ async function loadEngine(): Promise<Engine | undefined> {
       compileStory(document: unknown, options: {documentId: string}): {diagnostics: {severity: string; code: string}[]};
     };
     const errors = (text: string) => sdk.compileStory(sdk.parseStory(text, PATH), {documentId: "main"}).diagnostics.filter((d) => d.severity === "error");
+    // The guards follow what this engine does with two choices in a row, as the Studio asks it (bridge/story-capabilities.ts).
+    setAdjacentChoicesProbe((await storyCapabilities(entry)).adjacentChoices);
     return {
       errors: (text) => errors(text).map((d) => d.code),
       messages: (text) => errors(text).map((d) => `${d.code} ${(d as {message?: string}).message ?? ""}`),
@@ -73,7 +77,7 @@ function shown(line: string): string {
   if (said && said[1]) text = said[1];
   // A timed choice's default= follows its option (checked on its own).
   if (/^\[choice\b/u.test(text)) text = text.replace(/\sdefault=\d+(?=[\s\]])/u, "");
-  return /^-{2,}(?:[ \t　]|$)/u.test(text) ? text.slice(1) : text;
+  return /^-{2,}(?:[ \t　>]|$)/u.test(text) ? text.slice(1) : text;
 }
 const contentLines = (text: string) => text.replace(/^﻿/u, "").split(/\r?\n/u).map(shown).filter((line) => line !== "");
 
@@ -303,5 +307,6 @@ test(`block-mode edits keep the story (${COUNT} random stories from seed ${FIRST
       }
     }
   }
+  console.log(`story fuzz (${adjacentChoicesMerge() ? "two choices in a row merge" : "two choices in a row are two menus"}): ${JSON.stringify(counts)}`);
   assert.deepEqual(failures, [], `${failures.length} failures; counts: ${JSON.stringify(counts)}`);
 });

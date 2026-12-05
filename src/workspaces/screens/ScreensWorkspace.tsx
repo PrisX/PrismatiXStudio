@@ -66,7 +66,7 @@ import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from ".
 import {InfoTip} from "@/components/studio/info-tip";
 import {historyStep} from "@/lib/project/history";
 import {ejectStock} from "@/lib/screens/project";
-import {stockRoutes, type StockRoute} from "@/lib/screens/files";
+import {ejectableStockRoutes, stockRoutes, type StockRoute} from "@/lib/screens/files";
 import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
@@ -371,10 +371,18 @@ function BuiltinCard({route, onCreated}: {route: StockRoute; onCreated(path: str
         <Pill>{t("home.builtin.pill")}</Pill>
       </div>
       <div className="flex items-center justify-center p-3">
-        <Button size="sm" variant="secondary" className="w-full" disabled={busy} onClick={() => void customize()}>
-          {busy ? <Loader2 className="animate-spin" /> : <PenLine />}
-          {busy ? t("home.customizing") : t("home.customize")}
-        </Button>
+        {ejectableStockRoutes.includes(route) ? (
+          <Button size="sm" variant="secondary" className="w-full" disabled={busy} onClick={() => void customize()}>
+            {busy ? <Loader2 className="animate-spin" /> : <PenLine />}
+            {busy ? t("home.customizing") : t("home.customize")}
+          </Button>
+        ) : (
+          // The Licenses screen reads the game's Notices/ folder; it is the Player's own and opens from the title and settings.
+          <span className="flex h-8 w-full items-center gap-1 text-sm text-muted-foreground">
+            {t("stock.licenses.note")}
+            <InfoTip label={t("stock.licenses")}>{t("stock.licenses.hint")}</InfoTip>
+          </span>
+        )}
       </div>
     </div>
   );

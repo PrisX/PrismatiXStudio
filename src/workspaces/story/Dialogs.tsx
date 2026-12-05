@@ -99,10 +99,8 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
       // Not trusted: no CLI runs (lib/project/trust.ts); the scene's files are written here as `add scene` would.
       // Without a title of its own, the scene is called what was typed.
       const sceneTitle = title.trim() || (trimmed !== id.trim() ? id.trim() : "");
-      // `add scene` refuses an id outside ASCII (the engine's CLI, e26fecaf): such a scene's files are written here.
-      const ascii = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(trimmed);
-      if (!codeRuns() || !ascii) {
-        if (!await createScene({id: trimmed, title: sceneTitle, chapterId: chapterId ?? null, quiet: true, local: !ascii})) return;
+      if (!codeRuns()) {
+        if (!await createScene({id: trimmed, title: sceneTitle, chapterId: chapterId ?? null, quiet: true})) return;
         toast(t("newScene.created", {id: trimmed}));
         onOpenChange(false);
         setId("");

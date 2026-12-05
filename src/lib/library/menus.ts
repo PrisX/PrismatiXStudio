@@ -8,7 +8,7 @@ import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
 import {
   act, at, button, group, look, node, ornament, picture, px, say, screenDocument, show, skinButton, text, type Ctx,
 } from "./kit.ts";
-import {backButton, buttonLook, confirmDialog, menuBackdrop, screenHeading} from "./pieces.ts";
+import {backButton, buttonLook, confirmDialog, licensesLink, menuBackdrop, screenHeading} from "./pieces.ts";
 import {styles, type Style, type StyleId} from "./styles.ts";
 import {pageLabel, word} from "./words.ts";
 
@@ -221,6 +221,9 @@ export function settings(ctx: Ctx, styleId: StyleId): StudioDocument {
     ], {mouseFilter: "Ignore"}),
     skinButton(ctx, style, "Reset", {x: left, y: ctx.h - px(ctx, 60) - px(ctx, style.art.button.normal.h), w: resetW, h: px(ctx, style.art.button.normal.h)},
       word(ctx, "reset"), act("settings.reset"), buttonLook(style, false, 26)),
+    // The licences the game ships, beside the way back (as the stock settings screen has them).
+    licensesLink(ctx, style, {x: ctx.w - px(ctx, 110) - px(ctx, 220) - px(ctx, 24) - px(ctx, 160), y: ctx.h - px(ctx, 60) - px(ctx, style.art.button.normal.h),
+      w: px(ctx, 160), h: px(ctx, style.art.button.normal.h)}),
     backButton(ctx, style),
     confirmDialog(ctx, style),
   ]);

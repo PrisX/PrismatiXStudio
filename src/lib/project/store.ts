@@ -3,7 +3,8 @@ import {app, BridgeError, call, cli, fs, on, project, story, type CliRecord, typ
 import {updateSettings} from "@/lib/settings";
 import {getPref, setPref} from "@/lib/prefs";
 import {formatStory, isStoryFormatted, storyEditedHere, storyTextFocused} from "@/lib/story/format";
-import {takeMovedLines} from "@/lib/story/identity-moves";
+import {takeStoryMoves, trackStoryWrite, type StoryMove} from "@/lib/story/identity-moves";
+import {setAdjacentChoicesProbe} from "@/lib/story/sdk-version";
 import {recentList, withOpened} from "./recent";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
@@ -350,6 +351,11 @@ export const useProject = create<ProjectState>((set, get) => ({
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
     // Finding the CLI (which also starts its worker) and whether the project's code may run do not wait for the listing.
     const locating = cli.locate(detected.root).catch(() => null);
+    // How this engine reads two choices in a row (the block editor's guard follows it: lib/story/sdk-version.ts).
+    setAdjacentChoicesProbe(null);
+    void app.storyCapabilities(detected.root).then((found) => {
+      if (session === mine) setAdjacentChoicesProbe(found?.adjacentChoices ?? null);
+    }, () => undefined);
     const trusting = project.trustState(detected.root).catch(() => null);
     await get().reload();
     if (session !== mine) return;
@@ -451,7 +457,11 @@ export const useProject = create<ProjectState>((set, get) => ({
 
   setText(path, text, options) {
     const current = get().documents[path];
-    if (current?.text !== text) for (const listener of writeListeners) listener(path, current?.text, text, options ?? {});
+    if (current?.text !== text) {
+      // Where each Story line came from since the save, for its save identities (lib/story/identity-moves.ts).
+      if (path.endsWith(".pxstory")) trackStoryWrite(path, current?.text, text, current?.onDisk === false ? undefined : current?.saved);
+      for (const listener of writeListeners) listener(path, current?.text, text, options ?? {});
+    }
     // A save in flight, a conflict and a failure all outlive the edit.
     set((state) => ({
       documents: {...state.documents, [path]: current ? {...current, text} : {text, saved: "", mtime: 0, saving: false, conflict: false, onDisk: false}},
@@ -650,6 +660,9 @@ async function runSave(path: string) {
     text = formatStory(text);
     patchDocument(path, {text});
   }
+  // The lines moved since the last save, against the text its save-ID sidecar was written for.
+  const moves = path.endsWith(".pxstory") && document.onDisk !== false ? takeStoryMoves(path, document.saved, text) : [];
+  const previousSource = document.saved;
   writing.set(path, text);
   patchDocument(path, {saving: true});
   try {
@@ -665,7 +678,7 @@ async function runSave(path: string) {
     useProject.setState({editedAt: Date.now()});
     noteWritten(path, written.size, written.mtime);
     const root = state.root;
-    if (root && path.endsWith(".pxstory")) await syncStoryIds(root, path);
+    if (root && path.endsWith(".pxstory")) await syncStoryIds(root, path, moves.length > 0 ? {moves, previousSource} : undefined);
     if (root && (path === state.manifestPath || path.endsWith(".pxcharacter") || path.endsWith(".pxindex"))) await useProject.getState().reload();
   } catch (error) {
     if (error instanceof BridgeError && error.code === "conflict") {
@@ -691,19 +704,27 @@ async function runSave(path: string) {
  * must list exactly its operations. Every save updates it: unchanged lines
  * keep their identity, new or rewritten ones get a fresh one.
  */
-export async function syncStoryIds(root: string, path: string) {
+export async function syncStoryIds(root: string, path: string, carried?: {moves: StoryMove[]; previousSource: string}) {
   selfWrites.set(`${path}.pxids.json`, Date.now());
-  // HOOK(story-identity-moves): the lines moved since the last save (lib/story/identity-moves.ts). The engine's
-  // synchronizeStoryIdentityMap takes no move mapping yet, so they are dropped here; pass them to story.syncIds
-  // once it does, and moved options keep their save identities.
-  takeMovedLines(path);
+  // The lines moved since the last save (lib/story/identity-moves.ts) keep their identities where they went.
+  const run = (async () => {
+    try {
+      const result = await story.syncIds(root, path, carried);
+      if (result?.status === "updated") notifyIdsSynced(root, path);
+    } catch {
+      // An unparsable Story is reported by validation; the next save retries.
+    }
+  })();
+  syncing.set(path, run);
   try {
-    const result = await story.syncIds(root, path);
-    if (result?.status === "updated") notifyIdsSynced(root, path);
-  } catch {
-    // An unparsable Story is reported by validation; the next save retries.
+    await run;
+  } finally {
+    if (syncing.get(path) === run) syncing.delete(path);
   }
 }
+
+/** Per-save syncs in flight: a sync of many Stories (Play) waits for them, so it never matches before the moves are known. */
+const syncing = new Map<string, Promise<void>>();
 
 type IdsSyncedListener = (root: string, path: string) => void;
 const idsSyncedListeners = new Set<IdsSyncedListener>();
@@ -725,6 +746,7 @@ function notifyIdsSynced(root: string, path: string) {
 /** syncStoryIds for many Stories in one bridge call (Play syncs every scene). */
 export async function syncManyStoryIds(root: string, paths: readonly string[]) {
   if (paths.length === 0) return;
+  await Promise.all(paths.map((path) => syncing.get(path)));
   const now = Date.now();
   for (const path of paths) selfWrites.set(`${path}.pxids.json`, now);
   try {

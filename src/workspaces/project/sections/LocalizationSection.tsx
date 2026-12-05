@@ -6,6 +6,7 @@ import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useDocumentTexts} from "@/lib/project/document-texts";
 import {useProject} from "@/lib/project/store";
+import {addLanguageFonts} from "@/lib/project/language-fonts";
 import {useNav} from "@/lib/nav";
 import {fileUrl} from "@/lib/host/bridge";
 import {emptyLocale, localeFilesIn, localePath, stringKeyPattern, type LocaleDocument} from "@/lib/project-settings/locales";
@@ -64,6 +65,8 @@ export function LocalizationSection() {
   const create = async (state: LocaleState) => {
     await useProject.getState().writeJson(state.path, emptyLocale(state.locale));
     await useProject.getState().refreshFiles();
+    // Its own font first in its fontChain (prismatix add fonts).
+    void addLanguageFonts({quietWhenNone: true});
   };
 
   return (

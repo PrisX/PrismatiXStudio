@@ -74,8 +74,10 @@ export async function stageArgs(stage: StageId, root: string, manifest: ProjectM
     case "build":
       return ["build", root, "--artifact-only", "--output", artifactOutput(root), "--json"];
     case "pack": {
+      // The artifact Build wrote, only while it is the project as it is now; otherwise pack compiles first.
       const artifact = artifactOutput(root);
-      const built = (await fs.stat(join(artifact, ".prismatix-output.json")).catch(() => null))?.exists;
+      const built = freshArtifact(root, useTasks.getState().tasks[taskKey("build")], useProject.getState().editedAt) &&
+        (await fs.stat(join(artifact, ".prismatix-output.json")).catch(() => null))?.exists;
       return ["pack", root, ...(built ? ["--artifact", artifact] : []), ...packFlags(root, options), "--json"];
     }
     case "verify": {
@@ -86,6 +88,22 @@ export async function stageArgs(stage: StageId, root: string, manifest: ProjectM
     case "release":
       return ["release", root, ...packFlags(root, options), "--json"];
   }
+}
+
+/**
+ * Whether Build's artifact is the project as it is now: built for `root` by
+ * this Studio, successfully, and started after the last change to the
+ * project (an edit here, a save, a change on disk). `pack --artifact` packs
+ * an artifact as it is, without looking at the sources again, so an older
+ * one would ship an older game; pack then compiles first instead.
+ */
+export function freshArtifact(root: string, build: Task | undefined, editedAt: number): boolean {
+  if (!build || build.status !== "success" || build.endedAt === null) return false;
+  const [command, project, ...rest] = build.args;
+  if (command !== "build" || project !== root || !rest.includes("--artifact-only")) return false;
+  // Never a Preview's or a playtest's artifact (temporary save IDs, stand-in pictures: the engine refuses them, PXCLI1151).
+  if (rest.includes("--placeholder-images") || rest.includes("--provisional-ids")) return false;
+  return build.startedAt > editedAt;
 }
 
 export function taskKey(stage: StageId): string {

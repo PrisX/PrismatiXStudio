@@ -14,7 +14,8 @@ import {
 import {closingLineAt, settleRowsEdit, storyShape, wholeBlockDelete, type EditKind} from "../../src/lib/story/edit-guard.ts";
 import {storyFacts} from "../../src/lib/story/analyze.ts";
 import type {StoryDocumentModel} from "../../src/lib/story/model.ts";
-import {parseStoryText} from "../../src/lib/story/parse.ts";
+import {parseStoryText, shownStoryText} from "../../src/lib/story/parse.ts";
+import {proseToLines} from "../../src/lib/story/editor-ops.ts";
 import {adjacentChoicesMerge} from "../../src/lib/story/sdk-version.ts";
 import type {RowsEdit} from "../../src/lib/story/choice-edit.ts";
 
@@ -187,10 +188,17 @@ test("walkthrough: lines move to the previous or next option from a menu", () =>
   assert.equal(result.text, "*s\n[choice]\n- a\n  1\n  2\n- b\n[endchoice]\n[end]\n");
 });
 
-test("finding 9: a continuation line is written exactly as it is (the engine shows its indentation and a leading -- as written)", () => {
+test("a continuation line is placed like a first line: indented, and escaped when it would read as an option", () => {
   assert.ok(continuesLine("前半\\") && !continuesLine("前半\\\\"));
-  const block = parseStoryText("前半\\\n  -- 後半\n").blocks[0]!;
-  assert.deepEqual(placeRow(block, 1), ["  前半\\", "  -- 後半"]);
-  const dashed = parseStoryText("前半\\\n- 後半\n").blocks[0]!;
-  assert.deepEqual(placeRow(dashed, 1), ["  前半\\", "- 後半"], "not escaped: it shows as written");
+  const block = parseStoryText("前半\\\n      -- 後半\n").blocks[0]!;
+  assert.deepEqual(placeRow(block, 1), ["  前半\\", "  -- 後半"], "an escaped line stays escaped once");
+  const dashed = parseStoryText("前半\\\n- 後半\\\n->矢印\n").blocks[0]!;
+  assert.deepEqual(placeRow(dashed, 1), ["  前半\\", "  -- 後半\\", "  -->矢印"]);
+  const said = parseStoryText("@湊 前半\\\n- 後半\n").blocks[0]!;
+  assert.deepEqual(placeRow(said, 1), ["  @湊 前半\\", "  -- 後半"]);
+  // What is typed, written: every line escaped and at the row's indentation; shown back as typed.
+  const lines = proseToLines("- 一\n->二\n-- 三", "  ");
+  assert.deepEqual(lines, ["  -- 一\\", "  -->二\\", "  --- 三"]);
+  const read = parseStoryText(`[choice]\n- A\n${lines.join("\n")}\n[endchoice]\n`).blocks.find((item) => item.kind === "narration")!;
+  assert.equal(shownStoryText((read as {text: string}).text), "- 一\n->二\n-- 三");
 });

@@ -4,6 +4,7 @@ import {commandSpec, type CommandCategory} from "@/lib/story/catalog";
 import {assignment, readParam} from "@/lib/story/edit";
 import type {ChoiceOption, CommandBlock, OptionBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {shownStoryText} from "@/lib/story/parse";
 import {applyBlock, emptyStage, type StageState} from "@/lib/story/stage";
 import {inlineWaitMs, interpolate, lineClicks, stripMarkup} from "@/components/stage/markup";
 import {decodeStoryValue, evaluateCondition, evaluateValue, formatStoryValue, type StoryValue} from "./expression";
@@ -508,7 +509,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
     if (block.kind === "speaker") {
       speaker.current = block.speaker;
       const subLines = speakerLines(block, line);
-      for (let sub = startSub; sub < block.texts.length; sub += 1) pushText(block, block.texts[sub]!, block.speaker, subLines[sub] ?? line, sub);
+      for (let sub = startSub; sub < block.texts.length; sub += 1) pushText(block, shownStoryText(block.texts[sub]!), block.speaker, subLines[sub] ?? line, sub);
       startSub = 0;
       index += 1;
       continue;
@@ -520,7 +521,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
       continue;
     }
     if (block.kind === "narration") {
-      pushText(block, block.text, speaker.current, line, 0);
+      pushText(block, shownStoryText(block.text), speaker.current, line, 0);
       index += 1;
       continue;
     }

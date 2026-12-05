@@ -182,7 +182,6 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
     <div className="flex size-full flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(135deg,#2a2c33_0_12px,#24262c_12px_24px)] px-4 text-center">
       <span className="max-w-full truncate rounded-md bg-black/40 px-2 py-0.5 text-sm text-foreground">{missingBackground}</span>
       <span className="text-sm text-muted-foreground">{t("stage.missingPicture")}</span>
-      <button type="button" onClick={pickBackground} className="h-7 rounded-md bg-primary px-2.5 text-sm font-medium text-primary-foreground">{t("stage.pickPicture")}</button>
     </div>
   ) : empty ? (
     <div className="well flex size-full flex-col items-center justify-center gap-2 px-4 text-center">
@@ -194,6 +193,14 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
   ) : (
     <StageView state={state} className="size-full" />
   );
+  // The engine draws a labelled stand-in for a picture not drawn yet (its Preview builds with --placeholder-images);
+  // over it, as over the Studio's own sketch, one click picks the real one.
+  const pick = missingBackground ? (
+    <button type="button" onClick={pickBackground}
+      className="absolute bottom-2 left-1/2 h-7 -translate-x-1/2 rounded-md bg-primary px-2.5 text-sm font-medium text-primary-foreground shadow-lg">
+      {t("stage.pickPicture")}
+    </button>
+  ) : null;
   if (strip) {
     // Compact and narrow: a small stage docked above the column, beside its name and the close button.
     return (
@@ -215,7 +222,10 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
   if (floating) {
     return (
       <div data-tour="story-stage" className="bg-background">
-        <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full" />
+        <div className="relative">
+          <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full" />
+          {pick}
+        </div>
         <div className="flex h-8 items-center justify-between gap-2 px-2">
           <span className="truncate text-sm text-muted-foreground">{t("inspector.stage")}</span>
           <IconButton icon={X} label={t("stage.hide")} onClick={toggleRightColumn} />
@@ -229,7 +239,10 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
         <span className="text-sm font-semibold text-foreground">{t("inspector.stage")}</span>
         <span className="min-w-0 truncate text-sm text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
       </div>
-      <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+      <div className="relative">
+        <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+        {pick}
+      </div>
     </div>
   );
 }

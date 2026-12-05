@@ -47,7 +47,7 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
       <button
         type="button"
         disabled={!location}
-        title={diagnosticTitle(record)}
+        title={[diagnosticTitle(record), record.code].filter(Boolean).join("\n") || undefined}
         onClick={() => revealRecord(record)}
         className={cn("flex w-full items-start gap-2 px-2 text-left", compact ? "py-1" : "py-1.5")}
       >
@@ -55,9 +55,8 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
         <span className="min-w-0 flex-1">
           <span className="selectable block text-sm leading-snug break-words text-foreground">{diagnosticHeadline(record)}</span>
           <DiagnosticHintLine record={record} className="selectable break-words" />
-          <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
-            {record.code}{location ? ` · ${location}` : ""}
-          </span>
+          {/* Where it is; the code is for whoever looks it up (on hover). */}
+          {location && <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">{location}</span>}
         </span>
       </button>
       {!compact && <DiagnosticFix record={record} className="mb-1.5 ml-[1.875rem]" />}

@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
-import {ImagePlus, Loader2, Wrench} from "lucide-react";
+import {ImagePlus, Loader2, ScrollText, Settings2, Type, Wrench} from "lucide-react";
 import {missingAssetCategory, replaceInLine, suggestedReplacement, type Replacement} from "@/lib/project/diagnostic-fixes";
 import {writeWithHistory} from "@/lib/project/history";
 import {useNav} from "@/lib/nav";
@@ -10,7 +10,11 @@ import {t as translate, useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {syncStoryIds, useProject} from "@/lib/project/store";
-import {wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
+import {runtimeFromOtherBuild, wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
+import {addLanguageFonts} from "@/lib/project/language-fonts";
+import {addLicensesButton} from "@/lib/screens/licenses-route";
+import {screens as screensMessages} from "@/lib/i18n/messages/screens";
+import {useEngineMissing} from "@/lib/engine-missing";
 import {diagnosticFamily} from "@/lib/project/diagnostic-family";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
@@ -122,12 +126,54 @@ export async function syncIdsFor(path: string): Promise<void> {
   await useProject.getState().validate();
 }
 
-/** "Sync IDs" for a problem that it fixes; nothing for any other problem. */
+/** The one-click fix the Studio offers for a problem, or null (lib/project/diagnostic-wording.ts words them). */
+type CommonKey = typeof common extends {zh: infer Z} ? keyof Z & string : never;
+
+export type FixKind = "syncIds" | "addFonts" | "addLicenses" | "engineSettings";
+
+export function fixKindOf(record: CliRecord & {file?: string}): FixKind | null {
+  if (idsFixTarget(record)) return "syncIds";
+  const hint = typeof record.hint === "string" ? record.hint : "";
+  // Missing characters the language's own stock font has (the engine's hint names prismatix add fonts).
+  if (record.code === "PXCLI1060" && /prismatix add fonts/u.test(hint)) return "addFonts";
+  if (record.code === "PXCLI1229") return "addLicenses";
+  if (record.code === "PXCLI1204" && runtimeFromOtherBuild(`${hint} ${typeof record.details === "string" ? record.details : ""}`)) return "engineSettings";
+  return null;
+}
+
+async function runFix(kind: FixKind, record: CliRecord & {file?: string}): Promise<void> {
+  const t = (key: CommonKey, values?: Record<string, string | number>) => translate(common, key, values);
+  if (kind === "syncIds") {
+    await syncIdsFor(idsFixTarget(record)!);
+    toast(t("diag.synced"));
+  } else if (kind === "addFonts") {
+    if ((await addLanguageFonts()).ok) await useProject.getState().validate();
+  } else if (kind === "addLicenses") {
+    const fixed = await addLicensesButton("screens", t("diag.addLicenses"));
+    if (fixed.done === "added") {
+      toast(t("diag.licensesAdded", {screen: translate(screensMessages, `stock.${fixed.route}` as "stock.title")}));
+      useNav.getState().show({workspace: "screens", path: fixed.path});
+    } else if (fixed.done === "open") {
+      toast(t("diag.licensesOpen"));
+      useNav.getState().show({workspace: "screens", path: fixed.path});
+    } else {
+      useNav.getState().show({workspace: "screens"});
+    }
+  } else {
+    useEngineMissing.getState().setOpen(true);
+  }
+}
+
+const fixIcons = {syncIds: Wrench, addFonts: Type, addLicenses: ScrollText, engineSettings: Settings2} as const;
+
+/** The fix for a problem the Studio can fix itself (sync save IDs, add a font, add a Licenses button, engine settings); nothing for any other. */
 export function DiagnosticFix({record, className}: {record: CliRecord & {file?: string}; className?: string}) {
   const t = useT(common);
   const [busy, setBusy] = useState(false);
-  const target = idsFixTarget(record);
-  if (!target) return null;
+  const kind = fixKindOf(record);
+  if (!kind) return null;
+  const Icon = fixIcons[kind];
+  const label = {syncIds: t("diag.syncIds"), addFonts: t("diag.addFonts"), addLicenses: t("diag.addLicenses"), engineSettings: t("diag.engineSettings")}[kind];
   return (
     <button
       type="button"
@@ -135,14 +181,14 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
       onClick={(event) => {
         event.stopPropagation();
         setBusy(true);
-        void syncIdsFor(target)
-          .then(() => toast(t("diag.synced")), (error: unknown) => showError(t("diag.syncFailed", {message: errorText(error)}), error))
+        void runFix(kind, record)
+          .catch((error: unknown) => showError(kind === "syncIds" ? t("diag.syncFailed", {message: errorText(error)}) : errorText(error), error))
           .finally(() => setBusy(false));
       }}
       className={cn("inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-foreground/90 transition-colors hover:bg-white/[0.11] disabled:opacity-60", className)}
     >
-      {busy ? <Loader2 className="size-3 animate-spin" /> : <Wrench className="size-3" strokeWidth={1.75} />}
-      {t("diag.syncIds")}
+      {busy ? <Loader2 className="size-3 animate-spin" /> : <Icon className="size-3" strokeWidth={1.75} />}
+      {label}
     </button>
   );
 }

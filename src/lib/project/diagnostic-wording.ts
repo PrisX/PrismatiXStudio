@@ -59,6 +59,11 @@ function hintOf(record: DiagnosticRecord, shapes: readonly HintShape[], absent?:
 
 const didYouMean: HintShape = [/^Did you mean (.+)\?$/u, (m) => ["hint.didYouMean", {suggestion: m[1]!}]];
 
+/** Whether the engine refused its runtime because it comes from another build (runtime-discovery.ts checkContentFormat). */
+export function runtimeFromOtherBuild(text: string): boolean {
+  return /they come from different PrismatiX builds/u.test(text);
+}
+
 type Rule = (record: DiagnosticRecord, message: string) => Wording | null;
 
 const rules = new Map<string, Rule[]>();
@@ -287,6 +292,27 @@ rule(["PXSTORY1181"],
 
 rule(["PXCLI1060"], shape(/^(\d+) character\(s\) of Story, UI or locale strings have no glyph in any (\S+) fontChain font and would show as empty boxes; add a font that covers them to the locale's fontChain$/u,
   (m) => ["font.missingGlyphs", {count: m[1]!, locale: m[2]!}], [], () => ["font.missingGlyphsHint"]));
+// The engine since 7760dd28: the hint names the one command that fixes it (the language's stock font) or the file to change.
+rule(["PXCLI1060"], shape(/^(\d+) character\(s\) would show as empty boxes in (\S+): no font of its fontChain has them$/u,
+  (m) => ["font.missingGlyphs", {count: m[1]!, locale: m[2]!}], [
+    [/^Run `prismatix add fonts` to give \S+ (.+), which has them\.$/u, (m) => ["font.addFontsHint", {font: m[1]!}]],
+    [/^Add a font that has them to "fontChain" in \S+\.$/u, () => ["font.missingGlyphsHint"]],
+  ], () => ["font.missingGlyphsHint"]));
+
+// Shipping -----------------------------------------------------------------------------
+
+fixed(["PXCLI1151"], "This artifact was built with --placeholder-images: missing pictures are stand-ins", "ship.placeholderArtifact",
+  [[/^Add the missing pictures, then build the artifact again without --placeholder-images$/u, () => ["ship.placeholderArtifactHint"]]], "ship.placeholderArtifactHint");
+fixed(["PXCLI1150"], "This artifact was built with --provisional-ids: some Story lines have temporary save IDs", "ship.provisionalArtifact",
+  [[/^Run prismatix ids --sync --write, then build the artifact again without --provisional-ids$/u, () => ["ship.provisionalArtifactHint"]]], "ship.provisionalArtifactHint");
+rule(["PXCLI1229"], shape(/^Warning: no screen opens the Licenses screen \(licenses\.open\)/u, () => ["ship.noLicensesRoute"], [], () => ["ship.noLicensesRouteHint"]));
+// A Player and Packager from another build (the runtime manifest's contentFormat): the hint lists every place looked in.
+rule(["PXCLI1204"], (record, message) => {
+  if (!/could not be discovered$/u.test(message)) return null;
+  const said = `${typeof record.hint === "string" ? record.hint : ""}\n${typeof record.details === "string" ? record.details : ""}`;
+  if (!runtimeFromOtherBuild(said)) return null;
+  return {message: ["ship.runtimeOtherBuild"], hint: ["ship.runtimeOtherBuildHint"], hideDetails: false};
+});
 
 rule(["PXCLI0002"], (record, message) => {
   if (message !== "Project tool preparation failed") return null;

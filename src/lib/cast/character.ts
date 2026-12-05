@@ -12,8 +12,13 @@ export const identifierPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 /** What `prismatix add character` accepts as the alias of a new character. */
 export const newAliasPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/u;
 
+/**
+ * A character or expression alias: a Story name in any script (`小明`, `ｶﾈ`
+ * read as `カネ`), as the character contract has it (common.schema.json
+ * storyName) since the engine's 7760dd28; once the ASCII identifier pattern.
+ */
 export function isIdentifier(value: string): boolean {
-  return value.length > 0 && value.length <= 256 && identifierPattern.test(value);
+  return value.length > 0 && value.length <= 256 && isStoryName(value);
 }
 
 export function parseCharacter(text: string): {doc: CharacterDocument | null; error?: string} {

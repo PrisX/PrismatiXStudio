@@ -21,7 +21,7 @@ import {useRegisterCommands} from "@/lib/commands";
 import {undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {layoutGameFlow, screenId, splashId, targetKey, type FlowNode, type GameFlow, type Point} from "@/lib/gameflow/model";
-import {stockRoutes, validRoute} from "@/lib/screens/files";
+import {ejectableStockRoutes, validRoute} from "@/lib/screens/files";
 import type {Starter} from "@/lib/screens/project";
 import {ContextMenu, ContextMenuTrigger} from "@/components/ui/context-menu";
 import {ShortcutKeys} from "@/components/studio/primitives";
@@ -465,7 +465,7 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
       }
     }
     // The Player's own screens the project has no file for, copied in to be edited.
-    for (const route of stockRoutes) {
+    for (const route of ejectableStockRoutes) {
       const key = route === "title" ? "title" : `screen:${route}`;
       if (route === "video" || routes.includes(route) || (options && (route === "hud" || !options.has(key)))) continue;
       entries.push({

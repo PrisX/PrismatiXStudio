@@ -24,7 +24,7 @@ export type PresentationTransitions = {
 };
 
 /** Routes the stock Player always has; every uiEntryPoints key adds one. */
-export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video"] as const;
+export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video", "licenses"] as const;
 
 export function playerRoutes(uiEntryPoints: Record<string, unknown> | undefined): string[] {
   return [...new Set<string>([...stockRoutes, ...Object.keys(uiEntryPoints ?? {})])];

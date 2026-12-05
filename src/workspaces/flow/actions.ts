@@ -266,8 +266,6 @@ export function singleStoryIndex(chapter: string | null): StoryIndexDocument | n
  */
 export async function createScene(options: {
   id: string; title: string; chapterId: string | null; after?: string | null; quiet?: boolean;
-  /** Write the files here even when the CLI could: `add scene` takes ASCII ids only (engine e26fecaf), a scene id may be any Story name. */
-  local?: boolean;
 }): Promise<boolean> {
   const state = project();
   const root = state.root;
@@ -281,7 +279,7 @@ export async function createScene(options: {
   try {
     await historyStep(flowHistory, tr("dialog.newScene.created", {id: options.id}), async () => {
       // A project that is not trusted runs no CLI (lib/project/trust.ts): its new scene is written here, as `add scene` would.
-      if (state.manifestKind === "prismatix.json" && codeRuns() && !options.local) {
+      if (state.manifestKind === "prismatix.json" && codeRuns()) {
         // The CLI writes the files itself: note what they were, then what it made of them.
         await state.saveAll();
         const indexBefore = await currentText(indexPath());

@@ -7,7 +7,7 @@ import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
-import {stockRoutes, validRoute, routeFileName, type ScreenEntry, type StockRoute} from "@/lib/screens/files";
+import {ejectableStockRoutes, validRoute, routeFileName, type ScreenEntry, type StockRoute} from "@/lib/screens/files";
 import {convertScreen, createScreen, ejectStock, type Starter} from "@/lib/screens/project";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -22,7 +22,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
   const locale = useLocale((state) => state.locale);
   const manifest = useProject((state) => state.manifest);
   const routes = Object.keys(manifest?.uiEntryPoints ?? {});
-  const freeStock = stockRoutes.filter((route) => !routes.includes(route));
+  const freeStock = ejectableStockRoutes.filter((route) => !routes.includes(route));
   const [choice, setChoice] = useState<Choice>({kind: "starter", starter: "menu"});
   const [route, setRoute] = useState("extras");
   const [visual, setVisual] = useState(true);

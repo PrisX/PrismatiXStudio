@@ -1,5 +1,5 @@
-import {blockId, type SpeakerBlock, type StoryBlock, type StoryDocumentModel} from "./model";
-import {escapeOptionText, isProse, serializeStory} from "./parse";
+import {blockId, type SpeakerBlock, type StoryBlock, type StoryDocumentModel} from "./model.ts";
+import {escapeOptionText, isProse, serializeStory} from "./parse.ts";
 
 // Line-level operations the block editor performs. Every operation works on
 // source lines, so whatever a block holds (unknown commands, malformed lines,
@@ -43,16 +43,15 @@ export function indentOfLine(line: string | undefined): string {
 }
 
 /**
- * Prose text (with "\n" for continued lines) as source lines. A line that
- * starts with "- " is written "-- " (inside a choice it would read as an
- * option; the escape means the same everywhere and shows one hyphen).
+ * Prose text (with "\n" for continued lines) as source lines, each at
+ * `indent`. A line that starts with "- " or "->" is written "-- " or "-->"
+ * (inside a choice it would read as an option; the escape means the same
+ * everywhere, on a first line as on a `\` continuation line, and shows one
+ * hyphen fewer).
  */
 export function proseToLines(text: string, indent = ""): string[] {
   const parts = text.split("\n");
-  // A continued line is written as typed, at the left edge: the engine this Studio runs on shows a continuation
-  // line's indentation and a "-- " as written, and never reads it as an option. When the engine trims and unescapes
-  // continuation lines like first lines, they can take the indentation and the escape too (see placeRow, shownProse).
-  return parts.map((part, index) => `${index === 0 ? `${indent}${escapeOptionText(part)}` : part}${index < parts.length - 1 ? "\\" : ""}`);
+  return parts.map((part, index) => `${indent}${escapeOptionText(part)}${index < parts.length - 1 ? "\\" : ""}`);
 }
 
 /** For each displayed line of a speaker block: its first and last line index in `block.lines`. */

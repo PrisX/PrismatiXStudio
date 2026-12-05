@@ -42,7 +42,17 @@ async function identity(sdk: string, story: string, sidecar: string): Promise<st
   } catch { return undefined; }
 }
 
-async function syncIds(projectRoot: string, story: string, sdk: string | null) {
+/** Lines the editor moved since the last save (1-based), with the text the sidecar was written for. */
+type Carried = {moves: {from: number; to: number}[]; previousSource: string};
+
+function carriedOf(params: {moves?: unknown; previousSource?: unknown}): Carried | undefined {
+  if (!Array.isArray(params.moves) || params.moves.length === 0 || typeof params.previousSource !== "string") return undefined;
+  const moves = params.moves.filter((move): move is {from: number; to: number} =>
+    !!move && Number.isInteger((move as {from?: unknown}).from) && Number.isInteger((move as {to?: unknown}).to));
+  return moves.length > 0 ? {moves, previousSource: params.previousSource} : undefined;
+}
+
+async function syncIds(projectRoot: string, story: string, sdk: string | null, carried?: Carried) {
   const sidecar = `${story}.pxids.json`;
   // Taken before reading, so a write in between is seen next time.
   const before = sdk ? await identity(sdk, story, sidecar) : undefined;
@@ -53,7 +63,7 @@ async function syncIds(projectRoot: string, story: string, sdk: string | null) {
     if (!(await stat(sidecar).then(() => true, () => false))) return {status: "none" as const};
   }
   if (!sdk) return {status: "no-sdk" as const};
-  const outcome = await syncIdsInWorker({projectRoot, path: story}, sdk);
+  const outcome = await syncIdsInWorker({projectRoot, path: story, ...(carried ?? {})}, sdk);
   switch (outcome.status) {
     case "no-map": return {status: "none" as const};
     case "no-sdk": return {status: "no-sdk" as const};
@@ -79,8 +89,8 @@ export const methods = {
   "story.check": async (params: {projectRoot: string; path: string; text: string; revision?: number}, context: BridgeContext) => {
     return checkStoryInWorker(params, await sdkFor(params.projectRoot, context));
   },
-  "story.syncIds": async (params: {projectRoot: string; path: string}, context: BridgeContext) =>
-    syncIds(params.projectRoot, params.path, await sdkFor(params.projectRoot, context)),
+  "story.syncIds": async (params: {projectRoot: string; path: string; moves?: unknown; previousSource?: unknown}, context: BridgeContext) =>
+    syncIds(params.projectRoot, params.path, await sdkFor(params.projectRoot, context), carriedOf(params)),
   /**
    * story.syncIds for many Stories in one call (Play syncs every scene first),
    * answered by path. A Story that fails answers {status: "error", code,

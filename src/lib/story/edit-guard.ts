@@ -349,6 +349,12 @@ export interface SettledEdit {
   clearedDefault?: boolean;
   /** For a move: where each moved line went (for save identities: lib/story/identity-moves.ts). */
   moved?: {from: number; to: number}[];
+  /**
+   * For each line of `text`: the scene's line it is, or -1 for a line the
+   * edit wrote anew (a copy, a pasted line, a new one). A moved line counts
+   * as the line it was (lib/story/identity-moves.ts).
+   */
+  origins?: number[];
 }
 
 interface LineRec {
@@ -566,9 +572,11 @@ export function settleRowsEdit(
   const allOp = recs.flatMap((rec, at) => (rec.op ? [at] : []));
   const range = opLines.length > 0 ? opLines : allOp;
   const moved = kind === "move" ? recs.flatMap((rec, at) => (rec.op && rec.origin >= 0 && rec.origin !== at ? [{from: rec.origin, to: at}] : [])) : [];
+  const origins = recs.map((rec) => (rec.op && kind !== "move" ? -1 : rec.origin));
   return {
     text,
     lines: range.length > 0 ? [range[0]!, range.at(-1)!] : null,
+    origins,
     ...(moved.length > 0 ? {moved} : {}),
     ...(joined && joined.count > 0 ? {joined} : {}),
     ...(clearedDefault ? {clearedDefault} : {}),

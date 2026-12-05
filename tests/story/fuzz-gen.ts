@@ -67,6 +67,8 @@ export function generate(seed: number, opts: GenerateOptions = {}): string {
       () => `Narration line ${n}.`,
       () => `-- dash text ${n}`,
       () => `--- double dash ${n}`,
+      () => `-->矢印${n}`,
+      () => `--->二重矢印${n}`,
       () => `-3度の朝${n}`,
       () => `――${n}`,
       () => `[b]太字${n}[/b]と普通。`,
@@ -86,7 +88,11 @@ export function generate(seed: number, opts: GenerateOptions = {}): string {
   const simple = (depth: number) => {
     const n = id();
     const t = r.int(10);
-    if (t < 4) push(depth, prose());
+    if (t < 4 && r.chance(0.25)) {
+      // A line continued with "\": its next line is written like a first line ("-- ", "-->" escaped).
+      push(depth, `続く${n}\\`);
+      push(depth, r.pick([`-- 続きのダッシュ${n}`, `-->続きの矢印${n}`, `--- 続き${n}`, `続き${n}`]));
+    } else if (t < 4) push(depth, prose());
     else if (t < 6) push(depth, r.chance(0.5) ? `@湊 台詞${n}。` : `@湊「台詞${n}」`);
     else if (t === 6) push(depth, `; コメント${n}`);
     else if (t === 7) lines.push(r.chance(0.5) ? "" : r.pick(["  ", "　", "\t"]));

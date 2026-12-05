@@ -38,6 +38,7 @@ const table = {
   readOnly: {zh: "僅已讀", en: "Read text", ja: "既読のみ"},
   all: {zh: "全部", en: "All text", ja: "すべて"},
   reset: {zh: "恢復預設", en: "Reset", ja: "初期設定"},
+  licenses: {zh: "授權資訊", en: "Licenses", ja: "ライセンス"},
   preview: {zh: "文字預覽", en: "Text preview", ja: "テキストプレビュー"},
   ok: {zh: "確定", en: "OK", ja: "決定"},
   cancel: {zh: "取消", en: "Cancel", ja: "キャンセル"},

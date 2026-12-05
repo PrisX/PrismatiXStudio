@@ -8,6 +8,8 @@ import {useNav} from "@/lib/nav";
 import {fileUrl} from "@/lib/host/bridge";
 import {useJsonDocument} from "@/lib/project-settings/json-document";
 import {isIdentifier, manifestDefaults, patchManifest} from "@/lib/project-settings/manifest";
+// A variable is named in any script, without - or . (the game contract's variableName).
+import {isStoryVariableName} from "@/lib/story/sdk/story-syntax.js";
 import {
   builtinInputActions, catalogPath, coerceDefault, defaultMatches, emptyCatalog, resourcePath, sdlKeyName, withResourcePath,
   type CatalogVariable, type GalleryItem, type GameCatalog, type InputAction, type InputBinding, type Unlockable,
@@ -159,7 +161,7 @@ function VariablesTab({catalog, write}: TabProps) {
                 return (
                   <tr key={index} className="group/row align-top">
                     <td className="px-1 py-1">
-                      <CellInput mono value={variable.name} invalid={!isIdentifier(variable.name) || duplicate} onCommit={(value) => update(index, {name: value.trim()})} />
+                      <CellInput mono value={variable.name} invalid={!isStoryVariableName(variable.name) || duplicate} onCommit={(value) => update(index, {name: value.trim()})} />
                       {duplicate && <IssueLine level="error">{t("game.variables.duplicate")}</IssueLine>}
                       {conflict && <IssueLine level="warning">{t("game.variables.conflict", {path: story.rel, line: story.line})}</IssueLine>}
                     </td>

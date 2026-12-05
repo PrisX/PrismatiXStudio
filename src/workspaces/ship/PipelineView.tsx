@@ -23,6 +23,7 @@ import {useProblemsPopover} from "@/components/shell/ValidationPill";
 import {checkProject} from "@/lib/engine-missing";
 import {useNav} from "@/lib/nav";
 import type {CliRecord} from "@/lib/host/bridge";
+import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, fixKindOf} from "@/components/studio/diagnostic-text";
 
 const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
 
@@ -100,11 +101,18 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
         {failed && !running && (
           <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-danger/25 bg-danger/[0.07] px-3 py-2.5">
             <CircleX className="size-4 shrink-0 text-danger" strokeWidth={1.75} />
-            <p className="min-w-0 flex-1 text-sm text-foreground">
-              {t("failure.summary", {step: t(`stage.${failed}`)})}{" "}
-              <span className="text-muted-foreground">{advice.family ? t(`failure.advice.${advice.family}`) : t("failure.seeLog")}</span>
-            </p>
-            {advice.family && advice.family !== "packaging" ? (
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-foreground">
+                {t("failure.summary", {step: t(`stage.${failed}`)})}{" "}
+                <span className="text-muted-foreground">{advice.family ? t(`failure.advice.${advice.family}`) : t("failure.seeLog")}</span>
+              </p>
+              {/* What stopped it and what to do, as the engine says it (worded in the author's language when the Studio knows it). */}
+              {advice.record && <p className="mt-0.5 text-sm text-foreground">{diagnosticHeadline(advice.record)}</p>}
+              {advice.record && <DiagnosticHintLine record={advice.record} />}
+            </div>
+            {advice.record && fixKindOf(advice.record) ? (
+              <DiagnosticFix record={advice.record} className="h-6" />
+            ) : advice.family && advice.family !== "packaging" ? (
               <Button size="xs" variant="secondary" onClick={() => adviceAction(advice, onShow)}>{t(`failure.action.${advice.family}`)}</Button>
             ) : (
               // Packing failed (or nothing the Studio can place): the step's full output says what happened.
@@ -145,6 +153,11 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             <Button size="xs" variant="secondary" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
             {player && <Button size="xs" variant="secondary" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
+            {/* The licences the game ships travel with it (docs/shipping.md "Licences and media formats"). */}
+            <p className="flex w-full items-center gap-1 text-sm text-muted-foreground">
+              {t("pipeline.notices")}
+              <InfoTip label={t("pipeline.notices")}>{t("pipeline.noticesHint")}</InfoTip>
+            </p>
           </div>
         ) : null}
 

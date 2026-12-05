@@ -575,8 +575,13 @@ export interface StoryCheckDiagnostic {
 }
 
 export const story = {
-  /** Bring a Story's save-identity sidecar in line with its saved text. */
-  syncIds: (projectRoot: string, path: string) => call<StoryIdsSync>("story.syncIds", {projectRoot, path}),
+  /**
+   * Bring a Story's save-identity sidecar in line with its saved text; `moves`
+   * (1-based lines of `previousSource`, the text the sidecar was written for,
+   * and of the saved text) are lines that kept their identity where they went.
+   */
+  syncIds: (projectRoot: string, path: string, carried?: {moves: {from: number; to: number}[]; previousSource: string}) =>
+    call<StoryIdsSync>("story.syncIds", {projectRoot, path, ...(carried ? {moves: carried.moves, previousSource: carried.previousSource} : {})}),
   /** syncIds for many Stories in one call, answered by path; one that fails does not stop the others. */
   syncIdsMany: (projectRoot: string, paths: string[]) =>
     call<Record<string, StoryIdsSync | {status: "error"; code: string; message: string}>>("story.syncIdsMany", {projectRoot, paths}),
@@ -713,4 +718,6 @@ export const app = {
   writeSettings: (settings: Record<string, unknown>) => call<boolean>("settings.write", {settings}),
   detectProject: (path: string) => call<{root: string; manifest: string; kind: string} | null>("project.detect", {path}),
   storySchema: (projectRoot?: string) => call<{completions: unknown; schema: unknown; actorActions: string[] | null} | null>("sdk.storySchema", {projectRoot}),
+  /** What the project's SDK does with Story the block editor must agree with (asked once per SDK). */
+  storyCapabilities: (projectRoot?: string) => call<{adjacentChoices: "separate" | "merge" | "unknown"}>("sdk.storyCapabilities", {projectRoot}),
 };

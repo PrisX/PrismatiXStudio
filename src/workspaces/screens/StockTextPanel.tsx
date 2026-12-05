@@ -11,7 +11,7 @@ import {Segmented} from "@/components/studio/primitives";
 import {TextInput} from "@/components/studio/fields";
 
 // The stock screens' words (title, settings, save, load, backlog, gallery,
-// input card) for each of the game's languages: what the Player shows by
+// input card, the HUD's quick menu, licences) for each of the game's languages: what the Player shows by
 // default, and the project's own version (the locale string `ui.<key>`),
 // with a reset back to the default.
 
@@ -68,10 +68,13 @@ export function StockTextPanel() {
           {stockTexts.map(([key]) => {
             const mine = doc.strings?.[stockStringKey(key)];
             const standard = stockText(key, locale) ?? "";
+            // The HUD's quick menu repeats words of other screens (存檔, 讀檔): its rows say whose they are.
+            const word = stockText(key, labelLocale) ?? key;
+            const label = key.startsWith("hud.") ? `${t("stock.hud")} · ${word}` : key === "save.empty" ? `${t("stock.save")} · ${word}` : word;
             return (
               <div key={key} className="space-y-1">
                 <div className="flex items-center gap-1">
-                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={stockLanguageOf(locale) === "en" ? undefined : standard}>{stockText(key, labelLocale)}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={stockLanguageOf(locale) === "en" ? undefined : standard}>{label}</span>
                   {mine !== undefined && (
                     <button type="button" title={t("stockText.reset")} aria-label={t("stockText.reset")} onClick={() => void write(key, undefined)}
                       className="flex size-6 items-center justify-center rounded text-muted-foreground hover:text-foreground">
@@ -82,7 +85,7 @@ export function StockTextPanel() {
                 <TextInput
                   value={mine ?? ""}
                   placeholder={standard}
-                  aria-label={stockText(key, labelLocale)}
+                  aria-label={label}
                   className={cn(mine !== undefined && "text-blue")}
                   onCommit={(value) => void write(key, value === standard ? undefined : value)}
                 />

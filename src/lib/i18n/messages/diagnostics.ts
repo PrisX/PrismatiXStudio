@@ -151,6 +151,16 @@ export const diagnostics = defineMessages({
 
     "font.missingGlyphs": "{count} 個字在 {locale} 的字型裡都沒有，遊戲中會顯示成空白方框",
     "font.missingGlyphsHint": "把涵蓋這些字的字型加到這個語言的 fontChain；哪些字列在詳細資訊裡",
+    "font.addFontsHint": "{font} 有這些字：按「加入字型」就能用它",
+
+    "ship.placeholderArtifact": "這份編譯結果裡缺少的圖片是暫代圖，不能出貨",
+    "ship.placeholderArtifactHint": "補上缺少的圖片，再重新建置",
+    "ship.provisionalArtifact": "這份編譯結果裡有些台詞只有暫時的存檔 ID，不能出貨",
+    "ship.provisionalArtifactHint": "儲存每個場景讓存檔 ID 寫好，再重新建置",
+    "ship.runtimeOtherBuild": "Player 和打包工具來自另一個 PrismatiX 建置，和這個引擎不相容",
+    "ship.runtimeOtherBuildHint": "到「引擎設定」改用同一個引擎附帶的 Player，或執行引擎檢查",
+    "ship.noLicensesRoute": "沒有任何畫面能打開「授權資訊」，玩家看不到遊戲附帶的授權",
+    "ship.noLicensesRouteHint": "在標題或設定畫面加一個「授權資訊」按鈕",
 
     "cli.pinnedMissing": "專案指定的引擎版本還沒有安裝",
     "cli.pinnedMismatch": "專案需要引擎 {pinned}，但安裝的是 {installed}",
@@ -331,6 +341,16 @@ export const diagnostics = defineMessages({
 
     "font.missingGlyphs": "{count, one {# character has no glyph in any {locale} font and would show as an empty box} other {# characters have no glyph in any {locale} font and would show as empty boxes}}",
     "font.missingGlyphsHint": "Add a font that covers them to this language's fontChain; the details list which characters",
+    "font.addFontsHint": "{font} has them: Add font puts it in",
+
+    "ship.placeholderArtifact": "Missing pictures in this build are stand-ins: it cannot ship",
+    "ship.placeholderArtifactHint": "Add the missing pictures, then build again",
+    "ship.provisionalArtifact": "Some lines in this build have temporary save IDs: it cannot ship",
+    "ship.provisionalArtifactHint": "Save every scene so its save IDs are written, then build again",
+    "ship.runtimeOtherBuild": "The Player and packager come from another PrismatiX build and do not fit this engine",
+    "ship.runtimeOtherBuildHint": "Use the Player that came with this engine in Engine settings, or run the engine check",
+    "ship.noLicensesRoute": "No screen opens Licenses: players cannot read the licences the game ships",
+    "ship.noLicensesRouteHint": "Add a Licenses button to the title or settings screen",
 
     "cli.pinnedMissing": "The engine version this project pins is not installed",
     "cli.pinnedMismatch": "The project needs engine {pinned}, but {installed} is installed",

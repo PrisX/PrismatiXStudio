@@ -1,5 +1,6 @@
 import {
-  escapeStoryOptionText, formatStoryChoiceOption, formatStorySpeakerHead, isStoryIdentifier, isStoryTextLine, parseStoryCst, printStoryCst,
+  escapeStoryOptionText, formatStoryChoiceOption, formatStorySpeakerHead, isStoryIdentifier, isStoryOptionEscape, isStoryOptionLine, isStoryTextLine,
+  parseStoryCst, printStoryCst,
   readStorySpeakerHead, renderStoryBlock, storyArgs, withStoryBlockChanges,
 } from "./sdk/story-syntax.js";
 import type {SdkStoryBlock, StoryArg, StoryBlock, StoryDocumentModel} from "./model.ts";
@@ -52,12 +53,25 @@ export function optionLine(row: Pick<OptionBlock, "lines">, option: ChoiceOption
 export const isProse = isStoryTextLine;
 export const isIdentifier = isStoryIdentifier;
 
-/** Prose as a text line writes it, so it never reads as a choice option (`- a` → `-- a`). */
+/** Prose as a text line writes it, so it never reads as a choice option (`- a` → `-- a`, `->a` → `-->a`; each line of a text with line breaks). */
 export const escapeOptionText = escapeStoryOptionText;
 
-/** The text a prose line shows: `-- a` shows `- a` (the escape for text starting with "- "). */
+/** Whether a trimmed line would read as a choice option (`- a`, `->a`). */
+export const readsAsOption = isStoryOptionLine;
+
+/** The text a prose line shows: `-- a` shows `- a`, `-->a` shows `->a` (the escape for text starting with "- " or "->"). */
 export function unescapeOptionText(text: string): string {
-  return /^-{2,}(?:[ \t　]|$)/u.test(text) ? text.slice(1) : text;
+  return isStoryOptionEscape(text) ? text.slice(1) : text;
+}
+
+/**
+ * A text block's text as the player sees it: `-- a` shows `- a`, `-->a`
+ * shows `->a`. The Story syntax gives the first line as written and its `\`
+ * continuation lines already as shown, so the first line is the one to read.
+ */
+export function shownStoryText(text: string): string {
+  const at = text.indexOf("\n");
+  return at < 0 ? unescapeOptionText(text) : unescapeOptionText(text.slice(0, at)) + text.slice(at);
 }
 
 /**
