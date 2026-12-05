@@ -1,0 +1,95 @@
+name: The pinned PrismatiX engine
+description: >-
+  Checks out the PrisX/PrismatiXEngine commit pinned in .github/engine.env
+  next to the Studio, builds its TypeScript packages (Authoring SDK, CLI,
+  runtime), puts the WASM Preview built by the workflow's engine-preview job
+  where an engine checkout keeps it, checks that everything the Studio's
+  engine tests use is there, and sets PRISMATIX_ENGINE_ROOT for later steps.
+  Needs Node.js and pnpm set up first.
+
+inputs:
+  preview:
+    description: '"true" to put the engine-wasm-preview artifact of this run in place.'
+    default: "true"
+
+outputs:
+  commit:
+    description: The engine commit.
+    value: ${{ steps.pin.outputs.commit }}
+  root:
+    description: The engine checkout (also PRISMATIX_ENGINE_ROOT).
+    value: ${{ steps.pin.outputs.root }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read the engine pin
+      id: pin
+      shell: bash
+      run: |
+        commit="$(sed -n 's/^ENGINE_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' .github/engine.env)"
+        if [ -z "$commit" ]; then
+          echo "::error file=.github/engine.env::ENGINE_COMMIT must be a full 40-character commit hash of PrisX/PrismatiXEngine"
+          exit 1
+        fi
+        root="${RUNNER_TEMP//\\//}/PrismatiXEngine"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        echo "root=$root" >> "$GITHUB_OUTPUT"
+        echo "PRISMATIX_ENGINE_ROOT=$root" >> "$GITHUB_ENV"
+        echo "::notice title=Engine::PrisX/PrismatiXEngine@$commit"
+
+    - name: Check out the engine
+      shell: bash
+      env:
+        COMMIT: ${{ steps.pin.outputs.commit }}
+        ROOT: ${{ steps.pin.outputs.root }}
+      run: |
+        rm -rf "$ROOT"
+        git init -q "$ROOT"
+        git -C "$ROOT" -c core.longpaths=true fetch -q --depth 1 https://github.com/PrisX/PrismatiXEngine.git "$COMMIT"
+        git -C "$ROOT" -c core.longpaths=true -c advice.detachedHead=false checkout -q FETCH_HEAD
+
+    # The same install and build as the engine's own CI (.github/actions/setup-js).
+    - name: Build the engine's packages
+      shell: bash
+      working-directory: ${{ steps.pin.outputs.root }}
+      run: |
+        pnpm install --frozen-lockfile --ignore-scripts
+        pnpm run build
+
+    - name: Put the engine's WASM Preview in place
+      if: inputs.preview == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: engine-wasm-preview
+        path: ${{ steps.pin.outputs.root }}/out/build/wasm-preview/PrismatiXEngine
+
+    # The engine tests skip themselves when what they need is missing; here a
+    # missing piece fails instead, so CI never passes on skipped engine tests.
+    - name: Check the engine has what the Studio's tests use
+      shell: bash
+      env:
+        ROOT: ${{ steps.pin.outputs.root }}
+        PREVIEW: ${{ inputs.preview }}
+      run: |
+        need=(
+          packages/authoring-sdk/dist/src/index.js
+          packages/cli/dist/src/cli.js
+          Samples/Starter/prismatix.json
+          PrismatiXEngine/Engine/UI/StockText.h
+        )
+        if [ "$PREVIEW" = "true" ]; then
+          need+=(out/build/wasm-preview/PrismatiXEngine/prismatix-preview.mjs out/build/wasm-preview/PrismatiXEngine/prismatix-preview.wasm)
+        fi
+        missing=0
+        for file in "${need[@]}"; do
+          if [ ! -s "$ROOT/$file" ]; then
+            echo "::error::The engine checkout has no $file"
+            missing=1
+          fi
+        done
+        if [ ! -d "$ROOT/packages/cli/src/importers/renpy" ]; then
+          echo "::error::The engine checkout has no packages/cli/src/importers/renpy"
+          missing=1
+        fi
+        exit "$missing"

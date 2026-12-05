@@ -4,34 +4,54 @@ Two GitHub Actions workflows in `.github/workflows/`:
 
 | Workflow | Runs on | Does |
 | --- | --- | --- |
-| `ci.yml` | every pull request, push to `main` | on Windows, macOS (arm64) and Linux (Ubuntu 22.04): `pnpm typecheck`, `pnpm test`, `pnpm build`, then for the Rust shell `cargo fmt --check`, `cargo clippy -D warnings` and `cargo check` |
+| `ci.yml` | every pull request, push to `main` | on Windows, macOS (arm64) and Linux (Ubuntu 22.04): `pnpm typecheck` and `pnpm test` with the pinned engine, `pnpm build`, then for the Rust shell `cargo fmt --check`, `cargo clippy -D warnings`, `cargo check`, `cargo test` and a release check; on Windows also `pnpm tauri build` (unsigned installers, not kept) |
 | `build.yml` | Actions > Build > Run workflow, and tags `v*` | `pnpm tauri build` with the engine inside on the same three systems; uploads the installers as workflow artifacts; for a tag, also the release's self-update manifest `latest.json` |
 
 Neither workflow publishes anything: attach the artifacts to a GitHub Release by
-hand once they look right.
+hand once they look right. A manual Build run (`gh workflow run build.yml -f
+sign=false -f engine=none`) is the dry run: installers for all three systems,
+unsigned, without the engine (there is no engine release yet), nothing published.
 
 ## What CI runs
 
 - pnpm comes from `packageManager` in `package.json`; Node is 24.
-- `pnpm test` needs no engine. The story parity tests compare the Studio's
-  Story parser with the engine's Authoring SDK and skip themselves when
-  `PRISMATIX_ENGINE_ROOT` (or a sibling `../PrismatiXEngine`) has no built
-  `packages/authoring-sdk/dist`. CI has none, so they show as skipped. To run
-  them locally: `PRISMATIX_ENGINE_ROOT=<engine checkout> pnpm test`.
+- `pnpm test` runs with a real engine: `PRISMATIX_ENGINE_ROOT` points at the
+  engine commit pinned in `.github/engine.env` (see below), so the Story parity,
+  trust, CLI, screen, import wording and engine-view tests run instead of
+  skipping. `.github/actions/engine` fails the job when the engine lacks a piece
+  those tests use, so CI never passes on skipped engine tests. What still skips
+  is platform-only (Windows file locking and shell quoting, the lost-watch case).
+- The engine view's WASM Preview is built by the `engine-preview` job with the
+  Emscripten version the engine's own CI uses at that commit, once per pin (it
+  is cached under the commit), and handed to the three jobs as an artifact.
 - `tauri-build` stops when a bundled resource is missing, so every Rust step is
   preceded by `node scripts/fetch-node.mjs`, which downloads the pinned Node.js
   (SHA-256 pins in the script, checked against nodejs.org's `SHASUMS256.txt`) into
   `src-tauri/node-runtime/`. It runs the same on all three systems, so a bad pin
   or a changed archive layout fails CI and not a release.
+- `pnpm build` lists the shipped crates' licences with `cargo metadata
+  --offline`; the workflows run `cargo fetch --locked` before it, and in CI a
+  source that cannot be listed fails the build.
 - On Linux the job installs `libwebkit2gtk-4.1-dev`, `libsoup-3.0-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev` and the rest of Tauri 2's list.
-- Clippy is only enforced (`-D warnings`) on Windows, where it was checked
-  clean. On macOS and Linux the code behind `#[cfg(not(windows))]` is linted
-  too but its warnings do not fail the job yet; make `clippy-strict` true for
-  them in `ci.yml` once the first runs are clean.
-- `cargo fmt --check` reports a diff today (`src-tauri/src` was never run
-  through rustfmt) and does not fail the job. Run `cargo fmt` in `src-tauri/` once
-  and remove `continue-on-error` from the "Rust format" step.
+- `cargo fmt --check` and `cargo clippy -D warnings` fail the job on all three
+  systems; each compiles its own `#[cfg]` code, so run clippy for a platform
+  you changed code for.
+
+### The engine CI tests with
+
+`.github/engine.env` holds one line that matters, `ENGINE_COMMIT=<full hash>`: a
+commit of PrisX/PrismatiXEngine `master` whose own CI (PrismatiX Quality Gate) is
+green. Both the engine checkout of the test jobs and the WASM Preview come from
+it. To move it:
+
+1. Pick a newer commit with a green run: `gh run list --repo
+   PrisX/PrismatiXEngine --branch master --workflow ci.yml --status success`.
+2. Check it out and build it next to the Studio (`pnpm install && pnpm run
+   build` in the engine), then run `PRISMATIX_ENGINE_ROOT=<that checkout> pnpm
+   test` here and fix what the engine changed.
+3. Put the full hash in `.github/engine.env` and push with the fixes. The first
+   run builds and caches the new WASM Preview (about 15 minutes more).
 
 ## Cutting a release
 

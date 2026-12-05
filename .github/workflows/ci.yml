@@ -1,7 +1,9 @@
 name: CI
 
-# Typecheck, test and build the UI, then format-check, lint and type-check the
-# Rust shell, on the three desktop platforms the Studio ships for.
+# Typecheck, test (with the real engine) and build the UI, then format-check,
+# lint, type-check and test the Rust shell, on the three desktop platforms the
+# Studio ships for. Windows also builds the installers, unsigned.
+# The engine is the commit pinned in .github/engine.env (docs/releasing.md).
 
 on:
   pull_request:
@@ -17,31 +19,89 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # The story parity tests compare with the engine's Authoring SDK and skip
-  # themselves when there is none; CI has no engine checkout on purpose.
-  PRISMATIX_ENGINE_ROOT: ""
 
 jobs:
+  # The engine's WASM Preview (the Studio's engine view), built once per engine
+  # pin with the Emscripten the engine's own CI uses, and kept in the cache.
+  engine-preview:
+    name: Engine WASM Preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the engine pin
+        id: pin
+        shell: bash
+        run: |
+          commit="$(sed -n 's/^ENGINE_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' .github/engine.env)"
+          test -n "$commit" || { echo "::error file=.github/engine.env::ENGINE_COMMIT must be a full commit hash"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the WASM Preview of this engine commit
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: wasm-preview
+          key: engine-wasm-preview-${{ steps.pin.outputs.commit }}
+
+      - uses: pnpm/action-setup@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+
+      # Builds the engine's packages too: the Preview's own checks use the SDK.
+      - name: The pinned engine
+        if: steps.cache.outputs.cache-hit != 'true'
+        id: engine
+        uses: ./.github/actions/engine
+        with:
+          preview: "false"
+
+      - name: Build the WASM Preview
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          ROOT: ${{ steps.engine.outputs.root }}
+        run: |
+          # The Emscripten version the engine's CI builds its Preview with, at this commit.
+          version="$(sed -n 's/.*emsdk" install \([0-9][0-9.]*\).*/\1/p' "$ROOT/.github/workflows/ci.yml" | head -n 1)"
+          test -n "$version" || { echo "::error::Could not read the Emscripten version from the engine's .github/workflows/ci.yml (emsdk install <version>)"; exit 1; }
+          echo "Emscripten $version"
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$version"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$version"
+          # shellcheck disable=SC1091
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cd "$ROOT"
+          node scripts/build-wasm-preview.mjs --jobs 4 --package "$GITHUB_WORKSPACE/wasm-preview"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-wasm-preview
+          path: wasm-preview
+          if-no-files-found: error
+          retention-days: 3
+
   check:
     name: ${{ matrix.name }}
+    needs: engine-preview
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: Windows
             os: windows-latest
-            # clippy -D warnings was checked clean on Windows; the other
-            # platforms compile different #[cfg] code, so for now their
-            # warnings are reported without failing the job.
-            clippy-strict: true
           - name: macOS (arm64)
             os: macos-latest
-            clippy-strict: false
           - name: Linux
             os: ubuntu-22.04
-            clippy-strict: false
 
     steps:
       - uses: actions/checkout@v4
@@ -57,14 +117,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Sets PRISMATIX_ENGINE_ROOT, so the engine tests run instead of skipping.
+      - name: The pinned engine
+        uses: ./.github/actions/engine
+
       - name: Typecheck
         run: pnpm typecheck
 
       - name: Test
         run: pnpm test
-
-      - name: Build the UI
-        run: pnpm build
 
       # The Tauri shell, from here on.
       - name: Install Tauri's Linux libraries
@@ -84,6 +145,12 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # The licence list (scripts/collect-licenses.mjs, part of `pnpm build`)
+      # reads the crates offline, so they are downloaded first.
+      - name: Download the crates
+        working-directory: src-tauri
+        run: cargo fetch --locked
+
       # tauri-build refuses to start when a bundled resource is missing, so the
       # Node.js runtime has to be fetched; this also checks scripts/fetch-node.mjs
       # (pinned SHA-256, archive layout) on every platform.
@@ -96,15 +163,38 @@ jobs:
       - name: Fetch the bundled Node.js
         run: node scripts/fetch-node.mjs
 
+      - name: Build the UI
+        run: pnpm build
+
       - name: Rust format
         working-directory: src-tauri
         run: cargo fmt --check
 
       - name: Rust lint
         working-directory: src-tauri
-        continue-on-error: ${{ !matrix.clippy-strict }}
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Rust check
         working-directory: src-tauri
         run: cargo check --locked --all-targets
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      # A released build compiles code a debug build leaves out
+      # (cfg(not(debug_assertions))). Windows builds the installers instead.
+      - name: Rust check (release)
+        if: runner.os != 'Windows'
+        working-directory: src-tauri
+        run: cargo check --locked --release --all-targets
+
+      # The installers as build.yml makes them, without the engine inside,
+      # code signing or the updater key: packaging breaks here, not at a release.
+      - name: Build the installers (unsigned)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "::notice title=Unsigned installers::CI builds the installers without code signing, the updater key (TAURI_SIGNING_PRIVATE_KEY, UPDATER_PUBLIC_KEY) or the engine inside; build.yml adds them."
+          pnpm tauri build
+          ls src-tauri/target/release/bundle/msi/*.msi src-tauri/target/release/bundle/nsis/*-setup.exe
