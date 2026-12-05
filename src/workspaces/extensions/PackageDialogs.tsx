@@ -5,7 +5,8 @@ import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
-import {packages, sidesOf, type NativeConsent, type PackageSummary, type PackResult, type StudioSummary} from "@/lib/extensions/packages";
+import {ExtensionCliError, packages, sidesOf, type NativeConsent, type PackageSummary, type PackResult, type StudioSummary} from "@/lib/extensions/packages";
+import {DiagnosticDetails, DiagnosticHintLine, diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
@@ -59,7 +60,7 @@ type InstallState =
   | {phase: "inspecting"; label: string}
   | {phase: "confirm"; source: string; summary: PackageSummary; apply?: Apply}
   | {phase: "installing"; source: string; summary: PackageSummary}
-  | {phase: "error"; label: string; message: string};
+  | {phase: "error"; label: string; error: unknown};
 
 /**
  * Install flow: `extension inspect` checks the package (download, SHA-256,
@@ -79,7 +80,7 @@ export function useInstallFlow(onInstalled: () => void) {
       const summary = await packages.inspect(root, source);
       setState({phase: "confirm", source, summary, ...(apply ? {apply} : {})});
     } catch (error) {
-      setState({phase: "error", label, message: (error as Error).message});
+      setState({phase: "error", label, error});
     }
   }, [root]);
   const confirm = React.useCallback(async (consent?: NativeConsent) => {
@@ -97,11 +98,28 @@ export function useInstallFlow(onInstalled: () => void) {
       setState({phase: "idle"});
       onInstalled();
     } catch (error) {
-      setState({phase: "error", label: state.summary.id, message: (error as Error).message});
+      setState({phase: "error", label: state.summary.id, error});
     }
   }, [state, root, t, onInstalled]);
   const close = React.useCallback(() => setState({phase: "idle"}), []);
   return {state, request, confirm, close};
+}
+
+/**
+ * A failed extension command: what is wrong, what to do, and the CLI's
+ * details one click away (every CLI record has a hint, so the hint is not
+ * the whole story).
+ */
+function CliIssue({error}: {error: unknown}) {
+  const record = error instanceof ExtensionCliError ? error.records.find((item) => item.severity === "error") : undefined;
+  if (!record) return <IssueLine level="error">{error instanceof Error ? error.message : String(error)}</IssueLine>;
+  return (
+    <div className="space-y-0.5">
+      <IssueLine level="error">{diagnosticHeadline(record)}</IssueLine>
+      <DiagnosticHintLine record={record} className="pl-[1.125rem]" />
+      <DiagnosticDetails record={record} className="pl-[1.125rem]" />
+    </div>
+  );
 }
 
 export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>}) {
@@ -148,7 +166,7 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             <Loader2 className="size-3.5 animate-spin" /> {t("inspecting", {name: state.label})}
           </div>
         )}
-        {state.phase === "error" && <IssueLine level="error">{state.message}</IssueLine>}
+        {state.phase === "error" && <CliIssue error={state.error} />}
 
         {summary && (
           <div className="space-y-3">
@@ -305,7 +323,7 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
   const hasMetadata = useProject((state) => state.files.some((file) => file.path === metadataPath));
   const [owner, setOwner] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<unknown>(null);
   const [result, setResult] = React.useState<PackResult | null>(null);
   React.useEffect(() => {
     if (!open) return;
@@ -326,7 +344,7 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
       if (packed.created.length > 0) await useProject.getState().refreshFiles();
       toast.success(t("export.done", {name: packed.file.split(/[\\/]/u).pop() ?? packed.file}));
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(failure);
     } finally {
       setBusy(false);
     }
@@ -372,7 +390,7 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
               </>
             )}
             {hasMetadata && <p className="font-mono text-xs text-faint-foreground">{metadataPath.slice(root.length + 1)}</p>}
-            {error && <IssueLine level="error">{error}</IssueLine>}
+            {error !== null && <CliIssue error={error} />}
           </div>
         )}
         <DialogFooter>

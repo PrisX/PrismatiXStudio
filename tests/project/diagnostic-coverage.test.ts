@@ -27,7 +27,9 @@ const skip = sdk ? false : "the engine's Authoring SDK is not built here";
 
 /** The codes the new language brought or changed (the round's list); each needs its own wording. */
 const newCodes = ["PXSTORY1160", "PXSTORY1179", "PXSTORY1189", "PXSTORY1197", "PXSTORY1240", "PXSTORY1256", "PXSTORY1257", "PXSTORY1312",
-  "PXSTORY1324", "PXSTORY1325", "PXSTORY1326", "PXSTORY1336", "PXSTORY1337", "PXSTORY1405"];
+  "PXSTORY1324", "PXSTORY1325", "PXSTORY1326", "PXSTORY1336", "PXSTORY1337", "PXSTORY1405",
+  // Engine bfd31802: an empty choice is 1242; the loop messages name [for] (1290, 1292).
+  "PXSTORY1242", "PXSTORY1290", "PXSTORY1292"];
 /** Codes the language removed: no wording may stay for them. */
 const removedCodes = ["PXSTORY1255", "PXSTORY1330", "PXSTORY1331", "PXSTORY1332", "PXSTORY1333", "PXSTORY1334", "PXSTORY1335"];
 

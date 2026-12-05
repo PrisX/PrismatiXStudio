@@ -103,7 +103,7 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
           </span>
           {/* Digits could be a number or text (an ID like 007): the field says which, one click for the other. */}
           {value !== undefined && numberOrText(value) && (
-            <ValueKindToggle kind={/^\s*["']/u.test(value) ? "text" : "number"} onFlip={() => onChange(flipValueKind(value))} />
+            <ValueKindToggle kind={/^\s*["']/u.test(value) ? "text" : "number"} value={value} onFlip={() => onChange(flipValueKind(value))} />
           )}
         </span>
       );

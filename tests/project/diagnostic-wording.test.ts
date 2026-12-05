@@ -97,9 +97,12 @@ describe("degrading to the engine's text", () => {
     assert.equal(wordDiagnostic({code: "PXSTORY1160", message: "No poster asset named a under Images"}, "zh-TW"), null, "a category the table does not name");
   });
 
-  test("a known message with a hint of another shape: the whole problem stays the engine's", () => {
-    assert.equal(wordDiagnostic({code: "PXSTORY1113", message: "Unknown character alias: mai", hint: "Characters live in Characters/"}, "zh-TW"), null);
-    assert.equal(wordDiagnostic({code: "PXSTORY1110", message: "bg requires a resource", hint: "Something new to say"}, "zh-TW"), null);
+  test("a known message with a hint of another shape: the message is worded, the engine's hint passed on as it is (bfd31802)", () => {
+    // Every diagnostic carries a hint now; an own hint the Studio has no words for no longer drops the Studio's message.
+    const unknownHint = wordDiagnostic({code: "PXSTORY1113", message: "Unknown character alias: mai", hint: "Characters live in Characters/"}, "zh-TW");
+    assert.deepEqual(unknownHint, {message: "找不到角色「mai」", engineHint: true});
+    assert.equal(wordDiagnostic({code: "PXSTORY1110", message: "bg requires a resource", hint: "Something new to say"}, "zh-TW")?.engineHint, true);
+    // A rule that reads its message out of the hint still gives way.
     assert.equal(wordDiagnostic({code: "PXCLI0002", message: "Project tool preparation failed", hint: "Error: package.json is too large: x"}, "zh-TW"), null);
   });
 

@@ -6,6 +6,7 @@ import {useT} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {basename, useProject} from "@/lib/project/store";
 import {chooseEngine, restrictProject, trustProject, useTrustUi, type ProjectEngine} from "@/lib/project/trust";
+import {useQuestionTurn} from "@/lib/onboarding";
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -28,7 +29,9 @@ export function middleTruncate(text: string, max = 60): string {
 
 export function TrustPrompt() {
   const t = useT(appBasics);
-  const asking = useProject((state) => state.codeTrust === "ask" && !state.loading);
+  const wantsTrust = useProject((state) => state.codeTrust === "ask" && !state.loading);
+  // One question at a time, in the launch queue (lib/onboarding.ts): nothing shows over it.
+  const asking = useQuestionTurn("trust", wantsTrust) && wantsTrust;
   const root = useProject((state) => state.root);
   const name = useProject((state) => state.manifest?.name ?? (state.root ? basename(state.root) : ""));
   const engineQuestion = useTrustUi((state) => state.engineQuestion);
@@ -36,7 +39,8 @@ export function TrustPrompt() {
   const [busy, setBusy] = useState(false);
   const safe = useRef<HTMLButtonElement>(null);
   const studioEngine = useRef<HTMLButtonElement>(null);
-  const engineOpen = engineQuestion !== null && engineQuestion === root;
+  const wantsEngine = engineQuestion !== null && engineQuestion === root;
+  const engineOpen = useQuestionTurn("engineChoice", wantsEngine) && wantsEngine;
   // The engine question opens as the trust question closes, and that one hands focus back to the page when it
   // goes: take it once it has gone, so the keyboard is in the question that is on screen.
   useEffect(() => {

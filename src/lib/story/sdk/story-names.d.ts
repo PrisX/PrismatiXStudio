@@ -12,6 +12,8 @@ export declare function storyNameInvisibleCharacter(value: string): {
     readonly index: number;
     readonly codePoint: string;
 } | undefined;
+/** `value` without its invisible characters: the name it looks like. */
+export declare function visibleStoryName(value: string): string;
 /** Whether `value` (after NFKC) is a valid Story name (label, scene id, alias). */
 export declare function isStoryName(value: string): boolean;
 /** Whether `value` (after NFKC) is a valid variable or parameter name: a Story name without `.` and `-`. */

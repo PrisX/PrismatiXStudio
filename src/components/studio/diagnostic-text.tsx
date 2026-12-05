@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
 import {toast} from "sonner";
-import {FilePlus2, ImagePlus, Loader2, ScrollText, Settings2, Type, Wrench} from "lucide-react";
+import {ChevronRight, FilePlus2, ImagePlus, Loader2, ScrollText, Settings2, Type, Wrench} from "lucide-react";
 import {missingAssetCategory, replaceInLine, suggestedReplacement, type Replacement} from "@/lib/project/diagnostic-fixes";
 import {writeWithHistory} from "@/lib/project/history";
 import {useNav} from "@/lib/nav";
@@ -10,101 +10,84 @@ import {t as translate, useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {syncStoryIds, useProject} from "@/lib/project/store";
-import {runtimeFromOtherBuild, wordDiagnostic, type DiagnosticRecord, type Worded} from "@/lib/project/diagnostic-wording";
+import {runtimeFromOtherBuild, wordDiagnostic, type DiagnosticRecord} from "@/lib/project/diagnostic-wording";
+import {displayDiagnostic, isEnglishOnly} from "@/lib/project/diagnostic-display";
 import {addLanguageFonts} from "@/lib/project/language-fonts";
 import {addLicensesButton} from "@/lib/screens/licenses-route";
 import {addLicenceFile} from "@/lib/ship/add-licence";
 import {licenceTarget} from "@/lib/ship/licence-files";
 import {screens as screensMessages} from "@/lib/i18n/messages/screens";
 import {useEngineMissing} from "@/lib/engine-missing";
-import {diagnosticFamily} from "@/lib/project/diagnostic-family";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
 // the Story editor, Screens, Ship's checks): the message says what is wrong,
-// the hint ("did you mean …", what to do) follows on its own line, and the
-// code stays small. The problems a beginner meets are worded by the Studio in
-// the author's language (lib/project/diagnostic-wording.ts); any other keeps
-// the engine's text. Problems the Studio can fix itself get a button for it.
+// the hint (what to do) follows on its own line, the engine's own text is one
+// click away under "Details", and the code stays on hover. The wording
+// (lib/project/diagnostic-display.ts) is the author's language for the
+// problems the Studio words (lib/project/diagnostic-wording.ts); any other
+// keeps the engine's text. Problems the Studio can fix itself get a button.
 
-const worded = new WeakMap<object, {locale: string; value: Worded | null}>();
-
-/** The Studio's wording of a problem in the current language; null: the engine's own text. */
-function wordingOf(record: DiagnosticRecord): Worded | null {
-  const locale = useLocale.getState().locale;
-  const known = worded.get(record);
-  if (known && known.locale === locale) return known.value;
-  const value = wordDiagnostic(record, locale);
-  worded.set(record, {locale, value});
-  return value;
+function displayOf(record: DiagnosticRecord) {
+  return displayDiagnostic(record, useLocale.getState().locale);
 }
 
-/**
- * A problem the Studio has no wording for, shown in Chinese: the engine wrote
- * it in English, so the list shows a plain sentence in the author's language
- * and keeps the engine's text under "Details".
- */
+/** A problem the Studio has no wording for, shown in Chinese: a plain sentence, the engine's text under Details. */
 export function untranslated(record: DiagnosticRecord): boolean {
-  return useLocale.getState().locale !== "en" && wordingOf(record) === null && isEnglishOnly(record);
-}
-
-/** The engine's own text, for the Details of an untranslated problem. */
-export function diagnosticOriginal(record: DiagnosticRecord): string {
-  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
-  return [record.message, hint].filter(Boolean).join("\n");
+  const locale = useLocale.getState().locale;
+  return locale !== "en" && wordDiagnostic(record, locale) === null && isEnglishOnly(record);
 }
 
 /** The advice under the message, when the problem carries some. */
 export function diagnosticHint(record: DiagnosticRecord): string | undefined {
-  const wording = wordingOf(record);
-  if (wording) return wording.hint;
-  if (untranslated(record)) return undefined;
-  const hint = record.hint;
-  return typeof hint === "string" && hint.trim() !== "" ? hint.trim() : undefined;
+  return displayOf(record).hint;
 }
 
 /** The line to show first: what is wrong. */
 export function diagnosticHeadline(record: DiagnosticRecord): string {
-  const wording = wordingOf(record);
-  if (wording) return wording.message;
-  if (untranslated(record)) {
-    // At least what kind of problem it is, in the author's language (an export's packaging error is not "something here").
-    const family = diagnosticFamily(record.code);
-    return translate(common, family ? `diag.generic.${family}` : "diag.generic");
-  }
-  const hint = typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint.trim() : undefined;
-  return record.message || hint || record.code || "";
+  return displayOf(record).headline;
 }
 
-/** The hint on its own line under the message; nothing when the problem has none. */
+/** The engine's own text behind Details, if there is more than the headline and the hint say. */
+export function diagnosticDetails(record: DiagnosticRecord): string | undefined {
+  return displayOf(record).details;
+}
+
+/** The hint on its own line under the message; nothing when the problem has none (safe inside a button). */
 export function DiagnosticHintLine({record, className}: {record: CliRecord; className?: string}) {
   // Rendered again when the language changes.
   useLocale((state) => state.locale);
-  const t = useT(common);
-  if (untranslated(record)) {
-    return (
-      <details className={cn("mt-0.5 text-sm text-muted-foreground", className)} onClick={(event) => event.stopPropagation()}>
-        <summary className="cursor-pointer select-none">{t("diag.details")}</summary>
-        <span className="block font-mono text-meta whitespace-pre-wrap text-faint-foreground">{diagnosticOriginal(record)}{record.code ? `\n${record.code}` : ""}</span>
-      </details>
-    );
-  }
-  const hint = record.message ? diagnosticHint(record) : undefined;
+  const hint = diagnosticHint(record);
   if (!hint) return null;
   return <span className={cn("mt-0.5 block text-sm leading-snug text-muted-foreground", className)}>{hint}</span>;
 }
 
-/** The full text behind hover: the hint and the details. */
-export function diagnosticTitle(record: CliRecord): string | undefined {
-  const details = wordingOf(record)?.details === null ? undefined : record.details;
-  const parts = [record.message ? diagnosticHint(record) : undefined, typeof details === "string" ? details : undefined]
-    .filter((part): part is string => !!part && part.trim() !== "");
-  return parts.length > 0 ? parts.join("\n") : undefined;
+/**
+ * "Details": the engine's own text (and the code) one click away. Outside any
+ * button (a disclosure is interactive); nothing when there is no more to say.
+ */
+export function DiagnosticDetails({record, className}: {record: DiagnosticRecord; className?: string}) {
+  useLocale((state) => state.locale);
+  const t = useT(common);
+  const details = diagnosticDetails(record);
+  if (!details) return null;
+  return (
+    <details className={cn("group text-sm text-muted-foreground", className)} onClick={(event) => event.stopPropagation()}>
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-foreground">
+        <ChevronRight className="size-3 transition-transform group-open:rotate-90" strokeWidth={1.75} />
+        {t("diag.details")}
+      </summary>
+      <span className="selectable mt-0.5 block max-h-40 overflow-auto font-mono text-xs leading-snug whitespace-pre-wrap text-faint-foreground">
+        {details}{record.code ? `\n${record.code}` : ""}
+      </span>
+    </details>
+  );
 }
 
-/** The record's text is the engine's English (no CJK in it). */
-function isEnglishOnly(record: DiagnosticRecord): boolean {
-  const text = `${record.message ?? ""} ${typeof record.hint === "string" ? record.hint : ""}`;
-  return text.trim() !== "" && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
+/** The full text behind hover: the hint and the details. */
+export function diagnosticTitle(record: CliRecord): string | undefined {
+  const display = displayOf(record);
+  const parts = [display.hint, display.details].filter((part): part is string => !!part && part.trim() !== "");
+  return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
 /** Story lines without a save ID yet, or whose IDs are out of step: what saving a Story already brings in line. */

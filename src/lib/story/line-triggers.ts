@@ -57,3 +57,13 @@ export function shortcutTrigger(event: {code: string; mod: boolean; shiftKey: bo
   if (event.code === "Digit2") return "@";
   return null;
 }
+
+/**
+ * The name being searched in the speaker list while the line is "@" and a
+ * name, or null once it is more (a space after the name: the line's text).
+ * A space right after "@" ("@ 湊") still searches: the engine reads
+ * `@ 湊 text` as `@湊 text`, so the list stays open while the name is typed.
+ */
+export function speakerQuery(text: string): string | null {
+  return /^@[ 　]*(\S*)$/u.exec(text)?.[1] ?? null;
+}

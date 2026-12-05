@@ -12,7 +12,7 @@ import {useFocusTrap} from "@/lib/focus-trap";
 import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
-import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
+import {DiagnosticDetails, diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {preview} from "@/lib/i18n/messages/preview";
@@ -1490,10 +1490,14 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
           {diagnostics.map((item, index) => (
             <li key={index} className="flex items-start gap-2 px-3 py-1 text-sm hover:bg-white/[0.04]">
               {item.severity === "error" ? <CircleAlert className="mt-0.5 size-3 shrink-0 text-danger" /> : <TriangleAlert className="mt-0.5 size-3 shrink-0 text-warning" />}
-              <button type="button" onClick={() => onPick(item)} className="min-w-0 flex-1 text-left">
-                <span className="text-foreground">{diagnosticHeadline(item)}</span>
-                {(diagnosticHint(item) ?? item.details) && <span className="block truncate text-xs text-faint-foreground" title={item.details}>{diagnosticHint(item) ?? item.details}</span>}
-              </button>
+              <span className="min-w-0 flex-1">
+                <button type="button" onClick={() => onPick(item)} className="block w-full text-left">
+                  <span className="text-foreground">{diagnosticHeadline(item)}</span>
+                  {/* What to do; the engine's details one click away below (every problem has a hint since engine bfd31802). */}
+                  {diagnosticHint(item) && <span className="block truncate text-sm text-muted-foreground" title={diagnosticHint(item)}>{diagnosticHint(item)}</span>}
+                </button>
+                <DiagnosticDetails record={item} />
+              </span>
               {item.fix && (
                 <button type="button" onClick={item.fix.run} data-testid="problem-fix" className="flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-sm text-blue hover:bg-blue-soft">
                   <Wrench className="size-3" strokeWidth={1.75} />{item.fix.label}

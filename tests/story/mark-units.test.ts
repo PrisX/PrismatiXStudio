@@ -16,7 +16,8 @@ const line = "好[w]啊[nw]";
 test("the marks of a line, and nothing else", () => {
   assert.deepEqual(markSpans(line), [{start: 1, end: 4, name: "w"}, {start: 5, end: 9, name: "nw"}]);
   assert.deepEqual(markSpans("[extend]再見[w 500ms]"), [{start: 0, end: 8, name: "extend"}, {start: 10, end: 19, name: "w"}]);
-  assert.deepEqual(markSpans("[b]粗[/b] [[w]] {好感度}"), [], "styles, an escaped bracket and a value are not these marks");
+  assert.deepEqual(markSpans("[b]粗[/b] [[w]]"), [], "styles and an escaped bracket are not these marks");
+  assert.deepEqual(markSpans("你有{好感度}點 {count(清單)}"), [{start: 2, end: 7, name: "value"}, {start: 9, end: 20, name: "value"}], "a value is one");
 });
 
 test("the caret never stops inside a mark", () => {
@@ -127,4 +128,21 @@ test("after a composition, the arrows step over a mark again", () => {
   assert.equal(editor.start, 5);
   assert.equal(editor.key("ArrowLeft"), true);
   assert.equal(editor.start, 2);
+});
+
+test("a value ({好感度}, {count(清單)}) is one unit while the line is written: caret, selection, copy, Delete, Backspace, composition", () => {
+  const text = "好感{好感度}啊";
+  // 好 感 { 好 感 度 } 啊: the value is 2..7.
+  assert.equal(snapCaret(text, 3), 2, "never inside the braces");
+  assert.equal(snapCaret(text, 6), 7);
+  assert.deepEqual(markKey(text, 7, 7, {key: "ArrowLeft"}, false), {kind: "select", start: 2, end: 2});
+  assert.deepEqual(markKey(text, 2, 2, {key: "ArrowRight"}, false), {kind: "select", start: 7, end: 7});
+  assert.deepEqual(markKey(text, 2, 2, {key: "Delete"}, false), {kind: "edit", text: "好感啊", caret: 2});
+  const [start, end] = snapSelection(text, 1, 4);
+  assert.equal(text.slice(start, end), "感{好感度}", "a copy takes the whole value");
+  assert.deepEqual(deleteMarkBefore(text, 7), {text: "好感啊", caret: 2}, "Backspace after it takes it whole");
+  assert.deepEqual(compositionStart(text, 4, 4), [7, 7], "an input method types after it, never into it");
+  const counted = "{count(清單)}個";
+  assert.equal(snapCaret(counted, 5), 0);
+  assert.deepEqual(snapSelection(counted, 3, 12), [0, 12]);
 });

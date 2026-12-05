@@ -11,7 +11,7 @@ import {decodeValue} from "@/lib/story/args";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
-import {applyReplacement, diagnosticHeadline, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
+import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {hintLine, missingAssetCategory, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
 import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 
@@ -182,7 +182,7 @@ function defaultFor(name: string, block: StoryBlock, diagnostic: Diagnostic): st
     const arg = block.args.find((item) => item.name === name) ?? block.args.find((item) => item.name === "value");
     const value = arg ? decodeValue(arg.raw) : "";
     if (/^-?\d+$/u.test(value)) return "0";
-    if (/^-?\d*\.\d+$/u.test(value)) return "0 type=number";
+    if (/^-?\d*\.\d+$/u.test(value)) return "0.0";
     if (value === "true" || value === "false") return "false";
     return "\"\"";
   }
@@ -192,7 +192,7 @@ function defaultFor(name: string, block: StoryBlock, diagnostic: Diagnostic): st
   if (new RegExp(`${word}\\s*(?:==|!=)\\s*["']`, "u").test(line) || new RegExp(`["']\\s*(?:==|!=)\\s*${word}`, "u").test(line)) return "\"\"";
   const number = new RegExp(`${word}\\s*(?:[<>]=?|==|!=)\\s*(-?[\\d.]+)`, "u").exec(line)?.[1]
     ?? new RegExp(`(-?[\\d.]+)\\s*(?:[<>]=?|==|!=)\\s*${word}`, "u").exec(line)?.[1];
-  if (number !== undefined) return number.includes(".") ? "0 type=number" : "0";
+  if (number !== undefined) return number.includes(".") ? "0.0" : "0";
   return "false";
 }
 
@@ -222,7 +222,7 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
   const fixed = block.lines.length === 1 ? hintLine(diagnostic, block.lines[0]!) : null;
   if (fixed !== null) {
     return [{
-      label: translate(common, "diag.applyHint", {line: fixed.split("\n").map((item) => item.trim()).join("  ")}),
+      label: translate(common, "diag.applyHint", {line: fixed.split("\n").map((item) => item.trim()).join(" ↵ ")}),
       run: () => void commitLines(index, fixed.split("\n")),
     }];
   }
@@ -238,6 +238,11 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
         if (declareVariable(name, defaultFor(name, block, diagnostic), index)) toast(translate(story, "problem.declared", {name}));
       },
     }];
+  }
+  // A closer with nothing to close ([endchoice], [endwhile], [endmacro], [endcredits]): the engine says to delete the line.
+  if (block.kind === "command" && block.lines.length === 1 && (typeof diagnostic.hint === "string" && /^Delete this line\b/u.test(diagnostic.hint) ||
+    diagnostic.code === "PXSTORY1290" && /^\[end(?:while|for)\] closes no loop$/u.test(diagnostic.message ?? ""))) {
+    return [{label: translate(story, "problem.removeLine"), run: () => void removeBlock(index)}];
   }
   // An empty [var] / [set] (or any command left without its parameters) cannot be repaired by guessing.
   if (block.kind === "command" && block.args.length === 0 && (diagnostic.code === "PXSTORY1250" || diagnostic.code === "PXSTORY1121")) {
@@ -275,6 +280,8 @@ export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; 
         return (
           <div key={at} className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm", problem.severity === "error" ? "text-danger" : "text-warning")}>
             <span className="min-w-0" title={[diagnosticTitle(problem), problem.code].filter(Boolean).join("\n")}>{diagnosticHeadline(problem) || t("toolbar.problems")}</span>
+            {/* What to do, as one quiet line; the engine's details one click away. */}
+            {diagnosticHint(problem) && <span className="min-w-0 text-muted-foreground">{diagnosticHint(problem)}</span>}
             {fixes.map((fix) => (
               <button
                 key={fix.label}
@@ -288,6 +295,7 @@ export function ProblemNotes({problems, block, index}: {problems: Diagnostic[]; 
                 <Wrench className="size-3" strokeWidth={1.75} />{fix.label}
               </button>
             ))}
+            <DiagnosticDetails record={problem} className="basis-full" />
           </div>
         );
       })}

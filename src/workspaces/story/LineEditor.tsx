@@ -22,9 +22,10 @@ import {
   insertSpeakerBlock, isCharacterSpeaker, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
   openLineExtras, openSpeakerPicker,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
-  useEditor, doc,
+  useEditor, doc, withNewVariable,
 } from "./controller";
 import {keepsFocus} from "./floating";
+import type {NewVariableSpec} from "./CreateInPicker";
 import {setActiveLineHandle, useActiveLine, type ActiveLineHandle} from "./active-line";
 import {menuKey} from "./InsertMenu";
 import {MarkupOverlay, TriggerOverlay} from "./Markup";
@@ -230,21 +231,35 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     setText(result.text, [result.start, result.end]);
   };
   /** A whole piece of markup around the selection (a link, conditional text): never across a tag, never left open. */
-  const wrapWith = (make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null) => {
+  /**
+   * A change the pickers make, with the variable "新增變數" made in them: the
+   * line is written now and the declaration with it, one undo step.
+   */
+  const withCreated = (created: NewVariableSpec | undefined, change: () => void) => {
+    if (!created) {
+      change();
+      return;
+    }
+    withNewVariable(mode === "draft" ? rowOf() : index, created, () => {
+      change();
+      if (mode === "block") commit(false);
+    });
+  };
+  const wrapWith = (make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null, created?: NewVariableSpec) => {
     const element = area.current;
     if (!element) return;
     const [start, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
     if (start === end) return;
     const result = make(localRef.current, start, end);
-    if (result) setText(result.text, [result.start, result.end]);
+    if (result) withCreated(created, () => setText(result.text, [result.start, result.end]));
   };
   /** A mark at the caret: a click wait or a `{…}` value. */
-  const placeMark = (make: (text: string, caret: number) => {text: string; caret: number} | null) => {
+  const placeMark = (make: (text: string, caret: number) => {text: string; caret: number} | null, created?: NewVariableSpec) => {
     const element = area.current;
     if (!element) return;
     const [, end] = lastSelection.current ?? [element.selectionStart, element.selectionEnd];
     const result = make(localRef.current, end);
-    if (result) setText(result.text, [result.caret, result.caret]);
+    if (result) withCreated(created, () => setText(result.text, [result.caret, result.caret]));
   };
   const [valuePanel, setValuePanel] = useState(false);
   const toggle = (key: "b" | "i" | "u" | "s" | "nowait") => {
@@ -772,16 +787,16 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         >
           <ValueForm
             row={mode === "draft" ? rowOf() : index}
-            onInsert={(mark) => {
+            onInsert={(mark, created) => {
               setValuePanel(false);
               setToolbarHold(false);
-              placeMark((text, caret) => insertMark(text, caret, mark));
+              placeMark((text, caret) => insertMark(text, caret, mark), created);
             }}
           />
         </FloatingPanel>
       )}
       {speakerOpen && (
-        <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
+        <SpeakerMenu anchor={host} query={speakerQuery(local) ?? ""} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
       )}
       {focused && recent.length > 0 && !trigger && !(mode === "draft" && useEditor.getState().draft?.option) && (
         // In its own space under the line (never drawn over the next row), with the names the author sees.
@@ -837,6 +852,8 @@ function FloatingPanel({anchor, onClose, children}: {anchor: HTMLElement | null;
   }, [rect]);
   useEffect(() => {
     const down = (event: MouseEvent) => {
+      // A popover opened from the panel ("新增變數") is part of it.
+      if (event.target instanceof Element && event.target.closest("[data-floating-child]")) return;
       if (panel.current && !panel.current.contains(event.target as Node)) onClose();
     };
     const key = (event: KeyboardEvent) => {
@@ -878,7 +895,7 @@ function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapW
   onStyle(key: StyleKey, value: string | boolean | undefined): void;
   onToggle(key: "b" | "i" | "u" | "s" | "nowait"): void;
   onWrap(open: string, close: string): void;
-  onWrapWith(make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null): void;
+  onWrapWith(make: (text: string, start: number, end: number) => {text: string; start: number; end: number} | null, created?: NewVariableSpec): void;
   onInsert(text: string): void;
   onHold(hold: boolean): void;
   onDone(): void;
@@ -967,7 +984,7 @@ function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapW
         <button type="button" title={t("markup.condition")} aria-label={t("markup.condition")} className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
           <GitBranch className="size-3.5" strokeWidth={1.75} />
         </button>,
-        <ConditionForm row={row} onApply={(condition, otherwise) => act(() => onWrapWith((text, start, end) => wrapCondition(text, start, end, condition, otherwise)))()} />,
+        <ConditionForm row={row} onApply={(condition, otherwise, created) => act(() => onWrapWith((text, start, end) => wrapCondition(text, start, end, condition, otherwise), created))()} />,
       )}
       {popover("size",
         <button type="button" title={t("markup.size")} className="flex h-7 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">

@@ -6,6 +6,7 @@ import {appBasics} from "@/lib/i18n/messages/app";
 import {basename, useProject} from "@/lib/project/store";
 import {lineDiff} from "@/lib/project/text-diff";
 import {checkRecovery, discardEntry, restoreEntry, saveCopy, useRecovery, type Recoverable} from "@/lib/project/recovery";
+import {useQuestionTurn} from "@/lib/onboarding";
 import {DiffRows, foldUnchanged, useConflictReview} from "@/components/studio/document-conflict";
 import {showError} from "@/components/studio/error-toast";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -30,7 +31,9 @@ export function RecoveryDialog() {
     if (root && !loading) void checkRecovery(root);
   }, [root, loading]);
 
-  const open = !!root && forRoot === root && entries.length > 0 && later !== root;
+  const wants = !!root && forRoot === root && entries.length > 0 && later !== root;
+  // In the launch queue (lib/onboarding.ts): after the trust question, never over another dialog.
+  const open = useQuestionTurn("recovery", wants) && wants;
   const when = (at: number) => new Intl.DateTimeFormat(locale, {dateStyle: "medium", timeStyle: "short"}).format(at);
   const simple = entries.filter((entry) => entry.status === "ok");
 

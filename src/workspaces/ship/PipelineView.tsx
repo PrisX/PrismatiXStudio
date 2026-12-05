@@ -23,7 +23,7 @@ import {useProblemsPopover} from "@/components/shell/ValidationPill";
 import {checkProject} from "@/lib/engine-missing";
 import {useNav} from "@/lib/nav";
 import type {CliRecord} from "@/lib/host/bridge";
-import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, fixKindOf} from "@/components/studio/diagnostic-text";
+import {DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, fixKindOf} from "@/components/studio/diagnostic-text";
 
 const icons: Record<StageId, LucideIcon> = {check: ListChecks, build: Hammer, pack: Package, verify: ShieldCheck, release: Rocket};
 
@@ -109,6 +109,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
               {/* What stopped it and what to do, as the engine says it (worded in the author's language when the Studio knows it). */}
               {advice.record && <p className="mt-0.5 text-sm text-foreground">{diagnosticHeadline(advice.record)}</p>}
               {advice.record && <DiagnosticHintLine record={advice.record} />}
+              {advice.record && <DiagnosticDetails record={advice.record} className="mt-1" />}
             </div>
             {advice.record && fixKindOf(advice.record) ? (
               <DiagnosticFix record={advice.record} className="h-6" />

@@ -1,3 +1,4 @@
+import {speakerQuery} from "@/lib/story/line-triggers";
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
 import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
 import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
@@ -699,9 +700,7 @@ export function updateDraft(changes: Partial<Draft>) {
 }
 
 /** What follows "@" while a line is still a speaker query, or null. */
-export function speakerQuery(text: string): string | null {
-  return text.startsWith("@") && !/\s/u.test(text) ? text.slice(1) : null;
-}
+export {speakerQuery};
 
 /** The speaker a narration line at `at` would be spoken by (an open speaker block above). */
 export function scopeSpeakerAt(at: number): string | null {
@@ -1556,9 +1555,14 @@ function insertRows(at: number, lines: readonly string[]): boolean {
   const nextBlocks = list.slice();
   nextBlocks.splice(at, 0, ...added);
   if (!write(nextBlocks)) return false;
-  const {focus, anchor, editing} = useEditor.getState();
+  const {focus, anchor, editing, draft} = useEditor.getState();
   const shift = (row: number) => (row >= at ? row + added.length : row);
-  useEditor.setState({focus: shift(focus), anchor: shift(anchor), editing: editing ? {...editing, index: shift(editing.index)} : null});
+  useEditor.setState({
+    focus: shift(focus), anchor: shift(anchor), editing: editing ? {...editing, index: shift(editing.index)} : null,
+    // A line still being written (not in the document yet) stays where it is in the text.
+    ...(draft ? {draft: {...draft, at: draft.at >= at ? draft.at + added.length : draft.at,
+      ...(draft.within ? {within: {...draft.within, index: shift(draft.within.index)}} : {})}} : {}),
+  });
   return true;
 }
 
@@ -1571,6 +1575,20 @@ function insertRows(at: number, lines: readonly string[]): boolean {
 export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean}): boolean {
   const plan = planVariable(blocks(), row, variable);
   return insertRows(plan.at, [plan.line]);
+}
+
+/**
+ * A text change and the declaration of the variable it uses, as one undo
+ * step ("新增變數" in the line editor's value and condition pickers): typing
+ * still waiting is written first as its own step, then `change` (which must
+ * write the line now), then the declaration.
+ */
+export function withNewVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean}, change: () => void): void {
+  flushEdits();
+  asOneStep(() => {
+    change();
+    createVariable(row, variable);
+  });
 }
 
 /** Creates a subroutine at the end of the scene ("新增副程式" in the call picker); inside asOneStep, after the [call] names it. */

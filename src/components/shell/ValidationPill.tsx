@@ -11,7 +11,7 @@ import {checkProject} from "@/lib/engine-missing";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
-import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {DiagnosticActions, DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {foldProblems} from "@/lib/project/problem-fold";
 import {useShipFailure} from "@/lib/ship/failure";
 import {useMemo, useState} from "react";
@@ -54,6 +54,7 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; o
           </span>
         </span>
       </button>
+      <DiagnosticDetails record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
       <DiagnosticFix record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
       <DiagnosticActions record={diagnostic} className="mb-1.5 ml-[1.875rem]" />
     </div>

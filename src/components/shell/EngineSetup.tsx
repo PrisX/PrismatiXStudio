@@ -5,6 +5,7 @@ import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {project as projectMessages} from "@/lib/i18n/messages/project";
 import {isTauri, pickFolder} from "@/lib/host/native";
+import {useQuestionTurn} from "@/lib/onboarding";
 import {readPreferences, writePreferences} from "@/lib/project-settings/preferences";
 import {SettingsUnreadableError} from "@/lib/settings";
 import {locateEngine, useEngineMissing} from "@/lib/engine-missing";
@@ -90,7 +91,9 @@ export function EngineDialog({open, onOpenChange, found, onSaved}: {open: boolea
 /** What Play, Check and Ship show when the open project has no engine to run. */
 export function EngineMissingDialog() {
   const t = useT(common);
-  const open = useEngineMissing((state) => state.open);
+  const wants = useEngineMissing((state) => state.open);
+  // In the launch queue (lib/onboarding.ts): never over another question or What's new.
+  const open = useQuestionTurn("engineMissing", wants) && wants;
   const setOpen = useEngineMissing((state) => state.setOpen);
   const [looking, setLooking] = useState(false);
 

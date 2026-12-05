@@ -40,7 +40,7 @@ export function WriteHint() {
   const flags = usePref("onboarding");
   const shown = prefsLoaded() && writeHintMode(flags) === "line";
   // After the tour and tutorial offers have been answered (lib/onboarding.ts).
-  const turn = usePromptTurn("writeHint", shown);
+  const turn = usePromptTurn("writeHint", shown, true);
   if (!turn) return null;
   const hint = (trigger: LineTrigger, label: string) => (
     <Tooltip>

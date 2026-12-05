@@ -10,7 +10,8 @@
 import type {StoryBlock} from "./model.ts";
 import {labelLine, subroutineAt, type LabelParam} from "./scope.ts";
 
-export type NewVariableType = "integer" | "string" | "boolean" | "list" | "table";
+/** 整數, 小數 (a default written with a decimal point is a number since engine bfd31802), 文字, 是／否, 清單, 表格. */
+export type NewVariableType = "integer" | "number" | "string" | "boolean" | "list" | "table";
 export type NameProblem = "empty" | "spaces" | "signs" | "digit" | "taken";
 
 const namePattern = /^[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_.\-]*$/u;
@@ -26,11 +27,26 @@ export function newNameProblem(typed: string, taken: ReadonlySet<string>): NameP
   return null;
 }
 
-/** The default written for a type, from what the author typed (empty: the type's own). */
+/** The type a typed first value asks for: a decimal point makes an integer a decimal (小數). */
+export function typeForValue(type: NewVariableType, typed: string): NewVariableType {
+  return type === "integer" && /^[-+]?\d*\.\d+$/u.test(typed.trim()) ? "number" : type;
+}
+
+/**
+ * The default written for a type, from what the author typed (empty: the
+ * type's own). A decimal is written with its point (`1.0`, `0.0`): the engine
+ * reads a default with a decimal point as a number, without one as an integer.
+ */
 export function defaultValue(type: NewVariableType, typed = ""): string {
   const value = typed.trim();
   switch (type) {
-    case "integer": return /^[-+]?\d+(?:\.\d+)?$/u.test(value) ? value.replace(/^\+/u, "") : "0";
+    case "integer": return /^[-+]?\d+$/u.test(value) ? value.replace(/^\+/u, "") : "0";
+    case "number": {
+      if (!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(value)) return "0.0";
+      const unsigned = value.replace(/^\+/u, "");
+      const written = unsigned.replace(/^(-?)\./u, (_whole, sign: string) => `${sign}0.`).replace(/\.$/u, ".0");
+      return written.includes(".") ? written : `${written}.0`;
+    }
     case "boolean": return value === "true" ? "true" : "false";
     case "list": return "[]";
     case "table": return "{}";

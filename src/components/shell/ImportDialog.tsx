@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
-import {ArrowRight, FolderOpen, Loader2} from "lucide-react";
+import {ArrowRight, ChevronRight, FolderOpen, Loader2} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {errorText, showError} from "@/components/studio/error-toast";
@@ -154,7 +154,7 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
             {grouped.map(({group, items}) => (
               <section key={group} className="space-y-1">
                 <h3 className="text-sm font-medium text-foreground">{t(`import.group.${group}`)} <span className="text-faint-foreground">{items.length}</span></h3>
-                {items.map((item, at) => <ReportRow key={at} item={item} where={item.source ? findImported(item.source, stories) : null} onOpen={(place) => void openAt(place)} />)}
+                {items.map((item, at) => <ReportRow key={at} item={item} where={item.source ? findImported(item.source, stories, item) : null} onOpen={(place) => void openAt(place)} />)}
               </section>
             ))}
           </div>
@@ -183,19 +183,31 @@ function ReportRow({item, where, onOpen}: {item: ReportItem; where: {path: strin
   const {reason, name} = reportReason(item);
   const why = t(`import.why.${reason}`, {name: name ?? ""});
   return (
-    <button
-      type="button"
-      disabled={!where}
-      title={item.what}
-      onClick={() => where && onOpen(where)}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-white/[0.05] disabled:cursor-default disabled:hover:bg-transparent"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-foreground">{item.preview ?? why}</span>
-        {item.preview && <span className="block truncate text-xs text-muted-foreground">{why}</span>}
-      </span>
-      {item.source && <span className="shrink-0 text-xs text-faint-foreground">{item.source}</span>}
-      <span className={cn("shrink-0 text-xs", where ? "text-blue" : "text-faint-foreground")}>{t(!where ? "import.noPlace" : where.sceneOnly ? "import.gotoScene" : "import.goto")}</span>
-    </button>
+    <div className="rounded-md hover:bg-white/[0.05]">
+      <button
+        type="button"
+        disabled={!where}
+        title={item.group === "untranslated" ? item.what : item.reason ?? item.what}
+        onClick={() => where && onOpen(where)}
+        className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm disabled:cursor-default"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-foreground">{item.preview ?? why}</span>
+          {item.preview && <span className="block truncate text-sm text-muted-foreground">{why}</span>}
+        </span>
+        {item.source && <span className="shrink-0 text-xs text-faint-foreground">{item.source}</span>}
+        <span className={cn("shrink-0 text-sm", where ? "text-blue" : "text-faint-foreground")}>{t(!where ? "import.noPlace" : where.sceneOnly ? "import.gotoScene" : "import.goto")}</span>
+      </button>
+      {/* The importer's own words (why it stays untranslated, what to do by hand), one click away. */}
+      {item.group === "untranslated" && item.reason && (
+        <details className="group px-2 pb-1.5 text-sm text-muted-foreground">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-foreground">
+            <ChevronRight className="size-3 transition-transform group-open:rotate-90" strokeWidth={1.75} />
+            {t("import.reason")}
+          </summary>
+          <p className="selectable mt-0.5 pl-4 text-sm leading-snug text-muted-foreground">{item.reason}</p>
+        </details>
+      )}
+    </div>
   );
 }

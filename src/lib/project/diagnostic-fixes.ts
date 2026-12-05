@@ -102,7 +102,10 @@ function commandLines(hint: string): string[] | null {
  * a subroutine, `[call shop item="sword"]` for an unquoted argument, `- C`
  * for an option whose `->` names no label, `- 雨` for a line an input method
  * started with `－`, `[set x = 1]` for full-width brackets, `- 行く -> shop`
- * for an arrow look-alike). Several lines are joined with "\n" (a list
+ * for an arrow look-alike, `[endchoice]` then the comment it had on the next
+ * line, `[endfor]` for the other loop's end, `*a_b` for a label with a
+ * space). Advice in parentheses after the line is left out. Several lines
+ * are joined with "\n" (a list
  * command with two values left over is one line per value). Null when the
  * hint is advice rather than a line, or holds a placeholder (`<condition>`).
  * `line` is the problem's line as written now.
@@ -113,11 +116,17 @@ export function hintLine(record: DiagnosticRecord, line: string): string | null 
   const indent = /^[ \t　]*/u.exec(line)![0];
   const written = line.trim();
   let fixed: string[] | null = null;
-  // An arrow look-alike: the line as meant, then advice in parentheses (quote the text if the arrow is part of it).
-  hint = hint.replace(/ {2,}\(quote the text if .+\)$/u, "");
+  // [endchoice] with a comment after it (bfd31802): the line alone, the comment on the next line.
+  const comment = record.code === "PXSTORY1241" ? /^(\[endchoice\]) {2,}\(put the comment on a line of its own: (;.*)\)$/u.exec(hint) : null;
+  // A loop closed with the other loop's end: "Close it with [endfor]".
+  const loopEnd = record.code === "PXSTORY1290" ? /^Close it with (\[end(?:while|for)\])$/u.exec(hint) : null;
+  // The line as meant, then advice in parentheses (quote the text if the arrow is part of it; what else to write).
+  hint = hint.replace(/ {2,}\((?:[^()]|\([^()]*\))+\)$/u, "");
   // An option missing its label: the hint offers both ways; the one that needs no label is the fix.
   const option = /^- .+? -> label, or (- .+?) \(without ->\)/u.exec(hint);
-  if (option) fixed = [option[1]!];
+  if (comment && /^\[endchoice\]/u.test(written)) fixed = [comment[1]!, comment[2]!];
+  else if (loopEnd && /^\[end(?:while|for)\]$/u.test(written)) fixed = [loopEnd[1]!];
+  else if (option) fixed = [option[1]!];
   // An option line as it should be written, for an option line (or one an input method started with another dash).
   else if (/^- \S/u.test(hint) && !hint.includes("<condition>") && dashes.test(written) &&
     (record.code === "PXSTORY1240" || record.code === "PXSTORY1294")) fixed = [hint];
@@ -125,7 +134,12 @@ export function hintLine(record: DiagnosticRecord, line: string): string | null 
   else if (wholeCommand.test(hint) && (written.startsWith("[") || written.startsWith("［"))) {
     const shown = written.replace(/［/gu, "[").replace(/］/gu, "]");
     // Only for the same kind of line, or a [local] that becomes a [var].
-    if (commandName(hint) === commandName(shown) || (commandName(shown) === "local" && commandName(hint) === "var")) fixed = [hint];
+    if (commandName(hint) === commandName(shown) || (commandName(shown) === "local" && commandName(hint) === "var") ||
+      // A line holding only [w]: [wait] waits for a click (PXSTORY1179).
+      (record.code === "PXSTORY1179" && commandName(shown) === "w" && hint === "[wait]")) fixed = [hint];
+  } else if (/^\*\S+$/u.test(hint) && written.startsWith("*") && record.code === "PXSTORY1010") {
+    // A label as it should be named (a space joined with _).
+    fixed = [hint];
   } else if (written.startsWith("[")) {
     // One line per value: `[list.add L "a"] [list.add L "b"]`.
     const lines = commandLines(hint);

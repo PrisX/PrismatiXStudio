@@ -11,7 +11,8 @@ import {canWaitAt, lineFlow, setExtend, setNoWait} from "@/lib/story/markup";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Section, Segmented} from "@/components/studio/primitives";
 import {InfoTip} from "@/components/studio/info-tip";
-import {commitText, refocusEditor, useEditor} from "./controller";
+import {commitText, refocusEditor, useEditor, withNewVariable} from "./controller";
+import {CreateVariableButton, type NewVariableSpec} from "./CreateInPicker";
 import {activeLineHandle, useActiveLine} from "./active-line";
 import {reachDetail} from "./ParamPicker";
 import {rowOf, variablesAt, type ReachVariable} from "./reach";
@@ -112,9 +113,23 @@ export function LinkForm({onApply}: {onApply(target: string): void}) {
 
 // Conditional text ----------------------------------------------------------------------------
 
-export function ConditionForm({row, onApply}: {row: number; onApply(condition: string, otherwise: string): void}) {
+/** The variable "新增變數" made in a picker, as the picker lists it until its declaration is written. */
+function reachOf(variable: NewVariableSpec): ReachVariable {
+  const type = variable.type === "list" || variable.type === "table" || variable.type === "boolean" || variable.type === "integer" ||
+    variable.type === "number" ? variable.type : "string";
+  return {name: variable.name, type, kind: variable.local ? "local" : "game"} as ReachVariable;
+}
+
+/**
+ * A condition for part of a line. "新增變數" picks a variable that does not
+ * exist yet: its declaration is written with the condition, as one undo step
+ * (`created` goes to onApply).
+ */
+export function ConditionForm({row, onApply}: {row: number; onApply(condition: string, otherwise: string, created?: NewVariableSpec): void}) {
   const t = useT(story);
-  const variables = useReach(row);
+  const [created, setCreated] = useState<NewVariableSpec | null>(null);
+  const reach = useReach(row);
+  const variables = useMemo(() => (created && !reach.some((item) => item.name === created.name) ? [...reach, reachOf(created)] : reach), [reach, created]);
   const [chosen, setChosen] = useState<ReachVariable | null>(null);
   const ops = conditionOps(chosen?.type);
   const [op, setOp] = useState<ConditionOp | null>(null);
@@ -134,11 +149,15 @@ export function ConditionForm({row, onApply}: {row: number; onApply(condition: s
       className="w-72 space-y-2 p-1"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onApply(written, otherwise);
+        if (ready) onApply(written, otherwise, created && chosen?.name === created.name ? created : undefined);
       }}
     >
       <p className="px-1 text-sm text-muted-foreground">{t("markup.condWhen")}</p>
       <VariableList variables={variables} value={chosen?.name} onPick={setChosen} empty={t("markup.condNoVariables")} />
+      <CreateVariableButton label allowed={["integer", "number", "boolean", "string", "list"]} onCreate={(variable) => {
+        setCreated(variable);
+        setChosen(reachOf(variable));
+      }} />
       {chosen && (
         <div className="flex flex-wrap items-center gap-1">
           {ops.map((item) => (
@@ -174,7 +193,8 @@ export function ConditionForm({row, onApply}: {row: number; onApply(condition: s
 
 type ValueMode = "variable" | "count" | "calc";
 
-export function ValueForm({row, onInsert}: {row: number; onInsert(mark: string): void}) {
+/** A `{…}` value for the line. "新增變數" inserts a new variable's value; its declaration goes with it (`created`), one undo step. */
+export function ValueForm({row, onInsert}: {row: number; onInsert(mark: string, created?: NewVariableSpec): void}) {
   const t = useT(story);
   const variables = useReach(row);
   const [mode, setMode] = useState<ValueMode>("variable");
@@ -196,7 +216,10 @@ export function ValueForm({row, onInsert}: {row: number; onInsert(mark: string):
         options={(["variable", "count", "calc"] as const).map((item) => ({value: item, label: t(`markup.value.${item}` as StoryKey)}))}
       />
       {mode === "variable" && (
-        <VariableList variables={plain.concat(lists)} onPick={(variable) => onInsert(valueMark({kind: "variable", name: variable.name}, known))} empty={t("inspector.noVariables")} />
+        <>
+          <VariableList variables={plain.concat(lists)} onPick={(variable) => onInsert(valueMark({kind: "variable", name: variable.name}, known))} empty={t("inspector.noVariables")} />
+          <CreateVariableButton label onCreate={(variable) => onInsert(valueMark({kind: "variable", name: variable.name}, new Set([...known, variable.name])), variable)} />
+        </>
       )}
       {mode === "count" && (
         lists.length === 0 ? <p className="px-1 py-1 text-sm text-faint-foreground">{t("markup.value.noLists")}</p> : (
@@ -356,12 +379,15 @@ export function InlineSection({index, sub, text}: {index: number; sub?: number; 
             <PopoverContent data-story-keep="" align="end" className="glass-strong w-auto border-white/10 p-1.5" onCloseAutoFocus={(event) => event.preventDefault()}>
               <ValueForm
                 row={rowOf()}
-                onInsert={(mark) => {
+                onInsert={(mark, created) => {
                   setValueOpen(false);
-                  rewrite((state) => {
+                  const insert = () => rewrite((state) => {
                     const done = insertMark(state.text, state.end, mark);
                     return {text: done.text, start: done.caret, end: done.caret};
                   });
+                  // A new variable: the line and its declaration, one undo step.
+                  if (created) withNewVariable(index, created, insert);
+                  else insert();
                 }}
               />
             </PopoverContent>

@@ -1,17 +1,18 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  AlertTriangle, CheckCircle2, CircleDashed, CircleSlash, CircleX, File, FolderOpen, Info, Loader2, Terminal,
+  AlertTriangle, CheckCircle2, ChevronRight, CircleDashed, CircleSlash, CircleX, File, FolderOpen, Info, Loader2, Terminal,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
+import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {pickFiles, pickFolder} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
 import type {TaskLine, TaskProgress, TaskStatus} from "@/lib/ship/tasks";
 import {revealDiagnostic} from "@/components/shell/ValidationPill";
-import {DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {inputClass} from "@/components/studio/fields";
 import {IconButton} from "@/components/studio/primitives";
 
@@ -59,6 +60,7 @@ export function DiagnosticRow({record, compact}: {record: CliRecord; compact?: b
           {location && <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">{location}</span>}
         </span>
       </button>
+      {!compact && <DiagnosticDetails record={record} className="mb-1.5 ml-[1.875rem]" />}
       {!compact && <DiagnosticFix record={record} className="mb-1.5 ml-[1.875rem]" />}
     </div>
   );
@@ -77,6 +79,20 @@ function summarise(record: Record<string, unknown>): string {
     .join("  ");
 }
 
+/** A log record's details, one click away (a log stays one line per record by default). */
+export function LogDetails({text}: {text: string}) {
+  const t = useT(common);
+  return (
+    <details className="group">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 text-muted-foreground select-none hover:text-foreground">
+        <ChevronRight className="size-3 transition-transform group-open:rotate-90" strokeWidth={1.75} />
+        {t("diag.details")}
+      </summary>
+      <span className="selectable block break-words whitespace-pre-wrap text-faint-foreground">{text}</span>
+    </details>
+  );
+}
+
 function LogRow({line}: {line: TaskLine}) {
   const record = line.record;
   if (line.stream === "studio") return <div className="px-3 pt-1.5 pb-0.5 font-mono text-xs text-foreground">{line.text}</div>;
@@ -89,7 +105,9 @@ function LogRow({line}: {line: TaskLine}) {
           <span className={record.severity === "error" ? "text-danger" : "text-warning"}>{record.code}</span>{" "}
           <span className="selectable text-foreground">{record.message}</span>{" "}
           {location && <button type="button" onClick={() => revealRecord(record)} className="text-blue/90 hover:underline">{location}</button>}
-          {typeof (record.hint ?? record.details) === "string" && <span className="selectable block text-faint-foreground">{String(record.hint ?? record.details)}</span>}
+          {/* What to do on its own line; the engine's details one click away (a log row is the engine's own words). */}
+          {typeof record.hint === "string" && record.hint.trim() !== "" && <span className="selectable block text-muted-foreground">{record.hint}</span>}
+          {typeof record.details === "string" && record.details.trim() !== "" && <LogDetails text={record.details} />}
         </span>
       </div>
     );

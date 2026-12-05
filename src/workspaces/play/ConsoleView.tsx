@@ -7,6 +7,7 @@ import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {usePlay, type PlayLine} from "@/lib/play";
 import {openLocation} from "./links";
+import {LogDetails} from "@/workspaces/ship/parts";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
 import {Picker} from "@/components/studio/fields";
 import {OverflowItem, OverflowMenu, useToolbarFits} from "@/components/studio/toolbar-overflow";
@@ -56,7 +57,8 @@ function Row({entry}: {entry: PlayLine}) {
             </button>
           )}
         </div>
-        {entry.detail && <p className="selectable mt-0.5 break-words whitespace-pre-wrap text-faint-foreground">{entry.detail}</p>}
+        {entry.detail && <p className="selectable mt-0.5 break-words whitespace-pre-wrap text-muted-foreground">{entry.detail}</p>}
+        {entry.details && <LogDetails text={entry.details} />}
       </div>
     </div>
   );
@@ -82,7 +84,7 @@ export function ConsoleView() {
       if (filter === "cli" && entry.source === "host") return false;
       if (filter === "host" && entry.source !== "host") return false;
       if (!lowered) return true;
-      return `${entry.code ?? ""} ${entry.message} ${entry.file ?? ""} ${entry.detail ?? ""}`.toLowerCase().includes(lowered);
+      return `${entry.code ?? ""} ${entry.message} ${entry.file ?? ""} ${entry.detail ?? ""} ${entry.details ?? ""}`.toLowerCase().includes(lowered);
     });
   }, [log, query, filter]);
 

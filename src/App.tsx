@@ -12,7 +12,7 @@ import {help} from "@/lib/i18n/messages/help";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
-import {usePromptTurn} from "@/lib/onboarding";
+import {promptHidden, promptShown, usePromptTurn} from "@/lib/onboarding";
 import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
 import {uiScaleCommands} from "@/lib/ui-scale";
 import {useNav} from "@/lib/nav";
@@ -85,9 +85,18 @@ function AppCommands() {
   const tourTurn = usePromptTurn("tour", offerTour && root !== null);
   useEffect(() => {
     if (!tourTurn) return;
-    const done = () => setOfferTour(false);
-    const timer = setTimeout(() => {
+    // Answered or closed by the author: offered for good. Stepping aside for a question (the
+    // engine question, a recovery) is neither: it hides and comes back once that is answered.
+    let stepping = false;
+    let shown = false;
+    const done = () => {
+      if (stepping) return;
       markTourOffered();
+      setOfferTour(false);
+    };
+    const timer = setTimeout(() => {
+      shown = true;
+      promptShown("tour");
       toast(th("tour.offer"), {
         id: "tour-offer",
         description: th("tour.offer.body"),
@@ -100,7 +109,13 @@ function AppCommands() {
         }},
       });
     }, 1200);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (!shown) return;
+      stepping = true;
+      toast.dismiss("tour-offer");
+      promptHidden("tour");
+    };
   }, [tourTurn, th]);
   useRegisterCommands(() => [
     {id: "help.howto", title: ta("howto.menu"), icon: Lightbulb, keywords: "help how 說明 怎麼 教學 幫助", group: t("palette.group.general"),
@@ -209,7 +224,11 @@ function WorkspaceTiers() {
   const noticeTurn = usePromptTurn("modeNotice", notice);
   useEffect(() => {
     if (!noticeTurn) return;
-    const done = () => setNotice(false);
+    let stepping = false;
+    const done = () => {
+      if (!stepping) setNotice(false);
+    };
+    promptShown("modeNotice");
     const keys = `${shortcutKeys("mod+1").join("+")}…5`;
     toast(t("mode.notice"), {
       id: "mode-notice",
@@ -222,6 +241,12 @@ function WorkspaceTiers() {
         useHelp.getState().setCheatsheetOpen(true);
       }},
     });
+    // A question that needs an answer first: the notice steps aside and shows again after it.
+    return () => {
+      stepping = true;
+      toast.dismiss("mode-notice");
+      promptHidden("modeNotice");
+    };
   }, [noticeTurn, t]);
   useEffect(() => {
     if (!offersFull(active, mode)) return;

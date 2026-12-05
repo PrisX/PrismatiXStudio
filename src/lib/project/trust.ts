@@ -142,7 +142,8 @@ export async function loadWithCode<T>(root: string, load: () => Promise<T>): Pro
 
 // The second question (which engine a trusted project with its own uses),
 // and the action that asked for trust, to continue once it is given.
-export const useTrustUi = create<{engineQuestion: string | null}>(() => ({engineQuestion: null}));
+// `trusting`: trust was given and is being written; the engine question may follow (first-run prompts wait).
+export const useTrustUi = create<{engineQuestion: string | null; trusting: boolean}>(() => ({engineQuestion: null, trusting: false}));
 let pending: {root: string; run: () => void} | null = null;
 
 function continuePending(root: string) {
@@ -175,15 +176,21 @@ async function afterTrustChange(root: string) {
  * action that asked for trust continues after that.
  */
 export async function trustProject(root: string, engine?: ProjectEngine): Promise<void> {
-  const info = await bridgeProject.trustState(root);
-  if (!info.identity) throw new Error(`${root} cannot be trusted: the folder was not found, or its disk keeps no creation time`);
-  await updateSettings((settings) => withTrusted(settings, entryFor(root, info.identity!, engine ?? "bundled")));
-  await afterTrustChange(root);
-  if (!engine && info.ownCli && useProject.getState().root === root) {
-    useTrustUi.setState({engineQuestion: root});
-    return;
+  useTrustUi.setState({trusting: true});
+  try {
+    const info = await bridgeProject.trustState(root);
+    if (!info.identity) throw new Error(`${root} cannot be trusted: the folder was not found, or its disk keeps no creation time`);
+    await updateSettings((settings) => withTrusted(settings, entryFor(root, info.identity!, engine ?? "bundled")));
+    await afterTrustChange(root);
+    if (!engine && info.ownCli && useProject.getState().root === root) {
+      // Set before `trusting` clears: no first-run prompt slips into the gap before the engine question.
+      useTrustUi.setState({engineQuestion: root});
+      return;
+    }
+    continuePending(root);
+  } finally {
+    useTrustUi.setState({trusting: false});
   }
-  continuePending(root);
 }
 
 /** Which engine a trusted project runs with; the action that asked for trust then continues. */

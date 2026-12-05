@@ -8,7 +8,7 @@ import {app, shell} from "@/lib/host/bridge";
 import {isTauri} from "@/lib/host/native";
 import {updateSettings} from "@/lib/settings";
 import {useNav} from "@/lib/nav";
-import {usePromptTurn} from "@/lib/onboarding";
+import {finishPrompt, promptShown, usePromptTurn} from "@/lib/onboarding";
 import {useProject} from "@/lib/project/store";
 import {currentWork, useUpdate} from "@/lib/update/store";
 import {highlightsFor, whatsNewOnStart} from "@/lib/update/whats-new";
@@ -90,6 +90,8 @@ export function WhatsNew() {
       // Quiet for two looks in a row, so it does not land right as something opens.
       if (quietPolls >= 2) {
         clearInterval(timer);
+        // On screen: it keeps its turn while open (its own dialog does not hide it).
+        promptShown("whatsNew");
         openWhatsNew();
       }
     }, idlePollMs);
@@ -110,6 +112,7 @@ function WhatsNewDialog({onClosed}: {onClosed(): void}) {
   const notesPage = support?.notesPage ?? null;
   const close = () => {
     useWhatsNew.setState({open: false});
+    finishPrompt("whatsNew");
     onClosed();
   };
 

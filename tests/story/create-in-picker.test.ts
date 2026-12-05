@@ -76,3 +76,24 @@ test("a new subroutine at the scene's end, after an [end] when the scene would r
   assert.deepEqual(ended.lines, ["", "*x", "[return]"], "no second [end]");
   if (sdk) assert.deepEqual(errors(insert(source, plan.at, plan.lines)), []);
 });
+
+test("a decimal (小數) is written with its point, so the engine reads a number; a point typed for an integer makes it a decimal", async () => {
+  const {typeForValue} = await import("../../src/lib/story/create-in-picker.ts");
+  assert.equal(defaultValue("number"), "0.0");
+  assert.equal(defaultValue("number", "1"), "1.0");
+  assert.equal(defaultValue("number", "1.0"), "1.0");
+  assert.equal(defaultValue("number", ".5"), "0.5");
+  assert.equal(defaultValue("number", "-2."), "-2.0");
+  assert.equal(defaultValue("integer", "1.5"), "0", "an integer never writes a point");
+  assert.equal(typeForValue("integer", "1.0"), "number");
+  assert.equal(typeForValue("integer", "3"), "integer");
+  assert.equal(typeForValue("string", "1.0"), "string");
+  const blocks = parseStoryText("[var 好感度=0]\n開場。\n").blocks;
+  assert.equal(planVariable(blocks, 1, {name: "速度", type: "number", value: "1"}).line, "[var 速度=1.0]");
+  // [var x=1.0], a parameter rate=0.0 and [local] keep their text through the editor's model.
+  for (const source of ["[var x=1.0]\n", "*計算 rate=0.0\n[local r=0.0]\n[return]\n"]) {
+    const model = parseStoryText(source);
+    assert.equal(model.blocks.flatMap((block) => block.lines).join("\n") + "\n", source);
+  }
+  if (sdk) assert.deepEqual(errors("[var 速度=1.0]\n[set 速度 = 速度 + 0.5]\n"), [], "a decimal default takes fractions (engine bfd31802)");
+});

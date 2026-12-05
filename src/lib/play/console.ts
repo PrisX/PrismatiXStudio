@@ -20,8 +20,10 @@ export interface ConsoleEntry {
   file?: string;
   line?: number;
   column?: number;
-  /** Indented hint lines that followed a diagnostic. */
+  /** What to do: a record's hint, or the indented hint lines that followed a diagnostic. */
   detail?: string;
+  /** A record's details: shown one click away (every record has a hint since engine bfd31802). */
+  details?: string;
 }
 
 let counter = 0;
@@ -76,7 +78,8 @@ export function parseConsoleLine(text: string, stream: ConsoleEntry["stream"], a
         file: span?.path ?? (typeof record.path === "string" ? record.path : undefined),
         line: span?.start?.line,
         column: span?.start?.column,
-        detail: typeof record.hint === "string" ? record.hint : typeof record.details === "string" ? record.details : undefined,
+        detail: typeof record.hint === "string" && record.hint.trim() !== "" ? record.hint : undefined,
+        details: typeof record.details === "string" && record.details.trim() !== "" ? record.details : undefined,
       };
     } catch {
       // Not a record after all; show the text.

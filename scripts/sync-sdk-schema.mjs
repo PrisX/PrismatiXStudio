@@ -5,7 +5,10 @@
 //     (@prismatix/authoring-sdk/story-syntax), its built JavaScript and type
 //     declarations, which the Studio's Story model is built on; and the
 //     binary Runtime IR and source map codec (runtime-binary), which the
-//     engine view reads compiled games with.
+//     engine view reads compiled games with; and the diagnostic hint
+//     catalogue (diagnostic-hints), so the Studio can tell an engine's
+//     fallback hint from one written for the line and keep made-up names
+//     out of what it shows.
 //
 //   node scripts/sync-sdk-schema.mjs [--engine <PrismatiXEngine root>] [--check]
 //   (pnpm sync:sdk)
@@ -63,7 +66,7 @@ const generated = {
 };
 
 /** The modules the Studio vendors; each comes with every file it imports. */
-const vendoredEntries = ["story-syntax.js", "runtime-binary.js"];
+const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js"];
 
 /**
  * A declaration file's type-only imports of SDK files that are not vendored

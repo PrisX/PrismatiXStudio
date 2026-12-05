@@ -534,7 +534,7 @@ export function TutorialOffer({chip = false}: {chip?: boolean} = {}) {
   const [busy, setBusy] = useState(false);
   // Waits for earlier first-run prompts (lib/onboarding.ts). Starting the
   // tutorial (here, from Help or the palette) also answers it.
-  const turn = usePromptTurn("storyTutorial", !hidden && !open && !tutorialOffered());
+  const turn = usePromptTurn("storyTutorial", !hidden && !open && !tutorialOffered(), true);
   if (!turn) return null;
   if (chip) {
     return (

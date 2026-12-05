@@ -1,5 +1,5 @@
 import {memo, useContext, type ReactNode} from "react";
-import {ArrowRightToLine, CornerDownLeft, FastForward, Gauge, GitBranch, Hourglass, MousePointerClick, Zap} from "lucide-react";
+import {ArrowRightToLine, CornerDownLeft, FastForward, Gauge, GitBranch, Hash, Hourglass, MousePointerClick, Sigma, Zap} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {cn} from "@/lib/utils";
@@ -138,8 +138,19 @@ export function MarkupOverlay({text}: {text: string}) {
       {tokenizeMarkup(text).map((token, index) => {
         if (token.type === "text") return <span key={index}>{token.raw}</span>;
         if (token.type === "var") {
+          // A value shows as its mark while the line is written too ({好感度} as 好感度, {count(清單)} as 清單 with a
+          // count sign): the braces keep their width under the textarea (the caret stays aligned) and are not drawn.
           const problem = marks.find((mark) => mark.text === token.raw)?.diagnostic;
-          return <span key={index} className={cn("text-cat-system", problem && squiggleClass(problem.severity))}>{token.raw}</span>;
+          const count = /^count\((.+)\)$/u.exec(token.name);
+          const plain = /^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(token.name);
+          return (
+            <span key={index} data-mark="value" className={cn("relative text-transparent", problem && squiggleClass(problem.severity))}>
+              {token.raw}
+              <span className="absolute inset-y-[0.2em] inset-x-[0.05em] flex items-center justify-center gap-[0.15em] overflow-hidden rounded-[4px] bg-cat-system/[0.14] text-[0.85em] whitespace-nowrap text-cat-system ring-1 ring-cat-system/35">
+                {count ? <><Hash className="size-[0.8em] shrink-0" strokeWidth={2.25} />{count[1]}</> : plain ? token.name : <><Sigma className="size-[0.8em] shrink-0" strokeWidth={2.25} /><span className="truncate">{token.name}</span></>}
+              </span>
+            </span>
+          );
         }
         if (token.type === "unknown") return <span key={index} className="text-danger/80">{token.raw}</span>;
         if (token.type === "escape") return <span key={index} className="text-foreground/60">{token.raw}</span>;

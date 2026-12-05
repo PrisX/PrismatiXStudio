@@ -6,9 +6,9 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Button} from "@/components/ui/button";
 import {Segmented} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
-import {newNameProblem, type NewVariableType} from "@/lib/story/create-in-picker";
+import {newNameProblem, typeForValue, type NewVariableType} from "@/lib/story/create-in-picker";
 import {subroutineAt} from "@/lib/story/scope";
-import {asOneStep, createSubroutine, createVariable, doc} from "./controller";
+import {asOneStep, createSubroutine, createVariable, doc, flushEdits} from "./controller";
 import {useProjectScan} from "./scan";
 import {rowOf, variablesAt} from "./reach";
 
@@ -18,7 +18,7 @@ import {rowOf, variablesAt} from "./reach";
 // undo step (controller.ts asOneStep). Names in any language; a name already
 // in reach is refused.
 
-const types: NewVariableType[] = ["integer", "string", "boolean", "list", "table"];
+const types: NewVariableType[] = ["integer", "number", "string", "boolean", "list", "table"];
 const inputClass = "h-7 w-full min-w-0 rounded-md border border-edge-strong bg-transparent px-2 text-sm text-foreground outline-none focus-visible:border-blue";
 
 function NameInput({value, onChange, problem, label, autoFocus}: {value: string; onChange(value: string): void; problem: string | null; label: string; autoFocus?: boolean}) {
@@ -36,8 +36,27 @@ function useProblemText() {
   return (problem: ReturnType<typeof newNameProblem>, typed: string) => (problem && typed.trim() !== "" ? t(`create.problem.${problem}`) : null);
 }
 
-/** "新增變數": the field `onUse` sets takes the new variable's name. */
-export function CreateVariableButton({onUse, allowed}: {onUse(name: string): void; allowed?: readonly NewVariableType[]}) {
+/** A variable to declare: what "新增變數" collected. */
+export interface NewVariableSpec {
+  name: string;
+  type: NewVariableType;
+  value: string;
+  local: boolean;
+}
+
+/**
+ * "新增變數": the field `onUse` sets takes the new variable's name (one undo
+ * step with the declaration). With `onCreate` the caller writes both itself
+ * (the line editor's value and condition pickers: the text change and the
+ * declaration as one undo step, lib/story controller withNewVariable).
+ * `label`: a full-width button with its words, for a picker's list.
+ */
+export function CreateVariableButton({onUse, onCreate, allowed, label}: {
+  onUse?(name: string): void;
+  onCreate?(variable: NewVariableSpec): void;
+  allowed?: readonly NewVariableType[];
+  label?: boolean;
+}) {
   const t = useT(story);
   const scan = useProjectScan(true);
   const problemText = useProblemText();
@@ -53,10 +72,15 @@ export function CreateVariableButton({onUse, allowed}: {onUse(name: string): voi
   const create = () => {
     if (problem) return;
     const chosen = name.trim();
-    asOneStep(() => {
-      onUse(chosen);
-      createVariable(rowOf(), {name: chosen, type, value, local: inSubroutine && local});
-    });
+    if (onCreate) onCreate({name: chosen, type, value, local: inSubroutine && local});
+    else {
+      // Typing still waiting to be written is its own step, not part of this one.
+      flushEdits();
+      asOneStep(() => {
+        onUse?.(chosen);
+        createVariable(rowOf(), {name: chosen, type, value, local: inSubroutine && local});
+      });
+    }
     setOpen(false);
     setName("");
     setValue("");
@@ -64,20 +88,32 @@ export function CreateVariableButton({onUse, allowed}: {onUse(name: string): voi
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={t("create.variable")} title={t("create.variable")}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
-          <Plus className="size-3.5" />
-        </button>
+        {label ? (
+          <button type="button" className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-white/[0.08] hover:text-foreground">
+            <Plus className="size-3.5 shrink-0" />{t("create.variable")}
+          </button>
+        ) : (
+          <button type="button" aria-label={t("create.variable")} title={t("create.variable")}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
+            <Plus className="size-3.5" />
+          </button>
+        )}
       </PopoverTrigger>
-      <PopoverContent className="w-72 space-y-2 p-3" onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && (event.preventDefault(), create())}>
+      {/* Inside the line editor's pickers: a click here keeps the line being edited and its picker open. */}
+      <PopoverContent data-story-keep="" data-floating-child="" className="w-80 space-y-2 p-3" onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && (event.preventDefault(), create())}>
         <p className="text-sm font-medium text-foreground">{t("create.variable")}</p>
         <NameInput value={name} onChange={setName} problem={problemText(problem, name)} label={t("create.name")} autoFocus />
         <Segmented size="xs" value={type} onChange={(next) => setType(next as NewVariableType)} className="w-full"
           options={(allowed ?? types).map((item) => ({value: item, label: valueLabel(t, item)}))} />
-        {(type === "integer" || type === "string" || type === "boolean") && (
+        {(type === "integer" || type === "number" || type === "string" || type === "boolean") && (
           type === "boolean"
             ? <Segmented size="xs" value={value === "true" ? "true" : "false"} onChange={setValue} className="w-full" options={[{value: "false", label: valueLabel(t, "false")}, {value: "true", label: valueLabel(t, "true")}]} />
-            : <input aria-label={t("create.default")} placeholder={t("create.default")} value={value} onChange={(event) => setValue(event.target.value)} className={inputClass} />
+            : <input aria-label={t("create.default")} placeholder={type === "number" ? "0.0" : type === "integer" ? "0" : t("create.default")} value={value}
+              onChange={(event) => {
+                // A decimal point makes it a decimal (小數): the engine reads 1.0 as a number, 1 as an integer.
+                setValue(event.target.value);
+                setType((current) => typeForValue(current, event.target.value));
+              }} className={inputClass} />
         )}
         {inSubroutine && (
           <label className="flex items-center gap-2 text-sm text-muted-foreground">

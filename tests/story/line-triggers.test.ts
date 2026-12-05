@@ -134,3 +134,15 @@ test("Ctrl+Shift+Space and Ctrl+Shift+2 open the lists whatever the input method
   assert.equal(shortcutTrigger({code: "Digit2", mod: true, shiftKey: false, altKey: false}), null);
   assert.equal(shortcutTrigger({code: "Space", mod: true, shiftKey: true, altKey: true}), null);
 });
+
+test("the speaker list keeps searching after @ and a space (@ 湊), and closes once the name is followed by text", async () => {
+  const {speakerQuery} = await import("../../src/lib/story/line-triggers.ts");
+  assert.equal(speakerQuery("@"), "");
+  assert.equal(speakerQuery("@ "), "", "a space right after @: still the list");
+  assert.equal(speakerQuery("@ 湊"), "湊");
+  assert.equal(speakerQuery("@　湊"), "湊", "a full-width space too");
+  assert.equal(speakerQuery("@湊"), "湊");
+  assert.equal(speakerQuery("@湊 "), null, "after the name: the line's text");
+  assert.equal(speakerQuery("@ 湊 こんにちは"), null);
+  assert.equal(speakerQuery("湊"), null);
+});

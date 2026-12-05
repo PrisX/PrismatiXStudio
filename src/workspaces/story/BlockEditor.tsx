@@ -44,7 +44,7 @@ import {
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
-import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
+import {DiagnosticActions, DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {
   bindDoc, canMoveToOption, characterResolver, copySelection, moveSelectionToOption, formatScene, hiddenRows, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
   pasteFromClipboard, pasteText, placeOpenedScene, redo, rememberPlace, revealLine, rightIsShown, scopeSpeakerAt, selectionText, setMode,
@@ -792,6 +792,7 @@ function ProblemList({problems}: {problems: Diagnostic[]}) {
                   <span className="text-meta text-faint-foreground">{t("inspector.line", {line: problem.line ?? 0})}</span>
                 </span>
               </button>
+              <DiagnosticDetails record={problem} className="mb-1.5 ml-[1.75rem]" />
               <DiagnosticFix record={problem} className="mb-1.5 ml-[1.75rem]" />
               <DiagnosticActions record={problem} className="mb-1.5 ml-[1.75rem]" />
             </div>

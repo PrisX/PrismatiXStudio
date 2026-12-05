@@ -1,5 +1,6 @@
 import {translate, type Locale} from "@/lib/i18n";
 import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
+import {diagnosticHints} from "../story/sdk/diagnostic-hints.js";
 
 // The problems a beginner meets, in the author's language. The engine writes
 // its diagnostics in English: a message, often a hint, and a code. For the
@@ -7,10 +8,15 @@ import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
 // suggestion, paths, the fix command) out of the engine's text and puts them
 // into its own wording (messages/diagnostics.ts), in both languages.
 //
-// It degrades to the engine's own text: an unknown code, a message whose
-// shape is not one of the known ones, or a hint that is not, shows exactly
-// what the engine wrote. A rule never guesses at half a record, so a problem
-// never reads half in one language and half in the other.
+// It degrades to the engine's own text: an unknown code, or a message whose
+// shape is not one of the known ones, shows exactly what the engine wrote.
+// Since engine bfd31802 every diagnostic carries a hint: its own (written for
+// the line, often the corrected line itself), else the code's catalogue hint
+// (@prismatix/authoring-sdk/diagnostic-hints). The catalogue's hint is worded
+// here per code; an own hint of a shape the Studio does not know keeps the
+// Studio's message, and the engine's hint is shown as it is in English and
+// stays one click away (Details) in Chinese, so a problem never reads half in
+// one language and half in the other.
 
 type Key = keyof typeof table.zh;
 type Values = Record<string, string | number>;
@@ -24,17 +30,23 @@ export interface DiagnosticRecord {
   details?: unknown;
 }
 
-/** The wording of a problem: message, hint (absent: none), and details (null: hide the engine's). */
+/**
+ * The wording of a problem: message, hint (absent: none), and details (null:
+ * hide the engine's). `engineHint`: the engine's own hint was not worded (its
+ * shape is new to the Studio); the caller shows it where the language allows.
+ */
 export interface Worded {
   message: string;
   hint?: string;
   details?: null;
+  engineHint?: true;
 }
 
 interface Wording {
   message: Part;
   hint?: Part | null;
   hideDetails?: boolean;
+  engineHint?: true;
 }
 
 /** A hint shape: a pattern over the engine's hint and the Studio's wording of it. */
@@ -42,18 +54,77 @@ type HintShape = readonly [RegExp, (match: RegExpExecArray) => Part];
 
 const unmatched = Symbol("unmatched");
 
+/** Whether the record's hint is its code's catalogue hint (nothing written for this line). */
+export function isCatalogueHint(record: DiagnosticRecord): boolean {
+  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  return hint !== "" && record.code !== undefined && (diagnosticHints as Record<string, string | undefined>)[record.code]?.trim() === hint;
+}
+
+/**
+ * The Studio's words for each catalogue hint it shows (lib/i18n/messages/
+ * diagnostics.ts): no command lines, no file names of the engine. A code
+ * missing here shows no hint in Chinese (its English text stays in Details).
+ */
+const catalogueWording: Record<string, Key> = {
+  PXSTORY1102: "catalogue.character", PXSTORY1113: "catalogue.character", PXSTORY1130: "catalogue.character",
+  PXSTORY1114: "catalogue.expression", PXSTORY1117: "catalogue.choiceTarget", PXSTORY1118: "catalogue.jumpTarget",
+  PXSTORY1119: "catalogue.callTarget", PXSTORY1101: "label.duplicateHint", PXSTORY1304: "catalogue.scene",
+  PXSTORY1305: "catalogue.sceneLabel", PXSTORY1199: "catalogue.command", PXSTORY1017: "catalogue.argument",
+  PXSTORY1016: "catalogue.argumentTwice", PXSTORY1122: "catalogue.declare", PXSTORY1133: "catalogue.condition",
+  PXBUILD1044: "catalogue.missingPicture", PXSTORY1160: "catalogue.picture", PXSTORY1161: "asset.ambiguousHint",
+  PXSTORY1405: "ids.reviewHint", PXSTORY1408: "ids.reviewHint", PXSTORY1409: "ids.reviewHint", PXSTORY1413: "ids.reviewHint",
+  PXSTORY1415: "ids.reviewHint", PXSTORY1414: "ids.rewriteFirstHint", PXSTORY1416: "catalogue.insertedTwin",
+  PXSTORY1417: "ids.movesOutOfStepHint", PXSTORY1012: "catalogue.closingBracket", PXSTORY1013: "catalogue.closingQuote",
+  PXSTORY1240: "catalogue.option", PXSTORY1336: "body.labelHint", PXSTORY1337: "body.outsideHint", PXSTORY1326: "sub.localOutsideHint",
+  PXSTORY1324: "sub.jumpIntoHint", PXSTORY1256: "name.lookAlikeHint", PXSTORY1179: "catalogue.onlyW", PXSTORY1189: "catalogue.closeTag",
+  PXSTORY1197: "catalogue.optionTag", PXSTORY1257: "sub.argumentTextHint", PXSTORY1312: "catalogue.loopResult",
+  PXSTORY1325: "sub.returnOutsideHint", PXSTORY1241: "catalogue.endchoice", PXSTORY1294: "syntax.fullWidthHint",
+  PXSTORY1310: "catalogue.list", PXSTORY1242: "syntax.choiceEmptyHint", PXSTORY1110: "catalogue.bg", PXSTORY1112: "catalogue.show",
+  PXSTORY1120: "catalogue.wait", PXSTORY1121: "syntax.requires.setHint", PXSTORY1420: "catalogue.input", PXSTORY1421: "catalogue.inputMax",
+  PXSTORY1010: "catalogue.label", PXSTORY1116: "catalogue.choiceLine", PXSTORY1180: "catalogue.notTag", PXSTORY1182: "catalogue.closeTag",
+  PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData",
+  PXBUILD1106: "catalogue.uiNames", PXBUILD1141: "catalogue.neverSet", PXBUILD1140: "asset.unusedHint",
+  PXSTORY1290: "catalogue.loops", PXSTORY1292: "catalogue.loopOnly", PXSTORY1253: "catalogue.declare",
+};
+
+/** Own hints (written for the line) whose shape is the same on every line of a code. */
+const codeHints: Record<string, readonly HintShape[]> = {
+  PXSTORY1013: [[/^Close the quote: (\[.+\])$/u, (m) => ["hint.writeAs", {line: m[1]!}]]],
+  PXSTORY1420: [[/^\[input var=/u, () => ["catalogue.input"]]],
+  PXSTORY1189: [[/^Close it on the same line: /u, () => ["catalogue.closeTag"]]],
+  PXSTORY1197: [[/^An option's text takes /u, () => ["catalogue.optionTag"]]],
+  PXSTORY1182: [[/^Close it with its \[\/name\] tag/u, () => ["markup.closeOrLeaveHint"]]],
+  PXSTORY1181: [[/^\[size=\d+%?\] or /u, () => ["catalogue.sizeColor"]]],
+  PXSTORY1184: [[/^Put the tag around \[ruby=/u, () => ["catalogue.ruby"]]],
+};
+
+/** The Studio's own words for the code's catalogue hint, if it has some. */
+const catalogueHint = (record: DiagnosticRecord): Part | undefined => {
+  const key = record.code ? catalogueWording[record.code] : undefined;
+  return key ? [key] : undefined;
+};
+
+/** A hint that is one corrected Story line (advice in parentheses after it is left out): "改成 …". */
+const correctedLine = /^((?:\[[^\]]+\]|\*\S+|- \S.*?|@\S.*?))(?: {2,}\(.+\))?$/u;
+
 /**
  * The Studio's wording of the record's hint: one of `shapes`; `absent` when
- * the record has none (undefined: no hint). `unmatched` when the record has a
- * hint of another shape: the rule then gives way to the engine's text.
+ * the record has none or only its catalogue hint (then the catalogue's
+ * wording). `unmatched` when the record has a hint of another shape.
  */
 function hintOf(record: DiagnosticRecord, shapes: readonly HintShape[], absent?: Part): Part | undefined | typeof unmatched {
   const hint = typeof record.hint === "string" ? record.hint.trim() : "";
   if (hint === "") return absent;
-  for (const [pattern, word] of shapes) {
+  // The catalogue's hint first: it is the same for every line, so a shape written for own hints may misread it.
+  const catalogue = isCatalogueHint(record) ? absent ?? catalogueHint(record) : undefined;
+  if (catalogue) return catalogue;
+  for (const [pattern, word] of [...shapes, ...(record.code ? codeHints[record.code] ?? [] : [])]) {
     const match = pattern.exec(hint);
     if (match) return word(match);
   }
+  // The corrected line itself (the fix button writes it).
+  const line = correctedLine.exec(hint);
+  if (line && !/<|\.\.\.|…/u.test(line[1]!)) return ["hint.writeAs", {line: line[1]!.trim()}];
   return unmatched;
 }
 
@@ -80,7 +151,8 @@ function shape(pattern: RegExp, word: (match: RegExpExecArray) => Part | null, h
     const part = word(match);
     if (!part) return null;
     const hint = hintOf(record, hints, absent?.(match));
-    if (hint === unmatched) return null;
+    // An own hint of a shape new to the Studio: the message is still worded; the engine's hint is passed on.
+    if (hint === unmatched) return {message: part, engineHint: true};
     return {message: part, ...(hint ? {hint} : {})};
   };
 }
@@ -112,6 +184,9 @@ rule(["PXSTORY1128", "PXSTORY1131"], shape(/^Unknown character position: (.+); e
 const labelHints: HintShape[] = [
   didYouMean,
   [/^Add a label line \*(\S+) where the story should continue$/u, (m) => ["label.addHint", {label: m[1]!}]],
+  // bfd31802: a name holding an invisible character is never suggested; the hint says what to retype.
+  [/^The name holds an invisible character \(U\+[0-9A-F]+\) after ".*"; retype it as (.+)$/u, (m) => ["name.invisibleHint", {name: m[1]!}]],
+  [/^The label on line (\d+) holds an invisible character; retype that line as \*(.+)$/u, (m) => ["label.invisibleLineHint", {line: m[1]!, label: m[2]!}]],
 ];
 rule(["PXSTORY1117"], shape(/^Unknown choice target: (.+)$/u, (m) => ["label.unknownChoice", {label: m[1]!}], labelHints));
 rule(["PXSTORY1118"],
@@ -120,7 +195,10 @@ rule(["PXSTORY1118"],
 rule(["PXSTORY1119"],
   shape(/^Unknown call target:$/u, () => ["label.missingCall"], [[/^Write the label to call: \[call name\]$/u, () => ["label.missingCallHint"]]]),
   shape(/^Unknown call target: (.+)$/u, (m) => ["label.unknownCall", {label: m[1]!}], labelHints));
-rule(["PXSTORY1101"], shape(/^Duplicate label: (.+)$/u, (m) => ["label.duplicate", {label: m[1]!}], [], () => ["label.duplicateHint"]));
+// Since bfd31802 the hint names the first one's line and a free name; a project build names the label as written.
+rule(["PXSTORY1101"], shape(/^Duplicate label: (.+)$/u, (m) => ["label.duplicate", {label: m[1]!}], [
+  [/^\*(.+?) is already on line (\d+); rename this one \(for example \*(\S+)\)/u, (m) => ["label.duplicateHintLine", {label: m[1]!, line: m[2]!, suggestion: `*${m[3]!}`}]],
+], () => ["label.duplicateHint"]));
 
 rule(["PXSTORY1304"], shape(/^Unknown Story scene: (.+)$/u, (m) => ["scene.unknown", {scene: m[1]!}], [
   [/^Did you mean scene=(.+)\?$/u, (m) => ["scene.didYouMean", {suggestion: m[1]!}]],
@@ -283,7 +361,10 @@ rule(["PXSTORY1326"], shape(/^\[local\] belongs in a subroutine; outside one, (.
 rule(["PXSTORY1324"],
   shape(/^(.+) goes to \*(.+), a subroutine; it runs only through \[call\]$/u, (m) => ["sub.jumpInto", {label: m[2]!}], [[/^\[call /u, () => ["sub.jumpIntoHint"]]]),
   shape(/^(.+) goes into \*(.+), a subroutine, at \*(.+); it runs only through \[call\]$/u, (m) => ["sub.jumpInto", {label: m[2]!}], [[/^\[call /u, () => ["sub.jumpIntoHint"]]]),
-  shape(/^(.+) leaves the subroutine \*(.+), whose call would stay open$/u, (m) => ["sub.jumpOut", {label: m[2]!}], [[/./u, () => ["sub.jumpOutHint"]]]));
+  shape(/^(.+) leaves the subroutine \*(.+), whose call would stay open$/u, (m) => ["sub.jumpOut", {label: m[2]!}], [[/./u, () => ["sub.jumpOutHint"]]]),
+  // The story running on into a subroutine from the line above it.
+  shape(/^The story runs into \*(.+), a subroutine, from the line above; it runs only through \[call\]$/u, (m) => ["sub.runsInto", {label: m[1]!}],
+    [[/^Put \[end\] /u, (m) => ["sub.runsIntoHint", {label: /before \*(\S+)/u.exec(m.input)?.[1] ?? ""}]]]));
 rule(["PXSTORY1256"], shape(/^Variables (\S+) \(.+\) and (\S+) \(.+\) look the same but are different names$/u, (m) => ["name.lookAlike", {first: m[1]!, second: m[2]!}],
   [[/^Use one spelling/u, () => ["name.lookAlikeHint"]]]));
 fixed(["PXSTORY1179"], "A line holding only [w] shows nothing; [wait] waits for a click without text", "markup.onlyW");
@@ -296,7 +377,14 @@ rule(["PXSTORY1312"], shape(/^(\S+) is the \[for\] loop's variable; it takes eac
   [[/^Put the result in another variable: -> (\S+)$/u, (m) => ["loop.resultIsLoopHint", {name: m[1]!}]]]));
 fixed(["PXSTORY1325"], "[return value] gives a value back to a [call], but this line is not in a subroutine", "sub.returnOutside",
   [[/^Put it under a label/u, () => ["sub.returnOutsideHint"]]]);
-fixed(["PXSTORY1241"], "[choice] block is missing its [endchoice]", "syntax.choiceUnclosed");
+fixed(["PXSTORY1241"], "[choice] block is missing its [endchoice]", "syntax.choiceUnclosed",
+  [[/^Add a line \[endchoice\] after the last option/u, () => ["syntax.choiceUnclosedHint"]]]);
+// bfd31802: [endchoice] with more after it (a comment) is reported at that line, with the line as it should be.
+rule(["PXSTORY1241"], shape(/^\[choice\] block is missing its \[endchoice\]; line (\d+) has more after \[endchoice\], which must be alone on its line$/u,
+  (m) => ["syntax.endchoiceExtra", {line: m[1]!}], [
+    [/^\[endchoice\] {2,}\(put the comment on a line of its own: .+\)$/u, () => ["syntax.endchoiceCommentHint"]],
+    [/^\[endchoice\]$/u, () => ["syntax.endchoiceExtraHint"]],
+  ]));
 rule(["PXSTORY1241"], shape(/^\[choice\] block is missing its \[endchoice\]; line (\d+) writes it with full-width brackets ［ ］$/u,
   (m) => ["syntax.endchoiceFullWidth", {line: m[1]!}], [[/^\[endchoice\]$/u, () => ["syntax.fullWidthHint"]]]));
 // Engine e3233a78: slips of an input method, an arrow look-alike, words after an option's label.
@@ -313,19 +401,44 @@ rule(["PXSTORY1240"],
 // [list.add] and the like take one calculation after the list (and the key); commas only inside parentheses.
 const oneLineEach: HintShape = [/^\[[^\]]+\](?: \[[^\]]+\])+$/u, () => ["list.oneLineEachHint"]];
 rule(["PXSTORY1310"],
+  // bfd31802: [list.clear L x] and [table.clear T x] report the words left over.
+  shape(/^(list|table)\.clear takes only the (?:list|table); (.+) is left over$/u, (m) => [m[1] === "list" ? "list.clearOnly" : "table.clearOnly", {words: m[2]!}],
+    [[/^\[(?:list|table)\.clear [^\]]+\]/u, () => ["hint.removeExtra"]]]),
   shape(/^(?:list|table)\.\S+ takes its values without commas$/u, () => ["list.noCommas"], [oneLineEach, [/^\[.+\]$/u, () => ["list.removeCommasHint"]]]),
   shape(/^table\.remove takes only a key; (.+) is left over$/u, (m) => ["list.removeKeyOnly", {words: m[1]!}], [[/^\[table\.remove .+\]$/u, () => ["hint.removeExtra"]]]),
   shape(/^(?:list|table)\.\S+ takes one calculation as (?:an item|a value|an amount); (.+) is left over$/u, (m) => ["list.leftover", {words: m[1]!}],
     [oneLineEach, [/^\[.+\], or join the words into one calculation with an operator such as \+$/u, () => ["list.joinHint"]]]));
-fixed(["PXSTORY1241"], "[endchoice] closes no [choice] block", "syntax.endchoiceAlone");
-fixed(["PXSTORY1242"], "[choice] block has no options", "syntax.choiceEmpty");
+fixed(["PXSTORY1241"], "[endchoice] closes no [choice] block", "syntax.endchoiceAlone", [[/^Delete this line/u, () => ["syntax.endchoiceAloneHint"]]]);
+// bfd31802: [choice] then [endchoice] with no option is PXSTORY1242 (it was 1241 and 1116).
+fixed(["PXSTORY1242"], "[choice] block has no options", "syntax.choiceEmpty", [[/^Write each option under \[choice\]/u, () => ["syntax.choiceEmptyHint"]]]);
 fixed(["PXSTORY1110"], "bg requires a resource", "syntax.requires.bg");
 fixed(["PXSTORY1112"], "show requires a character alias", "syntax.requires.show");
 fixed(["PXSTORY1120"], "wait requires a duration", "syntax.requires.wait");
+rule(["PXSTORY1120"], shape(/^wait takes a duration, not (.+)$/u, (m) => ["syntax.waitNotDuration", {value: m[1]!}]));
 fixed(["PXSTORY1121"], "set requires a variable and value", "syntax.requires.set",
   [[/^Write \[set name=value\] or \[set name = expression\]$/u, () => ["syntax.requires.setHint"]]]);
 fixed(["PXSTORY1420"], "input needs var= naming a variable", "syntax.input.var");
 fixed(["PXSTORY1421"], "input max must be an integer from 1 to 256", "syntax.input.max");
+
+// Loops (bfd31802: the messages name [for] and [endfor] as well as [while]) ----------------
+
+const loopKind = (kind: string) => kind === "for" ? "for" : "while";
+rule(["PXSTORY1290"],
+  shape(/^\[(else|elseif)\] inside a \[(while|for)\] belongs to an \[if\] opened before the loop$/u, (m) => ["loop.elseOutside", {command: m[1]!}],
+    [[/^Close the loop with \[end(while|for)\] first, or open an \[if\] inside the loop$/u, (m) => ["loop.closeFirstHint", {kind: loopKind(m[1]!)}]]]),
+  shape(/^\[endif\] inside a \[(while|for)\] closes an \[if\] opened before the loop$/u, () => ["loop.endifOutside"],
+    [[/^Close the loop with \[end(while|for)\] first$/u, (m) => ["loop.closeLoopFirstHint", {kind: loopKind(m[1]!)}]]]),
+  shape(/^\[(endwhile|endfor)\] closes no loop$/u, (m) => ["loop.closesNothing", {command: m[1]!}], [[/^Start the loop with /u, () => ["loop.closesNothingHint"]]]),
+  shape(/^\[(endwhile|endfor)\] closes a \[(while|for)\] loop$/u, (m) => ["loop.wrongEnd", {command: m[1]!, kind: m[2]!}],
+    [[/^Close it with \[end(while|for)\]$/u, (m) => ["loop.wrongEndHint", {kind: loopKind(m[1]!)}]]]),
+  shape(/^\[(endwhile|endfor)\] comes before the \[endif\] of an \[if\] inside the loop$/u, (m) => ["loop.endBeforeEndif", {command: m[1]!}],
+    [[/^Close the \[if\] with \[endif\] before /u, (m) => ["loop.endifFirstHint", {command: /\[(end\w+)\]$/u.exec(m.input)?.[1] ?? "endwhile"}]]]),
+  shape(/^\[(while|for)\] is missing its \[end(?:while|for)\]$/u, (m) => ["loop.unclosed", {kind: m[1]!}],
+    [[/^Add \[end(while|for)\] after the lines the loop repeats$/u, (m) => ["loop.unclosedHint", {kind: loopKind(m[1]!)}]]]));
+rule(["PXSTORY1292"], shape(/^\[(break|continue)\] is only allowed inside a \[while\] or \[for\] loop$/u, (m) => ["loop.onlyInside", {command: m[1]!}], [
+  [/^Use \[jump label\] to go elsewhere/u, () => ["loop.breakHint"]],
+  [/^Put \[continue\] between /u, () => ["loop.continueHint"]],
+]));
 
 // Sections, options and text tags ----------------------------------------------------------
 
@@ -335,6 +448,10 @@ const nameHints: HintShape[] = [
   [/^Names use letters and digits of any language, _, - and \.; other signs belong in text$/u, () => ["name.signs"]],
 ];
 rule(["PXSTORY1010"], shape(/^Label must be a name: letters and digits of any language, _, - and \. \((.*)\)$/u, (m) => ["label.notName", {name: m[1]!}], nameHints));
+// bfd31802: `*a b` (a label with a space, not a subroutine's parameter) and a label holding an invisible character.
+rule(["PXSTORY1010"], shape(/^A label name has no spaces \((.+)\)$/u, (m) => ["label.noSpaces", {name: m[1]!}]));
+rule(["PXSTORY1010"], shape(/^Label (.+) holds an invisible character \(U\+[0-9A-F]+\) after ".*"$/u, (m) => ["label.invisible", {label: m[1]!}],
+  [[/^The name holds an invisible character \(U\+[0-9A-F]+\) after ".*"; retype it as (.+)$/u, (m) => ["name.invisibleHint", {name: m[1]!}]]]));
 fixed(["PXSTORY1116"], "choice requires text and goto", "option.needsTextAndTarget");
 rule(["PXSTORY1180"], shape(/^\[(.+)\] is not a text tag; the Player hides it$/u, (m) => ["markup.notTag", {tag: m[1]!}]));
 rule(["PXSTORY1182"],
@@ -446,6 +563,9 @@ ts("TS2322", /^Type '([^'\n]+)' is not assignable to type '([^'\n]+)'\.$/u, (m) 
 ts("TS2741", /^Property '([^']+)' is missing in type '[^\n]+' but required in type '[^\n]+'\.$/u, (m) => ["ts.missingProperty", {name: m[1]!}]);
 ts("TS2353", /^Object literal may only specify known properties, and '([^']+)' does not exist in type '([^'\n]+)'\.$/u, (m) => ["ts.unknownProperty", {name: m[1]!, type: m[2]!}]);
 
+/** The codes whose catalogue hint the Studio words (tests). */
+export const cataloguedCodes: readonly string[] = Object.keys(catalogueWording);
+
 /** The codes the Studio words itself (tests, and the report of what is covered). */
 export const wordedCodes: readonly string[] = [...rules.keys()];
 
@@ -468,6 +588,7 @@ export function wordDiagnostic(record: DiagnosticRecord, inLocale: Locale): Word
         message: fill(wording.message),
         ...(wording.hint ? {hint: fill(wording.hint)} : {}),
         ...(wording.hideDetails ? {details: null} : {}),
+        ...(wording.engineHint ? {engineHint: true as const} : {}),
       };
     }
     return null;

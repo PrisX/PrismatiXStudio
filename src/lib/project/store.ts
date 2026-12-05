@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import {sceneTitleOf} from "./scene-title";
 import {app, BridgeError, call, cli, fs, on, project, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
 import {updateSettings} from "@/lib/settings";
 import {getPref, setPref} from "@/lib/prefs";
@@ -268,7 +269,8 @@ function sceneList(root: string, manifest: ProjectManifest, index: StoryIndexDoc
         const sources = Object.fromEntries(Object.entries(scene.sources ?? {}).map(([locale, path]) => [locale, join(root, path)]));
         return {
           id: scene.id,
-          title: scene.title ?? scene.id,
+          // An importer's file-path title ("scenario/ending.ks") shows as the scene's name.
+          title: sceneTitleOf(scene),
           chapterId: chapterOf.get(scene.id) ?? null,
           path: sources[defaultLocale] ?? Object.values(sources)[0] ?? "",
           sources,

@@ -60,7 +60,7 @@ export function CollectionDefault({raw, onChange}: {raw: string; onChange(raw: s
             addItem();
           }}>
             <TextInput value={adding} live onCommit={setAdding} onKeyDown={enter(addItem)} placeholder={t("list.add")} aria-label={t("list.add")} />
-            {itemKind(adding, as) && <ValueKindToggle kind={itemKind(adding, as)!} onFlip={() => setAs(itemKind(adding, as) === "number" ? "text" : "number")} />}
+            {itemKind(adding, as) && <ValueKindToggle kind={itemKind(adding, as)!} value={adding} onFlip={() => setAs(itemKind(adding, as) === "number" ? "text" : "number")} />}
             <button type="submit" aria-label={t("list.add")} title={t("list.add")} className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
               <Plus className="size-3.5" strokeWidth={1.75} />
             </button>
@@ -90,7 +90,7 @@ export function CollectionDefault({raw, onChange}: {raw: string; onChange(raw: s
           }}>
             <TextInput value={adding} live onCommit={setAdding} onKeyDown={enter(addEntry)} placeholder={t("table.key")} aria-label={t("table.key")} />
             <TextInput value={value} live onCommit={setValue} onKeyDown={enter(addEntry)} placeholder="0" aria-label={t("table.value")} />
-            {itemKind(value, as) && <ValueKindToggle kind={itemKind(value, as)!} onFlip={() => setAs(itemKind(value, as) === "number" ? "text" : "number")} />}
+            {itemKind(value, as) && <ValueKindToggle kind={itemKind(value, as)!} value={value} onFlip={() => setAs(itemKind(value, as) === "number" ? "text" : "number")} />}
             <button type="submit" aria-label={t("list.add")} title={t("list.add")} className="flex size-7 shrink-0 items-center justify-center rounded-md border border-edge-strong text-muted-foreground hover:text-foreground">
               <Plus className="size-3.5" strokeWidth={1.75} />
             </button>

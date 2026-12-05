@@ -1,5 +1,6 @@
 // While a line is being written, a click wait (`[w]`, `[w 500ms]`), a
-// no-wait (`[nw]`) and an extend (`[extend]`) are marks, never raw tags: the
+// no-wait (`[nw]`), an extend (`[extend]`) and a value (`{好感度}`,
+// `{count(清單)}`, `{a + 1}`) are marks, never raw tags or braces: the
 // line editor (a transparent textarea over the drawn line, LineEditor.tsx)
 // draws each as one mark, and these rules make it behave as one unit. The
 // caret never stops inside a mark (it snaps to the nearer edge, or the edge
@@ -15,17 +16,17 @@ import {tokenizeMarkup} from "./markup.ts";
 export interface MarkSpan {
   start: number;
   end: number;
-  name: "w" | "nw" | "extend";
+  name: "w" | "nw" | "extend" | "value";
 }
 
 const unitNames = new Set(["w", "nw", "extend"]);
 
 /** The marks of `text` that are one unit while it is written. */
 export function markSpans(text: string): MarkSpan[] {
-  return tokenizeMarkup(text).flatMap((token) =>
+  return tokenizeMarkup(text).flatMap((token): MarkSpan[] =>
     token.type === "tag" && !token.close && unitNames.has(token.name)
       ? [{start: token.start, end: token.end, name: token.name as MarkSpan["name"]}]
-      : []);
+      : token.type === "var" ? [{start: token.start, end: token.end, name: "value"}] : []);
 }
 
 /** The mark `position` is strictly inside, if any. */

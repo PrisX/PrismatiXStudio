@@ -212,7 +212,9 @@ async function run<T>(root: string, args: string[], timeoutMs = 120_000): Promis
   // The result is the one JSON line on stdout.
   const line = result.stdout.split(/\r?\n/u).reverse().find((item) => item.trim().startsWith("{"));
   if (result.code !== 0 && !line) {
-    const message = typeof failure?.hint === "string" ? failure.hint : failure?.details ?? failure?.message ?? (result.stderr.trim() || `exit ${result.code}`);
+    // What is wrong first, then what to do (every record has a hint since engine bfd31802; its details stay in the records).
+    const message = failure?.message ? [failure.message, typeof failure.hint === "string" ? failure.hint : undefined].filter(Boolean).join("\n")
+      : failure?.details ?? (result.stderr.trim() || `exit ${result.code}`);
     throw new ExtensionCliError(String(message), result.records);
   }
   if (!line) throw new ExtensionCliError(result.stderr.trim() || "The CLI printed no result", result.records);
