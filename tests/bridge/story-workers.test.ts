@@ -7,7 +7,7 @@ import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {afterEach, test} from "node:test";
-import {stopStoryWorkers, storyLimits, storyWorkerCount, syncIdsInWorker} from "../../bridge/story-workers.ts";
+import {stopStoryWorkers, storyLimits, storyWorkerCount, storyWorkerStarts, syncIdsInWorker} from "../../bridge/story-workers.ts";
 
 // A stub SDK whose module-level counter shows which worker (which import of it) ran a job.
 const sdkStub = `
@@ -50,32 +50,35 @@ async function withStory(body: (sync: (text?: string) => Promise<number>) => Pro
   }
 }
 
+// Why the last workers started, for a failure's message.
+const startedBecause = () => `workers started because: ${storyWorkerStarts().slice(-4).join("; ")}`;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("an idle Story worker ends, and the next job starts another", () => withStory(async (sync) => {
   storyLimits.idleMs = 100;
-  assert.equal(await sync(), 1);
-  assert.equal(await sync(), 2);
-  assert.equal(storyWorkerCount(), 1);
+  assert.equal(await sync(), 1, startedBecause());
+  assert.equal(await sync(), 2, startedBecause());
+  assert.equal(storyWorkerCount(), 1, startedBecause());
   await sleep(400);
-  assert.equal(storyWorkerCount(), 0);
+  assert.equal(storyWorkerCount(), 0, startedBecause());
   // A fresh worker: the SDK was imported again.
-  assert.equal(await sync(), 1);
-  assert.equal(storyWorkerCount(), 1);
+  assert.equal(await sync(), 1, startedBecause());
+  assert.equal(storyWorkerCount(), 1, startedBecause());
 }));
 
 test("a Story worker running a job is not ended for being idle", () => withStory(async (sync) => {
   storyLimits.idleMs = 150;
-  assert.equal(await sync(), 1);
-  assert.equal(await sync("slow\n"), 2);
-  assert.equal(await sync(), 3);
+  assert.equal(await sync(), 1, startedBecause());
+  assert.equal(await sync("slow\n"), 2, startedBecause());
+  assert.equal(await sync(), 3, startedBecause());
 }));
 
 test("the Story worker's idle time starts again with every job", () => withStory(async (sync) => {
   storyLimits.idleMs = 500;
   for (let at = 1; at <= 4; at += 1) {
-    assert.equal(await sync(), at);
+    assert.equal(await sync(), at, startedBecause());
     await sleep(150);
   }
-  assert.equal(storyWorkerCount(), 1);
+  assert.equal(storyWorkerCount(), 1, startedBecause());
 }));

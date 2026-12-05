@@ -1,4 +1,4 @@
-import {statSync, watch, type FSWatcher} from "node:fs";
+import {readdirSync, statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
 import type {CheckResult} from "./story-check.ts";
@@ -32,6 +32,19 @@ interface Pending {
   reject(error: Error): void;
 }
 
+/** A file's identity: the same inode, size and modification time means the same content. */
+function identity(file: string): string | null {
+  try {
+    const stats = statSync(file, {bigint: true});
+    return `${stats.ino}:${stats.size}:${stats.mtimeNs}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Why each worker started, oldest first (tests). */
+const workerStarts: string[] = [];
+
 const superseded: StoryCheckResult = {status: "superseded", diagnostics: [], variables: [], ms: 0};
 const maxPools = 2;
 
@@ -49,8 +62,10 @@ class Pool {
   private watcher: FSWatcher | null = null;
   /** Without a folder watch: the SDK entry's time when the worker started. */
   private startedWith = 0;
-  /** When the current worker started (Date.now()). */
-  private startedAt = 0;
+  /** With a folder watch: each SDK file's identity (inode, size, time) when the worker started. */
+  private loaded = new Map<string, string>();
+  /** Why the next worker starts (tests). */
+  private reason = "first job";
   closed = false;
   readonly sdkPath: string;
 
@@ -60,11 +75,13 @@ class Pool {
       const folder = path.dirname(sdkPath);
       this.watcher = watch(folder, {recursive: true, persistent: false}, (_event, file) => {
         if (this.stale || !this.worker) return;
-        // macOS (FSEvents) also reports files written shortly before the
-        // watch began; a file last changed before this worker started is
-        // what the worker already imported.
-        if (file && this.changedBefore(path.join(folder, String(file)), this.startedAt)) return;
+        // Only a file that differs from what the worker imported makes it
+        // stale. macOS (FSEvents) also reports files written shortly before
+        // the watch began, and changes to a file's attributes alone.
+        const changed = file ? path.join(folder, String(file)) : folder;
+        if (file && this.loaded.has(changed) && identity(changed) === this.loaded.get(changed)) return;
         this.stale = true;
+        this.reason = `the SDK changed (${file ?? "?"})`;
       });
       this.watcher.on("error", () => {
         this.watcher?.close();
@@ -75,13 +92,21 @@ class Pool {
     }
   }
 
-  /** Whether `file` is still there and was last written (or linked, or moved) before `time`. */
-  private changedBefore(file: string, time: number): boolean {
+  /** The SDK folder's files as the worker about to start will import them. */
+  private snapshot() {
+    this.loaded.clear();
+    const folder = path.dirname(this.sdkPath);
+    let names: string[] = [];
     try {
-      const stats = statSync(file);
-      return Math.max(stats.mtimeMs, stats.ctimeMs) < time;
+      names = readdirSync(folder, {recursive: true, encoding: "utf8"});
     } catch {
-      return false;
+      return;
+    }
+    // A file left out is treated as changed when it is reported.
+    for (const name of names.slice(0, 5000)) {
+      const file = path.join(folder, name);
+      const found = identity(file);
+      if (found !== null) this.loaded.set(file, found);
     }
   }
 
@@ -96,7 +121,10 @@ class Pool {
   private start(): Worker {
     this.worker?.terminate().catch(() => undefined);
     this.stale = false;
-    this.startedAt = Date.now();
+    workerStarts.push(this.reason);
+    if (workerStarts.length > 20) workerStarts.shift();
+    this.reason = "the worker was gone";
+    if (this.watcher) this.snapshot();
     this.startedWith = this.watcher ? 0 : this.sdkTime();
     const worker = new Worker(new URL("./story-worker.ts", import.meta.url));
     worker.on("message", (message: {id: number; result?: unknown; error?: {message: string; code?: string}}) => {
@@ -110,6 +138,7 @@ class Pool {
     const lost = (error: Error) => {
       if (this.worker !== worker) return;
       this.worker = null;
+      this.reason = `the worker stopped (${error.message})`;
       const done = this.running;
       this.running = null;
       done?.reject(error);
@@ -135,6 +164,7 @@ class Pool {
       const worker = this.worker;
       if (!worker || this.running || this.queue.length > 0) return;
       this.worker = null;
+      this.reason = "the worker was idle";
       void worker.terminate().catch(() => undefined);
     }, storyLimits.idleMs);
     this.idleTimer.unref();
@@ -168,6 +198,7 @@ class Pool {
     }
     clearTimeout(this.idleTimer);
     const sdkChanged = this.stale || (!this.watcher && this.worker !== null && this.sdkTime() !== this.startedWith);
+    if (sdkChanged && !this.stale) this.reason = "the SDK changed";
     const worker = this.worker && !sdkChanged ? this.worker : this.start();
     worker.ref();
     this.running = next;
@@ -248,4 +279,9 @@ export async function stopStoryWorkers() {
 /** How many Story workers are running (tests). */
 export function storyWorkerCount(): number {
   return [...pools.values()].filter((item) => item.alive).length;
+}
+
+/** Why each Story worker started, oldest first (tests). */
+export function storyWorkerStarts(): readonly string[] {
+  return workerStarts;
 }
