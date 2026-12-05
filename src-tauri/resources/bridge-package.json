@@ -1,5 +1,15 @@
 {
   "name": "prismatix-studio-bridge",
+  "license": "MIT",
+  "author": "Owen Liu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PrisX/PrismatiXStudio.git"
+  },
+  "homepage": "https://github.com/PrisX/PrismatiXStudio",
+  "bugs": {
+    "url": "https://github.com/PrisX/PrismatiXStudio/issues"
+  },
   "private": true,
   "type": "module"
 }

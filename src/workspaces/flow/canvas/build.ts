@@ -22,7 +22,10 @@ export function sceneRows(scene: GraphScene): SectionRow[] {
   const required = new Set(scene.requiredLabels);
   return scene.sections
     .filter((section) => section.label !== null || section.hasContent)
-    .map((section) => ({key: sectionKey(section.label), label: section.label, line: section.line, required: section.label !== null && required.has(section.label)}));
+    .map((section) => ({
+      key: sectionKey(section.label), label: section.label, line: section.line, required: section.label !== null && required.has(section.label),
+      branches: scene.branches.filter((choice) => choice.section === section.label),
+    }));
 }
 
 export function hasChips(scene: GraphScene, missingFile: boolean): boolean {

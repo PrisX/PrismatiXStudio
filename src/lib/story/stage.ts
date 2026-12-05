@@ -2,6 +2,7 @@ import {decodeValue} from "./args";
 import {readParam} from "./edit";
 import type {StoryBlock} from "./model";
 import {isIdentifier} from "./parse";
+import {rowsLeadingTo} from "./flat";
 
 // What the Stage shows after a run of Story blocks, replayed in reading order
 // (jumps and conditions are not followed: this is the author's linear view).
@@ -105,7 +106,9 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
     case "narration":
       say(state, activeSpeaker.current, block.text);
       return;
-    case "choice":
+    case "choiceHead":
+    case "option":
+    case "choiceEnd":
       activeSpeaker.current = null;
       return;
     case "command":
@@ -253,11 +256,14 @@ function say(state: StageState, speaker: string | null, text: string, voice?: st
   state.hudVisible = true;
 }
 
-/** The stage after `blocks[0..=upTo]`. */
+/** The stage after `blocks[0..=upTo]`, along the way the story runs there (another option's branch is not on it). */
 export function simulateStage(blocks: readonly StoryBlock[], upTo: number): StageState {
   const state = emptyStage();
   const speaker = {current: null as string | null};
-  for (let index = 0; index <= upTo && index < blocks.length; index += 1) applyBlock(state, blocks[index]!, speaker);
+  if (upTo < 0) return state;
+  const last = Math.min(upTo, blocks.length - 1);
+  for (const index of rowsLeadingTo(blocks, last)) applyBlock(state, blocks[index]!, speaker);
+  if (blocks[last]) applyBlock(state, blocks[last]!, speaker);
   return state;
 }
 

@@ -2,6 +2,7 @@ import type {StoryFacts} from "@/lib/story/analyze";
 import type {StoryDocumentModel} from "@/lib/story/model";
 import type {GameVariable, SceneInfo, StoryIndexDocument} from "@/lib/project/types";
 import {cachedFlowFacts, type Ending, type FlowFacts, type Section, type VariableUseKind} from "./facts";
+import {bodyRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 
 // The project's story as a graph: one node per scene (in reading order) and
 // one edge per jump, call and choice option, resolved against the story
@@ -39,6 +40,46 @@ export interface GraphScene {
   unreachable: boolean;
   /** The last section runs off the end of the scene. */
   runsOff: boolean;
+  /** Choices whose options have lines of their own: their branches and the line where they meet again. */
+  branches: SceneBranches[];
+}
+
+/** A choice with options that carry their own lines (branches inside the choice). */
+export interface SceneBranches {
+  /** The section it is in (null: before the first label). */
+  section: string | null;
+  /** The `[choice]` line. */
+  line: number;
+  options: {text: string; lines: number; target?: string}[];
+  /** The first line after `[endchoice]`, where branches without a target go on. */
+  rejoin: number;
+}
+
+/** The scene's choices with branches inside them (lib/story/flat.ts), section by section. */
+export function sceneBranches(model: StoryDocumentModel, facts: StoryFacts, sections: readonly Section[]): SceneBranches[] {
+  const blocks = model.blocks;
+  const structure = choiceStructure(blocks);
+  const result: SceneBranches[] = [];
+  blocks.forEach((block, row) => {
+    if (block.kind !== "choiceHead" || (structure.owner[row] ?? -1) >= 0) return;
+    const options = optionRowsOf(blocks, row).flatMap((at) => {
+      const option = blocks[at];
+      if (option?.kind !== "option" || !option.option) return [];
+      const [from, to] = bodyRange(blocks, at);
+      const lines = blocks.slice(from, to).filter((item) => item.kind !== "blank" && item.kind !== "comment").length;
+      return [{text: option.option.text, lines, ...(option.option.target.trim() ? {target: option.option.target.trim()} : {})}];
+    });
+    if (!options.some((option) => option.lines > 0)) return;
+    const end = structure.end.get(row) ?? row;
+    const after = blocks[end + 1];
+    const line = facts.lineOf.get(block.id) ?? 0;
+    result.push({
+      section: sections.find((section) => row >= section.start && row <= section.end)?.label ?? null,
+      line, options,
+      rejoin: after ? facts.lineOf.get(after.id) ?? line : (facts.lineOf.get(blocks[end]?.id ?? "") ?? line) + 1,
+    });
+  });
+  return result;
 }
 
 export type GraphEdgeKind = "jump" | "call" | "choice";
@@ -178,6 +219,7 @@ export function buildGraph(input: GraphInput): FlowGraph {
       endsStory: (data?.flow.endings.length ?? 0) > 0,
       unreachable: false,
       runsOff: false,
+      branches: data ? sceneBranches(data.model, data.facts, data.flow.sections) : [],
     };
     graphScenes.push(graphScene);
     if (!data) return;

@@ -1,4 +1,4 @@
-import {ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
@@ -7,7 +7,7 @@ import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {
-  canRedoStory, canUndoStory, copySelection, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
+  canRedoStory, canUndoStory, copySelection, formatScene, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
   newLineBelow, openLineExtras, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
   startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
@@ -96,6 +96,7 @@ export function useStoryCommands(active: boolean) {
       base({id: "story.undo", title: t("action.undo"), icon: Undo2, shortcut: "mod+z", enabled: () => useEditor.getState().mode === "blocks" && canUndoStory(), run: undo}),
       base({id: "story.redo", title: t("action.redo"), icon: Redo2, shortcut: "mod+shift+z", enabled: () => useEditor.getState().mode === "blocks" && canRedoStory(), run: redo}),
       base({id: "story.redoAlt", title: t("action.redo"), shortcut: "mod+y", hidden: true, enabled: () => useEditor.getState().mode === "blocks" && canRedoStory(), run: redo}),
+      base({id: "story.format", title: t("action.format"), icon: AlignLeft, shortcut: "shift+alt+f", allowInInput: true, enabled: () => doc !== null, run: formatScene}),
       base({id: "story.comment", title: t("action.toggleComment"), icon: MessageSquareQuote, shortcut: "mod+/", allowInInput: true, enabled: inBlocks, run: toggleCommentSelection}),
       base({id: "story.find", title: t("action.find"), icon: Search, shortcut: "mod+f", allowInInput: true, enabled: () => doc !== null, run: () => openFind({scope: "scene"})}),
       base({id: "story.replace", title: t("find.replace"), icon: Replace, shortcut: "mod+h", allowInInput: true, enabled: () => doc !== null, run: () => openFind({scope: "scene", replace: true})}),

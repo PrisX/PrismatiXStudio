@@ -90,8 +90,12 @@ export function studioView(source: string): ViewNode[] {
   const blocks = parseStoryText(source).blocks;
   const scopes = storySpeakerScopes(blocks);
   let line = 1;
+  // The SDK reports no node for a comment inside a choice block.
+  let open = 0;
   blocks.forEach((block, index) => {
-    nodes.push(...blockView(block, line, scopes[index] ?? null));
+    if (block.kind === "choiceHead") open += 1;
+    else if (block.kind === "choiceEnd") open = Math.max(0, open - 1);
+    if (!(open > 0 && block.kind === "comment")) nodes.push(...blockView(block, line, scopes[index] ?? null));
     line += block.lines.length;
   });
   return nodes;
@@ -105,7 +109,8 @@ function blockView(block: StoryBlock, line: number, speaker: string | null): Vie
     case "comment":
       return [{kind: "comment", line, text: block.text}];
     case "label":
-      return [{kind: "label", line, name: block.name}];
+      // `*name a=1`: a subroutine's parameters follow its name.
+      return [{kind: "label", line, name: block.name.trim().split(/\s+/u)[0]!}];
     case "narration":
       return [speaker === null || block.lines[0]!.trim().startsWith("@")
         ? {kind: "narration", line, text: block.text}
@@ -129,20 +134,22 @@ function blockView(block: StoryBlock, line: number, speaker: string | null): Vie
     case "macro":
     case "credits":
       return [{kind: "command", line, name: block.kind, args: pairs(block.args), text: block.body.join("\n")}];
-    case "choice":
-      // The SDK turns each option line into a [choice text=… goto=… if=…] command.
-      return block.items.flatMap((item, index) => {
-        if (!item.option) return [];
-        const flow = parseArgs(tokenize(item.option.target).tokens);
-        return [{
-          kind: "command" as const, line: line + 1 + index, name: "choice",
-          args: [
-            ["text", item.option.text] as [string, string],
-            ...pairs(flow),
-            ...(item.option.condition === null ? [] : [["if", item.option.condition] as [string, string]]),
-          ],
-        }];
-      });
+    case "choiceHead":
+    case "choiceEnd":
+      return [];
+    case "option": {
+      // The SDK turns each option line into a [choice text=… goto=… if=…] command (its lines follow as nodes of their own).
+      if (!block.option) return [];
+      const flow = parseArgs(tokenize(block.option.target).tokens);
+      return [{
+        kind: "command" as const, line, name: "choice",
+        args: [
+          ["text", block.option.text] as [string, string],
+          ...pairs(flow),
+          ...(block.option.condition === null ? [] : [["if", block.option.condition] as [string, string]]),
+        ],
+      }];
+    }
   }
 }
 

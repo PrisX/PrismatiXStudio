@@ -66,17 +66,60 @@ export interface StoryChoiceOption {
     /** Label, or the flow arguments after `->` (`scene=day2`, `label scene=x`). */
     target: string;
     condition: string | null;
+    /** `else disabled`: shown greyed out while the condition is false, instead of hidden. */
+    disabled?: boolean;
+    /** `else disabled "reason"`: why, shown with the greyed option. */
+    reason?: string | null;
 }
+/**
+ * One line of a choice block: an option with the lines after it up to the
+ * next option (its body, whatever their indentation), or a blank, comment or
+ * misplaced line. An option's body is what runs when it is picked.
+ */
 export interface StoryChoiceItem {
-    /** A line inside the block that is not an option (blank, comment or malformed). */
+    /** The line as written when it is not an option: blank, comment, or a line parseStory reports. */
     raw?: string;
     option?: StoryChoiceOption;
+    /**
+     * The lines after an option line up to the next option of this choice or
+     * its `[endchoice]` (blank and comment lines at the end excepted), as
+     * blocks; a nested `[choice] … [endchoice]` is a choice block among them.
+     * Also set under an option line that does not read as one (`raw`), so its
+     * lines are still read.
+     */
+    body?: StoryBlock[];
+    /**
+     * Where the item's own line is in the block's `lines` (0 is the `[choice]`
+     * line); its body takes the lines after it. Set by the parser.
+     */
+    line?: number;
 }
-/** `[choice]`, `- text -> label` lines and `[endchoice]`. */
+/** `[choice]`, `- text -> label` lines each with its body, and `[endchoice]`. */
 export interface StoryChoiceBlock extends StoryBlockBase {
     kind: "choice";
     items: StoryChoiceItem[];
+    /** The header's arguments: `[choice duration=5s default=2]`. */
+    args?: StoryArg[];
+    /** The block ends with its own `[endchoice]` line. */
+    closed: boolean;
 }
+/**
+ * Whether a trimmed line inside a choice block begins an option: `-`, then a
+ * space, a tab, a full-width space or nothing (`-` alone, an option without
+ * text), or `->` (an option missing its text, which parseStory reports).
+ * `-- text` is text that starts with `- ` (isStoryOptionEscape); `-3度` and
+ * `――` are text too.
+ */
+export declare function isStoryOptionLine(trimmed: string): boolean;
+/**
+ * A text line written `-- text`: the escape for text that starts with `- `
+ * (which in a choice block would start an option), shown with one hyphen
+ * fewer, as `[[` shows `[`; `--- text` shows `-- text`. It means the same
+ * inside and outside a choice, so a line reads alike wherever it moves.
+ */
+export declare function isStoryOptionEscape(trimmed: string): boolean;
+/** Text as a Story text line writes it so that it is never read as an option (escapeStoryOptionText("- a") is "-- a"). */
+export declare function escapeStoryOptionText(text: string): string;
 /** `[macro ...]` / `[credits ...]`: a header, a body of raw lines and a closer. */
 export interface StoryBodyBlock extends StoryBlockBase {
     kind: "macro" | "credits";
@@ -122,7 +165,7 @@ export declare function storyBracketLength(value: string, start: number): number
 /** Prose ending in one unescaped backslash (an odd run) continues on the next line. */
 export declare function storyLineContinues(trimmed: string): boolean;
 /** Inline dialogue text tags; no command or macro may take these names. */
-export declare const storyInlineTextTagNames: readonly ["b", "i", "br", "font", "size", "color", "ruby", "w", "speed", "nowait"];
+export declare const storyInlineTextTagNames: readonly ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link", "w", "speed", "nowait", "nw", "extend"];
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export declare function isStoryProseLine(trimmed: string): boolean;
 /** A trimmed line that is displayed text: prose that does not start with `@`. */
@@ -177,7 +220,7 @@ export interface StoryCommandHead {
 }
 /** Reads a trimmed command line `[name args...]`; on an error, as much as it can. */
 export declare function readStoryCommandHead(trimmed: string): StoryCommandHead;
-/** `if` and `elseif` take an expression, not `name=value` arguments. */
+/** `if`, `elseif` and `while` take an expression, not `name=value` arguments. */
 export declare function storyCommandTakesNames(name: string): boolean;
 export interface StoryChoiceOptionSyntax {
     /** The option's text (quotes removed). */
@@ -193,16 +236,25 @@ export interface StoryChoiceOptionSyntax {
     /** The text after `->`, whitespace skipped. */
     readonly rest: string;
     readonly targetTokens: readonly StoryToken[];
-    /** The expression after `if`. */
+    /** The expression after `if`, without an `else disabled` ending. */
     readonly condition: string | undefined;
+    /** `if <expression> else disabled`: shown greyed out while false. */
+    readonly disabled: boolean;
+    /** `else disabled "reason"`. */
+    readonly reason: string | undefined;
 }
 /**
- * One choice block option: `- text -> label`, optionally `scene=id`, and
- * `if <expression>` after the target. Quote the text (`- "a -> b" -> x`)
- * when it contains `->`.
+ * Splits `affection > 3 else disabled "Not yet"` into the expression and its
+ * `else` ending, found outside quotes; undefined when the ending is malformed.
  */
+export declare function splitStoryChoiceCondition(source: string): {
+    readonly condition: string;
+    readonly otherwise?: string;
+    readonly reason?: string;
+} | undefined;
 export declare function readStoryChoiceOption(trimmed: string): StoryChoiceOptionSyntax | {
     readonly error: string;
+    readonly hint?: string;
 };
 /** Lines splits the source into, with the endings kept apart. */
 export interface StoryLines {

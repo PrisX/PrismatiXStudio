@@ -12,6 +12,7 @@ import {resourceMatcher} from "@/lib/extensions/patterns";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
+import {formulaValue, shownValue} from "@/lib/story/value";
 import {hexToRgba, rgbaToHex} from "@/lib/story/picker-keys";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {
@@ -90,6 +91,9 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
         : <ColorInput value={value} onCommit={onChange} alpha={kind.alpha} placeholder={placeholder} />;
     case "condition":
       return <ConditionField value={value} onChange={onChange} />;
+    case "formula":
+      // Text is quoted by itself (lib/story/value.ts): the field shows it without the quotes.
+      return <ConditionField value={shownValue(value)} onChange={(next) => onChange(next === undefined || next === "" ? undefined : formulaValue(next, knownVariables()))} />;
     case "variable":
       return <VariableField value={value} onChange={onChange} />;
     case "text":
@@ -121,6 +125,20 @@ function numberOf(value: string | undefined): number | undefined {
   if (value === undefined || value.trim() === "") return undefined;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** Variables (and subroutine parameters, locals, loop variables) the scene knows by name. */
+function knownVariables(): Set<string> {
+  const names = new Set<string>(doc?.facts.variables.map((variable) => variable.name) ?? []);
+  for (const block of doc?.model.blocks ?? []) {
+    if (block.kind === "command" && (block.name === "local" || block.name === "set")) for (const arg of block.args) if (arg.name) names.add(arg.name);
+    if (block.kind === "command" && block.name === "for") {
+      const loop = /^\s*([\p{ID_Start}_][\p{ID_Continue}]*)\s+in\b/u.exec(block.args.map((arg) => arg.raw).join(" "));
+      if (loop) names.add(loop[1]!);
+    }
+    if (block.kind === "label") for (const part of block.name.split(/\s+/u).slice(1)) names.add(part.split("=")[0]!);
+  }
+  return names;
 }
 
 export function TextArea({value, onChange, mono, placeholder, rows = 3}: {value: string | undefined; onChange(value: string | undefined): void; mono?: boolean; placeholder?: string; rows?: number}) {

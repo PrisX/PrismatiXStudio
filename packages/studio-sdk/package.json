@@ -3,6 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "description": "Types and a small runtime shim for the Studio side of PrismatiX extensions.",
+  "license": "MIT",
+  "author": "Owen Liu",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PrisX/PrismatiXStudio.git"
+  },
+  "homepage": "https://github.com/PrisX/PrismatiXStudio",
+  "bugs": {
+    "url": "https://github.com/PrisX/PrismatiXStudio/issues"
+  },
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
@@ -12,5 +22,9 @@
       "default": "./index.js"
     }
   },
-  "files": ["index.js", "index.d.ts", "README.md"]
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ]
 }

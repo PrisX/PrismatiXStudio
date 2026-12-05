@@ -9,11 +9,12 @@ import {fuzzyScore} from "@/lib/story/editor-ops";
 import {newLabelUnavailable} from "@/lib/story/new-label";
 import {moveHighlight} from "@/lib/story/picker-keys";
 import {moreParams, neighbourStop, type ParamStop} from "@/lib/story/tab-stops";
-import type {BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, LabelBlock, StoryBlock} from "@/lib/story/model";
+import type {BodyBlock, CommandBlock, CommentBlock, LabelBlock, OptionBlock, StoryBlock} from "@/lib/story/model";
+import {bodyRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {withChanges} from "@/lib/story/parse";
 import {
-  commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, noteAddedOption, optionPlaceholders,
-  registerFlush, setParam, startEdit, stopEdit, useEditor, type Editing, type OptionField,
+  blocks, commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, optionPlaceholders,
+  registerFlush, removeOption, setOption, setParam, startEdit, stopEdit, toggleCollapsed, useEditor, type Editing, type OptionField,
 } from "./controller";
 import {dropsOption, focusDestination, type FocusTarget, type OptionExit} from "@/lib/story/option-exit";
 
@@ -560,14 +561,14 @@ const optionFields: OptionField[] = ["text", "target", "condition"];
  * emptied text removes that option and leaves the choice, like an empty
  * bullet ends a list. Up/Down move between options.
  */
-export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; index: number; editing: Editing; sub: number}) {
+export function OptionInline({block, index, editing}: {block: OptionBlock; index: number; editing: Editing}) {
   const t = useT(story);
-  const option = block.items[sub]?.option;
+  const option = block.option;
   const field: OptionField = editing.target.kind === "option" ? editing.target.field ?? "text" : "text";
   const {suggestions, picker: basePicker} = useOptionPicker(field);
   // The target field offers, first, to make the label that does not exist yet ("+ New label 'umbrella'"),
-  // except where a new label would have to go inside an [if]: one line says why instead.
-  const unavailable = field === "target" && doc ? newLabelUnavailable(doc.model, index, sub) : null;
+  // except where a new label would have to go inside an [if] or an option's lines: one line says why instead.
+  const unavailable = field === "target" && doc ? newLabelUnavailable(doc.model, index) : null;
   const picker = useMemo<PickerBehavior>(() => field !== "target" ? basePicker : {
     ...basePicker,
     choices: (typed) => {
@@ -587,48 +588,41 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
     },
   }, [basePicker, field, suggestions, t, unavailable]);
   if (!option) return null;
-  const subs = block.items.flatMap((item, at) => (item.option ? [at] : []));
-  const order = subs.indexOf(sub);
-  const go = (at: number, to: OptionField) => startEdit(index, {kind: "option", sub: at, field: to}, to === "text" ? "all" : "end", editing.fresh);
+  const list = doc?.model.blocks ?? [];
+  const rows = optionRowsOf(list, index);
+  const order = rows.indexOf(index);
+  const go = (row: number, to: OptionField) => startEdit(row, {kind: "option", field: to}, to === "text" ? "all" : "end", editing.fresh);
   const initial = field === "text" ? option.text : field === "target" ? option.target : option.condition ?? "";
 
   const onFinish = (value: string, how: Finish, related?: Element | null) => {
     const trimmed = value.trim();
-    let items = block.items;
     const change = field === "text" ? (trimmed ? {text: trimmed} : null) : field === "target" ? {target: trimmed} : {condition: trimmed || null};
-    if (change && trimmed !== initial.trim()) {
-      items = block.items.map((item, at) => (at === sub && item.option ? {option: {...item.option, ...change}} : item));
-      commitBlock(index, withChanges(block, {items}));
-    }
-    const step = optionFields.indexOf(field);
-    // An option with no text of its own, no target and no condition (the one Enter adds after the last)
-    // is dropped when the author leaves the choice (another row, Esc, the keys walking out of it); focus
-    // going to the details panel, a picker or menu, or another window keeps it (lib/story/option-exit.ts).
     const now = {...option, ...(change ?? (field === "text" ? {text: ""} : {}))};
+    if (change && trimmed !== initial.trim()) setOption(index, now, `option:${index}`);
+    const [from, to] = bodyRange(list, index);
+    const hasLines = to > from;
+    const step = optionFields.indexOf(field);
+    // An option the Studio added with its placeholder text (the details panel's "Add option") that the author
+    // leaves unwritten is dropped when they leave the choice; focus going to a picker, menu, the details
+    // panel or another window keeps it (lib/story/option-exit.ts).
     const exit: OptionExit = how === "blur"
       ? {by: "focus", to: focusDestination({documentFocused: document.hasFocus(), target: focusTargetOf(related ?? recentPointerTarget()), choiceRow: index, selectedRow: useEditor.getState().focus})}
-      : {by: "key", key: how, leavesChoice: how === "escape" || (how === "up" && order === 0) || (how === "down" && order === subs.length - 1) ||
-          (how === "backtab" && step === 0 && order === 0) || (how === "tab" && step === optionFields.length - 1 && order === subs.length - 1)};
-    if ((how !== "enter") && dropsOption(exit, now, optionPlaceholders, subs.length)) {
-      commitBlock(index, withChanges(block, {items: block.items.filter((_, at) => at !== sub)}));
-      leaveField(how === "blur" || how === "escape" || how === "up" || how === "down" ? how : "escape", index);
+      : {by: "key", key: how, leavesChoice: how === "escape" || how === "up" || how === "down" ||
+          (how === "backtab" && step === 0 && order === 0) || (how === "tab" && step === optionFields.length - 1 && order === rows.length - 1)};
+    if (how !== "enter" && !hasLines && dropsOption(exit, now, optionPlaceholders, rows.length)) {
+      removeOption(index);
+      if (how !== "blur") focusSurface();
       return;
     }
     if (how === "tab") {
-      if (step < optionFields.length - 1) go(sub, optionFields[step + 1]!);
-      else if (subs[order + 1] !== undefined) go(subs[order + 1]!, "text");
+      if (step < optionFields.length - 1) go(index, optionFields[step + 1]!);
+      else if (rows[order + 1] !== undefined) go(rows[order + 1]!, "text");
       else leaveField(how, index, editing.fresh);
       return;
     }
     if (how === "backtab") {
-      if (step > 0) go(sub, optionFields[step - 1]!);
-      else if (subs[order - 1] !== undefined) go(subs[order - 1]!, "condition");
-      else leaveField(how, index);
-      return;
-    }
-    if (how === "up" || how === "down") {
-      const other = subs[order + (how === "up" ? -1 : 1)];
-      if (other !== undefined) go(other, field);
+      if (step > 0) go(index, optionFields[step - 1]!);
+      else if (rows[order - 1] !== undefined) go(rows[order - 1]!, "condition");
       else leaveField(how, index);
       return;
     }
@@ -637,31 +631,30 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       return;
     }
     if (field === "text" && !trimmed) {
-      // An emptied option and Enter: drop it and leave the choice.
-      if (subs.length > 1) commitBlock(index, withChanges(block, {items: block.items.filter((_, at) => at !== sub)}));
-      leaveField("enter", index, editing.fresh);
+      // An emptied option and Enter: drop it (when it has no lines and is not the only one) and leave the choice.
+      const structure = choiceStructure(list);
+      const end = structure.end.get(structure.head[index] ?? -1) ?? index;
+      if (!hasLines && rows.length > 1) {
+        removeOption(index);
+        newDraftAt(end - (to - index));
+      } else newDraftAt(end + 1);
       return;
     }
-    if (field === "text" && !option.target) {
-      go(sub, "target");
+    // Enter: on to the option's lines (the first one, or a new one when it has none).
+    const after = blocks();
+    const first = bodyRange(after, index);
+    const row = after.slice(first[0], first[1]).findIndex((item) => item.kind !== "blank");
+    if (row < 0) {
+      newDraftAt(index + 1);
       return;
     }
-    if (subs[order + 1] !== undefined) {
-      go(subs[order + 1]!, "text");
-      return;
-    }
-    // A new option after the last one; its target is asked for next.
-    const fresh = withChanges(block, {items: [...items, {option: {text: t("insert.newOption"), target: "", condition: null}}]});
-    if (doc?.model.blocks[index]?.kind === "choice") {
-      commitLines(index, fresh.lines);
-      noteAddedOption(index);
-    }
-    go(items.length, "text");
+    toggleCollapsed(index, {value: false});
+    startEdit(first[0] + row, undefined, "end");
   };
 
   return (
     <InlineInput
-      key={`${sub}-${field}-${editing.nonce}`}
+      key={`${index}-${field}-${editing.nonce}`}
       initial={initial}
       caret={editing.caret}
       nonce={editing.nonce}
@@ -669,13 +662,13 @@ export function OptionInline({block, index, editing, sub}: {block: ChoiceBlock; 
       picker={picker}
       completeWord={field === "condition"}
       mono={field !== "text"}
-      placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : undefined}
+      placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : t("choice.optionPlaceholder")}
       prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
       className={field === "text" ? undefined : "max-w-[55%]"}
       onFinish={onFinish}
       onAccept={field === "target" ? (value) => {
         if (!value.startsWith(newLabelPrefix)) return undefined;
-        newLabelForOption(index, sub, value.slice(newLabelPrefix.length), t("option.newLabelLine", {name: value.slice(newLabelPrefix.length)}));
+        newLabelForOption(index, value.slice(newLabelPrefix.length), t("option.newLabelLine", {name: value.slice(newLabelPrefix.length)}));
         return true;
       } : undefined}
     />

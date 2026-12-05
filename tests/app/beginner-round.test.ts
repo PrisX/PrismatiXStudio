@@ -15,7 +15,7 @@ import {missingAssetCategory, replaceInLine, suggestedReplacement} from "../../s
 import {wordDiagnostic} from "../../src/lib/project/diagnostic-wording.ts";
 import {folderNameFor, projectIdFor, randomSuffix, slugOf} from "../../src/lib/project/create-flow.ts";
 import {middleTruncate} from "../../src/lib/project/recent.ts";
-import {autoAlias, newAliasPattern} from "../../src/lib/cast/character.ts";
+import {autoAlias, isNewAlias} from "../../src/lib/cast/character.ts";
 import {isQuickExit, playerStartedAt} from "../../src/lib/play/quick-exit.ts";
 import {helpTasks, searchHelp} from "../../src/lib/help-tasks.ts";
 import {fitMarkers} from "../../src/lib/play/timeline-markers.ts";
@@ -133,10 +133,13 @@ describe("new projects", () => {
 
 test("a new character's alias is made for the author", () => {
   assert.equal(autoAlias("Hikari", new Set()), "hikari");
-  assert.equal(autoAlias("店長", new Set()), "char1");
-  assert.equal(autoAlias("店長", new Set(["char1", "shirone"])), "char2");
+  // Names in any language (revision 4): a new character named 店長 is written @店長.
+  assert.equal(autoAlias("店長", new Set()), "店長");
+  assert.equal(autoAlias("店長", new Set(["店長", "char1", "shirone"])), "char2");
+  assert.equal(autoAlias("白音 小姐", new Set()), "白音_小姐");
   assert.equal(autoAlias("Hikari", new Set(["hikari"])), "hikari1");
-  for (const alias of [autoAlias("小春", new Set()), autoAlias("Mia 2", new Set())]) assert.match(alias, newAliasPattern);
+  for (const alias of [autoAlias("小春", new Set()), autoAlias("Mia 2", new Set()), autoAlias("ｶﾈ", new Set())]) assert.ok(isNewAlias(alias), alias);
+  assert.equal(autoAlias("ｶﾈ", new Set()), "カネ", "NFKC");
 });
 
 describe("a game that closes right after starting", () => {

@@ -10,5 +10,6 @@ full-body portrait (832x1472 RGBA PNG, transparent background, no metadata):
   `normal` expression of the character `koharu` (小春 / Koharu). SHA-256
   `3b8c6b014f3304fcf40220eb3ab78af965f66608d5414f91956912be07644655`.
 
-Each is an AI-generated image supplied by the project owner (Owen Liu) for use
-in samples only. Replace it before releasing a game.
+Each is an AI-generated image supplied by the project owner (Owen Liu),
+dedicated to the public domain under CC0 1.0: use, change and ship them in your
+game freely, no notice needed.

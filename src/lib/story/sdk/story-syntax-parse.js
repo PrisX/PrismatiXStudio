@@ -9,6 +9,36 @@
 //
 // Browser-safe: no Node.js imports or globals, so an editor can run it in a
 // webview (`@prismatix/authoring-sdk/story-syntax`).
+// Options ----------------------------------------------------------------------
+//
+// Indentation never means anything in a Story: inside `[choice] … [endchoice]`
+// a line starting with `-` and a space (after any leading whitespace) begins
+// an option, and every other line up to the next option of the same choice,
+// or its `[endchoice]`, is that option's body. A nested `[choice] …
+// [endchoice]` delimits itself. formatStory indents bodies for reading.
+/**
+ * Whether a trimmed line inside a choice block begins an option: `-`, then a
+ * space, a tab, a full-width space or nothing (`-` alone, an option without
+ * text), or `->` (an option missing its text, which parseStory reports).
+ * `-- text` is text that starts with `- ` (isStoryOptionEscape); `-3度` and
+ * `――` are text too.
+ */
+export function isStoryOptionLine(trimmed) {
+    return /^-(?:[ \t　>]|$)/u.test(trimmed);
+}
+/**
+ * A text line written `-- text`: the escape for text that starts with `- `
+ * (which in a choice block would start an option), shown with one hyphen
+ * fewer, as `[[` shows `[`; `--- text` shows `-- text`. It means the same
+ * inside and outside a choice, so a line reads alike wherever it moves.
+ */
+export function isStoryOptionEscape(trimmed) {
+    return /^-{2,}(?:[ \t　]|$)/u.test(trimmed);
+}
+/** Text as a Story text line writes it so that it is never read as an option (escapeStoryOptionText("- a") is "-- a"). */
+export function escapeStoryOptionText(text) {
+    return /^-+(?:[ \t　]|$)/u.test(text) ? `-${text}` : text;
+}
 // Block identities -------------------------------------------------------------
 // A prefix per module instance keeps identities unique when an editor
 // reloads this module while blocks from the previous instance are alive.
@@ -144,11 +174,13 @@ export function storyLineContinues(trimmed) {
     return count % 2 === 1;
 }
 /** Inline dialogue text tags; no command or macro may take these names. */
-export const storyInlineTextTagNames = ["b", "i", "br", "font", "size", "color", "ruby",
-    "w", "speed", "nowait"];
+export const storyInlineTextTagNames = ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link",
+    "w", "speed", "nowait", "nw", "extend"];
 // Inline text tags no command shares a name with: a line opening with one is
-// prose (`[b]Loud[/b] she said.`), not a command.
-const leadingTextTag = /^\[(?:\/?[bi]|br|\/(?:font|size|color|ruby)|(?:font|size|color|ruby)=[^\]]*|w [^\]]*|speed [^\]]*|\/speed|\/?nowait)\]/u;
+// prose (`[b]Loud[/b] she said.`, `[extend]and then...`), not a command.
+// `[[` is a bracket shown as text, and `[if x]...[/if]` on one line is text
+// shown only while x is true (an [if] command line never holds `[/if]`).
+const leadingTextTag = /^(?:\[\[|\[(?:\/?[bisu]|br|\/(?:font|size|color|ruby|link)|(?:font|size|color|ruby|link)=[^\]]*|w|w [^\]]*|speed [^\]]*|\/speed|\/?nowait|nw|extend)\]|\[if\s[^\]]*\].*\[\/if\])/u;
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export function isStoryProseLine(trimmed) {
     const first = trimmed[0];
@@ -255,15 +287,55 @@ export function readStoryCommandHead(trimmed) {
             ? { code: "PXSTORY1013", message: tokenized.error ?? "Command name is required" } : undefined;
     return { name, tokens: tokenized.tokens, textStart: 1 + leading, error };
 }
-/** `if` and `elseif` take an expression, not `name=value` arguments. */
+/** `if`, `elseif` and `while` take an expression, not `name=value` arguments. */
 export function storyCommandTakesNames(name) {
-    return name !== "if" && name !== "elseif";
+    return name !== "if" && name !== "elseif" && name !== "while" && name !== "for" && name !== "return";
+}
+/**
+ * Splits `affection > 3 else disabled "Not yet"` into the expression and its
+ * `else` ending, found outside quotes; undefined when the ending is malformed.
+ */
+export function splitStoryChoiceCondition(source) {
+    let quote = "";
+    let at = -1;
+    for (let index = 0; index < source.length; index += 1) {
+        const character = source[index];
+        if (quote !== "") {
+            if (character === "\\")
+                index += 1;
+            else if (character === quote)
+                quote = "";
+        }
+        else if (character === "\"" || character === "'")
+            quote = character;
+        else if (/\s/u.test(character) && /^\selse(?![A-Za-z0-9_])/u.test(source.slice(index)))
+            at = index;
+    }
+    if (at < 0)
+        return { condition: source.trim() };
+    const ending = /^\s+else\s+([A-Za-z]+)(?:\s+("(?:[^"\\]|\\.)*"))?\s*$/u.exec(source.slice(at));
+    if (ending === null)
+        return undefined;
+    let reason;
+    if (ending[2] !== undefined) {
+        try {
+            reason = JSON.parse(ending[2]);
+        }
+        catch {
+            return undefined;
+        }
+    }
+    return { condition: source.slice(0, at).trim(), otherwise: ending[1],
+        ...(reason === undefined ? {} : { reason }) };
 }
 /**
  * One choice block option: `- text -> label`, optionally `scene=id`, and
  * `if <expression>` after the target. Quote the text (`- "a -> b" -> x`)
  * when it contains `->`.
  */
+// Arrows that look like `->` but are not (`=>`, `→`, `- >`, full-width and
+// long-vowel forms), before one word at the end of an option line.
+const lookalikeArrow = /\s*(=>|⇒|→|➡|➔|- +>|ー\s*[＞>]|[－−‐–—]\s*[＞>]|[-－]\s*＞|＞)\s*([^\s"'=<>＞→⇒➡➔]+)\s*$/u;
 export function readStoryChoiceOption(trimmed) {
     if (!trimmed.startsWith("-"))
         return { error: "A [choice] block holds `- text -> label` lines" };
@@ -281,20 +353,42 @@ export function readStoryChoiceOption(trimmed) {
         catch {
             text = undefined;
         }
+        if (text !== undefined && text.length > 0 && body.slice(end + 1).trim() === "")
+            return { text, bodyStart, arrow: end + 1, target: "", restStart: bodyStart + body.length, rest: "",
+                targetTokens: [], condition: undefined, disabled: false, reason: undefined };
         if (text === undefined || !body.slice(end + 1).trimStart().startsWith("->"))
             return { error: "A quoted choice text must be followed by -> label" };
         arrow = body.indexOf("->", end + 1);
     }
     else {
         arrow = body.indexOf("->");
-        if (arrow < 0)
-            return { error: "A choice option needs -> and a label: `- text -> label`" };
+        // `- text` alone: picking it goes on after the choice block.
+        if (arrow < 0) {
+            // `-> label` is an arrow without text, not the text `> label`.
+            if (trimmed.startsWith("->"))
+                return { error: "A choice option needs text before ->" };
+            text = body.trim();
+            if (text.length === 0)
+                return { error: "A choice option needs text: `- text -> label` or `- text`" };
+            // `- Go => shop`: a typo for the arrow, not text that goes on after the block.
+            const typo = lookalikeArrow.exec(text);
+            if (typo !== null) {
+                const shown = text.slice(0, typo.index).trim();
+                return { error: `${typo[1].trim()} is not the arrow of a choice option; write -> (a hyphen and >)`,
+                    hint: `- ${shown || "text"} -> ${typo[2]}   (quote the text if ${typo[1].trim()} is part of it: - "${text}")` };
+            }
+            return { text, bodyStart, arrow: body.length, target: "", restStart: bodyStart + body.length, rest: "",
+                targetTokens: [], condition: undefined, disabled: false, reason: undefined };
+        }
         text = body.slice(0, arrow).trim();
     }
     if (text.length === 0)
         return { error: "A choice option needs text before ->" };
     const after = body.slice(arrow + 2);
     const rest = after.trimStart();
+    if (rest.length === 0)
+        return { error: "-> needs the label to go to after it",
+            hint: `- ${text} -> label, or - ${text} (without ->) to go on after the choice` };
     const restStart = bodyStart + arrow + 2 + after.length - rest.length;
     // `if` starts the condition, which runs to the end of the line.
     const condition = /(?:^|\s)if\s+(\S.*)$/u.exec(rest);
@@ -302,8 +396,13 @@ export function readStoryChoiceOption(trimmed) {
     const tokenized = tokenizeStoryCommand(target);
     if (tokenized.error !== undefined)
         return { error: tokenized.error };
+    const split = condition === null ? undefined : splitStoryChoiceCondition(condition[1]);
+    if (condition !== null && split === undefined)
+        return { error: "An option's condition ends with `else disabled` or `else disabled \"reason\"`" };
+    if (split?.otherwise !== undefined && split.otherwise !== "disabled" && split.otherwise !== "hide")
+        return { error: `else ${split.otherwise}: write else disabled (shown greyed out) or else hide` };
     return { text, bodyStart, arrow, target, restStart, rest, targetTokens: tokenized.tokens,
-        condition: condition?.[1]?.trim() };
+        condition: split?.condition, disabled: split?.otherwise === "disabled", reason: split?.reason };
 }
 /**
  * Splits a source into lines at `\n` (a `\r` before it belongs to the
@@ -342,32 +441,147 @@ function dominantEnding(crlf, lf, first) {
     return first === "\r\n" ? "\r\n" : "\n";
 }
 // Blocks -----------------------------------------------------------------------
-/** A bare `[choice]` opens a block when its first option line follows. */
+/**
+ * A `[set]` or `[add]` line: one written under `[choice]` before the first
+ * option still opens the block, so parseStory can say where it belongs.
+ */
+function isAssignmentLine(trimmed) {
+    return /^\[\s*(?:set|add)\s/u.test(trimmed);
+}
+/** `[choice]` with only a block's settings (`duration=`, `default=`): a block header when options follow. */
+function isChoiceHeader(trimmed) {
+    if (!trimmed.startsWith("[") || leadingTextTag.test(trimmed))
+        return false;
+    const command = readStoryCommandHead(trimmed);
+    return command.error === undefined && command.name === "choice" &&
+        command.tokens.slice(1).every((token) => /^[A-Za-z][A-Za-z0-9_-]*=/u.test(token.raw) &&
+            !/^(?:text|goto|target|scene|if)=/u.test(token.raw));
+}
+/**
+ * A bare `[choice]` opens a block when an option line follows (or a line
+ * starting with `-` that was meant as one, which parseStory then reports),
+ * or when an option comes before an `[endchoice]` closing it: then the lines
+ * before the first option are mistakes parseStory reports in the block.
+ */
 function startsChoiceBlock(lines, from, to) {
-    for (let index = from; index < to; index += 1) {
+    const optionLike = (text) => text.startsWith("-") && !isStoryOptionEscape(text);
+    let index = from;
+    for (; index < to; index += 1) {
         const text = lines[index].trim();
-        if (text.length === 0 || text.startsWith(";"))
+        if (text.length === 0 || text.startsWith(";") || isAssignmentLine(text))
             continue;
-        return text.startsWith("-");
+        if (optionLike(text))
+            return true;
+        break;
+    }
+    for (let seen = false; index < to; index += 1) {
+        const text = lines[index].trim();
+        if (text === "[endchoice]")
+            return seen;
+        if (isChoiceHeader(text))
+            return false;
+        seen ||= isStoryOptionLine(text);
     }
     return false;
 }
-function choiceItem(line) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0 || trimmed.startsWith(";"))
-        return { raw: line };
+/** `[macro ...]` or `[credits ...]` opening a block of raw lines: its closer, else undefined. */
+function rawBlockCloser(trimmed) {
+    if (!trimmed.startsWith("[") || leadingTextTag.test(trimmed))
+        return undefined;
+    const command = readStoryCommandHead(trimmed);
+    return command.error === undefined && (command.name === "macro" || command.name === "credits")
+        ? `[end${command.name}]` : undefined;
+}
+/**
+ * Where a nested block starting on line `index` (inside a choice) ends, when
+ * it is one that delimits itself: a choice block, or a macro or credits
+ * block, whose raw lines are never options. Undefined for any other line.
+ */
+function nestedBlockEnd(lines, index, to) {
+    const trimmed = lines[index].trim();
+    if (isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to))
+        return choiceExtent(lines, index, to).end;
+    const closer = rawBlockCloser(trimmed);
+    if (closer === undefined)
+        return undefined;
+    let end = index + 1;
+    while (end < to && lines[end].trim() !== closer)
+        end += 1;
+    return end < to ? end + 1 : to;
+}
+/**
+ * Where the choice block starting on line `start` ends: after its first
+ * `[endchoice]` that no block nested in it takes, else (not closed) at `to`.
+ */
+function choiceExtent(lines, start, to) {
+    for (let index = start + 1; index < to; index += 1) {
+        const trimmed = lines[index].trim();
+        if (trimmed === "[endchoice]")
+            return { end: index + 1, closed: true };
+        const nested = nestedBlockEnd(lines, index, to);
+        if (nested !== undefined)
+            index = nested - 1;
+    }
+    return { end: to, closed: false };
+}
+function choiceOption(trimmed) {
     const option = readStoryChoiceOption(trimmed);
-    return "error" in option ? { raw: line }
-        : { option: { text: option.text, target: option.target, condition: option.condition ?? null } };
+    return "error" in option ? undefined
+        : { option: { text: option.text, target: option.target, condition: option.condition ?? null,
+                ...(option.disabled ? { disabled: true, reason: option.reason ?? null } : {}) } };
+}
+/**
+ * The items of the choice block on `lines[start, last)` (`start` is the
+ * `[choice]` line, `last` the `[endchoice]` line or the end). Each option
+ * line of this choice starts an item; the lines after it up to the next one
+ * are its body, except blank and comment lines at the body's end, which are
+ * items of their own. Lines before the first option are items parseStory
+ * reports. Indentation plays no part.
+ */
+function choiceItems(lines, ends, start, last, eol, extentsOnly) {
+    const items = [];
+    for (let index = start + 1; index < last;) {
+        const line = lines[index];
+        const trimmed = line.trim();
+        if (trimmed.length === 0 || trimmed.startsWith(";")) {
+            items.push({ raw: line, line: index - start });
+            index += 1;
+            continue;
+        }
+        const isOption = isStoryOptionLine(trimmed);
+        const item = (isOption ? choiceOption(trimmed) : undefined) ?? { raw: line };
+        item.line = index - start;
+        items.push(item);
+        index += 1;
+        if (!isOption)
+            continue;
+        let bodyEnd = index;
+        for (let next = index; next < last; next += 1) {
+            const text = lines[next].trim();
+            if (text.length === 0 || text.startsWith(";"))
+                continue;
+            if (isStoryOptionLine(text))
+                break;
+            const nested = nestedBlockEnd(lines, next, last);
+            if (nested !== undefined)
+                next = nested - 1;
+            bodyEnd = next + 1;
+        }
+        if (bodyEnd > index) {
+            item.body = buildBlocks(lines, ends, index, bodyEnd, eol, undefined, extentsOnly);
+            index = bodyEnd;
+        }
+    }
+    return items;
 }
 /**
  * The blocks of `lines[from, to)`, as if the text ended at `to`. Each block
  * is decided by its own lines and the ones after it, never the ones before.
  */
-function buildBlocks(lines, ends, from, to, eol, heads) {
-    // Given `heads`, only what parseStory reads is built, and the head each
-    // `@` or `[` block was classified by is kept at the block's index.
-    const extentsOnly = heads !== undefined;
+function buildBlocks(lines, ends, from, to, eol, heads, extentsOnly = heads !== undefined) {
+    // Given `heads` (or `extentsOnly`, for an option's body), only what
+    // parseStory reads is built, and the head each `@` or `[` block was
+    // classified by is kept at the block's index.
     const blocks = [];
     const add = (block, start, end) => {
         const item = block;
@@ -398,6 +612,7 @@ function buildBlocks(lines, ends, from, to, eol, heads) {
             continue;
         }
         if (first === "*") {
+            // `name` is the text after `*`: a subroutine's `name x=1` keeps its parameters.
             add({ kind: "label", name: trimmed.slice(1).trim() }, index, index + 1);
             continue;
         }
@@ -436,19 +651,14 @@ function buildBlocks(lines, ends, from, to, eol, heads) {
             if (heads)
                 heads[blocks.length] = command;
             const rest = command.tokens.slice(1);
-            if (command.error === undefined && command.name === "choice" && rest.length === 0 &&
-                startsChoiceBlock(lines, index + 1, to)) {
-                const items = [];
-                let end = index + 1;
-                for (; end < to; end += 1) {
-                    if (lines[end].trim() === "[endchoice]")
-                        break;
-                    if (!extentsOnly)
-                        items.push(choiceItem(lines[end]));
-                }
-                const closed = end < to;
-                add({ kind: "choice", items }, index, closed ? end + 1 : end);
-                index = closed ? end : end - 1;
+            // A block header takes only named settings ([choice duration=5s
+            // default=2]); a line with text= is an option of its own.
+            if (isChoiceHeader(trimmed) && startsChoiceBlock(lines, index + 1, to)) {
+                const { end, closed } = choiceExtent(lines, index, to);
+                const items = choiceItems(lines, ends, index, closed ? end - 1 : end, eol, extentsOnly);
+                add({ kind: "choice", items, closed,
+                    ...(rest.length === 0 || extentsOnly ? {} : { args: storyArgs(rest) }) }, index, end);
+                index = end - 1;
                 continue;
             }
             if (command.error === undefined && (command.name === "macro" || command.name === "credits")) {
@@ -751,6 +961,10 @@ export function reparseStoryCst(previous, text) {
         first -= 1;
     while (first > 0 && (old.blocks[first].kind === "blank" || old.blocks[first].kind === "comment"))
         first -= 1;
+    // A bare [choice] above may become a block once an option and [endchoice] follow it.
+    for (let at = 0; at < first; at += 1)
+        if (bareChoice(old.blocks[at]))
+            return parseStoryCst(text);
     const from = starts[first];
     // Old block starts in the unchanged tail, where the new parse may line up.
     const candidates = [];

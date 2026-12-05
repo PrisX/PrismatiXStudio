@@ -225,6 +225,34 @@ fixed(["PXSTORY1240"], "A [choice] block holds `- text -> label` lines", "syntax
 fixed(["PXSTORY1240"], "A choice option needs -> and a label: `- text -> label`", "syntax.choiceArrow");
 fixed(["PXSTORY1240"], "A choice option needs text before ->", "syntax.choiceText");
 fixed(["PXSTORY1240"], "A quoted choice text must be followed by -> label", "syntax.choiceQuoted");
+// Revision 4: an option's lines (its body), names in any language, subroutines, loops.
+fixed(["PXSTORY1240"], "-> needs the label to go to after it", "syntax.arrowNoLabel", [[/^- .+ -> label, or - .+ \(without ->\) to go on after the choice$/u, () => ["syntax.arrowNoLabelHint"]]]);
+fixed(["PXSTORY1240"], "An option starts with - and a space", "syntax.optionSpace");
+rule(["PXSTORY1240"], shape(/^\[(\S+)\] in a \[choice\] block belongs to an option$/u, (m) => ["syntax.lineBeforeOption", {command: m[1]!}], [], () => ["syntax.lineBeforeOptionHint"]));
+rule(["PXSTORY1336"], shape(/^\*(.+) is inside an option's body; a label cannot be$/u, (m) => ["body.label", {label: m[1]!}],
+  [[/^Move \*(.+) out of the choice/u, () => ["body.labelHint"]]]));
+rule(["PXSTORY1337"],
+  shape(/^\[(\S+)\] opened in an option's body must end in it$/u, (m) => ["body.unclosed", {command: m[1]!}], [[/^Add \[end/u, () => ["body.unclosedHint"]]]),
+  shape(/^\[(\S+)\] in an option's body (?:belongs to|closes) an \[(\S+)\] opened outside the body$/u, (m) => ["body.outside", {command: m[1]!, opener: m[2]!}],
+    [[/./u, () => ["body.outsideHint"]]]));
+rule(["PXSTORY1326"], shape(/^\[local\] belongs in a subroutine; outside one, (.+) is a game variable$/u, (m) => ["sub.localOutside", {name: m[1]!}],
+  [[/^\[var .+\]$/u, () => ["sub.localOutsideHint"]]]));
+rule(["PXSTORY1324"],
+  shape(/^(.+) goes to \*(.+), a subroutine; it runs only through \[call\]$/u, (m) => ["sub.jumpInto", {label: m[2]!}], [[/^\[call /u, () => ["sub.jumpIntoHint"]]]),
+  shape(/^(.+) goes into \*(.+), a subroutine, at \*(.+); it runs only through \[call\]$/u, (m) => ["sub.jumpInto", {label: m[2]!}], [[/^\[call /u, () => ["sub.jumpIntoHint"]]]),
+  shape(/^(.+) leaves the subroutine \*(.+), whose call would stay open$/u, (m) => ["sub.jumpOut", {label: m[2]!}], [[/./u, () => ["sub.jumpOutHint"]]]));
+rule(["PXSTORY1256"], shape(/^Variables (\S+) \(.+\) and (\S+) \(.+\) look the same but are different names$/u, (m) => ["name.lookAlike", {first: m[1]!, second: m[2]!}],
+  [[/^Use one spelling/u, () => ["name.lookAlikeHint"]]]));
+fixed(["PXSTORY1179"], "A line holding only [w] shows nothing; [wait] waits for a click without text", "markup.onlyW");
+fixed(["PXSTORY1189"], "[s] is not closed: to stop the story here use [end]; for strikethrough close it with [/s]", "markup.sUnclosed");
+fixed(["PXSTORY1189"], "[u] is not closed: close the underline with [/u]", "markup.uUnclosed");
+fixed(["PXSTORY1189"], "[link=...] is not closed: close the link text with [/link]", "markup.linkUnclosed");
+rule(["PXSTORY1197"], shape(/^\[(.+)\] does not work in a choice option's text: an option is shown whole and clicked$/u, (m) => ["markup.notInOption", {tag: m[1]!}]));
+rule(["PXSTORY1257"], shape(/^Argument (\S+): (.+)$/u, (m) => ["sub.argumentText", {name: m[1]!}], [[/^\[call .+\]$/u, () => ["sub.argumentTextHint"]]]));
+rule(["PXSTORY1312"], shape(/^(\S+) is the \[for\] loop's variable; it takes each item in turn$/u, (m) => ["loop.resultIsLoop", {name: m[1]!}],
+  [[/^Put the result in another variable: -> (\S+)$/u, (m) => ["loop.resultIsLoopHint", {name: m[1]!}]]]));
+fixed(["PXSTORY1325"], "[return value] gives a value back to a [call], but this line is not in a subroutine", "sub.returnOutside",
+  [[/^Put it under a label/u, () => ["sub.returnOutsideHint"]]]);
 fixed(["PXSTORY1241"], "[choice] block is missing its [endchoice]", "syntax.choiceUnclosed");
 fixed(["PXSTORY1241"], "[endchoice] closes no [choice] block", "syntax.endchoiceAlone");
 fixed(["PXSTORY1242"], "[choice] block has no options", "syntax.choiceEmpty");
@@ -239,6 +267,11 @@ fixed(["PXSTORY1421"], "input max must be an integer from 1 to 256", "syntax.inp
 // Sections, options and text tags ----------------------------------------------------------
 
 fixed(["PXSTORY1010"], "Label must be a stable identifier", "label.notIdentifier", [], "label.notIdentifierHint");
+const nameHints: HintShape[] = [
+  [/^Names have no spaces; join the words with _ \((.+)\)$/u, (m) => ["name.noSpaces", {name: m[1]!}]],
+  [/^Names use letters and digits of any language, _, - and \.; other signs belong in text$/u, () => ["name.signs"]],
+];
+rule(["PXSTORY1010"], shape(/^Label must be a name: letters and digits of any language, _, - and \. \((.*)\)$/u, (m) => ["label.notName", {name: m[1]!}], nameHints));
 fixed(["PXSTORY1116"], "choice requires text and goto", "option.needsTextAndTarget");
 rule(["PXSTORY1180"], shape(/^\[(.+)\] is not a text tag; the Player hides it$/u, (m) => ["markup.notTag", {tag: m[1]!}]));
 rule(["PXSTORY1182"],

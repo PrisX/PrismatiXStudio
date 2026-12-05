@@ -325,6 +325,7 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         };
       }
       case "condition":
+      case "formula":
         return {
           suggestions: scan.variables.map((variable) => ({value: variable.name, detail: valueLabel(t, variable.type)})),
           picker: {openOnFocus: true, footer: () => parts(t("picker.operators"), scan.variables.length === 0 && t("inspector.noVariables"))},

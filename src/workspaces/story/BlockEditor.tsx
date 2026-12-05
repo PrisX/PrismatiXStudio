@@ -5,7 +5,7 @@ import {useHintFolded} from "./WriteHint";
 import {SceneSwitcher, type SceneSwitch} from "./SceneSwitcher";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
-  AlertTriangle, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
+  AlertTriangle, AlignLeft, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
   PenLine, Play, Plus, Redo2, Rows3, Search, ShieldAlert, SlidersHorizontal, Trash2, UnfoldHorizontal, Undo2,
 } from "lucide-react";
 import {checksPaused} from "@/lib/project/trust";
@@ -36,6 +36,7 @@ import {problemsByBlock} from "@/lib/story/block-problems";
 import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
 import {checkMerge, type MergeCheck} from "@/lib/story/line-options";
 import type {StoryBlock} from "@/lib/story/model";
+import {choiceStructure} from "@/lib/story/flat";
 import {storySpeakerScopes} from "@/lib/story/parse";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
@@ -45,7 +46,7 @@ import {EmptyState, IconButton, Pill, Segmented, ShortcutKeys, ToolbarDivider} f
 import {VirtualList} from "@/components/studio/virtual-list";
 import {DiagnosticActions, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
 import {
-  bindDoc, characterResolver, copySelection, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
+  bindDoc, characterResolver, copySelection, formatScene, hiddenRows, deleteSelection, doc, duplicateSelection, mergeFrom, mergeIntoLine, newDraftAt, newLineBelow,
   pasteFromClipboard, pasteText, placeOpenedScene, redo, rememberPlace, revealLine, rightIsShown, scopeSpeakerAt, selectionText, setMode,
   setSurface, startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
@@ -75,8 +76,11 @@ function estimate(block: StoryBlock | undefined, blocks: readonly StoryBlock[]):
       return block.name === "chapter" ? 44 : 28;
     case "label":
       return 40;
-    case "choice":
-      return 16 + block.items.length * 30;
+    case "choiceHead":
+    case "choiceEnd":
+      return 30;
+    case "option":
+      return 32;
     case "speaker":
       return 8 + Math.max(1, block.texts.length) * 28;
     case "macro":
@@ -112,6 +116,7 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
   const model = doc?.path === path ? doc.model : null;
   const facts = doc?.path === path ? doc.facts : null;
   const blocks = useMemo(() => model?.blocks ?? [], [model]);
+  const collapsed = useEditor((state) => state.collapsed);
   const anchor = useEditor((state) => state.anchor);
   const focus = useEditor((state) => state.focus);
   const editing = useEditor((state) => state.editing);
@@ -195,11 +200,27 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
     return {lines, active};
   }, [highlight, text, starts, findActive]);
 
+  // Rows inside folded options are not drawn (and the arrow keys skip them).
+  const hidden = useMemo(() => hiddenRows(blocks), [blocks, collapsed]);
+  // How deep the line being written sits (choice branches and [if]s), for its guide lines.
+  const draftDepth = useMemo(() => {
+    if (!draft || !facts) return 0;
+    const at = draft.within ? draft.within.index + 1 : draft.at;
+    if (draft.option) {
+      const head = choiceStructure(blocks).head[at] ?? -1;
+      return head >= 0 ? facts.depthOf.get(blocks[head]!.id) ?? 0 : 0;
+    }
+    const previous = blocks[at - 1];
+    if (!previous) return 0;
+    const base = facts.depthOf.get(previous.id) ?? 0;
+    return previous.kind === "option" || previous.kind === "choiceHead" ? base + 1 : base;
+  }, [draft, facts, blocks]);
+
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollRef.current,
     // Estimates are px at 100 %; measured rows replace them as they render.
-    estimateSize: (row) => uiScale() * (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : estimate(blocks[blockOfRow(row)], blocks)),
+    estimateSize: (row) => uiScale() * (row === draftRow ? 34 + (draft?.blankBefore ? 20 : 0) : hidden.has(blockOfRow(row)) ? 0 : estimate(blocks[blockOfRow(row)], blocks)),
     overscan: 10,
     paddingStart: 12,
     paddingEnd: 160,
@@ -415,7 +436,13 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
                 if (row === draftRow && draft) {
                   return (
                     <div key={`draft-${draft.nonce}`} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 px-2" style={{transform: `translateY(${item.start}px)`}}>
-                      <DraftRow draft={draft} scopeSpeaker={draft.blankBefore ? null : scopeSpeakerAt(draft.at)} />
+                      <DraftRow
+                        draft={draft}
+                        depth={draftDepth}
+                        branchEnd={!draft.option && (blocks[draft.at]?.kind === "option" || blocks[draft.at]?.kind === "choiceEnd") &&
+                          (blocks[draft.at - 1]?.kind === "option" || (choiceStructure(blocks).owner[draft.at - 1] ?? -1) >= 0)}
+                        scopeSpeaker={draft.blankBefore || draft.option ? null : scopeSpeakerAt(draft.at)}
+                      />
                     </div>
                   );
                 }
@@ -423,6 +450,7 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
                 const block = blocks[index];
                 if (!block) return null;
                 const editingHere = editing && editing.index === index ? editing : null;
+                if (hidden.has(index)) return <div key={row} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 h-0" style={{transform: `translateY(${item.start}px)`}} />;
                 return (
                   <div key={row} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 px-2" style={{transform: `translateY(${item.start}px)`}}>
                     <BlockRow
@@ -697,6 +725,7 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
           {hintFolded && <IconButton icon={AtSign} label={t("hint.speaker")} shortcut={triggerShortcuts["@"]} onClick={() => newLineBelow({text: "@"})} disabled={mode === "source"} />}
         </>
       )}
+      {mode === "source" && <IconButton icon={AlignLeft} label={t("action.format")} shortcut="shift+alt+f" onClick={() => void formatScene()} />}
       <IconButton icon={Play} label={t("toolbar.playHere")} shortcut="shift+f5" data-tour="story-play-here" onClick={playHere} />
       <IconButton icon={Clapperboard} label={rightOn ? t("toolbar.hideStage") : t("toolbar.showStage")} shortcut="mod+alt+b" active={rightOn} onClick={toggleRightColumn} />
       {compact && <IconButton icon={SlidersHorizontal} label={t("toolbar.details")} onClick={() => useEditor.setState({sheet: true})} />}
@@ -718,6 +747,7 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
           )}
           {menuItem(tt("title"), GraduationCap, () => (tutorialOpen ? useTutorial.getState().hide() : useTutorial.getState().show()))}
           {menuItem(t("toolbar.shortcuts"), Keyboard, openCheatsheet, {shortcut: "mod+shift+?"})}
+          {menuItem(t("action.format"), AlignLeft, () => void formatScene(), {shortcut: "shift+alt+f"})}
           {mode === "blocks" && (
             <>
               <DropdownMenuSeparator />

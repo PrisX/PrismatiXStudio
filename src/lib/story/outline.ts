@@ -1,5 +1,6 @@
 import {readParam} from "./edit.ts";
 import type {StoryBlock} from "./model.ts";
+import {optionRowsOf} from "./flat.ts";
 
 // A scene's outline: its labels, chapter titles and choices with the line each
 // starts on. Built from the blocks it is given, so it does not depend on which
@@ -17,17 +18,20 @@ export function outlineOf(blocks: readonly StoryBlock[]): {items: OutlineItem[];
   const items: OutlineItem[] = [];
   const starts: number[] = [];
   let start = 0;
-  for (const block of blocks) {
+  blocks.forEach((block, index) => {
     starts.push(start);
     const line = start + 1;
     if (block.kind === "label") items.push({kind: "label", title: block.name, line});
     else if (block.kind === "command" && block.name === "chapter") items.push({kind: "chapter", title: readParam(block, "title") ?? "", line});
-    else if (block.kind === "choice") {
-      const texts = block.items.filter((item) => item.option).map((item) => item.option!.text);
+    else if (block.kind === "choiceHead") {
+      const texts = optionRowsOf(blocks, index).flatMap((row) => {
+        const option = blocks[row];
+        return option?.kind === "option" && option.option ? [option.option.text] : [];
+      });
       items.push({kind: "choice", title: texts.join(" / "), line});
     }
     start += block.lines.length;
-  }
+  });
   starts.push(start);
   return {items, starts};
 }

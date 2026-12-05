@@ -8,10 +8,14 @@ import {test} from "node:test";
 import {readParam, writeParam} from "../../src/lib/story/edit.ts";
 import type {CommandBlock, StoryBlock, StoryBlockKind, StoryDocumentModel} from "../../src/lib/story/model.ts";
 import {parseStoryText, renderBlock, serializeStory, storySpeakerScopes, withChanges} from "../../src/lib/story/parse.ts";
+import {parseStoryCst} from "../../src/lib/story/sdk/story-syntax.js";
 import {corpus, folder, snippets, variants, withBom, withCrlf, withoutFinalNewline, type Fixture} from "./corpus.ts";
 
 const roundTrip = (source: string): string => serializeStory(parseStoryText(source));
-const kinds = (source: string): StoryBlockKind[] => parseStoryText(source).blocks.map((block) => block.kind);
+// The block structure is the SDK's (a choice is one block holding its options and their lines);
+// the Studio lays choices out flat (flat.ts, tested in choice-edit.test.ts).
+const nested = (source: string) => parseStoryCst(source);
+const kinds = (source: string): (StoryBlockKind | "choice")[] => nested(source).blocks.map((block) => block.kind);
 const fixture = (name: string): string => {
   const found = [...folder("engine"), ...folder("edge")].find((item) => item.name.endsWith(`/${name}.pxstory`));
   assert.ok(found, name);
@@ -139,9 +143,10 @@ test("a scene reads as the blocks the editor shows", () => {
   assert.deepEqual(kinds(scene), [
     "comment", "label", "command", "command", "dialogue", "narration", "blank", "speaker", "blank", "choice", "label", "command",
   ]);
-  const blocks = parseStoryText(scene).blocks;
-  const find = <K extends StoryBlockKind>(kind: K): Extract<StoryBlock, {kind: K}> =>
-    blocks.find((block): block is Extract<StoryBlock, {kind: K}> => block.kind === kind)!;
+  const blocks = nested(scene).blocks;
+  type Sdk = (typeof blocks)[number];
+  const find = <K extends Sdk["kind"]>(kind: K): Extract<Sdk, {kind: K}> =>
+    blocks.find((block): block is Extract<Sdk, {kind: K}> => block.kind === kind)!;
   assert.equal(find("comment").text, "A small scene used to compare line endings.");
   assert.equal(find("label").name, "start");
   const dialogue = find("dialogue");
@@ -232,7 +237,8 @@ test("a command, comment or label never continues onto the next line", () => {
 test("a line that opens with an inline text tag is prose, any other bracket is a command", () => {
   const blocks = parseStoryText(fixture("inline-tags-edge")).blocks;
   assert.deepEqual(blocks.map((block) => block.kind), [
-    "command", "command", "command", "command", "command", "command", "command", "narration", "command", "command",
+    // `[w]` opens a line as an inline click wait (revision 4): prose.
+    "command", "command", "command", "narration", "command", "command", "command", "narration", "command", "command",
   ]);
   const tags = parseStoryText(fixture("inline-tags")).blocks;
   assert.equal(tags.filter((block) => block.kind === "narration").length, 13);
@@ -241,7 +247,7 @@ test("a line that opens with an inline text tag is prose, any other bracket is a
 });
 
 test("a choice block holds its options, conditions and quoted texts", () => {
-  const [choice] = parseStoryText(fixture("choice-conditions-and-targets")).blocks;
+  const [choice] = nested(fixture("choice-conditions-and-targets")).blocks;
   assert.equal(choice!.kind, "choice");
   assert.deepEqual(choice!.kind === "choice" && choice!.items.map((item) => item.option), [
     {text: "Always", target: "a", condition: null},
@@ -250,16 +256,21 @@ test("a choice block holds its options, conditions and quoted texts", () => {
     {text: "Other scene label", target: "target=start scene=day2", condition: "flag && !done"},
     {text: "条件付き", target: "c", condition: "好感度 > 3"},
   ]);
-  const [quoted] = parseStoryText(fixture("choice-quoted-text")).blocks;
+  const [quoted] = nested(fixture("choice-quoted-text")).blocks;
   assert.deepEqual(quoted!.kind === "choice" && quoted!.items.map((item) => item.option?.text), ["arrow -> inside", "quoted", "with \"escapes\""]);
 });
 
-test("a choice block keeps lines it cannot read as options, as raw items", () => {
-  const [choice] = parseStoryText(fixture("choice-malformed-options")).blocks;
+test("a choice block keeps lines it cannot read as options, as raw items; other lines are an option's lines", () => {
+  // Revision 4: `- text` without an arrow goes on after the choice, and a line after an option is its body.
+  const [choice] = nested(fixture("choice-malformed-options")).blocks;
   assert.equal(choice!.kind, "choice");
   const items = choice!.kind === "choice" ? choice!.items : [];
-  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["raw", "raw", "option", "option", "raw", "option"]);
-  assert.deepEqual(items.map((item) => item.raw), ["- no arrow here", "-> missing text", undefined, undefined, "not an option line", undefined]);
+  assert.deepEqual(items.map((item) => (item.option ? "option" : "raw")), ["option", "raw", "raw", "option", "option"]);
+  assert.deepEqual(items.map((item) => item.raw), [undefined, "-> missing text", "- text ->", undefined, undefined]);
+  assert.deepEqual(items[3]!.body?.map((block) => block.lines.join("\n")), ["not an option line"]);
+  // Laid out flat, the stray lines are option rows the check reports, and the body line a row of its own.
+  assert.deepEqual(parseStoryText(fixture("choice-malformed-options")).blocks.map((block) => block.kind),
+    ["choiceHead", "option", "option", "option", "option", "narration", "option", "choiceEnd"]);
 });
 
 test("a choice block runs to [endchoice]; without one it takes the rest of the file", () => {

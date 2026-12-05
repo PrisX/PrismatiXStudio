@@ -1,5 +1,6 @@
 import {decodeValue} from "../args.ts";
-import type {ChoiceBlock, CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "../model.ts";
+import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "../model.ts";
+import {bodyRange, choiceRange, optionRowsOf} from "../flat.ts";
 import {parseStoryText} from "../parse.ts";
 
 // The Story tutorial's step checks: small predicates over what the author has
@@ -141,12 +142,61 @@ export function isLabel(block: StoryBlock): boolean {
   return block.kind === "label" && labelName.test(block.name) && block.name !== "new_label";
 }
 
-/** `- text -> label` options of a choice block that is closed with [endchoice]. */
-export function choiceOptions(block: ChoiceBlock): {text: string; target: string}[] | null {
-  if (block.lines.at(-1)?.trim() !== "[endchoice]") return null;
-  const options = block.items.flatMap((item) => (item.option ? [item.option] : []));
-  if (block.items.some((item) => item.raw !== undefined && item.raw.trim() !== "" && !item.raw.trim().startsWith(";"))) return null;
-  return options.map((option) => ({text: option.text, target: option.target.trim()}));
+export interface ChoiceView {
+  /** The choice's lines, trimmed, as one key (to tell a new choice from one that was there). */
+  key: string;
+  closed: boolean;
+  /** No stray line (before the first option, or one that does not read as an option). */
+  clean: boolean;
+  options: {text: string; target: string; body: StoryBlock[]}[];
+}
+
+/** Each choice of the scene with its options and the rows of each option's branch. */
+export function choicesOf(world: TutorialWorld): ChoiceView[] {
+  const blocks = world.model.blocks;
+  const result: ChoiceView[] = [];
+  blocks.forEach((block, index) => {
+    if (block.kind !== "choiceHead") return;
+    const [start, end] = choiceRange(blocks, index);
+    const rows = optionRowsOf(blocks, index);
+    let clean = true;
+    for (let at = index + 1; at < (rows[0] ?? end); at += 1) {
+      const kind = blocks[at]!.kind;
+      if (kind !== "blank" && kind !== "comment") clean = false;
+    }
+    const options = rows.flatMap((row) => {
+      const item = blocks[row]!;
+      if (item.kind !== "option" || !item.option) {
+        clean = false;
+        return [];
+      }
+      const [from, to] = bodyRange(blocks, row);
+      return [{text: item.option.text, target: item.option.target.trim(), body: blocks.slice(from, to)}];
+    });
+    const key = blocks.slice(start, end).flatMap((row) => row.lines).map((line) => line.trim()).join("\n");
+    result.push({key, closed: block.closed, clean, options});
+  });
+  return result;
+}
+
+/** Choices that were not there when the step began (as written). */
+export function freshChoices(now: TutorialWorld, before: TutorialWorld): ChoiceView[] {
+  const seen = new Map<string, number>();
+  for (const choice of choicesOf(before)) seen.set(choice.key, (seen.get(choice.key) ?? 0) + 1);
+  return choicesOf(now).filter((choice) => {
+    const left = seen.get(choice.key) ?? 0;
+    if (left > 0) {
+      seen.set(choice.key, left - 1);
+      return false;
+    }
+    return true;
+  });
+}
+
+/** Rows of a branch the player sees (dialogue, narration, a speaker block's lines). */
+export function spokenLines(rows: readonly StoryBlock[]): number {
+  return rows.reduce((count, row) => count + (row.kind === "dialogue" || (row.kind === "narration" && !row.text.trim().startsWith("@")) ? 1
+    : row.kind === "speaker" ? row.texts.length : 0), 0);
 }
 
 /** The label a choice target or a jump names, when it names one in this scene. */
@@ -261,22 +311,21 @@ export const checks = {
     return target?.toLowerCase() === "all" || findCharacter(now, target) !== undefined || (now.characters.length === 0 && !!target);
   }).length > 0) as Check,
 
-  /** A closed `[choice]` block with two or more `- text -> label` options. */
-  choice: ((now, before) => fresh(now, before, (block) => {
-    if (block.kind !== "choice") return false;
-    const options = choiceOptions(block);
-    return options !== null && options.length >= 2 && options.every((option) => option.text !== "" && option.target !== "");
-  }).length > 0) as Check,
+  /** A closed `[choice]` block with two or more options, each going somewhere: lines of its own or a label. */
+  choice: ((now, before) => freshChoices(now, before).some((choice) => choice.closed && choice.clean && choice.options.length >= 2 &&
+    choice.options.every((option) => option.text !== "" && (option.target !== "" || spokenLines(option.body) > 0)))) as Check,
+
+  /** A closed choice with two or more options, each with two lines of its own. */
+  choiceBodies: ((now, before) => freshChoices(now, before).some((choice) => choice.closed && choice.clean && choice.options.length >= 2 &&
+    choice.options.every((option) => option.text !== "" && spokenLines(option.body) >= 2))) as Check,
 
   /** A choice whose every label exists, with at least one of those labels new. */
   choiceLabels: ((now, before) => {
     const defined = labels(now);
     const added = new Set(fresh(now, before, isLabel).map((block) => (block.kind === "label" ? block.name : "")));
-    return now.model.blocks.some((block) => {
-      if (block.kind !== "choice") return false;
-      const options = choiceOptions(block);
-      if (!options || options.length < 2) return false;
-      const targets = options.map((option) => targetLabel(option.target));
+    return choicesOf(now).some((choice) => {
+      if (!choice.closed || !choice.clean || choice.options.length < 2) return false;
+      const targets = choice.options.map((option) => targetLabel(option.target));
       return targets.every((target) => target === undefined || defined.has(target)) && targets.some((target) => target !== undefined && added.has(target));
     });
   }) as Check,

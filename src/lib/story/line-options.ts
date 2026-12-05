@@ -97,7 +97,7 @@ export function splitOutLine(block: StoryBlock, sub: number | undefined, speaker
 export function scopeContinues(blocks: readonly StoryBlock[], index: number, speakerOf: ReadonlyMap<string, string | null>, speaker: string): boolean {
   for (let at = index + 1; at < blocks.length; at += 1) {
     const block = blocks[at]!;
-    if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "speaker" || block.kind === "choice" || block.kind === "macro" || block.kind === "credits") return false;
+    if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "speaker" || block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd" || block.kind === "macro" || block.kind === "credits") return false;
     if (block.kind === "narration") return speakerOf.get(block.id) === speaker;
   }
   return false;

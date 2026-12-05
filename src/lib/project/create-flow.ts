@@ -7,7 +7,11 @@ import {trustCreated} from "./trust";
  * <route>`). A look from the preset library is applied after the project
  * opens. Without the sample story the project starts empty (`--empty`).
  */
-export function createArgs(options: {id: string; folder?: string; name: string; locale: string; width: number | string; height: number | string; sample: boolean}): string[] {
+export function createArgs(options: {
+  id: string; folder?: string; name: string; locale: string; width: number | string; height: number | string; sample: boolean;
+  /** The cast and backgrounds: the sample characters (default) or the engine's CC0 mannequins and stand-in backgrounds. */
+  cast?: "sample" | "placeholder";
+}): string[] {
   return [
     "create", options.folder ?? options.id,
     "--name", options.name || options.id,
@@ -17,6 +21,7 @@ export function createArgs(options: {id: string; folder?: string; name: string; 
     "--height", String(options.height),
     "--template", "minimal",
     ...(options.sample ? [] : ["--empty"]),
+    ...(options.cast === "placeholder" ? ["--placeholder-art"] : []),
   ];
 }
 

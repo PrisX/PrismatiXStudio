@@ -127,6 +127,7 @@ function AboutDialog({open, onClose}: {open: boolean; onClose(): void}) {
         <div className="space-y-1 text-sm text-foreground">
           <p className="selectable">{versions ? (versions.engine ? t("about.engine", {version: versions.engine}) : t("about.engineNone")) : "…"}</p>
           <p className="selectable text-muted-foreground">{t("about.build", {build: versions?.build ?? "…"})}</p>
+          <p className="selectable text-muted-foreground">{t("about.license")}</p>
         </div>
         <div className="-mx-2 flex flex-wrap items-center gap-1">
           {link(Globe, t("about.site"), () => void shell.openUrl(siteUrl))}

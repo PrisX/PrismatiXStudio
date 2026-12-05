@@ -2,6 +2,7 @@ import {decodeValue} from "@/lib/story/args";
 import {assignment, readParam} from "@/lib/story/edit";
 import type {FlowEdge, StoryFacts} from "@/lib/story/analyze";
 import type {CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import {bodyRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 
 // Facts Flow needs on top of analyzeStory: the label sections of a scene, which
 // section each flow edge leaves from, whether a section runs on into the next
@@ -64,10 +65,25 @@ function isTerminalCommand(block: CommandBlock): boolean {
   return block.name === "jump" || block.name === "end" || block.name === "return" || block.name === "choice.wait";
 }
 
-/** True when nothing after this block in its section can run. */
+/** True when nothing after this block in its section can run (a choice is decided by its options: blocksTerminate). */
 export function isTerminalBlock(block: StoryBlock): boolean {
-  if (block.kind === "choice") return true;
   return block.kind === "command" && isTerminalCommand(block);
+}
+
+/**
+ * Whether the choice whose `[choice]` row is `head` never goes on after its
+ * `[endchoice]`: every option leads away (a target, or a branch that ends in
+ * a jump or `[end]`).
+ */
+export function choiceTerminates(blocks: readonly StoryBlock[], head: number): boolean {
+  const rows = optionRowsOf(blocks, head);
+  if (rows.length === 0) return false;
+  return rows.every((row) => {
+    const option = blocks[row];
+    if (option?.kind === "option" && option.option?.target.trim()) return true;
+    const [from, to] = bodyRange(blocks, row);
+    return to > from && blocksTerminate(blocks, from, to - 1);
+  });
 }
 
 function isContent(block: StoryBlock): boolean {
@@ -86,6 +102,12 @@ export function blocksTerminate(blocks: readonly StoryBlock[], start: number, en
   for (let index = start; index <= end; index += 1) {
     const block = blocks[index]!;
     if (!isContent(block)) continue;
+    if (block.kind === "choiceHead") {
+      terminal = choiceTerminates(blocks, index);
+      index = Math.max(index, (choiceStructure(blocks).end.get(index) ?? index));
+      continue;
+    }
+    if (block.kind === "option" || block.kind === "choiceEnd") continue;
     if (block.kind === "command") {
       if (block.name === "if") {
         stack.push({branches: [], hasElse: false});
@@ -117,7 +139,7 @@ export function blocksTerminate(blocks: readonly StoryBlock[], start: number, en
       terminal = isTerminalCommand(block);
       continue;
     }
-    terminal = block.kind === "choice";
+    terminal = false;
   }
   return terminal;
 }
@@ -209,10 +231,8 @@ export function flowFacts(model: StoryDocumentModel, facts: StoryFacts): FlowFac
         }
         break;
       }
-      case "choice":
-        block.items.forEach((item, itemIndex) => {
-          if (item.option?.condition) read(item.option.condition, line + 1 + itemIndex, section);
-        });
+      case "option":
+        if (block.option?.condition) read(block.option.condition, line, section);
         break;
       case "narration":
       case "dialogue":

@@ -44,6 +44,8 @@ export interface Prefs {
   backupFolder?: string;
   /** Back up project… includes the version history (.git): the last choice. */
   backupIncludeGit?: boolean;
+  /** Lay out a Story the way `prismatix format` does whenever it is saved (default on). */
+  formatOnSave?: boolean;
 }
 
 export type PrefKey = keyof Prefs;
@@ -51,7 +53,7 @@ export type PrefKey = keyof Prefs;
 /** Settings keys "Reset preferences" removes; projects, recent projects, trust answers and the engine location stay. */
 export const resettableKeys = [
   "locale", "reopenLastProject", "ambientLight", "onboarding", "tutorialProgress", "lastProjectLocation",
-  "workspaceMode", "preferredEditor", "imageApp", "audioApp", "playFollowsEdits", "uiScale", "showSettingKeys", "createWithSample",
+  "workspaceMode", "preferredEditor", "imageApp", "audioApp", "playFollowsEdits", "uiScale", "showSettingKeys", "createWithSample", "formatOnSave",
 ] as const;
 
 /** Old WebView storage keys and where they go. */
@@ -148,6 +150,7 @@ function pick(settings: Settings): Prefs {
   if (typeof settings.createWithSample === "boolean") prefs.createWithSample = settings.createWithSample;
   if (typeof settings.backupFolder === "string") prefs.backupFolder = settings.backupFolder;
   if (typeof settings.backupIncludeGit === "boolean") prefs.backupIncludeGit = settings.backupIncludeGit;
+  if (typeof settings.formatOnSave === "boolean") prefs.formatOnSave = settings.formatOnSave;
   return prefs;
 }
 

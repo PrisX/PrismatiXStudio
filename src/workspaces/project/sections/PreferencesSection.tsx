@@ -32,6 +32,7 @@ export function PreferencesSection() {
   const ta = useT(appBasics);
   const reopen = usePref("reopenLastProject");
   const showKeys = usePref("showSettingKeys");
+  const formatOnSave = usePref("formatOnSave");
   const onboarding = usePref("onboarding");
   const scale = useUiScale((state) => state.scale);
   const [prefs, setPrefs] = React.useState<StudioPreferences | null>(null);
@@ -91,6 +92,9 @@ export function PreferencesSection() {
               for (const [key, entry] of Object.entries(entries)) void setPrefEntry("onboarding", key, entry);
             }}
           />
+        </Row>
+        <Row label={t("prefs.formatOnSave")} hint={t("prefs.formatOnSave.hint")}>
+          <SwitchInput value={formatOnSave !== false} onCommit={(value) => void setPref("formatOnSave", value ? undefined : false)} />
         </Row>
         <Row label={t("prefs.showKeys")} hint={t("prefs.showKeys.hint")}>
           <SwitchInput value={showKeys === true} onCommit={(value) => void setPref("showSettingKeys", value || undefined)} />

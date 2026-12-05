@@ -1,5 +1,10 @@
-import {planNewLabel} from "@/lib/story/new-label";
-import {withoutUnwritten} from "@/lib/story/option-exit";
+import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
+import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {
+  branchEnd, branchToLabel, branchToLabelBlock as branchToLabelCheck, deleteUnits, labelToBranchBlock as labelToBranchCheck, depthBefore, duplicateUnits, indentAtDepth, insertionPoint, keepsChoices, labelToBranch, moveUnits,
+  newOptionRow, pasteRows, placeRow, reread, widenToUnits, type RowsEdit,
+} from "@/lib/story/choice-edit";
+import {isUnwrittenOption} from "@/lib/story/option-exit";
 import {
   blockOfLine, initialBlock, isPassiveRow, navPinned, panelsKey, placeAnchor, placeKey, readPanelChoice, readPlace, rightShown, selectableNear, withChoice,
   type PanelChoice, type SavedPlace, type SizeClass,
@@ -14,7 +19,7 @@ import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
 import {firstStop, paramStops, type ParamStop} from "@/lib/story/tab-stops";
 import {
-  blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, moveBlocks, proseToLines, recentSpeakers,
+  blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, proseToLines, recentSpeakers,
   replaceInnerLines, serializeBlocks, speakerTextRanges, spliceLines, staysProse, textToLines, toggleCommentLines,
 } from "@/lib/story/editor-ops";
 import {breakGroup, canRedo, redo as historyRedo, undo as historyUndo, writeWithHistory} from "@/lib/story/history";
@@ -25,9 +30,12 @@ import {
 } from "@/lib/story/line-options";
 import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {formatArgs} from "@/lib/story/args";
-import {formatChoiceOption, withChanges} from "@/lib/story/parse";
+import {formatChoiceOption, optionLine, unescapeOptionText, withChanges} from "@/lib/story/parse";
 import {findCharacter} from "@/components/stage/StageView";
 import {useActiveLine} from "./active-line";
+import {formatStory} from "@/lib/story/format";
+import {formulaValue} from "@/lib/story/value";
+import {formatOpenStory} from "./SourceEditor";
 
 // The Story editor's state (selection, what is being edited, the line being
 // written) and every action on the document. Actions read the latest document
@@ -42,7 +50,8 @@ export type EditTarget =
   | {kind: "more"}
   | {kind: "label"}
   | {kind: "comment"}
-  | {kind: "option"; sub: number; field?: OptionField}
+  /** An option row: its text, its target or its condition. */
+  | {kind: "option"; field?: OptionField}
   | {kind: "body"};
 
 /** The parts of a choice option Tab walks through. */
@@ -71,6 +80,8 @@ export interface Draft {
   text: string;
   /** Write an empty line first (ends the speaker block above). */
   blankBefore: boolean;
+  /** A new option of the choice it is in (written as `- text`), not a line. */
+  option?: boolean;
   caret?: number;
   nonce: number;
 }
@@ -108,6 +119,8 @@ interface EditorState {
   scroll: {index: number; nonce: number; align: "auto" | "center" | "start"} | null;
   /** Source mode: a line to reveal (1-based). */
   sourceReveal: {line: number; nonce: number} | null;
+  /** Options whose lines are folded away, by scene path and option key (optionKey). */
+  collapsed: Record<string, true>;
 }
 
 function readPanels(): PanelChoice {
@@ -139,6 +152,7 @@ export const useEditor = create<EditorState>(() => ({
   sheet: false,
   scroll: null,
   sourceReveal: null,
+  collapsed: {},
 }));
 
 useEditor.subscribe((state, previous) => {
@@ -204,7 +218,7 @@ export function bindDoc(path: string | null, text: string | null) {
   doc = {path, text, model: parsed.model, facts: parsed.facts, starts: lineStarts(parsed.model.blocks)};
 }
 
-function blocks(): StoryBlock[] {
+export function blocks(): StoryBlock[] {
   return doc?.model.blocks ?? [];
 }
 
@@ -303,10 +317,11 @@ export function defaultTarget(block: StoryBlock): EditTarget | null {
       return {kind: "label"};
     case "comment":
       return {kind: "comment"};
-    case "choice": {
-      const first = block.items.findIndex((item) => item.option);
-      return first >= 0 ? {kind: "option", sub: first} : {kind: "raw"};
-    }
+    case "option":
+      return block.option ? {kind: "option", field: "text"} : {kind: "raw"};
+    case "choiceHead":
+    case "choiceEnd":
+      return null;
     case "macro":
     case "credits":
       return {kind: "body"};
@@ -343,6 +358,7 @@ export function select(index: number, options: {extend?: boolean; scroll?: boole
   const near = Math.max(0, Math.min(settled, blocks().length - 1));
   // The ids marker and template comments are drawn, never selected.
   const clamped = Math.max(0, selectableNear(blocks(), near, near < before ? -1 : 1));
+  expandToShow(clamped);
   useEditor.setState((state) => ({
     focus: clamped,
     anchor: options.extend ? state.anchor : clamped,
@@ -373,10 +389,11 @@ export function moveFocus(delta: number, extend = false) {
   }
   const step = delta < 0 ? -1 : 1;
   let remaining = Math.abs(delta);
+  const hidden = hiddenRows();
   while (remaining > 0) {
     let target = index + step;
-    if (!extend) while (target >= 0 && target < list.length && (list[target]!.kind === "blank" || isPassiveRow(list[target], list))) target += step;
-    else while (target >= 0 && target < list.length && isPassiveRow(list[target], list)) target += step;
+    if (!extend) while (target >= 0 && target < list.length && (list[target]!.kind === "blank" || isPassiveRow(list[target], list) || hidden.has(target))) target += step;
+    else while (target >= 0 && target < list.length && (isPassiveRow(list[target], list) || hidden.has(target))) target += step;
     if (target < 0 || target >= list.length) break;
     index = target;
     remaining -= 1;
@@ -403,9 +420,16 @@ export function startEdit(at: number, target?: EditTarget | null, caret?: Editin
   const resolved = target === undefined ? defaultTarget(block) : target;
   if (resolved === null) {
     if (block.kind === "blank") newDraftAt(index + 1, {speaker: null});
+    else if (block.kind === "choiceHead") {
+      // The [choice] line: its first option.
+      const first = optionRowsOf(blocks(), index)[0];
+      if (first !== undefined) startEdit(first, undefined, caret);
+      else useEditor.setState({anchor: index, focus: index, editing: null});
+    } else if (block.kind === "choiceEnd") newDraftAt(index + 1, {speaker: null});
     else useEditor.setState({anchor: index, focus: index, editing: null});
     return;
   }
+  expandToShow(index);
   if (block.kind === "speaker" && resolved.kind === "text" && block.texts.length === 0) {
     useEditor.setState({anchor: index, focus: index, editing: null});
     newDraftWithin(index, -1);
@@ -434,7 +458,8 @@ export function editAdjacent(delta: -1 | 1, from: {index: number; sub?: number},
     }
   }
   let index = from.index + delta;
-  while (index >= 0 && index < list.length && list[index]!.kind === "blank") index += delta;
+  const hidden = hiddenRows();
+  while (index >= 0 && index < list.length && (list[index]!.kind === "blank" || hidden.has(index))) index += delta;
   if (index < 0 || index >= list.length) {
     stopEdit();
     return;
@@ -442,6 +467,8 @@ export function editAdjacent(delta: -1 | 1, from: {index: number; sub?: number},
   const target = list[index]!;
   if (isTextBlock(target)) {
     startEdit(index, target.kind === "speaker" ? {kind: "text", sub: delta < 0 ? Math.max(0, target.texts.length - 1) : 0} : {kind: "text"}, caret);
+  } else if (target.kind === "option" && target.option) {
+    startEdit(index, {kind: "option", field: "text"}, caret);
   } else {
     select(index);
     focusSurface();
@@ -450,9 +477,15 @@ export function editAdjacent(delta: -1 | 1, from: {index: number; sub?: number},
 
 /** Current text of an editable unit. */
 export function unitText(block: StoryBlock, sub?: number): string {
-  if (block.kind === "narration" || block.kind === "dialogue") return block.text;
-  if (block.kind === "speaker") return block.texts[sub ?? 0] ?? "";
+  if (block.kind === "dialogue") return block.text;
+  if (block.kind === "narration") return shownProse(block.text);
+  if (block.kind === "speaker") return shownProse(block.texts[sub ?? 0] ?? "");
   return "";
+}
+
+/** Prose as the player sees it: `-- a` (text starting with "- ", escaped) shows `- a`. */
+export function shownProse(text: string): string {
+  return text.split("\n").map(unescapeOptionText).join("\n");
 }
 
 /**
@@ -505,10 +538,16 @@ export function commitBlock(index: number, block: StoryBlock, group?: string): b
   return commitLines(index, block.lines, group);
 }
 
-/** Sets one parameter of the command at `index`. */
+/** Sets one parameter of the command at `index` (a calculation field's text is quoted for the author: lib/story/value.ts). */
 export function setParam(index: number, param: string, value: string | undefined, group?: string): boolean {
   const block = blocks()[index];
   if (!block || block.kind !== "command") return false;
+  const kind = commandSpec(block.name)?.params.find((item) => item.name === param)?.kind;
+  if (kind?.type === "formula" && value !== undefined && value.trim() !== "") {
+    const variables = new Set<string>(doc?.facts.variables.map((variable) => variable.name) ?? []);
+    for (const item of blocks()) if (item.kind === "command" && (item.name === "local" || item.name === "var")) for (const arg of item.args) if (arg.name) variables.add(arg.name);
+    value = formulaValue(value, variables);
+  }
   return commitBlock(index, withChanges(block, {args: writeParam(block, param, value)}), group ?? `param:${index}:${param}`);
 }
 
@@ -545,16 +584,17 @@ export function closeDraft() {
   if (useEditor.getState().draft) useEditor.setState({draft: null, menuOpen: false, picker: null});
 }
 
-export function newDraftAt(at: number, options: {speaker?: string | null; text?: string; blankBefore?: boolean; caret?: number} = {}) {
+export function newDraftAt(at: number, options: {speaker?: string | null; text?: string; blankBefore?: boolean; caret?: number; option?: boolean} = {}) {
   flushEdits();
   const list = blocks();
-  const clamped = Math.max(0, Math.min(at, list.length));
+  // Never between a [choice] and its first option: there, the first option's lines start.
+  const clamped = options.option ? Math.max(0, Math.min(at, list.length)) : insertionPoint(list, at);
   const text = options.text ?? "";
   useEditor.setState({
     editing: null,
     draft: {
-      at: clamped, speaker: options.speaker ?? null, text, blankBefore: options.blankBefore ?? false,
-      caret: options.caret, nonce: next(),
+      at: clamped, speaker: options.option ? null : options.speaker ?? null, text, blankBefore: options.blankBefore ?? false,
+      caret: options.caret, nonce: next(), ...(options.option ? {option: true} : {}),
     },
     menuOpen: text.startsWith("/"),
     menuActive: 0,
@@ -611,8 +651,8 @@ export function updateDraft(changes: Partial<Draft>) {
   const draft = useEditor.getState().draft;
   if (!draft) return;
   const text = changes.text ?? draft.text;
-  const wasMenu = draft.text.startsWith("/");
-  const isMenu = text.startsWith("/");
+  const wasMenu = !draft.option && draft.text.startsWith("/");
+  const isMenu = !draft.option && text.startsWith("/");
   const typed = changes.text !== undefined && changes.text !== draft.text;
   useEditor.setState((state) => ({
     draft: {...draft, ...changes},
@@ -620,7 +660,7 @@ export function updateDraft(changes: Partial<Draft>) {
     menuActive: typed ? 0 : state.menuActive,
     // "@name" stays a speaker query until the "@" is deleted, or a space ends the name
     // ("@name text" is then plain Story syntax for a line of dialogue).
-    speakerMenu: speakerQuery(text) !== null ? state.speakerMenu : null,
+    speakerMenu: !draft.option && speakerQuery(text) !== null ? state.speakerMenu : null,
     speakerActive: typed ? 0 : state.speakerActive,
   }));
 }
@@ -635,11 +675,24 @@ export function scopeSpeakerAt(at: number): string | null {
   const list = blocks();
   for (let index = at - 1; index >= 0; index -= 1) {
     const block = list[index]!;
-    if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choice" || block.kind === "macro" || block.kind === "credits") return null;
+    if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd" ||
+      block.kind === "macro" || block.kind === "credits") return null;
     if (block.kind === "speaker") return block.speaker;
     if (block.kind === "narration") return doc?.facts.speakerOf.get(block.id) ?? null;
   }
   return null;
+}
+
+/**
+ * The indentation of a line written before row `at`: inside a choice, the
+ * depth `prismatix format` gives it; elsewhere the neighbour's (the author's
+ * own layout).
+ */
+function indentBefore(list: readonly StoryBlock[], at: number): string {
+  const depth = depthBefore(list, at);
+  if (depth > 0 || list[at - 1]?.kind === "choiceEnd") return indentAtDepth(depth);
+  const neighbour = list[at - 1] ?? list[at];
+  return neighbour && neighbour.kind !== "blank" && !(neighbour.kind === "choiceHead" || neighbour.kind === "option") ? indentOfLine(neighbour.lines[0]) : "";
 }
 
 function draftLines(draft: Draft, text: string): {lines: string[]; line: number} {
@@ -653,8 +706,11 @@ function draftLines(draft: Draft, text: string): {lines: string[]; line: number}
       return {lines: proseToLines(text, indent), line: lineOfBlock(draft.within.index) + after + 1};
     }
   }
-  const neighbour = list[draft.at - 1] ?? list[draft.at];
-  const indent = neighbour && neighbour.kind !== "blank" ? indentOfLine(neighbour.lines[0]) : "";
+  if (draft.option) {
+    const {line} = newOptionRow(list, draft.at, text.trim());
+    return {lines: [line], line: lineOfBlock(draft.at)};
+  }
+  const indent = indentBefore(list, draft.at);
   const options = draft.speaker && draft.options && draft.options.length > 0 ? `[${formatArgs(draft.options)}]` : "";
   const body = draft.speaker ? dialogueLines(draft.speaker, text.replace(/^\s+/u, ""), indent, options) : proseToLines(text, indent);
   return {lines: [...(draft.blankBefore ? [""] : []), ...body], line: lineOfBlock(draft.at)};
@@ -696,6 +752,11 @@ export function commitDraft(then: "next" | "select" | "none" = "next"): boolean 
   const lastLine = first + lines.length - 1;
   if (then === "none") return true;
   const index = blockIndexAtLine(lastLine);
+  if (draft.option && then === "next") {
+    // A new option: on to its first line.
+    newDraftAt(index + 1);
+    return true;
+  }
   if (then === "select") {
     useEditor.setState({anchor: index, focus: index, editing: null});
     requestScroll(index);
@@ -726,6 +787,26 @@ function continueAfterLine(line: number) {
 export function emptyDraftEnter() {
   const {draft} = useEditor.getState();
   if (!draft) return;
+  const list = blocks();
+  if (draft.option) {
+    // An empty new option: leave the choice, writing on after it.
+    const structure = choiceStructure(list);
+    const head = structure.head[draft.at] ?? structure.head[draft.at - 1] ?? -1;
+    const end = head >= 0 ? structure.end.get(head) ?? draft.at : draft.at;
+    useEditor.setState({draft: null});
+    newDraftAt(end + 1);
+    return;
+  }
+  // At the end of an option's lines: the next option of the same choice.
+  const place = draft.within ? draft.within.index + 1 : draft.at;
+  const lastOfSpeaker = !draft.within || draft.within.sub >= ((list[draft.within.index] as {texts?: string[]})?.texts?.length ?? 0) - 1;
+  const following = list[place];
+  const inBranch = list[place - 1]?.kind === "option" || (choiceStructure(list).owner[place - 1] ?? -1) >= 0;
+  if (lastOfSpeaker && inBranch && (following?.kind === "option" || following?.kind === "choiceEnd")) {
+    useEditor.setState({draft: {...draft, within: undefined, at: place, speaker: null, options: null, blankBefore: false, option: true, text: "", nonce: next()}});
+    requestScroll(place);
+    return;
+  }
   if (draft.within) {
     const index = draft.within.index;
     useEditor.setState({draft: {...draft, within: undefined, at: index + 1, blankBefore: true, speaker: null, nonce: next()}});
@@ -750,6 +831,11 @@ export function emptyDraftEnter() {
 export function emptyDraftBackspace() {
   const {draft} = useEditor.getState();
   if (!draft) return;
+  if (draft.option) {
+    // Back to writing the option above's lines.
+    useEditor.setState({draft: {...draft, option: undefined, nonce: next()}});
+    return;
+  }
   if (draft.speaker) {
     updateDraft({speaker: null});
     return;
@@ -1233,11 +1319,15 @@ export function insertEntry(entry: InsertEntry) {
       lines = ["[if]", "[endif]"];
       edit = {kind: "param", param: "condition"};
       break;
-    case "choice":
-      lines = ["[choice]", formatChoiceOption({text: entry.option, target: "", condition: null}), "[endchoice]"];
-      edit = {kind: "option", sub: 0};
+    case "choice": {
+      // Inside an option's lines the new choice is nested: its lines take that depth.
+      const depth = depthBefore(blocks(), insertWithin ? insertWithin.within!.index + 1 : insertionPoint(blocks(), target.at));
+      const indent = indentAtDepth(depth);
+      lines = [`${indent}[choice]`, `${indent}${formatChoiceOption({text: entry.option, target: "", condition: null})}`, `${indent}[endchoice]`];
+      edit = {kind: "option", field: "text"};
       caret = "all";
       break;
+    }
     case "macro":
       lines = ["[macro name]", "[endmacro]"];
       edit = {kind: "raw"};
@@ -1257,15 +1347,17 @@ export function insertEntry(entry: InsertEntry) {
       break;
     }
   }
-  const first = insertWithin ? insertAtDraft(insertWithin, lines) : insertAtDraft(target, [...(target.blankBefore ? [""] : []), ...lines]);
+  const first = insertWithin ? insertAtDraft(insertWithin, lines) : insertAtDraft({...target, at: insertionPoint(blocks(), target.at)}, [...(target.blankBefore ? [""] : []), ...lines]);
   useEditor.setState({draft: null, menuOpen: false});
   if (first === null) return;
   const line = first + (!insertWithin && target.blankBefore ? 1 : 0);
-  const index = blockIndexAtLine(line);
+  const head = blockIndexAtLine(line);
+  // A new choice: editing starts in its first option, and leaving it untouched takes the choice out again.
+  const index = entry.type === "choice" ? head + 1 : head;
   // A command that cannot run without its parameters is taken back out if
   // the author leaves it untouched (see dropUnfinished).
-  const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : null;
-  unfinished = name !== null && edit !== null && needsParams(name) ? {index, lines} : null;
+  const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : entry.type === "choice" ? "choice" : null;
+  unfinished = name !== null && edit !== null && (name === "choice" || needsParams(name)) ? {index: head, edit: index, lines} : null;
   if (edit) startEdit(index, edit, caret, true);
   else {
     useEditor.setState({anchor: index, focus: index, editing: null});
@@ -1302,7 +1394,7 @@ export function boundStory(): {path: string; text: string} | null {
 // Unfinished inserts ------------------------------------------------------------------
 
 /** The lines of a command just inserted from the menu, while it is still being filled in. */
-let unfinished: {index: number; lines: string[]} | null = null;
+let unfinished: {index: number; edit: number; lines: string[]} | null = null;
 
 function needsParams(name: string): boolean {
   if (name === "var" || name === "set" || name === "if") return true;
@@ -1343,7 +1435,7 @@ function dropUnfinished() {
 // drop it if nothing was written into it. Checked after the action finishes.
 useEditor.subscribe((state, previous) => {
   if (!unfinished || state.editing === previous.editing) return;
-  if (state.editing?.index === unfinished.index && state.editing.fresh) return;
+  if (state.editing?.index === unfinished.edit && state.editing.fresh) return;
   queueMicrotask(dropUnfinished);
 });
 
@@ -1370,10 +1462,12 @@ function sweepAddedOptions() {
   const {focus, editing} = useEditor.getState();
   if (editing ? editing.index === pending.index : focus === pending.index) return;
   addedOptionIn = null;
-  const block = doc.model.blocks[pending.index];
-  if (block?.kind !== "choice") return;
-  const items = withoutUnwritten(block.items, optionPlaceholders);
-  if (items) commitBlock(pending.index, withChanges(block, {items}));
+  const list = doc.model.blocks;
+  const block = list[pending.index];
+  if (block?.kind !== "option" || !block.option || !isUnwrittenOption(block.option, optionPlaceholders)) return;
+  const [from, to] = bodyRange(list, pending.index);
+  if (to > from || optionRowsOf(list, pending.index).length <= 1) return;
+  commitLines(pending.index, []);
 }
 
 useEditor.subscribe((state, previous) => {
@@ -1427,14 +1521,34 @@ export function removeBlock(index: number): boolean {
 
 // Block operations --------------------------------------------------------------------
 
+/** The selection widened to whole units: a choice with its options, an option with its lines (lib/story/choice-edit.ts). */
+export function unitRange(): [number, number] {
+  const [first, last] = selectionRange();
+  const units = widenToUnits(blocks(), first, last);
+  return units ? [units.first, units.last] : [first, last];
+}
+
+/** Writes a rows edit when the story still reads as the same choices afterwards; a note otherwise. */
+function writeRows(edit: RowsEdit | null, group?: string): RowsEdit | null {
+  if (!edit || !doc) return null;
+  const after = reread(doc.model, edit.blocks);
+  if (!keepsChoices(blocks(), after)) {
+    toast(translate(story, "choice.cannotMove"));
+    return null;
+  }
+  return write(edit.blocks, group) ? edit : null;
+}
+
 export function deleteSelection() {
   settle();
   const [first, last] = selectionRange();
   if (last < first || !doc) return;
-  const count = last - first + 1;
-  if (!write(spliceLines(blocks(), first, count, null))) return;
+  const units = widenToUnits(blocks(), first, last);
+  const edit = writeRows(deleteUnits(blocks(), first, last));
+  if (!edit || !units) return;
+  const count = units.last - units.first + 1;
   const remaining = blocks().length;
-  const index = Math.max(0, Math.min(first, remaining - 1));
+  const index = Math.max(0, Math.min(edit.first, remaining - 1));
   useEditor.setState({anchor: index, focus: index, editing: null});
   requestScroll(index);
   focusSurface();
@@ -1446,28 +1560,27 @@ export function deleteSelection() {
 export function moveSelection(delta: -1 | 1) {
   settle();
   const [first, last] = selectionRange();
-  const moved = moveBlocks(blocks(), first, last, delta);
-  if (!moved || !write(moved, `move:${first}:${last}`)) return;
-  useEditor.setState((state) => ({anchor: state.anchor + delta, focus: state.focus + delta, editing: null}));
-  requestScroll(useEditor.getState().focus);
+  const edit = writeRows(moveUnits(blocks(), first, last, delta), `move:${first}:${last}`);
+  if (!edit) return;
+  // The rows moved may have been rewritten (indentation, escapes): select them by where they are now.
+  expandToShow(edit.first);
+  useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
+  requestScroll(edit.last);
 }
 
 export function duplicateSelection() {
   settle();
   const [first, last] = selectionRange();
   if (last < first) return;
-  const list = blocks();
-  const lines = blockLines(list, first, last);
-  const nextBlocks = list.slice();
-  nextBlocks.splice(last + 1, 0, ...spliceLines([], 0, 0, lines));
-  const startLine = lineOfBlock(last + 1);
-  if (!write(nextBlocks)) return;
-  selectLines(startLine, startLine + lines.length - 1);
+  const edit = writeRows(duplicateUnits(blocks(), first, last));
+  if (!edit) return;
+  useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
+  requestScroll(edit.last);
 }
 
 export function toggleCommentSelection() {
   settle();
-  const [first, last] = selectionRange();
+  const [first, last] = unitRange();
   if (last < first) return;
   const list = blocks();
   const lines = blockLines(list, first, last);
@@ -1479,7 +1592,7 @@ export function toggleCommentSelection() {
 let internalClipboard = "";
 
 export function selectionText(): string {
-  const [first, last] = selectionRange();
+  const [first, last] = unitRange();
   if (last < first || !doc) return "";
   return blockLines(blocks(), first, last).join(doc.model.eol);
 }
@@ -1490,33 +1603,30 @@ export function copySelection(cut = false) {
   if (!text) return;
   internalClipboard = text;
   void navigator.clipboard?.writeText(text).catch(() => undefined);
-  const [first, last] = selectionRange();
+  const [first, last] = unitRange();
   if (cut) deleteSelection();
   else toast(translate(story, "action.copied", {count: last - first + 1}));
 }
 
-/** Inserts pasted Story text after the selection (or at the draft). */
+/** Inserts pasted Story text after the selection (or at the draft); inside a choice it lands where lines may go. */
 export function pasteText(text: string) {
   flushEdits();
   const lines = textToLines(text);
   if (lines.length === 0 || !doc) return;
   const {draft} = useEditor.getState();
-  let first: number | null;
-  if (draft && draft.text.trim().length === 0) {
-    first = insertAtDraft(draft, lines);
+  let at: number;
+  if (draft && draft.text.trim().length === 0 && !draft.within) {
+    at = draft.at;
     useEditor.setState({draft: null, menuOpen: false});
   } else {
     if (draft) commitDraft("none");
-    const [, last] = selectionRange();
-    const at = blocks().length === 0 ? 0 : last + 1;
-    const list = blocks();
-    const nextBlocks = list.slice();
-    nextBlocks.splice(at, 0, ...spliceLines([], 0, 0, lines));
-    const line = lineOfBlock(at);
-    first = write(nextBlocks) ? line : null;
+    const [, last] = unitRange();
+    at = blocks().length === 0 ? 0 : last + 1;
   }
-  if (first === null) return;
-  selectLines(first, first + lines.length - 1);
+  const edit = writeRows(pasteRows(blocks(), at, lines));
+  if (!edit) return;
+  useEditor.setState({anchor: edit.first, focus: edit.last, editing: null});
+  requestScroll(edit.last);
   focusSurface();
   toast(translate(story, "action.pasted", {count: lines.length}));
 }
@@ -1655,6 +1765,22 @@ export function resetForPath(path: string | null) {
 
 let placedPath: string | null = null;
 
+/** A scene just created: when it opens, writing starts at once (before its closing jump to the next scene). */
+let writeOnOpen: string | null = null;
+
+export function writeWhenOpened(path: string) {
+  writeOnOpen = path;
+}
+
+/** Where a new line of a scene goes when nothing is chosen: before the jump or [end] that closes it, else at the end. */
+function writingPlace(list: readonly StoryBlock[]): number {
+  let at = list.length;
+  while (at > 0 && (list[at - 1]!.kind === "blank")) at -= 1;
+  const last = list[at - 1];
+  if (last?.kind === "command" && (last.name === "jump" || last.name === "end") && (choiceStructure(list).owner[at - 1] ?? -1) < 0) return at - 1;
+  return list.length;
+}
+
 function readStoredPlace(path: string): SavedPlace | null {
   try {
     return readPlace(localStorage.getItem(placeKey(path)));
@@ -1673,6 +1799,12 @@ export function placeOpenedScene(path: string): {focus: number; top: number} | n
   // Found again by its [id] or its text when the file was edited elsewhere (lib/story/layout.ts resolvePlace).
   const focus = initialBlock(doc.model.blocks, doc.starts, saved);
   useEditor.setState({anchor: focus, focus});
+  if (writeOnOpen === path) {
+    writeOnOpen = null;
+    const at = writingPlace(doc.model.blocks);
+    requestAnimationFrame(() => newDraftAt(at));
+    return {focus: Math.max(0, at - 1), top: 0};
+  }
   // A scene opened for the first time starts at its top (the first dialogue line is near it); the view keeps
   // the same offset above the line, which may have moved.
   const moved = saved ? (doc.starts[focus] ?? 0) + 1 - saved.line : 0;
@@ -1706,9 +1838,9 @@ export function refocusEditor() {
  * undo step; then the placeholder line is selected for writing over
  * (lib/story/new-label.ts).
  */
-export function newLabelForOption(choiceIndex: number, sub: number, typed: string, placeholder: string): boolean {
+export function newLabelForOption(row: number, typed: string, placeholder: string): boolean {
   if (!doc || !typed.trim()) return false;
-  const plan = planNewLabel(doc.model, choiceIndex, sub, typed, placeholder);
+  const plan = planNewLabel(doc.model, row, typed, placeholder, {names: generatedLabelNames()});
   if (!plan) return false;
   useEditor.setState({editing: null, picker: null, extras: null});
   if (!writeText(plan.text)) return false;
@@ -1721,6 +1853,29 @@ export function newLabelForOption(choiceIndex: number, sub: number, typed: strin
   return true;
 }
 
+/**
+ * "排版" (Format): the scene in `prismatix format`'s layout, each option's
+ * lines two spaces under it, as one undo step. Only leading whitespace
+ * changes; save identities and the compiled game do not.
+ */
+export function formatScene(): boolean {
+  flushEdits();
+  if (!doc) return false;
+  if (useEditor.getState().mode === "source") {
+    const changed = formatOpenStory();
+    toast(translate(story, changed ? "action.formatted" : "action.alreadyFormatted"));
+    return changed;
+  }
+  const formatted = formatStory(doc.text);
+  if (formatted === doc.text) {
+    toast(translate(story, "action.alreadyFormatted"));
+    return false;
+  }
+  const done = writeText(formatted, "format");
+  if (done) toast(translate(story, "action.formatted"));
+  return done;
+}
+
 /** Replaces the whole text (find/replace, source edits) with undo. */
 export function writeText(next: string, group?: string): boolean {
   if (!doc) return false;
@@ -1729,3 +1884,221 @@ export function writeText(next: string, group?: string): boolean {
   bindDoc(path, next);
   return true;
 }
+
+/** Names for labels the Studio adds (where branches rejoin), in the interface language. */
+function generatedLabelNames(): {rejoin: string; continue: string; end: string} {
+  return {
+    rejoin: translate(story, "choice.rejoinLabel"),
+    continue: translate(story, "choice.continueLabel"),
+    end: translate(story, "choice.endLabel"),
+  };
+}
+
+// Choices and their branches ---------------------------------------------------------------------
+
+/**
+ * A key for option row `row` that survives edits elsewhere (row ids change
+ * whenever the choice is read again): its text and which of the options with
+ * that text it is.
+ */
+export function optionKey(list: readonly StoryBlock[], row: number): string {
+  const block = list[row];
+  const text = block?.kind === "option" ? block.option?.text ?? block.raw ?? "" : "";
+  let nth = 0;
+  for (let at = 0; at < row; at += 1) {
+    const other = list[at];
+    if (other?.kind === "option" && (other.option?.text ?? other.raw ?? "") === text) nth += 1;
+  }
+  return `${text}#${nth}`;
+}
+
+const hiddenCache = new WeakMap<readonly StoryBlock[], {collapsed: Record<string, true>; path: string; rows: Set<number>}>();
+
+/** Rows inside folded options (not drawn, skipped by the arrow keys). */
+export function hiddenRows(list: readonly StoryBlock[] = blocks()): Set<number> {
+  const {collapsed} = useEditor.getState();
+  const path = doc?.path ?? "";
+  const cached = hiddenCache.get(list);
+  if (cached && cached.collapsed === collapsed && cached.path === path) return cached.rows;
+  const rows = new Set<number>();
+  if (Object.keys(collapsed).length > 0) {
+    list.forEach((block, row) => {
+      if (block.kind !== "option" || !collapsed[`${path}|${optionKey(list, row)}`]) return;
+      const [from, to] = bodyRange(list, row);
+      for (let at = from; at < to; at += 1) rows.add(at);
+    });
+  }
+  hiddenCache.set(list, {collapsed, path, rows});
+  return rows;
+}
+
+export function isCollapsed(row: number): boolean {
+  return !!doc && !!useEditor.getState().collapsed[`${doc.path}|${optionKey(blocks(), row)}`];
+}
+
+/** Folds or unfolds option `row`'s lines (all options of its choice with `all`). */
+export function toggleCollapsed(row: number, options: {all?: boolean; value?: boolean} = {}) {
+  if (!doc) return;
+  const list = blocks();
+  const value = options.value ?? !isCollapsed(row);
+  const rows = options.all ? optionRowsOf(list, row) : [row];
+  const collapsed = {...useEditor.getState().collapsed};
+  for (const at of rows) {
+    const key = `${doc.path}|${optionKey(list, at)}`;
+    if (value) collapsed[key] = true;
+    else delete collapsed[key];
+  }
+  // The selection never stays inside what was folded.
+  const {focus} = useEditor.getState();
+  const folds = value && rows.some((at) => focus > at && focus < bodyRange(list, at)[1]);
+  useEditor.setState({collapsed, ...(folds ? {focus: row, anchor: row, editing: null} : {})});
+}
+
+/** Unfolds whatever hides row `row` (a find, a problem or Play from here went there). */
+export function expandToShow(row: number) {
+  if (!doc) return;
+  const list = blocks();
+  const {collapsed} = useEditor.getState();
+  if (Object.keys(collapsed).length === 0) return;
+  const owner = choiceStructure(list).owner;
+  let next: Record<string, true> | null = null;
+  for (let at = owner[row] ?? -1; at >= 0; at = owner[at] ?? -1) {
+    const key = `${doc.path}|${optionKey(list, at)}`;
+    if (collapsed[key]) {
+      next ??= {...collapsed};
+      delete next[key];
+    }
+  }
+  if (next) useEditor.setState({collapsed: next});
+}
+
+/** "＋" under an option: a new line at the end of its lines (in a speaker block there, as its next line). */
+export function addLineToBranch(row: number) {
+  settle(row);
+  const list = blocks();
+  if (list[row]?.kind !== "option") return;
+  toggleCollapsed(row, {value: false});
+  const at = branchEnd(list, row);
+  const last = list[at - 1];
+  if (at - 1 > row && last?.kind === "speaker") {
+    newDraftWithin(at - 1, last.texts.length - 1);
+    return;
+  }
+  newDraftAt(at, {speaker: last?.kind === "dialogue" && at - 1 > row ? last.speaker : null});
+}
+
+/** "＋ Option": a new option written after the last one (`row` is the choice's [endchoice], [choice] or one of its options). */
+export function addOption(row: number) {
+  settle(row);
+  const list = blocks();
+  const structure = choiceStructure(list);
+  const head = list[row]?.kind === "choiceHead" ? row : structure.head[row] ?? -1;
+  if (head < 0) return;
+  const end = structure.end.get(head) ?? list.length;
+  newDraftAt(end, {option: true});
+}
+
+/** Writes option row `row`'s option (text, target, condition) as one undo step. */
+export function setOption(row: number, option: NonNullable<Extract<StoryBlock, {kind: "option"}>["option"]>, group?: string): boolean {
+  const block = blocks()[row];
+  if (block?.kind !== "option") return false;
+  return commitLines(row, [optionLine(block, option)], group);
+}
+
+/** Removes option `row` with its lines (the whole choice when it is the last option). */
+export function removeOption(row: number): boolean {
+  settle();
+  const list = blocks();
+  if (list[row]?.kind !== "option") return false;
+  const edit = writeRows(deleteUnits(list, row, row));
+  if (!edit) return false;
+  const index = Math.max(0, Math.min(edit.first, blocks().length - 1));
+  useEditor.setState({anchor: index, focus: index, editing: null});
+  return true;
+}
+
+/** Moves option `row` (with its lines) one place up or down among its choice's options. */
+export function moveOption(row: number, delta: -1 | 1): boolean {
+  settle();
+  const edit = writeRows(moveUnits(blocks(), row, row, delta), `moveOption:${row}`);
+  if (!edit) return false;
+  useEditor.setState({anchor: edit.first, focus: edit.first, editing: null});
+  requestScroll(edit.first);
+  return true;
+}
+
+/** Why option `row`'s lines cannot become a label it jumps to (null: they can). */
+export function branchToLabelUnavailable(row: number) {
+  return doc ? branchToLabelBlockOf(row) : "not-option";
+}
+
+function branchToLabelBlockOf(row: number) {
+  return doc ? branchToLabelCheck(doc.model, row) : "not-option";
+}
+
+/** "Move these lines to a label": the option's lines become a label after the choice, the option jumps there and back. */
+export function convertBranchToLabel(row: number): boolean {
+  settle();
+  if (!doc) return false;
+  const plan = branchToLabel(doc.model, row, generatedLabelNames());
+  if (!plan) return false;
+  useEditor.setState({editing: null, picker: null, extras: null});
+  if (!writeText(plan.text)) return false;
+  const index = blockIndexAtLine(plan.focusLine - 2);
+  if (index >= 0) {
+    useEditor.setState({anchor: index, focus: index});
+    requestScroll(index, "center");
+  }
+  focusSurface();
+  return true;
+}
+
+/** References to `label` of this scene from other scenes (jumps, calls and options naming this scene). */
+function otherSceneReferences(label: string): number {
+  const project = useProject.getState();
+  const here = project.scenes.find((scene) => scene.path === doc?.path)?.id;
+  if (!here) return 0;
+  let count = 0;
+  for (const scene of project.scenes) {
+    if (scene.path === doc?.path) continue;
+    const text = project.documents[scene.path]?.text;
+    if (text === undefined || text === null) {
+      // Not loaded: a mention of the label's name with this scene is counted, to be safe.
+      continue;
+    }
+    for (const edge of storyFacts(scene.path, text).facts.edges) if (edge.scene === here && edge.label === label) count += 1;
+  }
+  return count;
+}
+
+/** Why option `row`'s label cannot become its own lines (null: it can). */
+export function labelToBranchUnavailable(row: number) {
+  if (!doc) return "not-option";
+  const block = blocks()[row];
+  const label = block?.kind === "option" && block.option ? block.option.target.trim().split(/\s+/u)[0] ?? "" : "";
+  return labelToBranchCheck(doc.model, doc.facts, row, label ? otherSceneReferences(label) : 0);
+}
+
+/** "Move the label's lines into the option": the label's section becomes the option's lines, the jump and label go. */
+export function convertLabelToBranch(row: number): boolean {
+  settle();
+  if (!doc) return false;
+  const block = blocks()[row];
+  const label = block?.kind === "option" && block.option ? block.option.target.trim().split(/\s+/u)[0] ?? "" : "";
+  const plan = labelToBranch(doc.model, doc.facts, row, label ? otherSceneReferences(label) : 0);
+  if (!plan) return false;
+  useEditor.setState({editing: null, picker: null, extras: null});
+  if (!writeText(plan.text)) return false;
+  toggleCollapsed(row, {value: false});
+  useEditor.setState({anchor: row, focus: row});
+  requestScroll(row, "center");
+  focusSurface();
+  return true;
+}
+
+/** Whether option `row` can get "+ New label" (a label outside every [if] and option's lines). */
+export function canAddLabelFor(row: number): boolean {
+  return !!doc && newLabelUnavailable(doc.model, row) === null;
+}
+
+export {choiceRange, placeRow};

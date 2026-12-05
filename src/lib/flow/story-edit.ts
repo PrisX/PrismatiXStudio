@@ -1,8 +1,9 @@
 import {encodeValue} from "@/lib/story/args";
 import {analyzeStory, parseFlowTarget, type StoryFacts} from "@/lib/story/analyze";
-import type {ChoiceBlock, CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
-import {formatChoiceOption, parseStoryText, serializeStory, withChanges} from "@/lib/story/parse";
-import {flowFacts, type FlowFacts, type Section} from "./facts";
+import type {CommandBlock, OptionBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import {formatChoiceOption, optionLine as writeOptionLine, parseStoryText, serializeStory, withChanges} from "@/lib/story/parse";
+import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {choiceTerminates, flowFacts, type FlowFacts, type Section} from "./facts";
 
 // Flow edits written into Story text. Every function takes the file's text and
 // returns new text in which only the touched lines differ, so the Story still
@@ -122,9 +123,11 @@ interface ChoiceSpot {
 
 function lastChoice(parsed: Parsed, section: Section): ChoiceSpot | null {
   const blocks = parsed.model.blocks;
+  const structure = choiceStructure(blocks);
   for (let index = section.end; index >= section.start && index >= 0; index -= 1) {
     const block = blocks[index]!;
-    if (block.kind === "choice") return {kind: "block", blockIndex: index};
+    // A choice of the section itself (not one inside another choice's branch).
+    if (block.kind === "choiceHead" && (structure.owner[index] ?? -1) < 0) return {kind: "block", blockIndex: index};
     if (block.kind === "command" && block.name === "choice" && block.args.some((arg) => arg.name === "text"))
       return {kind: "legacy", blockIndex: index};
   }
@@ -140,7 +143,9 @@ export function planConnection(text: string, kind: ConnectionKind, section: stri
   const lineOf = (index: number) => parsed.facts.lineOf.get(parsed.model.blocks[index]!.id) ?? 0;
   if (kind === "jump") {
     if (end.terminal && lastBlock) return {kind, replaces: {line: lineOf(end.last), source: lastBlock.lines.join("\n").trim()}};
-    const afterChoice = lastBlock !== undefined && (lastBlock.kind === "choice" || (lastBlock.kind === "command" && lastBlock.name === "choice.wait"));
+    const head = lastBlock?.kind === "choiceEnd" ? choiceStructure(parsed.model.blocks).head[end.last] ?? -1 : -1;
+    const afterChoice = lastBlock !== undefined && ((head >= 0 && choiceTerminates(parsed.model.blocks, head)) ||
+      (lastBlock.kind === "command" && lastBlock.name === "choice.wait"));
     return {kind, afterChoice};
   }
   if (kind === "choice") {
@@ -222,22 +227,15 @@ export function addConnection(text: string, request: ConnectionRequest): EditRes
 
   const spot = lastChoice(parsed, section);
   if (spot?.kind === "block") {
-    const block = blocks[spot.blockIndex] as ChoiceBlock;
-    let lastOption = -1;
-    block.items.forEach((item, index) => {
-      if (item.option) lastOption = index;
-    });
-    // lines[0] is [choice]; item i is lines[i + 1].
-    const insertLine = lastOption >= 0 ? lastOption + 2 : 1;
-    const optionIndent = indentOf(block.lines[lastOption >= 0 ? lastOption + 1 : 0]);
-    const line = optionLine(request, optionIndent);
-    const option = {text: request.text ?? "", target: formatTarget(request.target, request.sourceScene), condition: request.condition?.trim() || null};
-    const lines = [...block.lines];
-    lines.splice(insertLine, 0, line);
-    const items = [...block.items];
-    items.splice(insertLine - 1, 0, {option});
-    blocks[spot.blockIndex] = {...block, lines, items};
-    return {text: render(parsed, blocks), line: lineAt(blocks, spot.blockIndex) + insertLine};
+    // The new option goes after the last option's branch, before [endchoice].
+    const rows = optionRowsOf(blocks, spot.blockIndex);
+    const [, end] = choiceRange(blocks, spot.blockIndex);
+    const closed = blocks[end - 1]?.kind === "choiceEnd";
+    const at = closed ? end - 1 : end;
+    const optionIndent = indentOf(blocks[rows.at(-1) ?? spot.blockIndex]!.lines[0]);
+    const [block] = blocksOf([optionLine(request, optionIndent)]);
+    blocks.splice(at, 0, block!);
+    return {text: render(parsed, blocks), line: lineAt(blocks, at)};
   }
   if (spot?.kind === "legacy") {
     const [block] = blocksOf([legacyChoiceLine(request, indentOf(blocks[spot.blockIndex]!.lines[0]))]);
@@ -262,8 +260,6 @@ export interface EdgeChanges {
 interface LocatedEdge {
   parsed: Parsed;
   blockIndex: number;
-  /** For a choice block: the item index. */
-  item?: number;
 }
 
 function locate(text: string, ordinal: number): LocatedEdge | null {
@@ -272,11 +268,6 @@ function locate(text: string, ordinal: number): LocatedEdge | null {
   if (!fact) return null;
   const blockIndex = parsed.model.blocks.findIndex((block) => block.id === fact.blockId);
   if (blockIndex < 0) return null;
-  const block = parsed.model.blocks[blockIndex]!;
-  if (block.kind === "choice") {
-    const start = parsed.facts.lineOf.get(block.id) ?? 0;
-    return {parsed, blockIndex, item: fact.line - start - 1};
-  }
   return {parsed, blockIndex};
 }
 
@@ -313,20 +304,15 @@ export function updateEdge(text: string, ordinal: number, sourceScene: string, c
   const blocks = [...parsed.model.blocks];
   const block = blocks[blockIndex]!;
 
-  if (block.kind === "choice" && located.item !== undefined) {
-    const item = block.items[located.item];
-    if (!item?.option) throw new Error("edge-not-found");
+  if (block.kind === "option") {
+    if (!block.option) throw new Error("edge-not-found");
     const option = {
-      text: changes.text ?? item.option.text,
-      target: changes.target ? formatTarget(changes.target, sourceScene) : item.option.target,
-      condition: changes.condition === undefined ? item.option.condition : changes.condition?.trim() ? changes.condition.trim() : null,
+      ...block.option,
+      text: changes.text ?? block.option.text,
+      target: changes.target ? formatTarget(changes.target, sourceScene) : block.option.target,
+      condition: changes.condition === undefined ? block.option.condition : changes.condition?.trim() ? changes.condition.trim() : null,
     };
-    const lineIndex = located.item + 1;
-    const lines = [...block.lines];
-    lines[lineIndex] = `${indentOf(lines[lineIndex])}${formatChoiceOption(option)}`;
-    const items = [...block.items];
-    items[located.item] = {option};
-    blocks[blockIndex] = {...block, lines, items};
+    blocks[blockIndex] = {...block, option, lines: [writeOptionLine(block, option)]};
     return render(parsed, blocks);
   }
 
@@ -361,14 +347,21 @@ export function removeEdge(text: string, ordinal: number): string {
   const blocks = [...parsed.model.blocks];
   const block = blocks[blockIndex]!;
 
-  if (block.kind === "choice" && located.item !== undefined) {
-    const items = block.items.filter((_, index) => index !== located.item);
-    if (!items.some((item) => item.option)) {
-      blocks.splice(blockIndex, 1);
+  if (block.kind === "option") {
+    const [from, to] = bodyRange(blocks, blockIndex);
+    // An option with lines of its own keeps them: only where it goes after them is removed.
+    if (to > from && block.option) {
+      const option = {...block.option, target: ""};
+      blocks[blockIndex] = {...block, option, lines: [writeOptionLine(block, option)]} as OptionBlock;
       return render(parsed, blocks);
     }
-    const lines = block.lines.filter((_, index) => index !== located.item! + 1);
-    blocks[blockIndex] = {...block, lines, items};
+    const head = choiceStructure(blocks).head[blockIndex] ?? -1;
+    if (head >= 0 && optionRowsOf(blocks, head).length <= 1) {
+      const [start, end] = choiceRange(blocks, head);
+      blocks.splice(start, end - start);
+      return render(parsed, blocks);
+    }
+    blocks.splice(blockIndex, to - blockIndex);
     return render(parsed, blocks);
   }
 

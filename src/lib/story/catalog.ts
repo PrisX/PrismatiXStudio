@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
+import {ListMinus, ListPlus, ListX, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -26,6 +27,8 @@ export type ParamKind =
   /** `rgba`: an extension's colour, written `[r,g,b,a]` (the built-in commands take `#RRGGBB`). */
   | {type: "color"; alpha?: boolean; format?: "rgba"}
   | {type: "condition"}
+  /** A value or a calculation (`gold * 2`, `count(bag)`, text in quotes): a field that quotes text by itself (lib/story/value.ts). */
+  | {type: "formula"}
   | {type: "variable"; varType?: "string" | "integer" | "number" | "boolean"}
   | {type: "text"; multiline?: boolean}
   | {type: "vec2"}
@@ -234,6 +237,10 @@ export const commandSpecs: CommandSpec[] = [
     {name: "goto", kind: {type: "label"}, positional: 0, aliases: ["target"]},
     {name: "scene", kind: {type: "scene"}},
     {name: "if", kind: {type: "condition"}},
+    {name: "else", kind: {type: "enum", values: ["hide", "disabled"]}, defaultValue: "hide"},
+    {name: "reason", kind: {type: "text"}},
+    {name: "duration", kind: duration({minMs: 500, maxMs: 600000})},
+    {name: "default", kind: {type: "text"}},
   ]},
   {name: "jump", category: "flow", icon: Forward, template: "jump ", params: [
     {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
@@ -243,7 +250,25 @@ export const commandSpecs: CommandSpec[] = [
     {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
     {name: "scene", kind: {type: "scene"}},
   ]},
-  {name: "return", category: "flow", icon: Undo2, params: []},
+  {name: "return", category: "flow", icon: Undo2, params: [
+    {name: "value", kind: {type: "formula"}, positional: 0},
+  ]},
+  // `[local x=0]`: a variable of one subroutine; `name` and `value` are the pair itself, as for [var].
+  {name: "local", category: "flow", icon: Variable, template: "local ", assignment: true, params: [
+    {name: "name", kind: {type: "identifier"}, required: true},
+    {name: "value", kind: {type: "formula"}, required: true},
+    {name: "type", kind: {type: "enum", values: ["boolean", "integer", "number", "string"]}},
+  ]},
+  {name: "while", category: "flow", icon: Repeat, template: "while ", params: [
+    {name: "condition", kind: {type: "condition"}, positional: 0, required: true},
+  ]},
+  {name: "endwhile", category: "flow", icon: GitMerge, params: []},
+  {name: "for", category: "flow", icon: Repeat1, template: "for ", params: [
+    {name: "loop", kind: {type: "text"}, positional: 0, required: true},
+  ]},
+  {name: "endfor", category: "flow", icon: GitMerge, params: []},
+  {name: "break", category: "flow", icon: SkipForward, params: []},
+  {name: "continue", category: "flow", icon: SkipBack, params: []},
   {name: "end", category: "flow", icon: Flag, params: []},
   {name: "if", category: "flow", icon: GitBranch, template: "if ", params: [
     {name: "condition", kind: {type: "condition"}, positional: 0, required: true},
@@ -257,7 +282,8 @@ export const commandSpecs: CommandSpec[] = [
     {name: "title", kind: {type: "text"}, positional: 0, required: true},
   ]},
   {name: "wait", category: "flow", icon: Hourglass, template: "wait ", params: [
-    {name: "duration", kind: duration({presets: [250, 500, 1000, 2000]}), positional: 0, required: true},
+    // Left out: the story waits for a click (what is on screen stays).
+    {name: "duration", kind: duration({presets: [250, 500, 1000, 2000]}), positional: 0},
   ]},
   {name: "choice.wait", category: "flow", icon: ListChecks, hidden: true, params: []},
 
@@ -315,7 +341,36 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "set", category: "system", icon: Equal, template: "set ", assignment: true, params: [
     {name: "name", kind: {type: "variable"}},
-    {name: "value", kind: {type: "text"}},
+    {name: "value", kind: {type: "formula"}},
+  ]},
+  // Lists and tables (`[var bag=[]]`, `[var price={}]`).
+  {name: "list.add", category: "system", icon: ListPlus, template: "list.add ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+    {name: "value", kind: {type: "formula"}, positional: 1, required: true},
+  ]},
+  {name: "list.remove", category: "system", icon: ListMinus, template: "list.remove ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+    {name: "value", kind: {type: "formula"}, positional: 1, required: true},
+  ]},
+  {name: "list.clear", category: "system", icon: ListX, template: "list.clear ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+  ]},
+  {name: "table.set", category: "system", icon: TableProperties, template: "table.set ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+    {name: "key", kind: {type: "formula"}, positional: 1, required: true},
+    {name: "value", kind: {type: "formula"}, positional: 2, required: true},
+  ]},
+  {name: "table.add", category: "system", icon: Table2, template: "table.add ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+    {name: "key", kind: {type: "formula"}, positional: 1, required: true},
+    {name: "amount", kind: {type: "formula"}, positional: 2, defaultValue: "1"},
+  ]},
+  {name: "table.remove", category: "system", icon: Table2, template: "table.remove ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
+    {name: "key", kind: {type: "formula"}, positional: 1, required: true},
+  ]},
+  {name: "table.clear", category: "system", icon: ListX, template: "table.clear ", params: [
+    {name: "name", kind: {type: "variable"}, positional: 0, required: true},
   ]},
   {name: "add", category: "system", icon: Plus, template: "add ", params: [
     {name: "name", kind: {type: "variable", varType: "integer"}, positional: 0, required: true},

@@ -44,7 +44,13 @@ function indentOf(line) {
 }
 export function formatStoryChoiceOption(option) {
     const text = option.text.includes("->") || option.text.startsWith("\"") ? JSON.stringify(option.text) : option.text;
-    return `- ${text} -> ${option.target}${option.condition ? ` if ${option.condition}` : ""}`;
+    const otherwise = option.condition && option.disabled
+        ? ` else disabled${option.reason ? ` ${JSON.stringify(option.reason)}` : ""}` : "";
+    // No target: picking it goes on after the block (`- text`, `- text -> if x`).
+    if (option.target === "" && !option.condition)
+        return `- ${text}`;
+    const target = option.target === "" ? "" : ` ${option.target}`;
+    return `- ${text} ->${target}${option.condition ? ` if ${option.condition}${otherwise}` : ""}`;
 }
 export function formatStorySpeakerHead(speaker, options) {
     return `@${speaker}${options && options.length > 0 ? `[${formatStoryArgs(options)}]` : ""}`;
@@ -72,10 +78,16 @@ export function renderStoryBlock(block) {
         case "command":
             return [`${indent}[${[block.name, formatStoryArgs(block.args)].filter(Boolean).join(" ")}]`];
         case "choice":
+            // An option keeps its line's indentation; its body keeps its lines.
             return [
-                `${indent}[choice]`,
-                ...block.items.map((item) => (item.option ? `${indent}${formatStoryChoiceOption(item.option)}` : item.raw ?? "")),
-                `${indent}[endchoice]`,
+                `${indent}[${["choice", formatStoryArgs(block.args ?? [])].filter(Boolean).join(" ")}]`,
+                ...block.items.flatMap((item) => [
+                    item.option
+                        ? `${item.line === undefined ? indent : indentOf(block.lines[item.line])}${formatStoryChoiceOption(item.option)}`
+                        : item.raw ?? "",
+                    ...(item.body ?? []).flatMap((inner) => inner.lines),
+                ]),
+                ...(block.closed === false ? [] : [`${indent}[endchoice]`]),
             ];
         case "macro":
         case "credits":

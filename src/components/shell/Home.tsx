@@ -205,6 +205,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const [location, setLocation] = useState(defaultLocation);
   const rememberedSample = usePref("createWithSample");
   const [sample, setSample] = useState(() => sampleDefault(firstProject ? 0 : 1, rememberedSample));
+  const [cast, setCast] = useState<"sample" | "placeholder">("sample");
   useEffect(() => {
     if (open) setSample(sampleDefault(firstProject ? 0 : 1, getPref("createWithSample")));
   }, [open, firstProject]);
@@ -260,7 +261,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
-          createArgs({id, folder: target, name, locale, width: width!, height: height!, sample}),
+          createArgs({id, folder: target, name, locale, width: width!, height: height!, sample, cast}),
           {cwd: location},
         );
       } finally {
@@ -278,7 +279,8 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       }
       // Trusted at once (a folder this run made), then the starter content, then it opens (lib/project/create-flow.ts).
       await finishCreated({
-        processId, folder, sample,
+        // The mannequins come with the project itself: no sample cast to add.
+        processId, folder, sample: sample || cast === "placeholder",
         starter: async () => {
           const {addStarterContent} = await import("@/components/library/starter");
           await addStarterContent(folder, {titleBackdrop: look === "builtin"});
@@ -370,6 +372,14 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           </Field>
           <Field label={t("create.sample")} hint={t("create.sampleHint")} className="grid-cols-[minmax(0,1fr)_auto]">
             <SwitchInput value={sample} onCommit={setSample} />
+          </Field>
+          <Field label={t("create.cast")} hint={t("create.castHint")} className="grid-cols-[minmax(0,1fr)_auto]">
+            <Segmented
+              size="xs"
+              value={cast}
+              onChange={(value) => setCast(value === "placeholder" ? "placeholder" : "sample")}
+              options={[{value: "sample", label: t("create.cast.sample")}, {value: "placeholder", label: t("create.cast.placeholder")}]}
+            />
           </Field>
           {/* Where it goes: one short line, the full path on hover, and a way to change it. */}
           <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">

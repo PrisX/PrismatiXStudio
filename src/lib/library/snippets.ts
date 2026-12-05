@@ -15,29 +15,21 @@ export interface Snippet {
   lines: string[];
 }
 
-/** A crossroads: a choice sets a flag, both branches meet again, and the flag changes a later line. */
+/** A crossroads: each option's lines are written under it, one sets a flag, and the flag changes a later line. */
 export function branchWithFlag(ctx: Ctx, unique: Unique): Snippet {
-  const flag = `went_roof${unique("went_roof")}`;
-  const point = `crossroads${unique("crossroads")}`;
-  const roof = `roof${unique("roof")}`;
-  const room = `classroom${unique("classroom")}`;
-  const after = `after_school${unique("after_school")}`;
+  const base = say(ctx, {zh: "去過屋頂", en: "went_roof", ja: "屋上に行った"});
+  const flag = `${base}${unique(base)}`;
   const t = (zh: string, en: string, ja: string) => say(ctx, {zh, en, ja});
   return {lines: [
     `[var ${flag}=false]`,
-    `*${point}`,
     t("放學的鐘聲響了。要去哪裡呢？", "The last bell rings. Where to?", "放課後のチャイムが鳴った。どこへ行こう？"),
     "[choice]",
-    `- ${t("去屋頂看看", "Go up to the roof", "屋上へ行く")} -> ${roof}`,
-    `- ${t("留在教室", "Stay in the classroom", "教室に残る")} -> ${room}`,
+    `- ${t("去屋頂看看", "Go up to the roof", "屋上へ行く")}`,
+    `  [set ${flag}=true]`,
+    `  ${t("屋頂的風很大，整座城市都在腳下。", "The wind is strong up here; the whole town lies below.", "屋上の風は強く、街全体が足元に広がっている。")}`,
+    `- ${t("留在教室", "Stay in the classroom", "教室に残る")}`,
+    `  ${t("教室裡只剩下夕陽和粉筆的味道。", "Only the sunset and the smell of chalk remain.", "教室には夕日とチョークの匂いだけが残っていた。")}`,
     "[endchoice]",
-    `*${roof}`,
-    `[set ${flag}=true]`,
-    t("屋頂的風很大，整座城市都在腳下。", "The wind is strong up here; the whole town lies below.", "屋上の風は強く、街全体が足元に広がっている。"),
-    `[jump ${after}]`,
-    `*${room}`,
-    t("教室裡只剩下夕陽和粉筆的味道。", "Only the sunset and the smell of chalk remain.", "教室には夕日とチョークの匂いだけが残っていた。"),
-    `*${after}`,
     `[if ${flag}]`,
     t("（耳邊好像還留著屋頂上的風聲。）", "(The roof's wind still seems to ring in your ears.)", "（屋上の風の音が、まだ耳に残っている気がする。）"),
     "[else]",
@@ -46,27 +38,21 @@ export function branchWithFlag(ctx: Ctx, unique: Unique): Snippet {
   ]};
 }
 
-/** Affection points: each answer adds to a score that a later [if] reads. */
+/** Affection points: one answer adds to a score that a later [if] reads. */
 export function affectionChoice(ctx: Ctx, unique: Unique): Snippet {
-  const score = `affection${unique("affection")}`;
-  const kind = `kind_answer${unique("kind_answer")}`;
-  const cold = `cold_answer${unique("cold_answer")}`;
-  const next = `answered${unique("answered")}`;
+  const base = say(ctx, {zh: "好感度", en: "affection", ja: "好感度"});
+  const score = `${base}${unique(base)}`;
   const t = (zh: string, en: string, ja: string) => say(ctx, {zh, en, ja});
   return {lines: [
     `[var ${score}=0]`,
     t("「明天……也能一起回家嗎？」", "\"Can we walk home together tomorrow too?\"", "「明日も……一緒に帰れる？」"),
     "[choice]",
-    `- ${t("當然可以", "Of course", "もちろん")} -> ${kind}`,
-    `- ${t("看情況吧", "We'll see", "どうかな")} -> ${cold}`,
+    `- ${t("當然可以", "Of course", "もちろん")}`,
+    `  [add ${score} 1]`,
+    `  ${t("她的笑容一下子亮了起來。", "Her face lights up.", "彼女の表情がぱっと明るくなった。")}`,
+    `- ${t("看情況吧", "We'll see", "どうかな")}`,
+    `  ${t("她低下頭，沒有再說什麼。", "She looks down and says nothing more.", "彼女はうつむいて、それ以上何も言わなかった。")}`,
     "[endchoice]",
-    `*${kind}`,
-    `[add ${score} 1]`,
-    t("她的笑容一下子亮了起來。", "Her face lights up.", "彼女の表情がぱっと明るくなった。"),
-    `[jump ${next}]`,
-    `*${cold}`,
-    t("她低下頭，沒有再說什麼。", "She looks down and says nothing more.", "彼女はうつむいて、それ以上何も言わなかった。"),
-    `*${next}`,
     `[if ${score} > 0]`,
     t("（下次見面，一定要早一點到。）", "(Next time, be there early.)", "（次は、もっと早く行こう。）"),
     "[endif]",
@@ -75,11 +61,12 @@ export function affectionChoice(ctx: Ctx, unique: Unique): Snippet {
 
 /** Asks the player for the hero's name and uses it at once. */
 export function nameEntry(ctx: Ctx, unique: Unique): Snippet {
-  const name = `hero${unique("hero")}`;
+  const base = say(ctx, {zh: "主角", en: "hero", ja: "主人公"});
+  const name = `${base}${unique(base)}`;
   const fallback = say(ctx, {zh: "直哉", en: "Alex", ja: "直哉"});
   return {lines: [
     `[var ${name}="${fallback}"]`,
-    `[input var=${name} prompt="${say(ctx, {zh: "請輸入主角的名字", en: "What is your name?", ja: "主人公の名前を入力してください"})}" default=${fallback} max=8]`,
+    `[input var=${name} prompt="${say(ctx, {zh: "請輸入主角的名字", en: "What is your name?", ja: "主人公の名前を入力してください"})}" default="${fallback}" max=8]`,
     say(ctx, {zh: "「……我叫{name}。」", en: "\"...My name is {name}.\"", ja: "「……{name}だ。」"}).replace("{name}", `{${name}}`),
   ]};
 }

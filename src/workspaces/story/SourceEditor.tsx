@@ -4,7 +4,13 @@ import {
   EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers,
 } from "@codemirror/view";
 import {defaultKeymap, history, historyKeymap} from "@codemirror/commands";
-import {bracketMatching, indentOnInput} from "@codemirror/language";
+import {bracketMatching, foldGutter, foldKeymap, foldService, indentOnInput, indentService} from "@codemirror/language";
+import type {Text} from "@codemirror/state";
+import {parseStoryText} from "@/lib/story/parse";
+import {choiceStructure} from "@/lib/story/flat";
+import {formatStory, setStoryTextFocused, storyIndentationAfter} from "@/lib/story/format";
+import {getPref} from "@/lib/prefs";
+import type {StoryDocumentModel} from "@/lib/story/model";
 import {highlightSelectionMatches, openSearchPanel, search, searchKeymap} from "@codemirror/search";
 import {lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@codemirror/lint";
 import {useFileDiagnostics} from "@/lib/project/diagnostics";
@@ -19,6 +25,86 @@ import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language
 // .pxstory, with the project's diagnostics for this file as lint marks.
 
 const external = Annotation.define<boolean>();
+
+/** Lays the editor's text out as `prismatix format` does (only lines whose leading whitespace changes are touched). */
+function layOut(editor: EditorView): boolean {
+  const text = editor.state.doc.toString();
+  const formatted = formatStory(text);
+  if (formatted === text) return false;
+  // CodeMirror's text always uses "\n" between lines.
+  const before = text.split("\n");
+  const after = formatted.split("\n");
+  const changes: {from: number; to: number; insert: string}[] = [];
+  let offset = 0;
+  for (let at = 0; at < before.length; at += 1) {
+    const line = before[at]!;
+    const next = after[at] ?? line;
+    if (line !== next) {
+      const old = /^[ \t　]*/u.exec(line)![0].length;
+      const fresh = /^[ \t　]*/u.exec(next)![0];
+      changes.push({from: offset, to: offset + old, insert: fresh});
+    }
+    offset += line.length + 1;
+  }
+  editor.dispatch({changes});
+  return true;
+}
+
+/** The 排版 command: lays the open text out (one undo step in the text editor). */
+let formatOpen: (() => boolean) | null = null;
+export function formatOpenStory(): boolean {
+  return formatOpen?.() ?? false;
+}
+
+// Rows of the text in the editor, for folding (read once per version of the text).
+const parsedTexts = new WeakMap<Text, {model: StoryDocumentModel; starts: number[]}>();
+function parsedOf(text: Text): {model: StoryDocumentModel; starts: number[]} {
+  let parsed = parsedTexts.get(text);
+  if (!parsed) {
+    const model = parseStoryText(text.toString());
+    const starts: number[] = [];
+    let line = 1;
+    for (const block of model.blocks) {
+      starts.push(line);
+      line += block.lines.length;
+    }
+    parsed = {model, starts};
+    parsedTexts.set(text, parsed);
+  }
+  return parsed;
+}
+
+/** Enter takes the indentation `prismatix format` gives the next line: under an option, its lines' depth. */
+const storyIndent = indentService.of((context, pos) => {
+  const line = context.state.doc.lineAt(pos);
+  const before = pos > line.from ? line.number - 1 : line.number - 2;
+  if (before < 0) return 0;
+  return storyIndentationAfter(context.state.doc.toString(), before).length;
+});
+
+/** A choice folds from its [choice] line to [endchoice]; an option folds its lines. */
+const storyFolding = foldService.of((state, from) => {
+  const {model, starts} = parsedOf(state.doc);
+  const number = state.doc.lineAt(from).number;
+  let low = 0;
+  let high = starts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (starts[middle]! <= number) low = middle;
+    else high = middle - 1;
+  }
+  const row = low;
+  const block = model.blocks[row];
+  if (!block || starts[row] !== number || (block.kind !== "choiceHead" && block.kind !== "option")) return null;
+  const structure = choiceStructure(model.blocks);
+  const end = block.kind === "choiceHead" ? (structure.end.get(row) ?? row) - 1 : (structure.bodyEnd.get(row) ?? row + 1) - 1;
+  let lastRow = Math.min(end, model.blocks.length - 1);
+  while (lastRow > row && model.blocks[lastRow]!.kind === "blank") lastRow -= 1;
+  if (lastRow <= row) return null;
+  const lastLine = starts[lastRow]! + model.blocks[lastRow]!.lines.length - 1;
+  if (lastLine <= number || lastLine > state.doc.lines) return null;
+  return {from: state.doc.line(number).to, to: state.doc.line(lastLine).to};
+});
 
 export function SourceEditor({path, text, sceneId}: {path: string; text: string; sceneId: string | null}) {
   const host = useRef<HTMLDivElement>(null);
@@ -52,11 +138,14 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
           highlightSelectionMatches(),
           search({top: true}),
           lintGutter(),
+          foldGutter(),
+          storyIndent,
+          storyFolding,
           pxstoryLanguage,
           pxstoryHighlight,
           studioTheme,
           EditorView.lineWrapping,
-          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((transaction) => transaction.annotation(external))) {
               const value = update.state.doc.toString();
@@ -73,7 +162,14 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
             }
           }),
           EditorView.domEventHandlers({
+            focus: () => {
+              setStoryTextFocused(path, true);
+              return false;
+            },
             blur: (_, editor) => {
+              // Format on save lays the text out now that nobody is typing in it.
+              setStoryTextFocused(path, false);
+              if (getPref("formatOnSave") !== false) layOut(editor);
               flush(editor.state.doc.toString());
               return false;
             },
@@ -82,6 +178,11 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       }),
     });
     view.current = instance;
+    formatOpen = () => {
+      const changed = layOut(instance);
+      flush(instance.state.doc.toString());
+      return changed;
+    };
     // Typing waits 250 ms before it reaches the store; saves and disk changes flush it first.
     const unregisterFlush = registerFlush(() => flush(instance.state.doc.toString()));
     setSourceSearch(() => {
@@ -89,6 +190,8 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       openSearchPanel(instance);
     });
     return () => {
+      formatOpen = null;
+      setStoryTextFocused(path, false);
       unregisterFlush();
       flush(instance.state.doc.toString());
       setSourceSearch(null);

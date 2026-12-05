@@ -1,37 +1,71 @@
 import {
-  formatStoryChoiceOption, formatStorySpeakerHead, isStoryIdentifier, isStoryTextLine, parseStoryCst, printStoryCst,
+  escapeStoryOptionText, formatStoryChoiceOption, formatStorySpeakerHead, isStoryIdentifier, isStoryTextLine, parseStoryCst, printStoryCst,
   readStorySpeakerHead, renderStoryBlock, storyArgs, withStoryBlockChanges,
 } from "./sdk/story-syntax.js";
-import type {StoryArg, StoryBlock, StoryDocumentModel} from "./model.ts";
+import type {SdkStoryBlock, StoryArg, StoryBlock, StoryDocumentModel} from "./model.ts";
+import type {ChoiceOption, OptionBlock} from "./model.ts";
+import {flattenDocument} from "./flat.ts";
+import type {StorySyntaxDocument} from "./sdk/story-syntax.js";
 
 // Reading and writing a Story as blocks, with the Authoring SDK's Story
 // syntax (src/lib/story/sdk/): every byte of the file comes back, and each
-// line reads as the compiler reads it.
+// line reads as the compiler reads it. Choices are laid out flat (flat.ts).
 
-/** The blocks of a Story source; serializeStory gives the source back byte for byte. */
-export const parseStoryText: (source: string) => StoryDocumentModel = parseStoryCst;
+/** The blocks of a Story source (choices flat); serializeStory gives the source back byte for byte. */
+export function parseStoryText(source: string): StoryDocumentModel {
+  return flattenDocument(parseStoryCst(source));
+}
 
 /** Writes blocks back as text (each line with its own ending). */
-export const serializeStory: (model: StoryDocumentModel) => string = printStoryCst;
+export function serializeStory(model: StoryDocumentModel): string {
+  // printStoryCst only reads each block's lines and endings, which flat rows have too.
+  return printStoryCst(model as unknown as StorySyntaxDocument);
+}
 
 /** Rebuilds a block's source lines from its fields. */
-export const renderBlock: (block: StoryBlock) => string[] = renderStoryBlock;
+export function renderBlock(block: StoryBlock): string[] {
+  if (block.kind === "option") return block.option ? [optionLine(block, block.option)] : block.lines.slice();
+  if (block.kind === "choiceHead" || block.kind === "choiceEnd") return block.lines.slice();
+  return renderStoryBlock(block as SdkStoryBlock);
+}
 
 /** Returns a copy of `block` with `changes` applied and its lines re-rendered. */
-export const withChanges = withStoryBlockChanges;
+export function withChanges<T extends StoryBlock>(block: T, changes: Partial<T>): T {
+  if (block.kind === "option" || block.kind === "choiceHead" || block.kind === "choiceEnd") {
+    const next = {...block, ...changes} as T;
+    next.lines = renderBlock(next);
+    return next;
+  }
+  return withStoryBlockChanges(block as unknown as SdkStoryBlock, changes as Partial<SdkStoryBlock>) as unknown as T;
+}
 
 export const formatChoiceOption = formatStoryChoiceOption;
 export const formatSpeakerHead = formatStorySpeakerHead;
+
+/** An option row's line for `option`, keeping the row's indentation. */
+export function optionLine(row: Pick<OptionBlock, "lines">, option: ChoiceOption): string {
+  const indent = /^[ \t　]*/u.exec(row.lines[0] ?? "")![0];
+  return `${indent}${formatStoryChoiceOption(option)}`;
+}
 
 /** A trimmed line that is displayed text (not a comment, label, command or speaker line). */
 export const isProse = isStoryTextLine;
 export const isIdentifier = isStoryIdentifier;
 
+/** Prose as a text line writes it, so it never reads as a choice option (`- a` → `-- a`). */
+export const escapeOptionText = escapeStoryOptionText;
+
+/** The text a prose line shows: `-- a` shows `- a` (the escape for text starting with "- "). */
+export function unescapeOptionText(text: string): string {
+  return /^-{2,}(?:[ \t　]|$)/u.test(text) ? text.slice(1) : text;
+}
+
 /**
  * The speaker in effect at the start of each block (a speaker goes on to the
- * next blank line, past commands, comments and labels): who says a narration block.
+ * next blank line, past commands, comments and labels; a choice, its options
+ * and its end close it): who says a narration block.
  */
-export {storySpeakerScopes} from "./sdk/story-syntax.js";
+export {speakerScopes as storySpeakerScopes} from "./flat.ts";
 
 export interface SpeakerHead {
   speaker: string;

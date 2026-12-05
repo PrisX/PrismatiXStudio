@@ -1,5 +1,8 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
-import {AlertTriangle, CircleAlert, CornerDownRight, Fingerprint, Hash, Split, TriangleAlert} from "lucide-react";
+import {
+  AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleAlert, CornerDownRight, CornerLeftUp, Fingerprint, Hash,
+  ListPlus, MoreHorizontal, Plus, Trash2, TriangleAlert,
+} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
@@ -10,12 +13,19 @@ import {parseFlowTarget} from "@/lib/story/analyze";
 import {formatArgs} from "@/lib/story/args";
 import type {MergeCheck} from "@/lib/story/line-options";
 import type {
-  BodyBlock, ChoiceBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryBlock,
+  BodyBlock, ChoiceEndBlock, ChoiceHeadBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, OptionBlock, SpeakerBlock, StoryBlock,
 } from "@/lib/story/model";
+import {optionRowsOf} from "@/lib/story/flat";
+import {branchSummary} from "@/lib/story/choice-edit";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {
-  doc, isMalformed, openSpeakerPicker, removeBlock, select, startEdit, useEditor, type Draft, type Editing,
+  addLineToBranch, addOption, branchToLabelUnavailable, convertBranchToLabel, convertLabelToBranch, doc, isCollapsed, isMalformed,
+  labelToBranchUnavailable, moveOption, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
+  type Draft, type Editing,
 } from "./controller";
 import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
 import {CommandSummary, ConditionText, TargetChip} from "./CommandSummary";
@@ -235,7 +245,7 @@ const NarrationRow = memo(function NarrationRow(props: RowProps & {block: Narrat
         ) : editing?.target.kind === "text" ? (
           <LineEditor mode="block" value={block.text} index={index} caret={editing.caret} nonce={editing.nonce} placeholder={t("block.typeNarration")} className="flex-1" />
         ) : (
-          <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
+          <div className="min-w-0 flex-1"><DisplayText text={shownProse(block.text)} highlight={highlight} /></div>
         )}
         {scopeSpeaker && editing?.target.kind !== "raw" && (
           <LineExtras index={index} speaker={scopeSpeaker} options={null} form="scoped" active={props.selected || editing?.target.kind === "text"} />
@@ -268,7 +278,7 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
         {editingThis ? (
           <LineEditor mode="block" value={text} index={index} sub={sub} caret={editing!.caret} nonce={editing!.nonce} placeholder={t("block.typeHere")} className="flex-1" />
         ) : (
-          <div className="min-w-0 flex-1"><DisplayText text={text} sub={sub} highlight={highlight} /></div>
+          <div className="min-w-0 flex-1"><DisplayText text={shownProse(text)} sub={sub} highlight={highlight} /></div>
         )}
         <LineExtras index={index} sub={sub} speaker={block.speaker} options={null} form="block" active={editingThis} lineHover />
       </div>,
@@ -427,69 +437,267 @@ function IdsMarker() {
   );
 }
 
-const ChoiceRow = memo(function ChoiceRow(props: RowProps & {block: ChoiceBlock}) {
+// Choices: the [choice] line, each option with its lines under it (ordinary rows, one level deeper), and [endchoice].
+
+const ChoiceHeadRow = memo(function ChoiceHeadRow(props: RowProps & {block: ChoiceHeadBlock}) {
   const {block, index, editing} = props;
   const t = useT(story);
-  const closed = block.lines[block.lines.length - 1]!.trim() === "[endchoice]";
-  if (editing?.target.kind === "raw") {
+  const options = doc ? optionRowsOf(doc.model.blocks, index).length : 0;
+  const settings = formatArgs(block.args ?? []);
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+        <div className={cn(leftColumn, "flex justify-end")}><CommandTitle name="choice" /></div>
+        {editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : (
+          <>
+            <span className="truncate text-sm text-muted-foreground">{t("block.options", {count: options})}</span>
+            {settings && <Chip mono className="text-faint-foreground">{settings}</Chip>}
+            {!block.closed && <Chip className="text-warning">{t("block.unclosed", {close: "[endchoice]"})}</Chip>}
+            <ChoiceFoldAll index={index} />
+          </>
+        )}
+      </div>
+    </RowFrame>
+  );
+});
+
+/** Hover action on the [choice] line: fold or unfold every option's lines. */
+function ChoiceFoldAll({index}: {index: number}) {
+  const t = useT(story);
+  useEditor((state) => state.collapsed);
+  const rows = doc ? optionRowsOf(doc.model.blocks, index) : [];
+  if (rows.length === 0) return null;
+  const allFolded = rows.every((row) => isCollapsed(row));
+  return (
+    <button
+      type="button"
+      data-no-select=""
+      title={allFolded ? t("choice.expandAll") : t("choice.collapseAll")}
+      onClick={(event) => {
+        event.stopPropagation();
+        toggleCollapsed(rows[0]!, {all: true, value: !allFolded});
+      }}
+      className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-faint-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-white/[0.06] hover:text-foreground focus-visible:opacity-100"
+    >
+      {allFolded ? <ChevronsUpDown className="size-3.5" strokeWidth={1.75} /> : <ChevronsDownUp className="size-3.5" strokeWidth={1.75} />}
+    </button>
+  );
+}
+
+const OptionRow = memo(function OptionRow(props: RowProps & {block: OptionBlock}) {
+  const {block, index, editing, selected} = props;
+  const t = useT(story);
+  const collapsedState = useEditor((state) => state.collapsed);
+  const list = doc?.model.blocks ?? [];
+  const summary = useMemo(() => branchSummary(list, index), [list, index]);
+  const folded = useMemo(() => isCollapsed(index), [index, collapsedState, list]);
+  if (!block.option || editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
         <div className="flex min-w-0 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
-          <div className={cn(leftColumn, "flex justify-end")}><CommandTitle name="choice" /></div>
-          <RawInline block={block} index={index} editing={editing} />
+          <div className={cn(leftColumn, "flex justify-end pt-[3px]")}><OptionMark /></div>
+          {editing ? <RawInline block={block} index={index} editing={editing} /> : (
+            <code className="min-w-0 flex-1 truncate pt-[3px] font-mono text-sm text-danger/85">{block.lines[0]?.trim()}</code>
+          )}
         </div>
       </RowFrame>
     );
   }
+  const option = block.option;
+  const target = parseFlowTarget(option.target);
+  const hasTarget = !!option.target.trim();
+  const field = editing?.target.kind === "option" ? editing.target.field ?? "text" : null;
   return (
     <RowFrame props={props}>
-      <div className="flex min-w-0 items-start gap-3 py-1 pr-3">
-        <div className={cn(leftColumn, "flex justify-end pt-1")}><CommandTitle name="choice" /></div>
-        <div className="min-w-0 flex-1 overflow-hidden rounded-md border border-cat-flow/20 bg-cat-flow/[0.04]">
-          {block.items.map((item, sub) => {
-            if (!item.option) {
-              if (!item.raw?.trim()) return null;
-              return <p key={sub} className="truncate px-2.5 py-0.5 font-mono text-xs text-faint-foreground">{item.raw}</p>;
-            }
-            const target = parseFlowTarget(item.option.target);
-            const field = editing?.target.kind === "option" && editing.target.sub === sub ? editing.target.field ?? "text" : null;
-            return (
-              <div key={sub} className="flex min-h-7 items-center gap-2 border-b border-cat-flow/10 px-2.5 py-0.5 last:border-b-0">
-                <Split className="size-3 shrink-0 text-cat-flow/70" strokeWidth={1.75} />
-                {field === "text" ? (
-                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
-                ) : (
-                  <span
-                    className="min-w-0 flex-1 cursor-text truncate text-prose text-foreground/95"
-                    onMouseDown={(event) => {
-                      if (event.button !== 0 || event.shiftKey) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      startEdit(index, {kind: "option", sub}, "end");
-                    }}
-                  >
-                    {item.option.text}
-                  </span>
-                )}
-                {field === "target" ? (
-                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
-                ) : (
-                  <Flagged value={target.label} also={target.scene}><TargetChip label={target.label} scene={target.scene} /></Flagged>
-                )}
-                {field === "condition" ? (
-                  <OptionInline block={block} index={index} editing={editing!} sub={sub} />
-                ) : item.option.condition && (
-                  <span className="flex max-w-[40%] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
-                    <span className="font-mono text-xs text-cat-flow">if</span>
-                    <ConditionText value={item.option.condition} />
-                  </span>
-                )}
-              </div>
-            );
-          })}
-          {!closed && <p className="px-2.5 py-1 text-sm text-warning">{t("block.unclosed", {close: "[endchoice]"})}</p>}
-          {editing?.target.kind === "option" && <p className="hairline-t px-2.5 py-1 text-xs text-faint-foreground">{t("option.fieldsHint")}</p>}
+      <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+        <div className={cn(leftColumn, "flex items-center justify-end gap-1")}>
+          {summary ? (
+            <button
+              type="button"
+              data-no-select=""
+              aria-expanded={!folded}
+              title={folded ? t("choice.expand") : t("choice.collapse")}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleCollapsed(index);
+              }}
+              className="flex size-5 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.06] hover:text-foreground"
+            >
+              <ChevronRight className={cn("size-3.5 transition-transform duration-150", !folded && "rotate-90")} strokeWidth={2} />
+            </button>
+          ) : null}
+          <OptionMark />
         </div>
+        {field === "text" ? (
+          <OptionInline block={block} index={index} editing={editing!} />
+        ) : (
+          <span
+            className="min-w-0 shrink cursor-text truncate text-prose font-medium text-foreground"
+            onMouseDown={(event) => {
+              if (event.button !== 0 || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              startEdit(index, {kind: "option", field: "text"}, "end");
+            }}
+          >
+            {option.text}
+          </span>
+        )}
+        {folded && summary && (
+          <button
+            type="button"
+            data-no-select=""
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleCollapsed(index, {value: false});
+            }}
+            className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left text-sm text-muted-foreground hover:text-foreground"
+            title={t("choice.expand")}
+          >
+            <span className="min-w-0 truncate">{shownProse(summary.first)}</span>
+            <span className="shrink-0 text-faint-foreground">· {t("choice.lines", {count: summary.count})}</span>
+          </button>
+        )}
+        {!(folded && summary) && <span className="flex-1" />}
+        {field === "target" ? (
+          <OptionInline block={block} index={index} editing={editing!} />
+        ) : hasTarget ? (
+          <span className="flex min-w-0 shrink items-center gap-1" title={summary ? t("choice.thenTip") : undefined}>
+            {summary && <span className="shrink-0 text-sm text-muted-foreground">{t("choice.then")}</span>}
+            <Flagged value={target.label} also={target.scene}><TargetChip label={target.label} scene={target.scene} /></Flagged>
+          </span>
+        ) : null}
+        {field === "condition" ? (
+          <OptionInline block={block} index={index} editing={editing!} />
+        ) : option.condition && (
+          <span className="flex max-w-[40%] min-w-0 shrink items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
+            <span className="font-mono text-xs text-cat-flow">if</span>
+            <ConditionText value={option.condition} />
+          </span>
+        )}
+        {!field && <OptionActions index={index} selected={selected} />}
+      </div>
+      {!summary && !hasTarget && !field && (
+        <button
+          type="button"
+          data-no-select=""
+          onClick={(event) => {
+            event.stopPropagation();
+            addLineToBranch(index);
+          }}
+          className="mb-0.5 ml-[calc(6rem+0.75rem+14px)] flex h-6 items-center gap-1.5 self-start rounded-md px-1.5 text-sm text-faint-foreground hover:bg-white/[0.05] hover:text-muted-foreground"
+        >
+          <Plus className="size-3.5" strokeWidth={2} />
+          {t("choice.addLine")}
+        </button>
+      )}
+      {field && <p className="ml-[calc(6rem+0.75rem)] pb-1 text-sm text-faint-foreground">{t("option.fieldsHint")}</p>}
+    </RowFrame>
+  );
+});
+
+function OptionMark() {
+  return <span aria-hidden className="size-1.5 shrink-0 rotate-45 rounded-[1px] bg-cat-flow/80" />;
+}
+
+/** An option row's hover actions: a line at the end of its lines, and the rest in a menu. */
+function OptionActions({index, selected}: {index: number; selected: boolean}) {
+  const t = useT(story);
+  const [open, setOpen] = useState(false);
+  const toLabel = open && branchToLabelUnavailable(index) === null;
+  const toBody = open && labelToBranchUnavailable(index) === null;
+  const rows = doc ? optionRowsOf(doc.model.blocks, index) : [];
+  const order = rows.indexOf(index);
+  return (
+    <span className={cn("flex shrink-0 items-center gap-0.5 transition-opacity", selected || open ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-within:opacity-100")}>
+      <button
+        type="button"
+        data-no-select=""
+        title={t("choice.addLineTip")}
+        aria-label={t("choice.addLineTip")}
+        onClick={(event) => {
+          event.stopPropagation();
+          addLineToBranch(index);
+        }}
+        className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+      >
+        <Plus className="size-3.5" strokeWidth={2} />
+      </button>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            data-no-select=""
+            aria-label={t("toolbar.more")}
+            onMouseDown={(event) => event.stopPropagation()}
+            className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+          >
+            <MoreHorizontal className="size-3.5" strokeWidth={2} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="glass-strong w-64 border-white/10">
+          <DropdownMenuItem className="gap-2 text-sm" onSelect={() => requestAnimationFrame(() => addLineToBranch(index))}>
+            <Plus className="size-4" strokeWidth={1.75} />{t("choice.addLineTip")}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="gap-2 text-sm" onSelect={() => requestAnimationFrame(() => addOption(index))}>
+            <ListPlus className="size-4" strokeWidth={1.75} />{t("choice.addOptionTip")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="gap-2 text-sm" disabled={order <= 0} onSelect={() => requestAnimationFrame(() => moveOption(index, -1))}>
+            <ArrowUp className="size-4" strokeWidth={1.75} />{t("choice.moveUp")}<DropdownMenuShortcut><ShortcutKeys shortcut="alt+arrowup" /></DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem className="gap-2 text-sm" disabled={order < 0 || order >= rows.length - 1} onSelect={() => requestAnimationFrame(() => moveOption(index, 1))}>
+            <ArrowDown className="size-4" strokeWidth={1.75} />{t("choice.moveDown")}<DropdownMenuShortcut><ShortcutKeys shortcut="alt+arrowdown" /></DropdownMenuShortcut>
+          </DropdownMenuItem>
+          {(toLabel || toBody) && <DropdownMenuSeparator />}
+          {toLabel && (
+            <DropdownMenuItem className="gap-2 text-sm" title={t("choice.toLabelTip")} onSelect={() => requestAnimationFrame(() => void convertBranchToLabel(index))}>
+              <CornerDownRight className="size-4" strokeWidth={1.75} />{t("choice.toLabel")}
+            </DropdownMenuItem>
+          )}
+          {toBody && (
+            <DropdownMenuItem className="gap-2 text-sm" title={t("choice.toBodyTip")} onSelect={() => requestAnimationFrame(() => void convertLabelToBranch(index))}>
+              <CornerLeftUp className="size-4" strokeWidth={1.75} />{t("choice.toBody")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="gap-2 text-sm text-danger focus:text-danger" onSelect={() => requestAnimationFrame(() => void removeOption(index))}>
+            <Trash2 className="size-4" strokeWidth={1.75} />{t("choice.remove")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
+const ChoiceEndRow = memo(function ChoiceEndRow(props: RowProps & {block: ChoiceEndBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+        <div className={cn(leftColumn, "flex justify-end")}>
+          <span aria-hidden className="mr-[3px] h-2.5 w-2.5 rounded-bl-[3px] border-b border-l border-cat-flow/40" />
+        </div>
+        {editing?.target.kind === "raw" ? <RawInline block={block} index={index} editing={editing} /> : (
+          <>
+            <span className="truncate text-sm text-faint-foreground" title={t("choice.endTip")}>{t("choice.end")}</span>
+            <button
+              type="button"
+              data-no-select=""
+              title={t("choice.addOptionTip")}
+              onClick={(event) => {
+                event.stopPropagation();
+                addOption(index);
+              }}
+              className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+            >
+              <Plus className="size-3.5" strokeWidth={2} />{t("choice.addOption")}
+            </button>
+          </>
+        )}
       </div>
     </RowFrame>
   );
@@ -583,8 +791,12 @@ export const BlockRow = memo(function BlockRow(props: RowProps) {
       return <LabelRow {...props} block={block} />;
     case "comment":
       return <CommentRow {...props} block={block} />;
-    case "choice":
-      return <ChoiceRow {...props} block={block} />;
+    case "choiceHead":
+      return <ChoiceHeadRow {...props} block={block} />;
+    case "option":
+      return <OptionRow {...props} block={block} />;
+    case "choiceEnd":
+      return <ChoiceEndRow {...props} block={block} />;
     case "macro":
     case "credits":
       return <BodyRow {...props} block={block} />;
@@ -642,10 +854,44 @@ function DraftLine({draft}: {draft: Draft}) {
   );
 }
 
-export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: string | null}) {
+/** The space a row at `depth` is indented by, with its guide lines (as RowFrame draws them). */
+function DepthGuides({depth}: {depth: number}) {
+  if (depth <= 0) return null;
+  return (
+    <span aria-hidden className="relative shrink-0 self-stretch" style={{width: depth * 14}}>
+      {Array.from({length: depth}, (_, level) => (
+        <span key={level} className="absolute top-0 bottom-0 w-px bg-cat-flow/15" style={{left: level * 14 + 4}} />
+      ))}
+    </span>
+  );
+}
+
+export function DraftRow({draft, scopeSpeaker, depth = 0, branchEnd = false}: {
+  draft: Draft;
+  scopeSpeaker: string | null;
+  depth?: number;
+  /** The line is the last of an option's lines (an empty Enter there offers the next option). */
+  branchEnd?: boolean;
+}) {
   const t = useT(story);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const menuOpen = useEditor((state) => state.menuOpen);
+  if (draft.option) {
+    return (
+      <div className="relative flex flex-col">
+        <div className="flex items-center rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
+          <div className="w-9 shrink-0" />
+          <DepthGuides depth={depth} />
+          <div className="flex min-w-0 flex-1 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+            <div className={cn(leftColumn, "flex justify-end")}><OptionMark /></div>
+            <div className="min-w-0 flex-1 font-medium">
+              <LineEditor mode="draft" value={draft.text} caret={draft.caret} nonce={draft.nonce} placeholder={t("choice.nextOption")} />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="relative flex flex-col">
       {draft.blankBefore && (
@@ -656,8 +902,9 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
           <span className="pl-3 text-xs text-faint-foreground">{t("block.blank")}</span>
         </div>
       )}
-      <div className="flex items-start rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
+      <div className="flex items-stretch rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
         <div className="w-9 shrink-0" />
+        <DepthGuides depth={depth} />
         <div className="flex min-w-0 flex-1 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={cn(leftColumn, "pt-[1px]")}>
             <DraftSpeaker draft={draft} scopeSpeaker={scopeSpeaker} />
@@ -668,7 +915,7 @@ export function DraftRow({draft, scopeSpeaker}: {draft: Draft; scopeSpeaker: str
               value={draft.text}
               caret={draft.caret}
               nonce={draft.nonce}
-              placeholder={draft.speaker ? t("block.typeHere") : t("block.typeNarration")}
+              placeholder={branchEnd ? t("choice.branchLine") : draft.speaker ? t("block.typeHere") : t("block.typeNarration")}
             />
           </div>
           {draft.speaker && <DraftExtras speaker={draft.speaker} options={draft.options} />}

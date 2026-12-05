@@ -12,8 +12,8 @@ import {blockAtLine} from "@/lib/story/editor-ops";
 import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {applyReplacement, diagnosticHeadline, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
-import {missingAssetCategory, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
-import {declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
+import {hintLine, missingAssetCategory, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
+import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 
 // Problems drawn where they are, like a code editor's squiggles: a problem
 // whose span is one word or value (a variable, an asset, a label) underlines
@@ -175,7 +175,7 @@ export function missingVariable(diagnostic: Diagnostic): string | null {
 
 /** A default for a new `[var]` that suits how the line uses the name. */
 function defaultFor(name: string, block: StoryBlock, diagnostic: Diagnostic): string {
-  if (diagnostic.code === "PXSTORY1253" || block.kind !== "command" && block.kind !== "choice") return "\"\"";
+  if (diagnostic.code === "PXSTORY1253" || block.kind !== "command" && block.kind !== "option") return "\"\"";
   if (block.kind === "command" && block.name === "input") return "\"\"";
   if (block.kind === "command" && block.name === "add") return "0";
   if (block.kind === "command" && block.name === "set") {
@@ -216,6 +216,14 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
       run: () => void applyReplacement(diagnostic, replacement).then((done) => {
         if (!done) toast(translate(common, "diag.replaceFailed"));
       }),
+    }];
+  }
+  // The hint spells out the corrected line: write it in one click (undoable).
+  const fixed = block.lines.length === 1 ? hintLine(diagnostic, block.lines[0]!) : null;
+  if (fixed !== null) {
+    return [{
+      label: translate(common, "diag.applyHint", {line: fixed.trim()}),
+      run: () => void commitLines(index, [fixed]),
     }];
   }
   // A missing image or sound: open the command's picker.

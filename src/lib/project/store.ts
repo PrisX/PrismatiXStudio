@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {app, BridgeError, call, cli, fs, on, project, story, type CliRecord, type FileEntry} from "@/lib/host/bridge";
 import {updateSettings} from "@/lib/settings";
 import {getPref, setPref} from "@/lib/prefs";
+import {formatStory, isStoryFormatted, storyTextFocused} from "@/lib/story/format";
 import {recentList, withOpened} from "./recent";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
@@ -642,7 +643,12 @@ async function runSave(path: string) {
   const state = useProject.getState();
   const document = state.documents[path];
   if (!document || document.conflict || document.text === document.saved) return;
-  const text = document.text;
+  let text = document.text;
+  // A Story is written in `prismatix format`'s layout (Preferences, default on), except while its text is being typed in.
+  if (path.endsWith(".pxstory") && getPref("formatOnSave") !== false && !storyTextFocused(path) && !isStoryFormatted(text)) {
+    text = formatStory(text);
+    patchDocument(path, {text});
+  }
   writing.set(path, text);
   patchDocument(path, {saving: true});
   try {

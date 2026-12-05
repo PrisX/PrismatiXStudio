@@ -23,6 +23,7 @@ import {
 import {useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
+import {writeWhenOpened} from "./controller";
 import {Inspector, StagePreview} from "./Inspector";
 import {Navigator, scenePath} from "./Navigator";
 import {readRecent, withRecent} from "@/lib/story/scene-switch";
@@ -425,7 +426,11 @@ export default function StoryWorkspace() {
         onOpenChange={setNewScene}
         onCreated={(id) => {
           const created = useProject.getState().scenes.find((item) => item.id === id);
-          if (created) open(scenePath(created, locale));
+          if (created) {
+            // A new scene opens ready to write its first line.
+            writeWhenOpened(scenePath(created, locale));
+            open(scenePath(created, locale));
+          }
         }}
       />
     </div>

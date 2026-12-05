@@ -1,6 +1,6 @@
 import {memo, useEffect, useRef, useState} from "react";
 import {Handle, Position, useStore, type Node, type NodeProps} from "@xyflow/react";
-import {AlertTriangle, Asterisk, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, MonitorPlay, MoreHorizontal, Play, Spline, TriangleAlert, type LucideIcon} from "lucide-react";
+import {AlertTriangle, Asterisk, ChevronDown, CircleSlash, ExternalLink, FileText, Flag, Folder, GitBranch, MonitorPlay, MoreHorizontal, Play, Spline, TriangleAlert, type LucideIcon} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {flowMessages} from "@/lib/i18n/messages/flow";
@@ -32,6 +32,8 @@ export interface SectionRow {
   label: string | null;
   line: number;
   required: boolean;
+  /** Choices in this section whose options carry their own lines. */
+  branches?: GraphScene["branches"];
 }
 
 export type SceneNodeData = {
@@ -255,6 +257,22 @@ function SceneNodeLow({data, selected}: NodeProps<SceneFlowNode>) {
   );
 }
 
+/** A section's choices with branches inside them: the options, and the line where they meet again (on hover). */
+function BranchChip({branches}: {branches: NonNullable<SectionRow["branches"]>}) {
+  const t = useT(flowMessages);
+  const first = branches[0]!;
+  const title = branches.map((choice) => `${t("node.branchesAt", {line: choice.line})}\n${choice.options.map((option) =>
+    `  ${option.text}${option.lines > 0 ? ` · ${t("node.branchLines", {count: option.lines})}` : ""}${option.target ? ` → ${option.target}` : ""}`).join("\n")}\n  ${t("node.rejoin", {line: choice.rejoin})}`).join("\n");
+  return (
+    <span title={title} className="inline-flex min-w-0 items-center gap-1 rounded-[4px] bg-cat-flow/10 px-1 font-mono text-xs text-cat-flow">
+      <GitBranch className="size-2.5 shrink-0" strokeWidth={2} />
+      <span className="truncate">{first.options.map((option) => option.text).join(" · ")}</span>
+      <span className="shrink-0 opacity-70">⤷L{first.rejoin}</span>
+      {branches.length > 1 && <span className="shrink-0 opacity-70">+{branches.length - 1}</span>}
+    </span>
+  );
+}
+
 export const SceneNode = memo(function SceneNode(props: NodeProps<SceneFlowNode>) {
   const low = useStore(lowDetail);
   return low ? <SceneNodeLow {...props} /> : <SceneNodeFull {...props} />;
@@ -328,6 +346,7 @@ function SceneNodeFull({data, selected}: NodeProps<SceneFlowNode>) {
                 {row.label ? `*${row.label}` : t("node.top")}
               </span>
               {row.required && <span className="size-1 shrink-0 rounded-full bg-cat-flow" aria-hidden />}
+              {row.branches && row.branches.length > 0 && <BranchChip branches={row.branches} />}
               <span className="ml-auto font-mono text-xs tabular-nums text-faint-foreground">L{row.line}</span>
               <Handle type="source" position={Position.Right} id={`out:${row.key}`} />
               <Handle type="target" position={Position.Right} id={`rin:${row.key}`} isConnectable={false} className="flow-handle-hidden" />

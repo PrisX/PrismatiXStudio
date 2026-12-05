@@ -130,7 +130,7 @@ const refinedKinds: Record<string, string> = {
   "effect.value": "effect",
 };
 // [var]'s name=value pair, which the SDK does not list as parameters.
-const studioOnly = new Set(["var.name", "var.value"]);
+const studioOnly = new Set(["var.name", "var.value", "local.name", "local.value"]);
 
 test("every SDK command and parameter is in the catalog, as the SDK describes it", () => {
   for (const command of sdk.commands) {

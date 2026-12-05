@@ -410,7 +410,9 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       return;
     }
     // "#" or ";" starting an empty line makes it a comment, "*" a label, ready to type into.
-    if ((event.key === "#" || event.key === ";" || event.key === "*") && empty && !mod && !event.altKey) {
+    // A new option's text is only text: no lists, comments or labels start there.
+    const optionDraft = mode === "draft" && useEditor.getState().draft?.option === true;
+    if ((event.key === "#" || event.key === ";" || event.key === "*") && empty && !mod && !event.altKey && !optionDraft) {
       handled();
       if (mode === "block") replaceWithDraft();
       insertEntry(event.key === "*" ? {type: "label", name: t("insert.newLabel")} : {type: "comment"});
@@ -418,7 +420,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
     }
     // "@" or "/" starting an empty line opens its list; the character stays in the text.
     const trigger = keyTrigger(event.key);
-    if (trigger && empty && !mod && !event.altKey) {
+    if (trigger && empty && !mod && !event.altKey && !optionDraft) {
       if (mode === "block") {
         handled();
         replaceWithDraft(trigger);
@@ -686,7 +688,7 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       {speakerOpen && (
         <SpeakerMenu anchor={host} query={local.slice(1)} purpose={speakerMenu} current={draftSpeaker} onChoose={pickSpeaker} />
       )}
-      {focused && recent.length > 0 && !trigger && (
+      {focused && recent.length > 0 && !trigger && !(mode === "draft" && useEditor.getState().draft?.option) && (
         // In its own space under the line (never drawn over the next row), with the names the author sees.
         <p className="pointer-events-none mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pb-0.5 text-meta text-faint-foreground">
           {recent.map((name, at) => <RecentKey key={name} name={name} number={at + 1} />)}

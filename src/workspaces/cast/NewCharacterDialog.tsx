@@ -13,7 +13,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, inputClass} from "@/components/studio/fields";
 import {Segmented} from "@/components/studio/primitives";
-import {autoAlias, newAliasPattern, stripCommonPrefix} from "@/lib/cast/character";
+import {autoAlias, isNewAlias, stripCommonPrefix} from "@/lib/cast/character";
 import {alignDefault, changeCharacter, createCharacter, expressionsFromFiles} from "@/lib/cast/edit";
 import {bringIntoProject, imageExtensions, incomingName, type IncomingFile} from "@/lib/cast/host";
 import {DropHint, useFileDrop, useFileInput} from "./shared";
@@ -58,7 +58,7 @@ export function NewCharacterDialog({open, onOpenChange, initialFiles, onCreated}
   const taken = React.useMemo(() => new Set(characters.flatMap((character) => [...(character.doc?.aliases ?? [character.alias]), character.displayName])), [characters]);
   // The script name is made for the author (lib/cast/character.ts autoAlias); it is shown behind the info mark only.
   const effectiveAlias = aliasEdited ? alias : autoAlias(name.trim(), taken);
-  const aliasError = !effectiveAlias ? t("new.aliasRequired") : !newAliasPattern.test(effectiveAlias) ? t("new.aliasPattern")
+  const aliasError = !effectiveAlias ? t("new.aliasRequired") : !isNewAlias(effectiveAlias) ? t("new.aliasPattern")
     : taken.has(effectiveAlias) ? t("issue.aliasTaken", {alias: effectiveAlias, owner: characters.find((character) => character.alias === effectiveAlias)?.displayName ?? "—"}) : null;
   const nameError = name.trim() && taken.has(name.trim()) ? t("new.nameTaken") : null;
 

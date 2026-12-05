@@ -1,5 +1,6 @@
 import type {CharacterDocument, CharacterExpression, CharacterInfo} from "../project/types.ts";
 import {validateNameStyle} from "./name-style.ts";
+import {isStoryName, normalizeStoryName} from "../story/sdk/story-syntax.js";
 
 // The `.pxcharacter` source document as the Cast workspace edits it. Every
 // edit is a pure function from one document to the next; unknown fields and
@@ -358,18 +359,28 @@ export function faceTarget(stem: string): string | undefined {
   return match?.[1];
 }
 
+export {normalizeStoryName};
+
 export function newCharacterDocument(alias: string, displayName: string): CharacterDocument {
   return {format: "PrismatiXCharacter", schemaRevision: 1, revision: 1, displayName, aliases: [alias], expressions: []};
 }
 
+/** Whether `alias` may be a new character's script name: a Story name in any language (storySyntaxRevision 4). */
+export function isNewAlias(alias: string): boolean {
+  return alias.length <= 64 && isStoryName(alias) && !/^[0-9]/u.test(alias);
+}
+
 /**
  * The script name a new character gets without the author typing one: the
- * name's ASCII form when it has one ("Hikari" → "hikari"), else `char1`,
- * `char2`… (the first free). Every alias here is one the engine accepts
- * today; names in any script come with the engine's next language revision.
+ * name itself when it is a Story name (店長 → `@店長`, names are written in
+ * any language), spaces joined with `_`; else the name's ASCII form
+ * ("Hikari ★" → "hikari"), else `char1`, `char2`… (the first free).
  */
 export function autoAlias(name: string, taken: ReadonlySet<string>): string {
-  const lowerTaken = new Set([...taken].map((item) => item.toLowerCase()));
+  const lowerTaken = new Set([...taken].map((item) => normalizeStoryName(item).toLowerCase()));
+  const own = normalizeStoryName(name.trim()).replace(/[\s\u3000]+/gu, "_");
+  // A name in another script is its own alias; an ASCII one keeps its lower-case slug ("Hikari" → "hikari").
+  if (own && /[^\x00-\x7f]/u.test(own) && isNewAlias(own) && !lowerTaken.has(own.toLowerCase())) return own;
   const ascii = /[A-Za-z]/u.test(name) ? slugify(name)?.replace(/^[^A-Za-z]+/u, "").replace(/\./gu, "-").slice(0, 64).toLowerCase() : undefined;
   if (ascii && newAliasPattern.test(ascii) && !lowerTaken.has(ascii)) return ascii;
   const base = ascii && newAliasPattern.test(ascii) ? ascii : "char";

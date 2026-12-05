@@ -2,7 +2,8 @@ import {decodeValue} from "@/lib/story/args";
 import {parseFlowTarget} from "@/lib/story/analyze";
 import {commandSpec, type CommandCategory} from "@/lib/story/catalog";
 import {assignment, readParam} from "@/lib/story/edit";
-import type {ChoiceOption, CommandBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import type {ChoiceOption, CommandBlock, OptionBlock, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
+import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {applyBlock, emptyStage, type StageState} from "@/lib/story/stage";
 import {inlineWaitMs, interpolate, stripMarkup} from "@/components/stage/markup";
 import {decodeStoryValue, evaluateCondition, formatStoryValue, type StoryValue} from "./expression";
@@ -220,7 +221,7 @@ export function commandHoldMs(block: CommandBlock): number {
 
 function categoryOf(block: StoryBlock): CommandCategory {
   if (block.kind === "command") return commandSpec(block.name)?.category ?? "system";
-  if (block.kind === "choice") return "flow";
+  if (block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd") return "flow";
   if (block.kind === "macro") return "system";
   return "text";
 }
@@ -419,7 +420,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
     void block;
   };
 
-  const offerChoice = (list: ChoiceView[], line: number, blockIndex: number): {label?: string; scene?: string} | "continue" | "stop" => {
+  const offerChoice = (list: ChoiceView[], line: number, blockIndex: number): {label?: string; scene?: string; chosen: number} | "continue" | "stop" => {
     const key = `${scene!.scene.id}#${blockIndex}`;
     const decided = decisions[ordinal];
     const available = list.findIndex((option) => option.available);
@@ -442,7 +443,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
       trace.ending = {kind: "choice", sceneId: scene!.scene.id, line};
       return "stop";
     }
-    return {label: list[chosen]!.label, scene: list[chosen]!.scene};
+    return {label: list[chosen]!.label, scene: list[chosen]!.scene, chosen};
   };
 
   const view = (option: ChoiceOption | {text: string; target: string; condition: string | null}, line: number): ChoiceView => {
@@ -519,19 +520,37 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
       index += 1;
       continue;
     }
-    if (block.kind === "choice") {
+    if (block.kind === "choiceHead") {
       speaker.current = null;
       const options: ChoiceView[] = [];
-      block.items.forEach((item, at) => {
-        if (item.option) options.push(view(item.option, line + 1 + at));
-      });
+      const rows = optionRowsOf(blocks, index).filter((row) => blocks[row]?.kind === "option" && (blocks[row] as OptionBlock).option);
+      for (const row of rows) options.push(view((blocks[row] as OptionBlock).option!, scene.lines[row]!));
       const outcome = offerChoice(options, line, index);
       if (outcome === "stop") break;
+      const after = choiceStructure(blocks).end.get(index) ?? blocks.length;
       if (outcome === "continue") {
-        index += 1;
+        index = after + 1;
         continue;
       }
-      if (!goTo(outcome)) break;
+      // The chosen option's lines run first; its target (if any) is taken when they end.
+      index = rows[outcome.chosen]! + 1;
+      continue;
+    }
+    if (block.kind === "option" || block.kind === "choiceEnd") {
+      // The end of a branch (the next option or [endchoice] was reached by running on):
+      // the option it belongs to goes to its target, else the story goes on after the choice.
+      speaker.current = null;
+      const structure = choiceStructure(blocks);
+      const head = structure.head[index] ?? -1;
+      const rows = head >= 0 ? optionRowsOf(blocks, head) : [];
+      const previous = rows.filter((row) => row < index).at(-1);
+      const option = previous !== undefined ? (blocks[previous] as OptionBlock).option : undefined;
+      const target = option?.target.trim() ? parseFlowTarget(option.target) : null;
+      if (target) {
+        if (!goTo(target)) break;
+        continue;
+      }
+      index = (head >= 0 ? structure.end.get(head) ?? blocks.length : index) + 1;
       continue;
     }
 

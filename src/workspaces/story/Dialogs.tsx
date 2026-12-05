@@ -10,6 +10,7 @@ import {createScene} from "@/workspaces/flow/actions";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject} from "@/lib/project/store";
 import {outlineOf} from "@/lib/story/outline";
+import {isStoryName, normalizeStoryName} from "@/lib/story/sdk/story-syntax.js";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput, inputClass} from "@/components/studio/fields";
 import {VirtualPalette, type PaletteItem} from "@/components/studio/virtual-palette";
@@ -85,8 +86,9 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
   const [title, setTitle] = useState("");
   const [chapter, setChapter] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const trimmed = id.trim();
-  const invalid = trimmed !== "" && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(trimmed);
+  // A scene id is a Story name in any language (revision 4): spaces become _, as for labels.
+  const trimmed = normalizeStoryName(id.trim()).replace(/[\s\u3000]+/gu, "_");
+  const invalid = trimmed !== "" && !isStoryName(trimmed);
   const exists = scenes.some((scene) => scene.id === trimmed);
   const chapterId = chapter ?? index?.chapters[index.chapters.length - 1]?.id;
 
@@ -95,8 +97,12 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
     setBusy(true);
     try {
       // Not trusted: no CLI runs (lib/project/trust.ts); the scene's files are written here as `add scene` would.
-      if (!codeRuns()) {
-        if (!await createScene({id: trimmed, title: title.trim(), chapterId: chapterId ?? null, quiet: true})) return;
+      // Without a title of its own, the scene is called what was typed.
+      const sceneTitle = title.trim() || (trimmed !== id.trim() ? id.trim() : "");
+      // `add scene` refuses an id outside ASCII (the engine's CLI, e26fecaf): such a scene's files are written here.
+      const ascii = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(trimmed);
+      if (!codeRuns() || !ascii) {
+        if (!await createScene({id: trimmed, title: sceneTitle, chapterId: chapterId ?? null, quiet: true, local: !ascii})) return;
         toast(t("newScene.created", {id: trimmed}));
         onOpenChange(false);
         setId("");
@@ -106,7 +112,7 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
       }
       if (!requireTrust()) return;
       const args = ["add", "scene", trimmed, "--project", root];
-      if (title.trim()) args.push("--title", title.trim());
+      if (sceneTitle) args.push("--title", sceneTitle);
       if (chapterId) args.push("--chapter", chapterId);
       const result = await cli.exec(args, {projectRoot: root, timeoutMs: 60_000});
       if (result.code !== 0) {
@@ -141,7 +147,7 @@ export function NewSceneDialog({open, onOpenChange, onCreated}: {open: boolean; 
           }}
         >
           <Field label={t("newScene.id")} hint={invalid ? <span className="text-danger">{t("newScene.invalidId")}</span> : exists ? <span className="text-danger">{t("newScene.exists")}</span> : t("newScene.idHint")}>
-            <input autoFocus value={id} onChange={(event) => setId(event.target.value)} spellCheck={false} className={`${inputClass} font-mono`} />
+            <input autoFocus value={id} onChange={(event) => setId(event.target.value)} spellCheck={false} className={inputClass} />
           </Field>
           <Field label={t("newScene.sceneTitle")}>
             <TextInput value={title} live onCommit={setTitle} />

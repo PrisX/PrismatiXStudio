@@ -263,7 +263,11 @@ export function singleStoryIndex(chapter: string | null): StoryIndexDocument | n
  * `add scene` through the CLI (or by hand for project.pxproject projects), then
  * placed after `after`. `quiet`: no toast (part of a larger step).
  */
-export async function createScene(options: {id: string; title: string; chapterId: string | null; after?: string | null; quiet?: boolean}): Promise<boolean> {
+export async function createScene(options: {
+  id: string; title: string; chapterId: string | null; after?: string | null; quiet?: boolean;
+  /** Write the files here even when the CLI could: `add scene` takes ASCII ids only (engine e26fecaf), a scene id may be any Story name. */
+  local?: boolean;
+}): Promise<boolean> {
   const state = project();
   const root = state.root;
   // A project with one Story and no index yet gets one, as `add scene` makes it.
@@ -276,7 +280,7 @@ export async function createScene(options: {id: string; title: string; chapterId
   try {
     await historyStep(flowHistory, tr("dialog.newScene.created", {id: options.id}), async () => {
       // A project that is not trusted runs no CLI (lib/project/trust.ts): its new scene is written here, as `add scene` would.
-      if (state.manifestKind === "prismatix.json" && codeRuns()) {
+      if (state.manifestKind === "prismatix.json" && codeRuns() && !options.local) {
         // The CLI writes the files itself: note what they were, then what it made of them.
         await state.saveAll();
         const indexBefore = await currentText(indexPath());

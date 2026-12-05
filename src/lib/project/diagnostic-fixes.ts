@@ -76,3 +76,29 @@ export function missingAssetCategory(record: DiagnosticRecord): string | null {
   if (record.code === "PXSTORY1160") return /^No (\S+) asset named /u.exec(message)?.[1] ?? null;
   return null;
 }
+
+/**
+ * The corrected line a problem's hint spells out, when it is one (the
+ * engine's hints show the fixed text: `[var gold=0]` for a `[local]` outside
+ * a subroutine, `[call shop item="sword"]` for an unquoted argument, `- C`
+ * for an option whose `->` names no label). Null when the hint is advice
+ * rather than a line. `line` is the problem's line as written now.
+ */
+export function hintLine(record: DiagnosticRecord, line: string): string | null {
+  const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  if (!hint || hint.includes("\n")) return null;
+  const indent = /^[ \t\u3000]*/u.exec(line)![0];
+  const written = line.trim();
+  let fixed: string | null = null;
+  // An option missing its label: the hint offers both ways; the one that needs no label is the fix.
+  const option = /^- .+? -> label, or (- .+?) \(without ->\)/u.exec(hint);
+  if (option) fixed = option[1]!;
+  // A whole command line, written the way it should be.
+  else if (/^\[[^[\]]+(?:\[[^\]]*\][^[\]]*)*\]$/u.test(hint) && written.startsWith("[")) {
+    const name = (text: string) => /^\[\s*([^\s\]]+)/u.exec(text)?.[1];
+    // Only for the same kind of line, or a [local] that becomes a [var].
+    if (name(hint) === name(written) || (name(written) === "local" && name(hint) === "var")) fixed = hint;
+  }
+  if (fixed === null || fixed === written) return null;
+  return indent + fixed;
+}

@@ -445,6 +445,8 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     ...(model.storyAssets === undefined ? {} : {storyAssets: model.storyAssets}),
     ...(storyMacros === undefined ? {} : {storyMacros}),
     ...(portraits === undefined ? {} : {portraits}),
+    // Since the engine's revision 4 the live check shows missing pictures as stand-ins (story-check.ts).
+    missingImages: "placeholder",
   };
   const compileProject = sdk.compileStoryProject as ((context: object) => ReturnType<Sdk["compileStory"]>) | undefined;
   const result = model.valid && scene && model.storyIndex && compileProject

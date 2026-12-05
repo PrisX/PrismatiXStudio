@@ -1,5 +1,5 @@
 import {blockId, type SpeakerBlock, type StoryBlock, type StoryDocumentModel} from "./model";
-import {isProse, serializeStory} from "./parse";
+import {escapeOptionText, isProse, serializeStory} from "./parse";
 
 // Line-level operations the block editor performs. Every operation works on
 // source lines, so whatever a block holds (unknown commands, malformed lines,
@@ -42,10 +42,14 @@ export function indentOfLine(line: string | undefined): string {
   return line === undefined ? "" : /^[ \t]*/u.exec(line)![0];
 }
 
-/** Prose text (with "\n" for continued lines) as source lines. */
+/**
+ * Prose text (with "\n" for continued lines) as source lines. A line that
+ * starts with "- " is written "-- " (inside a choice it would read as an
+ * option; the escape means the same everywhere and shows one hyphen).
+ */
 export function proseToLines(text: string, indent = ""): string[] {
   const parts = text.split("\n");
-  return parts.map((part, index) => `${indent}${part}${index < parts.length - 1 ? "\\" : ""}`);
+  return parts.map((part, index) => `${indent}${escapeOptionText(part)}${index < parts.length - 1 ? "\\" : ""}`);
 }
 
 /** For each displayed line of a speaker block: its first and last line index in `block.lines`. */

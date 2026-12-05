@@ -7,55 +7,58 @@
 //
 // The story's flow never changes: content that used to run on (fall through)
 // into the place the new label goes gets an explicit `[jump]` to where it ran
-// before, in the same undo step. A label is never put inside an `[if]` (the
-// only nesting block a scene's flat lines have: `[macro]`/`[credits]` bodies
-// hold no choice blocks): a choice inside one gets its branch after the
-// `[if] … [endif]`, and when the story would continue inside the `[if]`
-// (where no label may go) and no other branch shows where it rejoins, there
+// before, in the same undo step; that includes the options of the same
+// choice whose own lines go on after `[endchoice]`. A label is never put
+// inside an `[if]` or inside an option's lines (no line may jump into
+// either): a choice inside one gets its branch after it, and when the story
+// would continue inside it and no other branch shows where it rejoins, there
 // is no "+ New label" for it (`newLabelUnavailable`).
 //
-// The engine this Studio runs against accepts ASCII label names only
-// (letters, digits, . _ -). A name typed in Chinese or Japanese gets an
-// ASCII name (`branch1`, `branch2`…) and keeps the typed name as the
-// label's title: a `; @title 撐傘` comment line right above the label,
-// which the block editor shows in place of the ASCII name. When the
-// engine's next language revision accepts names in any script, `labelIdFor`
-// returns the typed name and no title line is written. No React: node tests
-// run it.
+// Names may be written in any script (storySyntaxRevision 4): a label typed
+// as 撐傘 is `*撐傘`. Older scenes may still carry a `; @title 撐傘` comment
+// above an ASCII label (written by earlier Studios); it is still read and
+// shown in place of the ASCII name, and never written for new labels. No
+// React: node tests run it.
 
+import {isStoryName, normalizeStoryName} from "./sdk/story-syntax.js";
 import {blockId} from "./model.ts";
-import type {ChoiceBlock, StoryBlock, StoryDocumentModel} from "./model.ts";
-import {serializeStory, withChanges} from "./parse.ts";
+import type {StoryBlock, StoryDocumentModel} from "./model.ts";
+import {choiceStructure, optionRowsOf} from "./flat.ts";
+import {optionLine, serializeStory} from "./parse.ts";
 
-/** What the engine accepts as a label name today. */
+/** What older engines accepted as a label name (ASCII), still the form of names a Studio before revision 4 generated. */
 export const labelPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 
-/** Whether the engine accepts names in any script (its next language revision); false for the engine this Studio runs against now. */
-export const unicodeLabels = false;
+/** The engine accepts names in any script (storySyntaxRevision 4). */
+export const unicodeLabels = true;
 
 const titlePrefix = "@title ";
 
-/** The title a `; @title …` comment gives the label below it, or null. */
+/** The title a `; @title …` comment gives the label below it, or null (written by Studios before names in any script). */
 export function labelTitleOf(block: StoryBlock | undefined): string | null {
   return block?.kind === "comment" && block.text.startsWith(titlePrefix) ? block.text.slice(titlePrefix.length).trim() || null : null;
 }
 
-/** A label name for what the author typed that is not taken (compared without case). */
+/**
+ * A label (or other Story name) for what the author typed that is not taken
+ * (compared without case): the typed name itself in any script, spaces
+ * joined with `_` and punctuation dropped; `name-2` when it is taken.
+ */
 export function labelIdFor(typed: string, taken: ReadonlySet<string>): string {
-  const lower = new Set([...taken].map((name) => name.toLowerCase()));
-  const name = typed.trim().replace(/\s+/gu, "_");
+  const lower = new Set([...taken].map((name) => normalizeStoryName(name).toLowerCase()));
   const free = (candidate: string) => !lower.has(candidate.toLowerCase());
-  const valid = unicodeLabels ? name !== "" && !/[[\]*;#@\s]/u.test(name) : labelPattern.test(name);
-  if (valid) {
-    if (free(name)) return name;
-    for (let number = 2; ; number += 1) if (free(`${name}-${number}`)) return `${name}-${number}`;
-  }
-  // An ASCII form of the name when it has one ("Umbrella 傘" → "Umbrella"), else branch1, branch2…
-  const ascii = name.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/gu, "_").replace(/^[^A-Za-z0-9]+|[._-]+$/gu, "").replace(/_{2,}/gu, "_");
-  if (/[A-Za-z]/u.test(ascii) && labelPattern.test(ascii)) {
-    if (free(ascii)) return ascii;
-    for (let number = 2; ; number += 1) if (free(`${ascii}-${number}`)) return `${ascii}-${number}`;
-  }
+  const suffixed = (base: string) => {
+    if (free(base)) return base;
+    for (let number = 2; ; number += 1) if (free(`${base}-${number}`)) return `${base}-${number}`;
+  };
+  const joined = normalizeStoryName(typed.trim()).replace(/[\s　]+/gu, "_");
+  if (unicodeLabels) {
+    if (joined && isStoryName(joined)) return suffixed(joined);
+    // Signs that are text, not name characters (、。「」・…), are left out.
+    const cleaned = [...joined].filter((character) => /[\p{ID_Continue}.-]/u.test(character)).join("")
+      .replace(/^[.-]+|[.-]+$/gu, "").replace(/_{2,}/gu, "_");
+    if (cleaned && isStoryName(cleaned)) return suffixed(cleaned);
+  } else if (labelPattern.test(joined)) return suffixed(joined);
   for (let number = 1; ; number += 1) if (free(`branch${number}`)) return `branch${number}`;
 }
 
@@ -107,9 +110,33 @@ function jumpTarget(block: StoryBlock): string | null {
   return arg?.raw ? arg.raw.replace(/^["*]+|"$/gu, "") : null;
 }
 
-/** A block the story never runs on from into the next line: a jump, `[end]`, `[return]` or a choice. */
-function endsFlow(block: StoryBlock): boolean {
-  return block.kind === "choice" || isCommand(block, "jump", "end", "return");
+/** The last line of rows `[from, to)` that is not blank or a comment leaves (a jump, `[end]`, `[return]`). */
+function branchLeaves(blocks: readonly StoryBlock[], from: number, to: number): boolean {
+  for (let at = to - 1; at >= from; at -= 1) {
+    const block = blocks[at]!;
+    if (block.kind === "blank" || block.kind === "comment") continue;
+    return isCommand(block, "jump", "end", "return");
+  }
+  return false;
+}
+
+/**
+ * Whether the story never runs on from `blocks[at]` into the next line: a
+ * jump, `[end]`, `[return]`, or the `[endchoice]` of a choice whose every
+ * option leads away (option `going` counts as leading away: it is about to).
+ */
+function endsFlow(blocks: readonly StoryBlock[], at: number, going = -1): boolean {
+  const block = blocks[at]!;
+  if (block.kind === "choiceEnd") {
+    const structure = choiceStructure(blocks);
+    const head = structure.head[at] ?? -1;
+    return optionRowsOf(blocks, head).every((row) => {
+      const option = blocks[row];
+      if (row === going || (option?.kind === "option" && option.option?.target.trim())) return true;
+      return branchLeaves(blocks, row + 1, structure.bodyEnd.get(row) ?? row + 1);
+    });
+  }
+  return isCommand(block, "jump", "end", "return");
 }
 
 /** Whether a label starts at `at` (the label line, or the `; @title` line right above it); its name. */
@@ -123,28 +150,41 @@ interface Placement {
   /** Where the story continues after the choice: an existing label, a new one at `insertAt`, or null (the scene ends). */
   rejoin: string | null;
   rejoinIsNew: boolean;
-  /** Where the new section goes (always outside every `[if]`). */
+  /** Where the new section goes (always outside every `[if]` and every option's lines). */
   insertAt: number;
 }
 
-/**
- * Where a new branch of the choice at `choiceIndex` goes and where it jumps
- * back to; null when the story continues inside an `[if]` (where no label
- * may go) and no other branch shows a label to rejoin at.
- */
-function placeBranch(blocks: readonly StoryBlock[], choiceIndex: number, sub: number, labelIndex: ReadonlyMap<string, number>): Placement | null {
-  const choice = blocks[choiceIndex] as ChoiceBlock;
+/** Rows a label may not go before: inside an `[if]`, or inside a choice (its options, their lines, its `[endchoice]`). */
+function enclosedRows(blocks: readonly StoryBlock[]): boolean[] {
   const depths = conditionDepths(blocks);
-  const siblings = choice.items
-    .map((item, at) => (at !== sub && item.option ? localLabel(item.option.target) : null))
-    .filter((name): name is string => name !== null && labelIndex.has(name) && labelIndex.get(name)! > choiceIndex);
+  const structure = choiceStructure(blocks);
+  return blocks.map((block, at) => depths[at]! > 0 || isCommand(block, "endif", "else", "elseif") ||
+    (structure.depth[at] ?? 0) > 0 || block.kind === "option" || block.kind === "choiceEnd");
+}
+
+/**
+ * Where a new branch of option row `optionRow` goes and where it jumps back
+ * to; null when the story continues inside an `[if]` or an option's lines
+ * (where no label may go) and no other branch shows a label to rejoin at.
+ */
+function placeBranch(blocks: readonly StoryBlock[], optionRow: number, labelIndex: ReadonlyMap<string, number>): Placement | null {
+  const structure = choiceStructure(blocks);
+  const head = structure.head[optionRow] ?? -1;
+  const choiceEnd = structure.end.get(head) ?? optionRow;
+  const enclosed = enclosedRows(blocks);
+  const siblings = optionRowsOf(blocks, head)
+    .map((row) => {
+      const block = blocks[row];
+      return row !== optionRow && block?.kind === "option" && block.option ? localLabel(block.option.target) : null;
+    })
+    .filter((name): name is string => name !== null && labelIndex.has(name) && labelIndex.get(name)! > choiceEnd);
 
   // What the other branches jump back to (a label after the choice).
   let known: string | null = null;
   for (const name of siblings) {
     for (let at = labelIndex.get(name)! + 1; at < blocks.length && blocks[at]!.kind !== "label"; at += 1) {
       const target = jumpTarget(blocks[at]!);
-      if (target && labelIndex.has(target) && labelIndex.get(target)! > choiceIndex) known = target;
+      if (target && labelIndex.has(target) && labelIndex.get(target)! > choiceEnd) known = target;
     }
     if (known) break;
   }
@@ -153,10 +193,18 @@ function placeBranch(blocks: readonly StoryBlock[], choiceIndex: number, sub: nu
   // `[endif]` (and from `[else]`/`[elseif]` to its `[endif]`), past this choice's own branches.
   // (An option may go straight to the label the others rejoin at: that one is not a branch to skip.)
   const branchNames = new Set(siblings.filter((name) => name !== known));
-  let next = choiceIndex + 1;
+  let next = choiceEnd + 1;
+  let first = true;
   while (next < blocks.length) {
     const block = blocks[next]!;
     if (block.kind === "blank" || (block.kind === "comment" && !labelAt(blocks, next))) next += 1;
+    else if (first && !enclosed[next] && jumpTarget(block) && labelIndex.has(jumpTarget(block)!) && labelIndex.get(jumpTarget(block)!)! > choiceEnd) {
+      // `[jump x]` right after the choice (the options that go on go there): x is where branches rejoin.
+      known ??= jumpTarget(block);
+      branchNames.delete(known!);
+      first = false;
+      next += 1;
+    }
     else if (isCommand(block, "endif")) next += 1;
     else if (isCommand(block, "else", "elseif")) {
       let open = 0;
@@ -169,8 +217,9 @@ function placeBranch(blocks: readonly StoryBlock[], choiceIndex: number, sub: nu
       }
       next += 1;
     } else {
+      first = false;
       const name = labelAt(blocks, next);
-      if (name && branchNames.has(name) && depths[next] === 0) {
+      if (name && branchNames.has(name) && !enclosed[next]) {
         next += labelTitleOf(block) ? 2 : 1;
         while (next < blocks.length && blocks[next]!.kind !== "label" && !labelTitleOf(blocks[next])) next += 1;
         continue;
@@ -179,7 +228,7 @@ function placeBranch(blocks: readonly StoryBlock[], choiceIndex: number, sub: nu
     }
   }
   next = Math.min(next, blocks.length);
-  const outside = next >= blocks.length || depths[next] === 0;
+  const outside = next >= blocks.length || !enclosed[next];
 
   if (outside) {
     const there = next < blocks.length ? labelAt(blocks, next) : null;
@@ -188,11 +237,11 @@ function placeBranch(blocks: readonly StoryBlock[], choiceIndex: number, sub: nu
     if (next >= blocks.length) return {rejoin: null, rejoinIsNew: false, insertAt: next};
     return {rejoin: null, rejoinIsNew: true, insertAt: next};
   }
-  // The story continues inside an [if]: only a label the other branches already rejoin at can be jumped back to.
+  // The story continues inside: only a label the other branches already rejoin at can be jumped back to.
   if (!known) return null;
-  // The new branch goes right after the outermost [if] … [endif] around the choice.
-  let at = choiceIndex;
-  while (at < blocks.length && (depths[at]! > 0 || isCommand(blocks[at], "endif", "else", "elseif"))) at += 1;
+  // The new branch goes right after the outermost [if] … [endif] or choice around this one.
+  let at = head + 1;
+  while (at < blocks.length && enclosed[at]) at += 1;
   return {rejoin: known, rejoinIsNew: false, insertAt: at};
 }
 
@@ -205,76 +254,88 @@ function labelNames(blocks: readonly StoryBlock[]): Map<string, number> {
 }
 
 /**
- * Why the choice at `choiceIndex` gets no "+ New label" for option `sub`
- * ("inside-if": the story continues inside an `[if]`, where a label cannot
- * go), or null when it does.
+ * Why option row `optionRow` gets no "+ New label" ("inside-if": the story
+ * continues inside an `[if]` or an option's lines, where a label cannot go),
+ * or null when it does.
  */
-export function newLabelUnavailable(model: StoryDocumentModel, choiceIndex: number, sub: number): "inside-if" | null {
-  const choice = model.blocks[choiceIndex];
-  if (choice?.kind !== "choice") return null;
-  return placeBranch(model.blocks, choiceIndex, sub, labelNames(model.blocks)) ? null : "inside-if";
+export function newLabelUnavailable(model: StoryDocumentModel, optionRow: number): "inside-if" | null {
+  if (model.blocks[optionRow]?.kind !== "option") return null;
+  return placeBranch(model.blocks, optionRow, labelNames(model.blocks)) ? null : "inside-if";
 }
 
 /**
- * The scene with a new label for option `sub` of the choice at `choiceIndex`:
- * the option points at it, the label sits after the choice's other branches
- * (outside every `[if]`), and ends with a jump back to where the story
- * continues. Whatever ran on into that place before gets a jump to where it
- * ran, so no existing path changes. Null when the choice has no such option
+ * The scene with a new label for option row `optionRow`: the option points
+ * at it, the label sits after the choice's other branches (outside every
+ * `[if]` and every option's lines), and ends with a jump back to where the
+ * story continues. Whatever ran on into that place before gets a jump to
+ * where it ran, so no existing path changes. `lines` (default: one
+ * placeholder line) are the section's lines; null when the row is no option
  * or `newLabelUnavailable` says why not.
  */
-export function planNewLabel(model: StoryDocumentModel, choiceIndex: number, sub: number, typed: string, placeholder: string): NewLabelPlan | null {
+export function planNewLabel(model: StoryDocumentModel, optionRow: number, typed: string, placeholder: string | string[], options: {
+  /** Rows to take out of the scene in the same step (an option's lines moving into the new section). */
+  remove?: readonly [number, number];
+  /** Names for labels the plan may add, in the author's language (default: after_choice, continue, scene_end). */
+  names?: {rejoin?: string; continue?: string; end?: string};
+} = {}): NewLabelPlan | null {
   const blocks = model.blocks;
-  const choice = blocks[choiceIndex];
-  if (choice?.kind !== "choice" || !choice.items[sub]?.option) return null;
+  const row = blocks[optionRow];
+  if (row?.kind !== "option" || !row.option) return null;
   const labelIndex = labelNames(blocks);
   const id = labelIdFor(typed, new Set(labelIndex.keys()));
-  const place = placeBranch(blocks, choiceIndex, sub, labelIndex);
+  const place = placeBranch(blocks, optionRow, labelIndex);
   if (!place) return null;
   const {insertAt} = place;
   const taken = new Set([...labelIndex.keys(), id]);
+  const structure = choiceStructure(blocks);
+  const choiceEnd = structure.end.get(structure.head[optionRow] ?? -1) ?? optionRow;
 
   // The label right after the new section: one already there, the new rejoin label, or (when the
   // content before would run on into the new branch) a new one, at the scene's end when nothing follows.
   let before = insertAt - 1;
-  while (before > choiceIndex && (blocks[before]!.kind === "blank" || blocks[before]!.kind === "comment")) before -= 1;
-  const runsOn = before >= 0 && !endsFlow(blocks[before]!);
+  while (before > choiceEnd && (blocks[before]!.kind === "blank" || blocks[before]!.kind === "comment")) before -= 1;
+  const runsOn = before >= 0 && !endsFlow(blocks, before, optionRow);
   let follow = insertAt < blocks.length ? labelAt(blocks, insertAt) : null;
   let rejoin = place.rejoin;
   let followIsNew = false;
   if (place.rejoinIsNew) {
-    rejoin = labelIdFor("after_choice", taken);
+    rejoin = labelIdFor(options.names?.rejoin ?? "after_choice", taken);
     follow = rejoin;
     followIsNew = true;
   } else if (runsOn && !follow) {
-    follow = labelIdFor(insertAt >= blocks.length ? "scene_end" : "continue", taken);
+    follow = labelIdFor(insertAt >= blocks.length ? options.names?.end ?? "scene_end" : options.names?.continue ?? "continue", taken);
     followIsNew = true;
   }
 
-  const options = choice.items.map((item, at) => (at === sub && item.option ? {option: {...item.option, target: id}} : item));
-  const updated = withChanges(choice as ChoiceBlock, {items: options});
-  const titled = id !== typed.trim();
+  const option = {...row.option, target: id};
+  const body = Array.isArray(placeholder) ? placeholder : [placeholder];
+  const leaves = body.length > 0 && /^\s*\[(?:jump|end|return)\b/u.test(body.filter((line) => line.trim() && !line.trim().startsWith(";")).at(-1) ?? "");
   const section = [
-    ...(titled ? [`; ${titlePrefix}${typed.trim()}`] : []),
     `*${id}`,
-    placeholder,
-    ...(rejoin ? [`[jump ${rejoin}]`] : []),
+    ...body,
+    ...(rejoin && !leaves ? [`[jump ${rejoin}]`] : []),
     "",
     ...(followIsNew ? [`*${follow}`] : []),
   ];
   const sectionBlock = raw(section);
   const next: StoryBlock[] = [...blocks];
-  next[choiceIndex] = updated;
+  next[optionRow] = {...row, option, lines: [optionLine(row, option)]};
   next.splice(insertAt, 0, sectionBlock);
   // What ran on into this place keeps going where it went: an explicit jump right after it.
   if (runsOn && follow) next.splice(before + 1, 0, raw(before + 1 === insertAt ? [`[jump ${follow}]`, ""] : [`[jump ${follow}]`]));
-  // The choice may have grown or shrunk by a line; count lines up to the section.
+  // Rows moving into the section leave their old place (they are all before it).
+  if (options.remove) {
+    const [from, to] = options.remove;
+    const start = next.indexOf(blocks[from]!);
+    if (start >= 0) next.splice(start, to - from);
+  }
+  // Count lines up to the section.
   let line = 0;
   for (let at = 0; at < next.indexOf(sectionBlock); at += 1) line += next[at]!.lines.length;
-  return {text: serializeStory({...model, blocks: next}), id, focusLine: line + (titled ? 1 : 0) + 2, rejoin};
+  return {text: serializeStory({...model, blocks: next}), id, focusLine: line + 2, rejoin};
 }
 
-/** Each titled label's title in a scene (name → title). */
+/** Each titled label's title in a scene (name → title; written by Studios before names in any script). */
 export function labelTitles(blocks: readonly StoryBlock[]): Map<string, string> {
   const titles = new Map<string, string>();
   blocks.forEach((block, at) => {

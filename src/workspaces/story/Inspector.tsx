@@ -1,5 +1,5 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {AlignLeft, ArrowDown, ArrowUp, Asterisk, Braces, Clapperboard, CopyPlus, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
@@ -14,8 +14,10 @@ import {assignment, readParam, unknownArgs, writeParam} from "@/lib/story/edit";
 import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
 import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {
-  BodyBlock, ChoiceBlock, ChoiceItem, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, SpeakerBlock, StoryArg, StoryBlock,
+  BodyBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, OptionBlock, SpeakerBlock, StoryArg, StoryBlock,
 } from "@/lib/story/model";
+import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {branchSummary} from "@/lib/story/choice-edit";
 import {withChanges} from "@/lib/story/parse";
 import {simulateStage} from "@/lib/story/stage";
 import {StageView} from "@/components/stage/StageView";
@@ -24,8 +26,9 @@ import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
-  applySpeaker, bindDoc, commitBlock, deleteSelection, doc, duplicateSelection, isMalformed, noteAddedOption, selectionRange,
-  setLineOption, setParam, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
+  addLineToBranch, addOption, applySpeaker, bindDoc, branchToLabelUnavailable, commitBlock, convertBranchToLabel, convertLabelToBranch, deleteSelection,
+  doc, duplicateSelection, isMalformed, labelToBranchUnavailable, moveOption, removeOption, select, selectionRange, setLineOption, setOption, setParam,
+  toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
 import {InfoTip} from "@/components/studio/info-tip";
 import {
@@ -248,8 +251,11 @@ function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
       return <SpeakerInspector block={block} index={index} where={where} />;
     case "command":
       return <CommandInspector block={block} index={index} where={where} />;
-    case "choice":
+    case "choiceHead":
+    case "choiceEnd":
       return <ChoiceInspector block={block} index={index} where={where} />;
+    case "option":
+      return <OptionInspector block={block} index={index} where={where} />;
     case "label":
       return <LabelInspector block={block} index={index} where={where} />;
     case "comment":
@@ -547,50 +553,97 @@ function TargetEditor({target, onChange}: {target: string; onChange(target: stri
   );
 }
 
-function ChoiceInspector({block, index, where}: {block: ChoiceBlock; index: number; where: string}) {
+/** The [choice] line (or its [endchoice]): every option, in order, with where it goes. */
+function ChoiceInspector({block, index, where}: {block: StoryBlock; index: number; where: string}) {
   const t = useT(story);
-  const write = (items: ChoiceItem[]) => commitBlock(index, withChanges(block, {items}));
-  const update = (at: number, change: Partial<NonNullable<ChoiceItem["option"]>>) =>
-    write(block.items.map((item, position) => (position === at && item.option ? {option: {...item.option, ...change}} : item)));
-  const move = (at: number, delta: -1 | 1) => {
-    const options = block.items.map((item, position) => ({item, position})).filter((entry) => entry.item.option);
-    const order = options.findIndex((entry) => entry.position === at);
-    const other = options[order + delta];
-    if (!other) return;
-    const items = block.items.slice();
-    [items[at], items[other.position]] = [items[other.position]!, items[at]!];
-    write(items);
-  };
+  const list = doc?.model.blocks ?? [];
+  const head = block.kind === "choiceHead" ? index : choiceStructure(list).head[index] ?? index;
+  const rows = optionRowsOf(list, head);
   return (
     <>
-      <Header icon={Split} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={t("block.choice")} subtitle={`${t("block.options", {count: block.items.filter((item) => item.option).length})} · ${where}`}>
+      <Header icon={Split} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={t("block.choice")} subtitle={`${t("block.options", {count: rows.length})} · ${where}`}>
         <BlockActions />
       </Header>
-      <div className="space-y-2 px-3 py-3">
-        {block.items.map((item, at) => {
-          if (!item.option) return null;
+      <div className="space-y-1.5 px-3 py-3">
+        {rows.map((row, order) => {
+          const item = list[row];
+          if (item?.kind !== "option" || !item.option) return null;
+          const summary = branchSummary(list, row);
           return (
-            <div key={at} className="well space-y-1.5 rounded-md p-2">
-              <div className="flex items-center gap-1">
-                <TextInput value={item.option.text} onCommit={(text) => text.trim() && update(at, {text: text.trim()})} />
-                <IconButton icon={ArrowUp} label={t("inspector.moveUp")} onClick={() => move(at, -1)} />
-                <IconButton icon={ArrowDown} label={t("inspector.moveDown")} onClick={() => move(at, 1)} />
-                <IconButton icon={X} label={t("inspector.removeOption")} tone="danger" onClick={() => write(block.items.filter((_, position) => position !== at))} />
-              </div>
-              <TargetEditor target={item.option.target} onChange={(target) => update(at, {target})} />
-              <ConditionField value={item.option.condition ?? undefined} onChange={(condition) => update(at, {condition: condition ?? null})} />
+            <div key={row} className="well flex items-center gap-1 rounded-md p-1.5">
+              <button
+                type="button"
+                onClick={() => select(row, {align: "center"})}
+                className="min-w-0 flex-1 truncate text-left text-base text-foreground hover:underline"
+              >
+                {item.option.text}
+                <span className="ml-2 text-sm text-faint-foreground">{summary ? t("choice.lines", {count: summary.count}) : ""}{item.option.target.trim() ? ` → ${item.option.target.trim()}` : ""}</span>
+              </button>
+              <IconButton icon={ArrowUp} label={t("choice.moveUp")} disabled={order === 0} onClick={() => moveOption(row, -1)} />
+              <IconButton icon={ArrowDown} label={t("choice.moveDown")} disabled={order === rows.length - 1} onClick={() => moveOption(row, 1)} />
             </div>
           );
         })}
         <button
           type="button"
-          onClick={() => {
-            if (write([...block.items, {option: {text: t("insert.newOption"), target: "", condition: null}}])) noteAddedOption(index);
-          }}
+          onClick={() => addOption(head)}
           className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-sm text-muted-foreground hover:border-white/25 hover:text-foreground"
         >
           <Plus className="size-3" strokeWidth={2} /> {t("inspector.addOption")}
         </button>
+      </div>
+    </>
+  );
+}
+
+/** One option: its text, where it goes after its lines, when it shows; moving, converting, removing. */
+function OptionInspector({block, index, where}: {block: OptionBlock; index: number; where: string}) {
+  const t = useT(story);
+  const option = block.option;
+  const list = doc?.model.blocks ?? [];
+  const rows = optionRowsOf(list, index);
+  const order = rows.indexOf(index);
+  if (!option) {
+    return (
+      <>
+        <Header icon={Split} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={t("block.choice")} subtitle={where}><BlockActions /></Header>
+        <p className="px-3 py-3 font-mono text-sm break-all text-muted-foreground">{block.lines[0]?.trim()}</p>
+      </>
+    );
+  }
+  const update = (change: Partial<typeof option>) => setOption(index, {...option, ...change});
+  const toLabel = branchToLabelUnavailable(index) === null;
+  const toBody = labelToBranchUnavailable(index) === null;
+  return (
+    <>
+      <Header icon={Split} tone={cn(categoryTone.flow.soft, categoryTone.flow.text)} title={option.text} subtitle={`${t("block.choice")} · ${where}`}>
+        <IconButton icon={ArrowUp} label={t("choice.moveUp")} disabled={order <= 0} onClick={() => moveOption(index, -1)} />
+        <IconButton icon={ArrowDown} label={t("choice.moveDown")} disabled={order < 0 || order >= rows.length - 1} onClick={() => moveOption(index, 1)} />
+        <IconButton icon={Trash2} label={t("choice.remove")} tone="danger" onClick={() => removeOption(index)} />
+      </Header>
+      <div className="space-y-2 px-3 py-3">
+        <TextInput value={option.text} onCommit={(text) => text.trim() && update({text: text.trim()})} />
+        <TargetEditor target={option.target} onChange={(target) => update({target})} />
+        <ConditionField value={option.condition ?? undefined} onChange={(condition) => update({condition: condition ?? null})} />
+        <button
+          type="button"
+          onClick={() => addLineToBranch(index)}
+          className="flex h-7 w-full items-center justify-center gap-1 rounded-md border border-dashed border-white/12 text-sm text-muted-foreground hover:border-white/25 hover:text-foreground"
+        >
+          <Plus className="size-3" strokeWidth={2} /> {t("choice.addLineTip")}
+        </button>
+        {toLabel && (
+          <button type="button" title={t("choice.toLabelTip")} onClick={() => convertBranchToLabel(index)}
+            className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+            <CornerDownRight className="size-3.5" strokeWidth={1.75} />{t("choice.toLabel")}
+          </button>
+        )}
+        {toBody && (
+          <button type="button" title={t("choice.toBodyTip")} onClick={() => convertLabelToBranch(index)}
+            className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.06] hover:text-foreground">
+            <CornerLeftUp className="size-3.5" strokeWidth={1.75} />{t("choice.toBody")}
+          </button>
+        )}
       </div>
     </>
   );

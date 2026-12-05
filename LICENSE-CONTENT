@@ -1,0 +1,26 @@
+Content the Studio writes into an author's game: CC0 1.0 Universal
+
+To the extent possible under law, Owen Liu has waived all copyright and related
+or neighboring rights to the content listed below and dedicates it to the
+public domain under CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/). Authors may use, modify
+and ship it in their games, commercially or not, without asking and without
+giving notice.
+
+Covered paths (as in this repository):
+
+- src/lib/library/assets/backgrounds/ (the starter street background)
+- src/lib/library/assets/characters/ (the starter characters Shirone and Koharu)
+- src/lib/library/assets/rules/ (rule images for transitions)
+- src/lib/library/assets/skins/ (the preset looks' images)
+- src/lib/library/assets/draw/ (the scripts that draw the preset looks)
+- src/lib/library/*.ts, where it produces screens, styles, snippets or Story
+  text written into a project (the screen code, preset settings and Story
+  snippets the library and New project write)
+- src/lib/story/tutorial/ practice text and the Story text the Studio writes
+  (choices, labels, starter lines)
+
+Not covered: src/lib/library/assets/fonts/ (Noto Serif TC, under the SIL Open
+Font License 1.1, see OFL-1.1.txt beside it) and
+src/lib/library/assets/PrismatiXEngine_Logo.png (the PrismatiX mark). The rest
+of the Studio is under the MIT License (LICENSE).

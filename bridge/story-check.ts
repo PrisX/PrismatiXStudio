@@ -745,6 +745,8 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     // gives it a temporary one and a PXSTORY1405 warning (with its hint)
     // instead of an error, as `prismatix validate` does. Ship stays strict.
     unsyncedStoryIds: "provisional",
+    // A picture not drawn yet is a stand-in while writing (a warning with its picker), as `prismatix dev` shows it.
+    missingImages: "placeholder",
   };
   const compileProject = sdk.compileStoryProject as ((context: object) => ReturnType<Sdk["compileStory"]>) | undefined;
   const result = model.valid && scene && model.storyIndex && compileProject

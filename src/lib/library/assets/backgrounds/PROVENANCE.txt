@@ -6,5 +6,6 @@ project: a sunny city street with a large tree, a 1920x1080 JPEG without
 metadata (SHA-256
 `4c134ca7dda9cd5b2e386cf3e0574f9ba648aa21dece660cd78c65688ce90116`).
 
-AI-generated image supplied by the project owner (Owen Liu) for use in samples
-only. Replace it before releasing a game.
+AI-generated image supplied by the project owner (Owen Liu), dedicated to the
+public domain under CC0 1.0: use, change and ship it in your game freely, no
+notice needed.
