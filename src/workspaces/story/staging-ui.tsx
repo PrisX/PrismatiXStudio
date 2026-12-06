@@ -115,19 +115,22 @@ export function PositionStrip({value, onChange, character, expression, allowAuto
       </div>
       <div className="flex items-center justify-between gap-2">
         {allowAuto ? (
-          <button
-            type="button"
-            aria-pressed={current === undefined}
-            onClick={() => onChange(undefined)}
-            className={cn(
-              "flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm transition-colors",
-              current === undefined ? "border-blue bg-blue/10 text-foreground" : "border-edge-strong text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Columns3 className="size-3.5" strokeWidth={1.75} />
-            {t("stage.auto")}
-            <InfoTip>{t("stage.autoHint")}</InfoTip>
-          </button>
+          // The explanation beside the button, not inside it (a button holds no other button).
+          <span className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={current === undefined}
+              onClick={() => onChange(undefined)}
+              className={cn(
+                "flex h-7 items-center gap-1.5 rounded-md border px-2 text-sm transition-colors",
+                current === undefined ? "border-blue bg-blue/10 text-foreground" : "border-edge-strong text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Columns3 className="size-3.5" strokeWidth={1.75} />
+              {t("stage.auto")}
+            </button>
+            <InfoTip label={t("stage.auto")}>{t("stage.autoHint")}</InfoTip>
+          </span>
         ) : <span />}
         <span className="truncate text-sm text-muted-foreground">{current ? positionLabel(t, current) : ""}</span>
       </div>
