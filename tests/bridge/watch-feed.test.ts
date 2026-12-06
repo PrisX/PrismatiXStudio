@@ -131,8 +131,13 @@ test("when the bridge stops watching, every stamp is taken again", async () => {
     stamps.project(root);
     await stamps.stamp(file);
     await writeFile(file, "and again, a little longer\n");
-    await pause(300);
-    assert.equal((await stamps.stamp(file)).size, "and again, a little longer\n".length);
+    // The system reports the change after a while (macOS's FSEvents can take over 300 ms on a busy runner).
+    let size = -1;
+    for (let waited = 0; waited <= 3000 && size !== "and again, a little longer\n".length; waited += 100) {
+      await pause(100);
+      size = (await stamps.stamp(file)).size;
+    }
+    assert.equal(size, "and again, a little longer\n".length);
   } finally {
     stamps.close();
     await rm(root, {recursive: true, force: true});
