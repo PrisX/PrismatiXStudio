@@ -164,7 +164,7 @@ jobs:
             --pattern SHA256SUMS
           test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
           ls -l "$packages"
-          node scripts/bundle-engine.mjs --packages "$packages"
+          node scripts/bundle-engine.mjs --packages "$packages" --version "$version"
 
       # --- Which signing secrets exist ------------------------------------------
       # Secrets cannot be tested in `if:`, so they pass through env to one step

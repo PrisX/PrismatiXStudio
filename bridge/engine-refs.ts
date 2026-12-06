@@ -18,7 +18,7 @@
 // which a developer set up on purpose).
 
 import {existsSync} from "node:fs";
-import {readdir, readFile, writeFile} from "node:fs/promises";
+import {readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 
 /** `npm pack`'s name for @prisx/prismatix-<name> <version>: prisx-prismatix-<name>-<version>.tgz. */
@@ -31,6 +31,47 @@ export interface CarriedPackage {
   version: string;
   /** Absolute, with `/`. */
   file: string;
+}
+
+/** The engine's tarballs a Studio carries: its packages folder and the files in it that are this Studio's engine. */
+export interface CarriedEngine {
+  /** Absolute, with `/`. */
+  directory: string;
+  /** File names in `directory`. */
+  files: string[];
+}
+
+/**
+ * The tarballs a bundled engine ships, as its tools/package.json names them
+ * (scripts/bundle-engine.mjs installed engine/tools from exactly those:
+ * `"@prisx/prismatix-cli": "file:../packages/prisx-prismatix-cli-<version>.tgz"`).
+ * The Studio goes by this list, never by what the folder holds: an install
+ * over an earlier version could leave that version's tarballs beside them.
+ */
+export function shippedTarballs(toolsManifest: string): string[] {
+  let parsed: {dependencies?: Record<string, unknown>};
+  try {
+    parsed = JSON.parse(toolsManifest) as typeof parsed;
+  } catch {
+    return [];
+  }
+  const files: string[] = [];
+  for (const [name, spec] of Object.entries(parsed.dependencies ?? {})) {
+    if (!name.startsWith("@prisx/prismatix-") || typeof spec !== "string" || !spec.startsWith("file:")) continue;
+    const relative = spec.slice(5).split("\\").join("/");
+    const file = path.posix.basename(relative);
+    if (path.posix.dirname(relative) === "../packages" && tarballName.test(file)) files.push(file);
+  }
+  return files;
+}
+
+/** The engine `engineDir` (a Studio's <resources>/engine) carries, by its tools/package.json; null when it carries none. */
+export async function carriedEngine(engineDir: string): Promise<CarriedEngine | null> {
+  const manifest = await readFile(path.join(engineDir, "tools", "package.json"), "utf8").catch(() => null);
+  if (manifest === null) return null;
+  const directory = path.join(engineDir, "packages");
+  const files = shippedTarballs(manifest).filter((file) => existsSync(path.join(directory, file)));
+  return files.length > 0 ? {directory: directory.split("\\").join("/"), files} : null;
 }
 
 /** The tarballs in the Studio's packages folder, by package name (`@prisx/prismatix-cli`). */
@@ -238,18 +279,18 @@ async function readJsonText(file: string): Promise<string | null> {
   return readFile(file, "utf8").catch(() => null);
 }
 
-/** The plan for the project at `root` against the packages in `packagesDir` (null: a Studio without them). */
-export async function engineRefsOf(root: string, packagesDir: string | null): Promise<EngineRefsPlan> {
+/** The plan for the project at `root` against the engine the Studio carries (null: a Studio without one). */
+export async function engineRefsOf(root: string, carried: CarriedEngine | null): Promise<EngineRefsPlan> {
   const text = await readJsonText(path.join(root, "package.json"));
   const none: EngineRefsPlan = {state: "none", projectVersion: null, studioVersion: null, changes: {}};
-  if (!text || !packagesDir || !existsSync(packagesDir)) return none;
+  if (!text || !carried) return none;
   let manifest: Record<string, unknown>;
   try {
     manifest = JSON.parse(text) as Record<string, unknown>;
   } catch {
     return none;
   }
-  return planEngineRefs(manifest, carriedPackages(packagesDir, await readdir(packagesDir)), hostNativePackage());
+  return planEngineRefs(manifest, carriedPackages(carried.directory, carried.files), hostNativePackage());
 }
 
 /**

@@ -1,7 +1,7 @@
 // Puts a PrismatiX engine inside the Studio, for a build whose users install
 // nothing else (a test build for friends, before the packages are on npm):
 //
-//   node scripts/bundle-engine.mjs --packages <folder of the engine's npm tarballs> [--preview <folder>]
+//   node scripts/bundle-engine.mjs --packages <folder of the engine's npm tarballs> [--version <x.y.z>] [--preview <folder>]
 //   pnpm tauri build --config src-tauri/tauri.engine.conf.json
 //
 // The tarballs come from the engine's `node scripts/assemble-release.mjs
@@ -13,7 +13,9 @@
 //              PRISMATIX_PACKAGES here, so `prismatix create` installs a new
 //              project's tools from them instead of the registry.
 //   tools/     those packages installed (with their npm dependencies), the CLI
-//              the Studio runs when no project has one yet (create).
+//              the Studio runs when no project has one yet (create). Its
+//              package.json names the tarballs: the Studio goes by that list
+//              (bridge/engine-refs.ts carriedEngine), never by the folder.
 //   preview/   with --preview: the engine's WASM Preview of the same version
 //              (prismatix-preview.mjs/.wasm and preview-contract.json, from the
 //              engine's `pnpm run build:wasm-preview -- --package <folder>`), which
@@ -43,8 +45,13 @@ if (!source) {
 const host = `${process.platform}-${process.arch}`;
 const wanted = ["cli", "authoring-sdk", "runtime", `native-${host}`];
 const tarballs = (await readdir(source)).filter((name) => name.endsWith(".tgz"));
-const version = tarballs.find((name) => name.startsWith("prisx-prismatix-cli-"))?.slice("prisx-prismatix-cli-".length, -".tgz".length);
-if (!version) throw new Error(`${source} has no prisx-prismatix-cli-<version>.tgz`);
+// One engine version, named (--version) or the only one there: never the first a listing happens to show.
+const versions = [...new Set(tarballs.map((name) => /^prisx-prismatix-cli-(.+)\.tgz$/u.exec(name)?.[1]).filter(Boolean))];
+const version = option("version") ?? (versions.length === 1 ? versions[0] : undefined);
+if (!version) {
+  throw new Error(versions.length === 0 ? `${source} has no prisx-prismatix-cli-<version>.tgz`
+    : `${source} holds the CLI at ${versions.join(", ")}; pass --version <one of them>`);
+}
 const names = wanted.map((name) => `prisx-prismatix-${name}-${version}.tgz`);
 for (const name of names)
   if (!tarballs.includes(name)) throw new Error(`${source} has no ${name}`);

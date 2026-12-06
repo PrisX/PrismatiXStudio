@@ -13,7 +13,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
 import {
-  applyEngineRefs, carriedPackages, engineRefsOf, planEngineRefs, rewriteLock, rewriteManifest, sharedPackageText,
+  applyEngineRefs, carriedEngine, carriedPackages, engineRefsOf, planEngineRefs, rewriteLock, rewriteManifest, sharedPackageText, shippedTarballs,
 } from "../../bridge/engine-refs.ts";
 import {launcherName, writeLauncher} from "../../bridge/launcher.ts";
 
@@ -132,24 +132,52 @@ test("a Web Player kept in the project (vendor/prismatix) goes with it: never re
 test("on disk: package.json and the lock are rewritten; a version change in an installed project needs npm", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-engine-refs-"));
   try {
-    const packages = path.join(root, "Studio", "packages");
+    const engine = path.join(root, "Studio", "engine");
+    const packages = path.join(engine, "packages");
     const project = path.join(root, "Rain");
     await mkdir(packages, {recursive: true});
+    await mkdir(path.join(engine, "tools"));
     await mkdir(project);
     for (const name of names("0.2.0")) await writeFile(path.join(packages, name), "");
+    await writeFile(path.join(engine, "tools", "package.json"), JSON.stringify({dependencies: tools("../packages", "0.2.0")}));
+    const carried = await carriedEngine(engine);
     await writeFile(path.join(project, "package.json"), JSON.stringify(manifestOf(tools(oldStudio, "0.1.0-rc.1")), null, 2));
     await writeFile(path.join(project, "package-lock.json"), JSON.stringify(lockOf(oldStudio, "0.1.0-rc.1"), null, 2));
-    const plan = await engineRefsOf(project, packages);
+    const plan = await engineRefsOf(project, carried);
     assert.equal(plan.state, "version");
     assert.deepEqual(await applyEngineRefs(project, plan), {needsInstall: false});
     const written = JSON.parse(await readFile(path.join(project, "package.json"), "utf8")) as {devDependencies: Record<string, string>};
-    assert.match(written.devDependencies["@prisx/prismatix-cli"]!, /Studio\/packages\/prisx-prismatix-cli-0\.2\.0\.tgz$/u);
-    assert.equal((await engineRefsOf(project, packages)).state, "current");
+    assert.match(written.devDependencies["@prisx/prismatix-cli"]!, /Studio\/engine\/packages\/prisx-prismatix-cli-0\.2\.0\.tgz$/u);
+    assert.equal((await engineRefsOf(project, carried)).state, "current");
     // With installed packages, the new version needs an install.
     await writeFile(path.join(project, "package.json"), JSON.stringify(manifestOf(tools(oldStudio, "0.1.0-rc.1")), null, 2));
     await mkdir(path.join(project, "node_modules", "@prisx", "prismatix-cli"), {recursive: true});
-    assert.deepEqual(await applyEngineRefs(project, await engineRefsOf(project, packages)), {needsInstall: true});
+    assert.deepEqual(await applyEngineRefs(project, await engineRefsOf(project, carried)), {needsInstall: true});
     assert.equal((await engineRefsOf(project, null)).state, "none");
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test("the Studio's engine is what its tools/package.json names, not what its packages folder holds", async () => {
+  // An install over 0.1.0-rc.1 left its tarballs (older names and newer ones alike) beside rc.2's.
+  assert.deepEqual(shippedTarballs(JSON.stringify({dependencies: tools("../packages", "0.1.0-rc.2")})), names("0.1.0-rc.2"));
+  assert.deepEqual(shippedTarballs(JSON.stringify({dependencies: {"left-pad": "file:../packages/left-pad-1.0.0.tgz",
+    "@prisx/prismatix-cli": "file:../elsewhere/prisx-prismatix-cli-0.1.0.tgz", "@prisx/prismatix-runtime": "0.1.0"}})), []);
+  assert.deepEqual(shippedTarballs("not json"), []);
+  const root = await mkdtemp(path.join(tmpdir(), "studio-carried-"));
+  try {
+    const engine = path.join(root, "engine");
+    await mkdir(path.join(engine, "packages"), {recursive: true});
+    await mkdir(path.join(engine, "tools"));
+    const leftovers = [...names("0.1.0-rc.1"), ...names("0.1.0-rc.3"), "prismatix-cli-0.1.0-rc.1.tgz"];
+    for (const name of [...leftovers, ...names("0.1.0-rc.2")]) await writeFile(path.join(engine, "packages", name), "");
+    assert.equal(await carriedEngine(engine), null, "no tools/package.json: no engine");
+    await writeFile(path.join(engine, "tools", "package.json"), JSON.stringify({dependencies: tools("../packages", "0.1.0-rc.2")}));
+    const carried = await carriedEngine(engine);
+    assert.deepEqual(carried?.files, names("0.1.0-rc.2"));
+    assert.equal(carried?.directory, path.join(engine, "packages").split("\\").join("/"));
+    assert.equal(carriedPackages(carried!.directory, carried!.files).get("@prisx/prismatix-cli")?.version, "0.1.0-rc.2");
   } finally {
     await rm(root, {recursive: true, force: true});
   }

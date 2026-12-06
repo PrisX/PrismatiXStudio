@@ -107,8 +107,10 @@ function runtimeManifests(root: string, kind: EngineIdentity["kind"]): string[] 
   if (kind === "checkout") {
     for (const preset of dirs(path.join(root, "out", "build"))) found.push(path.join(preset, "PrismatiXEngine", "runtime-manifest.json"));
   } else {
-    for (const native of dirs(path.join(root, "tools", "node_modules", "@prisx")).filter((dir) => path.basename(dir).startsWith("prismatix-native-")))
-      found.push(path.join(native, "share", "PrismatiX", "runtime-manifest.json"));
+    // The native packages the bundled engine installed (tools/package.json), not whatever the folder holds.
+    const dependencies = readJson(path.join(root, "tools", "package.json"))?.dependencies;
+    const natives = Object.keys(dependencies && typeof dependencies === "object" ? dependencies : {}).filter((name) => name.startsWith("@prisx/prismatix-native-"));
+    for (const name of natives) found.push(path.join(root, "tools", "node_modules", ...name.split("/"), "share", "PrismatiX", "runtime-manifest.json"));
   }
   return found.filter((file) => existsSync(file));
 }

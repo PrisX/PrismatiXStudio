@@ -13,7 +13,7 @@ import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {syncedFolderOf} from "./cloud-sync.ts";
 import {createPhaseWatcher} from "./create-progress.ts";
 import {cliRecords} from "./ndjson.ts";
-import {applyEngineRefs, engineRefsOf, npmBesideNode} from "./engine-refs.ts";
+import {applyEngineRefs, carriedEngine, engineRefsOf, npmBesideNode, type CarriedEngine} from "./engine-refs.ts";
 import {writeLauncher} from "./launcher.ts";
 import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
 import {writeAtomic} from "./atomic.ts";
@@ -144,10 +144,13 @@ const bundledCli = path.join(bundledEngine, "tools", "node_modules", "@prisx", "
 if (existsSync(path.join(bundledEngine, "packages")) && !process.env.PRISMATIX_PACKAGES)
   process.env.PRISMATIX_PACKAGES = path.join(bundledEngine, "packages");
 
-/** The engine's npm tarballs this Studio carries (with `/`), or null. */
-function carriedPackagesDir(): string | null {
-  const directory = process.env.PRISMATIX_PACKAGES;
-  return directory && existsSync(directory) ? toPosix(directory) : null;
+/**
+ * The engine's npm tarballs this Studio carries, as its engine names them
+ * (engine-refs.ts carriedEngine: engine/tools/package.json, never a listing
+ * of the folder); null without a bundled engine.
+ */
+function carried(): Promise<CarriedEngine | null> {
+  return carriedEngine(bundledEngine);
 }
 
 /** Runs a program to its end; its output (stdout and stderr together) and exit code. */
@@ -698,8 +701,9 @@ export const methods: Record<string, Handler> = {
       home: toPosix(homedir()),
       studioRoot: toPosix(studioRoot),
       engineRoot: engine ? toPosix(engine) : null,
-      // The engine's npm tarballs a Studio with the engine inside carries (`create` installs them; src/lib/ship/install.ts).
-      packagesDir: carriedPackagesDir(),
+      // The engine's npm tarballs a Studio with the engine inside carries, and which files in that folder they are
+      // (`create` installs them; src/lib/ship/install.ts).
+      ...await carried().then((engine) => ({packagesDir: engine?.directory ?? null, packages: engine?.files ?? []})),
       pathSeparator: path.sep,
     };
   },
@@ -901,14 +905,14 @@ export const methods: Record<string, Handler> = {
   },
   // Whether the project's engine packages point at the tarballs this Studio
   // carries, and what would change (bridge/engine-refs.ts).
-  "project.engineRefs": async (params: {root: string}) => engineRefsOf(requireAbsolute(params.root, "root"), carriedPackagesDir()),
+  "project.engineRefs": async (params: {root: string}) => engineRefsOf(requireAbsolute(params.root, "root"), await carried()),
   // Points them there; with `version`, also when that changes the engine's
   // version, then updates the installed packages with npm. Trusted projects only.
   "project.relinkEngine": async (params: {root: string; version?: boolean}) => {
     const root = requireAbsolute(params.root, "root");
     if ((await projectTrustInfo(root)).state !== "trusted")
       throw Object.assign(new Error("The project is not trusted"), {code: "untrusted"});
-    const plan = await engineRefsOf(root, carriedPackagesDir());
+    const plan = await engineRefsOf(root, await carried());
     if (plan.state === "version" && params.version !== true) return {plan, changed: false, installed: false, output: ""};
     const {needsInstall} = await applyEngineRefs(root, plan);
     if (!needsInstall) return {plan, changed: plan.state === "relink" || plan.state === "version", installed: false, output: ""};

@@ -111,14 +111,21 @@ test("a pre-release engine matches only itself: not its release, not another pre
   assert.deepEqual(engineDifferences({...expected, version: "0.1.0"}, found), ["version"]);
 });
 
-test("a bundled engine is read from its installed SDK and native packages", () => {
+test("a bundled engine is read from its installed SDK and the native packages its tools/package.json names", () => {
   const root = path.join(scratch, "bundled");
   const sdk = path.join(root, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk");
   mkdirSync(path.join(sdk, "dist", "src"), {recursive: true});
   writeFileSync(path.join(sdk, "package.json"), JSON.stringify({version: "0.1.0"}));
+  writeFileSync(path.join(root, "tools", "package.json"), JSON.stringify({dependencies: {
+    "@prisx/prismatix-authoring-sdk": "file:../packages/prisx-prismatix-authoring-sdk-0.1.0.tgz",
+    "@prisx/prismatix-native-win32-x64": "file:../packages/prisx-prismatix-native-win32-x64-0.1.0.tgz"}}));
   const share = path.join(root, "tools", "node_modules", "@prisx", "prismatix-native-win32-x64", "share", "PrismatiX");
   mkdirSync(share, {recursive: true});
   writeFileSync(path.join(share, "runtime-manifest.json"), JSON.stringify({contentFormat: 2}));
+  // Left by an earlier install: not this engine's, not read.
+  const stale = path.join(root, "tools", "node_modules", "@prisx", "prismatix-native-linux-x64", "share", "PrismatiX");
+  mkdirSync(stale, {recursive: true});
+  writeFileSync(path.join(stale, "runtime-manifest.json"), JSON.stringify({contentFormat: 1}));
   const found = engineIdentity(root, "bundled");
   assert.equal(found.version, "0.1.0");
   assert.equal(found.commit, null);

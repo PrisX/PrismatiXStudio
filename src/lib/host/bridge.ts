@@ -734,8 +734,10 @@ export const app = {
     /** PRISMATIX_NATIVE_USER_FILES split into folders, as the bridge (and the CLI it starts) sees it. */
     nativeUserFiles: string[];
     home: string; studioRoot: string; engineRoot: string | null;
-    /** The engine's npm tarballs the Studio carries; null in a development run. */
+    /** The folder of the engine's npm tarballs the Studio carries; null in a development run. */
     packagesDir?: string | null;
+    /** The tarballs in packagesDir that are this Studio's engine (as its engine names them, not all the folder holds). */
+    packages?: string[];
     pathSeparator: string}>("app.info"),
   readSettings: () => call<Record<string, unknown>>("settings.read"),
   writeSettings: (settings: Record<string, unknown>) => call<boolean>("settings.write", {settings}),

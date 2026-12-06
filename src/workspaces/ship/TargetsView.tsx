@@ -155,8 +155,10 @@ function useCarriedPackages(root: string): {carried: CarriedPackages | null; ver
   useEffect(() => {
     let live = true;
     void (async () => {
-      const directory = (await app.info().catch(() => null))?.packagesDir ?? null;
-      const files = directory ? (await fs.list(directory).catch(() => [])).filter((entry) => entry.kind === "file").map((entry) => entry.name) : [];
+      // The tarballs this Studio's engine is (the bridge reads them from what the engine ships, never from what the folder holds).
+      const info = await app.info().catch(() => null);
+      const directory = info?.packagesDir ?? null;
+      const files = info?.packages ?? [];
       const located = await cli.locate(root).catch(() => null);
       const cliPackage = located?.cli ? join(dirname(dirname(dirname(located.cli))), "package.json") : null;
       const version = cliPackage ? await fs.read(cliPackage).then((text) => (JSON.parse(text) as {version?: string}).version ?? null, () => null) : null;
