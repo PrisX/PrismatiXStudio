@@ -97,13 +97,34 @@ function removeTree(folder: string) {
   return rm(folder, {recursive: true, force: true, maxRetries: 3});
 }
 
+/**
+ * Whether the engine checkout has the native UI type registry its CLI finds on
+ * its own (runtime-discovery.ts repoFallbackRoots, or its native package). A
+ * project the Studio makes always has it, in its native package; an engine
+ * built without the native runtime (CI's) has none, and then validate says
+ * PXCLI1042 "Native UI property compatibility was not checked" for any project
+ * with screens: a fact about this machine, not about the new project.
+ */
+function engineHasUiRegistry(): boolean {
+  if (!engineRoot) return false;
+  const roots = ["out/install/x64-release", "out/install/x64-relwithdebinfo", "out/install/x64-debug", "out/check/sdk-package",
+    "out/build/x64-release/PrismatiXEngine", "out/build/x64-relwithdebinfo/PrismatiXEngine", "out/build/x64-debug/PrismatiXEngine",
+    "build/PrismatiXEngine"].map((folder) => path.join(engineRoot, folder));
+  const scope = path.join(engineRoot, "packages", "cli", "node_modules", "@prisx");
+  if (existsSync(scope))
+    roots.push(...readdirSync(scope).filter((name) => name.startsWith("prismatix-native-")).map((name) => path.join(scope, name)));
+  return roots.some((root) => existsSync(path.join(root, "PrismatiXUiTypeRegistry.json")) ||
+    existsSync(path.join(root, "share", "PrismatiX", "PrismatiXUiTypeRegistry.json")));
+}
+const unchecked = engineHasUiRegistry() ? new Set<string>() : new Set(["PXCLI1042"]);
+
 const warningsOf = (stderr: string) => stderr.split(/\r?\n/u).filter((line) => line.startsWith("{")).map((line) => {
   try {
     return JSON.parse(line) as {severity?: string; code?: string; message?: string};
   } catch {
     return {};
   }
-}).filter((record) => record.severity === "warning" || record.severity === "error");
+}).filter((record) => (record.severity === "warning" || record.severity === "error") && !unchecked.has(record.code ?? ""));
 
 describe("a new project from the Studio validates without a warning", {skip}, () => {
   let parent = "";
