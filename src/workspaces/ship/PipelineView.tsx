@@ -14,7 +14,7 @@ import {Button} from "@/components/ui/button";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput, SwitchInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
-import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
+import {DiagnosticList, PathField, ProgressLine, runPublishedGame, TaskLog, TaskStatusIcon} from "./parts";
 import {useNow} from "@/workspaces/play/PreviewControl";
 import type {ShipView} from "./ShipWorkspace";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -152,7 +152,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
               </p>
             </div>
             <Button size="xs" variant="secondary" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
-            {player && <Button size="xs" variant="secondary" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+            {player && <Button size="xs" variant="secondary" onClick={() => runPublishedGame(player, t("pipeline.runFailed"))}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
             {/* The licences the game ships travel with it (docs/shipping.md "Licences and media formats"). */}
             <p className="flex w-full items-center gap-1 text-sm text-muted-foreground">

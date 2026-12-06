@@ -13,6 +13,7 @@ import {createServer, type Server} from "node:http";
 import {homedir, platform} from "node:os";
 import path from "node:path";
 import {readText} from "./text-stream.ts";
+import {projectTrustInfo} from "./trust.ts";
 
 type Handler = (params: never, context: unknown) => unknown;
 
@@ -228,7 +229,71 @@ export async function installedOverlays(directory: string, gameId?: string) {
   };
 }
 
+// Running a published game ------------------------------------------------------
+
+/**
+ * The Player of a published game that `target` names: the program itself
+ * (an .exe, a macOS .app, a Linux executable) or the distribution folder
+ * holding it. Only a PrismatiX distribution (a Package/manifest.json in it,
+ * distributionDataRoot) whose program sits at its top level; null otherwise.
+ */
+export async function publishedPlayer(target: string, system: NodeJS.Platform = platform()): Promise<{folder: string; program: string} | null> {
+  const info = await stat(target).catch(() => null);
+  if (!info) return null;
+  const isApp = /\.app$/iu.test(target);
+  const folder = info.isDirectory() && !isApp ? target : path.dirname(target);
+  if (!await distributionDataRoot(folder)) return null;
+  const entries = await readdir(folder, {withFileTypes: true}).catch(() => []);
+  const programs: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(folder, entry.name);
+    if (system === "win32") {
+      if (entry.isFile() && /\.exe$/iu.test(entry.name)) programs.push(full);
+    } else if (system === "darwin" && entry.isDirectory() && /\.app$/iu.test(entry.name)) {
+      programs.push(full);
+    } else if (entry.isFile() && !/\.(so|dylib|json|txt|md|pdx|pak)$/iu.test(entry.name)) {
+      const mode = (await stat(full).catch(() => null))?.mode ?? 0;
+      if ((mode & 0o111) !== 0) programs.push(full);
+    }
+  }
+  if (programs.length === 0) return null;
+  const same = (a: string, b: string) => (system === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+  // The program named, else the game's own (not the QA build, not the plain Player when the game was renamed).
+  const named = programs.find((item) => same(path.resolve(item), path.resolve(target)));
+  const chosen = named ?? programs.find((item) => !/QA/u.test(path.basename(item)) && !/^PrismatiXPlayer(\.exe)?$/iu.test(path.basename(item))) ?? programs[0]!;
+  return {folder, program: chosen};
+}
+
+/** How a published game starts on `system`: the program itself, in its folder; a macOS app through `open`. */
+export function gameInvocation(player: {folder: string; program: string}, system: NodeJS.Platform): {command: string; args: string[]; cwd: string} {
+  if (system === "darwin" && /\.app$/iu.test(player.program)) return {command: "open", args: ["-n", player.program], cwd: player.folder};
+  return {command: player.program, args: [], cwd: player.folder};
+}
+
 export const methods: Record<string, Handler> = {
+  /**
+   * Starts a published game (Ship's "Run game"): the program of a PrismatiX
+   * distribution, in its own folder, as a player would. Only for a trusted
+   * project: the game runs the project's screens and scripts.
+   */
+  "ship.runGame": async (params: {path: string; projectRoot: string}) => {
+    const projectRoot = requireAbsolute(params.projectRoot, "projectRoot");
+    const trust = await projectTrustInfo(projectRoot);
+    if (trust.state !== "trusted") throw Object.assign(new Error("A game runs only for a trusted project"), {code: "untrusted"});
+    const player = await publishedPlayer(requireAbsolute(params.path));
+    if (!player) throw Object.assign(new Error("This is not a published game"), {code: "not-a-game"});
+    const invocation = gameInvocation(player, platform());
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(invocation.command, invocation.args, {cwd: invocation.cwd, detached: true, stdio: "ignore", windowsHide: false});
+      child.once("error", reject);
+      child.once("spawn", () => {
+        child.unref();
+        resolve();
+      });
+    });
+    return {program: toPosix(player.program)};
+  },
+
   /** Size, kind, executable and package identity of build output folders. */
   "ship.outputs": async (params: {paths: string[]}) => {
     const unique = [...new Set((params.paths ?? []).map((item) => requireAbsolute(item)))];

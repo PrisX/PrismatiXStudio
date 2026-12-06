@@ -51,6 +51,7 @@ export const ship = defineMessages({
     "pipeline.resources": "{count} 個資源，{size}（壓縮前）",
     "pipeline.openFolder": "開啟資料夾",
     "pipeline.runGame": "執行遊戲",
+    "pipeline.runFailed": "遊戲無法啟動",
     "pipeline.allOutputs": "所有輸出",
 
     "stage.check": "檢查",
@@ -448,6 +449,7 @@ export const ship = defineMessages({
     "pipeline.resources": "{count, one {# resource} other {# resources}}, {size} before compression",
     "pipeline.openFolder": "Open folder",
     "pipeline.runGame": "Run the game",
+    "pipeline.runFailed": "The game couldn't start",
     "pipeline.allOutputs": "All outputs",
 
     "stage.check": "Check",

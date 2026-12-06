@@ -135,6 +135,8 @@ export const shipHost = {
     }
   },
   serveWeb: (directory: string, port?: number) => call<{id: string; url: string}>("ship.serveWeb", {directory, port}),
+  /** Starts a published game (its program, or the distribution folder holding it) as a player would. */
+  runGame: (path: string, projectRoot: string) => call<{program: string}>("ship.runGame", {path, projectRoot}),
   stopServe: (id: string) => call<boolean>("ship.stopServe", {id}),
   servers: () => call<{id: string; url: string; directory: string}[]>("ship.servers").catch(() => []),
 };

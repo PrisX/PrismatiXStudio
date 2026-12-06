@@ -10,6 +10,8 @@ import {common} from "@/lib/i18n/messages/common";
 import type {CliRecord} from "@/lib/host/bridge";
 import {pickFiles, pickFolder} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
+import {shipHost} from "@/lib/ship/host";
+import {showError} from "@/components/studio/error-toast";
 import type {TaskLine, TaskProgress, TaskStatus} from "@/lib/ship/tasks";
 import {revealDiagnostic} from "@/components/shell/ValidationPill";
 import {DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
@@ -236,4 +238,11 @@ export function Facts({rows, className}: {rows: [ReactNode, ReactNode][]; classN
 
 export function shortHash(value: string | undefined, length = 12): string {
   return value ? value.slice(0, length) : "—";
+}
+
+/** Ship's "Run game": the published game starts, as a player would start it ("Open folder" shows it instead). */
+export function runPublishedGame(path: string, failed: string) {
+  const root = useProject.getState().root;
+  if (!root) return;
+  void shipHost.runGame(path, root).catch((error: unknown) => showError(failed, error));
 }

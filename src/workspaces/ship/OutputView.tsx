@@ -9,7 +9,7 @@ import {desktopOutput, useShipOptions} from "@/lib/ship/pipeline";
 import {shipHost, type OutputSummary} from "@/lib/ship/host";
 import {Button} from "@/components/ui/button";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
-import {shortHash, TaskStatusIcon} from "./parts";
+import {runPublishedGame, shortHash, TaskStatusIcon} from "./parts";
 
 const kindIcons: Record<OutputSummary["kind"], LucideIcon> = {
   desktop: AppWindow, web: Globe, android: Smartphone, artifact: Boxes, patch: FileArchive, folder: FolderOutput,
@@ -90,7 +90,7 @@ export function OutputView() {
                     </Button>
                   )}
                   {item.executable && item.kind === "desktop" && (
-                    <Button size="xs" variant="secondary" onClick={() => void shell.open(item.executable!)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>
+                    <Button size="xs" variant="secondary" onClick={() => runPublishedGame(item.executable!, t("pipeline.runFailed"))}><Play className="size-3" /> {t("pipeline.runGame")}</Button>
                   )}
                   {item.packages[0] && <IconButton icon={Smartphone} label={t("output.revealApk")} onClick={() => void shell.reveal(item.packages[0]!)} />}
                   <IconButton icon={FolderOpen} label={t("pipeline.openFolder")} onClick={() => void shell.reveal(item.executable ?? item.path)} />

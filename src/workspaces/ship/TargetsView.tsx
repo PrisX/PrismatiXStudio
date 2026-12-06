@@ -24,7 +24,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {Textarea} from "@/components/ui/textarea";
 import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
-import {DiagnosticList, PathField, ProgressLine, TaskLog, TaskStatusIcon} from "./parts";
+import {DiagnosticList, PathField, ProgressLine, runPublishedGame, TaskLog, TaskStatusIcon} from "./parts";
 import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
 
@@ -318,7 +318,7 @@ function DesktopCard() {
           <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.75} />
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{output}</span>
           <Button size="xs" variant="ghost" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
-          {player && <Button size="xs" variant="ghost" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+          {player && <Button size="xs" variant="ghost" onClick={() => runPublishedGame(player, t("pipeline.runFailed"))}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
         </div>
       )}
     </Card>
@@ -415,7 +415,7 @@ function PackedPlatformRow({item, host}: {item: PackedPlatform; host: boolean}) 
         </Pill>
       )}
       <Button size="xs" variant="ghost" onClick={() => void shell.reveal(archive ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
-      {host && player && <Button size="xs" variant="ghost" onClick={() => void shell.open(player)}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+      {host && player && <Button size="xs" variant="ghost" onClick={() => runPublishedGame(player, t("pipeline.runFailed"))}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
     </li>
   );
 }
