@@ -5,7 +5,6 @@ description = "PrismatiX Studio: visual authoring for PrismatiXEngine"
 authors = ["Owen Liu"]
 license = "MIT"
 repository = "https://github.com/PrisX/PrismatiXStudio"
-homepage = "https://github.com/PrisX/PrismatiXStudio"
 edition = "2021"
 rust-version = "1.80"
 publish = false
