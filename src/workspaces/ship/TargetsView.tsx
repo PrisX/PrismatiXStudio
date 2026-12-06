@@ -11,6 +11,7 @@ import {ship as messages} from "@/lib/i18n/messages/ship";
 import {app, fileUrl, shell} from "@/lib/host/bridge";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {checkPlatforms, checkWebPlayer as checkWebPlayerStatus, type PlatformStatus, type WebPlayerStatus} from "@/lib/ship/target-checks";
+import {chosenPlatforms, platformsSetting, selectedPlatforms, withChosenPlatforms} from "@/lib/ship/platform-choice";
 import {PausedState} from "@/components/studio/paused-state";
 import {grantFileAccess} from "@/lib/host/access";
 import {join, useProject} from "@/lib/project/store";
@@ -177,20 +178,19 @@ function usePlatformTargets(root: string) {
     setStatuses(undefined);
     void check();
     void (async () => {
-      const saved = await readStudioSetting<unknown>("ship.desktopPlatforms");
-      setChosen(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : null);
+      setChosen(chosenPlatforms(await readStudioSetting<unknown>(platformsSetting), root));
       setArchive((await readStudioSetting<boolean>("ship.desktopArchive")) === true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
   const host = statuses?.find((item) => item.host)?.platform ?? null;
-  // This computer's platform is checked until the author picks others.
-  const selected = (chosen ?? (host ? [host] : [])).filter((id) => statuses?.some((item) => item.platform === id) ?? false);
+  // This computer's platform is checked until the author picks others for this project.
+  const selected = selectedPlatforms(chosen, statuses);
   const toggle = (id: string, on: boolean) => {
     const next = on ? [...selected.filter((item) => item !== id), id] : selected.filter((item) => item !== id);
     const ordered = (statuses ?? []).map((item) => item.platform).filter((item) => next.includes(item));
     setChosen(ordered);
-    void writeStudioSetting("ship.desktopPlatforms", ordered);
+    void readStudioSetting<unknown>(platformsSetting).then((saved) => writeStudioSetting(platformsSetting, withChosenPlatforms(saved, root, ordered)));
   };
   const setArchiveSetting = (value: boolean) => {
     setArchive(value);
