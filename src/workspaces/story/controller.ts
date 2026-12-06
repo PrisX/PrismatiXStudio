@@ -2029,11 +2029,38 @@ export function revealLabel(name: string) {
   if (label) revealLine(label.line);
 }
 
+// Blocks or source: each project reopens in the mode it was left in.
+const modeKey = (root: string) => `prismatix.story.mode:${root.replaceAll("\\", "/").toLowerCase()}`;
+
+/** The mode `root` was last left in (blocks when never switched). */
+export function storedMode(root: string | null): "blocks" | "source" {
+  if (!root) return "blocks";
+  try {
+    return localStorage.getItem(modeKey(root)) === "source" ? "source" : "blocks";
+  } catch {
+    return "blocks";
+  }
+}
+
+/** Opens the project in the mode it was left in (StoryWorkspace, once per project). */
+export function restoreMode(root: string | null) {
+  const mode = storedMode(root);
+  if (useEditor.getState().mode !== mode) useEditor.setState({mode, editing: null});
+}
+
 export function setMode(mode: "blocks" | "source") {
   flushEdits();
   closeDraft();
   const state = useEditor.getState();
   if (state.mode === mode) return;
+  const root = useProject.getState().root;
+  if (root) {
+    try {
+      localStorage.setItem(modeKey(root), mode);
+    } catch {
+      // Only a convenience.
+    }
+  }
   if (mode === "source") {
     const focus = blocks()[state.focus];
     const line = focus ? (doc?.facts.lineOf.get(focus.id) ?? 1) : 1;
@@ -2109,6 +2136,22 @@ export function placeOpenedScene(path: string): {focus: number; top: number} | n
   const moved = saved ? (doc.starts[focus] ?? 0) + 1 - saved.line : 0;
   const top = saved ? Math.min(blockOfLine(doc.starts, Math.max(1, saved.top + moved)), doc.model.blocks.length - 1) : 0;
   return {focus, top};
+}
+
+/** Source mode: remembers the cursor's line (Story reopens there, in either mode). */
+export function rememberSourcePlace(path: string, line: number, top: number) {
+  if (!doc || doc.path !== path) return;
+  const index = blockIndexAtLine(line - 1);
+  try {
+    localStorage.setItem(placeKey(path), JSON.stringify({line, top: Math.max(1, top), ...(index >= 0 ? placeAnchor(doc.model.blocks, index) : {})} satisfies SavedPlace));
+  } catch {
+    // Only a convenience.
+  }
+}
+
+/** The line Story last left `path` at (1-based), for source mode. */
+export function storedLine(path: string): number | null {
+  return readStoredPlace(path)?.line ?? null;
 }
 
 /** Remembers the focused line and the first line in view (Story reopens there). */

@@ -23,7 +23,7 @@ import {
 import {useStoryCommands} from "./commands";
 import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
-import {writeWhenOpened} from "./controller";
+import {restoreMode, writeWhenOpened} from "./controller";
 import {Inspector, StagePreview} from "./Inspector";
 import {selectedCommandRows} from "./SaveMacroDialog";
 import {Navigator, scenePath} from "./Navigator";
@@ -172,6 +172,9 @@ export default function StoryWorkspace() {
       .map((file) => ({path: file.path, title: file.path.split("/").slice(-2).join("/")}));
     return {scenes: [...listed, ...others], recent, onOpen: open, onNewScene: () => setNewScene(true)};
   }, [scenes, storyFiles, locale, recent, open]);
+
+  // Each project reopens in the mode (blocks or source) it was left in.
+  useEffect(() => restoreMode(root), [root]);
 
   // Another project opened while this workspace stayed on screen: a scene of the one before is not this project's.
   useEffect(() => {

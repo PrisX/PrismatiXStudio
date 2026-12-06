@@ -18,7 +18,7 @@ import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
-import {doc, registerFlush, useEditor, writeText} from "./controller";
+import {doc, registerFlush, rememberSourcePlace, storedLine, useEditor, writeText} from "./controller";
 import {setSourceSearch} from "./find-state";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
 
@@ -26,6 +26,9 @@ import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language
 // .pxstory, with the project's diagnostics for this file as lint marks.
 
 const external = Annotation.define<boolean>();
+
+/** The last mode-switch or "go to line" request applied: one is applied once, never again by a later editor. */
+let appliedReveal = 0;
 
 /** The file's byte order mark, if it has one (the SDK reads past it; line 1 starts after it). */
 const bomOf = (text: string) => (text.startsWith("﻿") ? "﻿" : "");
@@ -115,6 +118,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
   const view = useRef<EditorView | null>(null);
   const written = useRef(text);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const placeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const diagnostics = useFileDiagnostics(path);
   const reveal = useEditor((state) => state.sourceReveal);
 
@@ -162,6 +166,9 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
             if (update.selectionSet || update.docChanged) {
               const line = update.state.doc.lineAt(update.state.selection.main.head).number;
               useStoryCursor.getState().set(sceneId, sceneId ? line : null);
+              // Story reopens at this line (in either mode).
+              clearTimeout(placeTimer.current);
+              placeTimer.current = setTimeout(() => rememberSourcePlace(path, line, line - 3), 400);
               if (doc) {
                 const index = blockAtLine(doc.starts, line - 1);
                 if (index >= 0 && useEditor.getState().focus !== index) useEditor.setState({focus: index, anchor: index});
@@ -185,6 +192,15 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       }),
     });
     view.current = instance;
+    // Opened without a request for a line (the Studio reopened, another scene): where the author left this one.
+    const pending = useEditor.getState().sourceReveal;
+    if (!pending || pending.nonce === appliedReveal) {
+      const saved = storedLine(path);
+      if (saved !== null) {
+        const line = instance.state.doc.line(Math.max(1, Math.min(saved, instance.state.doc.lines)));
+        instance.dispatch({selection: {anchor: line.from}, effects: EditorView.scrollIntoView(line.from, {y: "center"})});
+      }
+    }
     formatOpen = () => {
       const changed = layOut(instance);
       flush(instance.state.doc.toString());
@@ -197,6 +213,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       openSearchPanel(instance);
     });
     return () => {
+      clearTimeout(placeTimer.current);
       formatOpen = null;
       setStoryTextFocused(path, false);
       unregisterFlush();
@@ -250,7 +267,8 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
 
   useEffect(() => {
     const instance = view.current;
-    if (!instance || !reveal) return;
+    if (!instance || !reveal || reveal.nonce === appliedReveal) return;
+    appliedReveal = reveal.nonce;
     const number = Math.max(1, Math.min(reveal.line, instance.state.doc.lines));
     const line = instance.state.doc.line(number);
     instance.dispatch({selection: {anchor: line.from}, effects: EditorView.scrollIntoView(line.from, {y: "center"})});
