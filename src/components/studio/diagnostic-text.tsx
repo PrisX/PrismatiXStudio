@@ -18,7 +18,7 @@ import {addLicenceFile} from "@/lib/ship/add-licence";
 import {licenceTarget} from "@/lib/ship/licence-files";
 import {screens as screensMessages} from "@/lib/i18n/messages/screens";
 import {useEngineMissing} from "@/lib/engine-missing";
-import {useIds} from "@/lib/ship/ids";
+import {runIdMove} from "./IdMovesDialog";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
 // the Story editor, Screens, Ship's checks): the message says what is wrong,
@@ -108,13 +108,13 @@ export function isIdLineProblem(record: CliRecord): boolean {
   return record.code === "PXSTORY1419";
 }
 
-/** Runs the engine's identity write (`prismatix ids --write`), which moves `[id]` lines into the sidecar, then checks again. */
+/**
+ * Runs the engine's identity write (`prismatix ids --write`), which moves
+ * `[id]` lines into the sidecar, then checks again: how many moved, or the
+ * lines that could not, each with what helps (IdMovesDialog).
+ */
 export async function moveIdLines(): Promise<void> {
-  const result = await useIds.getState().assign();
-  if (result.paused) return;
-  if (!result.ok) throw new Error(result.diagnostics.find((record) => record.severity === "error")?.message ?? translate(common, "diag.moveIdsFailed"));
-  await useProject.getState().validate();
-  toast(translate(common, "diag.idsMoved"));
+  await runIdMove();
 }
 
 /** Saves, brings the Story's save IDs in line with it (as every save does), and checks the project again. */

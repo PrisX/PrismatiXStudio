@@ -25,6 +25,7 @@ import {
   type LayerRole,
 } from "@/lib/screens/layer-roles";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
+import {builtinInputActions} from "@/lib/project-settings/game";
 import {Field, NumberInput, Picker, SwitchInput, TextInput, inputClass} from "@/components/studio/fields";
 import {IconButton, Pill, Section, Segmented, ShortcutKeys} from "@/components/studio/primitives";
 import {Button} from "@/components/ui/button";
@@ -865,7 +866,7 @@ function MediaSection({edit, type, boxes, scene}: {edit: EditApi; type: string; 
         {type !== "TextureButton" && (
           <>
             <Field label={t("media.bindingAction")}>
-              <Picker value={path("bindingAction")} options={[...new Set([...contract.inputActions, "quick-save", "save.open", "backlog", "advance"])].map((id) => ({value: id, label: id}))} allowCustom onCommit={(value) => edit.set("bindingAction", value ?? "")} />
+              <Picker value={path("bindingAction")} options={[...new Set([...contract.inputActions, ...builtinInputActions])].map((id) => ({value: id, label: id}))} allowCustom onCommit={(value) => edit.set("bindingAction", value ?? "")} />
             </Field>
             <Field label={t("media.bindingPrompt")}><TextInput value={path("bindingPrompt")} onCommit={(value) => edit.set("bindingPrompt", value || (type === "WheelBindingButton" ? "Scroll up or down" : undefined))} /></Field>
             <Field label={t("media.unboundText")}><TextInput value={path("unboundText")} onCommit={(value) => edit.set("unboundText", value || undefined)} /></Field>

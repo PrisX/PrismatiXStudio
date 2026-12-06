@@ -13,6 +13,8 @@
 //     and typed macro parameters; where the Player puts characters
 //     (story-stage-placement), the loop points it plays (audio-loop-points)
 //     and the corrected line a hint shows (story-line-hint), all browser-safe;
+//     and the names the stock Player knows without a game declaring them
+//     (player-builtins: input actions and routes; player-actions: UI actions);
 //   - public/rules/: the rule images every Player carries for wipes
 //     (Resources/Rules, CC0), shown as thumbnails in the transition picker.
 //
@@ -68,7 +70,8 @@ const {version} = JSON.parse(readFileSync(path.join(sdkRoot, "package.json"), "u
  * same hash as engineIdentity's), and the compiled-story format it writes.
  */
 const fingerprintFiles = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js", "story-staging.js", "story-music.js",
-  "story-macro-types.js", "story-stage-placement.js", "audio-loop-points.js", "story-line-hint.js", "story-command-schema.js"];
+  "story-macro-types.js", "story-stage-placement.js", "audio-loop-points.js", "story-line-hint.js", "story-command-schema.js",
+  "player-builtins.js", "player-actions.js"];
 function engineOf() {
   const dist = path.join(sdkRoot, "dist", "src");
   const hash = createHash("sha256");
@@ -106,7 +109,7 @@ const generated = {
 /** The modules the Studio vendors; each comes with every file it imports. */
 const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js",
   "story-staging.js", "story-music.js", "story-macro-types.js", "story-stage-placement.js",
-  "audio-loop-points.js", "story-line-hint.js"];
+  "audio-loop-points.js", "story-line-hint.js", "player-builtins.js", "player-actions.js"];
 
 /** The built-in rule images, copied as they are (Resources/Rules in the engine). */
 const rulesSource = path.join(engineRoot, "Resources", "Rules");

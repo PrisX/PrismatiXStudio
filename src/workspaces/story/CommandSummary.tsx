@@ -227,7 +227,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       break;
     case "hide": {
       const image = block.args.find((arg) => arg.name === "image");
-      body = image ? <Chip mono>{decodeValue(image.raw)}</Chip> : <CharacterRef alias={read("character") ?? "all"} />;
+      body = image ? <Chip mono>{decodeValue(image.raw)}</Chip> : <CharacterRef alias={read("character")} />;
       body = <>{body}<TransitionChip style={read("transition")} block={block} /></>;
       break;
     }

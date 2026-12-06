@@ -9,6 +9,8 @@
 // No React or app imports, so node can run it in tests.
 
 import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
+import {builtInPlayerRoutes} from "../story/sdk/player-builtins.js";
+import {playerActions} from "../story/sdk/player-actions.js";
 
 // Player actions ------------------------------------------------------------------
 
@@ -31,11 +33,32 @@ export type NavTarget =
   | {kind: "quit"}
   | {kind: "none"};
 
-/** Routes the stock Player draws itself when the project has no screen for them. */
-export const stockScreens = ["title", "hud", "backlog", "save", "load", "gallery", "settings"] as const;
+/**
+ * Routes the stock Player draws itself when the project has no screen for
+ * them: the SDK's builtInPlayerRoutes but the video (part of the game) and
+ * the Licenses screen (the Player's own, never copied into a project and not
+ * part of the flow).
+ */
+export const stockScreens: readonly string[] = builtInPlayerRoutes.filter((route) => route !== "video" && route !== "licenses");
 
-/** `<route>.open` actions the Player has (otherwise screen.open opens the route). */
-const openActions = new Set(["save", "load", "settings", "backlog", "gallery", "extra", "replay", "music", "flowchart"]);
+/**
+ * `<route>.open` actions the Player has (the SDK's playerActions; otherwise
+ * screen.open opens the route). title.open is its own target; licenses.open
+ * opens the Player's own screen, which the flow does not draw.
+ */
+const openActions = new Set(Object.keys(playerActions).flatMap((id) => {
+  const open = /^([a-z]+)\.open$/u.exec(id);
+  return open && !["title", "screen", "licenses"].includes(open[1]!) ? [open[1]!] : [];
+}));
+
+/**
+ * A button on the title that opens the save screen: the Player opens it only
+ * in a game (engine ed3312ae), so the title (before a game, or after the story
+ * ended and returned there) has nothing to save and the button does nothing.
+ */
+export function isSaveOnTitle(route: string, target: NavTarget): boolean {
+  return route === "title" && target.kind === "screen" && target.route === "save";
+}
 
 /** Routes that are the game itself and can never be a navigation target. */
 export const gameplayRoutes = new Set(["hud", "game", "video"]);
@@ -344,7 +367,7 @@ export interface GameFlow {
   byId: Map<string, FlowNode>;
   /** The start screen's route (entry.ui). */
   startRoute: string;
-  problems: {id: string; node?: string; message: "startMissing" | "splashUnregistered" | "targetMissing"; detail?: string}[];
+  problems: {id: string; node?: string; message: "startMissing" | "splashUnregistered" | "targetMissing" | "saveOnTitle"; detail?: string}[];
 }
 
 export interface FlowInput {
@@ -509,6 +532,11 @@ export function buildGameFlow(input: FlowInput): GameFlow {
     }
   }
 
+  // The save screen opens only in a game (engine ed3312ae): on the title, also after the story ended and returned there, save.open does nothing.
+  const title = screenNodes.get("title");
+  for (const button of title?.screen.buttons ?? [])
+    if (isSaveOnTitle("title", button.target))
+      problems.push({id: `save-on-title:${button.key}`, node: title!.id, message: "saveOnTitle", detail: button.label ?? button.name});
   for (const node of nodes)
     if (node.kind === "splash" && node.route) screenNodes.get(node.route)?.splashOf.push(node.index);
   const known = new Set(input.scenes ?? []);

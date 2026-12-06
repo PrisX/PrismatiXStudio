@@ -469,8 +469,8 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
       const key = route === "title" ? "title" : `screen:${route}`;
       if (route === "video" || routes.includes(route) || (options && (route === "hud" || !options.has(key)))) continue;
       entries.push({
-        id: `stock:${route}`, group: "stock", icon: LayoutTemplate, tint: "var(--cat-system)", label: ts(`stock.${route}`), detail: route,
-        hint: connectHint ?? t("search.stock.hint"), keywords: `${bothLanguages(screens, `stock.${route}`)} stock copy eject 內建 複製`, remember: true,
+        id: `stock:${route}`, group: "stock", icon: LayoutTemplate, tint: "var(--cat-system)", label: ts(`stock.${route}` as "stock.title"), detail: route,
+        hint: connectHint ?? t("search.stock.hint"), keywords: `${bothLanguages(screens, `stock.${route}` as "stock.title")} stock copy eject 內建 複製`, remember: true,
         run: () => {
           const id = screenId(route);
           // A stock screen already on the canvas becomes the copy where it is.

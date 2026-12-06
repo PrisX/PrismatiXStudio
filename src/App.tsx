@@ -44,6 +44,7 @@ import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
 import {EngineMismatchDialog, EngineMissingDialog} from "@/components/shell/EngineSetup";
+import {IdMovesDialog} from "@/components/studio/IdMovesDialog";
 import {checkEngineMatch} from "@/lib/engine-match";
 import {TrustPrompt} from "@/components/shell/TrustPrompt";
 import {RecoveryDialog} from "@/components/shell/RecoveryDialog";
@@ -397,6 +398,7 @@ export default function App() {
       {root && <TrustPrompt />}
       {root && <RecoveryDialog />}
       {root && <EngineMissingDialog />}
+      {root && <IdMovesDialog />}
       <EngineMismatchDialog />
       {root && <ExtensionCatalogSync key={root} />}
       {/* A project's Studio extensions are its code: they load once it may run (lib/project/trust.ts). */}

@@ -2,6 +2,8 @@
 // Contracts/project.schema.json and the Authoring SDK. Kept free of the
 // project store so tests can import it.
 
+import {builtInPlayerRoutes} from "../story/sdk/player-builtins.js";
+
 export const transitionPresets = ["none", "fade", "crossfade", "slide-left", "slide-right"] as const;
 export type TransitionPreset = typeof transitionPresets[number];
 
@@ -23,8 +25,8 @@ export type PresentationTransitions = {
   routeOverrides?: RouteOverride[];
 };
 
-/** Routes the stock Player always has; every uiEntryPoints key adds one. */
-export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video", "licenses"] as const;
+/** Routes the stock Player always has (the SDK's builtInPlayerRoutes); every uiEntryPoints key adds one. */
+export const stockRoutes: readonly string[] = builtInPlayerRoutes;
 
 export function playerRoutes(uiEntryPoints: Record<string, unknown> | undefined): string[] {
   return [...new Set<string>([...stockRoutes, ...Object.keys(uiEntryPoints ?? {})])];

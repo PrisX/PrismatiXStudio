@@ -89,7 +89,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
             <section className="space-y-2">
               <h3 className="text-sm font-medium text-muted-foreground">{t("new.stock")}</h3>
               <div className="grid grid-cols-4 gap-2">
-                {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}`), stock))}
+                {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}` as "stock.title"), stock))}
               </div>
               <p className="text-xs leading-relaxed text-faint-foreground">{t("new.stockHint")}</p>
             </section>

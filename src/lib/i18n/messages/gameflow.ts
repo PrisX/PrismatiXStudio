@@ -146,6 +146,7 @@ export const gameflowMessages = defineMessages({
     "problem.startMissing": "起始畫面「{detail}」沒有註冊",
     "problem.splashUnregistered": "開場畫面 {detail} 沒有註冊為路由",
     "problem.targetMissing": "「{detail}」不存在",
+    "problem.saveOnTitle": "「{detail}」在標題畫面沒有作用：那時沒有遊戲可存",
 
     "menu.open": "打開",
     "menu.preview": "預覽這個畫面",
@@ -204,6 +205,7 @@ export const gameflowMessages = defineMessages({
     "toast.readOnly": "這個畫面是程式版面，先改成可拖曳編輯才能改按鈕",
     "toast.animatedScreen": "這個畫面用 TSX 動畫寫法，已在「介面」開啟；轉換前請先看說明。",
     "toast.cannotTarget": "這裡不能前往那個節點",
+    "toast.noSaveOnTitle": "標題畫面沒有遊戲可存，不能前往存檔",
     "toast.converted": "已改成可拖曳編輯，按鈕現在可以修改",
     "toast.copied": "已複製 {text}",
 
@@ -378,6 +380,7 @@ export const gameflowMessages = defineMessages({
     "problem.startMissing": "The start screen \"{detail}\" is not registered",
     "problem.splashUnregistered": "Startup screen {detail} is not a registered route",
     "problem.targetMissing": "\"{detail}\" does not exist",
+    "problem.saveOnTitle": "\"{detail}\" does nothing on the title: there is no game to save",
 
     "menu.open": "Open",
     "menu.preview": "Preview this screen",
@@ -436,6 +439,7 @@ export const gameflowMessages = defineMessages({
     "toast.readOnly": "This screen is a code layout; make it editable to change its buttons",
     "toast.animatedScreen": "This screen uses TSX animation; opened it in Screens so you can review the conversion first.",
     "toast.cannotTarget": "That node cannot be a destination here",
+    "toast.noSaveOnTitle": "The title has no game to save, so it cannot go to saving",
     "toast.converted": "Now editable; its buttons can be changed",
     "toast.copied": "Copied {text}",
 

@@ -1,6 +1,7 @@
 import {join} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {manifestDefaults} from "./manifest";
+import {builtInInputActions} from "../story/sdk/player-builtins.js";
 
 // The game catalog (Content/game.pxgame): variables, gallery, unlockables and
 // input actions. Shapes follow Contracts/game.schema.json; unknown keys stay.
@@ -184,9 +185,5 @@ export function inputBindingsAsActions(catalog: GameCatalog): GameCatalog | null
   return next;
 }
 
-/** Input actions the engine registers on its own (authoring-sdk project.ts). */
-export const builtinInputActions = [
-  "advance", "backlog", "toggle-auto", "toggle-skip", "toggle-ui", "quick-save", "quick-load", "save.open", "rollback",
-  "pause", "menu", "accept", "cancel", "focus-next", "focus-previous", "navigate-up", "navigate-down", "navigate-left",
-  "navigate-right",
-];
+/** Input actions the Player binds on its own: the SDK's builtInInputActions (player-builtins). */
+export const builtinInputActions: readonly string[] = builtInInputActions;

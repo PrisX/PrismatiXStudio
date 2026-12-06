@@ -193,7 +193,8 @@ export const commandSpecs: CommandSpec[] = [
     {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true},
   ]},
   {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
-    {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
+    // [hide yuki]: the character by place only (engine 21853683); `character=` is not read.
+    {name: "character", kind: {type: "character", allowAll: true}, positional: 0, positionalOnly: true},
     ...transitionParams().map((param) => (param.name === "duration" ? {...param, positional: 1} : param)),
     {name: "image", kind: {type: "imageLayer", allowAll: true}, advanced: true},
   ]},

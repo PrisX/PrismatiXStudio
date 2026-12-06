@@ -93,6 +93,17 @@ test("[show] reads its nine positions in either order with the expression, and w
   assert.equal(readParam(command("[move kei far-right duration=1s]"), "position"), "far-right");
 });
 
+test("[hide] takes the character by place only: character= is not read, and writing one puts it first", () => {
+  assert.equal(readParam(command("[hide kei 800ms transition=fade]"), "character"), "kei");
+  assert.equal(readParam(command("[hide kei 800ms]"), "duration"), "800ms");
+  assert.equal(readParam(command("[hide character=kei]"), "character"), undefined);
+  assert.deepEqual(unknownArgs(command("[hide character=kei]")).map((arg) => arg.name), ["character"]);
+  assert.equal(write("[hide transition=fade]", "character", "kei"), "[hide kei transition=fade]");
+  // The stage does not take a named character off.
+  const shown = simulateStage(parseStoryText(["[show kei]", "[hide character=kei]", ""].join("\n")).blocks, 1);
+  assert.deepEqual(shown.characters.map((item) => item.alias), ["kei"]);
+});
+
 test("[transition] takes its style and time in either order", () => {
   assert.equal(readParam(command("[transition 1s fade]"), "style"), "fade");
   assert.equal(readParam(command("[transition 1s fade]"), "duration"), "1s");

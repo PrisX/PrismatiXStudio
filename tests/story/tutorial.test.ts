@@ -83,8 +83,9 @@ test("[move]: a cast member and where it goes", () => {
 });
 
 test("[hide]: a cast member or all", () => {
-  accepts(checks.hide, ["[hide shirone]", "[hide 小春]", "[hide all]", "[hide character=koharu]"]);
-  rejects(checks.hide, ["[hide]", "[hide nobody]", "hide all", "[hide all"]);
+  accepts(checks.hide, ["[hide shirone]", "[hide 小春]", "[hide all]"]);
+  // By place only (engine 21853683): the engine reads no character= on [hide].
+  rejects(checks.hide, ["[hide]", "[hide nobody]", "hide all", "[hide all", "[hide character=koharu]"]);
 });
 
 const choice = ["[choice]", "- 去公園 -> park", "- 回家 -> home", "[endchoice]"].join("\n");

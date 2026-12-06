@@ -61,7 +61,13 @@ interface IdsState {
   review(): Promise<void>;
   /** `paused`: the project is not trusted; nothing ran and one calm line said so (no error to show). */
   write(acceptRemovals: boolean): Promise<{ok: boolean; backup?: string; diagnostics: CliRecord[]; paused?: boolean}>;
-  assign(): Promise<{ok: boolean; diagnostics: CliRecord[]; paused?: boolean}>;
+  /**
+   * `ids --write`: moves `[id]` lines into the save ID files (and gives a
+   * Story without one its file). `replace`: an `[id]` wins over the save
+   * position its line already has (`--replace-ids`). `code` and `value` are
+   * the engine's exit code and JSON (lib/ship/id-moves.ts reads them).
+   */
+  assign(options?: {replace?: boolean}): Promise<{ok: boolean; diagnostics: CliRecord[]; paused?: boolean; code?: number | null; value?: unknown}>;
 }
 
 const changeCodes = new Set(["PXSTORY1405", "PXSTORY1408", "PXSTORY1409", "PXSTORY1418"]);
@@ -157,20 +163,20 @@ export const useIds = create<IdsState>((set, get) => ({
     }
   },
 
-  async assign() {
+  async assign(options = {}) {
     const root = useProject.getState().root;
     if (!root) return {ok: false, diagnostics: []};
     if (!requireTrust()) return {ok: false, diagnostics: [], paused: true};
     await useProject.getState().saveAll();
     set({busy: "assign"});
     try {
-      const result = await execJson(["ids", root, "--write", "--json"], root);
+      const result = await execJson(["ids", root, "--write", ...(options.replace ? ["--replace-ids"] : []), "--json"], root);
       set({busy: null});
       if (result.code === 0) {
         await useProject.getState().refreshFiles();
         await get().check();
       }
-      return {ok: result.code === 0, diagnostics: result.diagnostics};
+      return {ok: result.code === 0, diagnostics: result.diagnostics, code: result.code, value: result.value};
     } catch (error) {
       set({busy: null});
       return {ok: false, diagnostics: [{severity: "error", code: "PXSTUDIO", message: (error as Error).message}]};

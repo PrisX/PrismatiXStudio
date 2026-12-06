@@ -1,7 +1,7 @@
 import {toast} from "sonner";
 import {useProject} from "@/lib/project/store";
 import {
-  gameplayRoutes, parseTargetKey, stockScreens, targetKey, type FlowNode, type GameFlow, type NavTarget,
+  gameplayRoutes, isSaveOnTitle, parseTargetKey, stockScreens, targetKey, type FlowNode, type GameFlow, type NavTarget,
 } from "@/lib/gameflow/model";
 import {
   retargetButton, setAfterStoryEnd, setInputRoute, setMenuRoute, setRightClick, targetText, tr,
@@ -64,7 +64,8 @@ export function targetOptions(row: RowKind, scenes: readonly string[]): TargetOp
   switch (row.kind) {
     case "button":
       return [
-        ...screens(["title"]),
+        // The title has no game to save (engine ed3312ae): its buttons are not offered the save screen.
+        ...screens(row.route === "title" ? ["title", "save"] : ["title"]),
         {key: "title", label: tr("target.title"), group: "screens"},
         {key: "story", label: tr("target.story"), group: "game"},
         ...scenes.map((scene): TargetOption => ({key: `story:${scene}`, label: tr("target.storyScene", {scene}), group: "game"})),
@@ -117,6 +118,10 @@ export async function setRowTarget(row: RowKind, key: string): Promise<boolean> 
       }
       const target = parseTargetKey(key);
       if (!target || targetKey(target) === targetKey(row.current)) return false;
+      if (isSaveOnTitle(row.route, target)) {
+        toast(tr("toast.noSaveOnTitle"));
+        return false;
+      }
       return retargetButton(row.route, row.key, row.name, target);
     }
     case "after": {
@@ -155,6 +160,10 @@ export function connectRowTo(flow: GameFlow, source: string, handle: string, nod
     return Promise.resolve(false);
   }
   const key = targetKey(target);
+  if (row.kind === "button" && isSaveOnTitle(row.route, target)) {
+    toast(tr("toast.noSaveOnTitle"));
+    return Promise.resolve(false);
+  }
   const allowed = targetOptions(row, target.kind === "story" && target.scene ? [target.scene] : []).some((option) => option.key === key);
   if (!allowed) {
     toast(tr("toast.cannotTarget"));

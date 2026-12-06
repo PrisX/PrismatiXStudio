@@ -91,6 +91,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1285: "transition.unknownHint", PXSTORY1286: "transition.argumentForHint", PXSTORY1287: "transition.needsRuleHint",
   PXSTORY1148: "music.tracksHint", PXSTORY1143: "music.loopPointsHint", PXSTORY1263: "arrange.modeHint", PXSTORY1235: "show.zRangeHint",
   PXSTORY1419: "ids.inStoryHint", PXBUILD1112: "titleBgm.notListHint",
+  PXSTORY1422: "ids.takenHintAny", PXSTORY1423: "ids.nameTakenHint", PXSTORY1424: "ids.unplacedHintAny", PXSTORY1245: "hide.imageOnlyHint",
   PXSTORY1195: "macro.callHint", PXSTORY1198: "macro.wrongTypeHint", PXSTORY1192: "macro.paramTypeHint",
 };
 
@@ -286,6 +287,8 @@ const commandLabel = (name: string) => (`c.${name}` in storyMessages.zh ? transl
 const paramLabel = (name: string) => (`p.${name}` in storyMessages.zh ? translate(storyMessages, locale(), `p.${name}` as never) : name);
 
 rule(["PXSTORY1017"],
+  // [hide character=yuki] (engine 21853683): the character goes by place; the hint is the line written so (the fix writes it).
+  shape(/^Unknown hide argument: character$/u, () => ["hide.byPlace"], [[/^\[hide [^\]]+\]$/u, () => ["hide.byPlaceHint"]]]),
   shape(/^Unknown speaker option: (.+)$/u, (m) => ["argument.unknownSpeaker", {name: m[1]!}]),
   shape(/^Unknown (\S+) argument: (.+)$/u, (m) => ["argument.unknown", {command: commandLabel(m[1]!), name: m[2]!}], [
     [/^Did you mean (.+)=\?$/u, (m) => ["argument.didYouMean", {suggestion: paramLabel(m[1]!)}]],
@@ -406,6 +409,21 @@ rule(["PXSTORY1416"], (record, message) => {
 // An [id] line (engine ed4b6373): a line's save identity is kept in the .pxids.json file; `ids --write` moves it there.
 rule(["PXSTORY1419"], (_record, message) => (message.startsWith("[id] lines are not Story")
   ? {message: ["ids.inStory"], hint: ["ids.inStoryHint"]} : null));
+// Moving [id] lines into the save ID file (engine fdad6bc3, ids --write): what stops a line moving.
+rule(["PXSTORY1422"], (_record, message) => {
+  const match = /^Line \d+: \[id ([^\]]+)\] names line (\d+), which the identity file already knows as \S+$/u.exec(message);
+  return match ? {message: ["ids.taken", {target: match[2]!}], hint: ["ids.takenHint", {name: match[1]!}]} : null;
+});
+rule(["PXSTORY1423"], shape(/^Line \d+: the identity file already gives (\S+) to operation \d+$/u,
+  (m) => ["ids.nameTaken", {name: m[1]!}], [[/^Each name is one line's\./u, () => ["ids.nameTakenHint"]]]));
+rule(["PXSTORY1424"], shape(/^The line \[id ([^\]]+)\] names cannot be found in the identity file$/u,
+  (m) => ["ids.unplaced", {name: m[1]!}], [
+    [/ line (\d+) stops it being brought in line: /u, (m) => ["ids.unplacedHint", {line: m[1]!}]],
+    [/^The identity file is behind the Story/u, () => ["ids.unplacedHintAny"]],
+  ]));
+// [hide yuki image=cg1], [hide image=cg1 transition=fade] (engine 21853683): a layer's hide takes only a time.
+rule(["PXSTORY1245"], shape(/^hide image= takes only a duration; hide characters in a separate \[hide\]$/u,
+  () => ["hide.imageOnly"], [], () => ["hide.imageOnlyHint"]));
 // player.titleBgm written as one path: the list of rules is the only form (the Player › Title music group writes it).
 rule(["PXBUILD1112"], (_record, message) => (message.startsWith("player.titleBgm is a list of rules")
   ? {message: ["titleBgm.notList"], hint: ["titleBgm.notListHint"]} : null));

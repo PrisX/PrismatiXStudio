@@ -313,7 +313,8 @@ export const checks = {
   /** `[hide alias]` or `[hide all]`. */
   hide: ((now, before) => fresh(now, before, (block) => {
     if (!command(block, "hide")) return false;
-    const target = named(block, "character") ?? positionals(block)[0];
+    // The character by place only: the engine reads no `character=` on [hide].
+    const target = positionals(block)[0];
     return target?.toLowerCase() === "all" || findCharacter(now, target) !== undefined || (now.characters.length === 0 && !!target);
   }).length > 0) as Check,
 

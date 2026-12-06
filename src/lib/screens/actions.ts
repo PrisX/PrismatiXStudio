@@ -4,6 +4,7 @@
 // `action={actions.save.slot("$key")}` rather than a spelled-out id.
 
 import type {JsonValue} from "./model.ts";
+import {playerActions} from "../story/sdk/player-actions.js";
 
 export interface UiActionValue {
   id: string;
@@ -121,9 +122,10 @@ export function actionBuilder(action: UiActionValue): string | null {
   }
 }
 
-// The stock Player's actions (authoring-sdk/src/player-actions.ts). The
-// bridge returns the SDK's own table (screens.contract); this copy is the
-// fallback while it loads and drives the picker's grouping.
+// The stock Player's actions: the SDK's playerActions (player-actions), as
+// copied by scripts/sync-sdk-schema.mjs. The bridge returns the SDK's own
+// table (screens.contract); this copy is the fallback while it loads and
+// drives the picker's grouping.
 export type ArgumentType = "integer" | "boolean" | "string";
 export interface PlayerActionSpec {
   argument?: {key: string; type: ArgumentType};
@@ -131,43 +133,7 @@ export interface PlayerActionSpec {
   owner?: "ui";
 }
 
-export const fallbackPlayerActions: Record<string, PlayerActionSpec> = {
-  "game.start": {category: "Game"}, "game.continue": {category: "Game"}, "app.quit": {category: "Game"},
-  "hud.hide": {category: "Game"}, "input.accept": {category: "Game"}, "input.cancel": {category: "Game"}, "mode.auto": {category: "Game"}, "mode.skip": {category: "Game"},
-  "choice.select": {argument: {key: "index", type: "integer"}, category: "Game"},
-  "choice.previous": {category: "Game"}, "choice.next": {category: "Game"}, "voice.replay": {category: "Game"},
-  "backlog.voice": {argument: {key: "index", type: "integer"}, category: "Backlog"},
-  "backlog.rollback": {argument: {key: "index", type: "integer"}, category: "Backlog"},
-  "backlog.scroll": {argument: {key: "argument", type: "string"}, category: "Backlog", owner: "ui"},
-  "hud.toolbar.pin": {category: "Game", owner: "ui"},
-  "screen.open": {argument: {key: "argument", type: "string"}, category: "Navigation"},
-  "title.open": {category: "Navigation"}, "save.open": {category: "Navigation"}, "load.open": {category: "Navigation"},
-  "settings.open": {category: "Navigation"}, "licenses.open": {category: "Navigation"}, "backlog.open": {category: "Navigation"}, "gallery.open": {category: "Navigation"},
-  "extra.open": {category: "Navigation"}, "replay.open": {category: "Navigation"}, "music.open": {category: "Navigation"},
-  "flowchart.open": {category: "Navigation"}, "overlay.close": {category: "Navigation"},
-  "dialog.accept": {category: "Confirmation"}, "dialog.cancel": {category: "Confirmation"}, "dialog.toggleSkip": {category: "Confirmation"},
-  "save.slot": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "load.slot": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "saveLoad.page": {argument: {key: "argument", type: "string"}, category: "Save"},
-  "save.quick": {category: "Save"}, "load.quick": {category: "Save"},
-  "save.delete": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "save.copy": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "save.move": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "save.comment": {argument: {key: "slot", type: "integer"}, category: "Save"},
-  "saveLoad.pending.cancel": {category: "Save"}, "saveLoad.comment.accept": {category: "Save"}, "saveLoad.comment.cancel": {category: "Save"},
-  "set.master.value": {argument: {key: "value", type: "integer"}, category: "Settings"},
-  "set.bgm.value": {argument: {key: "value", type: "integer"}, category: "Settings"},
-  "set.se.value": {argument: {key: "value", type: "integer"}, category: "Settings"},
-  "set.voice.value": {argument: {key: "value", type: "integer"}, category: "Settings"},
-  "set.speed.value": {argument: {key: "value", type: "integer"}, category: "Settings"},
-  "set.mute.master": {category: "Settings"}, "set.mute.bgm": {category: "Settings"}, "set.mute.se": {category: "Settings"}, "set.mute.voice": {category: "Settings"},
-  "set.fullscreen.toggle": {category: "Settings"},
-  "set.language.value": {argument: {key: "locale", type: "string"}, category: "Settings"},
-  "settings.reset": {category: "Settings"},
-  "option.set": {argument: {key: "argument", type: "string"}, category: "Settings"},
-  "cg.view": {argument: {key: "resource", type: "string"}, category: "Gallery"},
-  "replay.launch": {argument: {key: "argument", type: "string"}, category: "Replay"},
-};
+export const fallbackPlayerActions: Record<string, PlayerActionSpec> = playerActions;
 
 /** The typed argument of an action the Player declares, if it takes one. */
 export function actionArgument(table: Record<string, PlayerActionSpec>, id: string) {

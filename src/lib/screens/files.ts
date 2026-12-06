@@ -5,6 +5,7 @@
 import type {FileEntry} from "@/lib/host/bridge";
 import type {ProjectManifest} from "@/lib/project/types";
 import {generatedPrefix} from "./model.ts";
+import {builtInPlayerRoutes} from "../story/sdk/player-builtins.js";
 
 export type ScreenStatus =
   /** Content/UI/X.studio.json + generated X.tsx: edited in the Studio. */
@@ -37,8 +38,9 @@ export interface ScreenEntry {
   label: string;
 }
 
-export const stockRoutes = ["title", "hud", "backlog", "save", "load", "gallery", "settings", "video", "licenses"] as const;
-export type StockRoute = (typeof stockRoutes)[number];
+/** The routes the stock Player registers whatever a project declares (the SDK's builtInPlayerRoutes). */
+export const stockRoutes: readonly string[] = builtInPlayerRoutes;
+export type StockRoute = string;
 /** The built-in screens `prismatix eject ui` copies into a project (the Licenses screen is the Player's own and is not copied). */
 export const ejectableStockRoutes: readonly StockRoute[] = stockRoutes.filter((route) => route !== "licenses");
 

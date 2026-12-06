@@ -12,7 +12,8 @@ import path from "node:path";
 
 /** The SDK modules whose built text is the fingerprint (the ones the Studio copies, and the command schema). */
 export const fingerprintFiles = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js", "story-staging.js", "story-music.js",
-  "story-macro-types.js", "story-stage-placement.js", "audio-loop-points.js", "story-line-hint.js", "story-command-schema.js"];
+  "story-macro-types.js", "story-stage-placement.js", "audio-loop-points.js", "story-line-hint.js", "story-command-schema.js",
+  "player-builtins.js", "player-actions.js"];
 
 export interface EngineIdentity {
   /** The engine folder (a checkout, or the Studio's bundled engine). */
