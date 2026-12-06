@@ -104,9 +104,15 @@ export const shipHost = {
       return found;
     }
   },
-  async userData(gameId: string): Promise<UserData> {
+  /**
+   * The game's per-user folder and saves. `dev`: the folder of the game the
+   * Studio's Play runs (`run --dev`: "Game <sha256(gameId)> Dev"), apart from
+   * the released game's (bridge/methods-ship.ts userDataDirectory).
+   */
+  async userData(gameId: string, options: {dev?: boolean} = {}): Promise<UserData> {
+    const dev = options.dev === true;
     try {
-      return await call<UserData>("ship.userData", {gameId});
+      return await call<UserData>("ship.userData", {gameId, dev});
     } catch (error) {
       if (!missingMethod(error)) throw error;
       // Same rule as the Player (SDL_GetPrefPath), computed here.
@@ -116,7 +122,7 @@ export const shipHost = {
       const home = info.home.replaceAll("\\", "/");
       const base = info.platform === "win32" ? `${home}/AppData/Roaming/PrismatiXEngine`
         : info.platform === "darwin" ? `${home}/Library/Application Support/PrismatiXEngine` : `${home}/.local/share/PrismatiXEngine`;
-      const directory = `${base}/Game ${hex}`;
+      const directory = `${base}/Game ${hex}${dev ? " Dev" : ""}`;
       const saveDirectory = `${directory}/Save`;
       const entries = await fs.list(saveDirectory).catch(() => []);
       return {

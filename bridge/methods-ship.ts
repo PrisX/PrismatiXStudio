@@ -176,8 +176,12 @@ function webServer(directory: string): Server {
 }
 
 // The packaged Player's per-user folder (SDL_GetPrefPath("PrismatiXEngine", "Game <sha256(gameId)>")).
-function userDataDirectory(gameId: string): string {
-  const leaf = `Game ${createHash("sha256").update(gameId).digest("hex")}`;
+// `dev`: the game `prismatix run --dev` plays (the Studio's Play) keeps its own,
+// "Game <sha256(gameId)> Dev" beside it; `run --dev --pack-media`, a plain
+// `run` and a released game use the shipped one (the engine's docs/shipping.md,
+// "Packaged Player user data"). PRISMATIX_PLAYER_DATA_ROOT is the parent of both.
+export function userDataDirectory(gameId: string, dev = false): string {
+  const leaf = `Game ${createHash("sha256").update(gameId).digest("hex")}${dev ? " Dev" : ""}`;
   if (process.env.PRISMATIX_PLAYER_DATA_ROOT) return path.join(process.env.PRISMATIX_PLAYER_DATA_ROOT, leaf);
   if (isWindows) return path.join(process.env.APPDATA ?? path.join(homedir(), "AppData", "Roaming"), "PrismatiXEngine", leaf);
   if (platform() === "darwin") return path.join(homedir(), "Library", "Application Support", "PrismatiXEngine", leaf);
@@ -324,9 +328,10 @@ export const methods: Record<string, Handler> = {
     return found;
   },
 
-  "ship.userData": async (params: {gameId: string}) => {
+  /** The game's per-user folder and its saves: the released game's, or with `dev` the Studio's playtests'. */
+  "ship.userData": async (params: {gameId: string; dev?: boolean}) => {
     if (typeof params.gameId !== "string" || !params.gameId) throw new Error("gameId is required");
-    const directory = userDataDirectory(params.gameId);
+    const directory = userDataDirectory(params.gameId, params.dev === true);
     const saveDirectory = path.join(directory, "Save");
     const entries = await readdir(saveDirectory, {withFileTypes: true}).catch(() => []);
     const saves = await Promise.all(entries.filter((entry) => entry.isFile()).map(async (entry) => {

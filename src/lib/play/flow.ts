@@ -70,7 +70,11 @@ export function playerStarted(line: string): boolean {
   }
 }
 
-/** A run that failed because another run (or an interrupted one) still holds the game's output. */
+/**
+ * A run that failed because another run still holds the game's output
+ * ("Output is locked by another publication (process N[ on host]): <output>";
+ * the engine takes over a lock whose process is gone, so it is a live run).
+ */
 export function outputLocked(entry: {code?: string; message: string; details?: string; detail?: string}): boolean {
   return entry.code === "PXCLI1301" && /\bOutput is locked\b/u.test([entry.message, entry.details ?? "", entry.detail ?? ""].join("\n"));
 }

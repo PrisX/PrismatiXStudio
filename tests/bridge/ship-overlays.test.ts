@@ -10,7 +10,7 @@ import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {after, test} from "node:test";
-import {distributionDataRoot, installedOverlays} from "../../bridge/methods-ship.ts";
+import {distributionDataRoot, installedOverlays, methods as shipMethods, userDataDirectory} from "../../bridge/methods-ship.ts";
 
 const scratch = mkdtempSync(path.join(tmpdir(), "px-overlays-"));
 const previousDataRoot = process.env.PRISMATIX_PLAYER_DATA_ROOT;
@@ -71,4 +71,22 @@ test("no packs enabled, no updates folder, or no distribution at all", async () 
   const none = await installedOverlays(path.join(scratch, "missing"), "x");
   assert.equal(none.dataRoot, null);
   assert.deepEqual(none.files, []);
+});
+
+test("the Studio's playtests keep their saves apart: Game <sha256(gameId)> Dev beside the released game's folder", async () => {
+  // The engine's rule (docs/shipping.md "Packaged Player user data"): run --dev uses "… Dev"; a packed game, plain run
+  // and run --dev --pack-media the shipped folder; PRISMATIX_PLAYER_DATA_ROOT is the parent of both.
+  const hash = createHash("sha256").update("rain-after").digest("hex");
+  const parent = path.join(scratch, "userdata");
+  assert.equal(userDataDirectory("rain-after"), path.join(parent, `Game ${hash}`));
+  assert.equal(userDataDirectory("rain-after", true), path.join(parent, `Game ${hash} Dev`));
+  mkdirSync(path.join(parent, `Game ${hash} Dev`, "Save"), {recursive: true});
+  writeFileSync(path.join(parent, `Game ${hash} Dev`, "Save", "save_1.pxsav"), "x");
+  const userData = shipMethods["ship.userData"] as (params: {gameId: string; dev?: boolean}) => Promise<{directory: string; saves: {name: string}[]}>;
+  const dev = await userData({gameId: "rain-after", dev: true});
+  assert.match(dev.directory, / Dev$/u);
+  assert.deepEqual(dev.saves.map((item) => item.name), ["save_1.pxsav"]);
+  const shipped = await userData({gameId: "rain-after"});
+  assert.doesNotMatch(shipped.directory, / Dev$/u);
+  assert.deepEqual(shipped.saves, []);
 });

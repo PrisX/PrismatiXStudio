@@ -10,7 +10,8 @@ import {basename, join, useProject} from "@/lib/project/store";
 import {execJson, formatBytes} from "@/lib/ship/tasks";
 import {shipHost, type OutputSummary, type UserData} from "@/lib/ship/host";
 import {Button} from "@/components/ui/button";
-import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
+import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
+import {InfoTip} from "@/components/studio/info-tip";
 import {Picker} from "@/components/studio/fields";
 import {DiagnosticList, Facts, PathField, shortHash} from "@/workspaces/ship/parts";
 import {useNav} from "@/lib/nav";
@@ -45,26 +46,46 @@ function formatTimestamp(value: Json | undefined): string {
   return typeof value === "string" ? value : "—";
 }
 
+/**
+ * Whose saves the list shows: the playtests' (the Studio's Play runs
+ * `prismatix run --dev`, which keeps saves, settings and progress in
+ * "Game <id> Dev"), or the released game's (a packed build, `run` without
+ * --dev, `run --dev --pack-media`). The engine keeps the two apart.
+ */
+type SaveKind = "dev" | "shipped";
+
 export function SavesView() {
   const t = useT(messages);
   const root = useProject((state) => state.root)!;
   const manifest = useProject((state) => state.manifest);
+  const [kind, setKind] = useState<SaveKind>("dev");
   const [userData, setUserData] = useState<UserData | null>(null);
   const [outputs, setOutputs] = useState<OutputSummary[]>([]);
   const [save, setSave] = useState<string>("");
   const [pkg, setPkg] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{value: Json | null; diagnostics: CliRecord[]} | null>(null);
+  // The package a playtest save belongs to: the one the last Play ran (run --dev keeps it in .prismatix/run).
+  const playtestPackage = join(root, ".prismatix/run");
 
   const refresh = useCallback(async () => {
-    if (manifest?.id) setUserData(await shipHost.userData(manifest.id).catch(() => null));
+    if (manifest?.id) setUserData(await shipHost.userData(manifest.id, {dev: kind === "dev"}).catch(() => null));
     const found = (await shipHost.outputsIn(join(root, "dist")).catch(() => [])).filter((item) => item.kind === "desktop");
     setOutputs(found);
-    setPkg((current) => current || found.find((item) => item.name === manifest?.id)?.path || found[0]?.path || "");
-  }, [manifest?.id, root]);
+    setPkg((current) => current || (kind === "dev" ? playtestPackage : found.find((item) => item.name === manifest?.id)?.path || found[0]?.path || ""));
+  }, [kind, manifest?.id, root, playtestPackage]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const switchKind = (next: SaveKind) => {
+    if (next === kind) return;
+    setKind(next);
+    setUserData(null);
+    setSave("");
+    setResult(null);
+    setPkg("");
+  };
 
   const inspect = async (path = save) => {
     if (!path) return;
@@ -72,7 +93,8 @@ export function SavesView() {
     setBusy(true);
     setResult(null);
     try {
-      const args = ["inspect-save", path, ...(pkg ? ["--package", join(pkg, "Package/manifest.json")] : []), "--json"];
+      // A distribution folder, its Package folder or a manifest: the CLI finds the manifest (Windows keeps it under Engine/).
+      const args = ["inspect-save", path, ...(pkg ? ["--package", pkg] : []), "--json"];
       const outcome = await execJson(args, root, 60_000);
       setResult({value: outcome.code === 0 ? (outcome.value as Json) : null, diagnostics: outcome.diagnostics});
     } catch (error) {
@@ -92,9 +114,18 @@ export function SavesView() {
           <IconButton icon={RefreshCw} label={t("saves.refresh")} onClick={() => void refresh()} />
           {userData?.exists && <IconButton icon={FolderOpen} label={t("saves.reveal")} onClick={() => void shell.reveal(userData.saveDirectory)} />}
         </PanelHeader>
+        <div className="hairline-b flex items-center gap-1.5 px-2.5 py-2">
+          <Segmented<SaveKind>
+            size="xs"
+            value={kind}
+            onChange={switchKind}
+            options={[{value: "dev", label: t("saves.kind.dev")}, {value: "shipped", label: t("saves.kind.shipped")}]}
+          />
+          <InfoTip label={t("saves.kind.what")}>{t(kind === "dev" ? "saves.where.dev" : "saves.where.shipped")}</InfoTip>
+        </div>
         <PanelBody className="p-1.5">
           {saves.length === 0 ? (
-            <EmptyState icon={Save} title={t("saves.none.title")} description={t("saves.none.description")} />
+            <EmptyState icon={Save} title={t("saves.none.title")} description={t(kind === "dev" ? "saves.none.dev" : "saves.none.description")} />
           ) : [...saves].sort((a, b) => b.mtime - a.mtime).map((item) => {
             const isSave = item.name.endsWith(".pxsav");
             return (
@@ -118,7 +149,6 @@ export function SavesView() {
               <FileSearch className="size-3" /> {t("saves.choose")}
             </Button>
           </div>
-          <p className="px-2 pt-1 text-xs leading-relaxed text-faint-foreground">{t("saves.where")}</p>
         </PanelBody>
       </Panel>
 
@@ -132,7 +162,9 @@ export function SavesView() {
                 className="flex-1"
                 value={pkg}
                 allowCustom
-                options={outputs.map((item) => ({value: item.path, label: item.name, detail: shortHash(item.manifest?.packageFingerprint, 8)}))}
+                options={kind === "dev"
+                  ? [{value: playtestPackage, label: t("saves.playtestPackage")}]
+                  : outputs.map((item) => ({value: item.path, label: item.name, detail: shortHash(item.manifest?.packageFingerprint, 8)}))}
                 onCommit={(value) => setPkg(value ?? "")}
                 placeholder={t("saves.packagePlaceholder")}
               />
@@ -145,7 +177,7 @@ export function SavesView() {
             <span className="text-sm text-muted-foreground">{t("saves.file")}</span>
             <PathField mode="file" value={save} onChange={setSave} extensions={["pxsav"]} placeholder="…/Save/save_1.pxsav" />
           </div>
-          {outputs.length === 0 && (
+          {kind === "shipped" && outputs.length === 0 && (
             <p className="text-xs text-faint-foreground">
               {t("saves.noPackage")}{" "}
               <button type="button" className="text-foreground underline underline-offset-2 hover:text-foreground/80" onClick={() => useNav.getState().go("ship")}>{t("saves.goShip")}</button>

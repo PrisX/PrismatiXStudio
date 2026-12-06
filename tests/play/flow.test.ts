@@ -53,7 +53,10 @@ test("the Player's start record says there is a game to reload", () => {
 
 test("a run that found the game's output held is told apart from a broken project", () => {
   const message = "Run failed";
-  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: Output is locked by another publication (or an interrupted process): C:/p/.prismatix/run"}), true);
+  // The engine names the owner (a lock whose owner is gone is taken over, so only a live run holds it).
+  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: Output is locked by another publication (process 4120): C:/p/.prismatix/run"}), true);
+  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: Output is locked by another publication (process 77 on build-box): /p/.prismatix/run"}), true);
+  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: Output is locked by another publication: C:/p/.prismatix/run"}), true);
   assert.equal(outputLocked({code: "PXCLI1301", message: "Run failed — Output is locked by another publication"}), true);
   assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: ENOENT"}), false);
   assert.equal(outputLocked({code: "PXSTORY1241", message: "Output is locked"}), false);

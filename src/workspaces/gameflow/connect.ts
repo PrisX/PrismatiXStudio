@@ -76,9 +76,10 @@ export function targetOptions(row: RowKind, scenes: readonly string[]): TargetOp
       ];
     case "after":
       return [
-        {key: "stay", label: `${tr("target.stay")} (${tr("origin.default")})`, group: "other"},
-        {key: "title", label: tr("target.title"), group: "screens"},
+        // The Player returns to the title by default (engine 0.1.0-rc.2 on).
+        {key: "title", label: `${tr("target.title")} (${tr("origin.default")})`, group: "screens"},
         ...screens(["title"]),
+        {key: "stay", label: tr("target.stay"), group: "other"},
         {key: "quit", label: tr("target.quit"), group: "other"},
       ];
     case "menu":
@@ -176,7 +177,7 @@ export function connectRowTo(flow: GameFlow, source: string, handle: string, nod
 export function resetRow(row: RowKind): Promise<boolean> {
   switch (row.kind) {
     case "button": return setRowTarget(row, "none");
-    case "after": return setRowTarget(row, "stay");
+    case "after": return setRowTarget(row, "title");
     case "menu": return setRowTarget(row, "none");
     case "rightClick": return setRowTarget(row, "hideHud");
     default: return Promise.resolve(false);

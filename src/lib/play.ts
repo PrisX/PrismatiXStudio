@@ -566,8 +566,9 @@ function reportFailure(ended: boolean) {
   const errors = all.filter((entry) => entry.code !== "PXCLI1301");
   const first = runCause(all);
   const t: Translate<PlayKey> = (key, values) => translate(playMessages, useLocale.getState().locale, key, values);
-  // Another run (or one that was interrupted) still holds the game's output: nothing is wrong
-  // with the project, and once that run has ended the same Play works.
+  // Another run still holds the game's output (the engine names its process; one that ended
+  // without letting go is taken over): nothing is wrong with the project, and once that run
+  // has ended the same Play works.
   if (errors.length === 0 && all.some(outputLocked)) {
     toast.error(t("fail.locked"), {
       description: t("fail.lockedHint"),

@@ -213,10 +213,16 @@ export interface Navigation {
   gameRightClick?: string;
 }
 
+/**
+ * What follows the Story's end (`[end]`, or past its last line once the
+ * reader clicks): by default the game returns to the title (engine
+ * 0.1.0-rc.2 on; ui-reference.md "Game flow"); `stay` keeps the last line on
+ * screen.
+ */
 export function afterStoryEndOf(navigation: Navigation | undefined): {value: AfterStoryEnd; authored: boolean} {
   const raw = navigation?.afterStoryEnd;
-  if (raw === undefined || raw === "stay") return {value: {kind: "stay"}, authored: raw !== undefined};
-  if (raw === "title" || raw === "quit") return {value: {kind: raw}, authored: true};
+  if (raw === undefined || raw === "title") return {value: {kind: "title"}, authored: raw !== undefined};
+  if (raw === "stay" || raw === "quit") return {value: {kind: raw}, authored: true};
   return {value: {kind: "screen", route: raw}, authored: true};
 }
 
@@ -233,7 +239,7 @@ export function rightClickOf(navigation: Navigation | undefined): {value: RightC
  */
 export function withNavigation(navigation: Navigation | undefined, field: keyof Navigation, value: string | undefined): Navigation | undefined {
   const next: Navigation = {...(navigation ?? {})};
-  const isDefault = value === undefined || (field === "afterStoryEnd" ? value === "stay" : value === "hideHud");
+  const isDefault = value === undefined || (field === "afterStoryEnd" ? value === "title" : value === "hideHud");
   if (isDefault) delete next[field];
   else next[field] = value;
   return Object.keys(next).length === 0 ? undefined : next;
@@ -508,7 +514,8 @@ export function buildGameFlow(input: FlowInput): GameFlow {
   if (after.value.kind !== "stay") {
     const target = after.value.kind === "screen" ? land({kind: "screen", route: after.value.route})
       : after.value.kind === "title" ? land({kind: "title"}) : "quit";
-    if (target) edges.push({id: "after", source: "ending", sourceHandle: "after", target, ref: {kind: "after"}, origin: "setting", editable: true});
+    // Not authored: the Player's own default (back to the title), drawn as one.
+    if (target) edges.push({id: "after", source: "ending", sourceHandle: "after", target, ref: {kind: "after"}, origin: after.authored ? "setting" : "default", editable: true});
   }
   for (const row of keys) {
     if (row.target.kind !== "screen") continue;
