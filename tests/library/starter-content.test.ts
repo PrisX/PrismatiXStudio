@@ -12,19 +12,27 @@ import {addStarterContent, type StarterIo} from "../../src/lib/library/starter-c
 const root = "/work/game";
 const title = `import {Button, ColorRect, Group, Scene, Text, actions} from "@prisx/prismatix-authoring-sdk";\n\nexport default (\n  <Scene name="Title">\n      <ColorRect name="Backdrop" fill color="#101014" />\n  </Scene>\n);\n`;
 
-function memoryIo(files: Record<string, string>) {
+function memoryIo(files: Record<string, string>, unreadable: readonly string[] = []) {
   const disk = new Map(Object.entries(files).map(([rel, text]) => [`${root}/${rel}`, text]));
   const copied: string[] = [];
   let synced = 0;
   let id = 0;
+  const read = async (key: string) => {
+    if (unreadable.includes(key)) throw new TypeError("Failed to fetch");
+    return key;
+  };
   const io: StarterIo = {
     read: async (path) => disk.get(path) ?? null,
     write: async (path, text) => void disk.set(path, text),
-    copyLibraryFile: async (key, path) => {
+    writeBytes: async (path, bytes) => {
       copied.push(path.slice(root.length + 1));
-      disk.set(path, `<${key}>`);
+      disk.set(path, `<${new TextDecoder().decode(bytes)}>`);
     },
-    libraryText: async (key) => `# ${key}\n`,
+    library: {
+      bytes: async (key) => new TextEncoder().encode(await read(key)),
+      text: async (key) => `# ${await read(key)}
+`,
+    },
     syncIds: async () => void (synced += 1),
     uuid: () => `id-${(id += 1)}`,
   };
@@ -65,4 +73,14 @@ test("a story that already opens on a background keeps it: the street shows only
   await addStarterContent(root, {titleBackdrop: false}, project.io);
   assert.equal(project.copied.includes("Assets/Backgrounds/street.jpg"), false);
   assert.match(project.text("Story/main.pxstory")!, /^\*start\n\[bg rain\]\n\[show shirone/mu);
+});
+
+test("a library file that cannot be read leaves the project as create made it: no picture without a use", async () => {
+  const files = {"prismatix.json": manifest, "Story/main.pxstory": story, "Content/UI/Title.tsx": title};
+  for (const key of ["backgrounds/PROVENANCE.txt", "characters/PROVENANCE.txt", "backgrounds/street.jpg", "characters/koharu.png"]) {
+    const project = memoryIo(files, [key]);
+    await assert.rejects(addStarterContent(root, {titleBackdrop: true}, project.io), /Failed to fetch/u);
+    assert.deepEqual(project.copied, [], key);
+    assert.deepEqual([...project.disk.keys()].sort(), Object.keys(files).map((rel) => `${root}/${rel}`).sort(), key);
+  }
 });

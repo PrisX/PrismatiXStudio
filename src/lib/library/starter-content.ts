@@ -4,8 +4,12 @@
 // starter.ts). The files go through `io`: the bridge in the Studio
 // (components/library/starter.ts), the file system in the tests that create
 // projects with the real engine (tests/project/new-project-matrix.test.ts).
+// The library's files are read first, all of them, so a file that cannot be
+// read leaves the project as `create` made it: never pictures that nothing
+// uses (each would be a "not used" warning).
 
 import type {ProjectManifest} from "../project/types.ts";
+import type {LibraryFiles} from "./library-files.ts";
 import {
   starterBackground, starterCastLines, starterCharacterProvenanceKey, starterCharacters, starterCharacterText,
   withOpeningBackground, withStarterBackground, withStarterCharacters, withTitleBackdrop,
@@ -15,20 +19,18 @@ export interface StarterIo {
   /** The file's text, or null when there is none. */
   read(path: string): Promise<string | null>;
   write(path: string, text: string): Promise<void>;
-  /** Copies the library file `key` (src/lib/library/assets/<key>) to `path`. */
-  copyLibraryFile(key: string, path: string): Promise<void>;
-  /** The library file `key` as text. */
-  libraryText(key: string): Promise<string>;
+  writeBytes(path: string, bytes: Uint8Array): Promise<void>;
+  /** The library's files (src/lib/library/assets/<key>), read as the page reads them. */
+  library: LibraryFiles;
   /** Gives the Story's new lines their save identities (`prismatix ids --sync --write`). */
   syncIds(root: string): Promise<void>;
   uuid(): string;
 }
 
-/** Adds a provenance notice to ASSET_PROVENANCE.md (as a section) unless it already names `marker`. */
-async function addProvenance(io: StarterIo, path: string, notice: string, marker: string): Promise<void> {
-  const existing = await io.read(path);
-  if (existing === null) await io.write(path, notice);
-  else if (!existing.includes(marker)) await io.write(path, `${existing.trimEnd()}\n\n${notice.replace(/^# /u, "## ")}`);
+/** ASSET_PROVENANCE.md with `notice` added (as a section) unless it already names `marker`. */
+function withProvenance(existing: string | null, notice: string, marker: string): string {
+  if (existing === null) return notice;
+  return existing.includes(marker) ? existing : `${existing.trimEnd()}\n\n${notice.replace(/^# /u, "## ")}`;
 }
 
 /**
@@ -45,11 +47,8 @@ export async function addStarterContent(root: string, options: {titleBackdrop: b
   // The characters, as the Cast workspace makes one from a folder with one portrait.
   const registered = new Set((manifest.characters ?? []).map((entry) => entry.alias));
   const added = starterCharacters.filter((entry) => !registered.has(entry.alias));
-  for (const entry of added) {
-    if ((await io.read(abs(entry.source))) !== null) continue;
-    await io.copyLibraryFile(entry.key, abs(entry.path));
-    await io.write(abs(entry.source), starterCharacterText(entry, manifest));
-  }
+  const portraits: (typeof starterCharacters)[number][] = [];
+  for (const entry of added) if ((await io.read(abs(entry.source))) === null) portraits.push(entry);
 
   // Where the background shows: the first scene opens on it, and the stock title draws it behind its menu.
   const storyPath = abs("Story/main.pxstory");
@@ -63,11 +62,24 @@ export async function addStarterContent(root: string, options: {titleBackdrop: b
   const titleShowsIt = backed !== null && backed !== title;
   const background = opensOnIt || titleShowsIt;
 
-  if (background) {
-    await io.copyLibraryFile(starterBackground.key, abs(starterBackground.path));
-    await addProvenance(io, provenancePath, await io.libraryText(starterBackground.provenanceKey), starterBackground.path);
+  // Everything from the library first: nothing is written unless all of it could be read.
+  const portraitBytes = await Promise.all(portraits.map((entry) => io.library.bytes(entry.key)));
+  const backgroundBytes = background ? await io.library.bytes(starterBackground.key) : null;
+  const backgroundNotice = background ? await io.library.text(starterBackground.provenanceKey) : null;
+  const castNotice = added.length > 0 ? await io.library.text(starterCharacterProvenanceKey) : null;
+
+  for (const [at, entry] of portraits.entries()) {
+    await io.writeBytes(abs(entry.path), portraitBytes[at]!);
+    await io.write(abs(entry.source), starterCharacterText(entry, manifest));
   }
-  if (added.length > 0) await addProvenance(io, provenancePath, await io.libraryText(starterCharacterProvenanceKey), starterCharacters[0]!.path);
+  let provenance = await io.read(provenancePath);
+  const provenanceBefore = provenance;
+  if (backgroundBytes) {
+    await io.writeBytes(abs(starterBackground.path), backgroundBytes);
+    provenance = withProvenance(provenance, backgroundNotice!, starterBackground.path);
+  }
+  if (castNotice !== null) provenance = withProvenance(provenance, castNotice, starterCharacters[0]!.path);
+  if (provenance !== null && provenance !== provenanceBefore) await io.write(provenancePath, provenance);
 
   const withBackground = background ? withStarterBackground(manifest, {background: io.uuid(), provenance: io.uuid()}) : manifest;
   await io.write(manifestPath, `${JSON.stringify(withStarterCharacters(withBackground), null, 2)}\n`);

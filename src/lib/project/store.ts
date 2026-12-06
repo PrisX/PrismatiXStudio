@@ -6,6 +6,7 @@ import {getPref, setPref} from "@/lib/prefs";
 import {formatStory, isStoryFormatted, storyEditedHere, storyTextFocused} from "@/lib/story/format";
 import {takeStoryMoves, trackStoryWrite, type StoryMove} from "@/lib/story/identity-moves";
 import {recentList, withOpened} from "./recent";
+import {problemRecords, validationPassed} from "./validation";
 import {projectClosed, trustedProjectOpened} from "./upkeep";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
@@ -554,16 +555,13 @@ export const useProject = create<ProjectState>((set, get) => ({
     set((state) => ({validation: {...state.validation, state: "running"}}));
     try {
       const result = await cli.exec(["validate", root, "--json"], {projectRoot: root, timeoutMs: 180_000});
-      const summary = result.records.find((record) => "valid" in record) as {valid?: boolean} | undefined;
-      const diagnostics = result.records
-        .filter((record) => record.severity === "error" || record.severity === "warning")
-        .map((record) => toDiagnostic(root, record));
+      const diagnostics = problemRecords(result.records).map((record) => toDiagnostic(root, record));
       // Another project by now, or trust taken back meanwhile (checks are paused): this check no longer counts.
       if (get().root !== root || get().codeTrust !== "trusted") {
         if (get().root === root) set({validation: {state: "idle", at: null, valid: null}});
         return;
       }
-      set({diagnostics, validation: {state: "done", at: Date.now(), valid: summary?.valid ?? !diagnostics.some((item) => item.severity === "error")}});
+      set({diagnostics, validation: {state: "done", at: Date.now(), valid: validationPassed(result.records)}});
     } catch {
       if (get().root !== root) return;
       // Refused because the project is not trusted (any more): paused, not failed.

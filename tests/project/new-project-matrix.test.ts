@@ -1,11 +1,19 @@
 // A new project from the Studio's New project dialog opens without a single
-// warning, whatever the author picks: every look (the built-in screens or a
+// problem, whatever the author picks: every look (the built-in screens or a
 // library set) × with or without the sample story × the sample cast or the
 // placeholder art. Each project is made as Home makes it: `prismatix create`
-// with createArgs, the starter content when the Studio adds it
+// with createArgs, then what newProjectPlan says: the starter content
 // (lib/library/starter-content.ts), then the look's files
-// (components/library/apply.ts), and checked with `prismatix validate`, the
-// check the Studio runs when a project opens.
+// (components/library/apply.ts). The library's files are read as the
+// installed Studio's page reads them (lib/library/library-files.ts): by the
+// URL its build gives each file (a small one inlined as a data: URL) and with
+// a fetch that obeys the Studio's content security policy (src-tauri/
+// tauri.conf.json). The installed 0.1.0 Studio fetched the inlined provenance
+// notes, the policy refused, and its new projects opened with three "not
+// used" warnings that a test reading the files from disk did not see.
+// Then `prismatix validate`, the check the Studio runs when a project opens,
+// read into its problem list (lib/project/validation.ts), must be empty, and
+// so must the artifact build every release and export starts with.
 //
 // Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
 // checkout with packages/cli/dist. Skipped with a message otherwise.
@@ -16,13 +24,16 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {existsSync, lstatSync, readdirSync, rmdirSync, unlinkSync} from "node:fs";
-import {copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync} from "node:fs";
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {after, describe, test} from "node:test";
-import {createArgs} from "../../src/lib/project/create-flow.ts";
+import {cliRecords} from "../../bridge/ndjson.ts";
+import {createArgs, newProjectPlan} from "../../src/lib/project/create-flow.ts";
+import {libraryFiles} from "../../src/lib/library/library-files.ts";
 import {addStarterContent, type StarterIo} from "../../src/lib/library/starter-content.ts";
+import {problemRecords} from "../../src/lib/project/validation.ts";
 import {findItem, libraryContext, resolvePlan} from "../../src/lib/library/catalog.ts";
 import {styleIds} from "../../src/lib/library/styles.ts";
 import {generateTsx} from "../../src/lib/screens/generate.ts";
@@ -46,17 +57,46 @@ function run(args: string[], cwd: string): {code: number | null; stdout: string;
   return {code: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? ""};
 }
 
+/**
+ * The URL the Studio's build gives a library file: inlined as a data: URL
+ * under Vite's build.assetsInlineLimit (4096 bytes; vite.config.ts keeps the
+ * default, checked below), else a file of the page's own.
+ */
+const inlineLimit = 4096;
+const mimeTypes: Record<string, string> = {".png": "image/png", ".jpg": "image/jpeg", ".txt": "text/plain", ".ttf": "font/ttf", ".woff2": "font/woff2"};
+function builtUrl(key: string): string | undefined {
+  const file = path.join(libraryAssets, key);
+  if (!existsSync(file)) return undefined;
+  if (statSync(file).size >= inlineLimit) return `/assets/${key}`;
+  return `data:${mimeTypes[path.extname(key)] ?? "application/octet-stream"};base64,${readFileSync(file).toString("base64")}`;
+}
+
+/** The installed Studio's connect-src: what the page may fetch. */
+const tauriConfig = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../src-tauri/tauri.conf.json"), "utf8")) as {
+  app: {security: {csp: Record<string, string>}};
+};
+const connectSources = tauriConfig.app.security.csp["connect-src"]!.split(/\s+/u);
+/** fetch as the Studio's page has it: a URL connect-src does not allow fails as a browser's does. */
+async function studioFetch(url: string): Promise<Response> {
+  const scheme = /^([a-z][a-z0-9+.-]*):/iu.exec(url)?.[1]?.toLowerCase();
+  const allowed = scheme === undefined ? connectSources.includes("'self'") : connectSources.includes(`${scheme}:`);
+  if (!allowed) throw new TypeError("Failed to fetch");
+  return new Response(await readFile(path.join(libraryAssets, url.replace(/^\/assets\//u, ""))));
+}
+
+const library = libraryFiles(builtUrl, studioFetch);
+
 const nodeIo: StarterIo = {
   read: (file) => readFile(file, "utf8").catch(() => null),
   async write(file, text) {
     await mkdir(path.dirname(file), {recursive: true});
     await writeFile(file, text);
   },
-  async copyLibraryFile(key, file) {
+  async writeBytes(file, bytes) {
     await mkdir(path.dirname(file), {recursive: true});
-    await copyFile(path.join(libraryAssets, key), file);
+    await writeFile(file, bytes);
   },
-  libraryText: (key) => readFile(path.join(libraryAssets, key), "utf8"),
+  library,
   async syncIds(root) {
     const synced = run(["ids", root, "--sync", "--write", "--json"], root);
     assert.equal(synced.code, 0, synced.stderr);
@@ -77,7 +117,7 @@ async function applyLook(root: string, look: string) {
     await nodeIo.write(path.join(root, screen.tsxPath), generateTsx(screen.doc, path.basename(screen.studioPath)).text);
   }
   for (const file of plan.texts) await nodeIo.write(path.join(root, file.path), file.text);
-  for (const asset of plan.assets) await nodeIo.copyLibraryFile(asset.key, path.join(root, asset.to));
+  for (const asset of plan.assets) await nodeIo.writeBytes(path.join(root, asset.to), await library.bytes(asset.key));
   await writeFile(manifestPath, `${JSON.stringify(plan.manifest(manifest), null, 2)}\n`);
 }
 
@@ -118,13 +158,21 @@ function engineHasUiRegistry(): boolean {
 }
 const unchecked = engineHasUiRegistry() ? new Set<string>() : new Set(["PXCLI1042"]);
 
-const warningsOf = (stderr: string) => stderr.split(/\r?\n/u).filter((line) => line.startsWith("{")).map((line) => {
-  try {
-    return JSON.parse(line) as {severity?: string; code?: string; message?: string};
-  } catch {
-    return {};
-  }
-}).filter((record) => (record.severity === "warning" || record.severity === "error") && !unchecked.has(record.code ?? ""));
+/** What the Studio's problem list shows for a command's output (bridge/ndjson.ts, lib/project/validation.ts). */
+const problemsOf = (output: {stdout: string; stderr: string}) =>
+  problemRecords(cliRecords(output.stdout, output.stderr) as {severity?: string; code?: string; message?: string}[])
+    .filter((record) => !unchecked.has(record.code ?? ""))
+    .map((record) => `${record.code}: ${record.message}`);
+
+test("the library's files are read as the installed Studio reads them", async () => {
+  // The build inlines what the test inlines: vite.config.ts keeps Vite's default limit.
+  assert.doesNotMatch(readFileSync(path.resolve(import.meta.dirname, "../../vite.config.ts"), "utf8"), /assetsInlineLimit/u);
+  // The policy refuses an inlined file (as the 0.1.0 Studio found), and the page never fetches one.
+  assert.ok(builtUrl("backgrounds/PROVENANCE.txt")!.startsWith("data:"));
+  await assert.rejects(studioFetch(builtUrl("backgrounds/PROVENANCE.txt")!), /Failed to fetch/u);
+  assert.match(await library.text("backgrounds/PROVENANCE.txt"), /street/iu);
+  assert.ok((await library.bytes("backgrounds/street.jpg")).length > inlineLimit);
+});
 
 describe("a new project from the Studio validates without a warning", {skip}, () => {
   let parent = "";
@@ -144,13 +192,18 @@ describe("a new project from the Studio validates without a warning", {skip}, ()
           // Each look in its own copy of the new project (its installed packages left behind: the engine's CLI validates).
           const root = path.join(parent, `${id}-${look}`);
           await cp(base, root, {recursive: true, filter: (source) => path.basename(source) !== "node_modules"});
-          // Home (components/shell/Home.tsx): the starter content when the Studio brings the cast.
-          if (!(sample || cast === "placeholder")) await addStarterContent(root.split(path.sep).join("/"), {titleBackdrop: look === "builtin"}, nodeIo);
-          if (look !== "builtin") await applyLook(root, look);
+          // Home (components/shell/Home.tsx): what the dialog adds after create, in its order.
+          const plan = newProjectPlan({sample, cast, look});
+          if (plan.starter) await addStarterContent(root.split(path.sep).join("/"), plan.starter, nodeIo);
+          if (plan.look) await applyLook(root, plan.look);
+          const where = `${id} with the ${look} look`;
           const checked = run(["validate", root, "--json"], root);
-          const problems = warningsOf(checked.stderr);
-          assert.deepEqual(problems.map((record) => `${record.code}: ${record.message}`), [], `${id} with the ${look} look`);
+          assert.deepEqual(problemsOf(checked), [], `${where}: the problem list`);
           assert.equal(checked.code, 0, checked.stderr);
+          // One-click release and the Web export start from this build (lib/ship/pipeline.ts).
+          const built = run(["build", root, "--artifact-only", "--output", path.join(parent, `${id}-${look}-artifact`), "--json"], root);
+          assert.deepEqual(problemsOf(built), [], `${where}: the artifact build`);
+          assert.equal(built.code, 0, built.stderr);
         }
       });
     }

@@ -51,21 +51,20 @@ export function submitAfterCommit(field: {blur(): void}, form: {requestSubmit():
 // it is trusted first (a folder this Studio's own run made), because the
 // starter content already runs the CLI on it (`ids --sync`), and the bridge
 // runs nothing for a project that is not trusted. Then the starter content
-// (only without the sample story), then the project opens.
+// (newProjectPlan), then the project opens.
 
 export async function finishCreated(options: {
   processId: string | null;
   folder: string;
-  /** The sample story brings its own background and characters. */
-  sample: boolean;
-  starter: () => Promise<void>;
+  /** Adds the starter content (newProjectPlan); null when the project brings its own. */
+  starter: (() => Promise<void>) | null;
   onStarterFailed: (error: unknown) => void;
   open: () => Promise<unknown>;
   /** Called between the steps (Home shows which one runs). */
   step?: (step: "starter" | "opening") => void;
 }): Promise<void> {
   await trustCreated(options.processId, options.folder);
-  if (!options.sample) {
+  if (options.starter) {
     options.step?.("starter");
     await options.starter().catch(options.onStarterFailed);
   }
@@ -133,6 +132,22 @@ export function stagingFolderOf(entries: readonly {name: string; path: string; k
 /** Which step create is on, from the entries of its staging folder. */
 export function createPhase(staging: readonly {name: string}[]): CreatePhase {
   return staging.some((entry) => entry.name === "node_modules") ? "install" : "template";
+}
+
+/**
+ * What New project does after `prismatix create`, for the options the dialog
+ * shows: the starter background and characters (sample characters, no sample
+ * story: the sample story and the placeholder art bring their own), drawn
+ * behind the stock title only when no library look replaces it; then the look.
+ */
+export function newProjectPlan(options: {sample: boolean; cast: "sample" | "placeholder"; look: string}): {
+  starter: {titleBackdrop: boolean} | null;
+  look: string | null;
+} {
+  return {
+    starter: options.sample || options.cast === "placeholder" ? null : {titleBackdrop: options.look === "builtin"},
+    look: options.look === "builtin" ? null : options.look,
+  };
 }
 
 /** The steps New project shows, in order: those that run for this project. */

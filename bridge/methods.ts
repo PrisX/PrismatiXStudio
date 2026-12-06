@@ -11,6 +11,7 @@ import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {syncedFolderOf} from "./cloud-sync.ts";
+import {cliRecords} from "./ndjson.ts";
 import {applyEngineRefs, engineRefsOf, npmBesideNode} from "./engine-refs.ts";
 import {writeLauncher} from "./launcher.ts";
 import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
@@ -393,20 +394,6 @@ function execProcess(cli: string, args: string[], cwd: string, timeoutMs: number
       resolve({code: -1, stdout, stderr: stderr + error.message});
     });
   });
-}
-
-function parseNdjson(text: string) {
-  const records: unknown[] = [];
-  for (const line of text.split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{")) continue;
-    try {
-      records.push(JSON.parse(trimmed));
-    } catch {
-      // Plain progress text between JSON records is not ours to parse.
-    }
-  }
-  return records;
 }
 
 // Shell ---------------------------------------------------------------------
@@ -1016,7 +1003,7 @@ export const methods: Record<string, Handler> = {
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
     const result = await execCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
-    return {...result, records: [...parseNdjson(result.stdout), ...parseNdjson(result.stderr)]};
+    return {...result, records: cliRecords(result.stdout, result.stderr)};
   },
   "proc.kill": async (params: {id: string}) => {
     const running = processes.get(params.id);

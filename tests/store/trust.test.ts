@@ -190,8 +190,8 @@ describe("creating a project", () => {
       const {cli} = await import("../../src/lib/host/bridge.ts");
       let starter = "not run";
       await settle(finishCreated({
-        processId: "p1", folder, sample,
-        starter: async () => {
+        processId: "p1", folder,
+        starter: sample ? null : async () => {
           await cli.exec(["ids", folder, "--sync", "--write", "--json"], {projectRoot: folder});
           starter = "ran";
         },

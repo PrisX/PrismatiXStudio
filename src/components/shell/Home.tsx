@@ -18,7 +18,7 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, createPhase, createSteps, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, stagingFolderOf, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
+import {createArgs, createPhase, createSteps, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, stagingFolderOf, submitAfterCommit, newProjectPlan, type CreatePhase} from "@/lib/project/create-flow";
 import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
@@ -342,13 +342,14 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         return;
       }
       // Trusted at once (a folder this run made), then the starter content, then it opens (lib/project/create-flow.ts).
+      const plan = newProjectPlan({sample, cast, look});
+      const starter = plan.starter;
       await finishCreated({
-        // The mannequins come with the project itself: no sample cast to add.
-        processId, folder, sample: sample || cast === "placeholder",
-        starter: async () => {
+        processId, folder,
+        starter: starter && (async () => {
           const {addStarterContent} = await import("@/components/library/starter");
-          await addStarterContent(folder, {titleBackdrop: look === "builtin"});
-        },
+          await addStarterContent(folder, starter);
+        }),
         onStarterFailed: (failure) => showError(t("create.starterFailed", {message: errorText(failure)}), failure),
         step: (next) => {
           setStep(next);
@@ -361,7 +362,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         open: () => openProject(folder),
       });
       // The library's catalog is large and only needed here: loaded on demand.
-      const set = look === "builtin" ? undefined : (await import("@/lib/library/catalog")).findItem(`set-${look}`);
+      const set = plan.look ? (await import("@/lib/library/catalog")).findItem(`set-${plan.look}`) : undefined;
       if (set) {
         const {addLibraryItem} = await import("@/components/library/apply");
         await addLibraryItem(set);

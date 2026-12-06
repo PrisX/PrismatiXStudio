@@ -2,6 +2,7 @@
 // its licence) by the key a plan names them with: "PrismatiXEngine_Logo.png",
 // "skins/Washi/plate.png", "fonts/NotoSerifTC-Bold.ttf"...
 
+import {libraryFiles} from "@/lib/library/library-files";
 import {previewKey} from "@/lib/library/preview-font";
 
 const urls = import.meta.glob("../../lib/library/assets/**/*.{png,jpg,ttf,woff2,txt}", {eager: true, query: "?url", import: "default"}) as Record<string, string>;
@@ -20,13 +21,14 @@ export function libraryPreviewUrl(key: string): string | undefined {
 }
 
 /**
- * The file's bytes, for fs.writeBytes. The library ships inside the app (it
- * is not a folder on disk the bridge could copy from), so the page sends it.
+ * The library's files as bytes or text. The library ships inside the app (it
+ * is not a folder on disk the bridge could copy from), so the page sends
+ * them; a small file the build inlined is decoded, never fetched
+ * (lib/library/library-files.ts).
  */
+export const library = libraryFiles(libraryAssetUrl, (url) => fetch(url));
+
+/** The file's bytes, for fs.writeBytes. */
 export async function libraryAssetBlob(key: string): Promise<Blob> {
-  const url = libraryAssetUrl(key);
-  if (!url) throw new Error(`library asset ${key} is missing`);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`library asset ${key} could not be read (${response.status})`);
-  return response.blob();
+  return new Blob([(await library.bytes(key)) as Uint8Array<ArrayBuffer>]);
 }
