@@ -330,7 +330,7 @@ export const methods: Record<string, Handler> = {
 
   /** The game's per-user folder and its saves: the released game's, or with `dev` the Studio's playtests'. */
   "ship.userData": async (params: {gameId: string; dev?: boolean}) => {
-    if (typeof params.gameId !== "string" || !params.gameId) throw new Error("gameId is required");
+    if (typeof params.gameId !== "string" || !params.gameId) throw Object.assign(new Error("gameId is required"), {code: "bad-params"});
     const directory = userDataDirectory(params.gameId, params.dev === true);
     const saveDirectory = path.join(directory, "Save");
     const entries = await readdir(saveDirectory, {withFileTypes: true}).catch(() => []);
@@ -349,7 +349,7 @@ export const methods: Record<string, Handler> = {
   /** Serves a Web export on 127.0.0.1 with COOP/COEP, as the engine's serve script does. */
   "ship.serveWeb": async (params: {directory: string; port?: number}) => {
     const directory = requireAbsolute(params.directory, "directory");
-    if (!await exists(path.join(directory, "index.html"))) throw new Error("This folder has no index.html; export the Web game first");
+    if (!await exists(path.join(directory, "index.html"))) throw Object.assign(new Error("This folder has no index.html; export the Web game first"), {code: "not-exported"});
     for (const [id, running] of servers) if (running.directory === directory) return {id, url: running.url};
     const server = webServer(directory);
     await new Promise<void>((resolve, reject) => {

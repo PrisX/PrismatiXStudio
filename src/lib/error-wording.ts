@@ -10,6 +10,18 @@ import {wordDiagnostic} from "@/lib/project/diagnostic-wording";
 
 const engineCode = /\b(PX[A-Z]+\d{3,5})\b:?\s*(.*)$/su;
 
+/**
+ * The bridge's error codes an author can meet, each with its own line (the
+ * bridge's text is English and stays for the details). A code not listed (a
+ * call the page got wrong: bad-path, bad-params…) says "Something went wrong".
+ */
+const bridgeCodes = [
+  "not-exported", "not-a-game", "not-a-project", "outside-project", "exists", "conflict", "too-large", "trash-failed", "no-cli", "no-sdk",
+  "no-npm", "install-failed", "package-settings", "still-running", "no-editor", "not-allowed", "bad-url", "stopping", "incomplete",
+] as const;
+type BridgeCode = (typeof bridgeCodes)[number];
+const isBridgeCode = (code: string | null): code is BridgeCode => (bridgeCodes as readonly string[]).includes(code ?? "");
+
 /** The error's text as it came. */
 export function rawText(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
@@ -37,6 +49,7 @@ export function errorLine(error: unknown, locale: Locale): string {
   if (code === "settings-unreadable" || error instanceof Error && error.name === "SettingsUnreadableError") return line("error.settings");
   if (code === "bridge-down" || code === "bridge-unreachable") return line("error.bridgeDown");
   if (code === "untrusted") return line("restricted.notice");
+  if (isBridgeCode(code)) return line(`error.code.${code}`);
   if (code === "ENOENT" || /\bENOENT\b|no such file or directory/iu.test(text)) return line("error.notFound");
   if (code === "ENOSPC" || /\bENOSPC\b|no space left/iu.test(text)) return line("error.diskFull");
   if (["EPERM", "EACCES", "EBUSY"].includes(code ?? "") || /\b(?:EPERM|EACCES|EBUSY)\b|operation not permitted|permission denied|resource busy/iu.test(text)) return line("error.permission");

@@ -33,3 +33,31 @@ test("the raw text is kept for the details", () => {
   assert.equal(rawText("plain"), "plain");
   assert.equal(rawText({a: 1}), "{\"a\":1}");
 });
+
+test("a bridge error says what is wrong in the author's language, not the bridge's English", () => {
+  // The retest met this one: 在瀏覽器預覽 before a Web export showed "發生問題" with English details.
+  const preview = coded("not-exported", "This folder has no index.html; export the Web game first");
+  assert.equal(errorLine(preview, "zh-TW"), "還沒有匯出網頁版，先匯出再預覽");
+  assert.equal(errorLine(preview, "en"), "There's no Web export yet; export it first");
+  assert.equal(rawText(preview), "This folder has no index.html; export the Web game first");
+});
+
+test("every error code the bridge throws has a line of its own, or is a call the page got wrong", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const path = await import("node:path");
+  const bridge = path.resolve(import.meta.dirname, "../../bridge");
+  const codes = new Set<string>();
+  for (const file of readdirSync(bridge).filter((name) => name.endsWith(".ts"))) {
+    const text = readFileSync(path.join(bridge, file), "utf8");
+    for (const match of text.matchAll(/\bcode: "([a-z][a-z-]*)"/gu)) codes.add(match[1]!);
+    for (const match of text.matchAll(/\bfail\(\d{3}, "([a-z][a-z-]*)"/gu)) codes.add(match[1]!);
+  }
+  // A page bug, not something an author does: the generic line, details for the report.
+  const pageMistakes = new Set(["bad-path", "bad-params", "bad-type", "binary-route", "bad-contract", "too-many", "bad-argument", "unknown-method",
+    // project.discardCreated: Home catches these and says what happened to the folder itself.
+    "not-created", "existed-before"]);
+  const generic = errorLine("x", "zh-TW");
+  const unworded = [...codes].filter((code) => !pageMistakes.has(code) && errorLine(coded(code, "English text"), "zh-TW") === generic);
+  assert.deepEqual(unworded, []);
+  assert.ok(codes.size > 20, "the scan found the bridge's codes");
+});

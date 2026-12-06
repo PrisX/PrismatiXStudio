@@ -60,7 +60,7 @@ function exportTarget(directory: string, subpath: string): string {
   };
   const entry = manifest.exports?.[subpath];
   const target = typeof entry === "string" ? entry : entry?.import ?? entry?.default ?? (subpath === "." ? manifest.main : undefined);
-  if (!target) throw new Error(`${directory} does not export ${subpath}`);
+  if (!target) throw Object.assign(new Error(`${directory} does not export ${subpath}`), {code: "no-sdk"});
   return path.join(directory, target);
 }
 
