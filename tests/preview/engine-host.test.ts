@@ -1,8 +1,8 @@
 // The engine host (src/lib/preview/core.ts) on the real WASM Preview, with a
 // game compiled by the engine's CLI: the binary Runtime IR is staged as it
 // is, Story lines are seeked through the index read from the binary source
-// map, a text edit patches the story in place, an older CLI's JSON still
-// plays, and a damaged file is refused with a message the view shows.
+// map, a text edit patches the story in place, and a JSON or damaged file is
+// refused with a message the view shows.
 //
 // Needs a built engine checkout (PRISMATIX_ENGINE_ROOT, else ../PrismatiXEngine)
 // and its WASM Preview (PRISMATIX_PREVIEW_DIR, else the checkout's
@@ -88,7 +88,7 @@ function load(runtimeIr = runtimeIrPath(), sourceMap = sourceMapPath()) {
 
 const problems = (reply: CoreReply) => reply.error ?? JSON.stringify(reply.diagnostics.slice(0, 3));
 
-test("the host plays, seeks and patches a binary story, plays a JSON one and refuses a damaged one", {skip, timeout: 240_000}, async () => {
+test("the host plays, seeks and patches a binary story and refuses a JSON or damaged one", {skip, timeout: 240_000}, async () => {
   const binary = readFileSync(runtimeIrPath());
   assert.equal(binary[0], 0x89, "the CLI writes the binary Runtime IR");
   // core.ts is typed against the DOM, which the tests' TypeScript project leaves out.
@@ -131,17 +131,12 @@ test("the host plays, seeks and patches a binary story, plays a JSON one and ref
     assert.ok(reply.ok, problems(reply));
     assert.equal(reply.inPlace, true, "patched in place");
 
-    // An older CLI's JSON (revision 1) still loads, plays and seeks.
+    // JSON (the engine writes only the binary form): refused by name and code.
     const jsonIr = path.join(root, "main.json.pxir");
-    const jsonMap = path.join(root, "main.json.pxmap");
     writeFileSync(jsonIr, JSON.stringify(ir, null, 2));
-    writeFileSync(jsonMap, JSON.stringify(map, null, 2));
-    reply = await core.handle(load(jsonIr, jsonMap));
-    assert.ok(reply.ok, problems(reply));
-    reply = await core.handle({op: "apply"});
-    assert.ok(reply.ok, problems(reply));
-    reply = await core.handle({op: "seek", sourceUri: line.sourceUri, line: line.startLine});
-    assert.ok(reply.ok, problems(reply));
+    reply = await core.handle(load(jsonIr));
+    assert.equal(reply.ok, false);
+    assert.match(reply.error ?? "", /^Runtime\/main\.pxir: PXSDKIR1001 Runtime IR is not in the binary form the engine writes/u);
 
     // Damaged: refused by name and code; the host is fine for the next build.
     const cut = path.join(root, "cut.pxir");
