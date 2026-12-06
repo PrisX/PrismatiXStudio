@@ -35,7 +35,7 @@ export interface WebPlayerStatus {
   install: string;
 }
 
-/** The desktop platforms and their runtimes; null when the CLI cannot say (an older one, or it failed); "paused" while not trusted. */
+/** The desktop platforms and their runtimes; null when the check failed; "paused" while not trusted. */
 export async function checkPlatforms(root: string): Promise<PlatformStatus[] | null | "paused"> {
   try {
     const loaded = await loadWithCode(root, () => cli.exec(["add", "platform", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000}));
@@ -47,7 +47,7 @@ export async function checkPlatforms(root: string): Promise<PlatformStatus[] | n
   }
 }
 
-/** Whether the project's Web Player is installed; null when the CLI cannot say; "paused" while not trusted. */
+/** Whether the project's Web Player is installed; null when the check failed; "paused" while not trusted. */
 export async function checkWebPlayer(root: string): Promise<WebPlayerStatus | null | "paused"> {
   try {
     const loaded = await loadWithCode(root, () => cli.exec(["add", "web-player", "--check", "--project", root, "--json"], {projectRoot: root, timeoutMs: 60_000}));

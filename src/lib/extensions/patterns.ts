@@ -46,42 +46,25 @@ export function builtinKindOf(name: string): "image" | "audio" | "video" | "font
 
 // Resource filters --------------------------------------------------------------------
 // `resourceFilter` is a comma-separated list of media kinds (`image/*`, an
-// exact `audio/ogg`) and file-name globs (`*.model3.json`). Older manifests
-// wrote free text: extensions (`.png .webp`) and words (`audio`, `motion`)
-// still work.
+// exact `audio/ogg`) and file-name globs (`*.model3.json`), as the engine
+// reads it (PXSDKSEM1138 refuses anything else).
 
 type FilterItem =
   | {kind: "type"; major: string; minor: string}
-  | {kind: "glob"; match: (name: string) => boolean}
-  | {kind: "extension"; extension: string};
-
-const words: [RegExp, FilterItem][] = [
-  [/^(?:image|images|picture|cg)$/u, {kind: "type", major: "image", minor: "*"}],
-  [/^(?:audio|sound|bgm|se|voice|music)$/u, {kind: "type", major: "audio", minor: "*"}],
-  [/^(?:video|movie)$/u, {kind: "type", major: "video", minor: "*"}],
-  [/^(?:font|fonts)$/u, {kind: "type", major: "font", minor: "*"}],
-  [/^text$/u, {kind: "type", major: "text", minor: "*"}],
-  [/^(?:motion|animation)$/u, {kind: "extension", extension: ".pxmotion"}],
-];
+  | {kind: "glob"; match: (name: string) => boolean};
 
 export function parseResourceFilter(filter: string | undefined): FilterItem[] {
   const items: FilterItem[] = [];
-  for (const raw of (filter ?? "").split(/[,;\s]+/u)) {
+  for (const raw of (filter ?? "").split(",")) {
     const item = raw.trim();
     if (!item) continue;
     const lowered = item.toLowerCase();
     const slash = lowered.indexOf("/");
     if (slash > 0) {
       items.push({kind: "type", major: lowered.slice(0, slash), minor: lowered.slice(slash + 1) || "*"});
-    } else if (item.includes("*") || item.includes("?")) {
-      items.push({kind: "glob", match: globMatcher(item)});
-    } else if (item.startsWith(".")) {
-      items.push({kind: "extension", extension: lowered});
     } else {
-      const word = words.find(([pattern]) => pattern.test(lowered));
-      // An exact file name is a glob without wildcards; unknown words filter nothing.
-      if (word) items.push(word[1]);
-      else if (lowered.includes(".")) items.push({kind: "glob", match: globMatcher(item)});
+      // A file-name glob; an exact file name is a glob without wildcards.
+      items.push({kind: "glob", match: globMatcher(item)});
     }
   }
   return items;
@@ -98,10 +81,8 @@ export function resourceMatcher(filter: string | undefined): (path: string) => b
   if (items.length === 0) return () => true;
   return (path) => {
     const name = baseName(path);
-    const lowered = name.toLowerCase();
     return items.some((item) => {
       if (item.kind === "glob") return item.match(name);
-      if (item.kind === "extension") return lowered.endsWith(item.extension);
       const type = mediaTypeOf(name);
       if (item.major === "text" && item.minor === "*") return builtinKindOf(name) === "text";
       if (!type) return false;

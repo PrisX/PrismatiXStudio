@@ -1,12 +1,11 @@
 // Simple and Full workspaces (src/lib/workspace-tiers.ts): which workspaces
-// the rail shows, the shortcut table, the old shortcuts that stay as aliases,
-// and who starts in which mode.
+// the rail shows, the shortcut table, and which mode the Studio starts in.
 // Run: pnpm test
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  inMode, legacyAliases, legacyShortcuts, movedShortcuts, offersFull, railWorkspaces, resolveMode, isFirstStartAfterUpdate,
+  inMode, offersFull, railWorkspaces, resolveMode,
   simpleWorkspaces, workspaceIds, workspaceShortcuts, type WorkspaceId,
 } from "../../src/lib/workspace-tiers.ts";
 
@@ -42,31 +41,10 @@ test("opening a hidden workspace offers Full, but never for Project or in Full",
   assert.ok(inMode("flow", "full") && !inMode("flow", "simple") && inMode("play", "simple"));
 });
 
-test("old shortcuts stay only where they do not clash with a new one", () => {
-  const aliases = legacyAliases();
-  assert.deepEqual(aliases, [{shortcut: "mod+shift+5", workspace: "gameflow"}]);
-  const current = new Set(Object.values(workspaceShortcuts));
-  for (const alias of aliases) assert.ok(!current.has(alias.shortcut), `${alias.shortcut} is a current shortcut`);
-  assert.equal(new Set(aliases.map((alias) => alias.shortcut)).size, aliases.length);
-  // A workspace whose key did not change needs no alias.
-  assert.equal(legacyShortcuts.story, workspaceShortcuts.story);
-  assert.ok(!aliases.some((alias) => alias.workspace === "story" || alias.workspace === "project"));
-});
-
-test("the notice names the workspaces whose key moved without an alias", () => {
-  const moved = movedShortcuts();
-  assert.ok(moved.includes("flow") && moved.includes("cast") && moved.includes("play") && moved.includes("extensions"));
-  assert.ok(!moved.includes("story") && !moved.includes("project") && !moved.includes("gameflow"));
-});
-
-test("a new user starts in Simple, a returning one keeps Full, a saved choice wins", () => {
+test("the Studio starts in the saved mode, else Simple", () => {
   assert.equal(resolveMode({}), "simple");
-  assert.equal(resolveMode({recentProjects: []}), "simple");
-  assert.equal(resolveMode({recentProjects: [{root: "/a"}]}), "full");
-  assert.equal(resolveMode({workspaceMode: "simple", recentProjects: [{root: "/a"}]}), "simple");
+  assert.equal(resolveMode({recentProjects: [{root: "/a"}]}), "simple");
+  assert.equal(resolveMode({workspaceMode: "simple"}), "simple");
   assert.equal(resolveMode({workspaceMode: "full"}), "full");
   assert.equal(resolveMode({workspaceMode: "everything"}), "simple");
-  assert.equal(isFirstStartAfterUpdate({recentProjects: [{root: "/a"}]}), true);
-  assert.equal(isFirstStartAfterUpdate({}), false);
-  assert.equal(isFirstStartAfterUpdate({workspaceMode: "full", recentProjects: [{root: "/a"}]}), false);
 });

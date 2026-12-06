@@ -117,7 +117,7 @@ export interface ConnectionPlan {
 }
 
 interface ChoiceSpot {
-  kind: "block" | "legacy";
+  kind: "block" | "line";
   blockIndex: number;
 }
 
@@ -129,7 +129,7 @@ function lastChoice(parsed: Parsed, section: Section): ChoiceSpot | null {
     // A choice of the section itself (not one inside another choice's branch).
     if (block.kind === "choiceHead" && (structure.owner[index] ?? -1) < 0) return {kind: "block", blockIndex: index};
     if (block.kind === "command" && block.name === "choice" && block.args.some((arg) => arg.name === "text"))
-      return {kind: "legacy", blockIndex: index};
+      return {kind: "line", blockIndex: index};
   }
   return null;
 }
@@ -185,7 +185,7 @@ function optionLine(request: ConnectionRequest, indent: string): string {
   })}`;
 }
 
-function legacyChoiceLine(request: ConnectionRequest, indent: string): string {
+function oneLineChoice(request: ConnectionRequest, indent: string): string {
   const args: string[] = [`text=${encodeValue(request.text ?? "")}`];
   const scene = request.target.scene !== null && request.target.scene !== request.sourceScene ? request.target.scene : null;
   if (request.target.label) args.push(`goto=${request.target.label}`);
@@ -237,8 +237,8 @@ export function addConnection(text: string, request: ConnectionRequest): EditRes
     blocks.splice(at, 0, block!);
     return {text: render(parsed, blocks), line: lineAt(blocks, at)};
   }
-  if (spot?.kind === "legacy") {
-    const [block] = blocksOf([legacyChoiceLine(request, indentOf(blocks[spot.blockIndex]!.lines[0]))]);
+  if (spot?.kind === "line") {
+    const [block] = blocksOf([oneLineChoice(request, indentOf(blocks[spot.blockIndex]!.lines[0]))]);
     blocks.splice(spot.blockIndex + 1, 0, block!);
     return {text: render(parsed, blocks), line: lineAt(blocks, spot.blockIndex + 1)};
   }

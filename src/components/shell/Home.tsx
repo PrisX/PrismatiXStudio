@@ -132,7 +132,7 @@ interface CreateFailure {
   details?: string;
 }
 
-/** Moves the folder a cancelled or failed create run made to the trash; false when that cannot be done (older bridge, folder there before). */
+/** Moves the folder a cancelled or failed create run made to the trash; false when that cannot be done (the folder was there before, or it could not be moved). */
 async function discardCreated(processId: string | null): Promise<boolean> {
   if (!processId) return false;
   try {

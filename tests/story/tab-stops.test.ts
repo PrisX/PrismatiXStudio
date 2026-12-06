@@ -148,8 +148,15 @@ const studioAdvanced = new Set(["show.z", "show.flip", "show.duration", "move.du
 // [var]'s name=value pair, which the SDK does not list as parameters.
 const studioOnly = new Set(["var.name", "var.value", "local.name", "local.value"]);
 
+/** SDK commands the Studio never offers: `[id]` is made from the .pxids.json sidecar, never written in Story (PXSTORY1419). */
+const notInStory = new Set(["id"]);
+
 test("every SDK command and parameter is in the catalog, as the SDK describes it", () => {
   for (const command of sdk.commands) {
+    if (notInStory.has(command.name)) {
+      assert.equal(spec(command.name), undefined, `[${command.name}] is not Story`);
+      continue;
+    }
     const studio: CommandSpec | undefined = spec(command.name);
     assert.ok(studio, `missing [${command.name}]`);
     for (const parameter of command.parameters) {
@@ -161,7 +168,8 @@ test("every SDK command and parameter is in the catalog, as the SDK describes it
       assert.equal(!!param.required, !!parameter.required, `${key} required`);
       assert.equal(!!param.advanced, !!parameter.advanced || studioAdvanced.has(key), `${key} advanced`);
       assert.equal(param.defaultValue, parameter.default, `${key} default`);
-      assert.deepEqual(param.aliases ?? [], parameter.aliases ?? [], `${key} aliases`);
+      // One spelling for each thing (engine ed4b6373): no parameter has another name.
+      assert.deepEqual(parameter.aliases ?? [], [], `${key} has another name in the SDK`);
       assert.equal(!!param.positionalOnly, !!parameter.positionalOnly, `${key} positionalOnly`);
     }
     for (const param of studio.params) {
@@ -173,16 +181,43 @@ test("every SDK command and parameter is in the catalog, as the SDK describes it
 
 // Other names and one spelling -------------------------------------------------------
 
-test("a parameter written under another name the engine reads is read and edited where it is", () => {
+test("one spelling: goto= for options, target= for [jump]/[call], asset= for [show]; another name is an unknown argument", async () => {
+  const {unknownArgs} = await import("../../src/lib/story/edit.ts");
   const jump = command("[jump goto=ending scene=s2]");
-  assert.equal(readParam(jump, "target"), "ending");
-  let edited = withChanges(jump, {args: writeParam(jump, "scene", "s3")});
-  assert.equal(edited.lines[0], "[jump goto=ending scene=s3]");
-  edited = withChanges(edited, {args: writeParam(edited, "target", "start")});
-  assert.equal(edited.lines[0], "[jump goto=start scene=s3]");
+  assert.equal(readParam(jump, "target"), undefined);
+  assert.deepEqual(unknownArgs(jump).map((arg) => arg.name), ["goto"]);
+  // Picking the target writes it by place; the unknown word stays as written for the author to remove.
+  assert.equal(withChanges(jump, {args: writeParam(jump, "target", "start")}).lines[0], "[jump start goto=ending scene=s2]");
+  assert.equal(readParam(command("[call shop target=sell]"), "target"), "sell");
   const show = command("[show kei sprite=a.png z=2]");
-  assert.equal(readParam(show, "asset"), "a.png");
-  assert.equal(withChanges(show, {args: writeParam(show, "asset", "b.png")}).lines[0], "[show kei sprite=b.png z=2]");
+  assert.equal(readParam(show, "asset"), undefined);
+  assert.deepEqual(unknownArgs(show).map((arg) => arg.name), ["sprite"]);
+  const option = command("[jump end]");
+  assert.equal(readParam(option, "target"), "end");
+});
+
+test("[show] takes the character, the expression and the position by place only; [hide] writes the character by place", async () => {
+  const {unknownArgs} = await import("../../src/lib/story/edit.ts");
+  const show = command("[show kei smile left]");
+  assert.equal(readParam(show, "character"), "kei");
+  assert.equal(readParam(show, "expression"), "smile");
+  assert.equal(readParam(show, "position"), "left");
+  assert.equal(withChanges(show, {args: writeParam(show, "position", "far-right")}).lines[0], "[show kei smile far-right]");
+  // Named, they are not read: the engine rejects them.
+  const named = command("[show character=kei expression=smile position=left]");
+  assert.equal(readParam(named, "character"), undefined);
+  assert.equal(readParam(named, "expression"), undefined);
+  assert.deepEqual(unknownArgs(named).map((arg) => arg.name), ["character", "expression", "position"]);
+  // Written from nothing: each by place.
+  let built = command("[show]");
+  built = withChanges(built, {args: writeParam(built, "character", "kei")});
+  built = withChanges(built, {args: writeParam(built, "position", "left")});
+  built = withChanges(built, {args: writeParam(built, "expression", "smile")});
+  assert.equal(built.lines[0], "[show kei left smile]");
+  const hide = command("[hide]");
+  assert.equal(withChanges(hide, {args: writeParam(hide, "character", "kei")}).lines[0], "[hide kei]");
+  const timed = command("[hide duration=1s]");
+  assert.equal(withChanges(timed, {args: writeParam(timed, "character", "kei")}).lines[0], "[hide kei duration=1s]");
 });
 
 test("[hud], [act] and the stops take duration= only; time= and fade= are unknown there", async () => {

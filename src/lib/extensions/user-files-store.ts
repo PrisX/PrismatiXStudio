@@ -43,7 +43,7 @@ const digests = new Map<string, string>();
 
 async function environment(): Promise<{host: NativePlatform | null; folders: string[]}> {
   const info = await app.info();
-  return {host: hostNativePlatform(info.platform, info.arch), folders: info.nativeUserFiles ?? []};
+  return {host: hostNativePlatform(info.platform, info.arch), folders: info.nativeUserFiles};
 }
 
 function bridgeHost(): UserFileHost {

@@ -192,35 +192,23 @@ function opensAt(blocks: readonly StoryBlock[], index: number): boolean {
   return index >= 0 && index < blocks.length && !isPassiveRow(blocks[index], blocks) && blocks[index]!.kind !== "blank";
 }
 
-/** What anchors a remembered line: the `[id …]` right above it (its stable identity), its text, and which of the equal lines it is. */
-export function placeAnchor(blocks: readonly StoryBlock[], index: number): {id?: string; text?: string; nth?: number} {
+/** What anchors a remembered line: its text, and which of the equal lines it is. */
+export function placeAnchor(blocks: readonly StoryBlock[], index: number): {text?: string; nth?: number} {
   const block = blocks[index];
   if (!block) return {};
   const text = block.lines[0]?.trim() || undefined;
-  let at = index - 1;
-  while (at >= 0 && (blocks[at]!.kind === "blank" || blocks[at]!.kind === "comment")) at -= 1;
-  const above = blocks[at];
-  const id = above?.kind === "command" && above.name === "id" ? above.args[0]?.raw : undefined;
   const nth = text ? blocks.slice(0, index).filter((other) => other.lines[0]?.trim() === text).length : undefined;
-  return {...(id ? {id} : {}), ...(text ? {text, nth} : {})};
+  return text ? {text, nth} : {};
 }
 
 /**
  * The block a remembered place is now at, after edits made elsewhere: the line
- * with the same `[id …]`, else the line with the same text (the one nearest
- * where it was, when the text repeats), else the line at the same number; null
- * when none of these is a line to open at.
+ * with the same text (the same one of equal lines, else the one nearest where
+ * it was), else the line at the same number; null when none of these is a
+ * line to open at.
  */
-export function resolvePlace(blocks: readonly StoryBlock[], starts: readonly number[], saved: Pick<SavedPlace, "line" | "id" | "text" | "nth">): number | null {
+export function resolvePlace(blocks: readonly StoryBlock[], starts: readonly number[], saved: Pick<SavedPlace, "line" | "text" | "nth">): number | null {
   if (blocks.length === 0) return null;
-  if (saved.id) {
-    const anchor = blocks.findIndex((block) => block.kind === "command" && block.name === "id" && block.args[0]?.raw === saved.id);
-    if (anchor >= 0) {
-      let at = anchor + 1;
-      while (at < blocks.length && (blocks[at]!.kind === "blank" || blocks[at]!.kind === "comment")) at += 1;
-      if (opensAt(blocks, at)) return at;
-    }
-  }
   if (saved.text) {
     const same = blocks.flatMap((block, at) => (block.lines[0]?.trim() === saved.text && opensAt(blocks, at) ? [at] : []));
     // The same one of several equal lines (the 2nd "我說。" stays the 2nd when lines are added above)…
@@ -260,8 +248,6 @@ export interface SavedPlace {
   line: number;
   /** The first line in view (1-based), so the scroll comes back even where row heights are still estimates. */
   top: number;
-  /** The `[id …]` anchor right above the focused line, when it has one. */
-  id?: string;
   /** The focused line's text, to find it again after the file was edited elsewhere. */
   text?: string;
   /** Which of the lines with that text it was (0: the first). */
@@ -279,9 +265,8 @@ export function readPlace(raw: string | null): SavedPlace | null {
     if (typeof value.line !== "number" || !Number.isFinite(value.line) || value.line < 1) return null;
     const top = typeof value.top === "number" && Number.isFinite(value.top) && value.top >= 1 ? Math.floor(value.top) : Math.floor(value.line);
     const text = typeof value.text === "string" && value.text ? value.text : undefined;
-    const id = typeof value.id === "string" && value.id ? value.id : undefined;
     const nth = typeof value.nth === "number" && Number.isInteger(value.nth) && value.nth >= 0 ? value.nth : undefined;
-    return {line: Math.floor(value.line), top, ...(id ? {id} : {}), ...(text ? {text} : {}), ...(text && nth !== undefined ? {nth} : {})};
+    return {line: Math.floor(value.line), top, ...(text ? {text} : {}), ...(text && nth !== undefined ? {nth} : {})};
   } catch {
     return null;
   }

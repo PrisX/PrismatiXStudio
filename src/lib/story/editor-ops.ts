@@ -234,7 +234,7 @@ export function replaceOne(line: string, match: TextMatch, replacement: string):
 export function renameLabelReferences(lines: readonly string[], from: string, to: string): {lines: string[]; count: number} {
   let count = 0;
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const command = new RegExp(`^(\\s*\\[(?:jump|call)\\s+(?:target=|goto=)?)${escaped}(?=[\\s\\]])`, "u");
+  const command = new RegExp(`^(\\s*\\[(?:jump|call)\\s+(?:target=)?)${escaped}(?=[\\s\\]])`, "u");
   const named = new RegExp(`(\\s(?:goto|target)=)${escaped}(?=[\\s\\]])`, "u");
   const option = new RegExp(`^(\\s*-\\s.*?->\\s*)${escaped}(?=\\s|$)`, "u");
   const next = lines.map((line) => {

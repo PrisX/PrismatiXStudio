@@ -71,9 +71,10 @@ test("[bg]: one of the project's backgrounds, short or long form", () => {
 test("[show]: a cast member at a position, with an expression it has", () => {
   accepts(checks.show, [
     "[show shirone normal left]", "[show 白音 left normal]", "[show koharu right]", "[show koharu smile center]",
-    "[show  shirone  normal  right ]", "[show character=koharu position=left]",
+    "[show  shirone  normal  right ]",
   ]);
-  rejects(checks.show, ["[show shirone normal]", "[show shirone normal middle]", "[show shirone normal centre]", "[show nobody left]", "[show shirone angry left]", "[show]", "show shirone left"]);
+  // By place only: the engine reads no character=, expression= or position= on [show].
+  rejects(checks.show, ["[show character=koharu position=left]", "[show koharu position=left]", "[show shirone normal]", "[show shirone normal middle]", "[show shirone normal centre]", "[show nobody left]", "[show shirone angry left]", "[show]", "show shirone left"]);
 });
 
 test("[move]: a cast member and where it goes", () => {

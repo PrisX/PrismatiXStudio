@@ -28,39 +28,6 @@ export const workspaceShortcuts: Record<WorkspaceId, string> = {
 /** What the rail shows in Simple mode (Project is in the project menu). */
 export const simpleWorkspaces: readonly WorkspaceId[] = ["story", "cast", "assets", "play", "ship"];
 
-/** The shortcuts before the Simple/Full change, by workspace. */
-export const legacyShortcuts: Record<WorkspaceId, string> = {
-  story: "mod+1",
-  flow: "mod+2",
-  cast: "mod+3",
-  assets: "mod+4",
-  screens: "mod+5",
-  gameflow: "mod+shift+5",
-  motion: "mod+6",
-  play: "mod+7",
-  ship: "mod+8",
-  extensions: "mod+9",
-  project: "mod+,",
-};
-
-/**
- * Old shortcuts that still open their old workspace for one release: those
- * whose key no workspace has now. A key that moved to another workspace
- * (Ctrl+2 was the Story map, is Cast) cannot be both.
- */
-export function legacyAliases(): {shortcut: string; workspace: WorkspaceId}[] {
-  const taken = new Set(Object.values(workspaceShortcuts));
-  return workspaceIds
-    .filter((id) => !taken.has(legacyShortcuts[id]))
-    .map((id) => ({shortcut: legacyShortcuts[id], workspace: id}));
-}
-
-/** The workspaces whose shortcut changed (and has no alias), for the one-time notice. */
-export function movedShortcuts(): WorkspaceId[] {
-  const aliased = new Set(legacyAliases().map((alias) => alias.workspace));
-  return workspaceIds.filter((id) => workspaceShortcuts[id] !== legacyShortcuts[id] && !aliased.has(id));
-}
-
 export function inMode(id: WorkspaceId, mode: WorkspaceMode): boolean {
   return mode === "full" || simpleWorkspaces.includes(id);
 }
@@ -78,19 +45,7 @@ export function offersFull(id: WorkspaceId, mode: WorkspaceMode): boolean {
   return mode === "simple" && id !== "project" && !inMode(id, mode);
 }
 
-const recentCount = (settings: Record<string, unknown>) => Array.isArray(settings.recentProjects) ? settings.recentProjects.length : 0;
-
-/**
- * The mode to start in: the saved one, else Simple for someone new. Someone
- * who has opened projects before (settings without a saved mode) keeps every
- * workspace they had.
- */
+/** The mode to start in: the saved one, else Simple. */
 export function resolveMode(settings: Record<string, unknown>): WorkspaceMode {
-  if (settings.workspaceMode === "simple" || settings.workspaceMode === "full") return settings.workspaceMode;
-  return recentCount(settings) > 0 ? "full" : "simple";
-}
-
-/** A returning user's first start after the change: their mode was not saved yet. */
-export function isFirstStartAfterUpdate(settings: Record<string, unknown>): boolean {
-  return settings.workspaceMode === undefined && recentCount(settings) > 0;
+  return settings.workspaceMode === "full" ? "full" : "simple";
 }

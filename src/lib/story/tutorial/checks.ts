@@ -108,12 +108,12 @@ export function knownBackground(world: TutorialWorld, written: string | undefine
 /** The nine positions the engine reads (lower case). */
 export const positions: readonly string[] = stagePositionNames;
 
-/** `[show alias expression position]`, either order after the alias, or by name. */
+/** `[show alias expression position]`, either order after the alias; by place only (the engine reads no names). */
 export function readShow(block: CommandBlock): {character?: string; expression?: string; position?: string} {
   const words = positionals(block);
-  const character = named(block, "character") ?? words.shift();
-  let position = named(block, "position");
-  let expression = named(block, "expression");
+  const character = words.shift();
+  let position: string | undefined;
+  let expression: string | undefined;
   for (const word of words) {
     if (positions.includes(word.toLowerCase()) && position === undefined) position = word;
     else if (expression === undefined) expression = word;
@@ -286,6 +286,7 @@ export const checks = {
   /** `[show alias expression position]`: one of the cast, at a position, with an expression it has (if any). */
   show: ((now, before) => fresh(now, before, (block) => {
     if (!command(block, "show")) return false;
+    if (["character", "expression", "position"].some((name) => named(block, name) !== undefined)) return false;
     const {character, expression, position} = readShow(block);
     const known = findCharacter(now, character);
     if (!known && !(now.characters.length === 0 && character)) return false;

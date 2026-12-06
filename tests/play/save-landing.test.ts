@@ -71,3 +71,11 @@ test("the bridge finds each identity's line in today's Story", {skip}, async () 
   assert.equal(lines[found[ids[0]!]!.line - 1], "開場。");
   assert.equal(lines[found[ids.at(-1)!]!.line - 1], "結尾。");
 });
+
+test("a save's rollback steps are counted from its state; a save that keeps none has none; no state, nothing to tell", async () => {
+  const {savedRollbackSteps} = await import("../../src/lib/play/save-landing.ts");
+  assert.equal(savedRollbackSteps({state: {values: {}, rollback: [{first: 1, last: 2}, {first: 2, last: 3, keyframe: true}]}}), 2);
+  assert.equal(savedRollbackSteps({state: {values: {}}}), 0);
+  assert.equal(savedRollbackSteps({anchor: {}}), null);
+  assert.equal(savedRollbackSteps(null), null);
+});

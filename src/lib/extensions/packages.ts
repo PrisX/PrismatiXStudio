@@ -41,9 +41,9 @@ export interface PackageSummary {
   platforms?: string[];
   /** Set when it loads native libraries (code outside the sandbox). */
   native?: NativeSummary;
-  /** Which sides it has; absent from CLIs that predate Studio sides (a game side only). */
-  sides?: PackageSide[];
-  /** Its Studio side, when it has one (absent from older CLIs). */
+  /** Which sides it has. */
+  sides: PackageSide[];
+  /** Its Studio side, when it has one. */
   studio?: StudioSummary;
 }
 
@@ -57,15 +57,13 @@ export interface StudioSummary {
     assetTypes: {id: string; displayName: string}[];
     inspectors: {assetType: string}[];
     parameterOptions: {id: string; displayName?: string}[];
-    /** Absent from a CLI older than importers. */
-    importers?: {id: string; displayName: string}[];
+    importers: {id: string; displayName: string}[];
   };
 }
 
-/** The sides a summary or list entry reports; a CLI that does not report them only knows game sides. */
-export function sidesOf(value: {sides?: unknown; studio?: unknown}): PackageSide[] {
-  if (Array.isArray(value.sides)) return value.sides.filter((side): side is PackageSide => side === "game" || side === "studio");
-  return value.studio ? ["game", "studio"] : ["game"];
+/** The sides a summary or list entry reports. */
+export function sidesOf(value: {sides?: unknown}): PackageSide[] {
+  return Array.isArray(value.sides) ? value.sides.filter((side): side is PackageSide => side === "game" || side === "studio") : [];
 }
 
 export interface NativeSummary {

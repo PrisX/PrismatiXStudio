@@ -18,6 +18,7 @@ import {addLicenceFile} from "@/lib/ship/add-licence";
 import {licenceTarget} from "@/lib/ship/licence-files";
 import {screens as screensMessages} from "@/lib/i18n/messages/screens";
 import {useEngineMissing} from "@/lib/engine-missing";
+import {useIds} from "@/lib/ship/ids";
 
 // How a problem reads wherever the Studio lists one (the Problems popovers,
 // the Story editor, Screens, Ship's checks): the message says what is wrong,
@@ -102,6 +103,20 @@ export function idsFixTarget(record: CliRecord & {file?: string}): string | null
   return /^[A-Za-z]:|^\//u.test(path) ? path : useProject.getState().abs(path);
 }
 
+/** An `[id]` line written in a Story (PXSTORY1419): the engine's fix moves every one into the .pxids.json file. */
+export function isIdLineProblem(record: CliRecord): boolean {
+  return record.code === "PXSTORY1419";
+}
+
+/** Runs the engine's identity write (`prismatix ids --write`), which moves `[id]` lines into the sidecar, then checks again. */
+export async function moveIdLines(): Promise<void> {
+  const result = await useIds.getState().assign();
+  if (result.paused) return;
+  if (!result.ok) throw new Error(result.diagnostics.find((record) => record.severity === "error")?.message ?? translate(common, "diag.moveIdsFailed"));
+  await useProject.getState().validate();
+  toast(translate(common, "diag.idsMoved"));
+}
+
 /** Saves, brings the Story's save IDs in line with it (as every save does), and checks the project again. */
 export async function syncIdsFor(path: string): Promise<void> {
   const root = useProject.getState().root;
@@ -114,10 +129,11 @@ export async function syncIdsFor(path: string): Promise<void> {
 /** The one-click fix the Studio offers for a problem, or null (lib/project/diagnostic-wording.ts words them). */
 type CommonKey = typeof common extends {zh: infer Z} ? keyof Z & string : never;
 
-export type FixKind = "syncIds" | "addFonts" | "addLicenses" | "addLicence" | "engineSettings";
+export type FixKind = "syncIds" | "moveIds" | "addFonts" | "addLicenses" | "addLicence" | "engineSettings";
 
 export function fixKindOf(record: CliRecord & {file?: string}): FixKind | null {
   if (idsFixTarget(record)) return "syncIds";
+  if (isIdLineProblem(record)) return "moveIds";
   const hint = typeof record.hint === "string" ? record.hint : "";
   // Missing characters the language's own stock font has (the engine's hint names prismatix add fonts).
   if (record.code === "PXCLI1060" && /prismatix add fonts/u.test(hint)) return "addFonts";
@@ -133,6 +149,8 @@ async function runFix(kind: FixKind, record: CliRecord & {file?: string}): Promi
   if (kind === "syncIds") {
     await syncIdsFor(idsFixTarget(record)!);
     toast(t("diag.synced"));
+  } else if (kind === "moveIds") {
+    await moveIdLines();
   } else if (kind === "addFonts") {
     if ((await addLanguageFonts()).ok) await useProject.getState().validate();
   } else if (kind === "addLicence") {
@@ -154,7 +172,7 @@ async function runFix(kind: FixKind, record: CliRecord & {file?: string}): Promi
   }
 }
 
-const fixIcons = {syncIds: Wrench, addFonts: Type, addLicenses: ScrollText, addLicence: FilePlus2, engineSettings: Settings2} as const;
+const fixIcons = {syncIds: Wrench, moveIds: Wrench, addFonts: Type, addLicenses: ScrollText, addLicence: FilePlus2, engineSettings: Settings2} as const;
 
 /** The fix for a problem the Studio can fix itself (sync save IDs, add a font, add a Licenses button, engine settings); nothing for any other. */
 export function DiagnosticFix({record, className}: {record: CliRecord & {file?: string}; className?: string}) {
@@ -163,7 +181,7 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
   const kind = fixKindOf(record);
   if (!kind) return null;
   const Icon = fixIcons[kind];
-  const label = {syncIds: t("diag.syncIds"), addFonts: t("diag.addFonts"), addLicenses: t("diag.addLicenses"), addLicence: t("diag.addLicence"), engineSettings: t("diag.engineSettings")}[kind];
+  const label = {syncIds: t("diag.syncIds"), moveIds: t("diag.moveIds"), addFonts: t("diag.addFonts"), addLicenses: t("diag.addLicenses"), addLicence: t("diag.addLicence"), engineSettings: t("diag.engineSettings")}[kind];
   return (
     <button
       type="button"
@@ -172,7 +190,7 @@ export function DiagnosticFix({record, className}: {record: CliRecord & {file?: 
         event.stopPropagation();
         setBusy(true);
         void runFix(kind, record)
-          .catch((error: unknown) => showError(kind === "syncIds" ? t("diag.syncFailed", {message: errorText(error)}) : errorText(error), error))
+          .catch((error: unknown) => showError(kind === "syncIds" ? t("diag.syncFailed", {message: errorText(error)}) : kind === "moveIds" ? t("diag.moveIdsFailed") : errorText(error), error))
           .finally(() => setBusy(false));
       }}
       className={cn("inline-flex h-5 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-foreground/90 transition-colors hover:bg-white/[0.11] disabled:opacity-60", className)}

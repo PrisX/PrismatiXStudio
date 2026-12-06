@@ -131,7 +131,7 @@ export function blocksTerminate(blocks: readonly StoryBlock[], start: number, en
         } else terminal = false;
         continue;
       }
-      // A legacy [choice text=...] line is not terminal on its own; [choice.wait] is.
+      // A one-line [choice text=...] option is not terminal on its own; [choice.wait] is.
       if (block.name === "choice") {
         terminal = false;
         continue;

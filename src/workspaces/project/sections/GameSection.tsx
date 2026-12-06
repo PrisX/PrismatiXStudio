@@ -374,7 +374,7 @@ function InputTab({catalog, write, convert}: TabProps & {convert(): void}) {
   const manifest = useProject((state) => state.manifest);
   const routes = Object.keys(manifest?.uiEntryPoints ?? {});
   const actions = catalog.inputActions ?? [];
-  const bindings = Array.isArray(catalog.inputBindings) ? catalog.inputBindings : [];
+  const bindings = Array.isArray(catalog.inputBindings) ? catalog.inputBindings as unknown[] : [];
   const ids = new Map<string, number>();
   for (const action of actions) ids.set(action.id, (ids.get(action.id) ?? 0) + 1);
   const update = (index: number, change: Partial<InputAction> | null) => {

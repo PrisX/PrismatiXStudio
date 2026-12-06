@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  binaryIdentity, CompiledFileError, isBinaryDocument, jsonRuntimeIr, readBinaryRuntimeIr, readCompiledStory, restampStory, stampRevision,
+  binaryIdentity, CompiledFileError, isBinaryDocument, readBinaryRuntimeIr, readCompiledStory, restampStory, stampRevision,
 } from "../../src/lib/preview/compiled.ts";
 import {lineOperation, storyIndex, type StoryIndex} from "../../src/lib/preview/story.ts";
 import {seekPlan, type RuntimeIr} from "../../src/lib/preview/seek.ts";
@@ -88,18 +88,13 @@ test("a source map out of operation order, or with operations it lacks, joins by
   assert.deepEqual(plain(read(encodeRuntimeIr(ir), encodeSourceMap(extra)).index), plain(storyIndex(ir as unknown as RuntimeIr, extra)));
 });
 
-test("a JSON story (an older CLI) reads as before, and either form beside the other", () => {
+test("a JSON story is refused: the engine writes only the binary form", () => {
   const {ir, map} = compiled();
-  const reference = plain(storyIndex(ir as unknown as RuntimeIr, map));
-  const story = read(json(ir), json(map), 4);
-  assert.deepEqual(plain(story.index), reference);
-  assert.equal(story.revisionAt, null);
-  assert.ok(new TextDecoder().decode(story.bytes).startsWith("{\"committedRevision\":4,"));
-  assert.deepEqual(plain(read(encodeRuntimeIr(ir), json(map)).index), reference);
-  assert.deepEqual(plain(read(json(ir), encodeSourceMap(map)).index), reference);
+  assert.throws(() => read(json(ir), json(map), 4), /^Error: Runtime\/main\.pxir: PXSDKIR1001 Runtime IR is not in the binary form the engine writes/u);
+  assert.throws(() => read(encodeRuntimeIr(ir), json(map)), /^Error: Runtime\/main\.pxmap: PXSDKMAP1101 source map is not in the binary form/u);
 });
 
-test("the kept Runtime IR takes another revision by its varint, and a JSON-only module gets JSON", () => {
+test("the kept Runtime IR takes another revision by its varint", () => {
   const {ir, map} = compiled();
   const story = read(encodeRuntimeIr(ir), encodeSourceMap(map), 1);
   let bytes = story.bytes;
@@ -108,14 +103,8 @@ test("the kept Runtime IR takes another revision by its varint, and a JSON-only 
     assert.deepEqual(decodeRuntimeIr(bytes), {...ir, committedRevision: revision});
     assert.deepEqual(binaryIdentity(bytes), {documentId: "first-light", committedRevision: revision, revisionAt: story.revisionAt});
   }
-  assert.equal(stampRevision(bytes, story.revisionAt!, 3), bytes, "the same revision is the same bytes");
-  const asJson = new TextDecoder().decode(jsonRuntimeIr(bytes, story.revisionAt));
-  assert.ok(asJson.startsWith("{\"committedRevision\":3,"));
-  assert.deepEqual(JSON.parse(asJson), {...ir, committedRevision: 3});
-  const fromJson = read(json(ir), json(map), 5);
-  assert.equal(jsonRuntimeIr(fromJson.bytes, null), fromJson.bytes);
+  assert.equal(stampRevision(bytes, story.revisionAt, 3), bytes, "the same revision is the same bytes");
   assert.deepEqual(runtimeIdentity(bytes, "s"), {sessionId: "s", documentId: "first-light", revision: 3});
-  assert.deepEqual(runtimeIdentity(fromJson.bytes, "s"), {sessionId: "s", documentId: "first-light", revision: 5});
 });
 
 test("an edit of a line's text keeps the binary story's structure; a new line changes it", () => {
@@ -155,15 +144,14 @@ test("a damaged or unknown file is refused with its path and code, never half re
   }
   const revision3 = binary.slice();
   revision3[8] = 3;
-  refused(revision3, binaryMap, /PXSDKIR1003 Unsupported Runtime IR format revision 3; this Studio reads revision 1 \(JSON\) and revision 2 \(binary\)/u);
+  refused(revision3, binaryMap, /PXSDKIR1003 Unsupported Runtime IR format revision 3; this Studio reads revision 2/u);
   const flagged = binary.slice();
   flagged[12] = 1;
   refused(flagged, binaryMap, /PXSDKIR1031/u);
   refused(binaryMap, binaryMap, /PXSDKIR1002 Runtime IR format is not PrismatiXRuntimeIR \(this is a binary source map\)/u);
   refused(binary, binary, /^Runtime\/main\.pxmap: PXSDKMAP1102 .*\(this is a binary Runtime IR\)/u);
-  refused(encoder.encode("{\"documentId\":"), binaryMap, /^Runtime\/main\.pxir: PXSDKIR1001 Runtime IR is neither binary nor JSON/u);
-  refused(json({operations: []}), binaryMap, /PXSDKIR1001 The compiled Runtime IR has no documentId or operations/u);
-  refused(json(ir), encoder.encode("not json"), /^Runtime\/main\.pxmap: PXSDKMAP1101/u);
+  refused(encoder.encode("{\"documentId\":"), binaryMap, /^Runtime\/main\.pxir: PXSDKIR1001 Runtime IR is not in the binary form/u);
+  refused(binary, encoder.encode("not json"), /^Runtime\/main\.pxmap: PXSDKMAP1101/u);
   const badUtf8 = encodeRuntimeIr({...ir, operations: [{...ir.operations[0]!, arguments: {target: "éé"}}]});
   const at = badUtf8.indexOf(0xc3);
   badUtf8[at] = 0xff;

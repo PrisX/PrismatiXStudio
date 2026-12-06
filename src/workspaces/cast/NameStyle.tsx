@@ -40,7 +40,7 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
   const {doc, update} = handle;
   const style = doc.nameStyle ?? {};
   const color = nameColorOf(doc);
-  const legacy = style.color === undefined && doc.nameColor !== undefined;
+  const fromNameColor = style.color === undefined && doc.nameColor !== undefined;
   const fonts = useProjectFiles("font");
   const hud = useProjectHud();
   // The HUD's Speaker label is the look this overrides; its colour is what an unset colour shows.
@@ -69,7 +69,7 @@ export function NameStyleSection({handle, issues}: {handle: CharacterHandle & {d
       ) : undefined}
     >
       <NamePreview doc={doc} hud={hud} />
-      <Field label={t("nameStyle.color")} hint={legacy ? t("nameStyle.fromNameColor") : undefined}>
+      <Field label={t("nameStyle.color")} hint={fromNameColor ? t("nameStyle.fromNameColor") : undefined}>
         <ColorInput value={color} alpha placeholder={hudColor ?? "#F2E6C9"} swatches={nameSwatches} onCommit={(value) => change({color: normalizeColor(value)}, "color")} />
       </Field>
       <TextEffectFields

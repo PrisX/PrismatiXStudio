@@ -93,15 +93,14 @@ async function compileModule(lookup: Extract<RuntimeLookup, {ok: true}>, version
 }
 
 /**
- * Compiles the module from a fetched response: while it downloads where the
- * bridge serves it as application/wasm and the browser can (the compiled code
- * is then also eligible for the browser's own code cache), from the whole
- * file otherwise (an older bridge's octet-stream).
+ * Compiles the module from a fetched response (the bridge serves it as
+ * application/wasm): while it downloads where the web view can (the compiled
+ * code is then also eligible for its own code cache), from the whole file in
+ * a web view without streaming compilation.
  */
 export async function compileResponse(response: Response): Promise<WebAssembly.Module> {
   if (!response.ok) throw new Error(`prismatix-preview.wasm: ${response.status}`);
-  const type = (response.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-  if (typeof WebAssembly.compileStreaming === "function" && type === "application/wasm") {
+  if (typeof WebAssembly.compileStreaming === "function") {
     compileStats.streamed += 1;
     return WebAssembly.compileStreaming(response);
   }

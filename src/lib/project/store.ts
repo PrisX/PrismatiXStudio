@@ -748,10 +748,8 @@ export async function syncManyStoryIds(root: string, paths: readonly string[]) {
   try {
     const results = await story.syncIdsMany(root, [...paths]);
     for (const [path, result] of Object.entries(results ?? {})) if (result.status === "updated") notifyIdsSynced(root, path);
-  } catch (error) {
-    // A bridge older than the batch call: one call per Story.
-    if (error instanceof BridgeError && error.code === "unknown-method") await Promise.all(paths.map((path) => syncStoryIds(root, path)));
-    // Otherwise as for one Story: validation reports it, the next save retries.
+  } catch {
+    // As for one Story: validation reports it, the next save retries.
   }
 }
 

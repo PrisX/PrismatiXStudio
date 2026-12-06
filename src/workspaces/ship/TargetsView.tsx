@@ -545,7 +545,7 @@ function WebCard() {
   // installed on demand; a folder here only overrides it, for example with
   // an engine checkout's own build.
   const [webPlayer, setWebPlayer] = useState("");
-  // undefined while checking; null when the project's CLI cannot say (an older CLI).
+  // undefined while checking; null when the check failed.
   // "paused" while the project is not trusted (lib/ship/target-checks.ts).
   const [playerCheck, setPlayerStatus] = useState<WebPlayerStatus | null | undefined | "paused">(undefined);
   const playerPaused = playerCheck === "paused";

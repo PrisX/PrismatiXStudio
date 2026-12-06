@@ -443,7 +443,8 @@ export function buildGameFlow(input: FlowInput): GameFlow {
     origin: right.authored ? "setting" : "default", editable: true,
   });
   for (const builtIn of builtInKeys) {
-    const authored = input.inputActions?.find((action) => action.id === (builtIn.id === "save" ? "open-save" : builtIn.id));
+    // The engine's built-in input action for the save screen is save.open (authoring-sdk project.ts builtInInputActions).
+    const authored = input.inputActions?.find((action) => action.id === (builtIn.id === "save" ? "save.open" : builtIn.id));
     keys.push({id: builtIn.id, keys: authored?.keys ?? builtIn.keys, target: {kind: "screen", route: builtIn.route}, origin: "default", editable: false});
   }
   for (const action of input.inputActions ?? []) {

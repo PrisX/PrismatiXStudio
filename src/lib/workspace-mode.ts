@@ -1,7 +1,7 @@
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
 import {getPref, setPref} from "@/lib/prefs";
-import {isFirstStartAfterUpdate, resolveMode, type WorkspaceMode} from "@/lib/workspace-tiers";
+import {resolveMode, type WorkspaceMode} from "@/lib/workspace-tiers";
 
 // Simple or Full workspaces, remembered per user in the Studio settings (the
 // bridge's settings.json). The preferences are read before the first frame
@@ -25,24 +25,16 @@ export const useWorkspaceMode = create<ModeState>((set) => ({
   },
 }));
 
-/**
- * Reads the saved mode at start. Returns whether this is a returning user's
- * first start after the Simple/Full change (their workspaces and keys moved).
- */
-export async function loadWorkspaceMode(): Promise<{firstStartAfterUpdate: boolean}> {
+/** Reads the saved mode at start. */
+export async function loadWorkspaceMode(): Promise<void> {
   let settings: Record<string, unknown>;
   try {
     settings = await app.readSettings();
   } catch {
     // Unreadable settings: keep the cached mode, decide nothing, save nothing.
-    return {firstStartAfterUpdate: false};
+    return;
   }
-  const mode = resolveMode(settings);
-  const firstStartAfterUpdate = isFirstStartAfterUpdate(settings);
-  useWorkspaceMode.setState({mode});
-  // Saved now, so what a returning user had is not taken away later and the notice is shown once.
-  if (settings.workspaceMode === undefined) void save(mode);
-  return {firstStartAfterUpdate};
+  useWorkspaceMode.setState({mode: resolveMode(settings)});
 }
 
 /** The mode as the preferences hold it, applied before the first frame (main.tsx). */

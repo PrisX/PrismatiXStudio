@@ -49,17 +49,16 @@ export async function computeIdsSync(params: SyncParams, sdkPath: string): Promi
   ]);
   if (mapText === null) return {status: "no-map"};
   const sdk = await import(pathToFileURL(sdkPath).href) as Record<string, unknown>;
-  const requires = sdk.storyRequiresIdentityMap as ((source: string) => boolean) | undefined;
-  const synchronize = sdk.synchronizeStoryIdentityMap as ((source: string, value: unknown, options: object) => SyncResult) | undefined;
-  const serialize = sdk.serializeStoryIdentityMap as ((map: unknown) => string) | undefined;
-  if (!requires || !synchronize || !serialize) return {status: "no-sdk"};
+  const requires = sdk.storyRequiresIdentityMap as (source: string) => boolean;
+  const synchronize = sdk.synchronizeStoryIdentityMap as (source: string, value: unknown, options: object) => SyncResult;
+  const serialize = sdk.serializeStoryIdentityMap as (map: unknown) => string;
   if (!requires(source)) return {status: "none"};
   const rel = path.relative(params.projectRoot, params.path).split(path.sep).join("/");
   const map = JSON.parse(mapText) as unknown;
   const moves = params.moves && params.previousSource !== undefined
     ? operationMoves(sdk, params.moves, params.previousSource, source, rel) : [];
   // The editor's moves keep moved lines that read alike as they were; when the engine cannot use them
-  // (an older SDK, or a sidecar out of step with the text before), it matches the lines on its own.
+  // (a sidecar out of step with the text before), it matches the lines on its own.
   let result = moves.length > 0 ? synchronize(source, map, {path: rel, renew: true, moves, previousSource: params.previousSource}) : undefined;
   if (!result || !result.valid) result = synchronize(source, map, {path: rel, renew: true});
   if (!result.valid || !result.map) return {status: "failed", diagnostics: result.diagnostics.map(({code, message}) => ({code, message}))};

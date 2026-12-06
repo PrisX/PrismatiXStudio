@@ -1691,6 +1691,16 @@ export function closeOpenBlockHere(): boolean {
   return true;
 }
 
+/** Ends a choice left open ("選項沒有結束"): its [endchoice] after the last option's lines (one undoable step). */
+export function closeChoiceAt(headRow: number): boolean {
+  const list = blocks();
+  const options = optionRowsOf(list, headRow);
+  const last = options.at(-1);
+  const row = last === undefined ? headRow : Math.max(last, bodyRange(list, last)[1] - 1);
+  useEditor.setState({anchor: row, focus: row});
+  return closeOpenBlockHere();
+}
+
 /**
  * Writes a rows edit when it keeps the story (lib/story/edit-guard.ts: no
  * line changes speaker, branch, block or subroutine unless the edit moves
@@ -2085,7 +2095,7 @@ export function placeOpenedScene(path: string): {focus: number; top: number} | n
     return {focus: index, top: Math.max(0, index - 3)};
   }
   const saved = readStoredPlace(path);
-  // Found again by its [id] or its text when the file was edited elsewhere (lib/story/layout.ts resolvePlace).
+  // Found again by its text when the file was edited elsewhere (lib/story/layout.ts resolvePlace).
   const focus = initialBlock(doc.model.blocks, doc.starts, saved);
   useEditor.setState({anchor: focus, focus});
   if (writeOnOpen === path) {

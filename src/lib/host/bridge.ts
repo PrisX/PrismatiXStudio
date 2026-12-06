@@ -712,10 +712,9 @@ export const shell = {
 
 export const app = {
   info: () => call<{node: string; nodePath: string; nodeSource: "bundled" | "PRISMATIX_NODE" | "system" | "dev"; platform: string;
-    /** Absent from bridges that predate it, as is nativeUserFiles. */
-    arch?: string;
+    arch: string;
     /** PRISMATIX_NATIVE_USER_FILES split into folders, as the bridge (and the CLI it starts) sees it. */
-    nativeUserFiles?: string[];
+    nativeUserFiles: string[];
     home: string; studioRoot: string; engineRoot: string | null; pathSeparator: string}>("app.info"),
   readSettings: () => call<Record<string, unknown>>("settings.read"),
   writeSettings: (settings: Record<string, unknown>) => call<boolean>("settings.write", {settings}),

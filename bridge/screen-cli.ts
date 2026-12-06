@@ -1,5 +1,5 @@
 import path from "node:path";
-import type {ScreenDiagnostic} from "./screen-compile.ts";
+import type {ScreenDiagnostic} from "./screen-contract.ts";
 
 // A screen compiled by the engine's own permission-limited path:
 // `prismatix ui compile <file> --json` (the CLI evaluates the screen in a

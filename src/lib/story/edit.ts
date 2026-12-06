@@ -11,39 +11,12 @@ import {durationMs, isPositionWord, trackWords} from "./staging.ts";
 // Reading and writing one argument of a command the way an author would: in
 // place when it is already written, by name when it is new. The rules are the
 // Authoring SDK's Story syntax; the Studio's catalog says where each
-// parameter goes.
-//
-// A parameter may also be written under an older name the engine still
-// reads (`[act ... time=1s]` for duration=). Such a line reads as the current
-// name and stays as written until that parameter is edited, which writes it
-// in place under the current name. A parameter can be asked for by either name.
+// parameter goes. Each parameter has one spelling; a word under another name
+// is an unknown argument (kept and shown as written).
 
-/** The catalog parameter `name` means: its own name or one of its older ones. */
-function paramOf(spec: CommandSpec | undefined, name: string): ParamSpec | undefined {
-  return spec?.params.find((param) => param.name === name) ?? spec?.params.find((param) => param.aliases?.includes(name));
-}
-
-/** The layout with `param` written as `alias=` (by name only). */
-function underAlias(spec: CommandSpec, param: ParamSpec, alias: string): {layout: CommandSpec; param: ParamSpec} {
-  const renamed: ParamSpec = {name: alias, kind: param.kind};
-  return {layout: {...spec, params: spec.params.map((item) => (item === param ? renamed : item))}, param: renamed};
-}
-
-/** The older name `param` is written under in `args`, with where. */
-function writtenAlias(spec: CommandSpec, param: ParamSpec, args: readonly StoryArg[]): {alias: string; at: number} | undefined {
-  if (!param.aliases || locateStoryParam(spec, param, args) >= 0) return undefined;
-  for (const alias of param.aliases) {
-    const renamed = underAlias(spec, param, alias);
-    const at = locateStoryParam(renamed.layout, renamed.param, args);
-    if (at >= 0) return {alias, at};
-  }
-  return undefined;
-}
-
-/** Where a parameter currently lives in `args`, if anywhere (under an older name too). */
+/** Where a parameter currently lives in `args`, if anywhere. */
 export function locateParam(spec: CommandSpec, param: ParamSpec, args: readonly StoryArg[]): number {
-  const at = locateStoryParam(spec, param, args);
-  return at >= 0 ? at : writtenAlias(spec, param, args)?.at ?? -1;
+  return locateStoryParam(spec, param, args);
 }
 
 /**
@@ -141,11 +114,8 @@ function writeCollectionParam(block: CommandBlock, paramName: string, value: str
 
 /** Where `[show]`'s expression or position is written, or -1. */
 function showSlot(args: readonly StoryArg[], which: "expression" | "position"): number {
-  const named = args.findIndex((arg) => arg.name === which);
-  if (named >= 0) return named;
-  const slots = positionalIndexes(args);
-  const start = args.some((arg) => arg.name === "character") ? 0 : 1;
-  for (const slot of slots.slice(start)) {
+  // By place only: the first word is the character, never `character=`, `expression=` or `position=`.
+  for (const slot of positionalIndexes(args).slice(1)) {
     const position = isPositionWord(decodeStoryArgValue(args[slot]!.raw));
     if (which === "position" ? position : !position) return slot;
   }
@@ -192,9 +162,9 @@ function writeAnyOrder(block: CommandBlock, paramName: string, value: string | u
   }
   const slots = positionalIndexes(args);
   if (block.name === "show") {
-    // After the character (and the other word), unnamed.
-    if (slots.length === 0 && !args.some((arg) => arg.name === "character")) return [...args, {name: paramName, raw}];
-    args.splice(slots.length > 0 ? slots[slots.length - 1]! + 1 : 0, 0, {raw});
+    // After the character (and the other word), unnamed; with no character yet there is no place for it.
+    if (slots.length === 0) return args;
+    args.splice(slots[slots.length - 1]! + 1, 0, {raw});
     return args;
   }
   // [transition]: the style first, the time after it.
@@ -229,18 +199,12 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
     if (named) return readStoryParam(block, paramName, undefined);
     return block.args.filter((arg) => !arg.name).map((arg) => arg.raw).join(" ") || undefined;
   }
-  const spec = commandSpec(block.name);
-  const param = paramOf(spec, paramName);
-  if (!spec || !param) return readStoryParam(block, paramName, spec);
-  const value = readStoryParam(block, param.name, spec);
-  if (value !== undefined) return value;
-  const written = writtenAlias(spec, param, block.args);
-  return written ? readStoryParam(block, written.alias, underAlias(spec, param, written.alias).layout) : undefined;
+  return readStoryParam(block, paramName, commandSpec(block.name));
 }
 
 /** Returns new args with `paramName` set to `value` (or removed when undefined). */
 export function writeParam(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] {
-  // A value written back as it reads keeps the line as the author wrote it (quotes, an older name, spacing).
+  // A value written back as it reads keeps the line as the author wrote it (quotes, spacing).
   if (readParam(block, paramName) === value) return block.args.map((arg) => ({...arg}));
   const anyOrder = writeAnyOrder(block, paramName, value);
   if (anyOrder !== null) return anyOrder;
@@ -249,17 +213,10 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
   const collection = writeCollectionParam(block, paramName, value);
   if (collection !== null) return collection;
   if (isWholeLineParam(block.name, paramName)) return value === undefined || value.trim() === "" ? [] : [{raw: value.trim()}];
-  const spec = commandSpec(block.name);
-  const param = paramOf(spec, paramName);
-  if (!spec || !param) return writeStoryParam(block, paramName, value, spec);
-  const written = writtenAlias(spec, param, block.args);
-  if (!written) return writeStoryParam(block, param.name, value, spec);
-  // Edited where it is, under the current name.
-  const args = writeStoryParam(block, written.alias, value, underAlias(spec, param, written.alias).layout);
-  return args.map((arg, index) => (index === written.at && arg.name === written.alias ? {...arg, name: param.name} : arg));
+  return writeStoryParam(block, paramName, value, commandSpec(block.name));
 }
 
-/** Arguments the catalog does not describe (kept and shown as raw); one written under an older name is described. */
+/** Arguments the catalog does not describe (kept and shown as raw). */
 export function unknownArgs(block: CommandBlock): StoryArg[] {
   if (wholeLine[block.name] !== undefined) return [];
   // `[bgm opening then theme]`: every track (and each `then`) is the music.
@@ -279,9 +236,7 @@ export function unknownArgs(block: CommandBlock): StoryArg[] {
   const tail = collectionParams[block.name]?.tail;
   // The words of a list or table command's calculation are its value, not unknown arguments.
   if (tail) block = {...block, args: block.args.filter((arg, index) => arg.name !== undefined || positionalIndexes(block.args).indexOf(index) <= tail.at)};
-  const spec = commandSpec(block.name);
-  const aliases = spec?.params.flatMap((param) => (param.aliases ?? []).map((alias): ParamSpec => ({name: alias, kind: param.kind}))) ?? [];
-  return unknownStoryArgs(block, spec && aliases.length > 0 ? {...spec, params: [...spec.params, ...aliases]} : spec);
+  return unknownStoryArgs(block, commandSpec(block.name));
 }
 
 /** `[set name=value]` and `[var name=default ...]` pairs. */

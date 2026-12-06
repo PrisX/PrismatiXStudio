@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {cli} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import {requireTrust} from "@/lib/project/trust";
+import {engineHeld, useEngineMatch} from "@/lib/engine-match";
 
 // Play, Check and Ship all run the engine's CLI. When the Studio cannot find
 // one for the open project (the status bar's "No CLI found"), those entry
@@ -31,6 +32,11 @@ export async function locateEngine(): Promise<boolean> {
  */
 export async function requireEngine(): Promise<boolean> {
   const {root, cliSource, loading} = useProject.getState();
+  // The Studio's engine is not the one it was built for: the one dialog says so (lib/engine-match.ts).
+  if (root && engineHeld(cliSource === "project")) {
+    useEngineMatch.getState().setOpen(true);
+    return false;
+  }
   if (!root || cliSource !== null) return true;
   // Still opening: the project's CLI is being looked for; the run will say.
   if (loading) return true;

@@ -309,9 +309,13 @@ function VoiceProfilesGroup() {
 
 function TitleBgmGroup() {
   const t = useT(messages);
-  const [titleBgm, setTitleBgm] = useSetting<string | TitleBgmRule[]>("player.titleBgm");
-  const mode = Array.isArray(titleBgm) ? "rules" : "single";
+  // Always a list of rules (one track is a list of one rule without a condition).
+  const [titleBgm, setTitleBgm] = useSetting<TitleBgmRule[]>("player.titleBgm");
   const rules = Array.isArray(titleBgm) ? titleBgm : [];
+  const oneTrack = rules.length === 0 || (rules.length === 1 && rules[0]!.when === undefined);
+  const [wantRules, setWantRules] = React.useState(false);
+  const mode = !oneTrack || wantRules ? "rules" : "single";
+  const single = oneTrack ? rules[0]?.path : undefined;
   const writeRules = (next: TitleBgmRule[]) => setTitleBgm(next.length === 0 ? undefined : next);
   return (
     <SettingGroup title={t("player.titleBgm")} description={t("player.titleBgm.description")} keys={["player.titleBgm"]}>
@@ -321,14 +325,17 @@ function TitleBgmGroup() {
           options={[{value: "single", label: t("player.titleBgm.single")}, {value: "rules", label: t("player.titleBgm.rules")}]}
           onChange={(next) => {
             if (next === mode) return;
-            if (next === "rules") setTitleBgm(typeof titleBgm === "string" ? [{path: titleBgm}] : []);
-            else setTitleBgm(rules.at(-1)?.path);
+            setWantRules(next === "rules");
+            if (next === "single" && !oneTrack) {
+              const last = rules.at(-1)?.path;
+              writeRules(last ? [{path: last}] : []);
+            }
           }}
         />
       </Row>
       {mode === "single" ? (
-        <Row label={t("player.titleBgm.track")} hint={t("player.titleBgm.track.hint")} warning={typeof titleBgm === "string" && !isSafePath(titleBgm) ? t("common.unsafePath") : undefined}>
-          <PathPicker value={typeof titleBgm === "string" ? titleBgm : undefined} filter={audioFilter} emptyLabel={t("common.none")} onCommit={(value) => setTitleBgm(value)} />
+        <Row label={t("player.titleBgm.track")} hint={t("player.titleBgm.track.hint")} warning={single !== undefined && !isSafePath(single) ? t("common.unsafePath") : undefined}>
+          <PathPicker value={single} filter={audioFilter} emptyLabel={t("common.none")} onCommit={(value) => writeRules(value ? [{path: value}] : [])} />
         </Row>
       ) : (
         <div className="space-y-1.5 p-3">
@@ -728,10 +735,15 @@ function SoundsGroup() {
   );
 }
 
+/** The engine's default for player.rollbackStepsInSaves. */
+const defaultRollbackSteps = 24;
+
 function SavesGroup() {
   const t = useT(messages);
   const [layout, setLayout] = useSetting<{pages?: number; slotsPerPage?: number; firstSlot?: number}>("player.saveLayout");
   const [touch, setTouch] = useSetting<"auto" | "on" | "off">("player.touchProfile");
+  // How many rollback steps a save keeps (engine docs/shipping.md "Rolling back after a load"): 0 to 64, 24 when unset.
+  const [rollback, setRollback] = useSetting<number>("player.rollbackStepsInSaves");
   const write = (key: "pages" | "slotsPerPage" | "firstSlot", value: number | undefined) => {
     const next = {...layout};
     if (value === undefined) delete next[key];
@@ -739,7 +751,7 @@ function SavesGroup() {
     setLayout(Object.keys(next).length === 0 ? undefined : next);
   };
   return (
-    <SettingGroup title={t("player.saves")} description={t("player.saves.description")} keys={["player.saveLayout", "player.touchProfile"]}>
+    <SettingGroup title={t("player.saves")} description={t("player.saves.description")} keys={["player.saveLayout", "player.touchProfile", "player.rollbackStepsInSaves"]}>
       <Row label={t("player.saves.pages")} settingKey="pages" hint={t("player.saves.pages.hint")}>
         <NumberInput value={layout?.pages} min={1} max={100} className="w-32" onCommit={(value) => write("pages", value)} />
       </Row>
@@ -748,6 +760,17 @@ function SavesGroup() {
       </Row>
       <Row label={t("player.saves.first")} settingKey="firstSlot" hint={t("player.saves.first.hint")}>
         <NumberInput value={layout?.firstSlot} min={0} max={999} className="w-32" onCommit={(value) => write("firstSlot", value)} />
+      </Row>
+      <Row label={t("player.saves.rollback")} settingKey="player.rollbackStepsInSaves" hint={t("player.saves.rollback.hint")}>
+        <NumberInput
+          value={rollback}
+          min={0}
+          max={64}
+          placeholder={String(defaultRollbackSteps)}
+          unit={t("player.saves.rollback.unit")}
+          className="w-32"
+          onCommit={(value) => setRollback(value === undefined || Math.round(value) === defaultRollbackSteps ? undefined : Math.min(64, Math.max(0, Math.round(value))))}
+        />
       </Row>
       <Row label={t("player.touch")} settingKey="player.touchProfile" hint={t("player.touch.hint")}>
         <Segmented
@@ -764,7 +787,7 @@ const coveredKeys = new Set([
   "player.options", "player.confirmations", "player.defaultVolumes", "player.voiceProfiles", "player.titleBgm",
   "player.splashes", "player.titleVoiceVariants", "player.profileUiData", "player.uiFont",
   "player.fonts", "player.uiHoverSound", "player.uiActivateSound", "player.uiCancelSound", "player.saveLayout",
-  "player.touchProfile", "authoring.actionContract", "player.musicTracks", "player.presentationTransitions",
+  "player.touchProfile", "player.rollbackStepsInSaves", "authoring.actionContract", "player.musicTracks", "player.presentationTransitions",
 ]);
 
 /** Every other `settings` key, edited as JSON. */

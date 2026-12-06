@@ -4,7 +4,7 @@
 [bg classroom]
 [bg classroom duration=2s transition=fade]
 [show mira smile left]
-[show character=mira expression=smile position=left x=-120 y=40 scale=0.9]
+[show mira smile left x=-120 y=40 scale=0.9]
 [hide mira]
 [hide]
 [bgm theme fade=1s loop=true]

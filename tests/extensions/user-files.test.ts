@@ -141,11 +141,9 @@ test("digests are checked against the allow list, and computed like the CLI's", 
   assert.equal(await sha256Hex(bytes.buffer), createHash("sha256").update(bytes).digest("hex"));
 });
 
-test("this computer's platform comes first; Windows and Linux need no arch from an older bridge", () => {
+test("this computer's platform comes first", () => {
   assert.equal(hostNativePlatform("win32", "x64"), "win32-x64");
-  assert.equal(hostNativePlatform("win32", undefined), "win32-x64");
   assert.equal(hostNativePlatform("darwin", "arm64"), "darwin-arm64");
-  assert.equal(hostNativePlatform("darwin", undefined), null);
   assert.equal(hostNativePlatform("linux", "arm64"), null);
   assert.deepEqual(platformOrder(["android-arm64", "linux-x64", "win32-x64", "linux-x64"], "linux-x64"), ["linux-x64", "win32-x64", "android-arm64"]);
   assert.deepEqual(platformOrder(["android-arm64", "win32-x64"], "darwin-arm64"), ["win32-x64", "android-arm64"]);

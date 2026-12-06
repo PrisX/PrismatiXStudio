@@ -12,7 +12,7 @@ import {decodeValue} from "@/lib/story/args";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
-import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
+import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, isIdLineProblem, moveIdLines, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {hintLine, missingAssetCategory, missingMacroValue, stagingFix, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
 import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 
@@ -210,6 +210,13 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
         () => toast(translate(common, "diag.synced")),
         (error: unknown) => showError(translate(common, "diag.syncFailed", {message: errorText(error)}), error),
       ),
+    }];
+  }
+  // An [id] line: the engine's identity write moves every one into the save ID file (one click, the place kept).
+  if (isIdLineProblem(diagnostic)) {
+    return [{
+      label: translate(common, "diag.moveIds"),
+      run: () => void moveIdLines().catch((error: unknown) => showError(translate(common, "diag.moveIdsFailed"), error)),
     }];
   }
   // A position or transition spelled as another engine writes it: the engine's corrected line (the rest as

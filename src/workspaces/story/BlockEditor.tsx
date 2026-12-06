@@ -8,7 +8,8 @@ import {
   AlertTriangle, AlignLeft, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
   PenLine, Play, Plus, Redo2, Rows3, Search, ShieldAlert, SlidersHorizontal, Trash2, UnfoldHorizontal, Undo2,
 } from "lucide-react";
-import {checksPaused} from "@/lib/project/trust";
+import {checksHeld} from "@/lib/project/trust";
+import {useEngineMatch} from "@/lib/engine-match";
 import {PausedState} from "@/components/studio/paused-state";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut,
@@ -666,7 +667,8 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   const all = fileProblems;
   const errors = all.filter((problem) => problem.severity === "error").length;
   // Not trusted: checks are paused; the list says so, with no count (lib/project/trust.ts).
-  const paused = useProject((state) => checksPaused(state.codeTrust));
+  useEngineMatch((state) => state.status);
+  const paused = useProject((state) => checksHeld(state));
   const fileName = path.split("/").pop() ?? path;
   const playHere = () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
   const menuItem = (label: string, icon: typeof Code, run: () => void, options: {shortcut?: string; disabled?: boolean; help?: string} = {}) => {

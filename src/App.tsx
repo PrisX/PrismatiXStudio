@@ -13,12 +13,12 @@ import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {useTutorial} from "@/lib/story/tutorial/store";
 import {markTourOffered, tourOffered, useHelp} from "@/lib/help";
 import {promptHidden, promptShown, usePromptTurn} from "@/lib/onboarding";
-import {installGlobalShortcuts, shortcutKeys, useRegisterCommands} from "@/lib/commands";
+import {installGlobalShortcuts, useRegisterCommands} from "@/lib/commands";
 import {uiScaleCommands} from "@/lib/ui-scale";
 import {useNav} from "@/lib/nav";
 import {loadWorkspaceMode, useWorkspaceMode} from "@/lib/workspace-mode";
 import {registerUndoElsewhere} from "@/lib/project/undo-hint";
-import {legacyAliases, movedShortcuts, offersFull} from "@/lib/workspace-tiers";
+import {offersFull} from "@/lib/workspace-tiers";
 import {usePlay} from "@/lib/play";
 import {basename, useProject} from "@/lib/project/store";
 import {titleWithFolder} from "@/lib/project/recent";
@@ -43,7 +43,8 @@ import {AmbientLight} from "@/components/shell/AmbientLight";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
-import {EngineMissingDialog} from "@/components/shell/EngineSetup";
+import {EngineMismatchDialog, EngineMissingDialog} from "@/components/shell/EngineSetup";
+import {checkEngineMatch} from "@/lib/engine-match";
 import {TrustPrompt} from "@/components/shell/TrustPrompt";
 import {RecoveryDialog} from "@/components/shell/RecoveryDialog";
 import {AppDialogs, openAppDialog} from "@/components/shell/AppDialogs";
@@ -163,15 +164,6 @@ function AppCommands() {
       icon: entry.icon,
       run: () => useNav.getState().go(entry.id),
     })),
-    // Shortcuts of the previous release that no workspace has taken over (lib/workspace-tiers.ts).
-    ...legacyAliases().map(({shortcut, workspace}) => ({
-      id: `workspace.legacy.${workspace}`,
-      title: t(`ws.${workspace}` as const),
-      shortcut,
-      allowInInput: true,
-      hidden: true,
-      run: () => useNav.getState().go(workspace),
-    })),
     {id: "workspace.mode", title: t(mode === "full" ? "mode.simple" : "mode.full"), icon: LayoutGrid, keywords: "simple full basic more all workspaces 基本 全部 更多 精簡 工作區",
       group: t("palette.group.general"), run: () => useWorkspaceMode.getState().setMode(mode === "full" ? "simple" : "full")},
     {id: "library.open", title: tl("open"), icon: Library, keywords: tl("open.keywords"), group: t("palette.group.project"),
@@ -207,47 +199,18 @@ function AppCommands() {
 }
 
 /**
- * Loads the saved Simple/Full mode, tells a returning user once that the
- * shortcuts moved, and offers to show every workspace when a hidden one opens
- * (from its shortcut, the palette or a link).
+ * Loads the saved Simple/Full mode and offers to show every workspace when a
+ * hidden one opens (from its shortcut, the palette or a link).
  */
 function WorkspaceTiers() {
   const t = useT(common);
   const mode = useWorkspaceMode((state) => state.mode);
   const active = useNav((state) => state.workspace);
-  const [notice, setNotice] = useState(false);
   useEffect(() => {
-    void loadWorkspaceMode().then(({firstStartAfterUpdate}) => {
-      if (firstStartAfterUpdate && movedShortcuts().length > 0) setNotice(true);
-    });
+    void loadWorkspaceMode();
+    // On launch: is the engine the one this Studio was built for? (lib/engine-match.ts)
+    void checkEngineMatch();
   }, []);
-  const noticeTurn = usePromptTurn("modeNotice", notice);
-  useEffect(() => {
-    if (!noticeTurn) return;
-    let stepping = false;
-    const done = () => {
-      if (!stepping) setNotice(false);
-    };
-    promptShown("modeNotice");
-    const keys = `${shortcutKeys("mod+1").join("+")}…5`;
-    toast(t("mode.notice"), {
-      id: "mode-notice",
-      description: t("mode.notice.body", {keys}),
-      duration: 15_000,
-      onDismiss: done,
-      onAutoClose: done,
-      action: {label: t("mode.notice.action"), onClick: () => {
-        done();
-        useHelp.getState().setCheatsheetOpen(true);
-      }},
-    });
-    // A question that needs an answer first: the notice steps aside and shows again after it.
-    return () => {
-      stepping = true;
-      toast.dismiss("mode-notice");
-      promptHidden("modeNotice");
-    };
-  }, [noticeTurn, t]);
   useEffect(() => {
     if (!offersFull(active, mode)) return;
     toast(t("mode.offer", {name: t(`ws.${active}` as const)}), {
@@ -434,6 +397,7 @@ export default function App() {
       {root && <TrustPrompt />}
       {root && <RecoveryDialog />}
       {root && <EngineMissingDialog />}
+      <EngineMismatchDialog />
       {root && <ExtensionCatalogSync key={root} />}
       {/* A project's Studio extensions are its code: they load once it may run (lib/project/trust.ts). */}
       {root && !loading && codeRuns && <StudioExtensionsHost key={`studio:${root}`} />}

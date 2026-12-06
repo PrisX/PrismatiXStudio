@@ -1,4 +1,4 @@
-import {existsSync, realpathSync, statSync} from "node:fs";
+import {realpathSync, statSync} from "node:fs";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {Worker} from "node:worker_threads";
@@ -35,10 +35,9 @@ import {readText} from "./text-stream.ts";
 //   run --dev --prepare, every other     worker    short or I/O-bound work; stops through abort,
 //   command (validate, ids, add, build,            which closes what the command started (pack,
 //   pack, extension, eject, ...)                   package managers, transcoders)
-//   any command, when the CLI has no     process   CLI older than the API (a project pinned to
-//   api.js, or its api failed to load,             0.1.0), or an api that cannot be imported
-//   or the command line is not           process   (until the CLI's files change)
-//   `<command> ...`
+//   any command, when the CLI's api      process   an api that cannot be imported (until the
+//   failed to load, or the command line            CLI's files change)
+//   is not `<command> ...`
 //
 // A worker belongs to one CLI. It is replaced when that CLI's files change
 // (a rebuild of the engine, `pnpm install` repointing the project's pin: see
@@ -117,10 +116,9 @@ export function runsInWorker(args: readonly string[]): boolean {
   return !programsInProcess.has(command);
 }
 
-/** The CLI's api.js, when it has one (a CLI older than the API does not). */
-export function apiOf(cli: string): string | null {
-  const api = path.join(path.dirname(cli), "api.js");
-  return existsSync(api) ? api : null;
+/** The CLI's api.js (@prismatix/cli/api), beside its entry. */
+export function apiOf(cli: string): string {
+  return path.join(path.dirname(cli), "api.js");
 }
 
 function fileKey(file: string): string {
@@ -393,7 +391,6 @@ const poolKey = (api: string) => (process.platform === "win32" ? api.toLowerCase
 /** The pool of this CLI's api, started afresh when its files changed since the workers started; null when no worker can serve it. */
 function poolFor(target: CliTarget): Pool | null {
   const api = apiOf(target.cli);
-  if (!api) return null;
   let real: string;
   let now: string;
   try {
@@ -430,8 +427,8 @@ function poolFor(target: CliTarget): Pool | null {
 
 /**
  * Starts a command in a worker of this CLI. Null when it has to be a process:
- * the command line is one that starts native programs (runsInWorker), the CLI
- * has no api, or its api failed to import. A job can still finish
+ * the command line is one that starts native programs (runsInWorker), or the
+ * CLI's api failed to import. A job can still finish
  * "unavailable" (the api failed to import just now): run a process then.
  */
 export function startCliJob(

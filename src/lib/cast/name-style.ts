@@ -6,13 +6,14 @@ import type {CastIssue} from "./character.ts";
 // A character's nameStyle (character.schema.json): how the HUD's Speaker
 // label draws its name, and the name plate the HUD shows behind it. Each
 // field overrides only that part of the label's own look; the effects take
-// the same forms as a Text's props (text-effects.ts). The older nameColor
-// still works: nameStyle.color wins over it, and the Cast writes
-// nameStyle.color once the author changes the colour.
+// the same forms as a Text's props (text-effects.ts). The character's plain
+// nameColor (the engine reads both; story-reference.md) is drawn unless
+// nameStyle.color is set, which wins; the Cast writes nameStyle.color once
+// the author changes the colour.
 //
 // No React or app imports so node can run it in tests.
 
-/** The colour the name is drawn in: nameStyle.color, else the older nameColor. */
+/** The colour the name is drawn in: nameStyle.color, else nameColor. */
 export function nameColorOf(doc: CharacterDocument | null | undefined): string | undefined {
   const color = doc?.nameStyle?.color;
   if (typeof color === "string" && color) return color;

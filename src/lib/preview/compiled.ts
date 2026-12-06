@@ -1,18 +1,14 @@
 // The compiled story as the engine host reads it: Runtime/main.pxir and
 // main.pxmap in their binary form (format revision 2, what `build` writes;
-// the engine's docs/shipping.md "Runtime IR format") or their JSON form
-// (revision 1, from an older CLI), told apart by the first byte as the engine
-// does. A binary story is read straight from its bytes: the host keeps them
-// as they are (only committedRevision is restamped) and takes from them just
-// the index a seek and a patch need (story.ts), never decoding the documents.
-// The SDK's decoder (sdk/runtime-binary.js) builds every operation and
-// mapping as an object, tens of MB on a large story; it is used only for the
-// rare mixed and JSON-only cases. Pure: no DOM, no wasm.
+// the engine's docs/shipping.md "Runtime IR format"). The story is read
+// straight from its bytes: the host keeps them as they are (only
+// committedRevision is restamped) and takes from them just the index a seek
+// and a patch need (story.ts), never decoding the documents (the SDK's
+// decoder builds every operation and mapping as an object, tens of MB on a
+// large story). Pure: no DOM, no wasm.
 
-import {decodeRuntimeIr, decodeSourceMap} from "../story/sdk/runtime-binary.js";
-import type {RuntimeIr, SourceMap} from "./seek.ts";
 import {
-  fileLines, noArguments, restamp, runtimeIrBytes, sourceKey, storyIndex, StructureHash,
+  noArguments, sourceKey, StructureHash,
   type FileLines, type SeekOperation, type StoryIndex,
 } from "./story.ts";
 
@@ -214,7 +210,7 @@ function header(bytes: Uint8Array, kind: Kind): Reader {
   const flags = reader.u32("its header");
   if (revision !== formatRevision)
     throw new CompiledFileError(`${kind.code}03`, `Unsupported ${kind.name} format revision ${revision}; ` +
-      "this Studio reads revision 1 (JSON) and revision 2 (binary)");
+      "this Studio reads revision 2");
   if (flags !== 0) throw new CompiledFileError(`${kind.code}31`, `Binary ${kind.name} sets flags that revision 2 does not define`);
   reader.table();
   return reader;
@@ -408,29 +404,13 @@ export function binaryFileLines(ir: BinaryRuntimeIr, bytes: Uint8Array): Map<str
 
 // Reading a compiled story ------------------------------------------------------------
 
-const textDecoder = new TextDecoder();
-
-function parseJson(bytes: Uint8Array, kind: Kind): unknown {
-  try {
-    return JSON.parse(textDecoder.decode(bytes)) as unknown;
-  } catch {
-    throw new CompiledFileError(`${kind.code}01`, `${kind.name} is neither binary nor JSON`);
-  }
-}
-
-/** A JSON source map's mappings (only what the index reads). */
-function jsonMappings(bytes: Uint8Array): SourceMap {
-  const map = parseJson(bytes, mapKind) as Partial<SourceMap> | null;
-  return {mappings: Array.isArray(map?.mappings) ? map.mappings : []};
-}
-
 /** What the host keeps of a compiled story (core.ts LoadedStory). */
 export interface CompiledStory {
   index: StoryIndex;
-  /** The Runtime IR to apply, at the host's revision: the binary file as it is, or compact JSON. */
+  /** The binary Runtime IR to apply, at the host's revision. */
   bytes: Uint8Array;
-  /** A binary Runtime IR's committedRevision offset; null for JSON (restamped by its text). */
-  revisionAt: number | null;
+  /** Where its committedRevision is. */
+  revisionAt: number;
 }
 
 /** Prefixes a damaged file's message with its path. */
@@ -442,54 +422,34 @@ function reading<T>(path: string, read: () => T): T {
   }
 }
 
+/** A file not in the binary form the engine writes (`build` writes nothing else). */
+function requireBinary(bytes: Uint8Array, kind: Kind): void {
+  if (!isBinaryDocument(bytes)) throw new CompiledFileError(`${kind.code}01`, `${kind.name} is not in the binary form the engine writes`);
+}
+
 /**
- * Reads a compiled story's Runtime IR and source map, binary or JSON (each
- * by its first byte), into what the host keeps, at `revision`. A damaged
- * file throws with its path and the SDK's code, never a half-read story.
+ * Reads a compiled story's Runtime IR and source map into what the host
+ * keeps, at `revision`. A damaged file throws with its path and the SDK's
+ * code, never a half-read story.
  */
 export function readCompiledStory(runtimeIr: {path: string; bytes: Uint8Array}, sourceMap: {path: string; bytes: Uint8Array},
   revision: number): CompiledStory {
-  if (isBinaryDocument(runtimeIr.bytes)) {
-    const ir = reading(runtimeIr.path, () => readBinaryRuntimeIr(runtimeIr.bytes));
-    const files = reading(sourceMap.path, () => {
-      if (isBinaryDocument(sourceMap.bytes)) return binaryFileLines(ir, sourceMap.bytes);
-      // A JSON source map beside a binary Runtime IR: join by identity text.
-      const byId = idIndex(ir);
-      const mappings = jsonMappings(sourceMap.bytes).mappings.flatMap((mapping) => {
-        const index = byId.get(mapping.operationId);
-        return index === undefined ? [] : [{...mapping, operationId: String(index)}];
-      });
-      return fileLines({operations: ir.operations.map((operation, index) => ({operationId: String(index), kind: operation.kind, arguments: {}}))}, {mappings});
-    });
-    return {
-      index: {documentId: ir.documentId, structure: ir.structure, operations: ir.operations, files},
-      bytes: stampRevision(runtimeIr.bytes, ir.revisionAt, revision),
-      revisionAt: ir.revisionAt,
-    };
-  }
   const ir = reading(runtimeIr.path, () => {
-    const parsed = parseJson(runtimeIr.bytes, irKind) as RuntimeIr | null;
-    if (typeof parsed?.documentId !== "string" || !Array.isArray(parsed.operations))
-      throw new CompiledFileError("PXSDKIR1001", "The compiled Runtime IR has no documentId or operations");
-    return parsed;
+    requireBinary(runtimeIr.bytes, irKind);
+    return readBinaryRuntimeIr(runtimeIr.bytes);
   });
-  const map = reading(sourceMap.path, () =>
-    isBinaryDocument(sourceMap.bytes) ? {mappings: decodeSourceMap(sourceMap.bytes).mappings} : jsonMappings(sourceMap.bytes));
-  return {index: storyIndex(ir, map), bytes: runtimeIrBytes(ir, revision), revisionAt: null};
+  const files = reading(sourceMap.path, () => {
+    requireBinary(sourceMap.bytes, mapKind);
+    return binaryFileLines(ir, sourceMap.bytes);
+  });
+  return {
+    index: {documentId: ir.documentId, structure: ir.structure, operations: ir.operations, files},
+    bytes: stampRevision(runtimeIr.bytes, ir.revisionAt, revision),
+    revisionAt: ir.revisionAt,
+  };
 }
 
 /** The kept Runtime IR at another revision. */
-export function restampStory(bytes: Uint8Array, revisionAt: number | null, revision: number): Uint8Array {
-  return revisionAt === null ? restamp(bytes, revision) : stampRevision(bytes, revisionAt, revision);
-}
-
-/**
- * The Runtime IR as compact JSON, for a module that takes it only inside the
- * envelope (no px_preview_stage_runtime_ir: an engine from before binary
- * Runtime IR, which could not read it anyway, but says so itself).
- */
-export function jsonRuntimeIr(bytes: Uint8Array, revisionAt: number | null): Uint8Array {
-  if (revisionAt === null) return bytes;
-  const document = decodeRuntimeIr(bytes);
-  return runtimeIrBytes(document as unknown as RuntimeIr, document.committedRevision);
+export function restampStory(bytes: Uint8Array, revisionAt: number, revision: number): Uint8Array {
+  return stampRevision(bytes, revisionAt, revision);
 }

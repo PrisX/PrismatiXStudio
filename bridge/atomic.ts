@@ -20,8 +20,8 @@ export function temporaryPathFor(file: string): string {
 }
 
 /**
- * True for a temporary file of an atomic write, ours (`.pxtmp`) or the older
- * `<file>.<pid>.<stamp>.tmp` spelling, so a change to one is never mistaken
+ * True for a temporary file of an atomic write, ours (`.pxtmp`) or another
+ * writer's `<file>.<pid>.<stamp>.tmp`, so a change to one is never mistaken
  * for a project change.
  */
 export function isTemporaryPath(value: string): boolean {

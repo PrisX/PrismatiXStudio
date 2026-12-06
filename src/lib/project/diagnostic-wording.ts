@@ -90,6 +90,7 @@ const catalogueWording: Record<string, Key> = {
   // Staging (b873de50).
   PXSTORY1285: "transition.unknownHint", PXSTORY1286: "transition.argumentForHint", PXSTORY1287: "transition.needsRuleHint",
   PXSTORY1148: "music.tracksHint", PXSTORY1143: "music.loopPointsHint", PXSTORY1263: "arrange.modeHint", PXSTORY1235: "show.zRangeHint",
+  PXSTORY1419: "ids.inStoryHint", PXBUILD1112: "titleBgm.notListHint",
   PXSTORY1195: "macro.callHint", PXSTORY1198: "macro.wrongTypeHint", PXSTORY1192: "macro.paramTypeHint",
 };
 
@@ -402,6 +403,15 @@ rule(["PXSTORY1416"], (record, message) => {
   const others = match[2] === "a line that was removed" ? translate(table, current, "ids.removedLine") : translate(table, current, "ids.lineList", {lines: lineList(match[2]!)});
   return {message: ["ids.insertedTwin", {line: match[1]!, others}], hint: ["ids.insertSeparatelyHint"]};
 });
+// An [id] line (engine ed4b6373): a line's save identity is kept in the .pxids.json file; `ids --write` moves it there.
+rule(["PXSTORY1419"], (_record, message) => (message.startsWith("[id] lines are not Story")
+  ? {message: ["ids.inStory"], hint: ["ids.inStoryHint"]} : null));
+// player.titleBgm written as one path: the list of rules is the only form (the Player › Title music group writes it).
+rule(["PXBUILD1112"], (_record, message) => (message.startsWith("player.titleBgm is a list of rules")
+  ? {message: ["titleBgm.notList"], hint: ["titleBgm.notListHint"]} : null));
+// inputBindings (engine ed4b6373): the Game data › Input actions tab converts them in one step.
+rule(["PXSDKSEM1121"], (_record, message) => (message.startsWith("inputBindings is not a game catalogue field")
+  ? {message: ["input.bindings"], hint: ["input.bindingsHint"]} : null));
 rule(["PXSTORY1417"], (record, message) => {
   if (!/^(?:Moved lines need the Story the sidecar was written for \(previousSource\)|previousSource is not the Story this sidecar was written for|Moved line \d+ -> \d+(?: \(\d+ lines\))? names no matching operation)$/u.test(message)) return null;
   return hintOf(record, [[/./u, () => ["ids.movesOutOfStepHint"]]]) === unmatched ? null : {message: ["ids.movesOutOfStep"], hint: ["ids.movesOutOfStepHint"]};

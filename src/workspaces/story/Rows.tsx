@@ -1,7 +1,7 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
 import {
   AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleAlert, CornerDownRight, CornerLeftUp, Fingerprint, Hash,
-  ListPlus, MoreHorizontal, Plus, Trash2, TriangleAlert,
+  ListPlus, MoreHorizontal, Plus, Trash2, TriangleAlert, Wrench,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
@@ -24,7 +24,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {
   addLineToBranch, addOption, branchToLabelUnavailable, convertBranchToLabel, convertLabelToBranch, doc, isCollapsed, isMalformed,
-  labelToBranchUnavailable, moveOption, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
+  closeChoiceAt, labelToBranchUnavailable, moveOption, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
   type Draft, type Editing,
 } from "./controller";
 import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
@@ -473,7 +473,21 @@ const ChoiceHeadRow = memo(function ChoiceHeadRow(props: RowProps & {block: Choi
           <>
             <span className="truncate text-sm text-muted-foreground">{t("block.options", {count: options})}</span>
             {settings && <Chip mono className="text-faint-foreground">{settings}</Chip>}
-            {!block.closed && <Chip className="text-warning">{t("block.unclosed", {close: "[endchoice]"})}</Chip>}
+            {!block.closed && (
+              <>
+                <Chip className="text-warning">{t("block.choiceUnclosed")}</Chip>
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeChoiceAt(index);
+                  }}
+                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[5px] bg-white/[0.06] px-1.5 text-sm text-foreground/90 transition-colors hover:bg-white/[0.11]"
+                >
+                  <Wrench className="size-3" strokeWidth={1.75} />{t("block.closeChoice")}
+                </button>
+              </>
+            )}
             <ChoiceFoldAll index={index} />
           </>
         )}

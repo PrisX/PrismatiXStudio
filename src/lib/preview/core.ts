@@ -10,7 +10,7 @@ import {
 } from "./protocol.ts";
 import {seekPlan} from "./seek.ts";
 import {lineOperation, type StoryIndex} from "./story.ts";
-import {jsonRuntimeIr, readCompiledStory, restampStory} from "./compiled.ts";
+import {readCompiledStory, restampStory} from "./compiled.ts";
 import {heapString, sendWithRuntimeIr, type StageRuntimeIr} from "./heap.ts";
 import {canPack, pack, unpack} from "./pack.ts";
 import type {CoreFile, CoreReply, CoreRequest} from "./messages.ts";
@@ -35,7 +35,7 @@ interface EmscriptenModule {
 interface Exports {
   create(options: string): number;
   /** px_preview_stage_runtime_ir, in modules that have it. */
-  stage: StageRuntimeIr | null;
+  stage: StageRuntimeIr;
   apply(handle: number, envelope: number): number;
   patch(handle: number, envelope: number): number;
   control(handle: number, envelope: string): number;
@@ -57,15 +57,15 @@ export function coldFile(path: string): boolean {
 export const packDelayMs = 5000;
 
 /**
- * The loaded story: its Runtime IR at `revision` (the binary file, or compact
- * UTF-8 JSON from an older CLI; packed while not in use), and what a seek needs.
+ * The loaded story: its binary Runtime IR at `revision` (packed while not in
+ * use), and what a seek needs.
  */
 interface LoadedStory {
   index: StoryIndex;
   bytes: Uint8Array | null;
   packed: Uint8Array | null;
   /** Where a binary Runtime IR's committedRevision is; null for JSON. */
-  revisionAt: number | null;
+  revisionAt: number;
   revision: number;
   runtimeIrSha: string;
   sourceMapSha: string;
@@ -175,9 +175,7 @@ export class PreviewCore {
     this.module = module;
     this.exports = {
       create: module.cwrap("px_preview_create", "number", ["string"]) as Exports["create"],
-      stage: typeof (module as unknown as Record<string, unknown>)._px_preview_stage_runtime_ir === "function"
-        ? module.cwrap("px_preview_stage_runtime_ir", "number", ["number", "number"]) as NonNullable<Exports["stage"]>
-        : null,
+      stage: module.cwrap("px_preview_stage_runtime_ir", "number", ["number", "number"]) as Exports["stage"],
       apply: module.cwrap("px_preview_apply", "number", ["number", "number"]) as Exports["apply"],
       patch: module.cwrap("px_preview_patch", "number", ["number", "number"]) as Exports["patch"],
       control: heapString(module, module.cwrap("px_preview_control", "number", ["number", "number"])),
@@ -340,9 +338,8 @@ export class PreviewCore {
     const kept = await this.storyBytes(story);
     if (this.story !== story || !this.exports || !this.instance || !this.module) return this.result(false, [], {error: "Nothing is loaded"});
     this.schedulePack();
-    // Staged, the binary Runtime IR goes into the engine as it is; an
-    // envelope can only carry it as JSON text.
-    const bytes = this.exports.stage ? kept : jsonRuntimeIr(kept, story.revisionAt);
+    // Staged: the binary Runtime IR goes into the engine as it is.
+    const bytes = kept;
     const identity: PreviewIdentity = {sessionId: this.sessionId, documentId: story.index.documentId, revision: story.revision};
     this.identity = identity;
     // The next revision of the story being played, with the same structure:

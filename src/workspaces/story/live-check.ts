@@ -2,7 +2,7 @@ import {useEffect, useRef} from "react";
 import {story as storyBridge, type StoryCheckDiagnostic} from "@/lib/host/bridge";
 import {replaceFileDiagnostics} from "@/lib/project/diagnostics";
 import {onStoryIdsSynced, useProject, type Diagnostic} from "@/lib/project/store";
-import {checksPaused, pausedFor} from "@/lib/project/trust";
+import {checksHeld, pausedFor} from "@/lib/project/trust";
 
 // Checks the scene being written as it changes, like an editor's language
 // server: a short pause after typing, the bridge compiles just this scene
@@ -48,7 +48,7 @@ export function applyLiveCheck(root: string, path: string, found: readonly Story
   const live = found.filter((item) => item.severity !== "information").map((item) => toDiagnostic(root, path, item));
   useProject.setState((state) => {
     // Checks are paused until the project is trusted (lib/project/trust.ts): a check that lands now does not count.
-    if (state.root !== root || checksPaused(state.codeTrust)) return state;
+    if (state.root !== root || checksHeld(state)) return state;
     const diagnostics = replaceFileDiagnostics(state.diagnostics, path, live);
     return diagnostics ? {diagnostics} : state;
   });
@@ -65,7 +65,7 @@ export function runLiveCheck(root: string, path: string, text: string, revision:
     if (ticket !== sequence || result.status === "no-sdk" || result.status === "superseded") return;
     applyLiveCheck(root, path, result.diagnostics);
   }, () => {
-    // An older bridge without story.check, or a broken SDK: the full validation still reports.
+    // A check that failed (a broken SDK, the bridge restarting): the full validation still reports.
   });
 }
 

@@ -74,7 +74,7 @@ test("across the snapshot's diagnostics nothing shown names a made-up name, and 
   }
 });
 
-test("a made-up name an older engine left in a problem is shown as words, never as the name", () => {
+test("a made-up name in a problem's text (the Player's own) is shown as words, never as the name", () => {
   const record = {code: "PXSTORY1118", severity: "error", message: "Unknown jump target: pxchoice.0123456789abcdef.body",
     hint: "Add a label line *pxscene.label.b0b25c0123456789 where the story should continue", details: "via pxloop.0123456789abcdef.top and pxfor.0123456789abcdef.end"};
   for (const locale of ["zh-TW", "en"] as const)

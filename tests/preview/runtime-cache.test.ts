@@ -22,7 +22,7 @@ let engineDir = "/engines/a";
 let mtime = 1000;
 
 /** The bridge's side: preview.runtime, the contract, and the module's bytes over GET /bridge/file. */
-function serve(options: {wasmType?: string; contractText?: () => string} = {}) {
+function serve(options: {contractText?: () => string} = {}) {
   const fetched: string[] = [];
   h.bridge.handle("preview.runtime", () => ({
     ok: true, dir: engineDir, module: `${engineDir}/prismatix-preview.mjs`, wasm: `${engineDir}/prismatix-preview.wasm`, contract,
@@ -38,7 +38,7 @@ function serve(options: {wasmType?: string; contractText?: () => string} = {}) {
     if (!url.includes("/file?")) return rpc(input as never, init as never);
     const path = decodeURIComponent(/[?&]path=([^&]*)/u.exec(url)![1]!);
     fetched.push(path);
-    if (path.endsWith(".wasm")) return new Response(emptyModule, {headers: {"content-type": options.wasmType ?? "application/wasm"}});
+    if (path.endsWith(".wasm")) return new Response(emptyModule, {headers: {"content-type": "application/wasm"}});
     return new Response("export default async () => ({});", {headers: {"content-type": "text/javascript"}});
   }) as typeof fetch;
   return fetched;
@@ -98,13 +98,19 @@ test("rebuilt files are compiled again and the old module is let go", async () =
   assert.notEqual(back.wasm, first.wasm, "the old version was forgotten, not kept beside the new one");
 });
 
-test("an older bridge's octet-stream is compiled from the whole file", async () => {
-  engineDir = "/engines/octet";
-  serve({wasmType: "application/octet-stream"});
-  const buffered = compileStats.buffered;
-  const loaded = await load("/work/game");
-  assert.ok(loaded.wasm instanceof WebAssembly.Module);
-  assert.equal(compileStats.buffered - buffered, 1);
+test("a web view without streaming compilation compiles from the whole file", async () => {
+  engineDir = "/engines/buffered";
+  serve();
+  const streaming = WebAssembly.compileStreaming;
+  (WebAssembly as {compileStreaming?: unknown}).compileStreaming = undefined;
+  try {
+    const buffered = compileStats.buffered;
+    const loaded = await load("/work/game");
+    assert.ok(loaded.wasm instanceof WebAssembly.Module);
+    assert.equal(compileStats.buffered - buffered, 1);
+  } finally {
+    WebAssembly.compileStreaming = streaming;
+  }
 });
 
 test("files that no longer fit the Studio are refused, and are not kept", async () => {

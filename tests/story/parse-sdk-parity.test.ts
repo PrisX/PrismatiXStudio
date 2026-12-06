@@ -79,7 +79,6 @@ test("the engine's samples and the docs' examples are valid Story, so every one 
 // Cases where the Studio once read another command sequence than the SDK
 // (when it had a parser of its own); kept by name so each stays checked.
 const formerDrift = [
-  "speaker-continues-past-id", "sdk-generated-id-before-dialogue", "speaker-then-id-then-choice-wait",
   "speaker-continues-past-command", "speaker-continues-past-comment", "speaker-continues-past-label",
   "speaker-options-without-text", "speaker-invalid-literal-name", "macro-malformed-header", "speaker-unterminated-quote",
 ].map((name) => `edge/${name}.pxstory`);

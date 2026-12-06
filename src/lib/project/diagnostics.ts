@@ -1,6 +1,6 @@
 import {useShallow} from "zustand/react/shallow";
 import {useProject, type Diagnostic, type ProjectState} from "./store";
-import {checksPaused} from "./trust";
+import {checksHeld} from "./trust";
 import {foldProblems} from "./problem-fold";
 
 // Narrow reads of the project's problem list. The live Story check puts a
@@ -43,12 +43,12 @@ export function replaceFileDiagnostics(list: readonly Diagnostic[], file: string
   return [...list.filter((item) => fileKey(item.file) !== lower), ...kept];
 }
 
-type ProblemsState = Pick<ProjectState, "diagnostics"> & Partial<Pick<ProjectState, "codeTrust">>;
+type ProblemsState = Pick<ProjectState, "diagnostics"> & Partial<Pick<ProjectState, "codeTrust" | "cliSource">>;
 
 /** Selects the problems of `path` (any case), in list order; none while checks are paused (lib/project/trust.ts). */
 export function fileDiagnosticsOf(path: string | null | undefined): (state: ProblemsState) => Diagnostic[] {
   const lower = path?.toLowerCase();
-  return (state) => (lower && !checksPaused(state.codeTrust ?? null) ? state.diagnostics.filter((item) => fileKey(item.file) === lower) : []);
+  return (state) => (lower && !checksHeld(state) ? state.diagnostics.filter((item) => fileKey(item.file) === lower) : []);
 }
 
 /** The problems of `path`; a new array only when one of them changes. */
@@ -63,7 +63,7 @@ export function useFileDiagnostics(path: string | null | undefined): Diagnostic[
  */
 export function problemCountsOf(state: ProblemsState): Record<string, number> {
   const counts: Record<string, number> = {};
-  if (checksPaused(state.codeTrust ?? null)) return counts;
+  if (checksHeld(state)) return counts;
   for (const diagnostic of foldProblems(state.diagnostics).lead) {
     const key = fileKey(diagnostic.file);
     if (key) counts[key] = (counts[key] ?? 0) + 1;

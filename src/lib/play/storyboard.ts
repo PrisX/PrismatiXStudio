@@ -636,7 +636,7 @@ export function buildTrace(source: StoryboardSource, start: StoryboardStart, opt
       index = end + 1;
       continue;
     }
-    if (name === "endif" || name === "var" || name === "id" || name === "macro") {
+    if (name === "endif" || name === "var" || name === "macro") {
       index += 1;
       continue;
     }

@@ -5,6 +5,7 @@ import {platform} from "@/lib/host/native";
 import {t} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {updateSettings} from "@/lib/settings";
+import {engineHeld} from "@/lib/engine-match";
 import type {Settings} from "@/lib/settings-update";
 import {useProject, type Diagnostic, type ProjectState} from "./store";
 
@@ -91,6 +92,15 @@ export function checksPaused(codeTrust: CodeTrust): boolean {
   return codeTrust === "restricted" || codeTrust === "ask";
 }
 
+/**
+ * Whether checks of the open project are paused now: not trusted, or the
+ * Studio's engine is not the one it was built for (lib/engine-match.ts; a
+ * project run with its own engine is not held by that).
+ */
+export function checksHeld(state: {codeTrust?: CodeTrust; cliSource?: ProjectState["cliSource"]}): boolean {
+  return checksPaused(state.codeTrust ?? null) || engineHeld(state.cliSource === "project");
+}
+
 /** Whether `error` (or one it wraps) is the refusal to run a project's code before it is trusted (code `untrusted`). */
 export function isUntrustedError(error: unknown): boolean {
   for (let at: unknown = error, depth = 0; at && typeof at === "object" && depth < 8; at = (at as {cause?: unknown}).cause, depth += 1) {
@@ -111,14 +121,14 @@ export function loadOutcome(codeTrust: CodeTrust, error?: unknown): "paused" | "
 /** Whether the open project is `root` (any open project without one) and its checks are paused now. */
 export function pausedFor(root?: string | null): boolean {
   const state = useProject.getState();
-  return state.root !== null && (root == null || root === state.root) && checksPaused(state.codeTrust);
+  return state.root !== null && (root == null || root === state.root) && checksHeld(state);
 }
 
 const noDiagnostics: readonly Diagnostic[] = Object.freeze([]);
 
 /** The problems views may show: none while checks are paused (what is there is from before, or from a check that no longer counts). */
-export function shownDiagnostics(state: Pick<ProjectState, "diagnostics"> & Partial<Pick<ProjectState, "codeTrust">>): readonly Diagnostic[] {
-  return checksPaused(state.codeTrust ?? null) ? noDiagnostics : state.diagnostics;
+export function shownDiagnostics(state: Pick<ProjectState, "diagnostics"> & Partial<Pick<ProjectState, "codeTrust" | "cliSource">>): readonly Diagnostic[] {
+  return checksHeld(state) ? noDiagnostics : state.diagnostics;
 }
 
 export type CodeLoad<T> = {paused: true} | {paused: false; value: T};

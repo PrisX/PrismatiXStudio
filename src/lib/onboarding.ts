@@ -27,10 +27,10 @@ export type Prompt =
   | "recovery"
   /** Dialog: no engine found for the project (EngineSetup.tsx EngineMissingDialog). */
   | "engineMissing"
+  /** Dialog: the engine is not the one this Studio was built for (EngineSetup.tsx EngineMismatchDialog). */
+  | "engineMismatch"
   /** Dialog: what this version brings, once after an update (components/shell/WhatsNew.tsx). */
   | "whatsNew"
-  /** Toast: the workspace shortcuts moved in this release (returning authors). */
-  | "modeNotice"
   /** Toast: take the guided tour ("第一次使用 PrismatiX Studio？"). */
   | "tour"
   /** Card under the Story scene list: start the Story tutorial. */
@@ -39,12 +39,12 @@ export type Prompt =
   | "writeHint";
 
 /** The dialogs that must be answered: they show before any other prompt and are never hidden by one. */
-export const questions: readonly Prompt[] = ["trust", "engineChoice", "recovery", "engineMissing"];
+export const questions: readonly Prompt[] = ["trust", "engineChoice", "recovery", "engineMissing", "engineMismatch"];
 
-export const promptOrder: readonly Prompt[] = [...questions, "whatsNew", "modeNotice", "tour", "storyTutorial", "writeHint"];
+export const promptOrder: readonly Prompt[] = [...questions, "whatsNew", "tour", "storyTutorial", "writeHint"];
 
 /** Prompts that step aside for a question even while on screen (they show again later). */
-const yielding: ReadonlySet<Prompt> = new Set(["modeNotice", "tour", "storyTutorial", "writeHint"]);
+const yielding: ReadonlySet<Prompt> = new Set(["tour", "storyTutorial", "writeHint"]);
 
 export interface PromptQueue {
   /** Prompts that want to show, in the order they asked. */

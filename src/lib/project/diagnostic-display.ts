@@ -11,8 +11,9 @@ import {wordDiagnostic, type DiagnosticRecord} from "./diagnostic-wording";
 // default. Since engine bfd31802 every diagnostic carries a hint, so a
 // place that showed "the hint, else the details" never showed the details:
 // here they are separate. Names the compiler made up (`pxchoice.…`,
-// `pxscene.label.…`) never reach the author: an older engine's text is
-// scrubbed with the SDK's own words (@prismatix/authoring-sdk/diagnostic-hints).
+// `pxscene.label.…`) never reach the author: the SDK words its own problems
+// so, and text it does not see (the Player's, in Play's console) is scrubbed
+// with the SDK's own words (@prismatix/authoring-sdk/diagnostic-hints).
 // No React: node tests run it.
 
 export interface DiagnosticDisplay {

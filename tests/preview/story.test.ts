@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  engineReadsFile, envelopeParts, escapedLength, lineOperation, restamp, runtimeIrBytes, storyIndex, storyStructure, writeEscaped,
+  engineReadsFile, lineOperation, storyIndex, storyStructure,
 } from "../../src/lib/preview/story.ts";
 import {operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "../../src/lib/preview/seek.ts";
 import {applyEnvelope, patchEnvelope, sameStoryStructure} from "../../src/lib/preview/protocol.ts";
@@ -73,33 +73,8 @@ test("the structure fingerprint agrees with comparing the operations", () => {
   assert.equal(storyIndex(ir, map).structure, storyStructure(ir.operations));
 });
 
-test("the Runtime IR is kept as compact UTF-8 whose revision can be changed in place", () => {
-  const bytes = runtimeIrBytes(ir, 9);
-  const text = new TextDecoder().decode(bytes);
-  assert.ok(text.startsWith("{\"committedRevision\":9,"));
-  assert.deepEqual(JSON.parse(text), {...ir, committedRevision: 9});
-  const next = restamp(bytes, 10);
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(next)), {...ir, committedRevision: 10});
-  assert.throws(() => restamp(new TextEncoder().encode("{\"documentId\":\"g\"}"), 2));
-});
-
-test("the Runtime IR is escaped into an envelope byte for byte", () => {
-  const runtimeIr = runtimeIrBytes(ir, 3);
-  const token = "@@px-runtime-ir-test@@";
-  const identity = {sessionId: "s", documentId: "g", revision: 3};
-  for (const envelope of [applyEnvelope(identity, {runtimeIr: token, uiScene: {id: "title", label: "\"@@\""}}), patchEnvelope(identity, token)]) {
-    const {head, tail} = envelopeParts(JSON.stringify(envelope), token);
-    const target = new Uint8Array(head.length + escapedLength(runtimeIr) + tail.length);
-    target.set(head, 0);
-    const end = writeEscaped(target, head.length, runtimeIr);
-    target.set(tail, end);
-    assert.equal(end + tail.length, target.length);
-    const parsed = JSON.parse(new TextDecoder().decode(target)) as {payload: {runtimeIr: string; uiScene?: unknown}};
-    assert.equal(parsed.payload.runtimeIr, new TextDecoder().decode(runtimeIr));
-    assert.equal(parsed.payload.uiScene === undefined, envelope.type === "patch");
-  }
-  assert.throws(() => envelopeParts("{\"a\":\"x\"}", token));
-});
+/** Some Runtime IR bytes (what they hold does not matter to packing and staging). */
+const someBytes = (document: RuntimeIr, revision: number) => new TextEncoder().encode(JSON.stringify({...document, committedRevision: revision}));
 
 test("the engine is given the files it reads, not the story or its sources", () => {
   for (const path of ["Runtime/main.pxir", "Runtime/Locales/zh-TW/main.PXMAP", "Story/zh-TW/s000.pxstory", "Story/zh-TW/s000.pxstory.pxids.json", "Story/story.pxindex"])
@@ -109,7 +84,7 @@ test("the engine is given the files it reads, not the story or its sources", () 
 });
 
 test("kept bytes pack and unpack to the same bytes", {skip: !canPack()}, async () => {
-  const bytes = runtimeIrBytes({...ir, operations: Array.from({length: 16000}, (_, index) => ({...ir.operations[index % ir.operations.length]!, operationId: `op-${index}`}))}, 4);
+  const bytes = someBytes({...ir, operations: Array.from({length: 16000}, (_, index) => ({...ir.operations[index % ir.operations.length]!, operationId: `op-${index}`}))}, 4);
   assert.ok(bytes.length > 1 << 20, "more than one slice");
   const packed = await pack(bytes);
   assert.ok(packed.length < bytes.length / 4);
@@ -136,9 +111,9 @@ function fakeModule(size: number) {
   };
 }
 
-test("the Runtime IR goes into the engine's own buffer when it has one, and the envelope leaves it out", () => {
+test("the Runtime IR goes into the engine's own buffer, and the envelope leaves it out", () => {
   const fake = fakeModule(1 << 16);
-  const runtimeIr = runtimeIrBytes(ir, 2);
+  const runtimeIr = someBytes(ir, 2);
   let stagedAt = 0;
   const seen: {sent?: {payload: Record<string, unknown>}} = {};
   const result = sendWithRuntimeIr(fake.module, (handle, length) => {
@@ -159,16 +134,3 @@ test("the Runtime IR goes into the engine's own buffer when it has one, and the 
   assert.throws(() => sendWithRuntimeIr(fake.module, () => 0, () => 1, 7, (token) => patchEnvelope({sessionId: "s", documentId: "g", revision: 2}, token), runtimeIr));
 });
 
-test("an older module gets the Runtime IR escaped into the envelope in its heap, freed after", () => {
-  const fake = fakeModule(1 << 16);
-  const runtimeIr = runtimeIrBytes(ir, 2);
-  const seen: {sent?: {type: string; payload: {runtimeIr: string}}} = {};
-  const result = sendWithRuntimeIr(fake.module, null, (_handle, pointer) => {
-    seen.sent = JSON.parse(fake.text(pointer)) as {type: string; payload: {runtimeIr: string}};
-    return 1;
-  }, 7, (token) => patchEnvelope({sessionId: "s", documentId: "g", revision: 2}, token), runtimeIr);
-  assert.equal(result, 1);
-  assert.equal(seen.sent?.type, "patch");
-  assert.equal(seen.sent?.payload.runtimeIr, new TextDecoder().decode(runtimeIr));
-  assert.equal(fake.live.size, 0);
-});

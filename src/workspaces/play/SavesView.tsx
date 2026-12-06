@@ -4,7 +4,7 @@ import {cn} from "@/lib/utils";
 import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {fs, shell, story, type CliRecord} from "@/lib/host/bridge";
-import {landingIds, saveLanding, type Landing} from "@/lib/play/save-landing";
+import {landingIds, saveLanding, savedRollbackSteps, type Landing} from "@/lib/play/save-landing";
 import {pickFiles} from "@/lib/host/native";
 import {basename, join, useProject} from "@/lib/project/store";
 import {execJson, formatBytes} from "@/lib/ship/tasks";
@@ -233,6 +233,9 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
     [t("saves.field.playtime"), typeof field("playtimeMs") === "number" ? formatPlaytime(field("playtimeMs") as number) : "—"],
     [t("saves.field.chapter"), String(field("chapter") ?? "—")],
   ];
+  // How far a player can roll back after loading it (player.rollbackStepsInSaves when it was saved).
+  const rollbackSteps = savedRollbackSteps(value);
+  if (rollbackSteps !== null) rows.push([t("saves.field.rollback"), rollbackSteps === 0 ? t("saves.rollback.none") : t("saves.rollback.steps", {count: rollbackSteps})]);
 
   return (
     <div className="space-y-5">

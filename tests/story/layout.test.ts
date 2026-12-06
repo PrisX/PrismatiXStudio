@@ -138,17 +138,17 @@ test("only the first exact `; @prismatix-ids` line is the save marker; copies an
   assert.equal(isStrayIdsMarker(loose[0], loose), true);
 });
 
-test("a remembered line is found again after an edit elsewhere: by its [id], then its text, then its number", () => {
-  const before = parseStoryText(["*start", "[id rain_line]", "雨下了。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
+test("a remembered line is found again after an edit elsewhere: by its text, then its number", () => {
+  const before = parseStoryText(["*start", "雨下了。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
   const beforeStarts = lineStarts(before);
   const focused = before.findIndex((block) => block.lines[0] === "雨下了。");
   const saved = {line: beforeStarts[focused]! + 1, top: 1, ...placeAnchor(before, focused)};
-  assert.deepEqual({id: saved.id, text: saved.text}, {id: "rain_line", text: "雨下了。"});
-  // Three lines added above it, and its text reworded: the [id] still finds it.
-  const after = parseStoryText(["*start", "新的一行。", "又一行。", "再一行。", "[id rain_line]", "雨下得很大。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
+  assert.deepEqual(saved, {line: 2, top: 1, text: "雨下了。", nth: 0});
+  // Three lines added above it: its text finds it.
+  const after = parseStoryText(["*start", "新的一行。", "又一行。", "再一行。", "雨下了。", "我說。", "她笑了。", "我說。", ""].join("\n")).blocks;
   const afterStarts = lineStarts(after);
-  assert.equal(after[resolvePlace(after, afterStarts, saved)!]!.lines[0], "雨下得很大。");
-  // No [id]: the text finds it; of two equal lines, the same one (the 2nd stays the 2nd)…
+  assert.equal(after[resolvePlace(after, afterStarts, saved)!]!.lines[0], "雨下了。");
+  // Of two equal lines, the same one (the 2nd stays the 2nd)…
   const second = before.findLastIndex((block) => block.lines[0] === "我說。");
   const place = {line: beforeStarts[second]! + 1, ...placeAnchor(before, second)};
   assert.equal(place.nth, 1);
@@ -162,9 +162,9 @@ test("a remembered line is found again after an edit elsewhere: by its [id], the
   const gone = resolvePlace(after, afterStarts, {line: 3, text: "不存在的一行。"})!;
   assert.equal(after[gone]!.lines[0], "又一行。");
   // initialBlock uses it too.
-  assert.equal(initialBlock(after, afterStarts, {...saved}), after.findIndex((block) => block.lines[0] === "雨下得很大。"));
+  assert.equal(initialBlock(after, afterStarts, {...saved}), after.findIndex((block) => block.lines[0] === "雨下了。"));
   // The anchor round-trips through storage.
-  assert.deepEqual(readPlace(JSON.stringify({line: 3, top: 1, id: "x", text: "y"})), {line: 3, top: 1, id: "x", text: "y"});
+  assert.deepEqual(readPlace(JSON.stringify({line: 3, top: 1, text: "y", nth: 0})), {line: 3, top: 1, text: "y", nth: 0});
 });
 
 test("the floating stage stays beside the writing column only while the column keeps about 28 characters", () => {

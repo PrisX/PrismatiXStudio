@@ -1,6 +1,7 @@
 import {AlertTriangle, CheckCircle2, CircleX, Loader2, RefreshCw, ShieldAlert} from "lucide-react";
 import {appBasics} from "@/lib/i18n/messages/app";
-import {checksPaused, shownDiagnostics} from "@/lib/project/trust";
+import {checksHeld, shownDiagnostics} from "@/lib/project/trust";
+import {useEngineMatch} from "@/lib/engine-match";
 import {PausedState} from "@/components/studio/paused-state";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -65,7 +66,9 @@ export function ValidationPill() {
   const t = useT(common);
   const validation = useProject((state) => state.validation);
   // Not trusted: nothing is checked, and the panel says so rather than "no problems" - and shows no count from before.
-  const paused = useProject((state) => checksPaused(state.codeTrust));
+  // An engine other than the one the Studio was built for holds checks the same way (lib/engine-match.ts).
+  useEngineMatch((state) => state.status);
+  const paused = useProject((state) => checksHeld(state));
   const all = useProject((state) => shownDiagnostics(state));
   // The same count and order as the Story editor's badge (lib/project/problem-fold.ts).
   const fold = useMemo(() => foldProblems(all), [all]);

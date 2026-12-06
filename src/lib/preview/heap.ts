@@ -3,7 +3,6 @@
 // drive it with a fake module).
 
 import type {PreviewEnvelope} from "./protocol.ts";
-import {envelopeParts, escapedLength, writeEscaped} from "./story.ts";
 
 /** What passing data through the wasm heap needs of a module. */
 export interface HeapModule {
@@ -37,39 +36,17 @@ export function heapString(module: HeapModule, call: (...args: unknown[]) => unk
 }
 
 /**
- * Sends an apply or patch whose Runtime IR is `runtimeIr`, never as a JS
- * string (twice its UTF-8 size for CJK text). With
- * px_preview_stage_runtime_ir the bytes (binary, or compact UTF-8 JSON) go
- * straight into the engine's own buffer and the envelope leaves them out;
- * with an older module the envelope is written into the heap around the
- * escaped bytes, which must then be compact JSON.
+ * Sends an apply or patch whose Runtime IR is `runtimeIr` (binary), never as
+ * a JS string: px_preview_stage_runtime_ir gives the engine's own buffer,
+ * the bytes go straight into it and the envelope leaves them out.
  */
-export function sendWithRuntimeIr(module: HeapModule, stage: StageRuntimeIr | null, call: (handle: number, pointer: number) => unknown,
+export function sendWithRuntimeIr(module: HeapModule, stage: StageRuntimeIr, call: (handle: number, pointer: number) => unknown,
   handle: number, envelope: (runtimeIr: string) => PreviewEnvelope, runtimeIr: Uint8Array): number {
-  if (stage) {
-    const target = stage(handle, runtimeIr.length);
-    if (!target) throw new Error(`The engine could not take ${runtimeIr.length} bytes of Runtime IR`);
-    // After the allocation: it may have grown the heap.
-    module.HEAPU8.set(runtimeIr, target);
-    const staged = envelope("");
-    delete staged.payload.runtimeIr;
-    return heapString(module, call as (...args: unknown[]) => unknown)(handle, JSON.stringify(staged));
-  }
-  const token = `@@px-runtime-ir-${Math.random().toString(36).slice(2)}@@`;
-  const {head, tail} = envelopeParts(JSON.stringify(envelope(token)), token);
-  const length = head.length + escapedLength(runtimeIr) + tail.length;
-  const pointer = module._malloc(length + 1);
-  if (!pointer) throw new Error(`The engine could not allocate ${length} bytes`);
-  try {
-    // After the allocation: it may have grown the heap.
-    const heap = module.HEAPU8;
-    heap.set(head, pointer);
-    let at = writeEscaped(heap, pointer + head.length, runtimeIr);
-    heap.set(tail, at);
-    at += tail.length;
-    heap[at] = 0;
-    return call(handle, pointer) as number;
-  } finally {
-    module._free(pointer);
-  }
+  const target = stage(handle, runtimeIr.length);
+  if (!target) throw new Error(`The engine could not take ${runtimeIr.length} bytes of Runtime IR`);
+  // After the allocation: it may have grown the heap.
+  module.HEAPU8.set(runtimeIr, target);
+  const staged = envelope("");
+  delete staged.payload.runtimeIr;
+  return heapString(module, call as (...args: unknown[]) => unknown)(handle, JSON.stringify(staged));
 }

@@ -117,7 +117,7 @@ function run<T>(job: Omit<ScreenJob, "id">, limitMs: number): Promise<T> {
   });
 }
 
-/** A project's screen contract, read in the worker (screen-compile.ts screenContract). */
+/** A project's screen contract, read in the worker (screen-contract.ts screenContract). */
 export function screenContractInWorker<T>(params: {projectRoot: string}, located: ScreenJob["located"]): Promise<T> {
   return run<T>({kind: "contract", params, located}, screenLimits.timeoutMs);
 }

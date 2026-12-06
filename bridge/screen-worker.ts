@@ -1,5 +1,5 @@
 import {isMainThread, parentPort} from "node:worker_threads";
-import {screenContract, type LocatedCli} from "./screen-compile.ts";
+import {screenContract, type LocatedCli} from "./screen-contract.ts";
 
 // The worker behind screen-workers.ts: the project's Authoring SDK is loaded
 // here, off the bridge's thread, to read the screen contract; a load that

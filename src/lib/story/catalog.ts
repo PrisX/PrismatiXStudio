@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
-import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Fingerprint, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
+import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
 // typed description of every argument, so each one gets the right control.
@@ -57,8 +57,6 @@ export interface ParamSpec {
   defaultValue?: string;
   /** Only ever written without its name: `[move kei right]`, never `position=`. */
   positionalOnly?: boolean;
-  /** Other names the engine reads for it (`[jump goto=]` for target=): read and edited where written. */
-  aliases?: string[];
   advanced?: boolean;
   /** Several values joined by this word: `[bgm opening then theme]`. */
   separator?: "then";
@@ -73,7 +71,7 @@ export interface CommandSpec {
   block?: "choice" | "macro" | "credits";
   /** Template inserted by the command palette (without brackets). */
   template?: string;
-  /** Hidden from the insert menu (rare, legacy or written by other forms). */
+  /** Hidden from the insert menu (rare, or written by other forms). */
   hidden?: boolean;
   /** Display name, for commands the Studio has no translation for (extensions). */
   label?: string;
@@ -180,9 +178,10 @@ export const commandSpecs: CommandSpec[] = [
     ...framing(false),
   ]},
   {name: "show", category: "stage", icon: UserRoundPlus, template: "show ", params: [
-    {name: "character", kind: {type: "character"}, positional: 0, required: true},
-    {name: "expression", kind: {type: "expression"}, positional: 1},
-    {name: "position", kind: {type: "position"}, positional: 2},
+    // By place only: [show kei smile left] (the expression and the position in either order).
+    {name: "character", kind: {type: "character"}, positional: 0, positionalOnly: true, required: true},
+    {name: "expression", kind: {type: "expression"}, positional: 1, positionalOnly: true},
+    {name: "position", kind: {type: "position"}, positional: 2, positionalOnly: true},
     // Who stands in front and which way the character faces: rarely changed, behind the disclosure.
     {name: "z", kind: {type: "integer", min: -99, max: 99}, advanced: true},
     {name: "flip", kind: bool, advanced: true},
@@ -191,7 +190,7 @@ export const commandSpecs: CommandSpec[] = [
     {name: "y", kind: num({unit: "px"}), advanced: true},
     {name: "scale", kind: num({min: 0.01, step: 0.05}), advanced: true},
     {name: "rotate", kind: num({unit: "°"}), advanced: true},
-    {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true, aliases: ["sprite"]},
+    {name: "asset", kind: {type: "asset", category: "sprite"}, advanced: true},
   ]},
   {name: "hide", category: "stage", icon: UserRoundMinus, template: "hide ", params: [
     {name: "character", kind: {type: "character", allowAll: true}, positional: 0},
@@ -285,7 +284,7 @@ export const commandSpecs: CommandSpec[] = [
   // Flow --------------------------------------------------------------------
   {name: "choice", category: "flow", icon: Split, block: "choice", params: [
     {name: "text", kind: {type: "text"}, required: true},
-    {name: "goto", kind: {type: "label"}, positional: 0, aliases: ["target"]},
+    {name: "goto", kind: {type: "label"}, positional: 0},
     {name: "scene", kind: {type: "scene"}},
     {name: "if", kind: {type: "condition"}},
     {name: "else", kind: {type: "enum", values: ["hide", "disabled"]}, defaultValue: "hide"},
@@ -294,11 +293,11 @@ export const commandSpecs: CommandSpec[] = [
     {name: "default", kind: {type: "text"}},
   ]},
   {name: "jump", category: "flow", icon: Forward, template: "jump ", params: [
-    {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
+    {name: "target", kind: {type: "label"}, positional: 0},
     {name: "scene", kind: {type: "scene"}},
   ]},
   {name: "call", category: "flow", icon: IterationCw, template: "call ", params: [
-    {name: "target", kind: {type: "label"}, positional: 0, aliases: ["goto"]},
+    {name: "target", kind: {type: "label"}, positional: 0},
     {name: "scene", kind: {type: "scene"}},
   ]},
   {name: "return", category: "flow", icon: Undo2, params: [
@@ -462,9 +461,6 @@ export const commandSpecs: CommandSpec[] = [
   {name: "endmacro", category: "system", icon: Braces, hidden: true, params: []},
   {name: "endchoice", category: "flow", icon: Split, hidden: true, params: []},
   {name: "endcredits", category: "text", icon: ScrollText, hidden: true, params: []},
-  {name: "id", category: "system", icon: Fingerprint, hidden: true, params: [
-    {name: "value", kind: {type: "identifier"}, positional: 0, required: true},
-  ]},
 ];
 
 export const labelIcon = Asterisk;

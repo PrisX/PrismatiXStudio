@@ -23,7 +23,7 @@ import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 import {execCli, methods as core, type BridgeContext} from "./methods.ts";
 import {assertProjectCodeAllowed} from "./trust.ts";
-import type {LocatedCli, ScreenDiagnostic} from "./screen-compile.ts";
+import type {LocatedCli, ScreenDiagnostic} from "./screen-contract.ts";
 import {screenContractInWorker, screenLimits} from "./screen-workers.ts";
 import {readUiCompileReport, screenFromUiReport} from "./screen-cli.ts";
 

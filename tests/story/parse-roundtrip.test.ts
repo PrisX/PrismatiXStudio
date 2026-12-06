@@ -339,13 +339,10 @@ test("a stray closer, a dash line and an arrow line are not special outside thei
   assert.deepEqual(kinds(fixture("dash-and-arrow-outside-choice")), ["narration", "narration", "narration"]);
 });
 
-test("after @alias, prose stays the speaker's up to a blank line, past [id] lines, commands, comments and labels", () => {
+test("after @alias, prose stays the speaker's up to a blank line, past commands, comments and labels", () => {
   const scopes = (source: string) => storySpeakerScopes(parseStoryText(source).blocks);
-  assert.deepEqual(scopes("@mira\n[id auto.1]\nHello.\n[wait 1s]\nStill mira.\n; note\n*mid\nAnd mira.\n\nNarrator.\n"),
-    [null, "mira", "mira", "mira", "mira", "mira", "mira", "mira", "mira", null]);
-  const model = parseStoryText(fixture("sdk-generated-id-before-dialogue"));
-  const hello = model.blocks.findIndex((block) => block.kind === "narration" && block.text === "Hello.");
-  assert.equal(storySpeakerScopes(model.blocks)[hello], "hero");
+  assert.deepEqual(scopes("@mira\nHello.\n[wait 1s]\nStill mira.\n; note\n*mid\nAnd mira.\n\nNarrator.\n"),
+    [null, "mira", "mira", "mira", "mira", "mira", "mira", null]);
 });
 
 test("a speaker line that names no speaker stays editable text and ends the speaker", () => {

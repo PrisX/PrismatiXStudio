@@ -1,6 +1,6 @@
 // What the engine host keeps of a compiled game between requests: the
-// Runtime IR to apply again (the binary file as it is, or compact UTF-8 JSON
-// from an older CLI; compiled.ts reads either), and only the little a seek
+// Runtime IR to apply again (the binary file as it is; compiled.ts reads
+// it), and only the little a seek
 // and a patch need (each operation's kind and target, where each Story line
 // is, a fingerprint of the story's structure). Not the parsed IR and source
 // map: on a large game (100k lines) those are hundreds of MB of JS objects.
@@ -148,69 +148,6 @@ export function storyIndex(ir: RuntimeIr, map: SourceMap): StoryIndex {
 
 // The Runtime IR as bytes --------------------------------------------------------
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-const revisionPrefix = /^\{"committedRevision":(\d+),/u;
-
-/**
- * The Runtime IR as compact UTF-8 at a revision, `committedRevision` first
- * so that another revision changes only the first bytes (restamp).
- */
-export function runtimeIrBytes(ir: RuntimeIr, revision: number): Uint8Array {
-  const {committedRevision: _, ...rest} = ir as RuntimeIr & Record<string, unknown>;
-  return encoder.encode(JSON.stringify({committedRevision: revision, ...rest}));
-}
-
-/** The same Runtime IR bytes at another revision. */
-export function restamp(bytes: Uint8Array, revision: number): Uint8Array {
-  const head = decoder.decode(bytes.subarray(0, 48));
-  const match = revisionPrefix.exec(head);
-  if (!match) throw new Error("The Runtime IR does not start with its committedRevision");
-  const prefix = encoder.encode(`{"committedRevision":${revision},`);
-  const kept = bytes.subarray(match[0].length);
-  const result = new Uint8Array(prefix.length + kept.length);
-  result.set(prefix, 0);
-  result.set(kept, prefix.length);
-  return result;
-}
-
-/** Bytes a JSON string of `bytes` (compact JSON: no raw control characters) takes between its quotes. */
-export function escapedLength(bytes: Uint8Array): number {
-  let extra = 0;
-  for (let index = 0; index < bytes.length; index += 1) {
-    const byte = bytes[index]!;
-    if (byte === 0x22 || byte === 0x5c) extra += 1;
-  }
-  return bytes.length + extra;
-}
-
-/** Writes `bytes` escaped as the inside of a JSON string at `offset`; returns the offset after it. */
-export function writeEscaped(target: Uint8Array, offset: number, bytes: Uint8Array): number {
-  let at = offset;
-  let start = 0;
-  for (let index = 0; index < bytes.length; index += 1) {
-    const byte = bytes[index]!;
-    if (byte !== 0x22 && byte !== 0x5c) continue;
-    target.set(bytes.subarray(start, index), at);
-    at += index - start;
-    target[at++] = 0x5c;
-    start = index;
-  }
-  target.set(bytes.subarray(start), at);
-  return at + bytes.length - start;
-}
-
-/**
- * An envelope serialized with `token` in place of the Runtime IR text, as the
- * UTF-8 before and after it: the host writes head, the escaped Runtime IR
- * bytes and tail straight into the wasm heap, so the Runtime IR is never a
- * JS string.
- */
-export function envelopeParts(envelopeJson: string, token: string): {head: Uint8Array; tail: Uint8Array} {
-  const at = envelopeJson.indexOf(token);
-  if (at < 0 || envelopeJson.indexOf(token, at + token.length) >= 0) throw new Error("The envelope must hold the Runtime IR token once");
-  return {head: encoder.encode(envelopeJson.slice(0, at)), tail: encoder.encode(envelopeJson.slice(at + token.length))};
-}
 
 /**
  * Whether the engine reads a compiled game's file from its file system. Not

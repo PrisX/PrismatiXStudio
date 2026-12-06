@@ -79,3 +79,15 @@ export function saveLanding(save: Json, present: (id: string) => boolean): Landi
   }
   return {kind: "earlier"};
 }
+
+/**
+ * How many rollback steps a save carries (`inspect-save --json` prints the
+ * whole save; its state.rollback lists them, and a save that keeps none has
+ * no list: engine docs/shipping.md "Rolling back after a load"). Null when
+ * the report has no state to tell.
+ */
+export function savedRollbackSteps(save: Json): number | null {
+  const state = save && typeof save === "object" && !Array.isArray(save) ? save.state : undefined;
+  if (!state || typeof state !== "object" || Array.isArray(state)) return null;
+  return Array.isArray(state.rollback) ? state.rollback.length : 0;
+}

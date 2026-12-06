@@ -1,5 +1,5 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
@@ -28,8 +28,9 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {
   addLineToBranch, addOption, applySpeaker, bindDoc, branchToLabelUnavailable, commitBlock, convertBranchToLabel, convertLabelToBranch, deleteSelection,
   doc, duplicateSelection, isMalformed, labelToBranchUnavailable, moveOption, removeOption, select, selectionRange, setLineOption, setOption, setParam, setParams,
-  startEdit, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
+  setMode, startEdit, toggleCommentSelection, toggleRightColumn, useEditor, writeText,
 } from "./controller";
+import {Button} from "@/components/ui/button";
 import {InfoTip} from "@/components/studio/info-tip";
 import {
   AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
@@ -494,8 +495,9 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
       <>
         {header}
         <div className="space-y-2.5 px-3 py-3">
+          {/* Not a command of the engine, an extension or a macro: the line as written is the way to fix it. */}
           <p className="text-sm leading-relaxed text-muted-foreground">{t("inspector.unknownHint")}</p>
-          <RawArgs args={block.args} onChange={(args) => commitBlock(index, withChanges(block, {args}))} />
+          <Button size="sm" variant="secondary" onClick={() => setMode("source")}><FileCode2 /> {t("toolbar.source")}</Button>
         </div>
       </>
     );

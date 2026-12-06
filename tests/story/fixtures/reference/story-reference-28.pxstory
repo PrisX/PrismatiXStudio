@@ -1,1 +1,1 @@
-[show character=hero asset=Assets/Characters/Smile.pxportrait position=center transition=auto]
+[show hero center asset=Assets/Characters/Smile.pxportrait transition=auto]

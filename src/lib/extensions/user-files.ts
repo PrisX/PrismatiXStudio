@@ -26,9 +26,8 @@ export function isNativePlatform(value: unknown): value is NativePlatform {
 }
 
 /** This computer's native platform from Node's `process.platform` and `process.arch`; null when native extensions do not run here. */
-export function hostNativePlatform(platform: string, arch: string | undefined): NativePlatform | null {
-  // Windows and Linux have one native platform each; an older bridge may not report the arch.
-  const id = `${platform}-${arch ?? (platform === "win32" || platform === "linux" ? "x64" : "")}`;
+export function hostNativePlatform(platform: string, arch: string): NativePlatform | null {
+  const id = `${platform}-${arch}`;
   return isNativePlatform(id) && id !== "android-arm64" ? id : null;
 }
 

@@ -9,6 +9,10 @@ import {useQuestionTurn} from "@/lib/onboarding";
 import {readPreferences, writePreferences} from "@/lib/project-settings/preferences";
 import {SettingsUnreadableError} from "@/lib/settings";
 import {locateEngine, useEngineMissing} from "@/lib/engine-missing";
+import {checkEngineMatch, expectedEngine, shortCommit, useEngineMatch, type EngineIdentity} from "@/lib/engine-match";
+import {InfoTip} from "@/components/studio/info-tip";
+import {useProject} from "@/lib/project/store";
+import {codeRuns} from "@/lib/project/trust";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
@@ -32,6 +36,8 @@ function EngineLocationField({open, found, onSaved}: {open: boolean; found?: str
     setValue(engineRoot);
     try {
       await writePreferences({engineRoot: engineRoot || null});
+      // Another engine location: is it the engine this Studio was built for? (lib/engine-match.ts)
+      await checkEngineMatch();
       onSaved();
     } catch (error) {
       showError(error instanceof SettingsUnreadableError ? t("settings.unreadable") : tp("prefs.saveFailed", {message: errorText(error)}), error);
@@ -123,6 +129,107 @@ export function EngineMissingDialog() {
         <DialogFooter>
           <Button variant="secondary" onClick={() => setOpen(false)}>{t("action.close")}</Button>
           <Button disabled={looking} onClick={() => void lookAgain()}>{t("engine.missing.retry")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** One engine as the mismatch dialog names it: version and commit, then where it is. */
+function EngineLine({label, version, commit, location}: {label: string; version: string | null; commit: string | null; location?: string}) {
+  const t = useT(common);
+  return (
+    <div className="min-w-0">
+      <div className="text-sm text-muted-foreground">{label}</div>
+      <div className="text-base text-foreground">
+        {version ?? t("engine.mismatch.unknownVersion")}
+        {commit && <span className="ml-2 font-mono text-sm text-muted-foreground">{commit}</span>}
+      </div>
+      {location && <div className="selectable mt-0.5 font-mono text-xs break-all text-faint-foreground">{location}</div>}
+    </div>
+  );
+}
+
+/**
+ * The one dialog for an engine that is not the one this Studio was built for
+ * (lib/engine-match.ts): which engine was found and where, what is needed,
+ * and the way out. Check, Play and Ship wait behind it.
+ */
+export function EngineMismatchDialog() {
+  const t = useT(common);
+  const wants = useEngineMatch((state) => state.open);
+  const open = useQuestionTurn("engineMismatch", wants) && wants;
+  const setOpen = useEngineMatch((state) => state.setOpen);
+  const found = useEngineMatch((state) => state.found);
+  const bundled = useEngineMatch((state) => state.bundled);
+  const differences = useEngineMatch((state) => state.differences);
+  const [busy, setBusy] = useState(false);
+  // The hold lifted (a matching engine now): the open project's checks run again.
+  useEffect(() => {
+    let held = useEngineMatch.getState().status === "mismatch";
+    return useEngineMatch.subscribe((state) => {
+      if (state.status === "mismatch") held = true;
+      else if (state.status === "match" && held) {
+        held = false;
+        if (useProject.getState().root && codeRuns()) void useProject.getState().validate();
+      }
+    });
+  }, []);
+  const bundledMatches = bundled !== null && found?.location !== bundled.location;
+
+  const settle = async (change: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await change();
+      const matches = await checkEngineMatch();
+      await locateEngine();
+      if (matches) {
+        toast.success(t("engine.mismatch.fixed"));
+        setOpen(false);
+      } else toast.error(t("engine.mismatch.still"));
+    } catch (error) {
+      showError(errorText(error), error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shown = (engine: EngineIdentity | null) => engine ?? {version: null, commit: null, location: ""};
+  const engine = shown(found);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
+        <DialogHeader>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{t("engine.mismatch.title")}</DialogTitle>
+            <InfoTip label={t("engine.mismatch.why")}>
+              <ul className="list-disc pl-4">
+                {differences.map((difference) => <li key={difference}>{t(`engine.mismatch.diff.${difference}` as const)}</li>)}
+              </ul>
+            </InfoTip>
+          </div>
+          <DialogDescription>{t("engine.mismatch.body")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <EngineLine label={t("engine.mismatch.found")} version={engine.version} commit={shortCommit(engine.commit)} location={engine.location} />
+          <EngineLine label={t("engine.mismatch.expected")} version={expectedEngine.version} commit={shortCommit(expectedEngine.commit)} />
+        </div>
+        {bundled === null && <p className="text-sm text-muted-foreground">{t("engine.mismatch.dev")}</p>}
+        {/* Without a folder picker (a browser session): the folder is typed. */}
+        {!isTauri() && <EngineLocationField open={open} onSaved={() => void settle(async () => {})} />}
+        <DialogFooter>
+          <Button variant="secondary" onClick={() => setOpen(false)}>{t("action.close")}</Button>
+          {isTauri() && (
+            <Button variant={bundledMatches ? "secondary" : "default"} disabled={busy} onClick={() => void settle(async () => {
+              const picked = await pickFolder(t("engine.mismatch.choose"));
+              if (picked) await writePreferences({engineRoot: picked});
+            })}>
+              {t("engine.mismatch.choose")}
+            </Button>
+          )}
+          {bundledMatches && (
+            <Button disabled={busy} onClick={() => void settle(() => writePreferences({engineRoot: null}))}>{t("engine.mismatch.useBundled")}</Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

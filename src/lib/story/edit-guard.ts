@@ -134,7 +134,7 @@ function runsInto(blocks: readonly StoryBlock[], row: number): boolean {
   const structure = choiceStructure(blocks);
   for (let at = row - 1; at >= 0; at -= 1) {
     const block = blocks[at]!;
-    if (block.kind === "blank" || block.kind === "comment" || commandName(block) === "id" || (block.kind === "speaker" && block.lines.length === 1)) continue;
+    if (block.kind === "blank" || block.kind === "comment" || (block.kind === "speaker" && block.lines.length === 1)) continue;
     // A `@` line that names no speaker is an error the compiler leaves out.
     if (block.kind === "narration" && (block.lines[0] ?? "").trim().startsWith("@")) continue;
     if (block.kind === "choiceEnd") {

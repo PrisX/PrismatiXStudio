@@ -34,11 +34,11 @@ export interface Unlockable {
 }
 
 /**
- * A key mapped straight to a command: the engine's other way to bind keys,
- * which it is removing. The Studio only reads it to convert it
- * (inputBindingsAsActions); everything it writes is an InputAction.
+ * A key mapped straight to a command (`inputBindings`), which the engine
+ * rejects: keys are bound by input actions. The Studio reads it only to
+ * offer the one-step conversion (inputBindingsAsActions).
  */
-export interface InputBinding {
+interface InputBinding {
   key: string;
   command: string;
   argument?: string;
@@ -60,7 +60,6 @@ export interface GameCatalog {
   progressionFlags?: string[];
   gallery: GalleryItem[];
   unlockables: Unlockable[];
-  inputBindings?: InputBinding[];
   inputActions?: InputAction[];
   extensions?: Record<string, unknown>;
   [key: string]: unknown;
@@ -162,7 +161,8 @@ export function inputBindingsAsActions(catalog: GameCatalog): GameCatalog | null
   if (!("inputBindings" in catalog)) return null;
   const actions: InputAction[] = (catalog.inputActions ?? []).map((action) => ({...action}));
   const taken = new Set(actions.map((action) => action.id));
-  for (const binding of catalog.inputBindings ?? []) {
+  const bindings = Array.isArray(catalog.inputBindings) ? catalog.inputBindings as Partial<InputBinding>[] : [];
+  for (const binding of bindings) {
     if (typeof binding?.key !== "string" || typeof binding.command !== "string" || binding.key === "" || binding.command === "") continue;
     const key = binding.key === "Enter" ? "Return" : binding.key;
     const route = binding.command === "screen.open" && binding.argument ? binding.argument : undefined;

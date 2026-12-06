@@ -11,6 +11,7 @@ import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {writeAtomic} from "./atomic.ts";
+import {engineIdentity} from "./engine-identity.ts";
 import {listDirectory} from "./list.ts";
 import {readText} from "./text-stream.ts";
 import {moveToTrash} from "./trash.ts";
@@ -640,6 +641,14 @@ export async function fileServable(file: string): Promise<boolean> {
 }
 
 export const methods: Record<string, Handler> = {
+  // The engine the Studio runs when a project has none of its own (a checkout first, else the bundled
+  // one), described for the version check (src/lib/engine-match.ts); and the bundled engine, when there is one.
+  "engine.identity": async () => {
+    const settings = await readJson<StudioSettings>(settingsFile, {});
+    const checkout = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli", "dist", "src", "cli.js")));
+    const bundled = existsSync(bundledCli) ? engineIdentity(bundledEngine, "bundled") : null;
+    return {found: checkout ? engineIdentity(path.resolve(checkout), "checkout") : bundled, bundled};
+  },
   "app.info": async () => {
     const settings = await readJson<StudioSettings>(settingsFile, {});
     const engine = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli"))) ??
