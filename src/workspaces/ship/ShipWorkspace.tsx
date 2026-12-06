@@ -9,6 +9,7 @@ import {HistoryButtons} from "@/lib/project/history-buttons";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
 import {useTasks} from "@/lib/ship/tasks";
+import {shipHost} from "@/lib/ship/host";
 import {useIds} from "@/lib/ship/ids";
 import {readLineage, runStage, runSteps, type Lineage} from "@/lib/ship/pipeline";
 import {IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
@@ -26,16 +27,24 @@ import {TaskStatusIcon} from "./parts";
 
 export type ShipView = "release" | "targets" | "identities" | "updates" | "output";
 
-const viewKey = "prismatix.ship.view";
+// Each project opens on its own last view; a project never seen here opens on the release flow.
+const viewKey = (root: string | null) => `prismatix.ship.view:${root ?? ""}`;
 
-function initialView(): ShipView {
+export function isShipView(value: unknown): value is ShipView {
+  return value === "release" || value === "targets" || value === "identities" || value === "updates" || value === "output";
+}
+
+/** The view Ship opens on for `stored` (the project's last one, if any). */
+export function shipViewFor(stored: string | null): ShipView {
+  return isShipView(stored) ? stored : "release";
+}
+
+function initialView(root: string | null): ShipView {
   try {
-    const stored = localStorage.getItem(viewKey);
-    if (stored === "release" || stored === "targets" || stored === "identities" || stored === "updates" || stored === "output") return stored;
+    return shipViewFor(localStorage.getItem(viewKey(root)));
   } catch {
-    // Storage is optional.
+    return "release";
   }
-  return "release";
 }
 
 export function useLineage() {
@@ -53,7 +62,8 @@ export function useLineage() {
 export default function ShipWorkspace() {
   const t = useT(messages);
   const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
-  const [view, setViewState] = useState<ShipView>(initialView);
+  const root = useProject((state) => state.root);
+  const [view, setViewState] = useState<ShipView>(() => initialView(root));
   const reveal = useNav((state) => state.reveal);
   const manifest = useProject((state) => state.manifest);
   const releaseTask = useTasks((state) => state.tasks["ship.release"]);
@@ -63,11 +73,25 @@ export default function ShipWorkspace() {
   const setView = (next: ShipView) => {
     setViewState(next);
     try {
-      localStorage.setItem(viewKey, next);
+      localStorage.setItem(viewKey(root), next);
     } catch {
       // Not remembered; harmless.
     }
   };
+
+  // Another project: its own last view (the workspace usually opens afresh then; this covers a reuse).
+  useEffect(() => setViewState(initialView(root)), [root]);
+  // The output view with nothing published yet: the release flow says how to make some.
+  useEffect(() => {
+    if (view !== "output" || !root) return;
+    let alive = true;
+    void shipHost.outputsIn(`${root}/dist`).then((outputs) => {
+      if (alive && outputs.length === 0) setViewState("release");
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [root]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (reveal?.workspace !== "ship") return;
