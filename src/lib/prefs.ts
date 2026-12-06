@@ -44,6 +44,8 @@ export interface Prefs {
   backupIncludeGit?: boolean;
   /** Lay out a Story the way `prismatix format` does whenever it is saved (default on). */
   formatOnSave?: boolean;
+  /** Per project folder: the launcher file was written once; an engine version the author chose to keep (lib/project/upkeep.ts). */
+  projectUpkeep?: Record<string, unknown>;
 }
 
 export type PrefKey = keyof Prefs;
@@ -168,7 +170,7 @@ export function withEntry(object: unknown, entry: string, value: unknown, limit 
  * progress), merged into what the settings file holds now: entries written
  * elsewhere (or before the preferences were read) are kept.
  */
-export function setPrefEntry(key: "onboarding" | "tutorialProgress", entry: string, value: unknown, limit = Infinity): Promise<void> {
+export function setPrefEntry(key: "onboarding" | "tutorialProgress" | "projectUpkeep", entry: string, value: unknown, limit = Infinity): Promise<void> {
   usePrefs.setState((state) => ({prefs: {...state.prefs, [key]: withEntry(state.prefs[key], entry, value, limit)}}));
   return updateSettings((current) => ({...current, [key]: withEntry(current[key], entry, value, limit)})).then(() => undefined, () => undefined);
 }

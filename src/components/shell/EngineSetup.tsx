@@ -13,6 +13,7 @@ import {checkEngineMatch, expectedEngine, shortCommit, useEngineMatch, type Engi
 import {InfoTip} from "@/components/studio/info-tip";
 import {useProject} from "@/lib/project/store";
 import {codeRuns} from "@/lib/project/trust";
+import {keepProjectEngine, moveProjectEngine, useProjectEngine} from "@/lib/project/upkeep";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
@@ -230,6 +231,55 @@ export function EngineMismatchDialog() {
           {bundledMatches && (
             <Button disabled={busy} onClick={() => void settle(() => writePreferences({engineRoot: null}))}>{t("engine.mismatch.useBundled")}</Button>
           )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The project names another engine version than the one this Studio carries
+ * (lib/project/upkeep.ts; a Studio update, or a project from another
+ * computer): the two versions, as the mismatch dialog shows engines, and the
+ * choice. Keeping it is remembered for that pair of versions.
+ */
+export function ProjectEngineDialog() {
+  const t = useT(common);
+  const root = useProject((state) => state.root);
+  const plan = useProjectEngine((state) => (state.root === root ? state.plan : null));
+  const busy = useProjectEngine((state) => state.busy);
+  const wants = plan !== null;
+  const open = useQuestionTurn("projectEngine", wants) && wants;
+  if (!plan) return null;
+
+  const move = async () => {
+    try {
+      const {version} = await moveProjectEngine();
+      toast.success(t("engine.project.moved", {version: version ?? ""}));
+    } catch (error) {
+      showError(t("engine.project.failed"), error);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && void keepProjectEngine()}>
+      <DialogContent className="glass-strong max-w-lg border-white/10 bg-popover">
+        <DialogHeader>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{t("engine.project.title")}</DialogTitle>
+            <InfoTip label={t("engine.project.what")}>{t("engine.project.whatBody")}</InfoTip>
+          </div>
+          <DialogDescription>{t("engine.project.body")}</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <EngineLine label={t("engine.project.found")} version={plan.projectVersion} commit={null} />
+          <EngineLine label={t("engine.project.studio")} version={plan.studioVersion} commit={null} />
+        </div>
+        <DialogFooter>
+          <Button variant="secondary" disabled={busy} onClick={() => void keepProjectEngine()}>
+            {t("engine.project.keep", {version: plan.projectVersion ?? t("engine.mismatch.unknownVersion")})}
+          </Button>
+          <Button disabled={busy} onClick={() => void move()}>{t("engine.project.move", {version: plan.studioVersion ?? ""})}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

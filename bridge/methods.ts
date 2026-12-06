@@ -11,6 +11,8 @@ import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {syncedFolderOf} from "./cloud-sync.ts";
+import {applyEngineRefs, engineRefsOf, npmBesideNode} from "./engine-refs.ts";
+import {writeLauncher} from "./launcher.ts";
 import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
 import {writeAtomic} from "./atomic.ts";
 import {engineIdentity} from "./engine-identity.ts";
@@ -139,6 +141,34 @@ const bundledEngine = path.join(studioRoot, "engine");
 const bundledCli = path.join(bundledEngine, "tools", "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
 if (existsSync(path.join(bundledEngine, "packages")) && !process.env.PRISMATIX_PACKAGES)
   process.env.PRISMATIX_PACKAGES = path.join(bundledEngine, "packages");
+
+/** The engine's npm tarballs this Studio carries (with `/`), or null. */
+function carriedPackagesDir(): string | null {
+  const directory = process.env.PRISMATIX_PACKAGES;
+  return directory && existsSync(directory) ? toPosix(directory) : null;
+}
+
+/** Runs a program to its end; its output (stdout and stderr together) and exit code. */
+function runToEnd(program: string, args: string[], cwd: string, timeoutMs: number): Promise<{code: number | null; output: string}> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, {cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"]});
+    let output = "";
+    const take = (chunk: Buffer) => {
+      output = (output + chunk.toString("utf8")).slice(-64_000);
+    };
+    child.stdout?.on("data", take);
+    child.stderr?.on("data", take);
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      resolve({code, output});
+    });
+  });
+}
 
 function engineRootCandidates(settings: StudioSettings) {
   return [
@@ -676,7 +706,7 @@ export const methods: Record<string, Handler> = {
       studioRoot: toPosix(studioRoot),
       engineRoot: engine ? toPosix(engine) : null,
       // The engine's npm tarballs a Studio with the engine inside carries (`create` installs them; src/lib/ship/install.ts).
-      packagesDir: process.env.PRISMATIX_PACKAGES && existsSync(process.env.PRISMATIX_PACKAGES) ? toPosix(process.env.PRISMATIX_PACKAGES) : null,
+      packagesDir: carriedPackagesDir(),
       pathSeparator: path.sep,
     };
   },
@@ -868,6 +898,35 @@ export const methods: Record<string, Handler> = {
   // Whether the project holds code and whether the author trusted it (bridge/trust.ts).
   "project.trustState": async (params: {root: string; fresh?: boolean}) => {
     return projectTrustInfo(requireAbsolute(params.root, "root"));
+  },
+  // The launcher file that opens the project from the file manager (bridge/launcher.ts):
+  // written unless the folder has one.
+  "project.writeLauncher": async (params: {root: string}) => {
+    const root = requireAbsolute(params.root, "root");
+    if (!(await detectProject(root))) throw Object.assign(new Error("Only a project folder gets a launcher"), {code: "not-a-project"});
+    return writeLauncher(root);
+  },
+  // Whether the project's engine packages point at the tarballs this Studio
+  // carries, and what would change (bridge/engine-refs.ts).
+  "project.engineRefs": async (params: {root: string}) => engineRefsOf(requireAbsolute(params.root, "root"), carriedPackagesDir()),
+  // Points them there; with `version`, also when that changes the engine's
+  // version, then updates the installed packages with npm. Trusted projects only.
+  "project.relinkEngine": async (params: {root: string; version?: boolean}) => {
+    const root = requireAbsolute(params.root, "root");
+    if ((await projectTrustInfo(root)).state !== "trusted")
+      throw Object.assign(new Error("The project is not trusted"), {code: "untrusted"});
+    const plan = await engineRefsOf(root, carriedPackagesDir());
+    if (plan.state === "version" && params.version !== true) return {plan, changed: false, installed: false, output: ""};
+    const {needsInstall} = await applyEngineRefs(root, plan);
+    if (!needsInstall) return {plan, changed: plan.state === "relink" || plan.state === "version", installed: false, output: ""};
+    // Not while a build or a stopping run uses the installed packages (bridge/run-gate.ts).
+    await waitForProject(root);
+    const npm = npmBesideNode();
+    if (!npm) throw Object.assign(new Error("npm was not found beside the Studio's Node.js"), {code: "no-npm"});
+    const result = await runToEnd(npm[0]!, [...npm.slice(1), "install", "--no-audit", "--no-fund"], root, 10 * 60_000);
+    if (result.code !== 0)
+      throw Object.assign(new Error(`npm install exited with ${result.code ?? "a signal"}`), {code: "install-failed", data: {output: result.output.slice(-8000)}});
+    return {plan, changed: true, installed: true, output: result.output.slice(-8000)};
   },
   // The identity of the folder a create run made, so the Studio can trust a
   // project it made itself; null when the folder was there before the run.

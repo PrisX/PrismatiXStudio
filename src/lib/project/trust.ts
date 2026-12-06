@@ -8,6 +8,7 @@ import {updateSettings} from "@/lib/settings";
 import {engineHeld} from "@/lib/engine-match";
 import type {Settings} from "@/lib/settings-update";
 import {useProject, type Diagnostic, type ProjectState} from "./store";
+import {trustedProjectOpened} from "./upkeep";
 
 // Checking, playing, building or drawing a project's screens runs that
 // project's code (its screens and scripts, native libraries, possibly its
@@ -176,7 +177,10 @@ async function afterTrustChange(root: string) {
     // Checks are paused now: what they found while it was trusted is not current any more.
     ...(trusted ? {} : {diagnostics: [], validation: {state: "idle" as const, at: null, valid: null}}),
   });
-  if (codeRuns()) void useProject.getState().validate();
+  if (codeRuns()) {
+    void useProject.getState().validate();
+    void trustedProjectOpened(root);
+  }
 }
 
 /**

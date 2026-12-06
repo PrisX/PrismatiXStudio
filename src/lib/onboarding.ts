@@ -29,6 +29,8 @@ export type Prompt =
   | "engineMissing"
   /** Dialog: the engine is not the one this Studio was built for (EngineSetup.tsx EngineMismatchDialog). */
   | "engineMismatch"
+  /** Dialog: the project names another engine version than the Studio carries (EngineSetup.tsx ProjectEngineDialog). */
+  | "projectEngine"
   /** Dialog: what this version brings, once after an update (components/shell/WhatsNew.tsx). */
   | "whatsNew"
   /** Toast: take the guided tour ("第一次使用 PrismatiX Studio？"). */
@@ -39,7 +41,7 @@ export type Prompt =
   | "writeHint";
 
 /** The dialogs that must be answered: they show before any other prompt and are never hidden by one. */
-export const questions: readonly Prompt[] = ["trust", "engineChoice", "recovery", "engineMissing", "engineMismatch"];
+export const questions: readonly Prompt[] = ["trust", "engineChoice", "recovery", "engineMissing", "engineMismatch", "projectEngine"];
 
 export const promptOrder: readonly Prompt[] = [...questions, "whatsNew", "tour", "storyTutorial", "writeHint"];
 

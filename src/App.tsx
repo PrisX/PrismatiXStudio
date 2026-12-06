@@ -43,7 +43,7 @@ import {AmbientLight} from "@/components/shell/AmbientLight";
 import {WorkspaceBoundary} from "@/components/shell/WorkspaceBoundary";
 import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
-import {EngineMismatchDialog, EngineMissingDialog} from "@/components/shell/EngineSetup";
+import {EngineMismatchDialog, EngineMissingDialog, ProjectEngineDialog} from "@/components/shell/EngineSetup";
 import {IdMovesDialog} from "@/components/studio/IdMovesDialog";
 import {checkEngineMatch} from "@/lib/engine-match";
 import {TrustPrompt} from "@/components/shell/TrustPrompt";
@@ -400,6 +400,7 @@ export default function App() {
       {root && <EngineMissingDialog />}
       {root && <IdMovesDialog />}
       <EngineMismatchDialog />
+      <ProjectEngineDialog />
       {root && <ExtensionCatalogSync key={root} />}
       {/* A project's Studio extensions are its code: they load once it may run (lib/project/trust.ts). */}
       {root && !loading && codeRuns && <StudioExtensionsHost key={`studio:${root}`} />}

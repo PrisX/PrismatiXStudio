@@ -91,6 +91,13 @@
         "description": "PrismatiX project",
         "role": "Editor",
         "mimeType": "application/x-prismatix-project"
+      },
+      {
+        "ext": ["pxstudio"],
+        "name": "PrismatiX Studio project",
+        "description": "PrismatiX Studio project",
+        "role": "Editor",
+        "mimeType": "application/x-prismatix-studio"
       }
     ],
     "icon": [

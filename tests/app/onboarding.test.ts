@@ -33,7 +33,7 @@ test("all launch dialogs and prompts wanting at once: at most one is visible at 
   const {finishPrompt, mayShowQuestion, promptOrder, promptShown, promptTurn, questions, usePrompts, wantPrompt} = await import("../../src/lib/onboarding.ts");
   usePrompts.setState({waiting: [], shown: null});
   // Shuffled, as they would ask from different components.
-  for (const prompt of ["tour", "writeHint", "engineChoice", "whatsNew", "storyTutorial", "recovery", "trust", "engineMissing", "engineMismatch"] as const) wantPrompt(prompt);
+  for (const prompt of ["tour", "writeHint", "engineChoice", "whatsNew", "storyTutorial", "recovery", "trust", "engineMissing", "engineMismatch", "projectEngine"] as const) wantPrompt(prompt);
   const order: string[] = [];
   for (let step = 0; step < 20 && usePrompts.getState().waiting.length > 0; step += 1) {
     const state = usePrompts.getState();
@@ -81,6 +81,7 @@ test("every dialog the app can open on launch and every first-run prompt goes th
     ["components/shell/RecoveryDialog.tsx", /useQuestionTurn\("recovery"/u],
     ["components/shell/EngineSetup.tsx", /useQuestionTurn\("engineMissing"/u],
     ["components/shell/EngineSetup.tsx", /useQuestionTurn\("engineMismatch"/u],
+    ["components/shell/EngineSetup.tsx", /useQuestionTurn\("projectEngine"/u],
     ["components/shell/WhatsNew.tsx", /usePromptTurn\("whatsNew"/u],
     ["App.tsx", /usePromptTurn\("tour"/u],
     ["workspaces/story/TutorialPanel.tsx", /usePromptTurn\("storyTutorial"/u],

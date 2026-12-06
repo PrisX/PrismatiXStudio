@@ -6,6 +6,7 @@ import {getPref, setPref} from "@/lib/prefs";
 import {formatStory, isStoryFormatted, storyEditedHere, storyTextFocused} from "@/lib/story/format";
 import {takeStoryMoves, trackStoryWrite, type StoryMove} from "@/lib/story/identity-moves";
 import {recentList, withOpened} from "./recent";
+import {projectClosed, trustedProjectOpened} from "./upkeep";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
   CharacterDocument,
@@ -381,12 +382,16 @@ export const useProject = create<ProjectState>((set, get) => ({
     };
     void rememberRecent(detected.root, get().manifest?.name ?? basename(detected.root));
     void setPref("lastProject", detected.root);
-    // A project is checked once the author trusted it (TrustPrompt).
-    if (codeTrust === "trusted") void get().validate();
+    // A project is checked once the author trusted it (TrustPrompt), and its launcher file and engine references kept in order (upkeep.ts).
+    if (codeTrust === "trusted") {
+      void get().validate();
+      void trustedProjectOpened(detected.root);
+    }
   },
 
   close(options?: {keepLast?: boolean}) {
     session += 1;
+    projectClosed();
     if (!options?.keepLast && get().root) void setPref("lastProject", undefined);
     for (const timer of saveTimers.values()) clearTimeout(timer);
     saveTimers.clear();

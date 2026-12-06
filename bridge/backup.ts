@@ -10,7 +10,9 @@
 //   junk (Thumbs.db, desktop.ini, .DS_Store) or, unless asked, .git;
 // - a copy to share ("share"): the same without .git, key-like files, the
 //   files the Ship targets sign with, .env files and the per-user Studio
-//   state; it never comes back trusted.
+//   state; it never comes back trusted. Its package.json and
+//   package-lock.json name the engine's packages by version instead of by a
+//   path into the sender's Studio (bridge/engine-refs.ts).
 // The walk never follows a symbolic link or a Windows junction, so nothing
 // outside the project is ever read, and it leaves out the folder the zip is
 // written to (by its real path, whatever its name). Files stream through the
@@ -40,6 +42,7 @@ import {Transform, Writable, type TransformCallback} from "node:stream";
 import {pipeline} from "node:stream/promises";
 import {createDeflateRaw, createInflateRaw, crc32} from "node:zlib";
 import {projectTrustInfo, settingsDirectory, type ProjectEngineChoice} from "./trust.ts";
+import {sharedPackageText} from "./engine-refs.ts";
 
 export const markerName = ".prismatix-backup.json";
 
@@ -559,6 +562,19 @@ export async function writeBackup(options: {
     for (const entry of walk.entries) {
       checkSignal(options.signal);
       const store = storedExtensions.has(path.extname(entry.name).toLowerCase());
+      if (kind === "share" && (entry.name === "package.json" || entry.name === "package-lock.json")) {
+        // The engine's packages by version, not by a path into this computer's Studio.
+        const text = await readFile(entry.path, "utf8").catch(() => null);
+        if (text !== null) {
+          try {
+            await writer.add(entry.name, once(Buffer.from(sharedPackageText(entry.name, text), "utf8")), entry.mtime, store);
+            files += 1;
+          } catch (error) {
+            throw writeFailure(error, where);
+          }
+          continue;
+        }
+      }
       let source: FileHandle;
       try {
         source = await open(entry.path, "r");

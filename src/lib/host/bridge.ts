@@ -646,6 +646,13 @@ export const project = {
   cancelBackup: (job: string) => call<{cancelled: boolean}>("project.cancelBackup", {job}),
   /** Whether the project holds code the Studio would run, and whether the author trusted it (bridge/trust.ts). */
   trustState: (root: string, options: {fresh?: boolean} = {}) => call<ProjectTrustInfo>("project.trustState", {root, ...options}),
+  /** Writes the launcher file that opens the project from the file manager, unless the folder has one (bridge/launcher.ts). */
+  writeLauncher: (root: string) => call<{name: string; written: boolean}>("project.writeLauncher", {root}),
+  /** Whether the project's engine packages point at the tarballs this Studio carries (bridge/engine-refs.ts). */
+  engineRefs: (root: string) => call<EngineRefsPlan>("project.engineRefs", {root}),
+  /** Points them there (`version`: also to another engine version, then updates the installed packages). */
+  relinkEngine: (root: string, options: {version?: boolean} = {}) =>
+    call<{plan: EngineRefsPlan; changed: boolean; installed: boolean; output: string}>("project.relinkEngine", {root, ...options}),
   /** The identity of the folder a create run (page process id) made; null when it was there before. */
   createdIdentity: async (processId: string): Promise<ProjectIdentity | null> => {
     const id = bridgeProcessId(processId, generation);
@@ -653,6 +660,14 @@ export const project = {
     return call<ProjectIdentity | null>("project.createdIdentity", {processId: id});
   },
 };
+
+/** What pointing a project's engine packages at the Studio's would change (bridge/engine-refs.ts). */
+export interface EngineRefsPlan {
+  state: "none" | "current" | "relink" | "version";
+  projectVersion: string | null;
+  studioVersion: string | null;
+  changes: Record<string, string | null>;
+}
 
 export interface ProjectIdentity {
   realRoot: string;
