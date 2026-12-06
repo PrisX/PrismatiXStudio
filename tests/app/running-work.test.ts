@@ -16,7 +16,7 @@ test("a task's kind comes from its command", () => {
   assert.equal(taskKind([]), "task");
 });
 
-test("only running tasks and a live game count, each kind once", () => {
+test("only running tasks and a game being built or on screen count, each kind once", () => {
   const tasks = [
     {status: "running", args: ["pack"]},
     {status: "running", args: ["build"]},
@@ -25,7 +25,10 @@ test("only running tasks and a live game count, each kind once", () => {
   ];
   assert.deepEqual(runningWork(tasks, "idle"), ["pack", "build"]);
   assert.deepEqual(runningWork([], "running"), ["play"]);
-  assert.deepEqual(runningWork([], "ready"), ["play"]);
+  assert.deepEqual(runningWork([], "starting"), ["play"]);
+  // The game's window was closed: the Player is only kept hidden for the next Play.
+  assert.deepEqual(runningWork([], "ready"), []);
+  assert.deepEqual(runningWork([{status: "running", args: ["pack"]}], "ready"), ["pack"]);
   assert.deepEqual(runningWork([], "exited"), []);
   assert.deepEqual(runningWork([{status: "cancelled", args: ["pack"]}], "idle"), []);
 });
