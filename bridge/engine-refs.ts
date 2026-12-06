@@ -38,7 +38,8 @@ export function carriedPackages(directory: string, names: readonly string[]): Ma
   for (const name of names) {
     const match = tarballName.exec(name);
     if (!match) continue;
-    carried.set(`@prismatix/${match[1]}`, {version: match[2]!, file: path.resolve(directory, name).split("\\").join("/")});
+    // Joined as written: the folder is absolute on this computer (and a Windows path stays one in tests elsewhere).
+    carried.set(`@prismatix/${match[1]}`, {version: match[2]!, file: `${directory.split("\\").join("/").replace(/\/+$/u, "")}/${name}`});
   }
   return carried;
 }

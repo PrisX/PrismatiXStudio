@@ -105,8 +105,16 @@ export function syncedFolderOf(target: string, folders: readonly SyncedFolder[] 
   } catch {
     // Unreadable: as written only.
   }
-  for (const candidate of candidates)
-    for (const folder of folders)
-      if (inside(candidate, folder.root, windows)) return folder;
+  for (const folder of folders) {
+    // The synced folder by its real path too (macOS's /var is /private/var; a Dropbox folder moved behind a link).
+    const roots = [folder.root];
+    try {
+      if (existsSync(folder.root)) roots.push(realpathSync.native(folder.root));
+    } catch {
+      // As written only.
+    }
+    for (const candidate of candidates)
+      if (roots.some((root) => inside(candidate, root, windows))) return folder;
+  }
   return null;
 }
