@@ -71,6 +71,13 @@ describe("known codes", () => {
     assert.equal(wordDiagnostic({code: "PXBUILD1140", message: "Audio/old.ogg is not used by any Story, screen or character, but the game still ships it",
       hint: "Remove it if you no longer need it. To stop this check, list PXBUILD1140 in ignoreWarnings in prismatix.json"}, "zh-TW")?.message,
     "沒有劇本、介面或角色用到 Audio/old.ogg，但遊戲仍會帶著它");
+  // The advice names no code and no file: what to do, in the author's words.
+  for (const locale of ["zh-TW", "en"] as const) {
+    const hint = wordDiagnostic({code: "PXBUILD1140", message: "Audio/old.ogg is not used by any Story, screen or character",
+      hint: "Remove it if you no longer need it. To stop this check, list PXBUILD1140 in ignoreWarnings in prismatix.json"}, locale)?.hint ?? "";
+    assert.ok(hint.length > 0);
+    assert.doesNotMatch(hint, /PXBUILD|ignoreWarnings|prismatix\.json/u);
+  }
     assert.equal(wordDiagnostic({code: "PXBUILD1141", message: "Story reads met_mia, but nothing sets it, so it is always false",
       hint: "Set it somewhere with [set met_mia=...], or list PXBUILD1141 in ignoreWarnings in prismatix.json if something else sets it"}, "en")?.hint,
     "Set it with [set met_mia=...]; if something else (an extension) sets it, list PXBUILD1141 in ignoreWarnings in prismatix.json");

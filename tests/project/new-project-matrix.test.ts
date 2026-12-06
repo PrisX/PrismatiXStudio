@@ -1,0 +1,137 @@
+// A new project from the Studio's New project dialog opens without a single
+// warning, whatever the author picks: every look (the built-in screens or a
+// library set) × with or without the sample story × the sample cast or the
+// placeholder art. Each project is made as Home makes it: `prismatix create`
+// with createArgs, the starter content when the Studio adds it
+// (lib/library/starter-content.ts), then the look's files
+// (components/library/apply.ts), and checked with `prismatix validate`, the
+// check the Studio runs when a project opens.
+//
+// Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
+// checkout with packages/cli/dist. Skipped with a message otherwise.
+//
+//   PRISMATIX_ENGINE_ROOT=<engine> node --import ./tests/support/register.mjs --test tests/project/new-project-matrix.test.ts
+// Run: pnpm test
+
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {randomUUID} from "node:crypto";
+import {existsSync, lstatSync, readdirSync, rmdirSync, unlinkSync} from "node:fs";
+import {copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {after, describe, test} from "node:test";
+import {createArgs} from "../../src/lib/project/create-flow.ts";
+import {addStarterContent, type StarterIo} from "../../src/lib/library/starter-content.ts";
+import {findItem, libraryContext, resolvePlan} from "../../src/lib/library/catalog.ts";
+import {styleIds} from "../../src/lib/library/styles.ts";
+import {generateTsx} from "../../src/lib/screens/generate.ts";
+import type {ProjectManifest} from "../../src/lib/project/types.ts";
+
+const engineRoot = process.env.PRISMATIX_ENGINE_ROOT;
+const cli = engineRoot ? path.join(engineRoot, "packages", "cli", "dist", "src", "cli.js") : "";
+const skip = !engineRoot ? "PRISMATIX_ENGINE_ROOT is not set (point it at a built PrismatiXEngine checkout)"
+  : !existsSync(cli) ? `${cli} is missing: build the engine first` : false;
+
+const libraryAssets = path.resolve(import.meta.dirname, "../../src/lib/library/assets");
+/** Large folders go under H:/prismatix-wt/tmp when that exists (the work drive), else the system temp folder. */
+const scratch = existsSync("H:/prismatix-wt/tmp") ? "H:/prismatix-wt/tmp" : tmpdir();
+
+function run(args: string[], cwd: string): {code: number | null; stdout: string; stderr: string} {
+  const result = spawnSync(process.execPath, [cli, ...args], {
+    cwd, encoding: "utf8", timeout: 600_000, windowsHide: true,
+    // The engine's own CLI for every command, as the Studio runs a project's (its packages link to that engine).
+    env: {...process.env, PRISMATIX_NO_DELEGATE: "1"},
+  });
+  return {code: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? ""};
+}
+
+const nodeIo: StarterIo = {
+  read: (file) => readFile(file, "utf8").catch(() => null),
+  async write(file, text) {
+    await mkdir(path.dirname(file), {recursive: true});
+    await writeFile(file, text);
+  },
+  async copyLibraryFile(key, file) {
+    await mkdir(path.dirname(file), {recursive: true});
+    await copyFile(path.join(libraryAssets, key), file);
+  },
+  libraryText: (key) => readFile(path.join(libraryAssets, key), "utf8"),
+  async syncIds(root) {
+    const synced = run(["ids", root, "--sync", "--write", "--json"], root);
+    assert.equal(synced.code, 0, synced.stderr);
+  },
+  uuid: () => randomUUID(),
+};
+
+/** What Home's look does once the project opens (components/library/apply.ts addLibraryItem), on disk. */
+async function applyLook(root: string, look: string) {
+  const set = findItem(`set-${look}`);
+  assert.ok(set, `the library has set-${look}`);
+  const manifestPath = path.join(root, "prismatix.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as ProjectManifest;
+  const aliases = (manifest.characters ?? []).map((character) => character.alias).filter((alias): alias is string => Boolean(alias));
+  const plan = resolvePlan(set.plan(libraryContext(manifest, aliases)), manifest, (rel) => existsSync(path.join(root, rel)));
+  for (const screen of plan.screens) {
+    await nodeIo.write(path.join(root, screen.studioPath), `${JSON.stringify(screen.doc, null, 2)}\n`);
+    await nodeIo.write(path.join(root, screen.tsxPath), generateTsx(screen.doc, path.basename(screen.studioPath)).text);
+  }
+  for (const file of plan.texts) await nodeIo.write(path.join(root, file.path), file.text);
+  for (const asset of plan.assets) await nodeIo.copyLibraryFile(asset.key, path.join(root, asset.to));
+  await writeFile(manifestPath, `${JSON.stringify(plan.manifest(manifest), null, 2)}\n`);
+}
+
+/** Removes a folder, unlinking every link and junction first (never following one into the engine). */
+function removeTree(folder: string) {
+  const unlinkLinks = (directory: string) => {
+    for (const entry of readdirSync(directory)) {
+      const full = path.join(directory, entry);
+      const info = lstatSync(full);
+      if (info.isSymbolicLink()) {
+        try { unlinkSync(full); } catch { rmdirSync(full); }
+      } else if (info.isDirectory()) unlinkLinks(full);
+    }
+  };
+  if (!existsSync(folder)) return;
+  unlinkLinks(folder);
+  return rm(folder, {recursive: true, force: true, maxRetries: 3});
+}
+
+const warningsOf = (stderr: string) => stderr.split(/\r?\n/u).filter((line) => line.startsWith("{")).map((line) => {
+  try {
+    return JSON.parse(line) as {severity?: string; code?: string; message?: string};
+  } catch {
+    return {};
+  }
+}).filter((record) => record.severity === "warning" || record.severity === "error");
+
+describe("a new project from the Studio validates without a warning", {skip}, () => {
+  let parent = "";
+  after(async () => {
+    if (parent) await removeTree(parent);
+  });
+
+  for (const sample of [true, false]) {
+    for (const cast of ["sample", "placeholder"] as const) {
+      test(`sample story ${sample ? "on" : "off"}, ${cast} cast, every look`, {timeout: 900_000}, async () => {
+        parent ||= await mkdtemp(path.join(scratch, "studio-new-project-"));
+        const id = `matrix-${sample ? "story" : "empty"}-${cast}`;
+        const created = run(createArgs({id, name: id, locale: "zh-TW", width: 1920, height: 1080, sample, cast}), parent);
+        assert.equal(created.code, 0, created.stderr);
+        const base = path.join(parent, id);
+        for (const look of ["builtin", ...styleIds]) {
+          // Each look in its own copy of the new project (its installed packages left behind: the engine's CLI validates).
+          const root = path.join(parent, `${id}-${look}`);
+          await cp(base, root, {recursive: true, filter: (source) => path.basename(source) !== "node_modules"});
+          // Home (components/shell/Home.tsx): the starter content when the Studio brings the cast.
+          if (!(sample || cast === "placeholder")) await addStarterContent(root.split(path.sep).join("/"), {titleBackdrop: look === "builtin"}, nodeIo);
+          if (look !== "builtin") await applyLook(root, look);
+          const checked = run(["validate", root, "--json"], root);
+          const problems = warningsOf(checked.stderr);
+          assert.deepEqual(problems.map((record) => `${record.code}: ${record.message}`), [], `${id} with the ${look} look`);
+          assert.equal(checked.code, 0, checked.stderr);
+        }
+      });
+    }
+  }
+});

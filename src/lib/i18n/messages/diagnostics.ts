@@ -117,7 +117,7 @@ export const diagnostics = defineMessages({
     "asset.unused": "沒有劇本、介面或角色用到 {file}，但遊戲仍會帶著它",
     "asset.unusedPlain": "沒有劇本、介面或角色用到 {file}",
     "asset.unusedMore": "還有 {count} 個媒體檔沒有被用到",
-    "asset.unusedHint": "不需要就刪掉。要停用這項檢查，把 PXBUILD1140 加到 prismatix.json 的 ignoreWarnings",
+    "asset.unusedHint": "用不到就刪掉；要用的話，在劇本、介面或角色裡用上它",
 
     "category.bg": "背景",
     "category.rule": "轉場圖",
@@ -485,7 +485,7 @@ export const diagnostics = defineMessages({
     "asset.unused": "{file} is not used by any story, screen or character, but the game still ships it",
     "asset.unusedPlain": "{file} is not used by any story, screen or character",
     "asset.unusedMore": "{count} more media files are not used",
-    "asset.unusedHint": "Remove it if you no longer need it. To stop this check, list PXBUILD1140 in ignoreWarnings in prismatix.json",
+    "asset.unusedHint": "Remove it if you don't need it, or use it in a story, screen or character",
 
     "category.bg": "background",
     "category.rule": "transition image",
