@@ -1,4 +1,4 @@
-import {readdirSync, statSync, watch, type FSWatcher} from "node:fs";
+import {existsSync, readdirSync, statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
 import type {CheckResult} from "./story-check.ts";
@@ -42,6 +42,14 @@ function identity(file: string): string | null {
   }
 }
 
+function isFolder(file: string): boolean {
+  try {
+    return statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /** Why each worker started, oldest first (tests). */
 const workerStarts: string[] = [];
 
@@ -77,9 +85,14 @@ class Pool {
         if (this.stale || !this.worker) return;
         // Only a file that differs from what the worker imported makes it
         // stale. macOS (FSEvents) also reports files written shortly before
-        // the watch began, and changes to a file's attributes alone.
-        const changed = file ? path.join(folder, String(file)) : folder;
-        if (file && this.loaded.has(changed) && identity(changed) === this.loaded.get(changed)) return;
+        // the watch began, changes to a file's attributes alone, and the
+        // watched folder itself under its own name.
+        const name = file === null ? "" : String(file);
+        const reported = path.join(folder, name);
+        const changed = name === path.basename(folder) && !existsSync(reported) ? folder : reported;
+        // A folder's own event: the files in it report their changes themselves.
+        // Without a name nothing says what changed, so the worker is renewed.
+        if (file !== null && (isFolder(changed) || (this.loaded.has(changed) && identity(changed) === this.loaded.get(changed)))) return;
         this.stale = true;
         this.reason = `the SDK changed (${file ?? "?"})`;
       });
