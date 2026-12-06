@@ -46,7 +46,19 @@ runs:
       run: |
         rm -rf "$ROOT"
         git init -q "$ROOT"
-        git -C "$ROOT" -c core.longpaths=true fetch -q --depth 1 https://github.com/PrisX/PrismatiXEngine.git "$COMMIT"
+        # GitHub now and then refuses an anonymous fetch ("could not read
+        # Username"); a few attempts with a pause ride that out.
+        for attempt in 1 2 3 4; do
+          if git -C "$ROOT" -c core.longpaths=true fetch -q --depth 1 https://github.com/PrisX/PrismatiXEngine.git "$COMMIT"; then
+            break
+          fi
+          if [ "$attempt" = 4 ]; then
+            echo "::error::Could not fetch PrisX/PrismatiXEngine@$COMMIT"
+            exit 1
+          fi
+          echo "::warning::Fetching the engine failed (attempt $attempt of 4)"
+          sleep $((attempt * 15))
+        done
         git -C "$ROOT" -c core.longpaths=true -c advice.detachedHead=false checkout -q FETCH_HEAD
 
     # The same install and build as the engine's own CI (.github/actions/setup-js).
