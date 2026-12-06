@@ -244,6 +244,33 @@ test("a copy to share leaves out .git, keys, passwords, signing files and per-us
   }
 });
 
+test("a Web Player kept in the project (vendor/prismatix) goes into a backup and a copy to share, still named there", async () => {
+  // `prismatix add web-player` keeps one from the engine's release in vendor/prismatix/ and names it relatively in package.json.
+  const parent = await mkdtemp(path.join(scratch, "studio-backup-"));
+  process.env.PRISMATIX_STUDIO_SETTINGS_DIR = path.join(parent, "settings");
+  const {root} = await makeProject(parent);
+  try {
+    const tarball = "vendor/prismatix/prisx-prismatix-web-player-0.1.0-rc.2.tgz";
+    await mkdir(path.join(root, "vendor", "prismatix"), {recursive: true});
+    await writeFile(path.join(root, ...tarball.split("/")), Buffer.from([0x1f, 0x8b, 8, 0]));
+    const spec = `file:${tarball}`;
+    await writeFile(path.join(root, "package.json"), JSON.stringify({name: "rain", private: true, devDependencies: {
+      "@prisx/prismatix-cli": "file:C:/Users/Ann/AppData/Local/PrismatiX Studio/engine/packages/prisx-prismatix-cli-0.1.0-rc.2.tgz",
+      "@prisx/prismatix-web-player": spec}}, null, 2));
+    assert.ok((await backupEntries(root)).entries.some((entry) => entry.name === tarball));
+    const shared = await writeBackup({root, folder: path.join(parent, "Out"), project: "雨停之後", kind: "share"});
+    const zipped = await readZipEntries(shared.path);
+    assert.ok(zipped.some((entry) => entry.name === tarball));
+    const restored = await restoreBackup({zip: shared.path, parent, name: "shared"});
+    const manifest = JSON.parse(await readFile(path.join(restored.root, "package.json"), "utf8")) as {devDependencies: Record<string, string>};
+    assert.equal(manifest.devDependencies["@prisx/prismatix-web-player"], spec);
+    assert.equal(manifest.devDependencies["@prisx/prismatix-cli"], "0.1.0-rc.2");
+    assert.ok(existsSync(path.join(restored.root, ...tarball.split("/"))));
+  } finally {
+    await cleanup(parent, root);
+  }
+});
+
 test("key-like names", () => {
   for (const name of [".env", ".env.production", "keys/a.pem", "b.KEY", "c.p12", "d.pfx", "e.jks", "f.keystore", "first-light-private-key.txt", "private_key"]) assert.ok(keyLike(name), name);
   for (const name of ["env.txt", "monkey.png", "keys/readme.md", "Story/main.pxstory", "keyboard.ogg"]) assert.ok(!keyLike(name), name);

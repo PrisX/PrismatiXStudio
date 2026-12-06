@@ -29,6 +29,8 @@ export interface PlatformStatus {
 /** What `prismatix add web-player --check` reports. */
 export interface WebPlayerStatus {
   installed: boolean;
+  /** The version the project needs: its CLI's (engine 0.1.0-rc.2 on). */
+  required?: string;
   version?: string;
   directory?: string;
   /** The command that installs it into this project. */

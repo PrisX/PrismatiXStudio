@@ -75,7 +75,17 @@ function specVersion(spec: string): string | null {
   return match ? match[2]! : null;
 }
 
-/** The project's `@prisx/prismatix-*` references the Studio may repoint: tarballs and exact versions. */
+/** Whether a `file:` spec names an absolute path (`file:C:/…`, `file:/…`, `file:\\server\…`), not one inside the project. */
+function absoluteFileSpec(spec: string): boolean {
+  return /^(?:[A-Za-z]:[\\/]|[\\/])/u.test(spec.slice(5));
+}
+
+/**
+ * The project's `@prisx/prismatix-*` references the Studio may repoint:
+ * tarballs by absolute path and exact versions. A tarball inside the project
+ * (`file:vendor/prismatix/…`, where `prismatix add web-player` keeps a Web
+ * Player from the engine's release) goes with the project: never touched.
+ */
 export function engineReferences(manifest: Record<string, unknown>): EngineReference[] {
   const found: EngineReference[] = [];
   for (const field of dependencyFields) {
@@ -83,7 +93,7 @@ export function engineReferences(manifest: Record<string, unknown>): EngineRefer
     if (!list || typeof list !== "object") continue;
     for (const [name, spec] of Object.entries(list as Record<string, unknown>)) {
       if (!name.startsWith("@prisx/prismatix-") || typeof spec !== "string") continue;
-      const isTarball = spec.startsWith("file:") && /\.tgz$/iu.test(spec);
+      const isTarball = spec.startsWith("file:") && /\.tgz$/iu.test(spec) && absoluteFileSpec(spec);
       if (!isTarball && !exactVersion.test(spec)) continue;
       found.push({name, spec, version: specVersion(spec)});
     }

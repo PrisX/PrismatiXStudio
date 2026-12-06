@@ -1,6 +1,15 @@
 import {create} from "zustand";
 import {BridgeError, project as bridgeProject, type EngineRefsPlan} from "@/lib/host/bridge";
 import {getPref, setPrefEntry} from "@/lib/prefs";
+import {toast} from "sonner";
+import {t} from "@/lib/i18n";
+import {common} from "@/lib/i18n/messages/common";
+
+/** Why npm was not run in the project (bridge `package-settings`: it has its own .npmrc), in the author's words. */
+export function packageSettingsLine(error: BridgeError): string {
+  const files = Array.isArray(error.data?.files) ? error.data.files.join(", ") : ".npmrc";
+  return t(common, "engine.project.settings", {files});
+}
 
 // What the Studio keeps in order in a project once the author trusts it
 // (lib/project/store.ts calls this when a trusted project opens, trust.ts when
@@ -64,7 +73,11 @@ async function checkEngineRefs(root: string): Promise<void> {
   const plan = await bridgeProject.engineRefs(root).catch(() => null);
   if (!plan) return;
   if (plan.state === "relink") {
-    await bridgeProject.relinkEngine(root).catch((error) => console.warn("PrismatiX Studio: engine packages not repointed in", root, error));
+    await bridgeProject.relinkEngine(root).catch((error) => {
+      // A project with its own .npmrc: the Studio does not run npm there; the author is told why and what to run.
+      if (error instanceof BridgeError && error.code === "package-settings") toast.warning(packageSettingsLine(error));
+      else console.warn("PrismatiX Studio: engine packages not repointed in", root, error);
+    });
     return;
   }
   if (asksAboutVersion(plan, upkeepOf(root).engineKept)) useProjectEngine.setState({root, plan, busy: false});
@@ -101,7 +114,8 @@ export async function moveProjectEngine(): Promise<{version: string | null; inst
     useProjectEngine.setState({root: null, plan: null, busy: false});
     return {version: result.plan.studioVersion, installed: result.installed};
   } catch (error) {
-    useProjectEngine.setState({busy: false});
+    // package.json already names the new packages when only npm was refused: nothing left to ask.
+    useProjectEngine.setState(error instanceof BridgeError && error.code === "package-settings" ? {root: null, plan: null, busy: false} : {busy: false});
     const output = error instanceof BridgeError && typeof error.data?.output === "string" ? error.data.output : "";
     if (output && error instanceof Error) throw Object.assign(new Error(`${error.message}\n\n${output}`), {cause: error});
     throw error;

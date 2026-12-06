@@ -8,16 +8,19 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
-import {app, fileUrl, shell} from "@/lib/host/bridge";
+import {app, cli, fileUrl, fs, shell} from "@/lib/host/bridge";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {checkPlatforms, checkWebPlayer as checkWebPlayerStatus, type PlatformStatus, type WebPlayerStatus} from "@/lib/ship/target-checks";
 import {chosenPlatforms, platformsSetting, selectedPlatforms, withChosenPlatforms} from "@/lib/ship/platform-choice";
 import {PausedState} from "@/components/studio/paused-state";
 import {grantFileAccess} from "@/lib/host/access";
-import {join, useProject} from "@/lib/project/store";
+import {dirname, join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
-import {useTasks, type Task} from "@/lib/ship/tasks";
-import {installCause, installText, platformInstallArgs, webPlayerInstallArgs} from "@/lib/ship/install";
+import {formatBytes, useTasks, type Task} from "@/lib/ship/tasks";
+import {
+  carriedVersion, currentInstallStep, installCause, installText, platformInstallArgs, refusedSettings, webPlayerInstallArgs,
+  type CarriedPackages,
+} from "@/lib/ship/install";
 import {distribution, runStage} from "@/lib/ship/pipeline";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
@@ -113,13 +116,17 @@ function TaskStrip({task}: {task: Task | undefined}) {
 function InstallFailure({task, title}: {task: Task; title: string}) {
   const t = useT(messages);
   const tc = useT(common);
-  const cause = installCause(installText(task));
+  const text = installText(task);
+  const cause = installCause(text);
+  const settings = cause === "settings" ? refusedSettings(text) : [];
   return (
     <div role="alert" className="space-y-1 rounded-md border border-danger/25 bg-danger/[0.05] px-3 py-2">
       <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
         <TaskStatusIcon status="failed" /> {title}
       </p>
-      <p className="text-sm leading-snug text-muted-foreground">{t(`install.cause.${cause}`)}</p>
+      <p className="text-sm leading-snug text-muted-foreground">
+        {settings.length > 0 ? t("install.cause.settingsFiles", {files: settings.join(", ")}) : t(`install.cause.${cause}`)}
+      </p>
       <details className="group text-sm text-muted-foreground">
         <summary className="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-foreground">
           <ChevronRight className="size-3 transition-transform group-open:rotate-90" strokeWidth={1.75} />
@@ -135,13 +142,43 @@ function InstallFailure({task, title}: {task: Task; title: string}) {
   );
 }
 
-/** The folder of engine packages the Studio carries (null in a development run). */
-function usePackagesDir(): string | null {
-  const [folder, setFolder] = useState<string | null>(null);
+/**
+ * The engine packages the Studio carries (null in a development run) and the
+ * engine version the project's CLI is, so an install passes the folder only
+ * when it holds that package at that version (lib/ship/install.ts).
+ */
+function useCarriedPackages(root: string): {carried: CarriedPackages | null; version: string | null} {
+  const [state, setState] = useState<{carried: CarriedPackages | null; version: string | null}>({carried: null, version: null});
   useEffect(() => {
-    void app.info().then((info) => setFolder(info.packagesDir ?? null)).catch(() => undefined);
-  }, []);
-  return folder;
+    let live = true;
+    void (async () => {
+      const directory = (await app.info().catch(() => null))?.packagesDir ?? null;
+      const files = directory ? (await fs.list(directory).catch(() => [])).filter((entry) => entry.kind === "file").map((entry) => entry.name) : [];
+      const located = await cli.locate(root).catch(() => null);
+      const cliPackage = located?.cli ? join(dirname(dirname(dirname(located.cli))), "package.json") : null;
+      const version = cliPackage ? await fs.read(cliPackage).then((text) => (JSON.parse(text) as {version?: string}).version ?? null, () => null) : null;
+      if (live) setState({carried: directory ? {directory, files} : null, version: version ?? carriedVersion(files)});
+    })();
+    return () => {
+      live = false;
+    };
+  }, [root]);
+  return state;
+}
+
+/** What a running install is doing, in the author's words: "正在下載 Web Player…", with the size when the CLI says it. */
+function InstallProgress({task, what}: {task: Task; what: string}) {
+  const t = useT(messages);
+  const current = currentInstallStep(task.lines);
+  return (
+    <p className="flex items-center gap-1.5 text-sm text-muted-foreground" role="status">
+      <Loader2 className="size-3.5 shrink-0 animate-spin" />
+      <span className="min-w-0 truncate">
+        {t(`install.step.${current?.step ?? "start"}`, {what})}
+        {current?.bytes ? <span className="ml-1 tabular-nums text-faint-foreground">{formatBytes(current.bytes)}</span> : null}
+      </span>
+    </p>
+  );
 }
 
 function RunButton({taskKey, label, icon: Icon, onRun, disabled, variant = "default"}: {
@@ -371,10 +408,10 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
   const tp = useT(appBasics);
   const label = usePlatformLabel();
   const tasks = useTasks((state) => state.tasks);
-  const packagesDir = usePackagesDir();
+  const {carried, version} = useCarriedPackages(root);
   const install = async (status: PlatformStatus) => {
     const task = await useTasks.getState().run(`ship.platform.${status.platform}`,
-      platformInstallArgs(root, status.platform, packagesDir), {projectRoot: root});
+      platformInstallArgs(root, status.platform, carried, version), {projectRoot: root});
     await targets.check();
     if (task.status === "success") toast.success(t("targets.desktop.runtimeInstalled", {platform: label(status.platform, status.label)}));
   };
@@ -401,8 +438,10 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
           </ul>
           {(targets.statuses ?? []).map((status) => {
             const task = tasks[`ship.platform.${status.platform}`];
+            const name = label(status.platform, status.label);
             return task?.status === "failed"
-              ? <InstallFailure key={status.platform} task={task} title={t("install.failed.platform", {platform: label(status.platform, status.label)})} />
+              ? <InstallFailure key={status.platform} task={task} title={t("install.failed.platform", {platform: name})} />
+              : task?.status === "running" ? <InstallProgress key={status.platform} task={task} what={t("install.what.platform", {platform: name})} />
               : null;
           })}
           {foreignMac && <p className="flex items-center gap-1 text-xs text-faint-foreground">{t("targets.desktop.macSigning")}<InfoTip label={t("targets.desktop.macSigning")}>{t("targets.desktop.macSigningHint")}</InfoTip></p>}
@@ -584,8 +623,8 @@ function WebCard() {
   const root = useProject((state) => state.root)!;
   const task = useTasks((state) => state.tasks["ship.target.web"]);
   const installTask = useTasks((state) => state.tasks["ship.web.install"]);
-  const packagesDir = usePackagesDir();
-  // The Web Player (both renderers) is the project's @prismatix/web-player,
+  const {carried, version} = useCarriedPackages(root);
+  // The Web Player (both renderers) is the project's @prisx/prismatix-web-player,
   // installed on demand; a folder here only overrides it, for example with
   // an engine checkout's own build.
   const [webPlayer, setWebPlayer] = useState("");
@@ -618,7 +657,7 @@ function WebCard() {
   }, [root]);
 
   const installWebPlayer = async () => {
-    const result = await useTasks.getState().run("ship.web.install", webPlayerInstallArgs(root, packagesDir), {projectRoot: root});
+    const result = await useTasks.getState().run("ship.web.install", webPlayerInstallArgs(root, carried, playerStatus?.required ?? version), {projectRoot: root});
     await checkWebPlayer();
     if (result.status === "success") toast.success(t("targets.web.playerInstalled"));
   };
@@ -672,7 +711,7 @@ function WebCard() {
           )}
         </div>
       )}
-      {installTask?.status === "running" && <TaskStrip task={installTask} />}
+      {installTask?.status === "running" && <InstallProgress task={installTask} what={t("install.what.web")} />}
       {installTask?.status === "failed" && <InstallFailure task={installTask} title={t("install.failed.web")} />}
       <Field label={t("targets.web.renderer")} hint={t(renderer === "webgpu" ? "targets.web.rendererWebgpuHint" : "targets.web.rendererWebgl2Hint")}>
         <Segmented<"webgl2" | "webgpu">

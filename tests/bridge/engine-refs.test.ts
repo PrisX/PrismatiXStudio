@@ -114,6 +114,21 @@ test("a copy to share names the engine by version, not by the sender's path", ()
   assert.equal(sharedPackageText("package.json", "{"), "{");
 });
 
+test("a Web Player kept in the project (vendor/prismatix) goes with it: never repointed, kept in a copy to share", () => {
+  const vendored = "file:vendor/prismatix/prisx-prismatix-web-player-0.1.0-rc.2.tgz";
+  const project = manifestOf({...tools(oldStudio, "0.1.0-rc.2"), "@prisx/prismatix-web-player": vendored});
+  const carried = carriedPackages("D:/S", [...names("0.1.0-rc.2"), "prisx-prismatix-web-player-0.1.0-rc.2.tgz"]);
+  const plan = planEngineRefs(project, carried, "@prisx/prismatix-native-win32-x64");
+  assert.equal(plan.state, "relink");
+  assert.equal("@prisx/prismatix-web-player" in plan.changes, false);
+  const shared = JSON.parse(sharedPackageText("package.json", JSON.stringify(project, null, 2))) as {devDependencies: Record<string, string>};
+  assert.equal(shared.devDependencies["@prisx/prismatix-web-player"], vendored);
+  assert.equal(shared.devDependencies["@prisx/prismatix-cli"], "0.1.0-rc.2");
+  // Only the vendored one: nothing to change.
+  const alone = JSON.stringify(manifestOf({"@prisx/prismatix-web-player": vendored}));
+  assert.equal(sharedPackageText("package.json", alone), alone);
+});
+
 test("on disk: package.json and the lock are rewritten; a version change in an installed project needs npm", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-engine-refs-"));
   try {

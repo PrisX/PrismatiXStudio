@@ -919,11 +919,20 @@ export const methods: Record<string, Handler> = {
     if (plan.state === "version" && params.version !== true) return {plan, changed: false, installed: false, output: ""};
     const {needsInstall} = await applyEngineRefs(root, plan);
     if (!needsInstall) return {plan, changed: plan.state === "relink" || plan.state === "version", installed: false, output: ""};
+    // A project .npmrc can point npm at another registry or proxy, which no flag
+    // fully overrides: npm is not run, as the engine's CLI refuses `add`
+    // (its packageManagerHazards); package.json and the lock already name the
+    // new packages, so the author reviews the settings and runs npm install.
+    if (existsSync(path.join(root, ".npmrc")))
+      throw Object.assign(new Error(`${root} has its own package manager settings (.npmrc), which npm would follow; ` +
+        "package.json now names the new engine packages: review them, then run `npm install --ignore-scripts` in the project folder"),
+      {code: "package-settings", data: {files: [".npmrc"]}});
     // Not while a build or a stopping run uses the installed packages (bridge/run-gate.ts).
     await waitForProject(root);
     const npm = npmBesideNode();
     if (!npm) throw Object.assign(new Error("npm was not found beside the Studio's Node.js"), {code: "no-npm"});
-    const result = await runToEnd(npm[0]!, [...npm.slice(1), "install", "--no-audit", "--no-fund"], root, 10 * 60_000);
+    // Nothing in the project runs: no lifecycle scripts (the engine's packages need none).
+    const result = await runToEnd(npm[0]!, [...npm.slice(1), "install", "--ignore-scripts", "--no-audit", "--no-fund"], root, 10 * 60_000);
     if (result.code !== 0)
       throw Object.assign(new Error(`npm install exited with ${result.code ?? "a signal"}`), {code: "install-failed", data: {output: result.output.slice(-8000)}});
     return {plan, changed: true, installed: true, output: result.output.slice(-8000)};

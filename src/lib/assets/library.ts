@@ -75,6 +75,8 @@ const excludedTop = new Set(["dist", "out", "release", "releases", "logs", "node
 export function isExcludedRel(rel: string): boolean {
   const parts = rel.split("/");
   if (excludedTop.has(parts[0]!)) return true;
+  // The engine's packages the CLI keeps in the project (a Web Player from the engine's release): not the game's assets.
+  if (parts[0] === "vendor" && parts[1] === "prismatix") return true;
   return parts.some((part) => part.startsWith("."));
 }
 

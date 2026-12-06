@@ -13,7 +13,8 @@ import {checkEngineMatch, expectedEngine, shortCommit, useEngineMatch, type Engi
 import {InfoTip} from "@/components/studio/info-tip";
 import {useProject} from "@/lib/project/store";
 import {codeRuns} from "@/lib/project/trust";
-import {keepProjectEngine, moveProjectEngine, useProjectEngine} from "@/lib/project/upkeep";
+import {keepProjectEngine, moveProjectEngine, packageSettingsLine, useProjectEngine} from "@/lib/project/upkeep";
+import {BridgeError} from "@/lib/host/bridge";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
@@ -257,7 +258,8 @@ export function ProjectEngineDialog() {
       const {version} = await moveProjectEngine();
       toast.success(t("engine.project.moved", {version: version ?? ""}));
     } catch (error) {
-      showError(t("engine.project.failed"), error);
+      // A project with its own .npmrc: the Studio does not run npm there (bridge `package-settings`).
+      showError(error instanceof BridgeError && error.code === "package-settings" ? packageSettingsLine(error) : t("engine.project.failed"), error);
     }
   };
 
