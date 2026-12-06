@@ -38,11 +38,41 @@ export function reloadArgs(root: string, at?: string): string[] {
 
 /**
  * Whether a Play can reload the game that is open: the real game, started
- * by this Studio and still there (on screen or kept open).
+ * by this Studio, whose Player has started (`player`: its run said so) and
+ * is still there (on screen or kept open). A run still building has no game
+ * to reload yet: `--reuse-only` would find none.
  */
-export function canReload(current: {mode: PlayMode; status: PlayStatus; processId: string | null}, request: PlayRequest): boolean {
-  return request.mode === "game" && current.mode === "game" && current.processId !== null &&
+export function canReload(current: {mode: PlayMode; status: PlayStatus; processId: string | null; player: boolean}, request: PlayRequest): boolean {
+  return request.mode === "game" && current.mode === "game" && current.processId !== null && current.player &&
     (current.status === "running" || current.status === "ready");
+}
+
+/**
+ * Whether a Play must first wait for the game run already going: the real
+ * game, started here, still building (no Player yet). Starting another run
+ * now would race it for the same output (and stopping it would leave that
+ * output half written); once its Player is up the Play reloads it, and if
+ * it ends the Play starts afresh.
+ */
+export function mustAwaitBuild(current: {mode: PlayMode; status: PlayStatus; processId: string | null; player: boolean}): boolean {
+  return current.mode === "game" && current.processId !== null && !current.player &&
+    (current.status === "starting" || current.status === "running");
+}
+
+/** Whether `line` is the CLI's record that the game's Player started (`run.player` phase start). */
+export function playerStarted(line: string): boolean {
+  if (!line.includes("\"run.player\"")) return false;
+  try {
+    const record = JSON.parse(line.slice(line.indexOf("{"))) as {event?: unknown; phase?: unknown};
+    return record.event === "run.player" && record.phase === "start";
+  } catch {
+    return false;
+  }
+}
+
+/** A run that failed because another run (or an interrupted one) still holds the game's output. */
+export function outputLocked(entry: {code?: string; message: string; details?: string; detail?: string}): boolean {
+  return entry.code === "PXCLI1301" && /\bOutput is locked\b/u.test([entry.message, entry.details ?? "", entry.detail ?? ""].join("\n"));
 }
 
 /** What a reload's exit code means for Play. */

@@ -10,6 +10,7 @@ import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
+import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
 import {writeAtomic} from "./atomic.ts";
 import {engineIdentity} from "./engine-identity.ts";
 import {listDirectory} from "./list.ts";
@@ -250,19 +251,26 @@ function createdFolder(args: readonly string[], cwd: string): string | null {
   return path.join(cwd, name);
 }
 
-function startCli(located: LocatedCli, args: string[], cwd: string, context: BridgeContext, label?: string) {
+function startCli(located: LocatedCli, args: string[], cwd: string, context: BridgeContext, label?: string, projectRoot?: string) {
   const id = `p${++processCounter}`;
   const running: Running = {id, args, started: Date.now(), stop: () => undefined};
   processes.set(id, running);
+  // A game build holds its project until its Player starts or it ends (run-gate.ts).
+  const gated = projectRoot !== undefined && gatedCommand(args);
+  if (gated) runStarted(id, projectRoot);
   const folder = createdFolder(args, cwd);
   if (folder) {
     creates.set(id, {folder, existed: existsSync(folder), running: true});
     while (creates.size > maxCreates) creates.delete(creates.keys().next().value!);
   }
   context.emit("proc.start", {id, args, label: label ?? args[0], started: running.started});
-  const output = (stream: "stdout" | "stderr", chunk: string) => context.emit("proc.output", {id, stream, chunk});
+  const output = (stream: "stdout" | "stderr", chunk: string) => {
+    if (gated) runOutput(id, chunk);
+    context.emit("proc.output", {id, stream, chunk});
+  };
   const exit = (code: number | null, signal: NodeJS.Signals | null) => {
     processes.delete(id);
+    if (gated) runEnded(id);
     const create = creates.get(id);
     if (create) create.running = false;
     context.emit("proc.exit", {id, code, signal});
@@ -919,7 +927,11 @@ export const methods: Record<string, Handler> = {
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
     const cwd = params.cwd ?? params.projectRoot ?? homedir();
-    const id = startCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, cwd, context, params.label);
+    const projectRoot = params.projectRoot ? requireAbsolute(params.projectRoot, "projectRoot") : undefined;
+    // A game build of this project still running (or ending after a stop) finishes first:
+    // two runs would race for the same output and the second would find it locked.
+    if (projectRoot && gatedCommand(params.args)) await waitForProject(projectRoot);
+    const id = startCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, cwd, context, params.label, projectRoot);
     return {id, source: located.source};
   },
   // Runs a CLI command to completion and returns its NDJSON records.
@@ -933,6 +945,7 @@ export const methods: Record<string, Handler> = {
   "proc.kill": async (params: {id: string}) => {
     const running = processes.get(params.id);
     if (!running) return false;
+    runStopping(params.id);
     running.stop();
     return true;
   },

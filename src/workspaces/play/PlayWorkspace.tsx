@@ -8,7 +8,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
 import {useNav} from "@/lib/nav";
-import {usePlay} from "@/lib/play";
+import {showLastFailure, usePlay} from "@/lib/play";
 import {useEditHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
@@ -115,7 +115,7 @@ export default function PlayWorkspace() {
 
   const leftBody = (
     <>
-          <PreviewControl onShowConsole={() => setView("console")} />
+          <PreviewControl onShowConsole={showLastFailure} />
           <button
             type="button"
             onClick={() => setToolsOpen(!toolsOpen)}
@@ -193,7 +193,7 @@ export default function PlayWorkspace() {
       )}
       {view === "live" && <LiveView />}
       {view === "storyboard" && <StoryboardView />}
-      {view === "console" && <ConsoleView />}
+      {view === "console" && <ConsoleView focus={reveal?.workspace === "play" && reveal.item === "console" && reveal.entry !== undefined ? {entry: reveal.entry, nonce: reveal.nonce} : null} />}
       {view === "journeys" && <JourneysView />}
       {view === "saves" && <SavesView />}
     </>

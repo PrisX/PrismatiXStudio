@@ -14,6 +14,8 @@ export interface Reveal {
   edit?: boolean;
   /** Workspace-specific item id (character alias, asset path, screen route...). */
   item?: string;
+  /** Play's console: the entry to scroll to and mark (lib/play.ts showPlayConsole). */
+  entry?: number;
   /** Changes on every request, so the same target can be revealed twice. */
   nonce: number;
 }

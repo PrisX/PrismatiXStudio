@@ -3,7 +3,7 @@ import {create} from "zustand";
 import {app, cli, fs, on} from "@/lib/host/bridge";
 import {syncManyStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
-import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
+import {canReload, mustAwaitBuild, outputLocked, playArgs, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
 import {EditFollower, followTarget, textOnlyEdit, type FollowOutcome, type FollowState} from "@/lib/play/follow";
 import {writeSetting} from "@/lib/settings";
 import {requireEngine} from "@/lib/engine-missing";
@@ -12,6 +12,7 @@ import {toast} from "sonner";
 import {translate, useLocale, type MessageTable, type Translate} from "@/lib/i18n";
 import {play as playMessages} from "@/lib/i18n/messages/play";
 import {useNav} from "@/lib/nav";
+import {displayDiagnostic} from "@/lib/project/diagnostic-display";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 
 // Playing the game from anywhere in the Studio. Two kinds:
@@ -47,6 +48,8 @@ export type PlayLine = ConsoleEntry;
 interface PlayState {
   processId: string | null;
   status: PlayStatus;
+  /** The game run's Player has started: there is a game to reload (play/flow.ts canReload). */
+  player: boolean;
   /** `scene:line` or `scene:label` the Preview started at (null: the title). */
   at: string | null;
   mode: PlayMode;
@@ -101,6 +104,7 @@ function exitOf(id: string, timeoutMs: number): Promise<number | null> {
 export const usePlay = create<PlayState>((set, get) => ({
   processId: null,
   status: "idle",
+  player: false,
   at: null,
   mode: "game",
   exitCode: null,
@@ -118,74 +122,18 @@ export const usePlay = create<PlayState>((set, get) => ({
     void writeSetting(followSetting, on).catch(() => undefined);
   },
 
-  async start(options = {}) {
-    const root = useProject.getState().root;
-    // Play runs the project's screens and scripts: only once it is trusted.
-    // Trusted from here, Play goes on by itself.
-    if (!root || !requireTrust(() => void get().start(options)) || !await requireEngine()) return;
-    // Only showing one screen needs the live Preview; everything else is the real game.
-    const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
-    const request = {mode, at: options.at, route: options.route};
-    // The real game is packed for this computer: a file a native extension
-    // needs from the author is asked for here, not reported as a failed build.
-    if (mode === "game" && !await ensureUserFiles("host", "play")) return;
-    void loadFollowSetting();
-    // Play saves and builds everything itself: a follow reload waiting for its pause is not needed.
-    follower.reset();
-    set({followFailure: null});
-    const reuse = canReload(get(), request);
-    if (!reuse && get().processId) await get().stop();
-    if (mode === "game") preparedRoot = root;
-    window.clearTimeout(prepareTimer);
-    await useProject.getState().saveAll();
-    // Stories edited outside the Studio may have stale save-identity maps.
-    await syncManyStoryIds(root, useProject.getState().scenes.flatMap((scene) => Object.values(scene.sources)));
-    // A background build of the game is finishing: let it, then start from it.
-    if (mode === "game" && preparing) {
-      set((state) => ({log: [...state.log, ...studioLine("Waiting for the background build to finish")].slice(-maxLines)}));
-      await preparing.done;
-    }
-    if (mode === "game") void rememberBase(options.at ?? null);
-    if (reuse) {
-      if (await reload(root, options.at) !== "restart") return;
-      // The open game cannot take this change: start a new one.
-      await get().stop();
-    }
-    const args = playArgs(root, request);
-    set((state) => ({
-      status: "starting",
-      // The previous Preview's exit (if any) no longer concerns this one.
-      processId: null,
-      at: options.at ?? null,
-      mode,
-      exitCode: null,
-      startedAt: Date.now(),
-      exitedAt: null,
-      quickExit: false,
-      log: [...state.log, ...studioLine(`$ prismatix ${args.join(" ")}`)].slice(-maxLines),
-    }));
-    try {
-      const {id} = await cli.run(args, {projectRoot: root, label: previewLabel});
-      // The process may already have been claimed (and even ended) by the
-      // proc.start event below.
-      if (get().processId === id || ended.has(id)) return;
-      set({processId: id, status: "running"});
-    } catch (error) {
-      set((state) => ({
-        status: "exited",
-        exitedAt: Date.now(),
-        log: appendEntries(state.log, [`error PXSTUDIO0001: ${(error as Error).message}`], "stderr", maxLines),
-      }));
-    }
+  start(options = {}) {
+    // One Play at a time: a second press waits for the first to have started its run.
+    // A Stop pressed meanwhile cancels the Plays still waiting.
+    const generation = stopRequests;
+    const next = playQueue.then(() => (generation === stopRequests ? startPlay(options) : undefined));
+    playQueue = next.catch(() => undefined);
+    return next;
   },
 
   async stop() {
-    const id = get().processId;
-    stopping = id;
-    if (!id) return;
-    await cli.kill(id).catch(() => undefined);
-    // The game closes with its run; a new one must not pack over it first.
-    await exitOf(id, 5000);
+    stopRequests += 1;
+    await stopRun();
   },
 
   async restart() {
@@ -195,6 +143,111 @@ export const usePlay = create<PlayState>((set, get) => ({
 
   clear: () => set({log: []}),
 }));
+
+let playQueue: Promise<void> = Promise.resolve();
+/** How many times the author pressed Stop: a Play queued before a Stop does not start. */
+let stopRequests = 0;
+
+/** Ends the game (or the Preview) this Play runs, and waits for its run to end. */
+async function stopRun() {
+  const id = usePlay.getState().processId;
+  stopping = id;
+  if (!id) return;
+  await cli.kill(id).catch(() => undefined);
+  // The game closes with its run; a new one must not pack over it first
+  // (the bridge also holds the next run of this project until it has ended).
+  await exitOf(id, 15_000);
+}
+/** What the last Play asked for: "Try again" asks for it again. */
+let lastRequest: {at?: string; route?: string; mode?: PlayMode} = {};
+
+/** Settles when the game run `id` has started its Player (true) or has ended (false). */
+function playerOrExit(id: string): Promise<boolean> {
+  if (ended.has(id)) return Promise.resolve(false);
+  if (usePlay.getState().processId === id && usePlay.getState().player) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const unsubscribe = usePlay.subscribe((state) => {
+      if (state.processId === id && state.player) finish(true);
+      else if (state.processId !== id || ended.has(id)) finish(false);
+    });
+    function finish(started: boolean) {
+      unsubscribe();
+      resolve(started);
+    }
+  });
+}
+
+async function startPlay(options: {at?: string; route?: string; mode?: PlayMode}) {
+  const get = usePlay.getState;
+  const set = usePlay.setState;
+  const root = useProject.getState().root;
+  // Play runs the project's screens and scripts: only once it is trusted.
+  // Trusted from here, Play goes on by itself.
+  if (!root || !requireTrust(() => void get().start(options)) || !await requireEngine()) return;
+  // Only showing one screen needs the live Preview; everything else is the real game.
+  const mode: PlayMode = options.mode ?? (options.route ? "live" : "game");
+  const request = {mode, at: options.at, route: options.route};
+  // The real game is packed for this computer: a file a native extension
+  // needs from the author is asked for here, not reported as a failed build.
+  if (mode === "game" && !await ensureUserFiles("host", "play")) return;
+  void loadFollowSetting();
+  // Play saves and builds everything itself: a follow reload waiting for its pause is not needed.
+  follower.reset();
+  set({followFailure: null});
+  lastRequest = options;
+  // The game run started by the Play before is still building: let it finish
+  // (its Player up, or ended) rather than race it or stop it half-way.
+  const building = get().processId;
+  if (mode === "game" && building && mustAwaitBuild(get())) {
+    set((state) => ({log: [...state.log, ...studioLine("Waiting for the game that is starting")].slice(-maxLines)}));
+    await playerOrExit(building);
+  }
+  const reuse = canReload(get(), request);
+  if (!reuse && get().processId) await stopRun();
+  if (mode === "game") preparedRoot = root;
+  window.clearTimeout(prepareTimer);
+  await useProject.getState().saveAll();
+  // Stories edited outside the Studio may have stale save-identity maps.
+  await syncManyStoryIds(root, useProject.getState().scenes.flatMap((scene) => Object.values(scene.sources)));
+  // A background build of the game is finishing: let it, then start from it.
+  if (mode === "game" && preparing) {
+    set((state) => ({log: [...state.log, ...studioLine("Waiting for the background build to finish")].slice(-maxLines)}));
+    await preparing.done;
+  }
+  if (mode === "game") void rememberBase(options.at ?? null);
+  if (reuse) {
+    if (await reload(root, options.at) !== "restart") return;
+    // The open game cannot take this change: start a new one.
+    await stopRun();
+  }
+  const args = playArgs(root, request);
+  set((state) => ({
+    status: "starting",
+    // The previous Preview's exit (if any) no longer concerns this one.
+    processId: null,
+    player: false,
+    at: options.at ?? null,
+    mode,
+    exitCode: null,
+    startedAt: Date.now(),
+    exitedAt: null,
+    quickExit: false,
+    log: [...state.log, ...studioLine(`$ prismatix ${args.join(" ")}`)].slice(-maxLines),
+  }));
+  try {
+    const {id} = await cli.run(args, {projectRoot: root, label: previewLabel});
+    // The process may already have been claimed (and even ended) by the
+    // proc.start event below.
+    if (get().processId === id || ended.has(id)) return;
+    set({processId: id, status: "running"});
+  } catch (error) {
+    set((state) => ({
+      status: "exited",
+      exitedAt: Date.now(),
+      log: appendEntries(state.log, [`error PXSTUDIO0001: ${(error as Error).message}`], "stderr", maxLines),
+    }));
+  }
+}
 
 /**
  * Reloads the open game at `at` in its own process (`run --reuse-only`, in
@@ -282,7 +335,7 @@ function followFailure(since: number): FollowFailure | null {
   const errors = usePlay.getState().log.filter((entry) => entry.level === "error" && entry.at >= since && entry.code !== "PXCLI1301");
   const first = errors[0];
   if (!first) return null;
-  return {message: first.message, ...(first.file ? {file: first.file} : {}), ...(first.line ? {line: first.line} : {}), count: errors.length};
+  return {message: causeLine(first), ...(first.file ? {file: first.file} : {}), ...(first.line ? {line: first.line} : {}), count: errors.length};
 }
 
 /** Reloads the open game with what was saved, where follow.ts says it opens. */
@@ -311,7 +364,7 @@ async function followReload(): Promise<FollowOutcome> {
   // The change needs a new Player (another resolution, a native extension):
   // as a press of Play does, start one there.
   if (usePlay.getState().processId === null && usePlay.getState().status === "exited") return "skipped";
-  await usePlay.getState().stop();
+  await stopRun();
   await usePlay.getState().start(target ? {at: target} : {});
   return usePlay.getState().status === "running" ? "reloaded" : "failed";
 }
@@ -415,12 +468,15 @@ on<{id: string; stream: "stdout" | "stderr"; chunk: string}>("proc.output", (eve
   if (lines.length === 0) return;
   // The open game's window: closed (kept open for the next Play) or shown.
   let status = usePlay.getState().status;
+  let player = usePlay.getState().player;
   for (const line of lines) {
     const change = windowChange(line);
     if (change === "hidden" && status === "running") status = "ready";
     else if (change === "shown" && status === "ready") status = "running";
+    // The game run's Player is up: from now on a Play reloads it.
+    if (!reload && playerStarted(line)) player = true;
   }
-  usePlay.setState((state) => ({status, log: appendEntries(state.log, lines, event.stream, maxLines)}));
+  usePlay.setState((state) => ({status, player, log: appendEntries(state.log, lines, event.stream, maxLines)}));
 });
 
 on<{id: string; code: number | null}>("proc.exit", (event) => {
@@ -444,6 +500,7 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
   usePlay.setState((state) => ({
     followFailure: null,
     processId: null,
+    player: false,
     status: "exited",
     exitCode: event.code,
     exitedAt: Date.now(),
@@ -468,26 +525,70 @@ function reportQuickExit() {
   toast.warning(t("quickExit.title"), {
     description: t("quickExit.hint"),
     duration: 15_000,
-    action: {label: t("quickExit.log"), onClick: () => useNav.getState().show({workspace: "play", item: "console"})},
+    action: {label: t("quickExit.log"), onClick: () => showPlayConsole()},
   });
+}
+
+/** The errors of the last run (since it started), in order. */
+function runErrors(): PlayLine[] {
+  const {log, startedAt} = usePlay.getState();
+  return log.filter((entry) => entry.level === "error" && entry.at >= (startedAt ?? 0));
+}
+
+/**
+ * The error a failed run is about: the first real cause. The CLI's closing
+ * "Run failed" line (PXCLI1301) repeats it, so it counts only when it is all
+ * there is (an output another run holds).
+ */
+export function runCause(errors: readonly PlayLine[]): PlayLine | undefined {
+  return errors.find((entry) => entry.code !== "PXCLI1301") ?? errors[0];
+}
+
+/** One console entry's cause in the author's language (the Studio's wording of the engine's diagnostic). */
+export function causeLine(entry: PlayLine, locale = useLocale.getState().locale): string {
+  return displayDiagnostic({code: entry.code, message: entry.message, hint: entry.detail, details: entry.details}, locale).headline;
+}
+
+/** Opens Play's console at `entry` (scrolled to it and marked), else at its end. */
+export function showPlayConsole(entry?: number) {
+  useNav.getState().show({workspace: "play", item: "console", ...(entry !== undefined ? {entry} : {})});
+}
+
+/** Opens Play's console at the cause of the last run's failure, if it failed. */
+export function showLastFailure() {
+  showPlayConsole(runCause(runErrors())?.id);
 }
 
 /** A run that ended on its own with errors: say what went wrong and where. */
 function reportFailure(ended: boolean) {
   const {log, startedAt} = usePlay.getState();
-  const errors = log.filter((entry) => entry.level === "error" && entry.at >= (startedAt ?? 0) &&
-    // The CLI's closing "Run failed" line repeats the cause; show the cause.
-    entry.code !== "PXCLI1301");
-  const started = ended && log.some((entry) => entry.at >= (startedAt ?? 0) && /run\.player|PXCLI1313/u.test(entry.text));
+  const all = runErrors();
+  const errors = all.filter((entry) => entry.code !== "PXCLI1301");
+  const first = runCause(all);
   const t: Translate<PlayKey> = (key, values) => translate(playMessages, useLocale.getState().locale, key, values);
-  const first = errors[0];
+  // Another run (or one that was interrupted) still holds the game's output: nothing is wrong
+  // with the project, and once that run has ended the same Play works.
+  if (errors.length === 0 && all.some(outputLocked)) {
+    toast.error(t("fail.locked"), {
+      description: t("fail.lockedHint"),
+      duration: 15_000,
+      action: {label: t("fail.retry"), onClick: () => void usePlay.getState().start(lastRequest)},
+      cancel: first ? {label: t("fail.console"), onClick: () => showPlayConsole(first.id)} : undefined,
+    });
+    return;
+  }
+  const started = ended && log.some((entry) => entry.at >= (startedAt ?? 0) && /run\.player|PXCLI1313/u.test(entry.text));
   const root = useProject.getState().root;
   const where = first?.file && root ? `${first.file}${first.line ? `:${first.line}` : ""}` : null;
+  const count = errors.length > 0 ? errors.length : all.length;
+  const toConsole = {label: t("fail.console"), onClick: () => showPlayConsole(first?.id)};
   toast.error(started ? t("fail.crash") : t("fail.build"), {
-    description: [first?.message, where, errors.length > 1 ? t("fail.more", {count: errors.length - 1}) : null].filter(Boolean).join(" · ") || undefined,
+    description: [first ? causeLine(first) : null, where, count > 1 ? t("fail.more", {count: count - 1}) : null].filter(Boolean).join(" · ") || undefined,
     duration: 15_000,
     action: first?.file?.endsWith(".pxstory") && root
       ? {label: t("fail.open"), onClick: () => useNav.getState().show({workspace: "story", path: `${root}/${first.file}`, line: first.line})}
-      : {label: t("fail.console"), onClick: () => useNav.getState().go("play")},
+      : toConsole,
+    // The line in the Story is one button; the output around it is the other.
+    cancel: first?.file?.endsWith(".pxstory") && root ? toConsole : undefined,
   });
 }

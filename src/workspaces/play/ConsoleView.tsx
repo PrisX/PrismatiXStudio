@@ -3,9 +3,9 @@ import {useVirtualizer} from "@tanstack/react-virtual";
 import {AlertTriangle, ArrowDownToLine, CircleX, Copy, Info, Eraser, SquareTerminal, Terminal} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {play as messages} from "@/lib/i18n/messages/play";
-import {usePlay, type PlayLine} from "@/lib/play";
+import {causeLine, usePlay, type PlayLine} from "@/lib/play";
 import {openLocation} from "./links";
 import {LogDetails} from "@/workspaces/ship/parts";
 import {EmptyState, IconButton, Panel, PanelBody, PanelHeader, Pill, SearchInput, Segmented, ToolbarDivider} from "@/components/studio/primitives";
@@ -28,13 +28,14 @@ export function LevelIcon({level, className}: {level: PlayLine["level"]; classNa
   return <Info className={cn("size-3.5 shrink-0 text-faint-foreground/70", className)} strokeWidth={1.75} />;
 }
 
-function Row({entry}: {entry: PlayLine}) {
+function Row({entry, marked}: {entry: PlayLine; marked?: boolean}) {
   const clickable = !!entry.file;
   return (
     <div
       className={cn(
         "group flex items-start gap-2 px-3 py-[3px] font-mono text-xs leading-[1.125rem]",
         entry.level === "error" && "bg-danger/[0.06]",
+        marked && "ring-1 ring-inset ring-danger/60",
         entry.level === "warning" && "bg-warning/[0.04]",
         entry.level === "studio" && "mt-1.5 text-foreground",
       )}
@@ -64,8 +65,10 @@ function Row({entry}: {entry: PlayLine}) {
   );
 }
 
-export function ConsoleView() {
+/** `focus`: the entry another place asked to show (a failed Play's cause); `nonce` changes per request. */
+export function ConsoleView({focus = null}: {focus?: {entry: number; nonce: number} | null} = {}) {
   const t = useT(messages);
+  const locale = useLocale((state) => state.locale);
   const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const headerRef = useRef<HTMLElement>(null);
   const fits = useToolbarFits(headerRef);
@@ -74,7 +77,8 @@ export function ConsoleView() {
   const clear = usePlay((state) => state.clear);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = useState(focus === null);
+  const [marked, setMarked] = useState<number | null>(focus?.entry ?? null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const rows = useMemo(() => {
@@ -118,6 +122,20 @@ export function ConsoleView() {
     if (follow && rows.length > 0) virtualizer.scrollToIndex(rows.length - 1, {align: "end"});
   }, [rows.length, follow, virtualizer]);
 
+  // Asked to show one entry: every line in view, scrolled to it, marked, and no longer following the end.
+  useEffect(() => {
+    if (!focus) return;
+    setQuery("");
+    setFilter("all");
+    setFollow(false);
+    setMarked(focus.entry);
+  }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (marked === null || follow) return;
+    const index = rows.findIndex((entry) => entry.id === marked);
+    if (index >= 0) virtualizer.scrollToIndex(index, {align: "center"});
+  }, [marked, rows, follow, virtualizer]);
+
   const onScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
@@ -149,7 +167,7 @@ export function ConsoleView() {
     >
       <LevelIcon level={entry.level} className="mt-0.5" />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm leading-snug text-foreground">{entry.message}</span>
+        <span className="block text-sm leading-snug text-foreground">{causeLine(entry, locale)}</span>
         <span className="mt-0.5 block truncate font-mono text-xs text-faint-foreground">
           {entry.code}{entry.file ? ` · ${entry.file}${entry.line ? `:${entry.line}` : ""}` : ""}
         </span>
@@ -194,7 +212,7 @@ export function ConsoleView() {
               <div style={{height: virtualizer.getTotalSize(), position: "relative"}}>
                 {virtualizer.getVirtualItems().map((item) => (
                   <div key={rows[item.index]!.id} data-index={item.index} ref={virtualizer.measureElement} className="absolute right-0 left-0" style={{transform: `translateY(${item.start}px)`}}>
-                    <Row entry={rows[item.index]!} />
+                    <Row entry={rows[item.index]!} marked={rows[item.index]!.id === marked} />
                   </div>
                 ))}
               </div>

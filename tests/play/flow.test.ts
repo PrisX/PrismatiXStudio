@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {canReload, playArgs, prepareAllowed, reloadArgs, reloadOutcome, reuseUnavailable, windowChange} from "../../src/lib/play/flow.ts";
+import {canReload, mustAwaitBuild, outputLocked, playArgs, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, reuseUnavailable, windowChange} from "../../src/lib/play/flow.ts";
 
 test("the real game starts kept open, at the cursor when there is one", () => {
   assert.deepEqual(playArgs("P", {mode: "game"}), ["run", "P", "--dev", "--keep-open", "--json"]);
@@ -21,7 +21,7 @@ test("the next Play reloads the open game and never starts a Player itself", () 
 });
 
 test("only the real game this Studio keeps open is reloaded", () => {
-  const open = {mode: "game" as const, status: "running" as const, processId: "7"};
+  const open = {mode: "game" as const, status: "running" as const, processId: "7", player: true};
   assert.equal(canReload(open, {mode: "game"}), true);
   assert.equal(canReload({...open, status: "ready"}, {mode: "game", at: "main:2"}), true);
   // Nothing open, still starting, ended, or the live Preview: start afresh.
@@ -30,6 +30,33 @@ test("only the real game this Studio keeps open is reloaded", () => {
   assert.equal(canReload({...open, status: "exited"}, {mode: "game"}), false);
   assert.equal(canReload({...open, mode: "live"}, {mode: "game"}), false);
   assert.equal(canReload(open, {mode: "live"}), false);
+  // The run is there but still building: there is no game yet, so no --reuse-only.
+  assert.equal(canReload({...open, player: false}, {mode: "game"}), false);
+});
+
+test("a Play while the game run is still building waits for it instead of racing it", () => {
+  const building = {mode: "game" as const, status: "running" as const, processId: "7", player: false};
+  assert.equal(mustAwaitBuild(building), true);
+  assert.equal(mustAwaitBuild({...building, status: "starting"}), true);
+  assert.equal(mustAwaitBuild({...building, player: true}), false);
+  assert.equal(mustAwaitBuild({...building, processId: null}), false);
+  assert.equal(mustAwaitBuild({...building, status: "exited"}), false);
+  assert.equal(mustAwaitBuild({...building, mode: "live"}), false);
+});
+
+test("the Player's start record says there is a game to reload", () => {
+  assert.equal(playerStarted(JSON.stringify({event: "run.player", phase: "start", code: "PXCLI1313", pid: 4})), true);
+  assert.equal(playerStarted(JSON.stringify({event: "run.player", phase: "hidden"})), false);
+  assert.equal(playerStarted(JSON.stringify({event: "run.reuse", phase: "unavailable", code: "PXCLI1318"})), false);
+  assert.equal(playerStarted("Game started \"run.player\" start"), false);
+});
+
+test("a run that found the game's output held is told apart from a broken project", () => {
+  const message = "Run failed";
+  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: Output is locked by another publication (or an interrupted process): C:/p/.prismatix/run"}), true);
+  assert.equal(outputLocked({code: "PXCLI1301", message: "Run failed — Output is locked by another publication"}), true);
+  assert.equal(outputLocked({code: "PXCLI1301", message, details: "Error: ENOENT"}), false);
+  assert.equal(outputLocked({code: "PXSTORY1241", message: "Output is locked"}), false);
 });
 
 test("a reload that cannot take the change starts a new game; a failed build keeps the open one", () => {
