@@ -214,8 +214,9 @@ function completeSafety(value: unknown): boolean {
 
 type Version = [number, number, number];
 
+/** MAJOR.MINOR.PATCH of a version; a pre-release (`-rc.1`) and build metadata (`+build.7`) are read past, as the SDK's engineSatisfiesRange does. */
 function parseVersion(value: string): Version | undefined {
-  const match = /^[vV]?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?$/u.exec(value.trim());
+  const match = /^[vV]?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.exec(value.trim());
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
 }
 

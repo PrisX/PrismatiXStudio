@@ -34,6 +34,9 @@ test("a project SDK of another minor version before 1.0, or another major versio
   assert.equal(storySyntaxSkew("0.1.0", "0.1.0"), "same");
   assert.equal(storySyntaxSkew("0.1.0", "0.1.3"), "compatible");
   assert.equal(storySyntaxSkew("0.1.0", "0.1.0-rc.2"), "compatible");
+  assert.equal(storySyntaxSkew("0.1.0-rc.1", "0.1.0-rc.1"), "same");
+  assert.equal(storySyntaxSkew("0.1.0-rc.1", "0.1.0"), "compatible");
+  assert.equal(storySyntaxSkew("0.1.0-rc.1", "0.2.0-rc.1"), "material");
   assert.equal(storySyntaxSkew("0.1.0", "0.2.0"), "material");
   assert.equal(storySyntaxSkew("1.2.0", "1.4.1"), "compatible");
   assert.equal(storySyntaxSkew("1.2.0", "2.0.0"), "material");

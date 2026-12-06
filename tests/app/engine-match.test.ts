@@ -102,6 +102,15 @@ test("the engine commit counts when both are known; read from a checkout and a w
   assert.deepEqual(engineDifferences(expectedEngine, {...base, fingerprint: null}), ["build"]);
 });
 
+test("a pre-release engine matches only itself: not its release, not another pre-release", () => {
+  const expected = {version: "0.1.0-rc.1", commit: null, fingerprint: "f", contentFormat: 2};
+  const found: EngineIdentity = {location: "/e", kind: "bundled", version: "0.1.0-rc.1", commit: null, fingerprint: "f", contentFormat: 2, runtimeContentFormats: [2]};
+  assert.deepEqual(engineDifferences(expected, found), []);
+  assert.deepEqual(engineDifferences(expected, {...found, version: "0.1.0"}), ["version"]);
+  assert.deepEqual(engineDifferences(expected, {...found, version: "0.1.0-rc.2"}), ["version"]);
+  assert.deepEqual(engineDifferences({...expected, version: "0.1.0"}, found), ["version"]);
+});
+
 test("a bundled engine is read from its installed SDK and native packages", () => {
   const root = path.join(scratch, "bundled");
   const sdk = path.join(root, "tools", "node_modules", "@prismatix", "authoring-sdk");

@@ -152,8 +152,18 @@ jobs:
           ENGINE_REPOSITORY: ${{ steps.engine.outputs.repository }}
         run: |
           packages="$RUNNER_TEMP/engine-packages"
-          gh release download "$TAG" --repo "$ENGINE_REPOSITORY" --dir "$packages"             --pattern 'prismatix-*.tgz' --pattern SHA256SUMS
+          # Only what scripts/bundle-engine.mjs installs: the three JavaScript
+          # packages and this system's native package (the release also has
+          # every other system's, the Web Player and runtime archives, ~1 GB).
+          # The host is named as the script names it (process.platform-arch).
+          host="$(node -p 'process.platform + "-" + process.arch')"
+          version="${TAG#v}"
+          gh release download "$TAG" --repo "$ENGINE_REPOSITORY" --dir "$packages" \
+            --pattern "prismatix-cli-$version.tgz" --pattern "prismatix-authoring-sdk-$version.tgz" \
+            --pattern "prismatix-runtime-$version.tgz" --pattern "prismatix-native-$host-$version.tgz" \
+            --pattern SHA256SUMS
           test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
+          ls -l "$packages"
           node scripts/bundle-engine.mjs --packages "$packages"
 
       # --- Which signing secrets exist ------------------------------------------
