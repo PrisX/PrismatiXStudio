@@ -328,7 +328,21 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.updater.outputs.artifacts == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # Read at compile time (src-tauri/src/update.rs): a notarized macOS app may replace itself.
           PRISMATIX_MACOS_SELF_UPDATE: ${{ runner.os == 'macOS' && steps.updater.outputs.artifacts == 'true' && '1' || '' }}
-        run: pnpm tauri build ${ENGINE_CONFIG:+--config "$ENGINE_CONFIG"} ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"} ${TAURI_UPDATER_CONFIG:+--config "$TAURI_UPDATER_CONFIG"}
+        run: |
+          # Tauri takes a variable that is set but empty as a value: an empty
+          # APPLE_SIGNING_IDENTITY makes it run codesign with no identity, which
+          # fails. What is empty here is not set at all.
+          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID AZURE_TENANT_ID AZURE_CLIENT_ID \
+                      AZURE_CLIENT_SECRET TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD PRISMATIX_MACOS_SELF_UPDATE; do
+            [ -n "${!name}" ] || unset "$name"
+          done
+          # Without a Developer ID the app is signed ad hoc ("-"): Apple silicon
+          # runs no app without a signature, and one the author allowed in
+          # System Settings then opens.
+          if [ "$RUNNER_OS" = "macOS" ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            export APPLE_SIGNING_IDENTITY="-"
+          fi
+          pnpm tauri build ${ENGINE_CONFIG:+--config "$ENGINE_CONFIG"} ${TAURI_SIGNING_CONFIG:+--config "$TAURI_SIGNING_CONFIG"} ${TAURI_UPDATER_CONFIG:+--config "$TAURI_UPDATER_CONFIG"}
 
       # --- Check what was signed ------------------------------------------------
       - name: Verify the Windows signatures

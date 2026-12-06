@@ -253,7 +253,8 @@ Every signing step is gated on secrets. A run without them still succeeds,
 builds unsigned installers and says which signing was skipped in a notice on the
 run's summary. (The updater key is separate; see "Self-update".) Without code
 signing, Windows SmartScreen warns about the installer and macOS refuses to
-open the app until the author allows it in System Settings, and the macOS app
+open the app until the author allows it in System Settings (the unsigned app
+is signed ad hoc, which Apple silicon needs to run it at all), and the macOS app
 cannot update itself; Windows and the Linux AppImage still update themselves. In a manual run, uncheck "Sign" to build unsigned even when the
 secrets exist. Add secrets under Settings > Secrets and variables > Actions; for
 releases only, put them in an environment (and name it in the job) so that
