@@ -1,5 +1,5 @@
 // cli.exec and cli.run run commands in long-lived CLI worker threads
-// (bridge/cli-workers.ts) when the located CLI has `@prismatix/cli/api`, and
+// (bridge/cli-workers.ts) when the located CLI has `@prisx/prismatix-cli/api`, and
 // in a process otherwise, with the same results, events and stop semantics.
 // The workers import a fake CLI here (fixtures written to a temp folder); the
 // parity test needs the engine's built CLI (PRISMATIX_ENGINE_ROOT) and is
@@ -100,11 +100,11 @@ process.exit(Number(process.argv[3] ?? 0));
 async function fakeProject(api: string | null = apiSource("v1")): Promise<{root: string; api: string; dist: string}> {
   const root = await mkdtemp(path.join(tmpdir(), "studio-cli-worker-"));
   trustProject(root);
-  const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+  const dist = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);
   if (api !== null) await writeFile(path.join(dist, "api.js"), api);
-  await writeFile(path.join(root, "node_modules", "@prismatix", "cli", "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.1.0"}));
+  await writeFile(path.join(root, "node_modules", "@prisx", "prismatix-cli", "package.json"), JSON.stringify({name: "@prisx/prismatix-cli", version: "0.1.0"}));
   return {root, api: path.join(dist, "api.js"), dist};
 }
 

@@ -14,7 +14,7 @@ import {storyPositionSuggestion, storyTransitionSuggestion} from "../story/sdk/s
 // shape is not one of the known ones, shows exactly what the engine wrote.
 // Since engine bfd31802 every diagnostic carries a hint: its own (written for
 // the line, often the corrected line itself), else the code's catalogue hint
-// (@prismatix/authoring-sdk/diagnostic-hints). The catalogue's hint is worded
+// (@prisx/prismatix-authoring-sdk/diagnostic-hints). The catalogue's hint is worded
 // here per code; an own hint of a shape the Studio does not know keeps the
 // Studio's message, and the engine's hint is shown as it is in English and
 // stays one click away (Details) in Chinese, so a problem never reads half in
@@ -626,7 +626,7 @@ rule(["PXSTUDIOUI1002"], shape(/^No PrismatiX CLI was found for this project$/u,
 fixed(["PXSTUDIOUI1001"], "The UI document is not valid JSON", "screen.notJson");
 fixed(["PXCLIJSX1002"], "JSX UI module could not be evaluated", "screen.evaluate");
 // The engine's permission-limited evaluator (prismatix ui compile): a screen reaches only the SDK and the project's own modules.
-fixed(["PXCLIJSX1004"], "A screen may import only @prismatix/authoring-sdk and the project's own modules", "screen.importNotAllowed");
+fixed(["PXCLIJSX1004"], "A screen may import only @prisx/prismatix-authoring-sdk and the project's own modules", "screen.importNotAllowed");
 fixed(["PXCLIJSX1002"], "JSX UI modules must provide a default Scene or Component export", "screen.noDefault");
 fixed(["PXBUILD1108"], "The HUD has no control named Dialogue, so Story text is never shown; name the dialogue Label or RichTextLabel Dialogue",
   "screen.noDialogue", [], "screen.noDialogueHint");

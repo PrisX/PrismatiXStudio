@@ -52,7 +52,7 @@ export function AboutSection() {
         studioVersion: (await versionAt(join(base.studioRoot, "package.json"))) ?? (await appVersion()),
         // An engine checkout keeps its packages in packages/, the engine inside the Studio in tools/node_modules/.
         engineVersion: (await versionAt(base.engineRoot ? join(base.engineRoot, "packages", "authoring-sdk", "package.json") : null))
-          ?? (await versionAt(base.engineRoot ? join(base.engineRoot, "tools", "node_modules", "@prismatix", "authoring-sdk", "package.json") : null)),
+          ?? (await versionAt(base.engineRoot ? join(base.engineRoot, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk", "package.json") : null)),
         cliVersion: await versionAt(packageOf(located.cli)),
         sdkVersion: await versionAt(packageOf(located.sdk)),
         node: base.node,
@@ -120,7 +120,7 @@ export function AboutSection() {
           {info?.cliSource ? (
             <span className="flex items-center gap-2">
               <Pill tone={info.cliSource === "project" ? "success" : "neutral"}>{info.cliSource === "project" ? t("about.cli.project") : t("about.cli.engine")}</Pill>
-              {info.cliVersion && <code className="font-mono text-xs text-muted-foreground">@prismatix/cli {info.cliVersion}</code>}
+              {info.cliVersion && <code className="font-mono text-xs text-muted-foreground">@prisx/prismatix-cli {info.cliVersion}</code>}
             </span>
           ) : <span className="text-sm text-danger">{info ? t("about.cli.none") : "…"}</span>}
         </Row>
@@ -128,7 +128,7 @@ export function AboutSection() {
         {pathRow(t("about.sdkPath"), info?.sdk ?? null)}
         <Row label={t("about.storyParser")} hint={t("about.storyParser.hint")}>
           <span className="flex items-center gap-2">
-            <code className="font-mono text-xs text-muted-foreground">@prismatix/authoring-sdk {bundledStorySyntax.version}</code>
+            <code className="font-mono text-xs text-muted-foreground">@prisx/prismatix-authoring-sdk {bundledStorySyntax.version}</code>
             {info && storySyntaxSkew(bundledStorySyntax.version, info.sdkVersion) === "material" && (
               <span title={t("about.storyParser.skewHint")}>
                 <Pill tone="warning">{t("about.storyParser.skew", {version: info.sdkVersion ?? ""})}</Pill>

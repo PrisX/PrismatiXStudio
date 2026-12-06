@@ -70,7 +70,7 @@ async function loadToolchain(located: LocatedCli): Promise<Toolchain> {
   if (!located.cli || !located.source) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
   // <cli>/dist/src/cli.js -> <cli>
   const cliDirectory = realpathSync(path.resolve(path.dirname(located.cli), "..", ".."));
-  const sdkDirectory = packageDirectory("@prismatix/authoring-sdk", cliDirectory);
+  const sdkDirectory = packageDirectory("@prisx/prismatix-authoring-sdk", cliDirectory);
   if (!sdkDirectory) throw Object.assign(new Error("The CLI's Authoring SDK was not found"), {code: "no-sdk"});
   // Node caches ES modules, so a rebuilt SDK takes a new screen worker (one
   // starts after the last has sat idle); the stamp only keeps a failed load

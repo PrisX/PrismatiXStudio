@@ -36,7 +36,7 @@ Ctrl+K (⌘K on macOS) opens the command palette; every shortcut is listed there
 - Nothing else for the desktop app: it ships its own Node.js (24 LTS), which runs
   the PrismatiX CLI and SDK. Building the Studio, or `pnpm bridge`, needs Node.js 24+
 - A PrismatiX project, or create one from the Home screen
-- The CLI comes from the project (`node_modules/@prismatix/cli`), else from the
+- The CLI comes from the project (`node_modules/@prisx/prismatix-cli`), else from the
   sibling `../PrismatiXEngine` checkout, `PRISMATIX_ENGINE_ROOT`, or the engine
   folder set in Project → Preferences
 

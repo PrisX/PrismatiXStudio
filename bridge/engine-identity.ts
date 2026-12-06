@@ -107,7 +107,7 @@ function runtimeManifests(root: string, kind: EngineIdentity["kind"]): string[] 
   if (kind === "checkout") {
     for (const preset of dirs(path.join(root, "out", "build"))) found.push(path.join(preset, "PrismatiXEngine", "runtime-manifest.json"));
   } else {
-    for (const native of dirs(path.join(root, "tools", "node_modules", "@prismatix")).filter((dir) => path.basename(dir).startsWith("native-")))
+    for (const native of dirs(path.join(root, "tools", "node_modules", "@prisx")).filter((dir) => path.basename(dir).startsWith("prismatix-native-")))
       found.push(path.join(native, "share", "PrismatiX", "runtime-manifest.json"));
   }
   return found.filter((file) => existsSync(file));
@@ -115,7 +115,7 @@ function runtimeManifests(root: string, kind: EngineIdentity["kind"]): string[] 
 
 /** What the engine at `root` is; `kind` says where its SDK lives. */
 export function engineIdentity(root: string, kind: EngineIdentity["kind"]): EngineIdentity {
-  const sdk = kind === "checkout" ? path.join(root, "packages", "authoring-sdk") : path.join(root, "tools", "node_modules", "@prismatix", "authoring-sdk");
+  const sdk = kind === "checkout" ? path.join(root, "packages", "authoring-sdk") : path.join(root, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk");
   const distSrc = path.join(sdk, "dist", "src");
   const version = readJson(path.join(sdk, "package.json"))?.version;
   const runtimeContentFormats = [...new Set(runtimeManifests(root, kind)

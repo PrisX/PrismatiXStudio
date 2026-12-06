@@ -1,7 +1,7 @@
 // A project's references to the engine's npm packages. `prismatix create`
 // in a Studio built with the engine inside pins the project's tools to the
 // tarballs the Studio carries, by absolute path:
-//   "@prismatix/cli": "file:C:/Users/…/PrismatiX Studio/engine/packages/prismatix-cli-0.1.0-rc.1.tgz"
+//   "@prisx/prismatix-cli": "file:C:/Users/…/PrismatiX Studio/engine/packages/prisx-prismatix-cli-0.1.0-rc.2.tgz"
 // That path stops working when the Studio is updated (the folder then holds
 // the new version's tarballs), installed elsewhere, or the project is copied
 // to another computer: npm (and `prismatix add`, which runs it) cannot find
@@ -13,7 +13,7 @@
 //   installed packages are updated with npm when the project has them.
 // A copy to share (bridge/backup.ts) names the version instead of the
 // sender's path; opening it in a Studio that carries that version points it
-// at the tarballs again. Only `@prismatix/*` packages are touched, and only a
+// at the tarballs again. Only `@prisx/prismatix-*` packages are touched, and only a
 // tarball reference or an exact version (never a link to an engine checkout,
 // which a developer set up on purpose).
 
@@ -21,25 +21,26 @@ import {existsSync} from "node:fs";
 import {readdir, readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 
-const tarballName = /^prismatix-(.+)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.tgz$/u;
+/** `npm pack`'s name for @prisx/prismatix-<name> <version>: prisx-prismatix-<name>-<version>.tgz. */
+const tarballName = /^prisx-prismatix-(.+)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.tgz$/u;
 const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies"] as const;
 
-/** One package the Studio carries: `@prismatix/<name>` at `version` in `file`. */
+/** One package the Studio carries: `@prisx/prismatix-<name>` at `version` in `file`. */
 export interface CarriedPackage {
   version: string;
   /** Absolute, with `/`. */
   file: string;
 }
 
-/** The tarballs in the Studio's packages folder, by package name (`@prismatix/cli`). */
+/** The tarballs in the Studio's packages folder, by package name (`@prisx/prismatix-cli`). */
 export function carriedPackages(directory: string, names: readonly string[]): Map<string, CarriedPackage> {
   const carried = new Map<string, CarriedPackage>();
   for (const name of names) {
     const match = tarballName.exec(name);
     if (!match) continue;
     // Joined as written: the folder is absolute on this computer (and a Windows path stays one in tests elsewhere).
-    carried.set(`@prismatix/${match[1]}`, {version: match[2]!, file: `${directory.split("\\").join("/").replace(/\/+$/u, "")}/${name}`});
+    carried.set(`@prisx/prismatix-${match[1]}`, {version: match[2]!, file: `${directory.split("\\").join("/").replace(/\/+$/u, "")}/${name}`});
   }
   return carried;
 }
@@ -74,14 +75,14 @@ function specVersion(spec: string): string | null {
   return match ? match[2]! : null;
 }
 
-/** The project's `@prismatix/*` references the Studio may repoint: tarballs and exact versions. */
+/** The project's `@prisx/prismatix-*` references the Studio may repoint: tarballs and exact versions. */
 export function engineReferences(manifest: Record<string, unknown>): EngineReference[] {
   const found: EngineReference[] = [];
   for (const field of dependencyFields) {
     const list = manifest[field];
     if (!list || typeof list !== "object") continue;
     for (const [name, spec] of Object.entries(list as Record<string, unknown>)) {
-      if (!name.startsWith("@prismatix/") || typeof spec !== "string") continue;
+      if (!name.startsWith("@prisx/prismatix-") || typeof spec !== "string") continue;
       const isTarball = spec.startsWith("file:") && /\.tgz$/iu.test(spec);
       if (!isTarball && !exactVersion.test(spec)) continue;
       found.push({name, spec, version: specVersion(spec)});
@@ -93,18 +94,18 @@ export function engineReferences(manifest: Record<string, unknown>): EngineRefer
 /**
  * What to change so the project's engine references point at the packages
  * the Studio carries. `hostNative` is this computer's native package
- * (`@prismatix/native-win32-x64`): another computer's is swapped for it.
+ * (`@prisx/prismatix-native-win32-x64`): another computer's is swapped for it.
  */
 export function planEngineRefs(manifest: Record<string, unknown>, carried: ReadonlyMap<string, CarriedPackage>, hostNative: string): EngineRefsPlan {
   const references = engineReferences(manifest);
-  const studioVersion = carried.get("@prismatix/cli")?.version ?? carried.values().next().value?.version ?? null;
-  const projectVersion = references.find((reference) => reference.name === "@prismatix/cli")?.version ?? references.find((reference) => reference.version)?.version ?? null;
+  const studioVersion = carried.get("@prisx/prismatix-cli")?.version ?? carried.values().next().value?.version ?? null;
+  const projectVersion = references.find((reference) => reference.name === "@prisx/prismatix-cli")?.version ?? references.find((reference) => reference.version)?.version ?? null;
   const none: EngineRefsPlan = {state: "none", projectVersion, studioVersion, changes: {}};
   if (references.length === 0 || studioVersion === null) return none;
   // An exact version the Studio does not carry is a registry reference the author chose: left alone.
   if (references.every((reference) => !reference.spec.startsWith("file:")) && projectVersion !== studioVersion) return none;
   const changes: Record<string, string | null> = {};
-  const native = /^@prismatix\/native-/u;
+  const native = /^@prisx\/prismatix-native-/u;
   for (const reference of references) {
     let target = reference.name;
     if (native.test(reference.name) && reference.name !== hostNative) {
@@ -135,7 +136,7 @@ export function rewriteManifest(text: string, changes: Record<string, string | n
   for (const field of dependencyFields) {
     const list = manifest[field] as Record<string, unknown> | undefined;
     if (!list || typeof list !== "object") continue;
-    if ("@prismatix/cli" in list) cliField = field;
+    if ("@prisx/prismatix-cli" in list) cliField = field;
     for (const [name, spec] of Object.entries(changes)) {
       if (!(name in list)) continue;
       if (spec === null) delete list[name];
@@ -165,7 +166,7 @@ export function rewriteLock(text: string, changes: Record<string, string | null>
     for (const field of dependencyFields) {
       const list = root[field] as Record<string, unknown> | undefined;
       if (!list || typeof list !== "object") continue;
-      if ("@prismatix/cli" in list) cliField = field;
+      if ("@prisx/prismatix-cli" in list) cliField = field;
       for (const [name, spec] of Object.entries(changes)) if (name in list) {
         if (spec === null) delete list[name];
         else list[name] = spec;
@@ -194,7 +195,7 @@ export function rewriteLock(text: string, changes: Record<string, string | null>
   return serialize(lock, text);
 }
 
-/** package.json or package-lock.json for a copy to share: each `@prismatix/*` tarball named by its version, not by the sender's path. */
+/** package.json or package-lock.json for a copy to share: each `@prisx/prismatix-*` tarball named by its version, not by the sender's path. */
 export function sharedPackageText(file: "package.json" | "package-lock.json", text: string): string {
   let parsed: Record<string, unknown>;
   try {
@@ -220,7 +221,7 @@ export function sharedPackageText(file: "package.json" | "package-lock.json", te
 // On disk ----------------------------------------------------------------------
 
 export function hostNativePackage(platform: NodeJS.Platform = process.platform, arch: string = process.arch): string {
-  return `@prismatix/native-${platform}-${arch}`;
+  return `@prisx/prismatix-native-${platform}-${arch}`;
 }
 
 async function readJsonText(file: string): Promise<string | null> {
@@ -265,7 +266,7 @@ export async function applyEngineRefs(root: string, plan: EngineRefsPlan): Promi
   }
   await writeFile(manifestPath, nextManifest, "utf8");
   if (nextLock !== null && nextLock !== lock) await writeFile(lockPath, nextLock, "utf8");
-  const installed = existsSync(path.join(root, "node_modules", "@prismatix"));
+  const installed = existsSync(path.join(root, "node_modules", "@prisx"));
   return {needsInstall: installed && (versionChanges || Object.values(plan.changes).includes(null))};
 }
 

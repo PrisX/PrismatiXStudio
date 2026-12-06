@@ -2,7 +2,7 @@ import {getHeapStatistics, setFlagsFromString} from "node:v8";
 import {runInNewContext} from "node:vm";
 import {isMainThread, parentPort, workerData} from "node:worker_threads";
 
-// The worker behind cli-workers.ts: it imports one CLI's `@prismatix/cli/api`
+// The worker behind cli-workers.ts: it imports one CLI's `@prisx/prismatix-cli/api`
 // once and runs that CLI's commands in this thread, so a command costs its own
 // work and not a new Node process (about 350 ms of startup and module loading).
 // Output, the working directory and stop requests belong to one command each
@@ -13,7 +13,7 @@ import {isMainThread, parentPort, workerData} from "node:worker_threads";
 // round to it, tens of seconds later: when the bridge sees the worker idle it
 // asks for a full collection ("collect"), which hands the memory back.
 
-/** The part of `@prismatix/cli/api` used here. */
+/** The part of `@prisx/prismatix-cli/api` used here. */
 interface CliApi {
   runCommand(args: readonly string[], options: {
     cwd?: string;

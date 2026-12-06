@@ -29,7 +29,7 @@ afterEach(() => (trashing.move = realMove));
 async function setup() {
   const root = await mkdtemp(path.join(tmpdir(), "studio-discard-"));
   trustProject(root);
-  const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+  const dist = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);
   const workspace = path.join(root, "workspace");

@@ -139,8 +139,8 @@ test("a project without any code file is asked about too; its own engine runs on
       assert.equal((await rpc("project.trustState", {root: f.project})).result!.state, "untrusted");
       assert.equal((await rpc("cli.exec", {projectRoot: f.project, args: ["--version"], timeoutMs: 20_000})).error?.code, "untrusted");
 
-      await mkdir(path.join(f.project, "node_modules", "@prismatix", "cli", "dist", "src"), {recursive: true});
-      await writeFile(path.join(f.project, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js"), "export {};\n");
+      await mkdir(path.join(f.project, "node_modules", "@prisx", "prismatix-cli", "dist", "src"), {recursive: true});
+      await writeFile(path.join(f.project, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js"), "export {};\n");
       let info = (await rpc("project.trustState", {root: f.project})).result!;
       assert.equal(info.ownCli, true);
       assert.equal((await rpc("cli.locate", {projectRoot: f.project})).result!.source, "engine");
@@ -152,7 +152,7 @@ test("a project without any code file is asked about too; its own engine runs on
       await rpc("settings.write", {settings: {engineRoot: f.engine, projectTrust: [{...entry, engine: "project"}]}});
       info = (await rpc("cli.locate", {projectRoot: f.project})).result!;
       assert.equal(info.source, "project");
-      assert.match(String(info.cli), /game\/node_modules\/@prismatix\/cli/u);
+      assert.match(String(info.cli), /game\/node_modules\/@prisx\/prismatix-cli/u);
     });
   } finally {
     await rm(f.home, {recursive: true, force: true});
@@ -193,8 +193,8 @@ test("every CLI the bridge starts gets PRISMATIX_NO_DELEGATE=1 unless the projec
     // Both CLIs say what they were given (a process run: neither has the worker api).
     const report = "console.log(JSON.stringify({noDelegate: process.env.PRISMATIX_NO_DELEGATE ?? null, which: import.meta.url.includes('game') ? 'project' : 'engine'}));\n";
     await writeFile(path.join(f.engine, "packages", "cli", "dist", "src", "cli.js"), report);
-    await mkdir(path.join(f.project, "node_modules", "@prismatix", "cli", "dist", "src"), {recursive: true});
-    await writeFile(path.join(f.project, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js"), report);
+    await mkdir(path.join(f.project, "node_modules", "@prisx", "prismatix-cli", "dist", "src"), {recursive: true});
+    await writeFile(path.join(f.project, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js"), report);
     await withBridge(f.home, async (rpc) => {
       const identity = (await rpc("project.trustState", {root: f.project})).result!.identity as {realRoot: string; id: string};
       const entry = {root: posix(f.project), realRoot: identity.realRoot, id: identity.id, at: 1};

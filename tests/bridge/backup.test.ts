@@ -27,18 +27,18 @@ async function makeProject(parent: string) {
   const outside = path.join(parent, "engine-elsewhere");
   await mkdir(path.join(root, "Story"), {recursive: true});
   await mkdir(path.join(root, "Assets", "背景"), {recursive: true});
-  await mkdir(path.join(root, "node_modules", "@prismatix"), {recursive: true});
+  await mkdir(path.join(root, "node_modules", "@prisx"), {recursive: true});
   await mkdir(path.join(root, ".prismatix", "cache"), {recursive: true});
   await mkdir(path.join(root, "dist", "game"), {recursive: true});
   await mkdir(outside, {recursive: true});
   await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "雨停之後", id: "game-abc123"}));
   await writeFile(path.join(root, "Story", "main.pxstory"), "; @prismatix-ids\n@白音\n啊，你來了。\n".repeat(2000));
   await writeFile(path.join(root, "Assets", "背景", "街道 夜.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
-  await writeFile(path.join(root, "node_modules", "@prismatix", "x.js"), "never");
+  await writeFile(path.join(root, "node_modules", "@prisx", "x.js"), "never");
   await writeFile(path.join(root, ".prismatix", "cache", "c.json"), "{}");
   await writeFile(path.join(root, "dist", "game", "game.exe"), "build");
   await writeFile(path.join(outside, "engine.js"), "outside the project");
-  // A junction into another folder, as node_modules/@prismatix/* are into the engine.
+  // A junction into another folder, as node_modules/@prisx/prismatix-* are into the engine.
   await symlink(outside, path.join(root, "linked-engine"), process.platform === "win32" ? "junction" : "dir");
   return {root, outside};
 }

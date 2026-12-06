@@ -1,4 +1,4 @@
-// @prismatix/studio-sdk: what PrismatiX Studio hands an extension's Studio side.
+// @prisx/prismatix-studio-sdk: what PrismatiX Studio hands an extension's Studio side.
 //
 // The Studio side is the `studio.entry` module of a .pxextension manifest
 // (schemaRevision 2). Studio runs it in a sandboxed iframe: no network, no

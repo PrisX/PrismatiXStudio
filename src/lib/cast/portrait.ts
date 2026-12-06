@@ -1,6 +1,6 @@
 import {isSafePath} from "./character";
 
-// `.pxportrait` layered portraits, mirroring @prismatix/authoring-sdk
+// `.pxportrait` layered portraits, mirroring @prisx/prismatix-authoring-sdk
 // portrait.ts: the same defaults (x/y 0, opacity 255), the same checks
 // (contract + PXSDKSEM1350/1351) and the same canonical JSON (sorted keys,
 // two-space indent, trailing newline) that serializeLayeredPortrait writes.

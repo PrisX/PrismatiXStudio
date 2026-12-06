@@ -1,4 +1,4 @@
-// @prismatix/studio-sdk runtime shim. Studio itself provides the `studio`
+// @prisx/prismatix-studio-sdk runtime shim. Studio itself provides the `studio`
 // object passed to `activate`; these helpers only make an entry easier to
 // write and type. Bundle them into the entry like any other import.
 

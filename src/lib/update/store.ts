@@ -242,7 +242,7 @@ useProject.subscribe(clearHold);
 export async function bundledEngineVersion(): Promise<string | null> {
   try {
     const {studioRoot} = await app.info();
-    const text = await fs.read(`${studioRoot}/engine/tools/node_modules/@prismatix/cli/package.json`);
+    const text = await fs.read(`${studioRoot}/engine/tools/node_modules/@prisx/prismatix-cli/package.json`);
     const version = (JSON.parse(text) as {version?: unknown}).version;
     return typeof version === "string" ? version : null;
   } catch {

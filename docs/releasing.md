@@ -9,7 +9,7 @@ Two GitHub Actions workflows in `.github/workflows/`:
 
 Neither workflow publishes anything: attach the artifacts to a GitHub Release by
 hand once they look right. A manual Build run (`gh workflow run build.yml -f
-sign=false -f engine=0.1.0-rc.1`) is the dry run: unsigned installers for all
+sign=false -f engine=0.1.0-rc.2`) is the dry run: unsigned installers for all
 three systems with that engine release inside, nothing published (`-f
 engine=none` builds them without the engine). The engine's releases so far are
 pre-releases, which "the latest release" never picks: name one.
@@ -94,7 +94,10 @@ GitHub Release and refuses tarballs that do not match. Which release: the
 an `ENGINE_RELEASE_TOKEN` secret that can read its releases. `engine: none`
 builds installers without the engine. Each job downloads only the four
 tarballs it installs (cli, authoring-sdk, runtime and its own system's
-native package) and `SHA256SUMS`. The artifacts are named
+native package; for 0.1.0-rc.2 on Windows `prisx-prismatix-cli-0.1.0-rc.2.tgz`,
+`prisx-prismatix-authoring-sdk-0.1.0-rc.2.tgz`, `prisx-prismatix-runtime-0.1.0-rc.2.tgz`
+and `prisx-prismatix-native-win32-x64-0.1.0-rc.2.tgz`: npm pack's names for the
+`@prisx/prismatix-*` packages) and `SHA256SUMS`. The artifacts are named
 `...-engine-<version>` when the engine is inside.
 
 The engine's GitHub Release has no WASM Preview, so these installers bring no
@@ -321,7 +324,7 @@ x64 Node.
 Not signed. Publish the `.deb`, `.rpm` and `.AppImage` with their checksums.
 
 The installers are built on Ubuntu 22.04, so the Studio itself runs there and
-on newer systems. The engine inside (`@prismatix/native-linux-x64`) is built
+on newer systems. The engine inside (`@prisx/prismatix-native-linux-x64`) is built
 for Ubuntu 24.04 and needs its glibc or newer: on 22.04 the Studio opens and
 edits, but nothing that starts the bundled engine's Player, Packager or
 Preview Host (Play, Ship) runs. Say so where the Linux downloads are offered. The Build job can stay on

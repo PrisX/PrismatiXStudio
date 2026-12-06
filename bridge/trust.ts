@@ -1,6 +1,6 @@
 // Trust: a project is code as much as content. Checking, playing, building
 // or drawing its screens runs its TSX/JS, its extension scripts, its native
-// libraries and possibly its own engine (node_modules/@prismatix/cli), with
+// libraries and possibly its own engine (node_modules/@prisx/prismatix-cli), with
 // full access to the computer. None of that runs until the author trusted
 // the project. There is no "this project holds no code" shortcut: any folder
 // can make the engine run code (a manifest pointing into node_modules, a
@@ -95,7 +95,7 @@ export function matchingEntry(settings: Record<string, unknown>, identity: Proje
 
 /** The project's own CLI, when it has one. */
 export function projectCliPath(projectRoot: string): string | null {
-  const local = path.join(projectRoot, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
+  const local = path.join(projectRoot, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js");
   return existsSync(local) ? local : null;
 }
 

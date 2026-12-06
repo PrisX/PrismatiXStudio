@@ -138,7 +138,7 @@ async function detectProject(start: string) {
 // installs into a new project (PRISMATIX_PACKAGES), so nothing has to come
 // from a registry that does not have this version.
 const bundledEngine = path.join(studioRoot, "engine");
-const bundledCli = path.join(bundledEngine, "tools", "node_modules", "@prismatix", "cli", "dist", "src", "cli.js");
+const bundledCli = path.join(bundledEngine, "tools", "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js");
 if (existsSync(path.join(bundledEngine, "packages")) && !process.env.PRISMATIX_PACKAGES)
   process.env.PRISMATIX_PACKAGES = path.join(bundledEngine, "packages");
 
@@ -179,7 +179,7 @@ function engineRootCandidates(settings: StudioSettings) {
   ].filter((value): value is string => typeof value === "string" && value.length > 0);
 }
 
-// A project's own CLI (node_modules/@prismatix/cli) is the project's code: it
+// A project's own CLI (node_modules/@prisx/prismatix-cli) is the project's code: it
 // runs only for a project the author trusted and chose to run with its own
 // engine (bridge/trust.ts). Every other project gets the Studio's engine.
 
@@ -201,14 +201,14 @@ async function locateCli(projectRoot?: string) {
     }
   }
   if (existsSync(bundledCli)) {
-    const sdk = path.join(bundledEngine, "tools", "node_modules", "@prismatix", "authoring-sdk", "dist", "src", "index.js");
+    const sdk = path.join(bundledEngine, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk", "dist", "src", "index.js");
     return {cli: toPosix(bundledCli), source: "engine" as const, engineRoot: toPosix(bundledEngine), sdk: existsSync(sdk) ? toPosix(sdk) : null};
   }
   return {cli: null, source: null, sdk: null};
 }
 
 function sdkEntry(projectRoot: string) {
-  const local = path.join(projectRoot, "node_modules", "@prismatix", "authoring-sdk", "dist", "src", "index.js");
+  const local = path.join(projectRoot, "node_modules", "@prisx", "prismatix-authoring-sdk", "dist", "src", "index.js");
   return existsSync(local) ? toPosix(local) : null;
 }
 

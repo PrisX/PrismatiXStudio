@@ -8,7 +8,7 @@ import {readText} from "./text-stream.ts";
 // Runs CLI commands in long-lived worker threads (cli-worker.ts) instead of a
 // new `node cli.js` per call, which pays about 350 ms of Node startup and
 // module loading each time. A worker imports the located CLI's own
-// `@prismatix/cli/api` (the project's pinned CLI, else the engine's, else the
+// `@prisx/prismatix-cli/api` (the project's pinned CLI, else the engine's, else the
 // bundled one: methods.ts locateCli), so a command always runs with the code
 // the process path would have run; the API never re-launches a pinned CLI.
 //
@@ -74,7 +74,7 @@ export interface CliTarget {
   sdk?: string | null;
   /**
    * Whether the CLI may hand dev/run/test to the project's pinned engine
-   * (node_modules/@prismatix/cli). Only a trusted project the author runs
+   * (node_modules/@prisx/prismatix-cli). Only a trusted project the author runs
    * with its own engine may; every other run gets PRISMATIX_NO_DELEGATE=1.
    */
   delegate?: boolean;
@@ -116,7 +116,7 @@ export function runsInWorker(args: readonly string[]): boolean {
   return !programsInProcess.has(command);
 }
 
-/** The CLI's api.js (@prismatix/cli/api), beside its entry. */
+/** The CLI's api.js (@prisx/prismatix-cli/api), beside its entry. */
 export function apiOf(cli: string): string {
   return path.join(path.dirname(cli), "api.js");
 }

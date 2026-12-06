@@ -49,9 +49,9 @@ test("screens.compile runs a screen through prismatix ui compile, refuses Node a
   await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "ui", id: "77777777-7777-4777-8777-777777777777", defaultLocale: "zh-TW", resolution: {width: 1280, height: 720}}));
   const ok = path.join(root, "Content", "UI", "Ok.tsx");
   const bad = path.join(root, "Content", "UI", "Bad.tsx");
-  const screen = (name: string) => `import {ColorRect, Group, Scene} from "@prismatix/authoring-sdk";\n\nexport default (\n  <Scene name="${name}" width={1280} height={720}>\n    <Group name="Root" fill>\n      <ColorRect name="Back" fill color="#000000FF" />\n    </Group>\n  </Scene>\n);\n`;
+  const screen = (name: string) => `import {ColorRect, Group, Scene} from "@prisx/prismatix-authoring-sdk";\n\nexport default (\n  <Scene name="${name}" width={1280} height={720}>\n    <Group name="Root" fill>\n      <ColorRect name="Back" fill color="#000000FF" />\n    </Group>\n  </Scene>\n);\n`;
   await writeFile(ok, screen("Ok"));
-  await writeFile(bad, `import {Group, Scene} from "@prismatix/authoring-sdk";\ndeclare const require: (name: string) => {readFileSync(file: string, encoding: string): string};\nconst secret = require("node:fs").readFileSync("${path.join(root, "prismatix.json").replaceAll("\\", "/")}", "utf8");\nexport default <Scene name={secret.slice(0, 5)} width={1280} height={720}><Group name="Root" fill /></Scene>;\n`);
+  await writeFile(bad, `import {Group, Scene} from "@prisx/prismatix-authoring-sdk";\ndeclare const require: (name: string) => {readFileSync(file: string, encoding: string): string};\nconst secret = require("node:fs").readFileSync("${path.join(root, "prismatix.json").replaceAll("\\", "/")}", "utf8");\nexport default <Scene name={secret.slice(0, 5)} width={1280} height={720}><Group name="Root" fill /></Scene>;\n`);
   const {methods} = await import("../../bridge/methods-screens.ts");
   const compile = (file: string) => (methods["screens.compile"] as (params: object, context: object) => Promise<Compiled>)({projectRoot: root, path: file}, {emit: () => {}});
 
@@ -77,7 +77,7 @@ test("screens.compile runs a screen through prismatix ui compile, refuses Node a
   assert.equal(edited.document?.name, "Edited", "an edited screen is compiled again");
 
   // The document's own identity as the root writes it: an authored UUID is kept, an id is the seed.
-  const withId = (id: string) => `import {Group, Scene} from "@prismatix/authoring-sdk";
+  const withId = (id: string) => `import {Group, Scene} from "@prisx/prismatix-authoring-sdk";
 
 export default (
   <Scene id="${id}" name="Named" width={1280} height={720}>
@@ -94,7 +94,7 @@ export default (
 
   // Drawing runs the screen without TypeScript's check; the check on request runs nothing and reports it.
   const typed = path.join(root, "Content", "UI", "Typed.tsx");
-  await writeFile(typed, `import {Group, Scene} from "@prismatix/authoring-sdk";
+  await writeFile(typed, `import {Group, Scene} from "@prisx/prismatix-authoring-sdk";
 const width: number = "wide";
 export default <Scene name="Typed" width={1280} height={720}><Group name="Root" fill /></Scene>;
 `);

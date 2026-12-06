@@ -57,7 +57,7 @@ test("cli.exec reads the records after output that is not UTF-8", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-text-stream-"));
   trustProject(root);
   try {
-    const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+    const dist = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
     await mkdir(dist, {recursive: true});
     await writeFile(path.join(dist, "cli.js"), `
       process.stdout.write(Buffer.from([0xff, 0xfe, 0x0a]));

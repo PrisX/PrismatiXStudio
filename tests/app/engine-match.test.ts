@@ -30,7 +30,7 @@ function fakeCheckout(options: {version?: string; commit?: string; format?: numb
   const sdk = path.join(root, "packages", "authoring-sdk");
   const dist = path.join(sdk, "dist", "src");
   mkdirSync(dist, {recursive: true});
-  writeFileSync(path.join(sdk, "package.json"), JSON.stringify({name: "@prismatix/authoring-sdk", version: options.version ?? expectedEngine.version}));
+  writeFileSync(path.join(sdk, "package.json"), JSON.stringify({name: "@prisx/prismatix-authoring-sdk", version: options.version ?? expectedEngine.version}));
   for (const file of fingerprintFiles) {
     if (skip === false) copyFileSync(path.join(snapshotSdk, file), path.join(dist, file));
     else writeFileSync(path.join(dist, file), file === "runtime-binary.js" ? "export const runtimeBinaryFormatRevision = 2;\n" : "export {};\n");
@@ -113,10 +113,10 @@ test("a pre-release engine matches only itself: not its release, not another pre
 
 test("a bundled engine is read from its installed SDK and native packages", () => {
   const root = path.join(scratch, "bundled");
-  const sdk = path.join(root, "tools", "node_modules", "@prismatix", "authoring-sdk");
+  const sdk = path.join(root, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk");
   mkdirSync(path.join(sdk, "dist", "src"), {recursive: true});
   writeFileSync(path.join(sdk, "package.json"), JSON.stringify({version: "0.1.0"}));
-  const share = path.join(root, "tools", "node_modules", "@prismatix", "native-win32-x64", "share", "PrismatiX");
+  const share = path.join(root, "tools", "node_modules", "@prisx", "prismatix-native-win32-x64", "share", "PrismatiX");
   mkdirSync(share, {recursive: true});
   writeFileSync(path.join(share, "runtime-manifest.json"), JSON.stringify({contentFormat: 2}));
   const found = engineIdentity(root, "bundled");

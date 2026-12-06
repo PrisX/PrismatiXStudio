@@ -54,7 +54,7 @@ async function project() {
   const root = await mkdtemp(path.join(tmpdir(), "studio-run-gate-"));
   roots.push(root);
   trustProject(root);
-  const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+  const dist = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await mkdir(path.join(root, ".prismatix"));
   await writeFile(path.join(dist, "cli.js"), cliSource);
@@ -99,7 +99,7 @@ test("a run the Studio stopped holds the project until it has ended", async () =
   // Ignores a polite stop for a while, as a run copying a large Player may (a forced
   // stop leaves no time to release a lock: that one is the engine's to take over, so none here).
   const slowStop = `process.on("SIGTERM", () => {}); ${cliSource}`;
-  await writeFile(path.join(root, "node_modules", "@prismatix", "cli", "dist", "src", "cli.js"), slowStop);
+  await writeFile(path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src", "cli.js"), slowStop);
   const first = await run(root, ["run", "--dev", "--keep-open", "--json", "--no-lock", "--build-ms", "900"]);
   await new Promise((resolve) => setTimeout(resolve, 150));
   await kill(first.id);

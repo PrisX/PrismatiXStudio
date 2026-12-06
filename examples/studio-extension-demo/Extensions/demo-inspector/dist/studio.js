@@ -1,7 +1,7 @@
 // demo-inspector: the Studio side of a Studio-only extension (schemaRevision 2).
 //
 // Studio runs this module in a sandboxed frame and calls activate(studio)
-// (types: @prismatix/studio-sdk). It contributes:
+// (types: @prisx/prismatix-studio-sdk). It contributes:
 //   - an inspector for the `demo.model` asset type (*.demo.json files), and
 //   - the `poses` parameter options: the poses of the model a command names.
 // It may only read project files (studio.permissions: ["project.read"]).

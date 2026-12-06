@@ -26,8 +26,8 @@ test("an unchanged scene is not parsed again", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "studio-sync-"));
   trustProject(root);
   try {
-    const sdk = path.join(root, "node_modules", "@prismatix", "authoring-sdk", "dist", "src");
-    const cli = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+    const sdk = path.join(root, "node_modules", "@prisx", "prismatix-authoring-sdk", "dist", "src");
+    const cli = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
     await mkdir(sdk, {recursive: true});
     await mkdir(cli, {recursive: true});
     await mkdir(path.join(root, "Story"));
@@ -60,8 +60,8 @@ test("story.syncIdsMany syncs every Story in one call, a failing one apart", asy
   const root = await mkdtemp(path.join(tmpdir(), "studio-sync-many-"));
   trustProject(root);
   try {
-    const sdk = path.join(root, "node_modules", "@prismatix", "authoring-sdk", "dist", "src");
-    const cli = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+    const sdk = path.join(root, "node_modules", "@prisx", "prismatix-authoring-sdk", "dist", "src");
+    const cli = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
     await mkdir(sdk, {recursive: true});
     await mkdir(cli, {recursive: true});
     await mkdir(path.join(root, "Story"));

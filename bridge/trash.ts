@@ -6,7 +6,7 @@ import {readText} from "./text-stream.ts";
 
 // Moves a folder to the system's recycle bin or trash, the way the file
 // manager does: the folder is moved whole, so a junction or symbolic link
-// inside it (a project's node_modules/@prismatix/* point into an engine
+// inside it (a project's node_modules/@prisx/prismatix-* point into an engine
 // checkout) goes with it as a link and what it points at is never touched.
 // Nothing here deletes recursively. When no trash is available the call fails
 // and the folder stays.

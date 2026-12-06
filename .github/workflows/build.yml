@@ -159,8 +159,8 @@ jobs:
           host="$(node -p 'process.platform + "-" + process.arch')"
           version="${TAG#v}"
           gh release download "$TAG" --repo "$ENGINE_REPOSITORY" --dir "$packages" \
-            --pattern "prismatix-cli-$version.tgz" --pattern "prismatix-authoring-sdk-$version.tgz" \
-            --pattern "prismatix-runtime-$version.tgz" --pattern "prismatix-native-$host-$version.tgz" \
+            --pattern "prisx-prismatix-cli-$version.tgz" --pattern "prisx-prismatix-authoring-sdk-$version.tgz" \
+            --pattern "prisx-prismatix-runtime-$version.tgz" --pattern "prisx-prismatix-native-$host-$version.tgz" \
             --pattern SHA256SUMS
           test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
           ls -l "$packages"

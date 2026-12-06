@@ -102,7 +102,7 @@ async function proofProject(home: string, name: string, screen: string) {
   }));
   await writeFile(path.join(root, "Story", "main.pxstory"), "*top\nHello.\n[end]\n");
   await writeFile(path.join(root, screen), [
-    `import {Scene, Text} from "@prismatix/authoring-sdk";`,
+    `import {Scene, Text} from "@prisx/prismatix-authoring-sdk";`,
     `const word = ["ra", "n"].join("") + String(6 * 7);`,
     `console.log("screen says " + word);`,
     `export default (<Scene name="Proof" width={1280} height={720}><Text name="Proof" position={[0, 0]} size={[400, 40]} text={word} /></Scene>);`,

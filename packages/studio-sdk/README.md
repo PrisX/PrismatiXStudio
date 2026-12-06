@@ -1,4 +1,4 @@
-# @prismatix/studio-sdk
+# @prisx/prismatix-studio-sdk
 
 Types and a small runtime shim for the **Studio side** of a PrismatiX
 extension: code PrismatiX Studio runs while you edit a project, never in the
@@ -55,7 +55,7 @@ A Studio side needs `schemaRevision: 2` and a `studio` object. Without an
 exports `activate(studio)`:
 
 ```js
-import {defineStudioExtension} from "@prismatix/studio-sdk";
+import {defineStudioExtension} from "@prisx/prismatix-studio-sdk";
 
 export const activate = defineStudioExtension((studio) => {
   studio.inspectors.register("live2d.model", {

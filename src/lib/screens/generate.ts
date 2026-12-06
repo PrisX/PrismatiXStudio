@@ -268,7 +268,7 @@ export function generateTsx(document: StudioDocument, studioFileName: string): G
 
   const components = [...used].filter((name) => name !== "actions").sort();
   const names = [...components, ...(used.has("actions") ? ["actions"] : [])];
-  const importLine = `import {${names.join(", ")}} from "@prismatix/authoring-sdk";`;
+  const importLine = `import {${names.join(", ")}} from "@prisx/prismatix-authoring-sdk";`;
   const text = [
     generatedHeader(studioFileName),
     importLine,

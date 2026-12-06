@@ -194,12 +194,12 @@ const flatBackdrop = /<ColorRect name="Backdrop" fill color="#101014" \/>/u;
  */
 export function withTitleBackdrop(tsx: string, path = starterBackground.path): string {
   if (!flatBackdrop.test(tsx)) return tsx;
-  const importLine = /import \{([^}]*)\} from "@prismatix\/authoring-sdk";/u;
+  const importLine = /import \{([^}]*)\} from "@prisx\/prismatix-authoring-sdk";/u;
   const match = importLine.exec(tsx);
   if (!match) return tsx;
   const names = match[1]!.split(",").map((name) => name.trim()).filter(Boolean);
   const withImage = names.includes("Image") ? names : [...names, "Image"].sort();
   return tsx
-    .replace(importLine, `import {${withImage.join(", ")}} from "@prismatix/authoring-sdk";`)
+    .replace(importLine, `import {${withImage.join(", ")}} from "@prisx/prismatix-authoring-sdk";`)
     .replace(flatBackdrop, `<Image name="Backdrop" path="${path}" fill scaleMode="Fill" />`);
 }

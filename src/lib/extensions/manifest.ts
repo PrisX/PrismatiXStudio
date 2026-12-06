@@ -622,13 +622,13 @@ export function usesTypeScript(manifest: Pick<ExtensionManifest, "entry" | "modu
   return [manifest.entry, ...(manifest.modules ?? [])].some((path) => isTypeScriptSource(path));
 }
 
-/** Adds `name` to the file's `@prismatix/runtime` import (or adds one). */
+/** Adds `name` to the file's `@prisx/prismatix-runtime` import (or adds one). */
 export function withRuntimeImport(script: string, name: string): string {
-  const imported = /import\s*\{([^}]*)\}\s*from\s*["']@prismatix\/runtime["'];?/u.exec(script);
+  const imported = /import\s*\{([^}]*)\}\s*from\s*["']@prisx\/prismatix-runtime["'];?/u.exec(script);
   const names = imported ? imported[1]!.split(",").map((item) => item.trim()).filter(Boolean) : [];
   if (names.includes(name)) return script;
-  if (imported) return script.replace(imported[0], `import {${[...names, name].sort().join(", ")}} from "@prismatix/runtime";`);
-  return `import {${name}} from "@prismatix/runtime";\n${script}`;
+  if (imported) return script.replace(imported[0], `import {${[...names, name].sort().join(", ")}} from "@prisx/prismatix-runtime";`);
+  return `import {${name}} from "@prisx/prismatix-runtime";\n${script}`;
 }
 
 // Templates -----------------------------------------------------------------------
@@ -689,7 +689,7 @@ export function scriptTemplate(manifest: ExtensionManifest, manifestFile: string
       "// the game runs it in its sandboxed JavaScript host (QuickJS). There is no",
       "// Node.js or DOM there; Date is undefined and Math.random throws.",
       `// Every command and Action declared in ${manifestFile} needs a handler below.`,
-      `import {${imports.join(", ")}} from "@prismatix/runtime";`,
+      `import {${imports.join(", ")}} from "@prisx/prismatix-runtime";`,
       "",
       "const ctx = createPrismatiXContext();",
       "",

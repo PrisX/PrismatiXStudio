@@ -60,7 +60,7 @@ pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and 
 node scripts/measure-resources.mjs --suite <steps.json>   # CPU/GPU/memory per Studio process (Windows)
 ```
 
-The bridge finds the CLI in the project's `node_modules/@prismatix/cli` first,
+The bridge finds the CLI in the project's `node_modules/@prisx/prismatix-cli` first,
 then the engine checkout (`PRISMATIX_ENGINE_ROOT`, the Preferences setting, the
 sibling `../PrismatiXEngine`), then the engine bundled in a build.
 
@@ -71,7 +71,7 @@ the Studio runs many short commands (`validate` on open, `ids --check`, `add`,
 `extension ...` from the workspaces). `cli.exec` and `cli.run` therefore run a
 command in a long-lived worker thread (`bridge/cli-workers.ts`,
 `bridge/cli-worker.ts`) that imports the located CLI's own
-`@prismatix/cli/api` (`runCommand`: its own output, `--json` setting, working
+`@prisx/prismatix-cli/api` (`runCommand`: its own output, `--json` setting, working
 directory and stop signal per call, no `process.chdir` or `process.exit`, never
 re-launches a pinned CLI), so a command runs with exactly the CLI code the
 process would have run. Requests, responses and the `proc.start`,
@@ -220,7 +220,7 @@ than `useProject((state) => state.diagnostics)`.
 
 The Studio does not parse Story itself. Its Story model (`src/lib/story/model.ts`,
 `parse.ts`, `args.ts`, `edit.ts`, `incremental.ts`) is a thin layer over the
-Authoring SDK's lossless Story syntax, `@prismatix/authoring-sdk/story-syntax`:
+Authoring SDK's lossless Story syntax, `@prisx/prismatix-authoring-sdk/story-syntax`:
 the blocks the editor shows, byte-for-byte printing (BOM and each line's own
 ending kept), argument edits that keep the author's spelling, the incremental
 re-parse around an edit, and who speaks each prose block. The SDK's own
@@ -230,7 +230,7 @@ live check and the build cannot disagree about what a line is.
 The module is browser-safe, and the Studio bundles it: `pnpm sync:sdk`
 (`scripts/sync-sdk-schema.mjs`) copies its built JavaScript and type
 declarations from the engine checkout (`--engine`, `PRISMATIX_ENGINE_ROOT` or
-`../PrismatiXEngine`, after `pnpm --filter @prismatix/authoring-sdk run build`)
+`../PrismatiXEngine`, after `pnpm --filter @prisx/prismatix-authoring-sdk run build`)
 into `src/lib/story/sdk/`, together with `sdk-schema.generated.json`, each file
 stamped with the SDK version. The copy is checked in, so a release build needs
 no engine checkout and no package that has not been published yet; Vite and the

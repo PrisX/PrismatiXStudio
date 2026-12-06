@@ -284,7 +284,7 @@ function JourneyDetail({root, name, result}: {root: string; name: string; result
 }
 
 function sampleJourney(target: string): string {
-  return `import type {PrismatixTestClient} from "@prismatix/cli/test";
+  return `import type {PrismatixTestClient} from "@prisx/prismatix-cli/test";
 
 // A first play test: open the game, jump into the story, read one line and
 // keep a screenshot. Run it from Studio (Play > Journeys) or with

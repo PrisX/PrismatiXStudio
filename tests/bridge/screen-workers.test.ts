@@ -47,13 +47,13 @@ async function project() {
   const root = await mkdtemp(path.join(tmpdir(), "studio-screen-worker-"));
   trustProject(root);
   const modules = path.join(root, "node_modules");
-  const cli = path.join(modules, "@prismatix", "cli");
-  const sdk = path.join(modules, "@prismatix", "authoring-sdk");
+  const cli = path.join(modules, "@prisx", "prismatix-cli");
+  const sdk = path.join(modules, "@prisx", "prismatix-authoring-sdk");
   await mkdir(path.join(cli, "dist", "src"), {recursive: true});
   await writeFile(path.join(cli, "dist", "src", "cli.js"), cliStub);
-  await writeFile(path.join(cli, "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.0.0", type: "commonjs"}));
+  await writeFile(path.join(cli, "package.json"), JSON.stringify({name: "@prisx/prismatix-cli", version: "0.0.0", type: "commonjs"}));
   await mkdir(sdk, {recursive: true});
-  await writeFile(path.join(sdk, "package.json"), JSON.stringify({name: "@prismatix/authoring-sdk", type: "module", exports: {".": "./index.js"}}));
+  await writeFile(path.join(sdk, "package.json"), JSON.stringify({name: "@prisx/prismatix-authoring-sdk", type: "module", exports: {".": "./index.js"}}));
   await writeFile(path.join(sdk, "index.js"), sdkStub);
   await mkdir(path.join(root, "Content", "UI"), {recursive: true});
   await writeFile(path.join(root, "prismatix.json"), "{}");

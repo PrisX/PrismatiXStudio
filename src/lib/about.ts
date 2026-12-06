@@ -32,7 +32,7 @@ export async function studioVersions(): Promise<StudioVersions> {
   // An engine checkout keeps its packages in packages/, the engine inside the Studio in tools/node_modules/.
   const engine = engineRoot
     ? (await versionAt(join(engineRoot, "packages", "authoring-sdk", "package.json")))
-      ?? (await versionAt(join(engineRoot, "tools", "node_modules", "@prismatix", "authoring-sdk", "package.json")))
+      ?? (await versionAt(join(engineRoot, "tools", "node_modules", "@prisx", "prismatix-authoring-sdk", "package.json")))
     : null;
   return {
     studio: (await appVersion()) ?? __STUDIO_VERSION__,

@@ -30,7 +30,7 @@ const splashPath = starter ? path.join(starter, "Content", "UI", "Splash.tsx") :
 const skip = !splashPath || !existsSync(splashPath) ? "no built engine checkout with the Starter sample" : false;
 
 // The engine's Starter splash, as `prismatix create` writes it.
-const authored = `import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prismatix/authoring-sdk";
+const authored = `import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prisx/prismatix-authoring-sdk";
 
 // The engine logo on black. player.splashes plays animate, holds, then plays exit.
 export default (

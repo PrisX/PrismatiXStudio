@@ -13,7 +13,7 @@ import {wordDiagnostic, type DiagnosticRecord} from "./diagnostic-wording";
 // here they are separate. Names the compiler made up (`pxchoice.…`,
 // `pxscene.label.…`) never reach the author: the SDK words its own problems
 // so, and text it does not see (the Player's, in Play's console) is scrubbed
-// with the SDK's own words (@prismatix/authoring-sdk/diagnostic-hints).
+// with the SDK's own words (@prisx/prismatix-authoring-sdk/diagnostic-hints).
 // No React: node tests run it.
 
 export interface DiagnosticDisplay {

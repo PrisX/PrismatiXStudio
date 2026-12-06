@@ -43,11 +43,11 @@ ${buildSource("process")}
 async function fakeProject(withApi: boolean) {
   const root = await mkdtemp(path.join(tmpdir(), "studio-preview-build-"));
   trustProject(root);
-  const dist = path.join(root, "node_modules", "@prismatix", "cli", "dist", "src");
+  const dist = path.join(root, "node_modules", "@prisx", "prismatix-cli", "dist", "src");
   await mkdir(dist, {recursive: true});
   await writeFile(path.join(dist, "cli.js"), cliSource);
   if (withApi) await writeFile(path.join(dist, "api.js"), apiSource);
-  await writeFile(path.join(root, "node_modules", "@prismatix", "cli", "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.0.0"}));
+  await writeFile(path.join(root, "node_modules", "@prisx", "prismatix-cli", "package.json"), JSON.stringify({name: "@prisx/prismatix-cli", version: "0.0.0"}));
   return root;
 }
 

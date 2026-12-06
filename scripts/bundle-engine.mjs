@@ -7,8 +7,9 @@
 // The tarballs come from the engine's `node scripts/assemble-release.mjs
 // assemble` (out/.../npm). src-tauri/engine-bundle/ (copied to
 // <resources>/engine/) then holds:
-//   packages/  prismatix-cli, -authoring-sdk, -runtime and this platform's
-//              -native-<platform>-<arch> tarball; the bridge points
+//   packages/  prisx-prismatix-cli, -authoring-sdk, -runtime and this platform's
+//              -native-<platform>-<arch> tarball (npm pack's names for
+//              @prisx/prismatix-<name>); the bridge points
 //              PRISMATIX_PACKAGES here, so `prismatix create` installs a new
 //              project's tools from them instead of the registry.
 //   tools/     those packages installed (with their npm dependencies), the CLI
@@ -35,16 +36,16 @@ const option = (name) => {
 const source = option("packages");
 const previewSource = option("preview");
 if (!source) {
-  console.error("usage: node scripts/bundle-engine.mjs --packages <folder of prismatix-*.tgz> [--preview <WASM Preview folder>]");
+  console.error("usage: node scripts/bundle-engine.mjs --packages <folder of prisx-prismatix-*.tgz> [--preview <WASM Preview folder>]");
   process.exit(2);
 }
 
 const host = `${process.platform}-${process.arch}`;
 const wanted = ["cli", "authoring-sdk", "runtime", `native-${host}`];
 const tarballs = (await readdir(source)).filter((name) => name.endsWith(".tgz"));
-const version = tarballs.find((name) => name.startsWith("prismatix-cli-"))?.slice("prismatix-cli-".length, -".tgz".length);
-if (!version) throw new Error(`${source} has no prismatix-cli-<version>.tgz`);
-const names = wanted.map((name) => `prismatix-${name}-${version}.tgz`);
+const version = tarballs.find((name) => name.startsWith("prisx-prismatix-cli-"))?.slice("prisx-prismatix-cli-".length, -".tgz".length);
+if (!version) throw new Error(`${source} has no prisx-prismatix-cli-<version>.tgz`);
+const names = wanted.map((name) => `prisx-prismatix-${name}-${version}.tgz`);
 for (const name of names)
   if (!tarballs.includes(name)) throw new Error(`${source} has no ${name}`);
 // Tarballs downloaded from an engine GitHub Release come with its SHA256SUMS
@@ -70,7 +71,7 @@ const node = path.join(nodeRoot, process.platform === "win32" ? "node.exe" : pat
 const npm = path.join(nodeRoot, process.platform === "win32" ? "" : "lib", "node_modules", "npm", "bin", "npm-cli.js");
 await writeFile(path.join(tools, "package.json"), `${JSON.stringify({
   name: "prismatix-studio-engine", private: true,
-  dependencies: Object.fromEntries(wanted.map((name, index) => [`@prismatix/${name}`, `file:../packages/${names[index]}`])),
+  dependencies: Object.fromEntries(wanted.map((name, index) => [`@prisx/prismatix-${name}`, `file:../packages/${names[index]}`])),
 }, null, 2)}\n`);
 if (previewSource) {
   // The engine view must be the same engine version as the CLI it ships with.
