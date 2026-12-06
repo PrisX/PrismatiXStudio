@@ -257,7 +257,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const [failure, setFailure] = useState<CreateFailure | null>(null);
   const progress = useTasks((state) => state.tasks[createTask]?.progress ?? null);
   // The step `prismatix create` is on, as the bridge reports it, and since when (the install takes a while).
-  const phase: CreatePhase = useTasks((state) => createPhaseOf(state.tasks[createTask]));
+  // Kept once the run is over and its task cleared, until the dialog moves on to the next step.
+  const reported = useTasks((state) => (state.tasks[createTask] ? createPhaseOf(state.tasks[createTask]) : null));
+  const [phase, setPhase] = useState<CreatePhase>("template");
+  useEffect(() => {
+    if (reported) setPhase(reported);
+  }, [reported]);
   const phaseAt = useTasks((state) => state.tasks[createTask]?.phase?.at ?? null);
   const now = useNow(phase === "install");
   const busy = step !== null;
@@ -278,6 +283,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const lookName = (value: StyleId | "builtin") => (value === "builtin" ? t("create.look.builtin") : english ? styleInfo[value].name.en : styleInfo[value].name.zh);
 
   const create = async () => {
+    setPhase("template");
     setStep("files");
     setFailure(null);
     stopped.current = false;
