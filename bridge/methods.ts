@@ -10,6 +10,7 @@ import {pathToFileURL} from "node:url";
 import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
+import {syncedFolderOf} from "./cloud-sync.ts";
 import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
 import {writeAtomic} from "./atomic.ts";
 import {engineIdentity} from "./engine-identity.ts";
@@ -857,6 +858,11 @@ export const methods: Record<string, Handler> = {
   },
 
   "project.detect": async (params: {path: string}) => detectProject(requireAbsolute(params.path)),
+  // The cloud drive (OneDrive, iCloud Drive, Dropbox) that syncs `path`, or null (bridge/cloud-sync.ts).
+  "fs.cloudSync": async (params: {path: string}) => {
+    const folder = syncedFolderOf(requireAbsolute(params.path));
+    return folder ? {provider: folder.provider, root: toPosix(folder.root)} : null;
+  },
   // Whether the project holds code and whether the author trusted it (bridge/trust.ts).
   "project.trustState": async (params: {root: string; fresh?: boolean}) => {
     return projectTrustInfo(requireAbsolute(params.root, "root"));

@@ -22,10 +22,11 @@ async function grant(paths: string[]): Promise<string[]> {
   return paths;
 }
 
-export async function pickFolder(title?: string): Promise<string | null> {
+/** Asks for a folder; `defaultPath`: where the picker opens (the folder the dialog shows now). */
+export async function pickFolder(title?: string, defaultPath?: string): Promise<string | null> {
   if (!isTauri()) return null;
   const {open} = await import("@tauri-apps/plugin-dialog");
-  const result = await open({directory: true, multiple: false, title});
+  const result = await open({directory: true, multiple: false, title, ...(defaultPath ? {defaultPath} : {})});
   if (typeof result !== "string") return null;
   const [folder] = await grant([result.replaceAll("\\", "/")]);
   return folder ?? null;

@@ -531,6 +531,8 @@ export const fs = {
   /** Whether `path` is inside `root` on disk, links and junctions followed (false for a path that does not exist). */
   within: (path: string, root: string) => call<{inside: boolean; real?: string}>("fs.within", {path, root}),
   stat: (path: string) => call<{exists: boolean; kind?: "file" | "directory"; size?: number; mtime?: number}>("fs.stat", {path}),
+  /** The cloud drive that syncs `path` (OneDrive, iCloud Drive, Dropbox), or null; null too from a bridge that cannot tell. */
+  cloudSync: (path: string) => call<{provider: "onedrive" | "icloud" | "dropbox"; root: string} | null>("fs.cloudSync", {path}).catch(() => null),
   mkdir: (path: string) => call<boolean>("fs.mkdir", {path}),
   rename: (from: string, to: string) => call<{path: string}>("fs.rename", {from, to}),
   copy: (from: string, to: string) => call<{path: string}>("fs.copy", {from, to}),

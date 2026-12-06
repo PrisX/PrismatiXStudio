@@ -11,7 +11,9 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparat
 import {isTauri, onFileDrop, pickFolder, platform} from "@/lib/host/native";
 import {openPaths} from "@/lib/project/open-path";
 import {useHomeRequests} from "@/lib/home-requests";
-import {defaultProjectLocation} from "@/lib/project/location";
+import {defaultProjectLocation, type ProjectLocation, type SyncProvider} from "@/lib/project/location";
+import {pickerStart} from "@/lib/project/location-rule";
+import {InfoTip} from "@/components/studio/info-tip";
 import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
@@ -194,16 +196,42 @@ function LookThumbnail({look}: {look: StyleId | "builtin"}) {
   );
 }
 
+/** One line under the location when a cloud drive syncs it (or synced Documents moved it), with why behind the mark. */
+function SyncNotice({notice}: {notice: {moved: boolean; provider: SyncProvider} | null}) {
+  const t = useT(common);
+  if (!notice) return null;
+  const provider = t(`create.provider.${notice.provider}`);
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+      <span className="min-w-0 truncate">{notice.moved ? t("create.movedLocal", {provider}) : t("create.syncedFolder", {provider})}</span>
+      <InfoTip label={t("create.location")} className="shrink-0">{t("create.syncedWhy")}</InfoTip>
+    </p>
+  );
+}
+
 function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   open: boolean;
   onOpenChange(open: boolean): void;
-  defaultLocation: string;
+  defaultLocation: ProjectLocation;
   /** No project yet: the sample story starts on (lib/project/create-flow.ts). */
   firstProject: boolean;
 }) {
   const t = useT(common);
   const [name, setName] = useState("");
-  const [location, setLocation] = useState(defaultLocation);
+  const [location, setLocationState] = useState(defaultLocation.folder);
+  // A cloud drive syncs the folder shown (the author chose it), or synced Documents moved the default here.
+  const [notice, setNotice] = useState<{moved: boolean; provider: SyncProvider} | null>(null);
+  const setLocation = (folder: string) => {
+    setLocationState(folder);
+    setNotice(null);
+    void fs.cloudSync(folder).then((synced) => setNotice(synced ? {moved: false, provider: synced.provider} : null));
+  };
+  // The picker opens at the folder the dialog shows (or the nearest one above it that exists yet).
+  const pickLocation = async () => {
+    const start = await pickerStart(location, async (folder) => (await fs.stat(folder).catch(() => ({exists: false}))).exists);
+    const picked = await pickFolder(t("create.location"), start);
+    if (picked) setLocation(picked);
+  };
   const rememberedSample = usePref("createWithSample");
   const [sample, setSample] = useState(() => sampleDefault(firstProject ? 0 : 1, rememberedSample));
   const [cast, setCast] = useState<"sample" | "placeholder">("sample");
@@ -224,7 +252,11 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   // Cancel pressed before `prismatix create` started.
   const stopped = useRef(false);
 
-  useEffect(() => setLocation(defaultLocation), [defaultLocation]);
+  useEffect(() => {
+    setLocationState(defaultLocation.folder);
+    setNotice(defaultLocation.movedFrom ? {moved: true, provider: defaultLocation.movedFrom}
+      : defaultLocation.synced ? {moved: false, provider: defaultLocation.synced} : null);
+  }, [defaultLocation]);
   // The project ID (saves, releases) follows the name, or is random when the name has no ASCII letters;
   // Project → General changes it later. The folder is named as the author typed it.
   const [suffix] = useState(() => randomSuffix());
@@ -389,15 +421,14 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
               type="button"
               className="shrink-0 text-blue hover:underline"
               onClick={async () => {
-                if (isTauri()) {
-                  const picked = await pickFolder(t("create.location"));
-                  if (picked) setLocation(picked);
-                } else setMore(true);
+                if (isTauri()) await pickLocation();
+                else setMore(true);
               }}
             >
               {t("create.change")}
             </button>
           </p>
+          <SyncNotice notice={notice} />
           <button
             type="button"
             onClick={() => setMore((value) => !value)}
@@ -434,10 +465,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
                   <div className="flex gap-1.5">
                     <TextInput value={location} mono live onCommit={setLocation} />
                     {isTauri() && (
-                      <Button variant="secondary" size="sm" className="h-7" onClick={async () => {
-                        const picked = await pickFolder(t("create.location"));
-                        if (picked) setLocation(picked);
-                      }}>
+                      <Button variant="secondary" size="sm" className="h-7" onClick={() => void pickLocation()}>
                         {t("create.choose")}
                       </Button>
                     )}
@@ -486,7 +514,7 @@ export function Home() {
   }, [recent]);
   const [engineRoot, setEngineRoot] = useState<string | null | undefined>(undefined);
   // Where new projects go: the last folder used, else the system's Documents folder (lib/project/location.ts).
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState<ProjectLocation>({folder: "", synced: null, movedFrom: null});
   // The Help menu can ask for a new project (to start the tutorial in it).
   const creating = useHomeRequests((state) => state.creating);
   const setCreating = (open: boolean) => useHomeRequests.setState(open ? {creating: true} : {creating: false, tutorialAfterCreate: false});
@@ -500,7 +528,7 @@ export function Home() {
 
   const readInfo = () => app.info().then((info) => {
     setEngineRoot(info.engineRoot);
-    void defaultProjectLocation(info.home).then(setLocation);
+    void defaultProjectLocation(info.home, fs.cloudSync).then(setLocation);
   }).catch(() => setEngineRoot(null));
 
   useEffect(() => {
@@ -684,7 +712,7 @@ export function Home() {
         </div>
       )}
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} firstProject={recent !== null && recent.length === 0} />
-      <ImportDialog open={importing} onOpenChange={setImporting} defaultLocation={location} />
+      <ImportDialog open={importing} onOpenChange={setImporting} defaultLocation={location.folder} />
       <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
   );
