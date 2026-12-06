@@ -4,7 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assets as messages} from "@/lib/i18n/messages/assets";
 import {fileUrl} from "@/lib/host/bridge";
-import {loopTags, type LoopTags} from "@/lib/assets/host";
+import {fileLoopPoints, type FileLoopPoints} from "@/lib/assets/loop-points";
 import {InfoTip} from "@/components/studio/info-tip";
 import {Button} from "@/components/ui/button";
 
@@ -31,14 +31,27 @@ export function loopPointSeconds(value: string | undefined, rate: number | undef
 }
 
 let context: AudioContext | null = null;
+const fetched = new Map<string, Promise<ArrayBuffer>>();
 const decoded = new Map<string, Promise<AudioBuffer>>();
+
+/** The file's bytes, fetched once for both the waveform and its loop points. */
+function bytesOf(path: string): Promise<ArrayBuffer> {
+  let pending = fetched.get(path);
+  if (!pending) {
+    pending = fetch(fileUrl(path)).then((response) => response.arrayBuffer());
+    fetched.set(path, pending);
+    pending.catch(() => fetched.delete(path));
+  }
+  return pending;
+}
 
 function decode(path: string): Promise<AudioBuffer> {
   let pending = decoded.get(path);
   if (!pending) {
     context ??= new AudioContext();
     const audio = context;
-    pending = fetch(fileUrl(path)).then((response) => response.arrayBuffer()).then((bytes) => audio.decodeAudioData(bytes));
+    // decodeAudioData takes the buffer over: it gets a copy.
+    pending = bytesOf(path).then((bytes) => audio.decodeAudioData(bytes.slice(0)));
     decoded.set(path, pending);
     pending.catch(() => decoded.delete(path));
   }
@@ -80,7 +93,7 @@ export function LoopEditor({path, value, onApply, className}: {
 }) {
   const t = useT(messages);
   const [buffer, setBuffer] = useState<AudioBuffer | null>(null);
-  const [tags, setTags] = useState<LoopTags | null>(null);
+  const [tags, setTags] = useState<FileLoopPoints | null>(null);
   const [failed, setFailed] = useState(false);
   const [points, setPoints] = useState<{start: number; end: number} | null>(null);
   const [playing, setPlaying] = useState<"track" | "seam" | null>(null);
@@ -94,7 +107,7 @@ export function LoopEditor({path, value, onApply, className}: {
     setBuffer(null);
     setFailed(false);
     void decode(path).then((result) => live && setBuffer(result), () => live && setFailed(true));
-    void loopTags(path).then((result) => live && setTags(result ?? null), () => live && setTags(null));
+    void bytesOf(path).then((bytes) => fileLoopPoints(new Uint8Array(bytes))).then((result) => live && setTags(result), () => live && setTags(null));
     return () => {
       live = false;
       source.current?.stop();
@@ -220,7 +233,7 @@ export function LoopEditor({path, value, onApply, className}: {
           <span className="text-muted-foreground">{t("loop.start")} <span className="font-mono text-foreground">{loopPointText(points.start)}</span></span>
           <span className="text-muted-foreground">{t("loop.end")} <span className="font-mono text-foreground">{loopPointText(points.end)}</span></span>
           <span className="flex items-center gap-1 text-muted-foreground">
-            {tags?.source ? t("loop.fromFile") : t("loop.noneInFile")}
+            {tags && (tags.start !== undefined || tags.end !== undefined) ? t("loop.fromFile") : t("loop.noneInFile")}
             <InfoTip>{t("loop.hint")}</InfoTip>
           </span>
         </div>

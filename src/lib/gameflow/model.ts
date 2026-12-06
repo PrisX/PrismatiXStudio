@@ -354,8 +354,6 @@ export interface FlowInput {
   /** Screen info per route; routes without one are drawn as stock or missing. */
   screens: ReadonlyMap<string, ScreenInfo>;
   inputActions?: readonly InputActionEntry[];
-  /** Legacy inputBindings that open a screen ({key, command: "screen.open", argument}). */
-  inputBindings?: readonly {key: string; command: string; argument?: string}[];
   entryScene?: string;
   /** Scene ids the Story has (replay.launch targets are checked against them). */
   scenes?: readonly string[];
@@ -451,10 +449,6 @@ export function buildGameFlow(input: FlowInput): GameFlow {
   for (const action of input.inputActions ?? []) {
     if (action.id === "menu" || !action.route || action.context !== "game") continue;
     keys.push({id: `input:${action.id}`, keys: action.keys ?? [], target: {kind: "screen", route: action.route}, origin: "input", editable: true});
-  }
-  for (const binding of input.inputBindings ?? []) {
-    if (binding.command !== "screen.open" || !binding.argument) continue;
-    keys.push({id: `input:screen.open.${binding.argument}`, keys: [binding.key], target: {kind: "screen", route: binding.argument}, origin: "input", editable: false});
   }
   nodes.push({id: "story", kind: "story", entryScene: input.entryScene, keys});
   const hud = screen("hud");

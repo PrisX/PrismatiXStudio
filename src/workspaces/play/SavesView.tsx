@@ -174,7 +174,9 @@ function SaveReport({value, packageInfo}: {value: Json; packageInfo: OutputSumma
   const field = (key: string) => findKey(value, [key]);
   const fingerprint = field("packageFingerprint");
   const anchor = field("anchor") as {[key: string]: Json} | undefined;
-  const variables = findKey(value, ["variables", "vars"]);
+  // The Story's values: the save's state.values (inspect-save --json prints the whole save).
+  const state = value && typeof value === "object" && !Array.isArray(value) ? value.state : undefined;
+  const variables = state && typeof state === "object" && !Array.isArray(state) ? state.values : undefined;
   const matches = typeof fingerprint === "string" && packageInfo?.manifest?.packageFingerprint === fingerprint;
   const sourceId = anchor && typeof anchor === "object" ? (anchor.sourceId ?? findKey(anchor, ["sourceId"])) : undefined;
 

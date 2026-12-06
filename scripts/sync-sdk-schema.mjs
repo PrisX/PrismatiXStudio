@@ -10,7 +10,9 @@
 //     fallback hint from one written for the line and keep made-up names
 //     out of what it shows; and the staging modules (story-staging,
 //     story-music, story-macro-types): positions, transitions, music tracks
-//     and typed macro parameters, all browser-safe;
+//     and typed macro parameters; where the Player puts characters
+//     (story-stage-placement), the loop points it plays (audio-loop-points)
+//     and the corrected line a hint shows (story-line-hint), all browser-safe;
 //   - public/rules/: the rule images every Player carries for wipes
 //     (Resources/Rules, CC0), shown as thumbnails in the transition picker.
 //
@@ -75,7 +77,8 @@ const generated = {
 
 /** The modules the Studio vendors; each comes with every file it imports. */
 const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js",
-  "story-staging.js", "story-music.js", "story-macro-types.js"];
+  "story-staging.js", "story-music.js", "story-macro-types.js", "story-stage-placement.js",
+  "audio-loop-points.js", "story-line-hint.js"];
 
 /** The built-in rule images, copied as they are (Resources/Rules in the engine). */
 const rulesSource = path.join(engineRoot, "Resources", "Rules");
@@ -92,7 +95,8 @@ function inlineTypeImports(declaration, dist, vendored) {
   return declaration.replace(/^import type \{([^}]+)\} from "\.\/([^"]+\.js)";\n/gmu, (line, names, file) => {
     if (vendored.has(file)) return line;
     const source = readFileSync(path.join(dist, file.replace(/\.js$/u, ".d.ts")), "utf8").replace(/\r\n/gu, "\n");
-    const declared = (name) => new RegExp(`^export (?:interface ${name} \\{[\\s\\S]*?^\\}|type ${name}\\b[^;]*;)$`, "mu").exec(source)?.[0];
+    // A type alias ends at its first ";" that is not inside one of its braces.
+    const declared = (name) => new RegExp(`^export (?:interface ${name} \\{[\\s\\S]*?^\\}|type ${name}\\b(?:[^;]|;(?=\\n[ \\t}]))*;)$`, "mu").exec(source)?.[0];
     const blocks = new Map();
     const pending = names.split(",").map((name) => name.trim()).filter(Boolean);
     while (pending.length > 0) {

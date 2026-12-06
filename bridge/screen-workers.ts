@@ -1,20 +1,19 @@
 import {Worker} from "node:worker_threads";
 import type {ScreenJob, ScreenReply} from "./screen-worker.ts";
 
-// Runs screen compiles and contract reads in a worker thread (screen-worker.ts)
-// so a screen's own code never runs on the bridge's thread: a screen that
-// loops forever used to hold up every call. Jobs run one at a time in order.
-// A job that has not answered after its time limit is a screen that will not
-// finish: the worker is ended (the only way to stop a loop), the job fails
-// with `screen-timeout`, and the next job starts a fresh worker. A worker
-// that has had no job for `idleMs` ends too, and with it the toolchains it
-// had loaded; the next job loads them again (about a second).
+// Reads a project's screen contract in a worker thread (screen-worker.ts) so
+// the project's SDK never loads on the bridge's thread. Jobs run one at a
+// time in order. A job that has not answered after its time limit is ended
+// with the worker, fails with `screen-timeout`, and the next job starts a
+// fresh worker. A worker that has had no job for `idleMs` ends too, and with
+// it the SDKs it had loaded; the next job loads them again. The time limits
+// also bound `prismatix ui compile` (methods-screens.ts).
 
 /** Tuning, exported so tests can shorten it. */
 export const screenLimits = {
-  /** Longest a compile may take, loading the toolchain included. */
+  /** Longest a screen compile (or a contract read) may take. */
   timeoutMs: 20_000,
-  /** The same with the type check (`check`), which reads the whole program. */
+  /** The type check (`check`), which reads the whole program. */
   checkTimeoutMs: 60_000,
   idleMs: 90_000,
 };
@@ -116,11 +115,6 @@ function run<T>(job: Omit<ScreenJob, "id">, limitMs: number): Promise<T> {
     queue.push({job: {...job, id: ++jobs} as ScreenJob, limitMs, resolve: resolve as (value: unknown) => void, reject});
     pump();
   });
-}
-
-/** Compiles one screen in the worker (screen-compile.ts compileScreen). */
-export function compileScreenInWorker<T>(params: Extract<ScreenJob, {kind: "compile"}>["params"], located: ScreenJob["located"]): Promise<T> {
-  return run<T>({kind: "compile", params, located}, params.check ? screenLimits.checkTimeoutMs : screenLimits.timeoutMs);
 }
 
 /** A project's screen contract, read in the worker (screen-compile.ts screenContract). */

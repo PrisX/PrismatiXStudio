@@ -161,7 +161,6 @@ export function useGameFlowData(): FlowData {
       settings: (manifest?.settings ?? {}) as Record<string, unknown>,
       screens: screenInfo,
       inputActions: catalog?.inputActions as InputActionEntry[] | undefined,
-      inputBindings: catalog?.inputBindings,
       entryScene: storyIndex?.entryScene ?? scenes[0]?.id,
       scenes: storyIndex ? scenes.map((scene) => scene.id) : undefined,
     });

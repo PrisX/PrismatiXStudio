@@ -30,17 +30,21 @@ import {AboutSection} from "./sections/AboutSection";
 
 export type ProjectSectionId = "general" | "story" | "commands" | "player" | "game" | "localization" | "raw" | "docs" | "preferences" | "about";
 
-const sections: {id: ProjectSectionId; icon: LucideIcon; group: "project" | "reference" | "studio"; full?: boolean}[] = [
-  {id: "general", icon: Settings2, group: "project"},
-  {id: "story", icon: ScrollText, group: "project"},
-  {id: "commands", icon: Blocks, group: "project"},
-  {id: "player", icon: SlidersHorizontal, group: "project"},
-  {id: "game", icon: Gamepad2, group: "project"},
-  {id: "localization", icon: Languages, group: "project", full: true},
-  {id: "raw", icon: Braces, group: "project", full: true},
-  {id: "docs", icon: BookOpen, group: "reference", full: true},
-  {id: "preferences", icon: MonitorCog, group: "studio"},
-  {id: "about", icon: Info, group: "studio"},
+/**
+ * In the order they are listed. Each keeps its own Alt key, so a section
+ * added to the list never moves another's (自訂指令 came later: Alt+0).
+ */
+const sections: {id: ProjectSectionId; icon: LucideIcon; group: "project" | "reference" | "studio"; key: string; full?: boolean}[] = [
+  {id: "general", icon: Settings2, group: "project", key: "alt+1"},
+  {id: "story", icon: ScrollText, group: "project", key: "alt+2"},
+  {id: "commands", icon: Blocks, group: "project", key: "alt+0"},
+  {id: "player", icon: SlidersHorizontal, group: "project", key: "alt+3"},
+  {id: "game", icon: Gamepad2, group: "project", key: "alt+4"},
+  {id: "localization", icon: Languages, group: "project", key: "alt+5", full: true},
+  {id: "raw", icon: Braces, group: "project", key: "alt+6", full: true},
+  {id: "docs", icon: BookOpen, group: "reference", key: "alt+7", full: true},
+  {id: "preferences", icon: MonitorCog, group: "studio", key: "alt+8"},
+  {id: "about", icon: Info, group: "studio", key: "alt+9"},
 ];
 
 const sectionIds = new Set<string>(sections.map((section) => section.id));
@@ -92,12 +96,12 @@ export default function ProjectWorkspace() {
     }
   }, [reveal, open]);
 
-  useRegisterCommands(() => sections.map((section, index) => ({
+  useRegisterCommands(() => sections.map((section) => ({
     id: `project.section.${section.id}`,
     title: t("command.openSection", {section: t(`section.${section.id}`)}),
     group: t("command.group"),
     icon: section.icon,
-    shortcut: `alt+${index + 1}`,
+    shortcut: section.key,
     keywords: `${section.id} settings project 設定 專案`,
     run: () => open(section.id),
   })), [t, open]);
@@ -135,7 +139,6 @@ export default function ProjectWorkspace() {
               <p className="px-2 pt-2 pb-1 text-xs font-medium tracking-wide text-faint-foreground">{group.label}</p>
               {sections.filter((section) => section.group === group.id).map((section) => {
                 const Icon = section.icon;
-                const index = sections.indexOf(section);
                 const selected = section.id === active;
                 return (
                   <button
@@ -150,7 +153,7 @@ export default function ProjectWorkspace() {
                   >
                     <Icon className={cn("size-3.5 shrink-0", selected ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
                     <span className="min-w-0 flex-1 truncate">{t(`section.${section.id}`)}</span>
-                    <ShortcutKeys shortcut={`alt+${index + 1}`} className="invisible group-hover/nav:visible group-focus-visible/nav:visible" />
+                    <ShortcutKeys shortcut={section.key} className="invisible group-hover/nav:visible group-focus-visible/nav:visible" />
                   </button>
                 );
               })}

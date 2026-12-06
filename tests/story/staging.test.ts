@@ -1,7 +1,7 @@
-// Staging (engine b873de50): the stage simulation against where the real
-// Player put each character (a QA Player dump, tests/story/fixtures/
-// staging-positions.json), reading and writing positions, transitions and
-// music tracks without typed syntax, and the move from the older spellings.
+// Staging: the stage simulation (through the SDK's arrangeStoryStage) against
+// where the real Player put each character (a QA Player dump, tests/story/
+// fixtures/staging-positions.json), and reading and writing positions,
+// transitions and music tracks without typed syntax.
 // Run: pnpm test
 
 import assert from "node:assert/strict";
@@ -11,9 +11,8 @@ import {readParam, unknownArgs, writeParam} from "../../src/lib/story/edit.ts";
 import type {CommandBlock, StoryBlock} from "../../src/lib/story/model.ts";
 import {parseStoryText, withChanges} from "../../src/lib/story/parse.ts";
 import {simulateStage} from "../../src/lib/story/stage.ts";
-import {
-  arrangedFractions, legacyStaging, migrateStaging, nearestPosition, trackWords, transitionHolds, transitionParts, withTracks,
-} from "../../src/lib/story/staging.ts";
+import {nearestPosition, trackWords, transitionHolds, transitionParts, withTracks} from "../../src/lib/story/staging.ts";
+import {arrangeStoryStage, storyStageMoveX} from "../../src/lib/story/sdk/story-stage-placement.js";
 // storyboard.ts is written for the app's build ("@/" imports): loaded at run time, outside the tests' type check.
 const storyboard = "../../src/lib/play/storyboard.ts";
 const {commandHoldMs} = await import(storyboard) as {commandHoldMs(block: CommandBlock, sceneDefault?: {style?: string; duration?: string}): number};
@@ -67,7 +66,12 @@ test("the stage simulation puts every character where the Player did, line by li
 });
 
 test("arranged characters share the stage evenly; a drag snaps to the nearest named position", () => {
-  assert.deepEqual(arrangedFractions(3), [0.25, 0.5, 0.75]);
+  const actors = [{id: "a", order: 1}, {id: "b", order: 2}, {id: "c", order: 3}];
+  assert.deepEqual(arrangeStoryStage(1, actors).map((item) => item.targetX), [0.25, 0.5, 0.75]);
+  // With arrangement off a newcomer stands at the centre; the others stay.
+  assert.deepEqual(arrangeStoryStage(1, [{id: "a", order: 1, x: 0.2}, {id: "b", order: 2}], {autoArrange: false, entering: "b"})
+    .map((item) => item.targetX), [0.2, 0.5]);
+  assert.equal(storyStageMoveX(0, 100, 0.3, 0.3), 100);
   assert.equal(nearestPosition(0.13), "far-left");
   assert.equal(nearestPosition(0.4), "center-left");
   assert.equal(nearestPosition(-0.2, true), "offstage-left");
@@ -106,23 +110,6 @@ test("music tracks join with then; the tracks are not unknown arguments", () => 
   assert.deepEqual(unknownArgs(bgm), []);
   assert.equal(withChanges(bgm, {args: withTracks(bgm.args, ["opening", "theme", "ending"])}).lines[0], "[bgm opening then theme then ending fade=1s]");
   assert.equal(withChanges(bgm, {args: withTracks(bgm.args, ["theme"])}).lines[0], "[bgm theme fade=1s]");
-});
-
-test("older spellings are found and brought up to date, every other argument kept", () => {
-  const migrated = (line: string) => {
-    const block = command(line);
-    const args = migrateStaging(block.name, block.args);
-    return args ? withChanges(block, {args}).lines[0] : null;
-  };
-  assert.equal(migrated("[bg street duration=1s transition=false x=5]"), "[bg street duration=1s transition=none x=5]");
-  assert.equal(migrated("[bg street transition=true duration=1s]"), "[bg street duration=1s]");
-  assert.equal(migrated("[show kei happy transition=false]"), "[show kei happy transition=none]");
-  assert.equal(migrated("[face kei e1 transition=true]"), "[face kei e1 transition=dissolve]");
-  assert.equal(migrated("[bg street duration=1s rule=iris vague=64]"), "[bg street duration=1s transition=wipe rule=iris softness=0.25]");
-  assert.equal(migrated("[transition 1s rule=iris]"), "[transition wipe 1s rule=iris]");
-  assert.equal(migrated("[bgm theme fade=1s intro=op]"), "[bgm op then theme fade=1s]");
-  assert.equal(migrated("[bg street transition=fade]"), null);
-  assert.deepEqual(legacyStaging("bg", command("[bg street rule=iris]").args), ["bareRule"]);
 });
 
 test("a dissolve goes on at once; any other style holds the story for its time", () => {

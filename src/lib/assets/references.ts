@@ -1,5 +1,6 @@
 import type {AssetCategory} from "@/lib/story/catalog";
 import {parseStoryText} from "@/lib/story/parse";
+import {isStoryMusicProblem, storyMusicTracks} from "@/lib/story/sdk/story-music.js";
 
 // Every place a Story names a media file, with the exact column of the value
 // so a rename can rewrite that token and nothing else. Mirrors which
@@ -97,12 +98,9 @@ const commandAssets: Record<string, Pick[]> = {
   image: [{field: "asset", category: "bg", named: ["asset"], positional: 1}],
   transition: [{field: "rule", category: "rule", named: ["rule"]}],
   show: [{field: "asset", category: "sprite", named: ["asset", "sprite"]}, {field: "rule", category: "rule", named: ["rule"]}],
-  // `[bgm opening then theme]`: every track is music (an older line's intro= too).
-  bgm: [{field: "asset", category: "bgm", named: ["asset"], positional: 0}, {field: "asset", category: "bgm", named: [], positional: 2},
-    {field: "asset", category: "bgm", named: [], positional: 4}, {field: "asset", category: "bgm", named: [], positional: 6},
-    {field: "intro", category: "bgm", named: ["intro"]}],
-  "bgm.queue": [{field: "asset", category: "bgm", named: ["asset"], positional: 0}, {field: "asset", category: "bgm", named: [], positional: 2},
-    {field: "asset", category: "bgm", named: [], positional: 4}],
+  // `[bgm opening then theme]`: every track is music (musicRefs reads them as the SDK does).
+  bgm: [],
+  "bgm.queue": [],
   hide: [{field: "rule", category: "rule", named: ["rule"]}],
   face: [{field: "rule", category: "rule", named: ["rule"]}],
   se: [{field: "asset", category: "se", named: ["asset"], positional: 0}],
@@ -129,6 +127,19 @@ function commandRefs(line: string, lineNumber: number, file: string, out: StoryR
   const parsed = args(list.slice(1));
   const positionals = parsed.filter((arg) => arg.name === undefined);
   const text = line.trim().slice(0, 200);
+  if (name === "bgm" || name === "bgm.queue") {
+    // The tracks as the SDK reads them (storyMusicTracks): the words joined by `then`, however many.
+    const words = positionals.map((arg) => decode(arg.raw));
+    const tracks = words.length === 0 ? [] : storyMusicTracks(words, "bgm");
+    const named = parsed.find((arg) => arg.name === "asset");
+    const music = isStoryMusicProblem(tracks) ? positionals.filter((arg) => decode(arg.raw) !== "then")
+      : positionals.filter((_, index) => words[index] !== "then" && tracks.includes(words[index]!));
+    for (const arg of named ? [named, ...music] : music) {
+      const written = decode(arg.raw);
+      if (usable(written)) out.push({file, line: lineNumber, category: "bgm", written, raw: arg.raw, start: arg.start, end: arg.start + arg.raw.length, field: "asset", text});
+    }
+    return;
+  }
   for (const pick of picks) {
     let arg = parsed.find((item) => item.name !== undefined && pick.named.includes(item.name));
     if (!arg && pick.positional !== undefined) arg = positionals[pick.positional];

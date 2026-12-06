@@ -1,9 +1,11 @@
 // The Studio's screen preview compiles a TSX screen through the engine's
 // permission-limited path (`prismatix ui compile --json`, bridge/screen-cli.ts),
 // with the real engine: the document, each node's source line and own seed
-// come back; a screen that reaches for Node (node:fs) is refused, never run
-// with the bridge's access; an unchanged screen answers from the cache and an
-// edited one is compiled again; the trust gate stays in front.
+// and the document's authored identity come back; a screen that reaches for
+// Node (node:fs) is refused, never run with the bridge's access; an
+// unchanged screen answers from the cache and an edited one is compiled
+// again; the type check on request is `--typecheck-only`; the trust gate
+// stays in front.
 //
 // Needs a built engine: PRISMATIX_ENGINE_ROOT. Skipped otherwise.
 // Run: pnpm test
@@ -73,4 +75,33 @@ test("screens.compile runs a screen through prismatix ui compile, refuses Node a
   await writeFile(ok, screen("Edited"));
   const edited = await compile(ok);
   assert.equal(edited.document?.name, "Edited", "an edited screen is compiled again");
+
+  // The document's own identity as the root writes it: an authored UUID is kept, an id is the seed.
+  const withId = (id: string) => `import {Group, Scene} from "@prismatix/authoring-sdk";
+
+export default (
+  <Scene id="${id}" name="Named" width={1280} height={720}>
+    <Group name="Root" fill />
+  </Scene>
+);
+`;
+  const uuid = path.join(root, "Content", "UI", "Uuid.tsx");
+  const named = path.join(root, "Content", "UI", "Named.tsx");
+  await writeFile(uuid, withId("1A2B3C4D-1111-4222-8333-444455556666"));
+  await writeFile(named, withId("title-main"));
+  assert.deepEqual((await compile(uuid) as Compiled & {documentIdentity?: object}).documentIdentity, {id: "1a2b3c4d-1111-4222-8333-444455556666"});
+  assert.deepEqual((await compile(named) as Compiled & {documentIdentity?: object}).documentIdentity, {stableId: "title-main"});
+
+  // Drawing runs the screen without TypeScript's check; the check on request runs nothing and reports it.
+  const typed = path.join(root, "Content", "UI", "Typed.tsx");
+  await writeFile(typed, `import {Group, Scene} from "@prismatix/authoring-sdk";
+const width: number = "wide";
+export default <Scene name="Typed" width={1280} height={720}><Group name="Root" fill /></Scene>;
+`);
+  const drawn = await compile(typed);
+  assert.equal(drawn.document?.name, "Typed");
+  assert.ok(!drawn.diagnostics.some((item) => item.code.startsWith("TS")), JSON.stringify(drawn.diagnostics));
+  const checked = await (methods["screens.compile"] as (params: object, context: object) => Promise<Compiled>)({projectRoot: root, path: typed, check: true}, {emit: () => {}});
+  assert.equal(checked.document?.name, "Typed");
+  assert.ok(checked.diagnostics.some((item) => item.code === "TS2322" && item.line === 2), JSON.stringify(checked.diagnostics));
 });

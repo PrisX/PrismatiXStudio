@@ -21,7 +21,7 @@ import {loadTexts} from "@/lib/project/load-texts";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
-import {migrateStaging, withTracks} from "@/lib/story/staging";
+import {withTracks} from "@/lib/story/staging";
 import {firstStop, paramStops, type ParamStop} from "@/lib/story/tab-stops";
 import {
   blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, proseToLines, recentSpeakers,
@@ -580,34 +580,17 @@ export function setParam(index: number, param: string, value: string | undefined
     }
     value = formulaValue(value, variables);
   }
-  // A line in an older spelling (transition=false, vague=, a bare rule=, intro=) is brought up to date in the same step.
-  const current = migratedCommand(block);
-  const args = writeParam(current, param, value);
+  const args = writeParam(block, param, value);
   // The same arguments: the line stays as written (its spacing, its quotes).
   if (JSON.stringify(args) === JSON.stringify(block.args)) return true;
   return commitBlock(index, withChanges(block, {args}), group ?? `param:${index}:${param}`);
-}
-
-/** The command with its older staging spellings written the current way (itself when none). */
-export function migratedCommand(block: CommandBlock): CommandBlock {
-  const migrated = migrateStaging(block.name, block.args);
-  return migrated ? withChanges(block, {args: migrated}) as CommandBlock : block;
-}
-
-/** Brings a line in an older staging spelling up to date ("更新寫法"), one undo step. */
-export function migrateLine(index: number): boolean {
-  const block = blocks()[index];
-  if (!block || block.kind !== "command") return false;
-  const migrated = migratedCommand(block);
-  return migrated !== block && commitBlock(index, migrated, `migrate:${index}`);
 }
 
 /** `[bgm a then b]`: the music's tracks, each played once and the last looped (one undo step). */
 export function setTracks(index: number, tracks: readonly string[]): boolean {
   const block = blocks()[index];
   if (!block || block.kind !== "command") return false;
-  const current = migratedCommand(block);
-  const next = withChanges(current, {args: withTracks(current.args, tracks.filter((track) => track.trim() !== ""))}) as CommandBlock;
+  const next = withChanges(block, {args: withTracks(block.args, tracks.filter((track) => track.trim() !== ""))}) as CommandBlock;
   if (JSON.stringify(next.args) === JSON.stringify(block.args)) return true;
   return commitBlock(index, next, `tracks:${index}`);
 }
@@ -616,7 +599,7 @@ export function setTracks(index: number, tracks: readonly string[]): boolean {
 export function setParams(index: number, changes: Record<string, string | undefined>, group?: string): boolean {
   const block = blocks()[index];
   if (!block || block.kind !== "command") return false;
-  let next = migratedCommand(block);
+  let next: CommandBlock = block;
   for (const [param, value] of Object.entries(changes)) next = withChanges(next, {args: writeParam(next, param, value)}) as CommandBlock;
   if (JSON.stringify(next.args) === JSON.stringify(block.args)) return true;
   return commitBlock(index, next, group ?? `params:${index}:${Object.keys(changes).join(",")}`);
@@ -809,7 +792,7 @@ function insertAtDraft(draft: Draft, lines: string[]): number | null {
  * Writes the draft. `then`: "next" opens a new draft after it, "select"
  * selects what was written, "none" leaves the selection alone.
  */
-export function commitDraft(then: "next" | "select" | "none" = "next"): boolean {
+export function commitDraft(then: "next" | "select" | "none" | "edit" = "next"): boolean {
   const {draft} = useEditor.getState();
   if (!draft || !doc) return false;
   const text = draft.text;
@@ -820,6 +803,17 @@ export function commitDraft(then: "next" | "select" | "none" = "next"): boolean 
   if (first === null) return false;
   const lastLine = first + lines.length - 1;
   if (then === "none") return true;
+  if (then === "edit") {
+    // The line just written, edited at its start (Enter in the middle of a line).
+    const at = blockIndexAtLine(first);
+    const written = blocks()[at];
+    if (written?.kind === "speaker") {
+      const offset = first - lineOfBlock(at);
+      const part = speakerTextRanges(written).findIndex((range) => offset >= range.start && offset <= range.end);
+      startEdit(at, {kind: "text", sub: Math.max(0, part)}, 0);
+    } else startEdit(at, {kind: "text"}, 0);
+    return true;
+  }
   const index = blockIndexAtLine(lastLine);
   if (draft.option && then === "next") {
     // A new option: on to its first line.
@@ -931,11 +925,16 @@ export function emptyDraftBackspace() {
 }
 
 /** Leaves the draft: writes it when it has text, otherwise drops it. */
+/** `@`, `@kei` or `@ あ`: a speaker still being picked, with nothing said yet. */
+export function unfinishedSpeaker(text: string): boolean {
+  return /^@\s*\S*$/u.test(text);
+}
+
 export function leaveDraft(focus = true) {
   const {draft} = useEditor.getState();
   if (!draft) return;
-  // An unfinished "/" command or "@" speaker pick is not a line to keep.
-  const unfinished = draft.text.startsWith("/") || /^@\S*$/u.test(draft.text);
+  // An unfinished "/" command or "@" speaker pick (`@`, `@kei`, `@ あ` while an input method composes) is not a line to keep.
+  const unfinished = draft.text.startsWith("/") || unfinishedSpeaker(draft.text);
   if (draft.text.trim().length > 0 && !unfinished) commitDraft(focus ? "select" : "none");
   else {
     useEditor.setState({draft: null, menuOpen: false, picker: null});
@@ -1023,21 +1022,31 @@ export function joinDraftWithPrevious(text: string): boolean {
   return true;
 }
 
-/** Enter in the middle of a line: the rest moves to a new line below. */
+/**
+ * Enter in the middle of a line: the rest moves to a new line below, which
+ * is then edited at its start. Both lines are written as one undo step, so
+ * one undo puts the line back whole.
+ */
 export function splitLine(index: number, sub: number | undefined, before: string, after: string) {
   const block = blocks()[index];
   if (!block) return;
-  commitText(index, sub, before, true);
-  const list = blocks();
-  const current = list[index];
-  if (!current) return;
-  if (current.kind === "speaker") {
-    newDraftWithin(index, sub ?? 0, {text: after, caret: 0});
-  } else if (current.kind === "narration" || current.kind === "dialogue") {
-    newDraftAt(index + 1, {speaker: current.kind === "dialogue" ? current.speaker : null, text: after, caret: 0});
-  } else {
-    newDraftAt(index + 1, {text: after, caret: 0});
+  const openRest = () => {
+    const current = blocks()[index];
+    if (!current) return false;
+    if (current.kind === "speaker") newDraftWithin(index, sub ?? 0, {text: after, caret: 0});
+    else newDraftAt(index + 1, {speaker: current.kind === "dialogue" ? current.speaker : null, text: after, caret: 0});
+    return true;
+  };
+  // Only spaces after the caret: nothing to write yet, the new line is a draft.
+  if (after.trim().length === 0) {
+    commitText(index, sub, before, true);
+    openRest();
+    return;
   }
+  asOneStep(() => {
+    commitText(index, sub, before, true);
+    if (openRest()) commitDraft("edit");
+  });
 }
 
 // Speakers -----------------------------------------------------------------------------
@@ -1195,7 +1204,7 @@ export function openLineExtras(kind: ExtraKind, at?: {index: number; sub?: numbe
       useEditor.setState({extras: {index: -1, kind, nonce: next()}});
       return true;
     }
-    if (draft.text.trim().length === 0 || draft.text.startsWith("/") || /^@\S*$/u.test(draft.text)) return false;
+    if (draft.text.trim().length === 0 || draft.text.startsWith("/") || unfinishedSpeaker(draft.text)) return false;
     const spoken = draft.speaker !== null || draft.within !== undefined || draft.text.startsWith("@") ||
       (!draft.blankBefore && scopeSpeakerAt(draft.at) !== null);
     if (!spoken) {

@@ -14,7 +14,7 @@ import {storyIndentUnit} from "./sdk/story-syntax.js";
 import type {OptionBlock, StoryBlock, StoryDocumentModel} from "./model.ts";
 import {bodyRange, choiceRange, choiceShapeProblems, choiceStructure, optionRowsOf, speakerScopes} from "./flat.ts";
 import {escapeOptionText, optionLine, parseStoryText, readsAsOption, serializeStory} from "./parse.ts";
-import {conditionDepths, labelIdFor, labelTitleOf, newLabelUnavailable, planNewLabel} from "./new-label.ts";
+import {conditionDepths, labelIdFor, newLabelUnavailable, planNewLabel} from "./new-label.ts";
 import {parseFlowTarget, type StoryFacts} from "./analyze.ts";
 import {blockId} from "./model.ts";
 
@@ -563,7 +563,7 @@ interface LabelSection {
 
 function sectionOf(blocks: readonly StoryBlock[], label: number): LabelSection {
   let next = label + 1;
-  while (next < blocks.length && blocks[next]!.kind !== "label" && !labelTitleOf(blocks[next]) ) next += 1;
+  while (next < blocks.length && blocks[next]!.kind !== "label") next += 1;
   let to = next;
   while (to - 1 > label && (blocks[to - 1]!.kind === "blank" || blocks[to - 1]!.kind === "comment")) to -= 1;
   return {label, from: label + 1, to, next};
@@ -614,7 +614,7 @@ export function labelToBranchBlock(model: StoryDocumentModel, facts: StoryFacts,
   const leaves = last && section.to > section.from && last.kind === "command" && ["jump", "end", "return"].includes(last.name);
   if (!leaves && section.next >= blocks.length) {
     // Runs off the scene's end: the same only when the story after the choice does too.
-    if (!leadsTo(blocks, end + 1, [label - (labelTitleOf(blocks[label - 1]) ? 1 : 0), section.next]).end) return "runs-off";
+    if (!leadsTo(blocks, end + 1, [label, section.next]).end) return "runs-off";
   }
   return null;
 }
@@ -661,12 +661,11 @@ export function labelToBranch(model: StoryDocumentModel, facts: StoryFacts, row:
   const name = parseFlowTarget(option.option!.target).label!;
   const label = blocks.findIndex((item) => item.kind === "label" && item.name === name);
   const section = sectionOf(blocks, label);
-  const titled = labelTitleOf(blocks[label - 1]) ? label - 1 : label;
   const structure = choiceStructure(blocks);
   const end = structure.end.get(structure.head[row] ?? -1) ?? row;
-  const removed: [number, number] = [titled, section.to];
+  const removed: [number, number] = [label, section.to];
   // Drop one blank line the section leaves behind when the lines around it are blank too.
-  if (blocks[titled - 1]?.kind === "blank" && (section.to >= blocks.length || blocks[section.to]?.kind === "blank")) removed[0] = titled - 1;
+  if (blocks[label - 1]?.kind === "blank" && (section.to >= blocks.length || blocks[section.to]?.kind === "blank")) removed[0] = label - 1;
   let content = blocks.slice(section.from, section.to);
   const last = content.at(-1);
   const after = leadsTo(blocks, end + 1, removed);
@@ -678,10 +677,6 @@ export function labelToBranch(model: StoryDocumentModel, facts: StoryFacts, row:
     // The section ran on into the next label: the lines go there too, unless the story after the choice does.
     const next = blocks[section.next];
     if (next?.kind === "label" && after.label !== next.name) content = [...content, linesBlock([`[jump ${next.name}]`])];
-    else if (labelTitleOf(next) && blocks[section.next + 1]?.kind === "label") {
-      const nextName = (blocks[section.next + 1] as Extract<StoryBlock, {kind: "label"}>).name;
-      if (after.label !== nextName) content = [...content, linesBlock([`[jump ${nextName}]`])];
-    }
   }
   const depth = (structure.depth[row] ?? 0) + 1;
   const insertAt = branchEnd(blocks, row);

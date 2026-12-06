@@ -1,4 +1,3 @@
-import {labelTitles} from "@/lib/story/new-label";
 import {useMemo, type ReactNode} from "react";
 import {Columns3, Play} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -256,8 +255,6 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
           picker: {openOnFocus: true, columns: 3, footer: () => parts(t("picker.anchorHint"), defaultHint)},
         };
       case "label": {
-        // A label made from a Chinese or Japanese name shows that name (lib/story/new-label.ts).
-        const titles = doc ? labelTitles(doc.model.blocks) : new Map<string, string>();
         // Labels of other scenes jump there: "label scene=id" (jump/call/choice take the scene beside the label).
         const takesScene = commandSpec(block.name)?.params.some((item) => item.name === "scene") ?? false;
         // Only the labels this line may go to: never into or out of a subroutine, never into a loop (reach.ts).
@@ -266,9 +263,9 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
           const other = choice.sceneId ? scenes.find((item) => item.id === choice.sceneId) : undefined;
           return {
             value: choice.value,
-            label: other ? choice.name : titles.get(choice.name),
+            label: other ? choice.name : undefined,
             detail: other ? other.title : choice.line !== undefined ? `L${choice.line}` : undefined,
-            keywords: `${choice.name} ${titles.get(choice.name) ?? ""} ${other ? `${other.id} ${other.title}` : ""}`,
+            keywords: `${choice.name} ${other ? `${other.id} ${other.title}` : ""}`,
           };
         });
         return {suggestions: list, picker: {openOnFocus: true, footer: () => parts(list.length === 0 && t("picker.noLabels"))}};

@@ -10,9 +10,12 @@ import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
 import {
   actionMatrix, actionPreset, actionPresets, approach, approachSettle, channelValue, expandAction, restPose, returnTrack, sampleAction,
-  sampleTween, showFadeRate, sizeUnit, slideOffset, slideRate, slotFraction, trackDuration, type ActorPose,
+  sampleTween, showFadeRate, sizeUnit, slideOffset, trackDuration, type ActorPose,
 } from "@/lib/motion/actions";
 import {ease} from "@/lib/motion/easing";
+import type {StagePosition} from "@/lib/story/staging";
+import {storyArrangeEase, storyArrangeSeconds, storyStageMoveX, storyStagePositionX} from "@/lib/story/sdk/story-stage-placement.js";
+import {PositionStrip} from "@/workspaces/story/staging-ui";
 import {actLine, moveLine, showLine, type ActTarget} from "@/lib/motion/story-lines";
 import {useImageSize} from "@/lib/motion/client";
 import {expressionPath, findCharacter} from "@/components/stage/StageView";
@@ -29,12 +32,16 @@ import {stageScale, stageY} from "@/lib/cast/stage-size";
 // engine's own key expansion and easing, plus [move] and [show]/[hide],
 // each producing the Story line that does the same.
 
-type Slot = "left" | "center" | "right";
-
 interface CharacterChoice {
   alias: string | undefined;
   expression: string | undefined;
-  slot: Slot;
+  slot: StagePosition;
+}
+
+/** Where a named position puts the character's anchor, as the Player does (the SDK's storyStagePositionX). */
+function positionX(position: StagePosition, width: number, doc: CharacterInfo["doc"] | undefined): number {
+  const anchor = typeof doc?.stage?.anchor === "number" ? doc.stage.anchor : undefined;
+  return storyStagePositionX(position, width, anchor === undefined ? {} : {anchor});
 }
 
 function useCharacterChoice(): [CharacterChoice, (patch: Partial<CharacterChoice>) => void, CharacterInfo | undefined] {
@@ -75,7 +82,8 @@ function CharacterControls({choice, update, character}: {choice: CharacterChoice
         />
       </ControlRow>
       <ControlRow label={t("actions.position")}>
-        <Segmented value={choice.slot} options={(["left", "center", "right"] as const).map((slot) => ({value: slot, label: t(`position.${slot}`)}))} onChange={(slot) => update({slot})} />
+        <PositionStrip value={choice.slot} allowAuto={false} character={choice.alias} expression={choice.expression}
+          onChange={(slot) => slot && update({slot: slot as StagePosition})} />
       </ControlRow>
     </>
   );
@@ -177,10 +185,10 @@ function ActTab() {
                 style={{width: resolution.width, height: resolution.height, transformOrigin: "0 0", transform: `matrix(${bgMatrix.join(",")})`}} />
             )}
             {target === "character" && (
-              <Sprite src={spritePath} doc={character?.doc} x={resolution.width * slotFraction[choice.slot]} pose={pose} height={resolution.height} />
+              <Sprite src={spritePath} doc={character?.doc} x={positionX(choice.slot, resolution.width, character?.doc)} pose={pose} height={resolution.height} />
             )}
             {target === "bg" && (
-              <Sprite src={spritePath} doc={character?.doc} x={resolution.width * slotFraction[choice.slot]} pose={restPose} height={resolution.height} />
+              <Sprite src={spritePath} doc={character?.doc} x={positionX(choice.slot, resolution.width, character?.doc)} pose={restPose} height={resolution.height} />
             )}
             {imageMatrix && imagePath && imageSize && (
               <img src={fileUrl(imagePath)} alt="" draggable={false} className="absolute max-w-none"
@@ -292,7 +300,7 @@ function MoveTab() {
   const root = useProject((state) => state.root) ?? "";
   const [choice, update, character] = useCharacterChoice();
   const [bg, setBg, bgOptions] = useBackground();
-  const [to, setTo] = React.useState<Slot>("right");
+  const [to, setTo] = React.useState<StagePosition>("right");
   const [x, setX] = React.useState<number | undefined>();
   const [y, setY] = React.useState<number | undefined>();
   const [scale, setScale] = React.useState<number | undefined>();
@@ -301,14 +309,16 @@ function MoveTab() {
   const [easeName, setEase] = React.useState("outCubic");
   const [wait, setWait] = React.useState(false);
   const tweened = x !== undefined || y !== undefined || scale !== undefined || rotate !== undefined;
-  const span = Math.max(to !== choice.slot ? approachSettle(slideRate) : 0, tweened ? durationMs / 1000 : 0) + 0.4;
+  const moves = to !== choice.slot;
+  const span = (moves || tweened ? durationMs / 1000 : 0) + 0.4;
   const clock = useClock(span, {autoplay: true});
   const restart = clock.restart;
   React.useEffect(() => restart(), [to, x, y, scale, rotate, durationMs, easeName, choice.slot, restart]);
   const elapsed = clock.elapsed;
-  const fromX = resolution.width * slotFraction[choice.slot];
-  const toX = resolution.width * slotFraction[to];
-  const slotX = approach(fromX, toX, slideRate, elapsed);
+  // A move to a position eases over the [move]'s duration, as the Player's StartMove (the SDK's storyStageMoveX).
+  const fromX = positionX(choice.slot, resolution.width, character?.doc);
+  const toX = positionX(to, resolution.width, character?.doc);
+  const slotX = storyStageMoveX(fromX, toX, elapsed, durationMs / 1000, easeName);
   const offX = x === undefined ? 0 : sampleTween(0, x, durationMs, easeName, elapsed);
   // A move starts from the character's own stage size and offset.
   const baseScale = stageScale(character?.doc);
@@ -318,7 +328,7 @@ function MoveTab() {
   const rot = rotate === undefined ? 0 : sampleTween(0, rotate, durationMs, easeName, elapsed);
   const bgPath = bgOptions.find((item) => item.value === bg)?.path;
   const spritePath = expressionPath(root, character, choice.expression);
-  const line = moveLine(choice.alias ?? "alias", {position: to !== choice.slot ? to : undefined, x, y, scale, rotate, durationMs, ease: easeName, wait});
+  const line = moveLine(choice.alias ?? "alias", {position: moves ? to : undefined, x, y, scale, rotate, durationMs, ease: easeName, wait});
 
   return (
     <>
@@ -330,15 +340,9 @@ function MoveTab() {
             <Sprite src={spritePath} doc={character?.doc} x={slotX + offX} offsetY={offY} scale={sc} rotate={rot} pose={restPose} height={resolution.height} />
           </StageFrame>
           <PreviewTransport clock={clock} duration={span} />
-          <div className="grid grid-cols-2 gap-2">
-            <div className="well rounded-md px-3 py-2">
-              <p className="mb-1 text-xs text-faint-foreground">{t("actions.move.slotCurve")}</p>
-              <CurvePlot fn={(time) => approach(0, 1, slideRate, time)} from={0} to={span} playhead={Math.min(elapsed, span)} className="h-12 w-full" />
-            </div>
-            <div className="well rounded-md px-3 py-2">
-              <p className="mb-1 text-xs text-faint-foreground">{t("actions.move.tweenCurve", {ease: easeName})}</p>
-              <CurvePlot fn={(time) => ease(easeName, time)} playhead={Math.min(1, elapsed / Math.max(0.001, durationMs / 1000))} className="h-12 w-full" />
-            </div>
+          <div className="well rounded-md px-3 py-2">
+            <p className="mb-1 text-xs text-faint-foreground">{t("actions.move.tweenCurve", {ease: easeName})}</p>
+            <CurvePlot fn={(time) => ease(easeName, time)} playhead={Math.min(1, elapsed / Math.max(0.001, durationMs / 1000))} className="h-12 w-full" />
           </div>
           <StoryLine line={line} />
         </div>
@@ -354,7 +358,8 @@ function MoveTab() {
           </Section>
           <Section title={t("actions.move.to")}>
             <ControlRow label={t("actions.position")}>
-              <Segmented value={to} options={(["left", "center", "right"] as const).map((slot) => ({value: slot, label: t(`position.${slot}`)}))} onChange={(slot) => setTo(slot)} />
+              <PositionStrip value={to} allowAuto={false} character={choice.alias} expression={choice.expression}
+                onChange={(slot) => slot && setTo(slot as StagePosition)} />
             </ControlRow>
             <p className="text-xs leading-snug text-faint-foreground">{t("actions.move.slotHint")}</p>
           </Section>
@@ -387,9 +392,10 @@ function ShowTab() {
   const restart = clock.restart;
   React.useEffect(() => restart(), [mode, transition, choice.slot, restart]);
   const elapsed = clock.elapsed;
-  const slotX = resolution.width * slotFraction[choice.slot];
+  const slotX = positionX(choice.slot, resolution.width, character?.doc);
   const alpha = !transition ? (mode === "show" ? 1 : elapsed > 0.05 ? 0 : 1) : mode === "show" ? approach(0, 1, showFadeRate, elapsed) : approach(1, 0, showFadeRate, elapsed);
-  const x = mode === "show" && transition ? approach(slotX + slideOffset, slotX, slideRate, elapsed) : slotX;
+  // A newcomer slides in from 40 px to the right over 0.3 s (the Player's Show: StartMove, outCubic).
+  const x = mode === "show" && transition ? storyStageMoveX(slotX + slideOffset, slotX, elapsed, storyArrangeSeconds, storyArrangeEase) : slotX;
   const bgPath = bgOptions.find((item) => item.value === bg)?.path;
   const spritePath = expressionPath(root, character, choice.expression);
   const line = mode === "show"

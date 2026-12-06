@@ -27,7 +27,9 @@ export type StoryMacroParameterType = {
 export declare function storyMacroTypeName(type: StoryMacroParameterType): string;
 /** Reads `text`, `se`, `happy|sad|angry`...; undefined for anything else. */
 export declare function parseStoryMacroType(written: string): StoryMacroParameterType | undefined;
-/** A value an author would write for the type, for hints. */
+/** What a hint writes for a value of the type: a word of the language
+ * (a position, a transition, one of the choices, a number, true), or `…`
+ * where only the author knows the value (text, a character, a file). */
 export declare function storyMacroTypeExample(type: StoryMacroParameterType): string;
 /**
  * What the compiler knows about the project, to check characters and asset

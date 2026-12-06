@@ -4,6 +4,7 @@ import {readParam, writeParam} from "@/lib/story/edit";
 import type {CommandBlock, StoryArg, StoryBlock} from "@/lib/story/model";
 import {serializeStory, withChanges} from "@/lib/story/parse";
 import {storyFacts} from "@/lib/story/analyze";
+import {positionName} from "@/lib/story/staging";
 import type {CharacterInfo} from "@/lib/project/types";
 
 // Where characters and their expressions appear in Story: who speaks which
@@ -32,7 +33,6 @@ export interface CharacterUsage {
   scenes: Map<string, number>;
 }
 
-const positionWords = new Set(["left", "center", "centre", "right", "1", "2", "3"]);
 const characterCommands = new Set(commandSpecs
   .filter((spec) => spec.params.some((param) => param.kind.type === "character"))
   .map((spec) => spec.name));
@@ -59,7 +59,7 @@ export function speakerIndex(characters: readonly CharacterInfo[]): Map<string, 
 }
 
 function dialogueExpression(options: readonly StoryArg[] | null): string | undefined {
-  const value = options?.find((arg) => !arg.name && !positionWords.has(arg.raw.toLowerCase()) && !arg.raw.includes("="))?.raw;
+  const value = options?.find((arg) => !arg.name && positionName(arg.raw) === undefined && !arg.raw.includes("="))?.raw;
   return value ? decodeValue(value) : undefined;
 }
 
@@ -147,7 +147,7 @@ function renameOptions(options: StoryArg[] | null, rename: Rename & {kind: "expr
   if (!options) return options;
   let changed = false;
   const next = options.map((arg) => {
-    if (!arg.name && !positionWords.has(arg.raw.toLowerCase()) && decodeValue(arg.raw) === rename.from) {
+    if (!arg.name && positionName(arg.raw) === undefined && decodeValue(arg.raw) === rename.from) {
       changed = true;
       return {...arg, raw: encodeValue(rename.to)};
     }

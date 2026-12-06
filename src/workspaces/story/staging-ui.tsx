@@ -24,7 +24,7 @@ import {importRuleImage} from "./rule-import";
 
 /** A position's words: 最左 / Far left. */
 export function positionLabel(t: Translate<StoryKey>, position: string): string {
-  return valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase());
+  return valueLabel(t, position.toLowerCase());
 }
 
 /** A small strip of the stage with the position marked: nine ticks, the one in use tall. */
@@ -34,7 +34,7 @@ export function PositionGlyph9({value, className}: {value: string | undefined; c
     <span className={cn("inline-flex h-3 items-end gap-[1.5px]", className)} aria-hidden>
       {stagePositionNames.map((position, index) => {
         const offstage = position.startsWith("offstage");
-        const on = lower === position || (lower === "centre" && position === "center");
+        const on = lower === position;
         return (
           <span
             key={position}
@@ -62,7 +62,7 @@ export function PositionStrip({value, onChange, character, expression, allowAuto
   allowAuto?: boolean;
 }) {
   const t = useT(story);
-  const current = value?.toLowerCase() === "centre" ? "center" : value?.toLowerCase();
+  const current = value?.toLowerCase();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const move = (event: KeyboardEvent, at: number) => {
     const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;

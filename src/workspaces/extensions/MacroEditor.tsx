@@ -15,6 +15,7 @@ import {
   type MacroDefinition, type MacroParam, type ProjectStory,
 } from "@/lib/extensions/stories";
 import {Picker} from "@/components/studio/fields";
+import {parseStoryMacroType, storyMacroParameterTypes, storyMacroTypeName, type StoryMacroParameterType} from "@/lib/story/sdk/story-macro-types.js";
 import {Pill} from "@/components/studio/primitives";
 import {openExternally} from "@/components/studio/open-external";
 import {CodeEditor} from "@/components/studio/code-editor";
@@ -149,11 +150,21 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
       <Block title={t("macro.params")} description={t("macro.params.hint")}>
         <div className="space-y-1">
           {macro.params.map((param, index) => (
-            <div key={index} className="group/param grid grid-cols-[minmax(0,1fr)_6rem_minmax(0,1.2fr)_4.75rem] items-center gap-1.5">
+            <div key={index} className="group/param grid grid-cols-[minmax(0,1fr)_7rem_6rem_minmax(0,1.2fr)_4.75rem] items-center gap-1.5">
               <CellInput mono value={param.name} invalid={paramProblems.has(index)} onCommit={(name) => writeParams(macro.params.map((item, at) => (at === index ? {...item, name: name.trim()} : item)))} />
+              <ParamTypePicker type={param.type} onChange={(type) => writeParams(macro.params.map((item, at) => {
+                if (at !== index) return item;
+                const {type: _old, ...rest} = item;
+                return type === undefined ? rest : {...rest, type};
+              }))} />
               <button
                 type="button"
-                onClick={() => writeParams(macro.params.map((item, at) => (at === index ? (item.defaultRaw === undefined ? {...item, defaultRaw: "\"\""} : {name: item.name}) : item)))}
+                onClick={() => writeParams(macro.params.map((item, at) => {
+                  if (at !== index) return item;
+                  if (item.defaultRaw === undefined) return {...item, defaultRaw: "\"\""};
+                  const {defaultRaw: _default, ...required} = item;
+                  return required;
+                }))}
                 className={cn("h-6 rounded-full border px-2 text-sm transition-colors", param.defaultRaw === undefined ? "border-blue/40 bg-blue/12 text-blue" : "border-white/[0.08] text-muted-foreground hover:text-foreground")}
               >
                 {param.defaultRaw === undefined ? t("macro.required") : t("macro.optional")}
@@ -176,7 +187,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
                 }} />
                 <MiniButton icon={Trash2} tone="danger" label={t("macro.removeParam")} onClick={() => writeParams(macro.params.filter((_, at) => at !== index))} />
               </span>
-              {paramProblems.has(index) && <div className="col-span-4"><IssueLine level="error">{paramProblems.get(index)}</IssueLine></div>}
+              {paramProblems.has(index) && <div className="col-span-5"><IssueLine level="error">{paramProblems.get(index)}</IssueLine></div>}
             </div>
           ))}
           <TextButton icon={Plus} onClick={() => {
@@ -233,5 +244,24 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
         </Block>
       )}
     </div>
+  );
+}
+
+/** What a parameter takes, from the SDK's types (none: any text); a choice list `a|b` keeps its values. */
+function ParamTypePicker({type, onChange}: {type: StoryMacroParameterType | undefined; onChange(type: StoryMacroParameterType | undefined): void}) {
+  const t = useT(messages);
+  const written = type === undefined ? "text" : storyMacroTypeName(type);
+  const names: readonly string[] = storyMacroParameterTypes;
+  const options = names.map((name) => ({value: name, label: t(`macro.ptype.${name}` as "macro.ptype.text")}));
+  if (type?.kind === "choice") options.push({value: written, label: t("macro.ptype.choice")});
+  return (
+    <Picker
+      value={written}
+      options={options}
+      onCommit={(value) => {
+        if (value === undefined || value === written) return;
+        onChange(value === "text" ? undefined : parseStoryMacroType(value));
+      }}
+    />
   );
 }

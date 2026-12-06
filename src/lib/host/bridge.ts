@@ -722,5 +722,4 @@ export const app = {
   detectProject: (path: string) => call<{root: string; manifest: string; kind: string} | null>("project.detect", {path}),
   storySchema: (projectRoot?: string) => call<{completions: unknown; schema: unknown; actorActions: string[] | null} | null>("sdk.storySchema", {projectRoot}),
   /** What the project's SDK does with Story the block editor must agree with (asked once per SDK). */
-  storyCapabilities: (projectRoot?: string) => call<{adjacentChoices: "separate" | "merge" | "unknown"}>("sdk.storyCapabilities", {projectRoot}),
 };

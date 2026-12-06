@@ -10,8 +10,6 @@ export interface RecentProject {
   name: string;
   opened: number;
   pinned?: boolean;
-  /** 2: opened by a Studio that asks about trust (lib/project/trust.ts never migrates such an entry). */
-  v?: number;
 }
 
 export const maxRecent = 12;
@@ -31,7 +29,7 @@ export function orderRecent(list: readonly RecentProject[]): RecentProject[] {
 /** The list after opening `root` now: it moves to the top of the unpinned ones (or keeps its pin). */
 export function withOpened(list: readonly RecentProject[], root: string, name: string, now = Date.now()): RecentProject[] {
   const existing = list.find((item) => item.root === root);
-  const entry: RecentProject = {root, name, opened: now, v: 2, ...(existing?.pinned ? {pinned: true} : {})};
+  const entry: RecentProject = {root, name, opened: now, ...(existing?.pinned ? {pinned: true} : {})};
   return orderRecent([entry, ...list.filter((item) => item.root !== root)]);
 }
 

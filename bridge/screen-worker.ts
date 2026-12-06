@@ -1,14 +1,12 @@
 import {isMainThread, parentPort} from "node:worker_threads";
-import {compileScreen, screenContract, type CompileParams, type LocatedCli} from "./screen-compile.ts";
+import {screenContract, type LocatedCli} from "./screen-compile.ts";
 
-// The worker behind screen-workers.ts: a screen's own code (and the type
-// check) runs here, off the bridge's thread, so a screen that loops forever
-// holds up only this worker, which the bridge then ends. It keeps the loaded
-// toolchains (TypeScript, the SDK) between jobs.
+// The worker behind screen-workers.ts: the project's Authoring SDK is loaded
+// here, off the bridge's thread, to read the screen contract; a load that
+// hangs holds up only this worker, which the bridge then ends. It keeps the
+// loaded SDKs between jobs.
 
-export type ScreenJob =
-  | {id: number; kind: "compile"; params: CompileParams; located: LocatedCli}
-  | {id: number; kind: "contract"; params: {projectRoot: string}; located: LocatedCli};
+export type ScreenJob = {id: number; kind: "contract"; params: {projectRoot: string}; located: LocatedCli};
 
 export type ScreenReply =
   | {id: number; result: unknown}
@@ -18,7 +16,7 @@ if (!isMainThread && parentPort) {
   const port = parentPort;
   port.on("message", async (job: ScreenJob) => {
     try {
-      const result = job.kind === "compile" ? await compileScreen(job.params, job.located) : await screenContract(job.params, job.located);
+      const result = await screenContract(job.params, job.located);
       // As the RPC answer would carry it: plain JSON (an SDK value may hold functions or Sets).
       port.postMessage({id: job.id, result: JSON.parse(JSON.stringify(result ?? null)) as unknown} satisfies ScreenReply);
     } catch (error) {

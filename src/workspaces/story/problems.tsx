@@ -6,7 +6,6 @@ import {cn} from "@/lib/utils";
 import {t as translate, useT, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
-import {legacyStaging} from "@/lib/story/staging";
 import {transitionLabel} from "./staging-ui";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {decodeValue} from "@/lib/story/args";
@@ -15,7 +14,7 @@ import type {StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {hintLine, missingAssetCategory, missingMacroValue, stagingFix, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
-import {commitLines, declareVariable, doc, migrateLine, removeBlock, setParam, startEdit, useEditor} from "./controller";
+import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 
 /** The Story editor's words outside a component (a fix's label). */
 const storyT: Translate<StoryKey> = (key, values) => translate(story, key, values);
@@ -213,16 +212,13 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
       ),
     }];
   }
-  // A line in an older staging spelling (transition=false, vague=, a bare rule=, intro=): brought up to date, nothing else changed.
-  if (block.kind === "command" && legacyStaging(block.name, block.args).length > 0) {
-    return [{label: translate(story, "legacy.fix"), run: () => void migrateLine(index)}];
-  }
-  // A position or transition spelled as another engine writes it: that word only, in the author's words.
-  const staging = block.kind === "command" ? stagingFix(diagnostic) : null;
-  if (staging && block.kind === "command") {
-    const param = staging.argument === "position" ? "position" : block.name === "transition" || block.name === "transition.default" ? "style" : "transition";
+  // A position or transition spelled as another engine writes it: the engine's corrected line (the rest as
+  // written), named in the author's words.
+  const staging = block.kind === "command" && block.lines.length === 1 ? stagingFix(diagnostic) : null;
+  const stagingLine = staging ? hintLine(diagnostic, block.lines[0]!) : null;
+  if (staging && stagingLine !== null) {
     const shown = staging.argument === "position" ? valueLabel(storyT, staging.to) : transitionLabel(storyT, staging.to);
-    return [{label: translate(common, "diag.replaceWith", {name: shown}), run: () => void setParam(index, param, staging.to)}];
+    return [{label: translate(common, "diag.replaceWith", {name: shown}), run: () => void commitLines(index, stagingLine.split("\n"))}];
   }
   // A custom command's call without a value it needs: that field's picker on the row.
   const missing = missingMacroValue(diagnostic);

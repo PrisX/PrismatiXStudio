@@ -6,7 +6,6 @@ import {t} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {getPref, loadPrefs} from "@/lib/prefs";
-import {migrateTrust} from "@/lib/project/trust";
 import {openPaths} from "@/lib/project/open-path";
 import {basename, lastProject, useProject} from "@/lib/project/store";
 
@@ -30,8 +29,6 @@ export async function launch(workspaceIds: readonly string[]): Promise<void> {
   if (workspace && workspaceIds.includes(workspace)) useNav.getState().go(workspace as WorkspaceId);
   // A slow start drew the window before the preferences were read: the last project is known only once they are.
   await loadPrefs();
-  // Projects the author ran before trust existed stay trusted (once, lib/project/trust.ts).
-  await migrateTrust();
   if (useProject.getState().root) return;
   if (!requested && desktop.launched.length > 0) {
     await openPaths(desktop.launched);

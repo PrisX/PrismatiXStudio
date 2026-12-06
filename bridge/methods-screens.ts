@@ -8,22 +8,23 @@
 // screens.contract    {projectRoot}               -> Player data paths, lookup names, actions
 //
 // A TSX screen is compiled by the engine's permission-limited path:
-// `prismatix ui compile <file> --json` through the warm CLI worker
-// (methods.ts execCli: the CLI's runCommand), which evaluates the screen in a
-// child Node process under the permission model, so a screen cannot touch
-// files, start programs or load addons. Its report is mapped onto the
-// Studio's compile result (screen-cli.ts). A screen that never finishes is
-// stopped after a time limit and reported as a diagnostic. The type check
-// (`check`) reads the program without running it and stays in a screen
-// worker (screen-compile.ts), as does a canonical .pxui file (no code) and a
-// CLI older than `ui compile`. The trust gate stays in front of all of it.
+// `prismatix ui compile <file> --json --no-typecheck` through the warm CLI
+// worker (methods.ts execCli: the CLI's runCommand), which evaluates the
+// screen in a child Node process under the permission model, so a screen
+// cannot touch files, start programs or load addons. Its report is mapped
+// onto the Studio's compile result (screen-cli.ts). A screen that never
+// finishes is stopped after a time limit and reported as a diagnostic. The
+// type check (`check`, on request) is the same command with
+// `--typecheck-only`: TypeScript reads the program and nothing runs. A
+// canonical .pxui file holds no code: it is read as JSON. The trust gate
+// stays in front of all of it.
 
-import {stat} from "node:fs/promises";
+import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 import {execCli, methods as core, type BridgeContext} from "./methods.ts";
 import {assertProjectCodeAllowed} from "./trust.ts";
 import type {LocatedCli, ScreenDiagnostic} from "./screen-compile.ts";
-import {compileScreenInWorker, screenContractInWorker, screenLimits, ScreenTimeoutError} from "./screen-workers.ts";
+import {screenContractInWorker, screenLimits} from "./screen-workers.ts";
 import {readUiCompileReport, screenFromUiReport} from "./screen-cli.ts";
 
 export type {ScreenDiagnostic};
@@ -51,9 +52,6 @@ async function located(projectRoot: string, context: BridgeContext): Promise<Loc
   const found = await locatedFull(projectRoot, context);
   return {cli: found.cli, source: found.source};
 }
-
-/** CLIs that have no `ui compile` (older than the engine's editor command): their screens compile in a screen worker. */
-const withoutUiCompile = new Set<string>();
 
 function timedOut(params: CompileParams, seconds: number, started: number) {
   const file = path.normalize(String(params.path));
@@ -89,7 +87,7 @@ async function stampOf(files: readonly string[]): Promise<string | null> {
   return parts.join("|");
 }
 
-/** `prismatix ui compile` through the warm CLI worker, or its cached answer; null when this CLI has no such command. */
+/** `prismatix ui compile` through the warm CLI worker, or its cached answer. */
 async function compileWithCli(params: CompileParams, found: Located & {cli: string}, started: number) {
   const root = path.resolve(String(params.projectRoot));
   const file = path.resolve(String(params.path));
@@ -115,17 +113,18 @@ async function compileWithCli(params: CompileParams, found: Located & {cli: stri
   return result;
 }
 
-async function compileFresh(params: CompileParams, found: Located & {cli: string}, started: number, root: string, file: string) {
-  const args = ["ui", "compile", file, "--project", root, ...(params.kind ? ["--kind", params.kind] : []), "--json"];
-  const run = await execCli({cli: found.cli, sdk: found.sdk ?? null, delegate: found.delegate}, args, root, screenLimits.timeoutMs);
-  if (run.code === null) return timedOut(params, Math.round(screenLimits.timeoutMs / 1000), started);
+/**
+ * One `prismatix ui compile`: `--no-typecheck` to draw the screen (running
+ * it), `--typecheck-only` for the type check on request (nothing runs).
+ */
+async function compileFresh(params: CompileParams, found: Located & {cli: string}, started: number, root: string, file: string, mode: "run" | "typecheck" = "run") {
+  const args = ["ui", "compile", file, "--project", root, ...(params.kind ? ["--kind", params.kind] : []),
+    mode === "run" ? "--no-typecheck" : "--typecheck-only", "--json"];
+  const limit = mode === "run" ? screenLimits.timeoutMs : screenLimits.checkTimeoutMs;
+  const run = await execCli({cli: found.cli, sdk: found.sdk ?? null, delegate: found.delegate}, args, root, limit);
+  if (run.code === null) return timedOut(params, Math.round(limit / 1000), started);
   const report = readUiCompileReport(run.stdout);
   if (!report) {
-    // An older CLI: an unknown command (or no output at all) is not a screen problem.
-    if (/Unknown command: ui\b|PXCLI0001/u.test(`${run.stdout}\n${run.stderr}`) || `${run.stdout}${run.stderr}`.trim() === "") {
-      withoutUiCompile.add(found.cli);
-      return null;
-    }
     const message = `${run.stderr}\n${run.stdout}`.trim().split(/\r?\n/u).slice(-3).join("\n");
     return {path: file.replaceAll("\\", "/"), document: null, sources: {},
       diagnostics: [{severity: "error" as const, code: "PXCLI1700", message: "UI compile failed", details: message,
@@ -135,26 +134,31 @@ async function compileFresh(params: CompileParams, found: Located & {cli: string
     toolchain: {source: found.source ?? "engine", sdk: (found.sdk ?? "").replaceAll("\\", "/"), version: null, typescript: "cli"}};
 }
 
+/** A canonical .pxui (or .pxuicomponent) file: already the document, no code to run. */
+async function canonical(params: CompileParams, started: number) {
+  const file = path.normalize(String(params.path));
+  const where = path.relative(String(params.projectRoot), file).replaceAll("\\", "/");
+  try {
+    const document = JSON.parse(await readFile(file, "utf8")) as unknown;
+    return {path: file.replaceAll("\\", "/"), document, sources: {}, diagnostics: [] as ScreenDiagnostic[], elapsedMs: Date.now() - started};
+  } catch (error) {
+    return {path: file.replaceAll("\\", "/"), document: null, sources: {}, elapsedMs: Date.now() - started,
+      diagnostics: [{severity: "error", code: "PXSTUDIOUI1001", message: "The UI document is not valid JSON", details: String(error), path: where}] as ScreenDiagnostic[]};
+  }
+}
+
 async function compile(params: CompileParams, context: BridgeContext) {
   const started = Date.now();
   const found = await locatedFull(params.projectRoot, context);
-  try {
-    if (/\.(?:tsx|jsx)$/iu.test(String(params.path)) && !withoutUiCompile.has(found.cli)) {
-      const compiled = await compileWithCli(params, found, started);
-      if (compiled) {
-        // The type check reads the program without running it (a screen worker; on request only).
-        if (params.check) {
-          const checked = await compileScreenInWorker({...params, evaluate: false}, {cli: found.cli, source: found.source});
-          compiled.diagnostics.unshift(...(checked as {diagnostics: ScreenDiagnostic[]}).diagnostics);
-        }
-        return compiled;
-      }
-    }
-    return await compileScreenInWorker(params, {cli: found.cli, source: found.source});
-  } catch (error) {
-    if (!(error instanceof ScreenTimeoutError)) throw error;
-    return timedOut(params, Math.round((params.check ? screenLimits.checkTimeoutMs : screenLimits.timeoutMs) / 1000), started);
+  if (!/\.(?:tsx|jsx)$/iu.test(String(params.path))) return canonical(params, started);
+  const compiled = await compileWithCli(params, found, started);
+  if (params.check) {
+    // TypeScript's check of the same file, nothing run (on request only).
+    const checked = await compileFresh(params, found, started, path.resolve(String(params.projectRoot)), path.resolve(String(params.path)), "typecheck");
+    const seen = new Set(compiled.diagnostics.map((item) => `${item.code}|${item.line ?? ""}|${item.column ?? ""}|${item.message}`));
+    compiled.diagnostics.unshift(...checked.diagnostics.filter((item) => !seen.has(`${item.code}|${item.line ?? ""}|${item.column ?? ""}|${item.message}`)));
   }
+  return compiled;
 }
 
 export const methods: Record<string, Handler> = {

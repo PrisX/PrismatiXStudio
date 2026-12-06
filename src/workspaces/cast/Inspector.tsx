@@ -1,4 +1,6 @@
 import {useMemo} from "react";
+import {PositionStrip} from "@/workspaces/story/staging-ui";
+import type {StagePosition} from "@/lib/story/staging";
 import {
   AlertTriangle, Copy, FolderSearch, Layers, PenLine, Star, Trash2, TriangleAlert, Users,
 } from "lucide-react";
@@ -12,7 +14,7 @@ import {useStoryAssetNames} from "@/lib/project/assets";
 import type {CharacterDocument, CharacterInfo} from "@/lib/project/types";
 import {Button} from "@/components/ui/button";
 import {Field, NumberInput, Picker, TextInput} from "@/components/studio/fields";
-import {IconButton, Panel, Pill, Section, Segmented} from "@/components/studio/primitives";
+import {IconButton, Panel, Pill, Section} from "@/components/studio/primitives";
 import {OpenExternalButton} from "@/components/studio/open-external";
 import {
   defaultIndex, isIdentifier, isPortrait, lookupKeys, sharedImages, updateExpression, type CastIssue,
@@ -70,18 +72,16 @@ export function Inspector({info, handle, usage, portraits, issues, stories, othe
           doc={doc}
           expression={doc.expressions[shown]}
           portraits={portraits}
-          slot={ui.stageSlot}
+          position={ui.stagePosition}
           background={background}
           line={t("stage.sampleLine")}
           className="aspect-video w-full rounded-md bg-[linear-gradient(160deg,#2a2d36_0%,#1b1d24_55%,#121318_100%)]"
         />
+        <div className="mt-2">
+          <PositionStrip value={ui.stagePosition} allowAuto={false} character={doc.aliases[0]} expression={doc.expressions[shown]?.name}
+            onChange={(value) => value && ui.set({stagePosition: value as StagePosition})} />
+        </div>
         <div className="mt-2 flex items-center gap-1.5">
-          <Segmented
-            size="xs"
-            value={String(ui.stageSlot) as "1" | "2" | "3"}
-            onChange={(value) => ui.set({stageSlot: Number(value) as 1 | 2 | 3})}
-            options={[{value: "1", label: t("stage.left")}, {value: "2", label: t("stage.center")}, {value: "3", label: t("stage.right")}]}
-          />
           <Picker
             className="h-6 flex-1"
             value={background || undefined}

@@ -7,30 +7,6 @@ import {storySyntaxRevision, storySyntaxSdkVersion} from "./sdk/story-syntax.js"
 
 export const bundledStorySyntax = {version: storySyntaxSdkVersion, revision: storySyntaxRevision} as const;
 
-/**
- * What the project's engine does with two `[choice]` blocks in a row, as the
- * bridge found by compiling two of them and counting the menus
- * (bridge/story-capabilities.ts): null until it has answered.
- */
-let probedAdjacentChoices: "separate" | "merge" | null = null;
-
-/** The engine's answer (store.open asks once per project; "unknown" keeps the revision's rule). */
-export function setAdjacentChoicesProbe(answer: "separate" | "merge" | "unknown" | null) {
-  probedAdjacentChoices = answer === "separate" || answer === "merge" ? answer : null;
-}
-
-/**
- * Whether the engine reads two `[choice]` blocks with nothing but blank
- * lines, comments or `[id]` lines between them as one menu. While it does,
- * block-mode edits never make two choices meet that way. The project's
- * engine says which (its compile of two such blocks); before it has
- * answered, Story syntax revision 4 and before are taken to merge them.
- */
-export function adjacentChoicesMerge(revision: number = bundledStorySyntax.revision): boolean {
-  if (probedAdjacentChoices !== null) return probedAdjacentChoices === "merge";
-  return revision <= 4;
-}
-
 export type StorySyntaxSkew = "same" | "compatible" | "material" | "unknown";
 
 function parts(version: string): [number, number, number] | undefined {

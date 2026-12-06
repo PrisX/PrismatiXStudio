@@ -19,8 +19,7 @@ import {useProject, type Diagnostic, type ProjectState} from "./store";
 // The answer is kept in the settings file (`projectTrust`), one entry per
 // trusted project, keyed by the folder's real path and identity on disk, so
 // a different project later placed at the same path is asked about again.
-// A project the Studio created itself is trusted; projects already in the
-// recent list when this version first ran were trusted once (`migrateTrust`).
+// A project the Studio created itself is trusted.
 //
 // Trusting a project that carries its own engine asks a second, smaller
 // question: run it with that engine or with the Studio's. The action that
@@ -243,40 +242,6 @@ export async function trustCreated(processId: string | null, folder: string): Pr
 export async function trustRestored(root: string, identity: ProjectIdentity | null, trust: {engine: ProjectEngine} | null): Promise<boolean> {
   if (!identity || !trust) return false;
   return updateSettings((settings) => withTrusted(settings, entryFor(root, identity, trust.engine))).then(() => true, () => false);
-}
-
-/** Recent entries written by this version are marked: they were opened with the trust question, and are never migrated. */
-export const recentMark = 2;
-
-/**
- * Before this version a project ran its code when it opened. The projects in
- * the recent list then were run by the author already: they are trusted
- * once, as they were (with their own engine when they have one), but only
- * a folder made no later than it was last opened (a folder replaced since is
- * another project), and only entries from before this version. The flag and
- * the entries are written together: if that write fails, nothing is trusted.
- */
-export async function migrateTrust(): Promise<void> {
-  let settings: Settings;
-  try {
-    settings = await app.readSettings();
-  } catch {
-    return;
-  }
-  if (settings.trustMigrated === 1) return;
-  const recent = Array.isArray(settings.recentProjects) ? settings.recentProjects as {root?: unknown; opened?: unknown; v?: unknown}[] : [];
-  const entries: TrustEntry[] = [];
-  for (const item of recent) {
-    if (typeof item?.root !== "string" || typeof item.opened !== "number" || item.v === recentMark) continue;
-    const info = await bridgeProject.trustState(item.root).catch(() => null);
-    if (!info?.identity || info.identity.created > item.opened) continue;
-    entries.push(entryFor(item.root, info.identity, info.ownCli ? "project" : "bundled"));
-  }
-  await updateSettings((current) => {
-    let next: Settings = {...current, trustMigrated: 1};
-    for (const entry of entries.reverse()) next = withTrusted(next, entry);
-    return next;
-  }).catch(() => undefined);
 }
 
 // Blocked actions ------------------------------------------------------------------

@@ -1,9 +1,11 @@
-// A screen is code: screens.compile runs it in a screen worker
-// (bridge/screen-workers.ts), never on the bridge's thread, and a screen that
-// never finishes is stopped after a time limit and reported as a diagnostic.
-// The toolchain is a stand-in written to a temp folder: "TypeScript" passes
-// the text through (the screens are plain CommonJS), the SDK echoes what it is
-// given.
+// A screen is code: screens.compile runs it through `prismatix ui compile`
+// (a process of the CLI's, never the bridge's thread), and a screen that never
+// finishes is stopped after a time limit and reported as a diagnostic. A
+// canonical .pxui file holds no code and is read as it is. The screen
+// contract is read in a screen worker (bridge/screen-workers.ts). The CLI and
+// SDK are stand-ins written to a temp folder: the CLI's `ui compile` runs the
+// screen (plain CommonJS) and prints the report the real one prints; the SDK
+// echoes what it is given.
 // Run: pnpm test
 
 import {trustProject} from "../support/bridge-settings.ts";
@@ -16,23 +18,29 @@ import {stopCliWorkers} from "../../bridge/cli-workers.ts";
 import {methods} from "../../bridge/methods-screens.ts";
 import {screenLimits, screenWorkerAlive, stopScreenWorkers} from "../../bridge/screen-workers.ts";
 
-const typescriptStub = `
-module.exports = {
-  version: "0-stub",
-  transpileModule: (text) => ({outputText: text, diagnostics: []}),
-  flattenDiagnosticMessageText: (message) => String(message),
-  ScriptTarget: {ES2023: 10}, ModuleKind: {CommonJS: 1, ESNext: 99}, ModuleResolutionKind: {Bundler: 100},
-  JsxEmit: {ReactJSX: 4, ReactJSXDev: 5}, Extension: {Dts: ".d.ts"}, DiagnosticCategory: {Error: 1},
-};
+/** `ui compile <file> ... --json`: runs the screen and prints its report, as the real CLI does. */
+const cliStub = String.raw`
+const path = require("node:path");
+const [command, action, file] = process.argv.slice(2);
+if (command !== "ui" || action !== "compile") process.exit(2);
+const relative = path.relative(process.cwd(), file).split(path.sep).join("/");
+const report = {valid: false, path: relative, kind: "scene", typescript: "0-stub", typeChecked: false, evaluated: false,
+  nodes: [], diagnostics: [], dependencies: []};
+try {
+  const screen = require(file).default;
+  Object.assign(report, {valid: true, evaluated: true, document: {format: "stub", element: screen}});
+} catch (error) {
+  report.diagnostics.push({severity: "error", code: "PXCLIJSX1002", message: "JSX UI module could not be evaluated",
+    details: String(error.message), path: relative});
+}
+process.stdout.write(JSON.stringify(report) + "\n");
 `;
 
 const sdkStub = `
 export const authoringSdkVersion = "0-stub";
 export const playerActions = {close: {label: "Close"}, run: () => 1};
 export const playerLookupNames = () => ({names: new Set(["b", "a"]), prefixes: ["x."]});
-export function compileJsxUi(element) {
-  return {valid: true, value: {format: "stub", element}, diagnostics: []};
-}
+export const playerUiDataPaths = () => ["dialogue.text"];
 `;
 
 async function project() {
@@ -42,20 +50,15 @@ async function project() {
   const cli = path.join(modules, "@prismatix", "cli");
   const sdk = path.join(modules, "@prismatix", "authoring-sdk");
   await mkdir(path.join(cli, "dist", "src"), {recursive: true});
-  await writeFile(path.join(cli, "dist", "src", "cli.js"), "");
-  await writeFile(path.join(cli, "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.0.0"}));
-  await mkdir(path.join(modules, "typescript-compiler"), {recursive: true});
-  await writeFile(path.join(modules, "typescript-compiler", "package.json"), JSON.stringify({name: "typescript-compiler", main: "index.js"}));
-  await writeFile(path.join(modules, "typescript-compiler", "index.js"), typescriptStub);
+  await writeFile(path.join(cli, "dist", "src", "cli.js"), cliStub);
+  await writeFile(path.join(cli, "package.json"), JSON.stringify({name: "@prismatix/cli", version: "0.0.0", type: "commonjs"}));
   await mkdir(sdk, {recursive: true});
-  await writeFile(path.join(sdk, "package.json"), JSON.stringify({
-    name: "@prismatix/authoring-sdk", type: "module",
-    exports: {".": "./index.js", "./jsx-runtime": "./jsx.js", "./jsx-dev-runtime": "./jsx.js"},
-  }));
+  await writeFile(path.join(sdk, "package.json"), JSON.stringify({name: "@prismatix/authoring-sdk", type: "module", exports: {".": "./index.js"}}));
   await writeFile(path.join(sdk, "index.js"), sdkStub);
-  await writeFile(path.join(sdk, "jsx.js"), "export const jsx = () => null;\n");
   await mkdir(path.join(root, "Content", "UI"), {recursive: true});
   await writeFile(path.join(root, "prismatix.json"), "{}");
+  // The screens are plain CommonJS (the stand-in CLI requires them).
+  await writeFile(path.join(root, "Content", "UI", "package.json"), JSON.stringify({type: "commonjs"}));
   const screen = async (name: string, text: string) => {
     const file = path.join(root, "Content", "UI", name);
     await writeFile(file, text);
@@ -64,7 +67,7 @@ async function project() {
   return {root, screen};
 }
 
-type Compiled = {document: {format?: string; element?: unknown} | null; diagnostics: {code: string; message: string; path?: string}[]};
+type Compiled = {document: unknown; diagnostics: {code: string; message: string; path?: string}[]};
 const compile = (projectRoot: string, file: string) =>
   (methods["screens.compile"] as (params: object, context: object) => Promise<Compiled>)({projectRoot, path: file}, {emit: () => {}});
 
@@ -75,15 +78,16 @@ afterEach(async () => {
   await stopCliWorkers(200);
 });
 
-test("a screen compiles in the worker, local imports included", async () => {
+test("a screen compiles through the CLI's ui compile, local imports included", async () => {
   const {root, screen} = await project();
   try {
-    await screen("Shared.tsx", `exports.title = "Hello";\n`);
-    const file = await screen("Title.tsx", `const shared = require("./Shared"); exports.default = {title: shared.title};\n`);
+    await screen("Shared.js", `exports.title = "Hello";\n`);
+    const file = await screen("Title.jsx", `const shared = require("./Shared.js"); exports.default = {title: shared.title};\n`);
     const compiled = await compile(root, file);
     assert.deepEqual(compiled.diagnostics, []);
     assert.deepEqual(compiled.document, {format: "stub", element: {title: "Hello"}});
-    assert.equal(screenWorkerAlive(), true);
+    // No screen code ran in a screen worker.
+    assert.equal(screenWorkerAlive(), false);
   } finally {
     await rm(root, {recursive: true, force: true});
   }
@@ -93,10 +97,9 @@ test("a screen that never finishes is stopped and reported, and the bridge keeps
   screenLimits.timeoutMs = 1500;
   const {root, screen} = await project();
   try {
-    const good = await screen("Good.tsx", `exports.default = {ok: true};\n`);
-    // Warm the worker so the limit is spent on the loop, not on loading.
+    const good = await screen("Good.jsx", `exports.default = {ok: true};\n`);
     await compile(root, good);
-    const loop = await screen("Loop.tsx", `for (;;) {}\n`);
+    const loop = await screen("Loop.jsx", `for (;;) {}\n`);
     const started = Date.now();
     let ticks = 0;
     const ticker = setInterval(() => (ticks += 1), 50);
@@ -107,21 +110,26 @@ test("a screen that never finishes is stopped and reported, and the bridge keeps
     assert.equal(compiled.document, null);
     assert.equal(compiled.diagnostics.length, 1);
     assert.equal(compiled.diagnostics[0]!.code, "PXSTUDIOUI1003");
-    assert.equal(compiled.diagnostics[0]!.path, "Content/UI/Loop.tsx");
-    // A fresh worker takes the next compile.
-    assert.deepEqual((await compile(root, good)).document, {format: "stub", element: {ok: true}});
+    assert.equal(compiled.diagnostics[0]!.path, "Content/UI/Loop.jsx");
+    // The next compile runs again.
+    await writeFile(good, `exports.default = {ok: 2};\n`);
+    assert.deepEqual((await compile(root, good)).document, {format: "stub", element: {ok: 2}});
   } finally {
     await rm(root, {recursive: true, force: true});
   }
 });
 
-test("a screen that throws is a diagnostic, as before", async () => {
+test("a screen that throws is a diagnostic; a .pxui file is read as it is", async () => {
   const {root, screen} = await project();
   try {
-    const file = await screen("Broken.tsx", `throw new Error("no title");\n`);
+    const file = await screen("Broken.jsx", `throw new Error("no title");\n`);
     const compiled = await compile(root, file);
     assert.equal(compiled.document, null);
     assert.equal(compiled.diagnostics[0]!.code, "PXCLIJSX1002");
+    const canonical = await screen("Plain.pxui", JSON.stringify({format: "PrismatiXUI", nodes: []}));
+    assert.deepEqual((await compile(root, canonical)).document, {format: "PrismatiXUI", nodes: []});
+    const broken = await screen("Broken.pxui", "{");
+    assert.equal((await compile(root, broken)).diagnostics[0]!.code, "PXSTUDIOUI1001");
   } finally {
     await rm(root, {recursive: true, force: true});
   }
@@ -133,7 +141,9 @@ test("the contract is read in the worker, as plain JSON", async () => {
     const contract = await (methods["screens.contract"] as (params: object, context: object) => Promise<Record<string, unknown>>)({projectRoot: root}, {emit: () => {}});
     assert.deepEqual(contract.lookupNames, ["a", "b"]);
     assert.deepEqual(contract.playerActions, {close: {label: "Close"}});
+    assert.deepEqual(contract.dataPaths, ["dialogue.text"]);
     assert.equal(contract.version, "0-stub");
+    assert.equal(screenWorkerAlive(), true);
   } finally {
     await rm(root, {recursive: true, force: true});
   }

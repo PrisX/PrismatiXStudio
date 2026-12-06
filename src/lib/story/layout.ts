@@ -4,7 +4,6 @@
 // list never selects, which line a scene opens at, and whether a row has
 // settings worth a Details panel.
 
-import {labelTitleOf} from "./new-label.ts";
 import type {StoryBlock} from "./model.ts";
 
 /** compact: one column, everything else an overlay; regular: stage column on the right; wide: the scene list pinned too. */
@@ -156,7 +155,7 @@ export function isTemplateComment(block: StoryBlock | undefined): boolean {
 
 /** A row drawn without being a row: the marker (a gutter mark) and template comments (hidden). */
 export function isPassiveRow(block: StoryBlock | undefined, blocks?: readonly StoryBlock[]): boolean {
-  return isIdsMarker(block, blocks) || isTemplateComment(block) || labelTitleOf(block) !== null;
+  return isIdsMarker(block, blocks) || isTemplateComment(block);
 }
 
 /** The nearest selectable block from `index` in `direction` (then the other way); -1 when none. */

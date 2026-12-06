@@ -3,6 +3,7 @@
 // picker for that kind. No React: node tests run it.
 
 import type {DiagnosticRecord} from "./diagnostic-wording";
+import {storyPositionSuggestion, storyTransitionSuggestion} from "../story/sdk/story-staging.js";
 
 export interface Replacement {
   /** The name written in the line. */
@@ -112,11 +113,18 @@ function commandLines(hint: string): string[] | null {
  */
 export function hintLine(record: DiagnosticRecord, line: string): string | null {
   let hint = typeof record.hint === "string" ? record.hint.trim() : "";
+  // A command line with more after it (`[endchoice] ; done`): the command, then the rest on the next line.
+  const split = record.code === "PXSTORY1012" ? /^A command line holds only the command; put the rest on the next line:\n(\[[^\n]*\])\n([^\n]+)$/u.exec(hint) : null;
+  if (split) {
+    const indent = /^[ \t　]*/u.exec(line)![0];
+    return `${indent}${split[1]}\n${indent}${split[2]}`;
+  }
   if (!hint || hint.includes("\n")) return null;
-  // Staging (b873de50): these hints write the command anew and drop the line's other arguments
-  // (`[bg street transition=none]` for `[bg street duration=1s transition=false]`): stagingFix and the
-  // older-spelling update change only what is wrong instead.
-  if (record.code === "PXSTORY1285" || record.code === "PXSTORY1286" || record.code === "PXSTORY1287" || record.code === "PXSTORY1128") return null;
+  // Staging hints keep the line's other arguments (engine dab90aef). A wipe without its picture names a
+  // made-up one (the row's rule picker asks instead), and so does a hint that sets a value the author did
+  // not write (`softness=0.2`): only a hint that names the style an argument goes with is a fix.
+  if (record.code === "PXSTORY1287") return null;
+  if (record.code === "PXSTORY1286" && !/^(?:rule|color|hold)= goes with /u.test(typeof record.message === "string" ? record.message : "")) return null;
   // An author-defined command's call written in full, every value by name (PXSTORY1195, 1198).
   // A missing value's hint holds a made-up example (`who=yuki`): the row's picker asks for it instead (missingMacroValue).
   if (record.code === "PXSTORY1195" && missingMacroValue(record) !== null) return null;
@@ -130,6 +138,8 @@ export function hintLine(record: DiagnosticRecord, line: string): string | null 
   const loopEnd = record.code === "PXSTORY1290" ? /^Close it with (\[end(?:while|for)\])$/u.exec(hint) : null;
   // The line as meant, then advice in parentheses (quote the text if the arrow is part of it; what else to write).
   hint = hint.replace(/ {2,}\((?:[^()]|\([^()]*\))+\)$/u, "");
+  // An argument this language spells another way (`[bgm op then theme]: the first track plays once, ...`): the line, without why.
+  if (record.code === "PXSTORY1017") hint = hint.replace(/^(\[[^\]]*\]): .+$/u, "$1");
   // An option missing its label: the hint offers both ways; the one that needs no label is the fix.
   const option = /^- .+? -> label, or (- .+?) \(without ->\)/u.exec(hint);
   if (comment && /^\[endchoice\]/u.test(written)) fixed = [comment[1]!, comment[2]!];
@@ -163,7 +173,11 @@ export function missingMacroValue(record: DiagnosticRecord): string | null {
   return record.code === "PXSTORY1195" ? /^\S+ needs (\S+?)(?:;.*)?$/u.exec(message)?.[1] ?? null : null;
 }
 
-/** A staging word to change in place: a position or a transition the engine reads as another (PXSTORY1128, 1285). */
+/**
+ * A position or transition the engine reads as another word (PXSTORY1128,
+ * 1131, 1285): the word it means, for the fix's label. The fix itself is the
+ * engine's corrected line (hintLine), which keeps the rest of the line.
+ */
 export interface StagingFix {
   from: string;
   to: string;
@@ -174,17 +188,16 @@ export interface StagingFix {
 export function stagingFix(record: DiagnosticRecord): StagingFix | null {
   const message = typeof record.message === "string" ? record.message.trim() : "";
   const hint = typeof record.hint === "string" ? record.hint.trim() : "";
-  if (record.code === "PXSTORY1128") {
-    const from = /^Unknown character position: (\S+?)(?:;.*)?$/u.exec(message)?.[1];
-    const to = /^\[(?:show|move)\b.*?\b([a-z-]+)\]$/u.exec(hint)?.[1];
+  if (!/^\[[^\]]*\]$/u.test(hint)) return null;
+  if (record.code === "PXSTORY1128" || record.code === "PXSTORY1131") {
+    const from = /^Unknown character position: (\S+)$/u.exec(message)?.[1];
+    const to = from === undefined ? undefined : storyPositionSuggestion(from);
     return from && to && from !== to ? {from, to, argument: "position"} : null;
   }
   if (record.code === "PXSTORY1285") {
     const from = /^Unknown transition (\S+)$/u.exec(message)?.[1];
-    // true/false are the older on/off: the update rewrites them (staging.ts migrateStaging).
-    if (!from || from === "true" || from === "false") return null;
-    const to = /(?:transition=|\[transition )([a-z-]+)\]$/u.exec(hint)?.[1];
-    return to && to !== from ? {from, to, argument: "transition"} : null;
+    const to = from === undefined ? undefined : storyTransitionSuggestion(from);
+    return from && to && to !== from ? {from, to, argument: "transition"} : null;
   }
   return null;
 }

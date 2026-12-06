@@ -7,26 +7,37 @@ import type {ScreenDiagnostic} from "./screen-compile.ts";
 // files, start programs or load addons), mapped onto the Studio's compile
 // result (lib/screens/client.ts CompiledScreen).
 //
-// What the CLI prints: {valid, path, kind, document, nodes: [{index, id,
-// name, span, identity: {seed, basis}}], diagnostics, dependencies}.
-// Mapped: document; each node's JSX element start as its source; each
-// diagnostic with its span's start as line and column, and the node whose
-// element starts there; each node's own identity seed (the last step of the
-// CLI's seed path). Not in the output (see the report): the document's own
-// authored identity (an id, stableId or key on the root element), which the
-// Studio's conversion keeps; it is left out here, so converting such a
-// screen gives its document a new id.
+// What the CLI prints: {valid, path, kind, typescript, typeChecked,
+// evaluated, document, documentIdentity, nodes: [{index, id, name, span,
+// identity: {seed, basis}}], diagnostics, dependencies}. Mapped: document;
+// each node's JSX element start as its source; each diagnostic with its
+// span's start as line and column, and the node whose element starts there;
+// each node's own identity seed (the last step of the CLI's seed path); and
+// the document's own identity as the root element writes it (an authored
+// UUID kept as the id, an id, stableId or key as the seed it derives from),
+// which the Studio's conversion keeps.
 
 interface Span {
   path?: string;
   start?: {line?: number; column?: number};
 }
 
+export interface UiDocumentIdentity {
+  id?: string;
+  basis?: "uuid" | "id" | "stableId" | "key" | "name";
+  authored?: {id?: string; stableId?: string; key?: string};
+}
+
 export interface UiCompileReport {
   valid?: boolean;
   path?: string;
   kind?: string;
+  /** The TypeScript version that checked it. */
+  typescript?: string;
+  typeChecked?: boolean;
+  evaluated?: boolean;
   document?: unknown;
+  documentIdentity?: UiDocumentIdentity;
   nodes?: {index: number; id?: string; name?: string; span?: Span; identity?: {seed?: string; basis?: string}}[];
   diagnostics?: {severity?: string; code?: string; message?: string; details?: string; hint?: string; path?: string; span?: Span}[];
   dependencies?: string[];
@@ -68,6 +79,19 @@ export function ownSeed(seedPath: string | undefined): string | undefined {
   return last;
 }
 
+/**
+ * The document identity the Studio's conversion writes back: an authored UUID
+ * as the id, else the authored id, stableId or key its id derives from as
+ * the seed (nothing for one derived from the path and name).
+ */
+export function documentIdentityOf(identity: UiDocumentIdentity | undefined): {id?: string; stableId?: string} {
+  if (!identity) return {};
+  if (identity.basis === "uuid" && typeof identity.id === "string") return {id: identity.id.toLowerCase()};
+  const seed = identity.basis === "id" ? identity.authored?.id : identity.basis === "stableId" ? identity.authored?.stableId
+    : identity.basis === "key" ? identity.authored?.key : undefined;
+  return typeof seed === "string" && seed !== "" ? {stableId: seed} : {};
+}
+
 const severityOf = (value: string | undefined): ScreenDiagnostic["severity"] =>
   value === "warning" || value === "information" ? value : "error";
 
@@ -105,7 +129,7 @@ export function screenFromUiReport(report: UiCompileReport, options: {root: stri
   const document = report.valid && report.document !== undefined ? report.document : null;
   return {
     path: options.file.replaceAll("\\", "/"), document, sources, diagnostics,
-    ...(document ? {seeds, documentIdentity: {}} : {}),
+    ...(document ? {seeds, documentIdentity: documentIdentityOf(report.documentIdentity)} : {}),
     dependencies: report.dependencies ?? [], elapsedMs: options.elapsedMs,
   };
 }

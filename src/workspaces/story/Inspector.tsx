@@ -484,7 +484,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   const read = (name: string) => readParam(block, name);
   const hint = commandHint(t, block.name);
   const header = (
-    <Header icon={Icon} tone={cn(tone.soft, tone.text)} title={commandLabel(t, block.name)} subtitle={`[${block.name}] · ${where}`}>
+    <Header icon={Icon} tone={cn(tone.soft, tone.text)} title={commandLabel(t, block.name)} subtitle={<span title={`[${block.name}]`}>{where}</span>}>
       <BlockActions />
     </Header>
   );

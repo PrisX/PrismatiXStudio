@@ -28,7 +28,6 @@ import type {StoryBlock, StoryDocumentModel, StoryLineEnding} from "./model.ts";
 import {parseStoryText, unescapeOptionText} from "./parse.ts";
 import {isGeneratedLabel, parseFlowTarget} from "./analyze.ts";
 import {callTarget, labelHead} from "./scope.ts";
-import {adjacentChoicesMerge} from "./sdk-version.ts";
 
 // Facts per line ------------------------------------------------------------------------------
 
@@ -153,7 +152,7 @@ function runsInto(blocks: readonly StoryBlock[], row: number): boolean {
 
 export type GuardProblem =
   | "choiceShape" | "unclosed" | "labelInBranch" | "labelInBlock" | "blockAcrossOption" | "elseInLoop" | "unbalanced"
-  | "subroutineOnly" | "flowAcrossSubroutine" | "runsIntoSubroutine" | "adjacentChoices";
+  | "subroutineOnly" | "flowAcrossSubroutine" | "runsIntoSubroutine";
 
 export interface StoryShape {
   lines: LineFact[];
@@ -164,7 +163,7 @@ export interface StoryShape {
 }
 
 /** Per line: who says it, which branches and blocks hold it, its subroutine; and the scene's structural problems. */
-export function storyShape(blocks: readonly StoryBlock[], options: {adjacentChoices?: boolean} = {}): StoryShape {
+export function storyShape(blocks: readonly StoryBlock[]): StoryShape {
   const structure = choiceStructure(blocks);
   const scopes = speakerScopes(blocks);
   const owners = subroutineOwners(blocks);
@@ -244,15 +243,6 @@ export function storyShape(blocks: readonly StoryBlock[], options: {adjacentChoi
     if (block.kind === "label" && owners[row] === row && runsInto(blocks, row)) problems.push({kind: "runsIntoSubroutine", line: start});
     // A [choice] or [endchoice] line the choice layout could not place (a stray one).
     if (name === "choice" || name === "endchoice") problems.push({kind: "unbalanced", line: start});
-    if ((block.kind === "choiceHead" || name === "choice") && options.adjacentChoices) {
-      // Two choices with only blank lines, comments or [id] lines between them read as one.
-      for (let at = row - 1; at >= 0; at -= 1) {
-        const before = blocks[at]!;
-        if (before.kind === "blank" || before.kind === "comment" || commandName(before) === "id") continue;
-        if (before.kind === "choiceEnd" || commandName(before) === "choice") problems.push({kind: "adjacentChoices", line: start});
-        break;
-      }
-    }
     // Who says each line.
     const scope = scopes[row] ?? null;
     const path = branchPath(row);
@@ -399,11 +389,10 @@ export function settleRowsEdit(
   model: StoryDocumentModel,
   edit: RowsEditInput,
   kind: EditKind,
-  options: {pastedSpeakers?: readonly (string | null | undefined)[]; adjacentChoices?: boolean} = {},
+  options: {pastedSpeakers?: readonly (string | null | undefined)[]} = {},
 ): SettledEdit | {refused: RowsRefusal} {
-  const adjacentChoices = options.adjacentChoices ?? adjacentChoicesMerge();
   const before = model.blocks;
-  const beforeShape = storyShape(before, {adjacentChoices});
+  const beforeShape = storyShape(before);
   // Block-mode structural edits need the scene's blocks to match up: an edit could not say what it keeps otherwise.
   if (beforeShape.unclosed) return {refused: "unclosed"};
   if (beforeShape.problems.some((problem) => brokenKinds.has(problem.kind))) return {refused: "brokenBlocks"};
@@ -457,7 +446,7 @@ export function settleRowsEdit(
   let firstFix: RowsRefusal | null = null;
   let joined: {speaker: string; count: number} | undefined;
   let after: StoryDocumentModel = parseStoryText(textOf(layout, recs));
-  let shape = storyShape(after.blocks, {adjacentChoices});
+  let shape = storyShape(after.blocks);
 
   for (let round = 0; ; round += 1) {
     if (round > recs.length + 4) return {refused: "speakerOthers"};
@@ -506,7 +495,7 @@ export function settleRowsEdit(
     }
     if (!fixed) break;
     after = parseStoryText(textOf(layout, recs));
-    shape = storyShape(after.blocks, {adjacentChoices});
+    shape = storyShape(after.blocks);
   }
   // A timed choice's default= follows its option.
   let clearedDefault = false;
@@ -543,7 +532,7 @@ export function settleRowsEdit(
   });
   if (defaultsChanged) {
     after = parseStoryText(textOf(layout, recs));
-    shape = storyShape(after.blocks, {adjacentChoices});
+    shape = storyShape(after.blocks);
   }
   // No new structural problem.
   const count = (list: StoryShape["problems"]) => {

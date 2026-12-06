@@ -179,8 +179,6 @@ interface BuildState {
   last: PreviewBuild | null;
   running: Promise<PreviewBuild> | null;
   generation: number;
-  /** The engine has no --provisional-ids / --placeholder-images (older than 7760dd28): build without them. */
-  plainBuild?: boolean;
 }
 
 /** A Preview of work in progress: temporary save IDs for unsynced lines, labelled stand-ins for pictures not drawn yet. */
@@ -248,24 +246,19 @@ async function build(root: string, context: BridgeContext): Promise<PreviewBuild
   // its API, else in a `node cli.js` process (methods.ts cli.exec); a project
   // without a CLI fails with `no-cli`.
   // Pack, release and create-overlay refuse such an artifact (PXCLI1150, PXCLI1151); it is the Preview's own
-  // folder, never Ship's (.prismatix/artifact). An engine without these options builds as before.
-  const exec = (extra: readonly string[]) => (core["cli.exec"] as unknown as Exec)(
-    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", ...extra, "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
-  let run = await exec(state.plainBuild ? [] : previewFlags);
-  if (!state.plainBuild && run.code === 2 && /provisional-ids|placeholder-images/u.test(run.stderr + run.stdout)) {
-    state.plainBuild = true;
-    run = await exec([]);
-  }
+  // folder, never Ship's (.prismatix/artifact).
+  const run = await (core["cli.exec"] as unknown as Exec)(
+    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", ...previewFlags, "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
   const records = [...parseRecords(run.stdout), ...parseRecords(run.stderr)];
   const result = records.find((record) => record.built === true);
   const diagnostics: PreviewBuildDiagnostic[] = records
     .filter((record) => record.event !== "progress" && typeof record.code === "string" && typeof record.message === "string" &&
       (record.severity === "error" || record.severity === "warning"))
     .map((record) => {
-      // The CLI places a diagnostic with `span` ({path, start: {line}}); `path`/`line` alone are older records.
+      // The CLI places a diagnostic with `span` ({path, start: {line}}); a record of the build itself has none.
       const span = record.span && typeof record.span === "object" ? record.span as {path?: unknown; start?: {line?: unknown}} : undefined;
       const where = typeof span?.path === "string" ? span.path : record.path;
-      const line = typeof span?.start?.line === "number" ? span.start.line : record.line;
+      const line = typeof span?.start?.line === "number" ? span.start.line : undefined;
       return {
         severity: String(record.severity), code: String(record.code), message: String(record.message),
         ...(typeof where === "string" ? {path: where} : {}),

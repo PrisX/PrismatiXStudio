@@ -119,7 +119,7 @@ test("[set] and [var] write their name=value pair one half at a time", () => {
 
 // The catalog against the SDK ------------------------------------------------------------
 
-interface SdkParameter {name: string; kind: {type: string}; positional?: number; required?: boolean; advanced?: boolean; default?: string; aliases?: string[]}
+interface SdkParameter {name: string; kind: {type: string}; positional?: number; positionalOnly?: boolean; required?: boolean; advanced?: boolean; default?: string; aliases?: string[]}
 interface SdkCommand {name: string; parameters: SdkParameter[]}
 
 const sdk = JSON.parse(readFileSync(new URL("../../src/lib/story/sdk-schema.generated.json", import.meta.url), "utf8")) as {commands: SdkCommand[]};
@@ -162,6 +162,7 @@ test("every SDK command and parameter is in the catalog, as the SDK describes it
       assert.equal(!!param.advanced, !!parameter.advanced || studioAdvanced.has(key), `${key} advanced`);
       assert.equal(param.defaultValue, parameter.default, `${key} default`);
       assert.deepEqual(param.aliases ?? [], parameter.aliases ?? [], `${key} aliases`);
+      assert.equal(!!param.positionalOnly, !!parameter.positionalOnly, `${key} positionalOnly`);
     }
     for (const param of studio.params) {
       const key = `${command.name}.${param.name}`;
@@ -170,45 +171,37 @@ test("every SDK command and parameter is in the catalog, as the SDK describes it
   }
 });
 
-// Older parameter names ---------------------------------------------------------------
+// Other names and one spelling -------------------------------------------------------
 
-test("a parameter written under its older name reads, and keeps that name until it is edited", () => {
-  const act = command("[act hikari hop time=400ms loop=2]");
-  assert.equal(readParam(act, "duration"), "400ms");
-  // Asked for by the older name too (a summary written before the rename).
-  assert.equal(readParam(act, "time"), "400ms");
-  // Editing another parameter leaves `time=` as written.
-  let edited = withChanges(act, {args: writeParam(act, "loop", "3")});
-  assert.equal(edited.lines[0], "[act hikari hop time=400ms loop=3]");
-  // Editing it writes the current name, in place.
-  edited = withChanges(edited, {args: writeParam(edited, "duration", "1s")});
-  assert.equal(edited.lines[0], "[act hikari hop duration=1s loop=3]");
-  assert.equal(readParam(edited, "duration"), "1s");
-  // Removed under its older name.
-  const cleared = withChanges(act, {args: writeParam(act, "duration", undefined)});
-  assert.equal(cleared.lines[0], "[act hikari hop loop=2]");
-  // A new value takes the current name.
-  const fresh = command("[act hikari hop]");
-  assert.equal(withChanges(fresh, {args: writeParam(fresh, "duration", "300ms")}).lines[0], "[act hikari hop duration=300ms]");
+test("a parameter written under another name the engine reads is read and edited where it is", () => {
+  const jump = command("[jump goto=ending scene=s2]");
+  assert.equal(readParam(jump, "target"), "ending");
+  let edited = withChanges(jump, {args: writeParam(jump, "scene", "s3")});
+  assert.equal(edited.lines[0], "[jump goto=ending scene=s3]");
+  edited = withChanges(edited, {args: writeParam(edited, "target", "start")});
+  assert.equal(edited.lines[0], "[jump goto=start scene=s3]");
+  const show = command("[show kei sprite=a.png z=2]");
+  assert.equal(readParam(show, "asset"), "a.png");
+  assert.equal(withChanges(show, {args: writeParam(show, "asset", "b.png")}).lines[0], "[show kei sprite=b.png z=2]");
 });
 
-test("[hud] reads its duration written positionally, by name or under the older name", () => {
-  assert.equal(readParam(command("[hud false 300ms]"), "duration"), "300ms");
-  assert.equal(readParam(command("[hud false time=250ms]"), "duration"), "250ms");
-  assert.equal(readParam(command("[hud false duration=150ms]"), "duration"), "150ms");
-  const hud = command("[hud false time=250ms]");
-  assert.equal(withChanges(hud, {args: writeParam(hud, "visible", "true")}).lines[0], "[hud true time=250ms]");
-  assert.equal(withChanges(hud, {args: writeParam(hud, "duration", "1s")}).lines[0], "[hud false duration=1s]");
-});
-
-test("stop commands keep fade= and read duration= as it", () => {
-  const stop = command("[bgm.stop duration=2s]");
-  assert.equal(readParam(stop, "fade"), "2s");
-  assert.equal(withChanges(stop, {args: writeParam(stop, "fade", "1s")}).lines[0], "[bgm.stop fade=1s]");
-  assert.equal(readParam(command("[se.stop 500ms channel=2]"), "fade"), "500ms");
-});
-
-test("an argument under an older name is not shown as unknown", async () => {
+test("[hud], [act] and the stops take duration= only; time= and fade= are unknown there", async () => {
   const {unknownArgs} = await import("../../src/lib/story/edit.ts");
-  assert.deepEqual(unknownArgs(command("[act hikari hop time=400ms mystery=1]")).map((arg) => arg.name), ["mystery"]);
+  assert.equal(readParam(command("[hud false 300ms]"), "duration"), "300ms");
+  assert.equal(readParam(command("[hud false duration=150ms]"), "duration"), "150ms");
+  const stop = command("[bgm.stop duration=2s]");
+  assert.equal(readParam(stop, "duration"), "2s");
+  assert.equal(withChanges(stop, {args: writeParam(stop, "duration", "1s")}).lines[0], "[bgm.stop duration=1s]");
+  assert.equal(readParam(command("[se.stop 500ms channel=2]"), "duration"), "500ms");
+  assert.deepEqual(unknownArgs(command("[act hikari hop time=400ms]")).map((arg) => arg.name), ["time"]);
+  assert.deepEqual(unknownArgs(command("[ambience.stop fade=1s]")).map((arg) => arg.name), ["fade"]);
+});
+
+test("[move]'s position is only ever written as a word", () => {
+  const named = command("[move kei position=left duration=1s]");
+  assert.equal(withChanges(named, {args: writeParam(named, "position", "right")}).lines[0], "[move kei right duration=1s]");
+  const bare = command("[move kei duration=1s]");
+  assert.equal(withChanges(bare, {args: writeParam(bare, "position", "far-left")}).lines[0], "[move kei far-left duration=1s]");
+  const moved = command("[move kei left wait=true]");
+  assert.equal(withChanges(moved, {args: writeParam(moved, "position", "center")}).lines[0], "[move kei center wait=true]");
 });

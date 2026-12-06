@@ -2,6 +2,7 @@ import {translate, type Locale} from "@/lib/i18n";
 import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
 import {story as storyMessages} from "@/lib/i18n/messages/story";
 import {diagnosticHints} from "../story/sdk/diagnostic-hints.js";
+import {storyPositionSuggestion, storyTransitionSuggestion} from "../story/sdk/story-staging.js";
 
 // The problems a beginner meets, in the author's language. The engine writes
 // its diagnostics in English: a message, often a hint, and a code. For the
@@ -195,23 +196,28 @@ const staged = (value: string) => {
   if (["dissolve", "fade", "wipe", "pixellate", "none", "auto"].includes(value)) return translate(storyMessages, locale(), `tr.family.${value}` as never);
   return key in storyMessages.zh ? translate(storyMessages, locale(), key as never) : value;
 };
-/** The last word of a corrected line: `[show kei center]` → center, `[bg x transition=none]` → none. */
-const lastWord: (pattern: RegExp, word: (value: string) => Part) => HintShape = (pattern, word) => [pattern, (m) => word(m[1]!)];
+/**
+ * A position or transition the engine reads as another (`centre`, `1`,
+ * `crossfade`, `false`): its hint is the line with the word it means (the
+ * rest as written), or a made-up line and the list when it means none.
+ */
+function stagingWord(kind: "position" | "transition"): Rule {
+  return (record, message) => {
+    const from = (kind === "position" ? /^Unknown character position: (\S+)$/u : /^Unknown transition (\S+)$/u).exec(message)?.[1];
+    if (from === undefined) return null;
+    const meant = kind === "position" ? storyPositionSuggestion(from) : storyTransitionSuggestion(from);
+    const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+    const corrected = meant !== undefined && /^\[[^\]]*\]$/u.test(hint);
+    return kind === "position"
+      ? {message: ["position.unknown", {position: from}], hint: corrected ? ["position.didYouMean", {position: staged(meant)}] : ["position.unknownHint"]}
+      : {message: ["transition.unknown", {style: from}], hint: corrected ? ["transition.didYouMean", {style: staged(meant)}] : ["transition.unknownHint"]};
+  };
+}
 
-rule(["PXSTORY1128", "PXSTORY1131"], shape(/^Unknown character position: (.+?)(?:; expected left, center, right, 1, 2, or 3)?$/u,
-  (m) => ["position.unknown", {position: m[1]!}],
-  [lastWord(/^\[(?:show|move)\b.*?\b([a-z-]+)\]$/u, (value) => ["position.didYouMean", {position: staged(value)}])],
-  () => ["position.unknownHint"]));
-rule(["PXSTORY1285"],
-  // `transition=true/false` was the older on/off.
-  shape(/^Unknown transition (true|false)$/u, () => ["transition.legacyFlag"], [[/.*/u, () => ["transition.legacyFlagHint"]]]),
-  shape(/^Unknown transition (\S+)$/u, (m) => ["transition.unknown", {style: m[1]!}], [
-    lastWord(/^\[.*?(?:transition=|\[transition )([a-z-]+)\]$/u, (value) => ["transition.didYouMean", {style: staged(value)}]),
-    [/./u, () => ["transition.unknownHint"]],
-  ]),
+rule(["PXSTORY1128", "PXSTORY1131"], stagingWord("position"));
+rule(["PXSTORY1285"], stagingWord("transition"),
   shape(/^\[transition\.default\] needs a transition$/u, () => ["transition.unknownHint"]));
 rule(["PXSTORY1286"],
-  shape(/^rule= goes with wipe transitions, not (?:dissolve|true)$/u, () => ["transition.legacyRule"], [[/.*/u, () => ["transition.legacyRuleHint"]]]),
   shape(/^(\S+)= goes with (fade|wipe transitions), not (\S+)$/u,
     (m) => ["transition.argumentFor", {argument: translate(storyMessages, locale(), `p.${m[1]}` as never), owner: translate(table, locale(), m[2] === "fade" ? "transition.ownerFade" : "transition.ownerWipe")}],
     [[/.*/u, () => ["transition.argumentForHint"]]]),
@@ -241,13 +247,6 @@ rule(["PXSTORY1198"], shape(/^(\S+): (\S+) must be (a number|true or false|a sta
       : m[3]!.startsWith("one of") ? "macro.type.choice" : "macro.type.asset") as Key)}],
   [[/^Write the call as \[.+\]$/u, () => ["macro.wrongTypeHint"]]]));
 rule(["PXSTORY1192"], shape(/^macro (\S+) parameter (\S+)(?::| has no type| must be).*$/u, (m) => ["macro.paramType", {name: m[1]!, param: m[2]!}], [[/.*/u, () => ["macro.paramTypeHint"]]]));
-/** Older spellings the engine now calls unknown arguments: worded as what they became. */
-function legacyArgument(_record: DiagnosticRecord, message: string): Wording | null {
-  if (/^Unknown (?:bg|transition) argument: vague$/u.test(message)) return {message: ["legacy.vague"], hint: ["legacy.vagueHint"]};
-  if (/^Unknown bgm argument: intro$/u.test(message)) return {message: ["legacy.intro"], hint: ["legacy.introHint"]};
-  return null;
-}
-
 const labelHints: HintShape[] = [
   didYouMean,
   [/^Add a label line \*(\S+) where the story should continue$/u, (m) => ["label.addHint", {label: m[1]!}]],
@@ -281,18 +280,23 @@ rule(["PXSTORY1199"], shape(/^Unknown Story command: (.+)$/u, (m) => ["command.u
   [/^docs\/story-reference\.md lists every command$/u, () => ["hint.storyReference"]],
 ]));
 
+/** A command or one of its arguments in the Story editor's words (`[bg]` → 背景, `duration` → 時間); the name itself when it has none. */
+const commandLabel = (name: string) => (`c.${name}` in storyMessages.zh ? translate(storyMessages, locale(), `c.${name}` as never) : name);
+const paramLabel = (name: string) => (`p.${name}` in storyMessages.zh ? translate(storyMessages, locale(), `p.${name}` as never) : name);
+
 rule(["PXSTORY1017"],
-  legacyArgument,
   shape(/^Unknown speaker option: (.+)$/u, (m) => ["argument.unknownSpeaker", {name: m[1]!}]),
-  shape(/^Unknown (\S+) argument: (.+)$/u, (m) => ["argument.unknown", {command: m[1]!, name: m[2]!}], [
-    [/^Did you mean (.+)=\?$/u, (m) => ["argument.didYouMean", {suggestion: m[1]!}]],
-    [/^\[(.+)\] takes no named arguments$/u, (m) => ["argument.none", {command: m[1]!}]],
-    [/^docs\/story-reference\.md lists what \[(.+)\] takes$/u, (m) => ["argument.reference", {command: m[1]!}]],
-    [/^\[(.+?)\] takes (.+)$/u, (m) => ["argument.takes", {command: m[1]!, list: listOf(m[2]!)}]],
+  shape(/^Unknown (\S+) argument: (.+)$/u, (m) => ["argument.unknown", {command: commandLabel(m[1]!), name: m[2]!}], [
+    [/^Did you mean (.+)=\?$/u, (m) => ["argument.didYouMean", {suggestion: paramLabel(m[1]!)}]],
+    [/^\[(.+)\] takes no named arguments$/u, (m) => ["argument.none", {command: commandLabel(m[1]!)}]],
+    [/^docs\/story-reference\.md lists what \[(.+)\] takes$/u, (m) => ["argument.reference", {command: commandLabel(m[1]!)}]],
+    [/^\[(.+?)\] takes (.+)$/u, (m) => ["argument.takes", {command: commandLabel(m[1]!),
+      list: listOf(m[2]!.split(/,\s*/u).map((item) => paramLabel(item.replace(/=$/u, ""))).join(", "))}]],
+    // time= (as KAG writes it), a stop's fade=, [move]'s position=, intro=: the line as this language writes it.
+    [/^\[[^\]]*\](?:: .+)?$/u, () => ["argument.writtenAsHint"]],
   ]));
 rule(["PXSTORY1016"],
-  shape(/^(\S+) takes duration= or (\S+)=, not both$/u, (m) => ["argument.durationTwice", {command: m[1]!, older: m[2]!}], [], (m) => ["argument.durationTwiceHint", {older: m[2]!}]),
-  shape(/^Duplicate command argument: (.+)$/u, (m) => ["argument.duplicate", {name: m[1]!}]));
+  shape(/^Duplicate command argument: (.+)$/u, (m) => ["argument.duplicate", {name: paramLabel(m[1]!)}]));
 
 const variableHints: HintShape[] = [
   didYouMean,

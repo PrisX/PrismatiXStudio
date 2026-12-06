@@ -350,7 +350,7 @@ export function approach(from: number, to: number, rate: number, elapsed: number
 }
 
 export const showFadeRate = 6;
-export const slideRate = 9;
+/** How far right a newcomer starts before it slides in (the Player's kSlideOffset). */
 export const slideOffset = 40;
 
 /** Seconds until an approach is visually settled (within 1%). */
@@ -364,5 +364,3 @@ export function sampleTween(from: number, to: number, durationMs: number, easeNa
   if (duration <= 0) return to;
   return from + (to - from) * ease(easeName, elapsed / duration);
 }
-
-export const slotFraction: Record<"left" | "center" | "right", number> = {left: 0.25, center: 0.5, right: 0.75};

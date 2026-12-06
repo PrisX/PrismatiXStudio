@@ -118,9 +118,6 @@ export const cast = defineMessages({
     "shared.sameImage": "這些表情使用同一張圖：",
     "shared.faceNote": "共用同一張圖的表情，頭像會以第一個為準。",
     "stage.sampleLine": "這是對話框的預覽。",
-    "stage.left": "左",
-    "stage.center": "中",
-    "stage.right": "右",
     "stage.background": "背景",
     "stage.noBackground": "無背景",
 
@@ -447,9 +444,6 @@ export const cast = defineMessages({
     "shared.sameImage": "These expressions use the same image:",
     "shared.faceNote": "Expressions sharing one image resolve their face to the first of them.",
     "stage.sampleLine": "This is how the message window looks.",
-    "stage.left": "Left",
-    "stage.center": "Center",
-    "stage.right": "Right",
     "stage.background": "Background",
     "stage.noBackground": "No background",
 

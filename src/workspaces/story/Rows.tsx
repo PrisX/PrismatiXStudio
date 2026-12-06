@@ -37,7 +37,6 @@ import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quick
 import {Avatar, Chip, useSpeakerLook} from "./media";
 import {DraftExtras, LineExtras} from "./LineExtras";
 import {isIdsMarker, isStrayIdsMarker, isTemplateComment} from "@/lib/story/layout";
-import {labelTitleOf} from "@/lib/story/new-label";
 import {labelHead} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
 
@@ -325,6 +324,18 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
   const {block, index, editing} = props;
   const t = useT(story);
   const spec = commandSpec(block.name);
+  // A line the parser could not read as one command (`[endchoice] ; done`): shown as written, as a problem line.
+  if (block.name === "" && editing?.target.kind !== "raw") {
+    return (
+      <RowFrame props={props}>
+        <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+          <div className={leftColumn} />
+          <span className="shrink-0 rounded-[5px] bg-danger/12 px-1.5 py-px text-sm text-danger">{t("block.malformed")}</span>
+          <span className="truncate font-mono text-sm text-muted-foreground">{block.lines.join(" ").trim()}</span>
+        </div>
+      </RowFrame>
+    );
+  }
   const chapter = block.name === "chapter";
   const flowEdge = block.name === "else" || block.name === "endif";
   return (
@@ -359,7 +370,7 @@ const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
         <div className={leftColumn} />
         <span className="inline-flex max-w-[60%] shrink-0 items-center gap-1 rounded-[5px] bg-cat-flow/10 py-px pr-1.5 pl-1 text-cat-flow" title={`*${block.name}`}>
           <Icon className="size-3.5 shrink-0" strokeWidth={2} />
-          {editing?.target.kind !== "label" && <span className="truncate text-sm font-medium">{labelTitleOf(doc?.model.blocks[index - 1]) ?? labelHead(block.name).name}</span>}
+          {editing?.target.kind !== "label" && <span className="truncate text-sm font-medium">{labelHead(block.name).name}</span>}
         </span>
         {/* A subroutine's parameters, each with its default. */}
         {editing?.target.kind !== "label" && editing?.target.kind !== "raw" && labelHead(block.name).params.map((param) => (
@@ -382,7 +393,7 @@ const LabelRow = memo(function LabelRow(props: RowProps & {block: LabelBlock}) {
 const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlock}) {
   const {block, index, editing} = props;
   // The template's developer comment and a label's title line: kept in the file (text mode shows them), not rows.
-  if ((isTemplateComment(block) || labelTitleOf(block) !== null) && editing?.target.kind !== "raw") return <div aria-hidden className="h-0" />;
+  if (isTemplateComment(block) && editing?.target.kind !== "raw") return <div aria-hidden className="h-0" />;
   // The ids marker (the one the engine reads): a small mark in the line-number gutter, never selected.
   const blocks = doc?.model.blocks;
   if (isIdsMarker(block, blocks) && editing?.target.kind !== "raw") return <IdsMarker />;

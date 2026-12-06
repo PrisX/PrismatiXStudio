@@ -14,10 +14,7 @@
 // would continue inside it and no other branch shows where it rejoins, there
 // is no "+ New label" for it (`newLabelUnavailable`).
 //
-// Names may be written in any script (storySyntaxRevision 4): a label typed
-// as 撐傘 is `*撐傘`. Older scenes may still carry a `; @title 撐傘` comment
-// above an ASCII label (written by earlier Studios); it is still read and
-// shown in place of the ASCII name, and never written for new labels. No
+// Names may be written in any script: a label typed as 撐傘 is `*撐傘`. No
 // React: node tests run it.
 
 import {isStoryName, normalizeStoryName} from "./sdk/story-syntax.js";
@@ -25,19 +22,6 @@ import {blockId} from "./model.ts";
 import type {StoryBlock, StoryDocumentModel} from "./model.ts";
 import {choiceStructure, optionRowsOf} from "./flat.ts";
 import {optionLine, serializeStory} from "./parse.ts";
-
-/** What older engines accepted as a label name (ASCII), still the form of names a Studio before revision 4 generated. */
-export const labelPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
-
-/** The engine accepts names in any script (storySyntaxRevision 4). */
-export const unicodeLabels = true;
-
-const titlePrefix = "@title ";
-
-/** The title a `; @title …` comment gives the label below it, or null (written by Studios before names in any script). */
-export function labelTitleOf(block: StoryBlock | undefined): string | null {
-  return block?.kind === "comment" && block.text.startsWith(titlePrefix) ? block.text.slice(titlePrefix.length).trim() || null : null;
-}
 
 /**
  * A label (or other Story name) for what the author typed that is not taken
@@ -52,13 +36,11 @@ export function labelIdFor(typed: string, taken: ReadonlySet<string>): string {
     for (let number = 2; ; number += 1) if (free(`${base}-${number}`)) return `${base}-${number}`;
   };
   const joined = normalizeStoryName(typed.trim()).replace(/[\s　]+/gu, "_");
-  if (unicodeLabels) {
-    if (joined && isStoryName(joined)) return suffixed(joined);
-    // Signs that are text, not name characters (、。「」・…), are left out.
-    const cleaned = [...joined].filter((character) => /[\p{ID_Continue}.-]/u.test(character)).join("")
-      .replace(/^[.-]+|[.-]+$/gu, "").replace(/_{2,}/gu, "_");
-    if (cleaned && isStoryName(cleaned)) return suffixed(cleaned);
-  } else if (labelPattern.test(joined)) return suffixed(joined);
+  if (joined && isStoryName(joined)) return suffixed(joined);
+  // Signs that are text, not name characters (、。「」・…), are left out.
+  const cleaned = [...joined].filter((character) => /[\p{ID_Continue}.-]/u.test(character)).join("")
+    .replace(/^[.-]+|[.-]+$/gu, "").replace(/_{2,}/gu, "_");
+  if (cleaned && isStoryName(cleaned)) return suffixed(cleaned);
   for (let number = 1; ; number += 1) if (free(`branch${number}`)) return `branch${number}`;
 }
 
@@ -139,10 +121,9 @@ function endsFlow(blocks: readonly StoryBlock[], at: number, going = -1): boolea
   return isCommand(block, "jump", "end", "return");
 }
 
-/** Whether a label starts at `at` (the label line, or the `; @title` line right above it); its name. */
+/** The name of the label at `at`, or null. */
 function labelAt(blocks: readonly StoryBlock[], at: number): string | null {
-  const block = blocks[at];
-  const label = labelTitleOf(block) ? blocks[at + 1] : block;
+  const label = blocks[at];
   return label?.kind === "label" ? label.name : null;
 }
 
@@ -220,8 +201,8 @@ function placeBranch(blocks: readonly StoryBlock[], optionRow: number, labelInde
       first = false;
       const name = labelAt(blocks, next);
       if (name && branchNames.has(name) && !enclosed[next]) {
-        next += labelTitleOf(block) ? 2 : 1;
-        while (next < blocks.length && blocks[next]!.kind !== "label" && !labelTitleOf(blocks[next])) next += 1;
+        next += 1;
+        while (next < blocks.length && blocks[next]!.kind !== "label") next += 1;
         continue;
       }
       break;
@@ -335,13 +316,3 @@ export function planNewLabel(model: StoryDocumentModel, optionRow: number, typed
   return {text: serializeStory({...model, blocks: next}), id, focusLine: line + 2, rejoin};
 }
 
-/** Each titled label's title in a scene (name → title; written by Studios before names in any script). */
-export function labelTitles(blocks: readonly StoryBlock[]): Map<string, string> {
-  const titles = new Map<string, string>();
-  blocks.forEach((block, at) => {
-    if (block.kind !== "label") return;
-    const title = labelTitleOf(blocks[at - 1]);
-    if (title) titles.set(block.name, title);
-  });
-  return titles;
-}

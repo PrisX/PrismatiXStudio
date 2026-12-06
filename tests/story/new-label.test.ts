@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {labelIdFor, labelTitleOf, labelTitles, newLabelUnavailable, planNewLabel} from "../../src/lib/story/new-label.ts";
+import {labelIdFor, newLabelUnavailable, planNewLabel} from "../../src/lib/story/new-label.ts";
 import {parseStoryText} from "../../src/lib/story/parse.ts";
 import {optionRowsOf} from "../../src/lib/story/flat.ts";
 import type {StoryDocumentModel} from "../../src/lib/story/model.ts";
@@ -66,12 +66,6 @@ test("a new label goes after the choice, with a placeholder line and a jump back
   ]);
   assert.equal(lines[plan.focusLine - 1], "（在這裡寫「撐傘」這條路線）");
   assert.ok(!plan.text.includes("@title"), "no title comment for new labels");
-});
-
-test("a title comment written by an older Studio is still read", () => {
-  const reparsed = parseStoryText("; @title 撐傘\n*branch1\nText\n");
-  assert.equal(labelTitles(reparsed.blocks).get("branch1"), "撐傘");
-  assert.equal(labelTitleOf(reparsed.blocks.find((block) => block.kind === "comment")), "撐傘");
 });
 
 test("the second branch jumps back to the same place and sits after the first", () => {

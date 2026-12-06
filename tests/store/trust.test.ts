@@ -10,7 +10,7 @@ import {describe, test} from "node:test";
 import {setupHarness, useProject} from "../support/project-harness.ts";
 import {toasts} from "../support/sonner-stub.ts";
 import {
-  askTrust, chooseEngine, codeRuns, migrateTrust, requireTrust, restrictProject, revokeTrust, trustEntries, trustProject, useTrustUi,
+  askTrust, chooseEngine, codeRuns, requireTrust, restrictProject, revokeTrust, trustEntries, trustProject, useTrustUi,
   withTrusted, withoutTrust,
 } from "../../src/lib/project/trust.ts";
 import {finishCreated} from "../../src/lib/project/create-flow.ts";
@@ -168,44 +168,6 @@ describe("a project that holds code", () => {
     restrictProject();
     await settle(trustProject(h.root));
     assert.equal(ran, 0);
-  });
-});
-
-describe("upgrading", () => {
-  test("recent projects are trusted once, if their folder is no newer than their last open", async () => {
-    h.bridge.settings = {recentProjects: [
-      {root: "/p/one", name: "one", opened: 100},
-      {root: "/p/two", name: "two", opened: 100},
-      {root: "/p/replaced", name: "replaced", opened: 100},
-      {root: "/p/new", name: "new", opened: 500, v: 2},
-    ]};
-    h.bridge.handle("project.trustState", (params) => ({
-      state: "untrusted", ownCli: params.root === "/p/two", engine: null,
-      identity: {realRoot: String(params.root), id: "x", created: params.root === "/p/replaced" ? 200 : 50},
-    }));
-    await settle(migrateTrust());
-    assert.deepEqual(trustEntries(h.bridge.settings).map((entry) => [entry.root, entry.engine]), [["/p/one", "bundled"], ["/p/two", "project"]],
-      "not a folder made after its last open, not an entry this version wrote");
-    assert.equal(h.bridge.settings.trustMigrated, 1);
-    h.bridge.settings = {...h.bridge.settings, projectTrust: []};
-    await settle(migrateTrust());
-    assert.deepEqual(trustEntries(h.bridge.settings), [], "only once");
-  });
-
-  test("when the flag cannot be written, nothing is trusted", async () => {
-    h.bridge.settings = {recentProjects: [{root: "/p/one", name: "one", opened: 100}]};
-    h.bridge.handle("project.trustState", (params) => ({state: "untrusted", ownCli: false, engine: null, identity: {realRoot: String(params.root), id: "x", created: 50}}));
-    h.bridge.failUntilStopped("settings.write", {code: "EPERM"});
-    await settle(migrateTrust());
-    assert.deepEqual(trustEntries(h.bridge.settings), []);
-    assert.equal(h.bridge.settings.trustMigrated, undefined);
-  });
-
-  test("a project this version opened is marked in the recent list, so a later migration never trusts it", async () => {
-    codeProject();
-    await h.open();
-    const recent = h.bridge.settings.recentProjects as {root: string; v?: number}[];
-    assert.equal(recent[0]!.v, 2);
   });
 });
 

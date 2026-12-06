@@ -33,6 +33,11 @@ export interface Unlockable {
   payload?: unknown;
 }
 
+/**
+ * A key mapped straight to a command: the engine's other way to bind keys,
+ * which it is removing. The Studio only reads it to convert it
+ * (inputBindingsAsActions); everything it writes is an InputAction.
+ */
 export interface InputBinding {
   key: string;
   command: string;
@@ -135,6 +140,48 @@ export function sdlKeyName(event: Pick<KeyboardEvent, "code" | "key">): string |
   if (/^F\d{1,2}$/u.test(code)) return code;
   if (/^Numpad\d$/u.test(code)) return `Keypad ${code.slice(6)}`;
   return codeNames[code] ?? (event.key.length === 1 ? event.key.toUpperCase() : null);
+}
+
+/** An input action id made from other text: letters, digits and `.`, `_`, `-`, starting with a letter or digit. */
+function actionId(text: string, taken: ReadonlySet<string>): string {
+  const base = text.replace(/[^A-Za-z0-9._-]+/gu, "-").replace(/^[^A-Za-z0-9]+/u, "").slice(0, 120) || "key";
+  let id = base;
+  for (let index = 2; taken.has(id); index += 1) id = `${base}-${index}`;
+  return id;
+}
+
+/**
+ * The catalog with its `inputBindings` written as named input actions (one
+ * way to bind keys), or null when it has none. `screen.open` with a route is
+ * the action the Player registered for it (`screen.open.<route>` in the game
+ * context, opening that route); any other command becomes an action that
+ * runs it as a UI command. A key already on that action is not added twice;
+ * `Enter` is written `Return`, SDL's name for it.
+ */
+export function inputBindingsAsActions(catalog: GameCatalog): GameCatalog | null {
+  if (!("inputBindings" in catalog)) return null;
+  const actions: InputAction[] = (catalog.inputActions ?? []).map((action) => ({...action}));
+  const taken = new Set(actions.map((action) => action.id));
+  for (const binding of catalog.inputBindings ?? []) {
+    if (typeof binding?.key !== "string" || typeof binding.command !== "string" || binding.key === "" || binding.command === "") continue;
+    const key = binding.key === "Enter" ? "Return" : binding.key;
+    const route = binding.command === "screen.open" && binding.argument ? binding.argument : undefined;
+    const existing = route === undefined ? undefined : actions.find((action) => action.id === `screen.open.${route}`);
+    if (existing) {
+      if (!(existing.keys ?? []).includes(key)) existing.keys = [...(existing.keys ?? []), key];
+      continue;
+    }
+    const id = route !== undefined ? `screen.open.${route}`
+      : actionId(binding.argument ? `${binding.command}.${binding.argument}` : binding.command, taken);
+    taken.add(id);
+    actions.push(route !== undefined ? {id, context: "game", keys: [key], route}
+      : {id, context: "game", keys: [key], uiAction: {command: binding.command, ...(binding.argument ? {argument: binding.argument} : {})}});
+  }
+  const {inputBindings: _bindings, ...rest} = catalog;
+  const next: GameCatalog = {...rest};
+  if (actions.length > 0) next.inputActions = actions;
+  else delete next.inputActions;
+  return next;
 }
 
 /** Input actions the engine registers on its own (authoring-sdk project.ts). */

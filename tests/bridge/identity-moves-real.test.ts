@@ -28,8 +28,6 @@ import {noteCut, notePaste, noteRowsEdit, resetStoryMoves, takeStoryMoves, track
 import {parseStoryText} from "../../src/lib/story/parse.ts";
 import {methods} from "../../bridge/methods-story.ts";
 import {stopStoryWorkers} from "../../bridge/story-workers.ts";
-import {storyCapabilities} from "../../bridge/story-capabilities.ts";
-import {setAdjacentChoicesProbe} from "../../src/lib/story/sdk-version.ts";
 
 const engineRoot = process.env.PRISMATIX_ENGINE_ROOT;
 const sdkEntry = engineRoot ? path.join(engineRoot, "packages", "authoring-sdk", "dist", "src", "index.js") : "";
@@ -115,7 +113,6 @@ describe("save identities across moves, with the real engine", {skip}, () => {
   let root = "";
   let storyPath = "";
   after(async () => {
-    setAdjacentChoicesProbe(null);
     await stopStoryWorkers();
     if (root) await rm(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
   });
@@ -123,8 +120,6 @@ describe("save identities across moves, with the real engine", {skip}, () => {
   /** Writes a fresh scene and its sidecar; returns the saved text. */
   async function start(twins: boolean): Promise<string> {
     sdk ??= await import(pathToFileURL(sdkEntry).href) as Sdk;
-    // This engine makes two choices in a row two menus: moving a choice next to another is allowed.
-    setAdjacentChoicesProbe((await storyCapabilities(sdkEntry)).adjacentChoices);
     if (!root) {
       root = await mkdtemp(path.join(tmpdir(), "studio-id-moves-"));
       await mkdir(path.join(root, "Story"), {recursive: true});

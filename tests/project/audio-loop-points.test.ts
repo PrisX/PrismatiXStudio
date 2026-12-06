@@ -1,15 +1,13 @@
-// A music file's own loop points as the engine reads them
-// (bridge/audio-loop.ts): Ogg Vorbis, Opus and FLAC comments (samples or
-// HH:MM:SS.sss; LOOPLENGTH when there is no LOOPEND), and a WAV smpl loop
-// whose end is inclusive.
+// A music file's own loop points as the engine reads them (the SDK's
+// readAudioLoopPoints, through src/lib/assets/loop-points.ts): Ogg Vorbis,
+// Opus and FLAC comments (samples or HH:MM:SS.sss; LOOPLENGTH when there is
+// no LOOPEND), and a WAV smpl loop whose end is inclusive.
 // Run: pnpm test
 
 import assert from "node:assert/strict";
-import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
-import path from "node:path";
 import {test} from "node:test";
-import {parseLoopTag, readLoopTags} from "../../bridge/audio-loop.ts";
+import {fileLoopPoints} from "../../src/lib/assets/loop-points.ts";
+import {parseAudioLoopTag} from "../../src/lib/story/sdk/audio-loop-points.js";
 
 const u32 = (value: number) => {
   const buffer = Buffer.alloc(4);
@@ -80,27 +78,18 @@ function wavFile(rate: number, loop?: {start: number; end: number; type?: number
 }
 
 test("loop points from Ogg, Opus and FLAC comments and a WAV smpl loop, as the engine reads them", async () => {
-  const folder = mkdtempSync(path.join(tmpdir(), "px-loop-"));
-  try {
-    const write = (name: string, bytes: Buffer) => {
-      const file = path.join(folder, name);
-      writeFileSync(file, bytes);
-      return file;
-    };
-    assert.deepEqual(await readLoopTags(write("a.ogg", vorbisFile(44100, ["TITLE=x", "LOOPSTART=441000", "LOOPLENGTH=882000"]))),
-      {format: "ogg", sampleRate: 44100, start: 441000, end: 1323000, source: "comments"});
-    assert.deepEqual(await readLoopTags(write("b.opus", opusFile(["loopstart=00:00:10.5", "LOOPEND=960000"]))),
-      {format: "opus", sampleRate: 48000, start: 504000, end: 960000, source: "comments"});
-    assert.deepEqual(await readLoopTags(write("c.flac", flacFile(48000, ["LOOPSTART=1000", "LOOPEND=2000"]))),
-      {format: "flac", sampleRate: 48000, start: 1000, end: 2000, source: "comments"});
-    // The smpl end is the last sample played: one past it here.
-    assert.deepEqual(await readLoopTags(write("d.wav", wavFile(22050, {start: 10, end: 49}))), {format: "wav", sampleRate: 22050, start: 10, end: 50, source: "smpl"});
-    // Only forward loops count.
-    assert.deepEqual(await readLoopTags(write("e.wav", wavFile(22050, {start: 10, end: 49, type: 1}))), {format: "wav", sampleRate: 22050, source: null});
-    assert.deepEqual(await readLoopTags(write("f.ogg", vorbisFile(44100, ["TITLE=x"]))), {format: "ogg", sampleRate: 44100, source: null});
-  } finally {
-    rmSync(folder, {recursive: true, force: true});
-  }
-  assert.equal(parseLoopTag("1:02.5", 1000), 62500);
-  assert.equal(parseLoopTag("abc", 1000), undefined);
+  const read = (bytes: Buffer) => fileLoopPoints(new Uint8Array(bytes));
+  assert.deepEqual(await read(vorbisFile(44100, ["TITLE=x", "LOOPSTART=441000", "LOOPLENGTH=882000"])),
+    {sampleRate: 44100, start: 441000, end: 1323000, carries: true});
+  assert.deepEqual(await read(opusFile(["loopstart=00:00:10.5", "LOOPEND=960000"])),
+    {sampleRate: 48000, start: 504000, end: 960000, carries: true});
+  assert.deepEqual(await read(flacFile(48000, ["LOOPSTART=1000", "LOOPEND=2000"])),
+    {sampleRate: 48000, start: 1000, end: 2000, carries: true});
+  // The smpl end is the last sample played: one past it here.
+  assert.deepEqual(await read(wavFile(22050, {start: 10, end: 49})), {sampleRate: 22050, start: 10, end: 50, carries: true});
+  // Only a forward loop is played; a file with another kind still carries one, which transcoding keeps.
+  assert.deepEqual(await read(wavFile(22050, {start: 10, end: 49, type: 1})), {sampleRate: 22050, carries: true});
+  assert.deepEqual(await read(vorbisFile(44100, ["TITLE=x"])), {sampleRate: 44100, carries: false});
+  assert.equal(parseAudioLoopTag("1:02.5", 1000), 62500);
+  assert.equal(parseAudioLoopTag("abc", 1000), undefined);
 });

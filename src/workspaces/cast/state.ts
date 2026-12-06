@@ -1,4 +1,5 @@
 import {create} from "zustand";
+import type {StagePosition} from "@/lib/story/staging";
 
 // What the Cast workspace is looking at. This is view state only (which
 // character, which tab); the characters themselves live in their files.
@@ -24,7 +25,8 @@ export interface CastUi {
   portrait: string | null;
   layer: number | null;
   hiddenLayers: number[];
-  stageSlot: 1 | 2 | 3;
+  /** Where the mini stage shows the character (one of the nine positions). */
+  stagePosition: StagePosition;
   stageBackground: string | undefined;
   /** Dialogs opened by commands. */
   newCharacterOpen: boolean;
@@ -47,7 +49,7 @@ export const useCastUi = create<CastUi>((set, get) => ({
   portrait: null,
   layer: null,
   hiddenLayers: [],
-  stageSlot: 2,
+  stagePosition: "center",
   stageBackground: undefined,
   newCharacterOpen: false,
   bulkOpen: false,

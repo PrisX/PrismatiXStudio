@@ -1,9 +1,11 @@
 import * as React from "react";
-import {Braces, FileWarning, Gamepad2, Image as ImageIcon, Keyboard, Plus, Trash2, Variable} from "lucide-react";
+import {ArrowRightLeft, Braces, FileWarning, Gamepad2, Image as ImageIcon, Keyboard, Plus, Trash2, Variable} from "lucide-react";
+import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useProject} from "@/lib/project/store";
+import {historyStep, undoLatest} from "@/lib/project/history";
 import {useNav} from "@/lib/nav";
 import {fileUrl} from "@/lib/host/bridge";
 import {useJsonDocument} from "@/lib/project-settings/json-document";
@@ -11,8 +13,8 @@ import {isIdentifier, manifestDefaults, patchManifest} from "@/lib/project-setti
 // A variable is named in any script, without - or . (the game contract's variableName).
 import {isStoryVariableName} from "@/lib/story/sdk/story-syntax.js";
 import {
-  builtinInputActions, catalogPath, coerceDefault, defaultMatches, emptyCatalog, resourcePath, sdlKeyName, withResourcePath,
-  type CatalogVariable, type GalleryItem, type GameCatalog, type InputAction, type InputBinding, type Unlockable,
+  builtinInputActions, catalogPath, coerceDefault, defaultMatches, emptyCatalog, inputBindingsAsActions, resourcePath, sdlKeyName, withResourcePath,
+  type CatalogVariable, type GalleryItem, type GameCatalog, type InputAction, type Unlockable,
   type VariableScope, type VariableType,
 } from "@/lib/project-settings/game";
 import {storyFacts} from "@/lib/story/analyze";
@@ -66,7 +68,7 @@ export function GameSection() {
   const catalog = doc.value;
   const write = (change: Partial<GameCatalog>) => {
     const next: GameCatalog = {...catalog, ...change};
-    for (const key of ["progressionFlags", "inputBindings", "inputActions"] as const) {
+    for (const key of ["progressionFlags", "inputActions"] as const) {
       if (Array.isArray(next[key]) && next[key]!.length === 0) delete next[key];
     }
     void doc.write(next);
@@ -93,7 +95,14 @@ export function GameSection() {
       {tab === "variables" && <VariablesTab catalog={catalog} write={write} />}
       {tab === "gallery" && <GalleryTab catalog={catalog} write={write} />}
       {tab === "unlockables" && <UnlockablesTab catalog={catalog} write={write} />}
-      {tab === "input" && <InputTab catalog={catalog} write={write} />}
+      {tab === "input" && <InputTab catalog={catalog} write={write} convert={() => {
+        // The engine's other way to bind keys, written as input actions: one step, undoable.
+        const next = inputBindingsAsActions(catalog);
+        if (!next) return;
+        const label = t("game.bindings.converted");
+        void historyStep("project", label, () => doc.write(next)).then(() =>
+          toast(label, {action: {label: t("history.undo"), onClick: () => undoLatest("project", label)}}));
+      }} />}
     </div>
   );
 }
@@ -360,12 +369,12 @@ function UnlockablesTab({catalog, write}: TabProps) {
   );
 }
 
-function InputTab({catalog, write}: TabProps) {
+function InputTab({catalog, write, convert}: TabProps & {convert(): void}) {
   const t = useT(messages);
   const manifest = useProject((state) => state.manifest);
   const routes = Object.keys(manifest?.uiEntryPoints ?? {});
   const actions = catalog.inputActions ?? [];
-  const bindings = catalog.inputBindings ?? [];
+  const bindings = Array.isArray(catalog.inputBindings) ? catalog.inputBindings : [];
   const ids = new Map<string, number>();
   for (const action of actions) ids.set(action.id, (ids.get(action.id) ?? 0) + 1);
   const update = (index: number, change: Partial<InputAction> | null) => {
@@ -378,17 +387,14 @@ function InputTab({catalog, write}: TabProps) {
     });
     write({inputActions: next});
   };
-  const updateBinding = (index: number, change: Partial<InputBinding> | null) => {
-    write({inputBindings: bindings.flatMap((binding, other) => {
-      if (other !== index) return [binding];
-      if (change === null) return [];
-      const merged = {...binding, ...change};
-      if (!merged.argument) delete merged.argument;
-      return [merged];
-    })});
-  };
   return (
     <>
+      {"inputBindings" in catalog && (
+        <div className="mx-6 mb-3 flex items-center gap-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2">
+          <p className="min-w-0 flex-1 text-sm text-warning">{t("game.bindings.note", {count: bindings.length})}</p>
+          <Button size="sm" variant="secondary" onClick={convert}><ArrowRightLeft /> {t("game.bindings.convert")}</Button>
+        </div>
+      )}
       <Group
         title={t("game.input")}
         description={t("game.input.description")}
@@ -474,23 +480,6 @@ function InputTab({catalog, write}: TabProps) {
             </div>
           );
         })}
-      </Group>
-      <Group
-        title={t("game.bindings")}
-        description={t("game.bindings.description")}
-        actions={<TextButton icon={Plus} onClick={() => write({inputBindings: [...bindings, {key: "G", command: "screen.open", argument: routes[0] ?? "gallery"}]})}>{t("game.bindings.add")}</TextButton>}
-      >
-        {bindings.length === 0 && <p className="px-3 py-4 text-xs text-faint-foreground">{t("game.bindings.empty")}</p>}
-        {bindings.map((binding, index) => (
-          <div key={index} className="group/row grid grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)_1.75rem] items-center gap-2 px-3 py-1.5">
-            <KeyCapture value={binding.key} onCapture={(key) => updateBinding(index, {key})} />
-            <CellInput mono value={binding.command} placeholder="screen.open" onCommit={(command) => updateBinding(index, {command: command.trim()})} />
-            <CellInput mono value={binding.argument ?? ""} placeholder={t("game.input.argument")} onCommit={(argument) => updateBinding(index, {argument})} />
-            <div className="opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
-              <MiniButton icon={Trash2} tone="danger" label={t("ui.remove")} onClick={() => updateBinding(index, null)} />
-            </div>
-          </div>
-        ))}
       </Group>
     </>
   );

@@ -460,7 +460,7 @@ export interface BackupRecord {
 const recordsFile = () => path.join(settingsDirectory(), "backups.json");
 const maxRecords = 2000;
 
-/** The backups this Studio wrote (an older file that kept only ids has no records: those restore untrusted). */
+/** The backups this Studio wrote (a backup not listed here restores untrusted). */
 export async function backupRecords(): Promise<BackupRecord[]> {
   try {
     const value = JSON.parse(await readFile(recordsFile(), "utf8")) as {records?: unknown};
@@ -476,7 +476,7 @@ async function rememberBackup(record: BackupRecord): Promise<void> {
   await mkdir(settingsDirectory(), {recursive: true});
   const file = recordsFile();
   const temporary = `${file}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(temporary, JSON.stringify({version: 2, records}), "utf8");
+  await writeFile(temporary, JSON.stringify({version: 1, records}), "utf8");
   await rename(temporary, file);
 }
 

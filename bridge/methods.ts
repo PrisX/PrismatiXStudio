@@ -1,5 +1,4 @@
 import {nameEncodings, restoreBackup, writeBackup} from "./backup.ts";
-import {storyCapabilities} from "./story-capabilities.ts";
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
@@ -930,8 +929,6 @@ export const methods: Record<string, Handler> = {
   },
   "proc.list": async () => [...processes.values()].map(({id, args, started}) => ({id, args, started})),
 
-  // What the project's SDK does with Story the block editor must agree with (bridge/story-capabilities.ts).
-  "sdk.storyCapabilities": async (params: {projectRoot?: string}) => storyCapabilities((await locateCli(params.projectRoot)).sdk),
   // The Authoring SDK the project builds with, for schema and completions.
   "sdk.storySchema": async (params: {projectRoot?: string}) => {
     const located = await locateCli(params.projectRoot);

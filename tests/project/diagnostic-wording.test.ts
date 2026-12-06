@@ -32,8 +32,11 @@ describe("known codes", () => {
     assert.deepEqual(wordDiagnostic({code: "PXSTORY1305", message: "Story scene day2 does not define label shop",
       hint: "Did you mean shops? The labels of day2 are in Story/day2.pxstory"}, "zh-TW"),
     {message: "場景「day2」裡沒有標籤「shop」", hint: "你是不是要寫 shops？day2 的標籤在 Story/day2.pxstory"});
-    assert.deepEqual(wordDiagnostic({code: "PXSTORY1017", message: "Unknown act argument: tme", hint: "Did you mean time=?"}, "zh-TW"),
-      {message: "[act] 沒有 tme= 這個參數", hint: "你是不是要寫 time=？"});
+    assert.deepEqual(wordDiagnostic({code: "PXSTORY1017", message: "Unknown act argument: durtion", hint: "Did you mean duration=?"}, "zh-TW"),
+      {message: "「角色動作」沒有「durtion」這個設定", hint: "你是不是要「時間」？"});
+    // An argument this language spells another way: the hint is the corrected line, which the fix writes.
+    assert.deepEqual(wordDiagnostic({code: "PXSTORY1017", message: "Unknown act argument: time", hint: "[act kei hop duration=400ms]"}, "en"),
+      {message: "Character action has no setting “time”", hint: "This is written another way here: use the fix"});
   });
 
   test("unsaved lines: the counts and the release advice", () => {

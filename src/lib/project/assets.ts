@@ -1,6 +1,8 @@
 import {useMemo} from "react";
 import type {FileEntry} from "@/lib/host/bridge";
 import type {AssetCategory} from "@/lib/story/catalog";
+import {categoryContext, naturalCategory} from "@/lib/assets/library";
+import {mediaKind} from "@/lib/assets/classify";
 import {basename, extension, join, relative, useProject} from "./store";
 import type {ProjectManifest} from "./types";
 
@@ -73,7 +75,12 @@ export function storyAssetNames(root: string, manifest: ProjectManifest | null, 
   return cached(files, `names\n${categoryKey(root, manifest, category)}`, () => {
     const kinds = storyCategoryKinds[category];
     const roots = (manifest?.storyAssets?.[category] ?? []).map((item) => item.replace(/\/+$/u, ""));
-    const candidates = files.filter((file) => file.kind === "file" && kinds.includes(fileKind(file.path)));
+    // Backgrounds and rule images are pictures of that kind (as the asset library sorts them: a catalog kind,
+    // the root's category, the folder): a root as wide as `Assets` holds characters and UI pictures too.
+    const context = category === "bg" || category === "rule" ? categoryContext(manifest) : null;
+    const ofKind = (path: string) => context === null ||
+      naturalCategory({rel: relative(root, path), kind: mediaKind(path)}, context).categories.includes(category);
+    const candidates = files.filter((file) => file.kind === "file" && kinds.includes(fileKind(file.path)) && ofKind(file.path));
     const names: StoryAssetName[] = [];
     const seen = new Set<string>();
     for (const rootPath of roots) {

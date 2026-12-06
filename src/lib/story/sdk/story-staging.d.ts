@@ -44,12 +44,18 @@ export interface StoryTransitionSpec {
     readonly reverse?: string;
 }
 export declare function storyDurationMs(value: string): number | undefined;
+/** A change to the line a transition is written on, for a hint: the style
+ * to name, and arguments to set. The caller writes the line around it. */
+export interface StoryTransitionEdit {
+    readonly style?: string;
+    readonly set?: Readonly<Record<string, string>>;
+}
 /**
  * Reads a transition: its style (`style`, as authored, or undefined for the
- * default dissolve) and the arguments `named` returns. `command` is how the
- * hints write the line (`[transition`, `[bg street`...).
+ * default dissolve) and the arguments `named` returns. `line` writes the
+ * corrected line a hint shows, keeping the rest of what the author wrote.
  */
-export declare function readStoryTransition(style: string | undefined, named: (name: string) => string | undefined, command: string, styleArgument?: string): StoryTransitionSpec | StoryTransitionProblem;
+export declare function readStoryTransition(style: string | undefined, named: (name: string) => string | undefined, line: (edit: StoryTransitionEdit) => string): StoryTransitionSpec | StoryTransitionProblem;
 export declare function isStoryTransitionProblem(value: StoryTransitionSpec | StoryTransitionProblem): value is StoryTransitionProblem;
 /**
  * The Runtime IR arguments of a transition. A wipe-<direction> is the

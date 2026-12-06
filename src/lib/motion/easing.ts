@@ -1,89 +1,19 @@
-// Easing exactly as the engine computes it: Engine/Support/Easing.h for the
-// named eases ([move], [camera], [bg ease=], actor actions), Engine/SDK/Motion.cpp
-// for .pxmotion key curves and Engine/Animation/Timeline.cpp for timelines.
+// Easing exactly as the engine computes it: the named eases ([move],
+// [camera], [bg ease=], actor actions) are the Authoring SDK's storyEase
+// (Engine/Support/Easing.h); .pxmotion key curves follow Engine/SDK/Motion.cpp
+// and timelines Engine/Animation/Timeline.cpp.
 
+import {storyEase} from "../story/sdk/story-stage-placement.js";
+/** The named eases (the SDK's storyEaseNames; tests/motion checks them against the schema). */
 export const engineEaseNames = [
   "linear", "inQuad", "outQuad", "inOutQuad", "inCubic", "outCubic", "inOutCubic", "inQuart", "outQuart",
   "inOutQuart", "inSine", "outSine", "inOutSine", "inExpo", "outExpo", "inOutExpo", "inBack", "outBack",
   "inOutBack", "inElastic", "outElastic", "inBounce", "outBounce", "smoothstep",
 ] as const;
 
-const PI = Math.PI;
-
-function outBounce(t: number): number {
-  const n1 = 7.5625;
-  const d1 = 2.75;
-  if (t < 1 / d1) return n1 * t * t;
-  if (t < 2 / d1) {
-    t -= 1.5 / d1;
-    return n1 * t * t + 0.75;
-  }
-  if (t < 2.5 / d1) {
-    t -= 2.25 / d1;
-    return n1 * t * t + 0.9375;
-  }
-  t -= 2.625 / d1;
-  return n1 * t * t + 0.984375;
-}
-
-const named: Record<string, (t: number) => number> = {
-  linear: (t) => t,
-  inQuad: (t) => t * t,
-  outQuad: (t) => t * (2 - t),
-  inOutQuad: (t) => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t),
-  inCubic: (t) => t * t * t,
-  outCubic: (t) => {
-    const f = t - 1;
-    return f * f * f + 1;
-  },
-  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1),
-  inQuart: (t) => t * t * t * t,
-  outQuart: (t) => {
-    const f = t - 1;
-    return 1 - f * f * f * f;
-  },
-  inOutQuart: (t) => (t < 0.5 ? 8 * t * t * t * t : 1 - 8 * (t - 1) * (t - 1) * (t - 1) * (t - 1)),
-  inSine: (t) => 1 - Math.cos(t * PI * 0.5),
-  outSine: (t) => Math.sin(t * PI * 0.5),
-  inOutSine: (t) => -(Math.cos(PI * t) - 1) * 0.5,
-  inExpo: (t) => (t <= 0 ? 0 : 2 ** (10 * t - 10)),
-  outExpo: (t) => (t >= 1 ? 1 : 1 - 2 ** (-10 * t)),
-  inOutExpo: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 2 ** (20 * t - 10) * 0.5 : (2 - 2 ** (-20 * t + 10)) * 0.5),
-  inBack: (t) => {
-    const c1 = 1.70158;
-    return (c1 + 1) * t * t * t - c1 * t * t;
-  },
-  outBack: (t) => {
-    const c1 = 1.70158;
-    const f = t - 1;
-    return 1 + (c1 + 1) * f * f * f + c1 * f * f;
-  },
-  inOutBack: (t) => {
-    const c2 = 1.70158 * 1.525;
-    return t < 0.5
-      ? ((2 * t) * (2 * t) * ((c2 + 1) * 2 * t - c2)) * 0.5
-      : ((2 * t - 2) * (2 * t - 2) * ((c2 + 1) * (2 * t - 2) + c2) + 2) * 0.5;
-  },
-  inElastic: (t) => {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    return -(2 ** (10 * t - 10)) * Math.sin((t * 10 - 10.75) * ((2 * PI) / 3));
-  },
-  outElastic: (t) => {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    return 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * ((2 * PI) / 3)) + 1;
-  },
-  inBounce: (t) => 1 - outBounce(1 - t),
-  outBounce,
-  smoothstep: (t) => t * t * (3 - 2 * t),
-};
-
-/** `support::Ease(name, t)`: clamps to [0, 1] at the ends; unknown names are linear. */
+/** `support::Ease(name, t)` through the SDK's storyEase: clamps to [0, 1] at the ends; unknown names are linear. */
 export function ease(name: string | undefined, t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  return (named[name ?? "linear"] ?? named.linear!)(t);
+  return storyEase(name ?? "linear", t);
 }
 
 /** Action `ease=` values map onto the engine's quad eases. */
@@ -143,10 +73,10 @@ export function timelineCurve(curve: string | undefined, value: number): number 
   const t = Math.min(1, Math.max(0, value));
   switch (curve) {
     case "step": return 0;
-    case "easeIn": return named.inQuad!(t);
-    case "easeOut": return named.outQuad!(t);
-    case "easeInOut": return named.inOutQuad!(t);
-    case "backOut": return named.outBack!(t);
+    case "easeIn": return ease("inQuad", t);
+    case "easeOut": return ease("outQuad", t);
+    case "easeInOut": return ease("inOutQuad", t);
+    case "backOut": return ease("outBack", t);
     default: return t;
   }
 }

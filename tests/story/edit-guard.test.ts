@@ -16,7 +16,6 @@ import {storyFacts} from "../../src/lib/story/analyze.ts";
 import type {StoryDocumentModel} from "../../src/lib/story/model.ts";
 import {parseStoryText, shownStoryText} from "../../src/lib/story/parse.ts";
 import {proseToLines} from "../../src/lib/story/editor-ops.ts";
-import {adjacentChoicesMerge} from "../../src/lib/story/sdk-version.ts";
 import type {RowsEdit} from "../../src/lib/story/choice-edit.ts";
 
 const rowOf = (model: StoryDocumentModel, line: string) => model.blocks.findIndex((block) => block.lines[0]!.trim() === line);
@@ -88,15 +87,11 @@ test("finding 1: a line dropped between two of a speaker's lines becomes theirs,
   assert.equal(after.joined, undefined);
 });
 
-test("finding 2: two choices never end up with nothing between them (while the engine reads them as one)", () => {
-  assert.equal(adjacentChoicesMerge(4), true);
-  assert.equal(adjacentChoicesMerge(5), false, "an engine with the fix: the guard goes away");
+test("finding 2: two choices in a row are two menus, so an edit may put them next to each other", () => {
   const choice = "*s\n[choice]\n- 傘\n  一緒に。\n- 雨\n  冷たい。\n[endchoice]\n[end]\n";
-  assert.deepEqual(apply(choice, (model) => duplicateUnits(model.blocks, 1, 1), "duplicate"), {refused: "adjacentChoices"});
+  assert.ok(!("refused" in apply(choice, (model) => duplicateUnits(model.blocks, 1, 1), "duplicate")));
   const between = "*s\n[choice]\n- 傘\n[endchoice]\n\n間の行。\n[choice]\n- 帰る\n[endchoice]\n[end]\n";
-  assert.deepEqual(apply(between, (model) => deleteUnits(model.blocks, rowOf(model, "間の行。"), rowOf(model, "間の行。")), "delete"), {refused: "adjacentChoices"});
-  // With an engine that keeps them apart, the same edits are fine.
-  assert.ok(!("refused" in apply(choice, (model) => duplicateUnits(model.blocks, 1, 1), "duplicate", {adjacentChoices: false})));
+  assert.ok(!("refused" in apply(between, (model) => deleteUnits(model.blocks, rowOf(model, "間の行。"), rowOf(model, "間の行。")), "delete")));
 });
 
 test("finding 3: a timed choice's default follows its option; cleared (and said) when that option goes", () => {

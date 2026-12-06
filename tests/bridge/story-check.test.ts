@@ -264,15 +264,18 @@ test("hints arrive with the diagnostic, and the author's ignoreWarnings are left
   }
 });
 
-test("[hud] and the stop commands take duration= and still read the older names", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+test("[hud] and the stop commands take duration=; time= and fade= are errors whose hint is the line with duration=", {skip: !sdkPath && "no Authoring SDK"}, async () => {
   const root = await project();
   try {
     if (!await sdkHasHints()) return;
     const file = path.join(root, "Story", "s2.pxstory");
     const errors = async (lines: string, revision: number) => (await cached({projectRoot: root, path: file, text: `${scene(2)}\n${lines}\n`, revision}, sdkPath!))
       .diagnostics.filter((item) => item.severity === "error");
-    assert.deepEqual(await errors("[hud false time=300ms]\n[hud true duration=300ms]\n[hud false 250ms]", 1), []);
-    assert.deepEqual(await errors("[bgm.stop fade=1s]\n[bgm.stop duration=1s]\n[se.stop 500ms]", 2), []);
+    assert.deepEqual(await errors("[hud true duration=300ms]\n[hud false 250ms]", 1), []);
+    assert.deepEqual(await errors("[bgm.stop duration=1s]\n[se.stop 500ms]", 2), []);
+    const older = await errors("[hud false time=300ms]\n[se.stop fade=1s channel=2]", 3);
+    assert.deepEqual(older.map((item) => [item.code, item.hint]), [
+      ["PXSTORY1017", "[hud false duration=300ms]"], ["PXSTORY1017", "[se.stop duration=1s channel=2]"]]);
   } finally {
     resetStoryCaches();
     await rm(root, {recursive: true, force: true});

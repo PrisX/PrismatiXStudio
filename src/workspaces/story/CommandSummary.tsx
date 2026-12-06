@@ -15,8 +15,7 @@ import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {PositionGlyph9, transitionLabel} from "./staging-ui";
 import {builtinRuleNames, trackWords} from "@/lib/story/staging";
-import {doc, revealLabel} from "./controller";
-import {labelTitles} from "@/lib/story/new-label";
+import {revealLabel} from "./controller";
 import {Flagged} from "./problems";
 import {readCall} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
@@ -95,8 +94,6 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
   const t = useT(story);
   const scenes = useProject((state) => state.scenes);
   const sceneInfo = scene && scene !== "next" ? scenes.find((item) => item.id === scene) : undefined;
-  // A label made from a name the engine does not take yet shows the name the author typed.
-  const title = label && !scene && doc ? labelTitles(doc.model.blocks).get(label) : undefined;
   if (!label && !scene) return <Chip className="text-danger/80">{t("block.noTarget")}</Chip>;
   return (
     <button
@@ -119,7 +116,7 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
       {label && (
         <>
           <Hash className="size-3 shrink-0" strokeWidth={1.75} />
-          <span className={cn("truncate", !title && "font-mono")} title={title ? label : undefined}>{title ?? label}</span>
+          <span className="truncate font-mono">{label}</span>
         </>
       )}
     </button>
@@ -287,7 +284,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
     case "se.stop":
       body = (
         <>
-          {read("fade") && <TimingBar value={read("fade")} tone="bg-cat-audio" />}
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-audio" />}
           {read("channel") && <Chip mono>ch {read("channel")}</Chip>}
         </>
       );

@@ -28,6 +28,8 @@ export interface StoryParamLayout {
     readonly name: string;
     /** Index among positional arguments when the short form writes it without a name. */
     readonly positional?: number | undefined;
+    /** Written only without its name (storyCommandSchema's positionalOnly). */
+    readonly positionalOnly?: boolean | undefined;
 }
 /** Where a parameter currently lives in `args`, or -1. */
 export declare function locateStoryParam(spec: StoryCommandLayout, param: StoryParamLayout, args: readonly StoryArg[]): number;

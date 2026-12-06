@@ -7,7 +7,6 @@ import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
 import {copyFile, mkdir, open, readdir, rename, stat, type FileHandle} from "node:fs/promises";
 import path from "node:path";
-import {readLoopTags} from "./audio-loop.ts";
 
 type Handler = (params: never, context: unknown) => unknown;
 
@@ -475,8 +474,6 @@ async function scanSources(sources: string[], limit: number) {
 export const methods: Record<string, Handler> = {
   /** Header facts for media files: dimensions, transparency, duration, font family. */
   "assets.probe": async (params: {paths: string[]}) => pool(params.paths.map((item) => requireAbsolute(item)), 16, probe),
-  /** A music file's own loop points (Ogg/Opus/FLAC comments, WAV smpl), as the engine reads them. */
-  "assets.loopPoints": async (params: {path: string}) => readLoopTags(requireAbsolute(params.path)),
 
   /** Expands dropped files and folders into a flat list (folders keep their name in `rel`). */
   "assets.scan": async (params: {sources: string[]; limit?: number}) => scanSources(params.sources, params.limit ?? 200_000),

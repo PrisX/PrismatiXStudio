@@ -31,9 +31,10 @@ export function actLine(target: ActTarget, preset: string, options: {size?: numb
     option("loop", options.loop !== undefined && options.loop !== 1 ? options.loop : undefined)}${option("ease", options.ease || undefined)}]`;
 }
 
+/** `[move who where ...]`: the position is only ever the word after the character. */
 export function moveLine(alias: string, options: {position?: string; x?: number; y?: number; scale?: number; rotate?: number; durationMs?: number; ease?: string; wait?: boolean}): string {
-  const tweened = options.x !== undefined || options.y !== undefined || options.scale !== undefined || options.rotate !== undefined;
-  return `[move ${alias}${option("position", options.position)}${option("x", options.x)}${option("y", options.y)}${option("scale", options.scale)}${
+  const tweened = options.position !== undefined || options.x !== undefined || options.y !== undefined || options.scale !== undefined || options.rotate !== undefined;
+  return `[move ${alias}${options.position ? ` ${options.position}` : ""}${option("x", options.x)}${option("y", options.y)}${option("scale", options.scale)}${
     option("rotate", options.rotate)}${tweened && options.durationMs !== undefined && options.durationMs !== 600 ? option("duration", formatMs(options.durationMs)) : ""}${
     tweened && options.ease && options.ease !== "outCubic" ? option("ease", options.ease) : ""}${options.wait ? " wait=true" : ""}]`;
 }

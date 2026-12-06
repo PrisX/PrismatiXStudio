@@ -3,6 +3,8 @@ import {fileUrl} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import type {CharacterDocument, CharacterExpression} from "@/lib/project/types";
 import {emptyStage, type StageState} from "@/lib/story/stage";
+import type {StagePosition} from "@/lib/story/staging";
+import {storyStagePositionX} from "@/lib/story/sdk/story-stage-placement.js";
 import {StageView} from "@/components/stage/StageView";
 import {isPortrait} from "@/lib/cast/character";
 import {imageSize, type ImageSize} from "@/lib/cast/host";
@@ -11,13 +13,12 @@ import {stageScale, stageY} from "@/lib/cast/stage-size";
 import {PortraitSvg, useFileVersions} from "./shared";
 
 // A mini Stage for one expression at the game's resolution: the chosen
-// background, the sprite on its slot at the character's stage size (as the
-// Player places it: centred on 25% / 50% / 75% of the width, standing on the
-// bottom edge), and the game's own message window with the speaker's name
-// and the expression's face. The document being edited is drawn, not the
-// saved one, so size and colour changes show while dragging.
-
-const slotX: Record<1 | 2 | 3, number> = {1: 0.25, 2: 0.5, 3: 0.75};
+// background, the sprite at one of the nine positions at the character's
+// stage size (where the Player puts it: the SDK's storyStagePositionX, its
+// anchor on the position, standing on the bottom edge), and the game's own
+// message window with the speaker's name and the expression's face. The
+// document being edited is drawn, not the saved one, so size and colour
+// changes show while dragging.
 
 /** Pixel size of an expression's sprite (an image, or a .pxportrait canvas). */
 export function useSpriteSize(expression: CharacterExpression | undefined, portraits: Record<string, PortraitDocument | null>): ImageSize | null {
@@ -40,13 +41,13 @@ export function useSpriteSize(expression: CharacterExpression | undefined, portr
   return portrait ? {width: portrait.width, height: portrait.height} : sprite;
 }
 
-export function CastStage({path, doc, expression, portraits, slot, background, line, className}: {
+export function CastStage({path, doc, expression, portraits, position, background, line, className}: {
   /** The character file, so the message window uses this (unsaved) document. */
   path: string;
   doc: CharacterDocument;
   expression: CharacterExpression | undefined;
   portraits: Record<string, PortraitDocument | null>;
-  slot: 1 | 2 | 3;
+  position: StagePosition;
   background: string | undefined;
   line: string;
   className?: string;
@@ -76,6 +77,7 @@ export function CastStage({path, doc, expression, portraits, slot, background, l
 
   const scale = stageScale(doc);
   const shown = spriteSize ? {width: spriteSize.width * scale, height: spriteSize.height * scale} : null;
+  const anchor = typeof doc.stage?.anchor === "number" && doc.stage.anchor >= 0 && doc.stage.anchor <= 1 ? doc.stage.anchor : 0.5;
 
   return (
     <StageView state={state} cast={cast} className={className}>
@@ -83,7 +85,7 @@ export function CastStage({path, doc, expression, portraits, slot, background, l
         <div
           className="absolute"
           style={{
-            left: width * slotX[slot] - shown.width / 2,
+            left: storyStagePositionX(position, width, {anchor, width: shown.width}) - shown.width * anchor,
             top: height - shown.height + stageY(doc),
             width: shown.width,
             height: shown.height,

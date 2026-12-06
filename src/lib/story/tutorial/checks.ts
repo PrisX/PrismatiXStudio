@@ -2,6 +2,7 @@ import {decodeValue} from "../args.ts";
 import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "../model.ts";
 import {bodyRange, choiceRange, optionRowsOf} from "../flat.ts";
 import {parseStoryText} from "../parse.ts";
+import {stagePositionNames} from "../staging.ts";
 
 // The Story tutorial's step checks: small predicates over what the author has
 // written in the practice scene (parsed the way the editor parses it) and the
@@ -104,7 +105,8 @@ export function knownBackground(world: TutorialWorld, written: string | undefine
   });
 }
 
-export const positions = ["left", "center", "centre", "right"];
+/** The nine positions the engine reads (lower case). */
+export const positions: readonly string[] = stagePositionNames;
 
 /** `[show alias expression position]`, either order after the alias, or by name. */
 export function readShow(block: CommandBlock): {character?: string; expression?: string; position?: string} {
@@ -291,12 +293,15 @@ export const checks = {
     return expression === undefined || !known || known.expressions.length === 0 || known.expressions.some((item) => fold(item) === fold(expression));
   }).length > 0) as Check,
 
-  /** `[move alias position=…]` (or x / y / scale / rotate). */
+  /** `[move alias position]` (or x / y / scale / rotate). */
   move: ((now, before) => fresh(now, before, (block) => {
     if (!command(block, "move")) return false;
-    const character = named(block, "character") ?? positionals(block)[0];
+    const words = positionals(block);
+    const character = named(block, "character") ?? words.shift();
     if (!findCharacter(now, character) && !(now.characters.length === 0 && character)) return false;
-    const position = named(block, "position");
+    // The position is only ever the word after the character (the engine reads no position=).
+    if (named(block, "position") !== undefined) return false;
+    const position = words[0];
     if (position !== undefined) return positions.includes(position.toLowerCase());
     return ["x", "y", "scale", "rotate"].some((name) => {
       const value = named(block, name);

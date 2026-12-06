@@ -314,7 +314,7 @@ function TitleBgmGroup() {
   const rules = Array.isArray(titleBgm) ? titleBgm : [];
   const writeRules = (next: TitleBgmRule[]) => setTitleBgm(next.length === 0 ? undefined : next);
   return (
-    <SettingGroup title={t("player.titleBgm")} description={t("player.titleBgm.description")} keys={["player.titleBgm", "player.titleBgmAfter"]}>
+    <SettingGroup title={t("player.titleBgm")} description={t("player.titleBgm.description")} keys={["player.titleBgm"]}>
       <Row label={t("player.titleBgm.mode")} settingKey="player.titleBgm">
         <Segmented
           value={mode}
@@ -762,7 +762,7 @@ function SavesGroup() {
 
 const coveredKeys = new Set([
   "player.options", "player.confirmations", "player.defaultVolumes", "player.voiceProfiles", "player.titleBgm",
-  "player.titleBgmAfter", "player.splashes", "player.titleVoiceVariants", "player.profileUiData", "player.uiFont",
+  "player.splashes", "player.titleVoiceVariants", "player.profileUiData", "player.uiFont",
   "player.fonts", "player.uiHoverSound", "player.uiActivateSound", "player.uiCancelSound", "player.saveLayout",
   "player.touchProfile", "authoring.actionContract", "player.musicTracks", "player.presentationTransitions",
 ]);
@@ -774,7 +774,7 @@ function OtherSettingsGroup() {
   const settings = (manifest?.settings ?? {}) as Record<string, unknown>;
   const others = Object.keys(settings).filter((key) => !coveredKeys.has(key));
   const [newKey, setNewKey] = React.useState("");
-  const known = ["player.uiData", "player.dockArea", "player.choiceLayout", "player.textureBudgetMiB", "player.navigation", "authoring.uiContract"];
+  const known = ["player.uiData", "player.textureBudgetMiB", "player.navigation", "authoring.uiContract"];
   return (
     <SettingGroup title={t("player.other")} description={t("player.other.description")} keys={[]}>
       {others.map((key) => (

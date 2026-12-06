@@ -73,12 +73,12 @@ test("[show]: a cast member at a position, with an expression it has", () => {
     "[show shirone normal left]", "[show 白音 left normal]", "[show koharu right]", "[show koharu smile center]",
     "[show  shirone  normal  right ]", "[show character=koharu position=left]",
   ]);
-  rejects(checks.show, ["[show shirone normal]", "[show shirone normal middle]", "[show nobody left]", "[show shirone angry left]", "[show]", "show shirone left"]);
+  rejects(checks.show, ["[show shirone normal]", "[show shirone normal middle]", "[show shirone normal centre]", "[show nobody left]", "[show shirone angry left]", "[show]", "show shirone left"]);
 });
 
 test("[move]: a cast member and where it goes", () => {
-  accepts(checks.move, ["[move shirone position=right]", "[move 小春 position=center duration=600ms]", "[move koharu x=120]", "[move koharu scale=1.2 duration=1s]"]);
-  rejects(checks.move, ["[move shirone]", "[move shirone right]", "[move shirone position=top]", "[move nobody position=left]", "[move shirone x=far]", "[move shirone position=right"]);
+  accepts(checks.move, ["[move shirone right]", "[move 小春 center duration=600ms]", "[move koharu far-left]", "[move koharu x=120]", "[move koharu scale=1.2 duration=1s]"]);
+  rejects(checks.move, ["[move shirone]", "[move shirone position=right]", "[move shirone top]", "[move shirone centre]", "[move nobody left]", "[move shirone x=far]", "[move shirone right"]);
 });
 
 test("[hide]: a cast member or all", () => {

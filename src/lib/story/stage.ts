@@ -5,7 +5,8 @@ import {isIdentifier} from "./parse.ts";
 import {rowsLeadingTo} from "./flat.ts";
 import {commandSpec} from "./catalog.ts";
 import {expandCall} from "./macros.ts";
-import {arrangedFractions, isPositionWord, positionFraction, positionName, transitionHolds, type StagePosition} from "./staging.ts";
+import {isPositionWord, positionFraction, positionName, transitionHolds, type StagePosition} from "./staging.ts";
+import {arrangeStoryStage} from "./sdk/story-stage-placement.js";
 
 // What the Stage shows after a run of Story blocks, replayed in reading order
 // (jumps and conditions are not followed: this is the author's linear view).
@@ -88,20 +89,18 @@ function placeAt(character: StageCharacter, position: StagePosition | undefined)
 }
 
 /**
- * Stage::Arrange: every arranged character (no named position) shares the
- * stage evenly in the order it came on. With arrangement off a newcomer
- * stands at the centre and nobody moves for others.
+ * Where the Player puts the arranged characters (no named position), by the
+ * Authoring SDK's arrangeStoryStage (StagePlacement.cpp) on a stage one wide:
+ * they share it evenly in the order they came on. With arrangement off a
+ * newcomer stands at the centre and nobody moves for others.
  */
 export function arrange(state: StageState, entering?: string) {
-  if (!state.arrange) {
-    const newcomer = entering === undefined ? undefined : state.characters.find((item) => item.alias === entering);
-    if (newcomer && newcomer.position === undefined) newcomer.at = 0.5;
-    return;
-  }
-  const arranged = state.characters.filter((item) => item.position === undefined).sort((a, b) => a.order - b.order);
-  const fractions = arrangedFractions(arranged.length);
-  arranged.forEach((character, index) => {
-    character.at = fractions[index]!;
+  const placed = arrangeStoryStage(1, state.characters.map((item) => ({
+    id: item.alias, order: item.order, x: item.at, ...(item.position === undefined ? {} : {position: item.position}),
+  })), {autoArrange: state.arrange, ...(entering === undefined ? {} : {entering})});
+  placed.forEach((placement, index) => {
+    const character = state.characters[index]!;
+    if (character.position === undefined) character.at = placement.targetX;
   });
 }
 

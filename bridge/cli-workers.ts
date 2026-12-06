@@ -20,7 +20,7 @@ import {readText} from "./text-stream.ts";
 //                                                  until stopped: a worker that is terminated
 //                                                  leaves the host running, and a process dies
 //                                                  with everything it started
-//   run, play (not --prepare or          process   starts the native Player and ties its life to
+//   run (not --prepare or                process   starts the native Player and ties its life to
 //   --reuse-only)                                  the process (PRISMATIX_EXIT_WITH_PROCESS is
 //                                                  the pid, which a thread shares with the whole
 //                                                  bridge); the Player log of a run without
@@ -74,7 +74,7 @@ export interface CliTarget {
   /** The Authoring SDK beside it, when found: part of the identity. */
   sdk?: string | null;
   /**
-   * Whether the CLI may hand dev/run/play/test to the project's pinned engine
+   * Whether the CLI may hand dev/run/test to the project's pinned engine
    * (node_modules/@prismatix/cli). Only a trusted project the author runs
    * with its own engine may; every other run gets PRISMATIX_NO_DELEGATE=1.
    */
@@ -107,13 +107,13 @@ export class CliWorkerError extends Error {
   readonly code = "cli-worker-lost";
 }
 
-const programsInProcess = new Set(["dev", "run", "play", "test"]);
+const programsInProcess = new Set(["dev", "run", "test"]);
 
 /** The table in the comment above. */
 export function runsInWorker(args: readonly string[]): boolean {
   const command = args[0];
   if (command === undefined || command.startsWith("-")) return false;
-  if (command === "run" || command === "play") return args.includes("--prepare") || args.includes("--reuse-only");
+  if (command === "run") return args.includes("--prepare") || args.includes("--reuse-only");
   return !programsInProcess.has(command);
 }
 

@@ -1098,7 +1098,8 @@
               "offstage-right"
             ]
           },
-          "positional": 1
+          "positional": 1,
+          "positionalOnly": true
         },
         {
           "name": "x",
@@ -1382,10 +1383,7 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 600000
-          },
-          "aliases": [
-            "time"
-          ]
+          }
         },
         {
           "name": "loop",
@@ -1700,16 +1698,14 @@
       "description": "Stops the music.",
       "parameters": [
         {
-          "name": "fade",
+          "name": "duration",
           "kind": {
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
           },
           "positional": 0,
-          "aliases": [
-            "duration"
-          ]
+          "description": "Fades out over this time; stops at once when left out."
         }
       ],
       "positionals": "fixed"
@@ -1777,16 +1773,13 @@
       "description": "Stops sound effects (one channel with channel=).",
       "parameters": [
         {
-          "name": "fade",
+          "name": "duration",
           "kind": {
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0,
-          "aliases": [
-            "duration"
-          ]
+          "positional": 0
         },
         {
           "name": "channel",
@@ -1897,16 +1890,13 @@
       "description": "Stops the ambience.",
       "parameters": [
         {
-          "name": "fade",
+          "name": "duration",
           "kind": {
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0,
-          "aliases": [
-            "duration"
-          ]
+          "positional": 0
         }
       ],
       "positionals": "fixed"
@@ -3260,10 +3250,7 @@
             "maxMs": 10000
           },
           "positional": 1,
-          "default": "200ms",
-          "aliases": [
-            "time"
-          ]
+          "default": "200ms"
         }
       ],
       "positionals": "fixed"

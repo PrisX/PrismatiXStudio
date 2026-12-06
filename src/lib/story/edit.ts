@@ -203,14 +203,19 @@ function writeAnyOrder(block: CommandBlock, paramName: string, value: string | u
   return args;
 }
 
-/** `[move kei far-right]`: a new position is the second word, right after the character. */
+/**
+ * `[move kei far-right]`: the position is only ever the second word, right
+ * after the character (the engine reads no `position=`; one written so
+ * becomes the word when the position is edited).
+ */
 function writeMovePosition(block: CommandBlock, value: string | undefined): StoryArg[] | null {
   if (block.name !== "move" || value === undefined || value.trim() === "") return null;
-  if (block.args.some((arg) => arg.name === "position")) return null;
-  const slots = positionalIndexes(block.args);
-  if (slots.length !== 1) return null;
-  const args = block.args.map((arg) => ({...arg}));
-  args.splice(slots[0]! + 1, 0, {raw: encodeStoryArgValue(value.trim())});
+  const args = block.args.filter((arg) => arg.name !== "position").map((arg) => ({...arg}));
+  const slots = positionalIndexes(args);
+  const raw = encodeStoryArgValue(value.trim());
+  if (slots.length === 0) return null;
+  if (slots.length === 1) args.splice(slots[0]! + 1, 0, {raw});
+  else args[slots[1]!] = {...args[slots[1]!]!, raw};
   return args;
 }
 

@@ -1,4 +1,5 @@
 import {useEffect, useMemo} from "react";
+import {macroHeaderArgs, macroParamOf, type MacroParamInfo} from "@/lib/story/macros";
 import {useDocumentTexts} from "@/lib/project/document-texts";
 import {loadTexts} from "@/lib/project/load-texts";
 import {join, useProject} from "@/lib/project/store";
@@ -92,11 +93,8 @@ export function findCalls(stories: readonly ProjectStory[], name: string): Usage
 
 // Macros ------------------------------------------------------------------------------
 
-export interface MacroParam {
-  name: string;
-  /** Default as written (quotes kept); undefined for a required parameter. */
-  defaultRaw?: string;
-}
+/** A parameter as the SDK reads it: its name, its type (`who:character`) and its default as written. */
+export type MacroParam = MacroParamInfo;
 
 export interface MacroDefinition {
   name: string;
@@ -116,12 +114,14 @@ export function macroName(block: BodyBlock): string {
   return first && first.name === undefined ? first.raw : "";
 }
 
+/** The `[macro]` line's parameters, typed (`who:character=kei`): the same model as the Story editor's (lib/story/macros.ts). */
 export function macroParams(args: readonly StoryArg[]): MacroParam[] {
-  return args.slice(1).map((arg) => (arg.name === undefined ? {name: arg.raw} : {name: arg.name, defaultRaw: arg.raw}));
+  return args.slice(1).map(macroParamOf).filter((param): param is MacroParam => param !== null);
 }
 
+/** The `[macro]` line's arguments, each parameter with its type and default written back. */
 export function macroArgs(name: string, params: readonly MacroParam[]): StoryArg[] {
-  return [{raw: name}, ...params.map((param) => (param.defaultRaw === undefined ? {raw: param.name} : {name: param.name, raw: param.defaultRaw}))];
+  return macroHeaderArgs(name, params);
 }
 
 export function macrosIn(story: ProjectStory): MacroDefinition[] {

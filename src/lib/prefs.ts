@@ -12,10 +12,8 @@ import type {Settings} from "@/lib/settings-update";
 // synchronous; a change is applied at once and written through
 // updateSettings.
 //
-// Earlier versions kept some of them in the WebView's storage; the first
-// start of this version moves them over (`migrateLegacy`) and removes them
-// there. Panel sizes and view choices stay in the WebView's storage: they
-// are layout, not preferences, and "Reset preferences" clears them too.
+// Panel sizes and view choices stay in the WebView's storage: they are
+// layout, not preferences, and "Reset preferences" clears them too.
 
 export interface Prefs {
   /** The interface language; unset follows the system's. */
@@ -56,75 +54,6 @@ export const resettableKeys = [
   "workspaceMode", "preferredEditor", "imageApp", "audioApp", "playFollowsEdits", "uiScale", "showSettingKeys", "createWithSample", "formatOnSave",
 ] as const;
 
-/** Old WebView storage keys and where they go. */
-const legacyKeys: Record<string, (value: string, prefs: Prefs) => void> = {
-  "prismatix.locale": (value, prefs) => {
-    if (value === "zh-TW" || value === "en") prefs.locale = value;
-  },
-  "prismatix.lastProject": (value, prefs) => {
-    prefs.lastProject = value;
-  },
-  "prismatix.ambient": (value, prefs) => {
-    prefs.ambientLight = value !== "off";
-  },
-  "prismatix.tour": (value, prefs) => {
-    prefs.onboarding = {...prefs.onboarding, tour: value};
-  },
-  "prismatix.storyTutorial.offer": (value, prefs) => {
-    prefs.onboarding = {...prefs.onboarding, storyTutorial: value};
-  },
-  "prismatix.story.writeHint": (value, prefs) => {
-    prefs.onboarding = {...prefs.onboarding, writeHint: value};
-  },
-  // Only a copy of the settings' own value, kept so the rail did not flash; nothing to move.
-  "prismatix.workspaceMode": () => undefined,
-};
-const legacyTutorialPrefix = "prismatix.storyTutorial:";
-
-interface StorageLike {
-  readonly length: number;
-  key(index: number): string | null;
-  getItem(key: string): string | null;
-  removeItem(key: string): void;
-}
-
-/**
- * What the WebView's storage holds of the preferences, for settings that do
- * not have them yet: the values to add and the storage keys they came from.
- * A value the settings already have wins.
- */
-export function migrateLegacy(settings: Settings, storage: StorageLike): {add: Prefs; keys: string[]} {
-  const found: Prefs = {};
-  const keys: string[] = [];
-  for (let index = 0; index < storage.length; index += 1) {
-    const key = storage.key(index);
-    if (!key) continue;
-    const value = storage.getItem(key);
-    if (value === null) continue;
-    if (legacyKeys[key]) {
-      legacyKeys[key](value, found);
-      keys.push(key);
-    } else if (key.startsWith(legacyTutorialPrefix)) {
-      try {
-        found.tutorialProgress = {...found.tutorialProgress, [key.slice(legacyTutorialPrefix.length)]: JSON.parse(value) as unknown};
-      } catch {
-        // Unreadable progress is dropped.
-      }
-      keys.push(key);
-    }
-  }
-  const add: Prefs = {};
-  for (const [key, value] of Object.entries(found) as [PrefKey, Prefs[PrefKey]][]) {
-    const current = settings[key];
-    if (current === undefined) (add as Record<string, unknown>)[key] = value;
-    else if (key === "onboarding" || key === "tutorialProgress") {
-      // Merge per entry, the settings' own entries first.
-      if (current && typeof current === "object") (add as Record<string, unknown>)[key] = {...(value as object), ...(current as object)};
-    }
-  }
-  return {add, keys};
-}
-
 const usePrefs = create<{prefs: Prefs; loaded: boolean}>(() => ({prefs: {}, loaded: false}));
 
 function storage(): Storage | null {
@@ -158,31 +87,20 @@ let loading: Promise<void> | null = null;
 
 /**
  * Reads the preferences from the settings file (once; later calls share the
- * first). Moves what an earlier version kept in the WebView's storage. When
- * the settings cannot be read, the old storage values (if any) are used for
- * this session and nothing is written.
+ * first). When the settings cannot be read, the defaults are used for this
+ * session and nothing is written.
  */
 export function loadPrefs(): Promise<void> {
   loading ??= (async () => {
-    const store = storage();
     let settings: Settings;
     try {
       settings = await app.readSettings();
     } catch {
-      const fallback = store ? migrateLegacy({}, store).add : {};
-      usePrefs.setState((state) => ({prefs: {...fallback, ...state.prefs}, loaded: true}));
+      usePrefs.setState({loaded: true});
       return;
     }
-    const migration = store ? migrateLegacy(settings, store) : {add: {}, keys: []};
     // Values set before the file was read (this session's choices) win.
-    usePrefs.setState((state) => ({prefs: {...pick(settings), ...migration.add, ...state.prefs}, loaded: true}));
-    if (migration.keys.length === 0) return;
-    try {
-      await updateSettings((current) => ({...current, ...migrateLegacy(current, store!).add}));
-      for (const key of migration.keys) store!.removeItem(key);
-    } catch {
-      // Kept in the WebView's storage; moved on a later start.
-    }
+    usePrefs.setState((state) => ({prefs: {...pick(settings), ...state.prefs}, loaded: true}));
   })();
   return loading;
 }

@@ -5,7 +5,6 @@ import {updateSettings} from "@/lib/settings";
 import {getPref, setPref} from "@/lib/prefs";
 import {formatStory, isStoryFormatted, storyEditedHere, storyTextFocused} from "@/lib/story/format";
 import {takeStoryMoves, trackStoryWrite, type StoryMove} from "@/lib/story/identity-moves";
-import {setAdjacentChoicesProbe} from "@/lib/story/sdk-version";
 import {recentList, withOpened} from "./recent";
 import {createSerialRunner, decideExternalChange, isTemporaryFile, patchFileList, retryDelay, textHash} from "./save-queue";
 import type {
@@ -353,17 +352,12 @@ export const useProject = create<ProjectState>((set, get) => ({
     set({root: detected.root, manifestPath: detected.manifest, manifestKind: detected.kind as ProjectState["manifestKind"], loading: true});
     // Finding the CLI (which also starts its worker) and whether the project's code may run do not wait for the listing.
     const locating = cli.locate(detected.root).catch(() => null);
-    // How this engine reads two choices in a row (the block editor's guard follows it: lib/story/sdk-version.ts).
-    setAdjacentChoicesProbe(null);
-    void app.storyCapabilities(detected.root).then((found) => {
-      if (session === mine) setAdjacentChoicesProbe(found?.adjacentChoices ?? null);
-    }, () => undefined);
     const trusting = project.trustState(detected.root).catch(() => null);
     await get().reload();
     if (session !== mine) return;
     const [located, trust] = await Promise.all([locating, trusting]);
     if (session !== mine) return;
-    // Unknown (an older bridge, an error) counts as not trusted.
+    // Unknown (an error) counts as not trusted.
     const codeTrust = trust?.state === "trusted" ? "trusted" : "ask";
     set({cliSource: located?.source ?? null, codeTrust, projectEngine: trust?.engine ?? null, loading: false});
     const watched = await fs.watch(detected.root).catch(() => null);

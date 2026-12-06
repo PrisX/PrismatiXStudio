@@ -5,13 +5,11 @@ import {
 import {storyMusicTracks, isStoryMusicProblem} from "./sdk/story-music.js";
 import type {StoryArg} from "./model.ts";
 
-// Staging the way the engine does it (engine b873de50): named positions and
-// automatic arrangement (StagePlacement.cpp), the transition styles and what
-// each takes, music tracks joined by `then`, and the move from the older
-// spellings (`transition=false`, `vague=`, a bare `rule=`, `intro=`) to the
-// current ones. The names come from the Authoring SDK's browser-safe staging
-// modules (src/lib/story/sdk/); the arrangement mirrors the Player, which has
-// no SDK function for it. No React: node tests run it.
+// Staging the way the engine does it: named positions, the transition styles
+// and what each takes, and music tracks joined by `then`. The names come from
+// the Authoring SDK's browser-safe staging modules (src/lib/story/sdk/); where
+// the Player puts characters is the SDK's arrangeStoryStage (stage.ts). No
+// React: node tests run it.
 
 export {storyBuiltinRules as builtinRuleNames, storyTransitionStyles as transitionStyles};
 export type StagePosition = StoryCharacterPosition;
@@ -53,14 +51,6 @@ export function nearestPosition(fraction: number, includeOffstage = false): Stag
     }
   }
   return best;
-}
-
-/**
- * Where `count` arranged characters stand, as fractions of the stage width:
- * evenly, in the order they came on (Stage::Arrange: width × (i+1)/(count+1)).
- */
-export function arrangedFractions(count: number): number[] {
-  return Array.from({length: count}, (_, index) => (index + 1) / (count + 1));
 }
 
 // Transitions --------------------------------------------------------------------------------
@@ -136,89 +126,4 @@ export function withTracks(args: readonly StoryArg[], tracks: readonly string[])
     words.push({raw: track});
   });
   return [...words, ...rest];
-}
-
-// Older spellings ------------------------------------------------------------------------------
-
-export type LegacyStaging = "transitionFlag" | "vague" | "bareRule" | "intro";
-
-const transitionCommands = new Set(["bg", "show", "hide", "face"]);
-
-/** Softness (0–1) for an older `vague=` (0–255): the same width of the edge. */
-export function softnessOfVague(vague: string): string | undefined {
-  const value = Number(vague);
-  if (!Number.isFinite(value)) return undefined;
-  const softness = Math.max(0, Math.min(1, value / 255));
-  return String(Math.round(softness * 100) / 100);
-}
-
-/** What in a line is written the way the engine no longer reads it. */
-export function legacyStaging(name: string, args: readonly StoryArg[]): LegacyStaging[] {
-  const found: LegacyStaging[] = [];
-  const named = (key: string) => args.find((arg) => arg.name === key)?.raw;
-  const transition = named("transition");
-  if (transitionCommands.has(name) && (transition === "true" || transition === "false")) found.push("transitionFlag");
-  if ((name === "bg" || name === "transition") && named("vague") !== undefined) found.push("vague");
-  if (named("rule") !== undefined) {
-    const style = name === "transition" ? transitionStyleArg(args) : transition;
-    if (style === undefined || style === "dissolve" || style === "true") found.push("bareRule");
-  }
-  if (name === "bgm" && named("intro") !== undefined) found.push("intro");
-  return found;
-}
-
-/** The style of a [transition] line: its first positional word that is not a time. */
-function transitionStyleArg(args: readonly StoryArg[]): string | undefined {
-  const named = args.find((arg) => arg.name === "style")?.raw;
-  if (named !== undefined) return named;
-  return args.find((arg) => arg.name === undefined && durationMs(arg.raw) === undefined)?.raw;
-}
-
-/**
- * The line's arguments in the current spelling (null when nothing is old):
- * `transition=false` is `none`, `transition=true` the default; `vague=` is
- * `softness=` (0–1); a `rule=` without a wipe adds `transition=wipe` (on
- * [transition], the style `wipe`); `[bgm theme intro=opening]` is
- * `[bgm opening then theme]`.
- */
-export function migrateStaging(name: string, args: readonly StoryArg[]): StoryArg[] | null {
-  const issues = legacyStaging(name, args);
-  if (issues.length === 0) return null;
-  let next: StoryArg[] = args.map((arg) => ({...arg}));
-  const at = (key: string) => next.findIndex((arg) => arg.name === key);
-  if (issues.includes("transitionFlag")) {
-    const index = at("transition");
-    const value = next[index]!.raw;
-    // `true` was the command's own fade: the default now ([face]'s was a full fade, the dissolve).
-    if (value === "false") next[index] = {...next[index]!, raw: "none"};
-    else if (name === "face") next[index] = {...next[index]!, raw: "dissolve"};
-    else next.splice(index, 1);
-  }
-  if (issues.includes("vague")) {
-    const index = at("vague");
-    const softness = softnessOfVague(next[index]!.raw);
-    if (softness !== undefined && at("softness") < 0) next[index] = {name: "softness", raw: softness};
-    else next.splice(index, 1);
-  }
-  if (issues.includes("bareRule")) {
-    if (name === "transition") {
-      const style = next.findIndex((arg) => arg.name === "style" || (arg.name === undefined && durationMs(arg.raw) === undefined));
-      if (style >= 0) next[style] = {...next[style]!, raw: "wipe"};
-      else next.unshift({raw: "wipe"});
-    } else {
-      const index = at("transition");
-      if (index >= 0) next[index] = {...next[index]!, raw: "wipe"};
-      else {
-        // Beside the rule, where an author reads them together.
-        next.splice(at("rule"), 0, {name: "transition", raw: "wipe"});
-      }
-    }
-  }
-  if (issues.includes("intro")) {
-    const index = at("intro");
-    const intro = next[index]!.raw;
-    next.splice(index, 1);
-    next = withTracks(next, [intro, ...trackWords(next)]);
-  }
-  return next;
 }
