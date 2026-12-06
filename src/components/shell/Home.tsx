@@ -18,7 +18,7 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit} from "@/lib/project/create-flow";
+import {createArgs, createPhase, createSteps, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, stagingFolderOf, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
 import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
@@ -123,6 +123,26 @@ function relativeTime(at: number, locale: string) {
 
 type CreateStep = "files" | "starter" | "opening";
 
+/** Follows `prismatix create` making `target` in `location` (lib/project/create-flow.ts); returns a stop function. */
+function followCreate(location: string, target: string, onPhase: (phase: CreatePhase) => void): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const look = async () => {
+    try {
+      const staging = stagingFolderOf(await fs.list(location, {hidden: true}), target);
+      if (staging && !stopped) onPhase(createPhase(await fs.list(staging, {hidden: true})));
+    } catch {
+      // Gone between two looks (renamed into place): the run is about to end.
+    }
+    if (!stopped) timer = setTimeout(() => void look(), 700);
+  };
+  void look();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
 /** The task key `prismatix create` runs under (lib/ship/tasks.ts). */
 const createTask = "home.create";
 
@@ -209,6 +229,13 @@ function SyncNotice({notice}: {notice: {moved: boolean; provider: SyncProvider} 
   );
 }
 
+/** "2/4": the step running among those this project takes. */
+function stepNumber(step: CreateStep | null, phase: CreatePhase, sample: boolean): string {
+  const steps = createSteps(!sample);
+  const current = step === "files" ? phase : step === "starter" ? "starter" : "opening";
+  return `${steps.indexOf(current) + 1}/${steps.length}`;
+}
+
 function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -246,6 +273,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
   const [step, setStep] = useState<CreateStep | null>(null);
+  const [phase, setPhase] = useState<CreatePhase>("template");
   const [failure, setFailure] = useState<CreateFailure | null>(null);
   const progress = useTasks((state) => state.tasks[createTask]?.progress ?? null);
   const busy = step !== null;
@@ -291,6 +319,8 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         processId = state.tasks[createTask]?.processId ?? processId;
       });
       let task: Task;
+      setPhase("template");
+      const unfollow = followCreate(location, target, setPhase);
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
@@ -299,6 +329,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         );
       } finally {
         unwatch();
+        unfollow();
       }
       useTasks.getState().clear(createTask);
       if (task.status !== "success") {
@@ -480,7 +511,11 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           {busy && (
             <p role="status" className="mr-auto flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-3.5 shrink-0 animate-spin" />
-              <span className="truncate">{t(`create.step.${step}`)}</span>
+              {/* Which step of the few it takes, and what it is doing now (copying the starter, installing the engine packages…). */}
+              <span className="shrink-0 tabular-nums text-faint-foreground">
+                {stepNumber(step, phase, sample || cast === "placeholder")}
+              </span>
+              <span className="truncate">{t(step === "files" ? `create.step.${phase}` : `create.step.${step}`)}</span>
               {step === "files" && progress?.total ? (
                 <span className="font-mono text-xs tabular-nums text-faint-foreground">{Math.min(100, Math.round(((progress.current ?? 0) / progress.total) * 100))}%</span>
               ) : null}
