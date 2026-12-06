@@ -11,6 +11,7 @@ import {fileAccess} from "./access.ts";
 import {assertProjectCodeAllowed, projectCliPath, projectIdentity, projectTrustInfo, settingsFilePath} from "./trust.ts";
 import {cliEnvironment, startCliJob, warmCliWorker} from "./cli-workers.ts";
 import {syncedFolderOf} from "./cloud-sync.ts";
+import {createPhaseWatcher} from "./create-progress.ts";
 import {cliRecords} from "./ndjson.ts";
 import {applyEngineRefs, engineRefsOf, npmBesideNode} from "./engine-refs.ts";
 import {writeLauncher} from "./launcher.ts";
@@ -296,9 +297,14 @@ function startCli(located: LocatedCli, args: string[], cwd: string, context: Bri
     while (creates.size > maxCreates) creates.delete(creates.keys().next().value!);
   }
   context.emit("proc.start", {id, args, label: label ?? args[0], started: running.started});
+  // A create run says which step it is on (create-progress.ts): New project shows it.
+  const phases = folder ? createPhaseWatcher() : null;
+  if (phases) context.emit("proc.phase", {id, phase: "template", at: running.started});
   const output = (stream: "stdout" | "stderr", chunk: string) => {
     if (gated) runOutput(id, chunk);
     context.emit("proc.output", {id, stream, chunk});
+    const phase = stream === "stderr" ? phases?.push(chunk) : null;
+    if (phase) context.emit("proc.phase", {id, phase, at: Date.now()});
   };
   const exit = (code: number | null, signal: NodeJS.Signals | null) => {
     processes.delete(id);

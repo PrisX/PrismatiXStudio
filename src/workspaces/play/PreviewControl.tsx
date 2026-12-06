@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from "react";
+import {useMemo, useState} from "react";
 import {ChevronRight, FlaskConical, Loader2, Play, RotateCcw, Square, SquareTerminal, TextCursor} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -11,20 +11,7 @@ import {Button} from "@/components/ui/button";
 import {IconButton, ShortcutKeys} from "@/components/studio/primitives";
 import {Picker} from "@/components/studio/fields";
 import {formatElapsed} from "@/lib/ship/tasks";
-import {usePageActivity} from "@/lib/use-page-activity";
-
-/** The time, ticking every `every` ms while `active` and the window is visible. */
-export function useNow(active: boolean, every = 1000) {
-  const [now, setNow] = useState(() => Date.now());
-  const visible = usePageActivity((state) => state.visible);
-  useEffect(() => {
-    if (!active || !visible) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(timer);
-  }, [active, every, visible]);
-  return now;
-}
+import {useNow} from "@/lib/use-now";
 
 /** The native Preview: start it at the title, the Story cursor or any scene/label. */
 export function PreviewControl({onShowConsole}: {onShowConsole(): void}) {

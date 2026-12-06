@@ -45,6 +45,8 @@ export interface Task {
   /** All of stdout, for commands that print pretty JSON (`ids`). */
   stdout: string;
   error: string | null;
+  /** The step the run said it entered, and when (a `create` run: "template", then "install"). */
+  phase?: {name: string; at: number};
 }
 
 interface TaskState {
@@ -196,6 +198,16 @@ on<{id: string; stream: "stdout" | "stderr"; chunk: string}>("proc.output", (eve
     const updated = absorb(task, event.stream, lines);
     if (event.stream === "stdout" && updated.stdout.length < maxStdout) updated.stdout = task.stdout + event.chunk;
     return {tasks: {...state.tasks, [key]: updated}};
+  });
+});
+
+on<{id: string; phase: string; at: number}>("proc.phase", (event) => {
+  const key = byProcess.get(event.id);
+  if (!key) return;
+  useTasks.setState((state) => {
+    const task = state.tasks[key];
+    if (!task || task.processId !== event.id) return state;
+    return {tasks: {...state.tasks, [key]: {...task, phase: {name: event.phase, at: event.at}}}};
   });
 });
 

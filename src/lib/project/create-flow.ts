@@ -115,23 +115,15 @@ export function folderNameFor(name: string, fallback: string): string {
   return folder || fallback;
 }
 
-// What `prismatix create` is doing while it runs. It prints nothing until it
-// is done, so the dialog reads it from the folder it works in: create builds
-// the project in a hidden sibling, `.<name>.prismatix-create-<random>`, copies
-// the starter into it, then installs the engine packages (node_modules
-// appears), and only then renames it into place.
+// What `prismatix create` is doing while it runs: the bridge says when it
+// enters a step (`proc.phase`, bridge/create-progress.ts): the starter is
+// copied first, then the engine packages install (the long part).
 
 export type CreatePhase = "template" | "install";
 
-/** The hidden folder create builds `target` in, among the entries of its parent; null when there is none (yet). */
-export function stagingFolderOf(entries: readonly {name: string; path: string; kind: string}[], target: string): string | null {
-  const prefix = `.${target}.prismatix-create-`;
-  return entries.find((entry) => entry.kind === "directory" && entry.name.startsWith(prefix))?.path ?? null;
-}
-
-/** Which step create is on, from the entries of its staging folder. */
-export function createPhase(staging: readonly {name: string}[]): CreatePhase {
-  return staging.some((entry) => entry.name === "node_modules") ? "install" : "template";
+/** The step a create task is on, from the last phase the bridge reported. */
+export function createPhaseOf(task: {phase?: {name: string}} | undefined): CreatePhase {
+  return task?.phase?.name === "install" ? "install" : "template";
 }
 
 /**

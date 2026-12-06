@@ -15,7 +15,7 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput, SwitchInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Segmented} from "@/components/studio/primitives";
 import {DiagnosticList, PathField, ProgressLine, runPublishedGame, TaskLog, TaskStatusIcon} from "./parts";
-import {useNow} from "@/workspaces/play/PreviewControl";
+import {useNow} from "@/lib/use-now";
 import type {ShipView} from "./ShipWorkspace";
 import {InfoTip} from "@/components/studio/info-tip";
 import {failureAdvice, type FailureAdvice} from "@/lib/project/diagnostic-family";

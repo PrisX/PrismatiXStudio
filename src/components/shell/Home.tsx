@@ -18,7 +18,8 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, createPhase, createSteps, finishCreated, folderNameFor, projectIdFor, randomSuffix, sampleDefault, stagingFolderOf, submitAfterCommit, newProjectPlan, type CreatePhase} from "@/lib/project/create-flow";
+import {createArgs, createPhaseOf, createSteps, finishCreated, folderNameFor, newProjectPlan, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
+import {useNow} from "@/lib/use-now";
 import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
 import {Button} from "@/components/ui/button";
@@ -123,26 +124,6 @@ function relativeTime(at: number, locale: string) {
 
 type CreateStep = "files" | "starter" | "opening";
 
-/** Follows `prismatix create` making `target` in `location` (lib/project/create-flow.ts); returns a stop function. */
-function followCreate(location: string, target: string, onPhase: (phase: CreatePhase) => void): () => void {
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const look = async () => {
-    try {
-      const staging = stagingFolderOf(await fs.list(location, {hidden: true}), target);
-      if (staging && !stopped) onPhase(createPhase(await fs.list(staging, {hidden: true})));
-    } catch {
-      // Gone between two looks (renamed into place): the run is about to end.
-    }
-    if (!stopped) timer = setTimeout(() => void look(), 700);
-  };
-  void look();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
-}
-
 /** The task key `prismatix create` runs under (lib/ship/tasks.ts). */
 const createTask = "home.create";
 
@@ -230,8 +211,8 @@ function SyncNotice({notice}: {notice: {moved: boolean; provider: SyncProvider} 
 }
 
 /** "2/4": the step running among those this project takes. */
-function stepNumber(step: CreateStep | null, phase: CreatePhase, sample: boolean): string {
-  const steps = createSteps(!sample);
+function stepNumber(step: CreateStep | null, phase: CreatePhase, withStarter: boolean): string {
+  const steps = createSteps(withStarter);
   const current = step === "files" ? phase : step === "starter" ? "starter" : "opening";
   return `${steps.indexOf(current) + 1}/${steps.length}`;
 }
@@ -273,9 +254,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
   const [step, setStep] = useState<CreateStep | null>(null);
-  const [phase, setPhase] = useState<CreatePhase>("template");
   const [failure, setFailure] = useState<CreateFailure | null>(null);
   const progress = useTasks((state) => state.tasks[createTask]?.progress ?? null);
+  // The step `prismatix create` is on, as the bridge reports it, and since when (the install takes a while).
+  const phase: CreatePhase = useTasks((state) => createPhaseOf(state.tasks[createTask]));
+  const phaseAt = useTasks((state) => state.tasks[createTask]?.phase?.at ?? null);
+  const now = useNow(phase === "install");
   const busy = step !== null;
   // Cancel pressed before `prismatix create` started.
   const stopped = useRef(false);
@@ -319,8 +303,6 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         processId = state.tasks[createTask]?.processId ?? processId;
       });
       let task: Task;
-      setPhase("template");
-      const unfollow = followCreate(location, target, setPhase);
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
@@ -329,7 +311,6 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         );
       } finally {
         unwatch();
-        unfollow();
       }
       useTasks.getState().clear(createTask);
       if (task.status !== "success") {
@@ -514,9 +495,13 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
               <Loader2 className="size-3.5 shrink-0 animate-spin" />
               {/* Which step of the few it takes, and what it is doing now (copying the starter, installing the engine packages…). */}
               <span className="shrink-0 tabular-nums text-faint-foreground">
-                {stepNumber(step, phase, sample || cast === "placeholder")}
+                {stepNumber(step, phase, newProjectPlan({sample, cast, look}).starter !== null)}
               </span>
               <span className="truncate">{t(step === "files" ? `create.step.${phase}` : `create.step.${step}`)}</span>
+              {/* The install is the long part (half a minute or more on a hard disk): how long it has run. */}
+              {step === "files" && phase === "install" && phaseAt !== null && now - phaseAt >= 2000 ? (
+                <span className="shrink-0 tabular-nums text-faint-foreground">{t("create.elapsed", {seconds: Math.floor((now - phaseAt) / 1000)})}</span>
+              ) : null}
               {step === "files" && progress?.total ? (
                 <span className="font-mono text-xs tabular-nums text-faint-foreground">{Math.min(100, Math.round(((progress.current ?? 0) / progress.total) * 100))}%</span>
               ) : null}
