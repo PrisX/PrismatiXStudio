@@ -17,15 +17,18 @@ import {grantFileAccess} from "@/lib/host/access";
 import {dirname, join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {formatBytes, useTasks, type Task} from "@/lib/ship/tasks";
+import {useNow} from "@/lib/use-now";
 import {
   carriedVersion, currentInstallStep, installCause, installText, platformInstallArgs, refusedSettings, webPlayerInstallArgs,
   type CarriedPackages,
 } from "@/lib/ship/install";
 import {distribution, runStage} from "@/lib/ship/pipeline";
+import {androidApplicationId, macBundleIdentifier} from "@/lib/ship/app-ids";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {Textarea} from "@/components/ui/textarea";
 import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
@@ -166,18 +169,32 @@ function useCarriedPackages(root: string): {carried: CarriedPackages | null; ver
   return state;
 }
 
-/** What a running install is doing, in the author's words: "正在下載 Web Player…", with the size when the CLI says it. */
+/**
+ * What a running install is doing, in the author's words ("正在下載 Web
+ * Player…"), with how long it has run under a bar that moves. The CLI says
+ * which step it is on (PXCLI1241/1274: looking it up, downloading,
+ * unpacking) but neither the size nor how much has arrived, so the bar shows
+ * activity, not a fraction; a size shows when a step names one.
+ */
 function InstallProgress({task, what}: {task: Task; what: string}) {
   const t = useT(messages);
   const current = currentInstallStep(task.lines);
+  const now = useNow(true);
+  const seconds = Math.max(0, Math.floor((now - task.startedAt) / 1000));
   return (
-    <p className="flex items-center gap-1.5 text-sm text-muted-foreground" role="status">
-      <Loader2 className="size-3.5 shrink-0 animate-spin" />
-      <span className="min-w-0 truncate">
-        {t(`install.step.${current?.step ?? "start"}`, {what})}
-        {current?.bytes ? <span className="ml-1 tabular-nums text-faint-foreground">{formatBytes(current.bytes)}</span> : null}
-      </span>
-    </p>
+    <div className="space-y-1.5" role="status">
+      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <Loader2 className="size-3.5 shrink-0 animate-spin" />
+        <span className="min-w-0 truncate">
+          {t(`install.step.${current?.step ?? "start"}`, {what})}
+          {current?.bytes ? <span className="ml-1 tabular-nums text-faint-foreground">{formatBytes(current.bytes)}</span> : null}
+        </span>
+        <span className="ml-auto shrink-0 tabular-nums text-faint-foreground">{t("install.elapsed", {seconds})}</span>
+      </p>
+      <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="h-full w-1/3 rounded-full bg-blue/60 motion-safe:animate-pulse" />
+      </div>
+    </div>
   );
 }
 
@@ -250,7 +267,11 @@ function usePlatformTargets(root: string) {
   const [archive, setArchive] = useState(false);
   const paused = checked === "paused";
   const statuses = paused ? null : checked;
-  const check = async () => setStatuses(await checkPlatforms(root));
+  const check = async () => {
+    const found = await checkPlatforms(root);
+    if (Array.isArray(found) && found.length > 0) platformRowCount = found.length;
+    setStatuses(found);
+  };
   useEffect(() => {
     setStatuses(undefined);
     void check();
@@ -360,7 +381,7 @@ function DesktopCard() {
         </div>
       </Field>
       <Field label={t("targets.desktop.bundleId")} hint={t("targets.desktop.bundleIdHint")}>
-        <TextInput mono value={asObject(dist.macos).bundleIdentifier as string | undefined} placeholder={`com.example.${useProject.getState().manifest?.id ?? "game"}`} onCommit={(value) => update((current) => ({...current, macos: clean({...asObject(current.macos), bundleIdentifier: value.trim() || undefined})}))} />
+        <TextInput mono value={asObject(dist.macos).bundleIdentifier as string | undefined} placeholder={macBundleIdentifier(useProject.getState().manifest?.id)} onCommit={(value) => update((current) => ({...current, macos: clean({...asObject(current.macos), bundleIdentifier: value.trim() || undefined})}))} />
       </Field>
       <Field label={t("targets.desktop.output")} hint={t("targets.desktop.outputHint")}>
         <PathField value={(dist.output as string | undefined) ?? ""} placeholder={`dist/${useProject.getState().manifest?.id ?? "game"}`} onChange={(value) => set("output", value ? relative(value) : undefined)} />
@@ -430,11 +451,7 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
               <PlatformRow key={status.platform} status={status} checked={targets.selected.includes(status.platform)}
                 onCheck={(on) => targets.toggle(status.platform, on)} onInstall={() => void install(status)} />
             ))}
-            {targets.statuses === undefined && (
-              <li className="flex items-center gap-2 px-2.5 py-2 text-xs text-faint-foreground">
-                <Loader2 className="size-3.5 animate-spin" /> {t("targets.desktop.platformsChecking")}
-              </li>
-            )}
+            {targets.statuses === undefined && <PlatformRowsLoading label={t("targets.desktop.platformsChecking")} />}
           </ul>
           {(targets.statuses ?? []).map((status) => {
             const task = tasks[`ship.platform.${status.platform}`];
@@ -456,6 +473,30 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
   );
 }
 
+/**
+ * How many platforms the last check listed (the engine's six desktop
+ * platforms until one ran): the rows shown while checking, so the page below
+ * does not move when the real rows arrive.
+ */
+let platformRowCount = 6;
+
+/** Placeholder rows of the real rows' height (PlatformRow: one h-7 line) while the runtimes are checked. */
+function PlatformRowsLoading({label}: {label: string}) {
+  return (
+    <>
+      {Array.from({length: platformRowCount}, (_, index) => (
+        <li key={index} className="flex items-center gap-2.5 px-2.5 py-1.5" aria-hidden={index > 0 || undefined}>
+          <span className="size-4 shrink-0 rounded-[4px] border border-edge" />
+          {index === 0
+            ? <span role="status" className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-faint-foreground"><Loader2 className="size-3.5 shrink-0 animate-spin" /> <span className="truncate">{label}</span></span>
+            : <span className="h-3 w-28 rounded bg-muted motion-safe:animate-pulse" />}
+          <span className="ml-auto flex h-7 shrink-0 items-center"><span className="h-5 w-14 rounded bg-muted motion-safe:animate-pulse" /></span>
+        </li>
+      ))}
+    </>
+  );
+}
+
 function PlatformRow({status, checked, onCheck, onInstall}: {status: PlatformStatus; checked: boolean; onCheck(on: boolean): void; onInstall(): void}) {
   const t = useT(messages);
   const label = usePlatformLabel();
@@ -471,11 +512,14 @@ function PlatformRow({status, checked, onCheck, onInstall}: {status: PlatformSta
           <span className="block truncate text-sm text-warning" title={status.problem}>{status.problem}</span>
         )}
       </label>
-      {status.installed
-        ? <Pill tone="success">{t("targets.desktop.runtimeReady")}</Pill>
-        : status.host ? <Pill tone="warning">{t("targets.desktop.runtimeMissing")}</Pill>
-        : installing ? <Pill><Loader2 className="size-2.5 animate-spin" /> {t("targets.desktop.runtimeInstalling")}</Pill>
-        : <Button size="xs" variant={checked ? "default" : "secondary"} onClick={onInstall}><Download className="size-3" strokeWidth={1.75} /> {t("targets.desktop.installRuntime")}</Button>}
+      {/* As tall as the install button whichever it shows, so every row (and the placeholders while checking) is one height. */}
+      <span className="flex h-7 shrink-0 items-center">
+        {status.installed
+          ? <Pill tone="success">{t("targets.desktop.runtimeReady")}</Pill>
+          : status.host ? <Pill tone="warning">{t("targets.desktop.runtimeMissing")}</Pill>
+          : installing ? <Pill><Loader2 className="size-2.5 animate-spin" /> {t("targets.desktop.runtimeInstalling")}</Pill>
+          : <Button size="xs" variant={checked ? "default" : "secondary"} onClick={onInstall}><Download className="size-3" strokeWidth={1.75} /> {t("targets.desktop.installRuntime")}</Button>}
+      </span>
     </li>
   );
 }
@@ -638,6 +682,14 @@ function WebCard() {
   const [webPackage, setWebPackage] = useState("");
   const [server, setServer] = useState<{id: string; url: string} | null>(null);
   const output = join(root, renderer === "webgpu" ? "dist/web-webgpu" : "dist/web");
+  // Whether that folder holds an exported game (its index.html): the preview serves only one.
+  const [exported, setExported] = useState<boolean | null>(null);
+  const checkExported = async () => setExported((await fs.stat(join(output, "index.html")).catch(() => ({exists: false}))).exists);
+  useEffect(() => {
+    setExported(null);
+    void checkExported();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [output]);
   useEffect(() => {
     void (async () => {
       setWebPlayer((await readStudioSetting<string>("ship.webPlayer")) ?? "");
@@ -672,12 +724,14 @@ function WebCard() {
     const args = ["pack", root, "--target", "web", "--web-renderer", renderer, ...(webPlayer ? ["--web-player", webPlayer] : []),
       ...(webPackage ? ["--web-package", webPackage] : []), ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
     const result = await useTasks.getState().run("ship.target.web", args, {projectRoot: root});
+    await checkExported();
     if (result.status === "success") toast.success(t(renderer === "webgpu" ? "targets.web.exportedWebgpu" : "targets.web.exported"));
     // The export names a missing Web Player (PXCLI1262); offer the install again.
     else if (result.diagnostics.some((item) => item.code === "PXCLI1262")) void checkWebPlayer();
   };
 
   const preview = async () => {
+    if (!server && !exported) return;
     try {
       const started = server ?? await shipHost.serveWeb(output);
       setServer(started);
@@ -745,9 +799,21 @@ function WebCard() {
       <TaskStrip task={task} />
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-faint-foreground">{output}</span>
-        <Button size="xs" variant="secondary" disabled={task?.status === "running"} onClick={() => void preview()}>
-          <ExternalLink className="size-3" /> {server ? t("targets.web.open") : t("targets.web.preview")}
-        </Button>
+        {server || exported ? (
+          <Button size="xs" variant="secondary" disabled={task?.status === "running"} onClick={() => void preview()}>
+            <ExternalLink className="size-3" /> {server ? t("targets.web.open") : t("targets.web.preview")}
+          </Button>
+        ) : (
+          // Nothing exported yet: the button says why on hover and focus (it stays focusable, so it can).
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="xs" variant="secondary" aria-disabled="true" className="cursor-not-allowed opacity-50" onClick={(event) => event.preventDefault()}>
+                <ExternalLink className="size-3" /> {t("targets.web.preview")}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-64">{t("targets.web.previewNeedsExport")}</TooltipContent>
+          </Tooltip>
+        )}
         {server && (
           <Button size="xs" variant="ghost" onClick={() => void shipHost.stopServe(server.id).then(() => setServer(null))}>
             <Square className="size-3 fill-current" /> {t("targets.web.stopServer")}
@@ -764,6 +830,7 @@ function WebCard() {
   );
 }
 
+/** A thing a target needs, checked; its detail line is always there (empty while checking or when there is none), so nothing moves when the check ends. */
 function Requirement({ok, label, detail}: {ok: boolean | null; label: string; detail?: string | null}) {
   return (
     <li className="flex items-start gap-2 text-sm">
@@ -772,7 +839,7 @@ function Requirement({ok, label, detail}: {ok: boolean | null; label: string; de
         : <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" strokeWidth={1.75} />}
       <span className="min-w-0">
         <span className="text-foreground">{label}</span>
-        {detail && <span className="block truncate font-mono text-xs text-faint-foreground">{detail}</span>}
+        <span className="block h-4 truncate font-mono text-xs text-faint-foreground" title={detail ?? undefined}>{detail ?? ""}</span>
       </span>
     </li>
   );
@@ -797,6 +864,8 @@ function AndroidCard() {
   const setKeystore = (key: string, value: unknown) => setAndroid("keystore", clean({...keystore, [key]: value}));
   const sdk = env?.env.ANDROID_HOME ?? env?.env.ANDROID_SDK_ROOT ?? null;
   const apk = typeof task?.result?.apk === "string" ? task.result.apk.replaceAll("\\", "/") : null;
+  // Derived from this project's game id, as the macOS bundle id is (lib/ship/app-ids.ts).
+  const appIdExample = androidApplicationId(useProject((state) => state.manifest?.id));
 
   const build = async () => {
     if (!await ensureUserFiles(["android-arm64"], "ship")) return;
@@ -827,8 +896,8 @@ function AndroidCard() {
           void writeStudioSetting("ship.androidPlayer", value);
         }} />
       </Field>
-      <Field label={t("targets.android.appId")} hint={t("targets.android.appIdHint")}>
-        <TextInput mono value={android.applicationId as string | undefined} placeholder="com.example.firstlight" onCommit={(value) => setAndroid("applicationId", value.trim() || undefined)} />
+      <Field label={t("targets.android.appId")} hint={t("targets.android.appIdHint", {example: appIdExample})}>
+        <TextInput mono value={android.applicationId as string | undefined} placeholder={appIdExample} onCommit={(value) => setAndroid("applicationId", value.trim() || undefined)} />
       </Field>
       <div className="grid grid-cols-2 gap-x-4 gap-y-3">
         <Field label={t("targets.android.versionCode")}>
