@@ -675,6 +675,8 @@ export const methods: Record<string, Handler> = {
       home: toPosix(homedir()),
       studioRoot: toPosix(studioRoot),
       engineRoot: engine ? toPosix(engine) : null,
+      // The engine's npm tarballs a Studio with the engine inside carries (`create` installs them; src/lib/ship/install.ts).
+      packagesDir: process.env.PRISMATIX_PACKAGES && existsSync(process.env.PRISMATIX_PACKAGES) ? toPosix(process.env.PRISMATIX_PACKAGES) : null,
       pathSeparator: path.sep,
     };
   },

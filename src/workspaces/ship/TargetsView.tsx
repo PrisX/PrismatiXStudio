@@ -1,7 +1,7 @@
 import {useEffect, useState, type ReactNode} from "react";
 import {showError} from "@/components/studio/error-toast";
 import {
-  AppWindow, CheckCircle2, CircleAlert, Download, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
+  AppWindow, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
   Play, Smartphone, Square,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -17,6 +17,7 @@ import {grantFileAccess} from "@/lib/host/access";
 import {join, useProject} from "@/lib/project/store";
 import type {ProjectManifest} from "@/lib/project/types";
 import {useTasks, type Task} from "@/lib/ship/tasks";
+import {installCause, installText, platformInstallArgs, webPlayerInstallArgs} from "@/lib/ship/install";
 import {distribution, runStage} from "@/lib/ship/pipeline";
 import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type HostEnvironment} from "@/lib/ship/host";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
@@ -102,6 +103,45 @@ function TaskStrip({task}: {task: Task | undefined}) {
       {(open || task.status === "failed") && <TaskLog lines={task.lines} className="h-48" />}
     </div>
   );
+}
+
+/**
+ * A failed install (the Web Player, a platform's runtime): what failed as the
+ * title, why in one line in the author's words (lib/ship/install.ts), and the
+ * command with everything it printed behind Details.
+ */
+function InstallFailure({task, title}: {task: Task; title: string}) {
+  const t = useT(messages);
+  const tc = useT(common);
+  const cause = installCause(installText(task));
+  return (
+    <div role="alert" className="space-y-1 rounded-md border border-danger/25 bg-danger/[0.05] px-3 py-2">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+        <TaskStatusIcon status="failed" /> {title}
+      </p>
+      <p className="text-sm leading-snug text-muted-foreground">{t(`install.cause.${cause}`)}</p>
+      <details className="group text-sm text-muted-foreground">
+        <summary className="flex w-fit cursor-pointer list-none items-center gap-1 select-none hover:text-foreground">
+          <ChevronRight className="size-3 transition-transform group-open:rotate-90" strokeWidth={1.75} />
+          {tc("diag.details")}
+        </summary>
+        <div className="mt-1.5 space-y-1.5">
+          <p className="selectable truncate font-mono text-xs text-faint-foreground">$ prismatix {task.args.join(" ")}</p>
+          {task.error && <p className="selectable text-sm text-danger">{task.error}</p>}
+          <TaskLog lines={task.lines} className="h-48" />
+        </div>
+      </details>
+    </div>
+  );
+}
+
+/** The folder of engine packages the Studio carries (null in a development run). */
+function usePackagesDir(): string | null {
+  const [folder, setFolder] = useState<string | null>(null);
+  useEffect(() => {
+    void app.info().then((info) => setFolder(info.packagesDir ?? null)).catch(() => undefined);
+  }, []);
+  return folder;
 }
 
 function RunButton({taskKey, label, icon: Icon, onRun, disabled, variant = "default"}: {
@@ -331,9 +371,10 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
   const tp = useT(appBasics);
   const label = usePlatformLabel();
   const tasks = useTasks((state) => state.tasks);
+  const packagesDir = usePackagesDir();
   const install = async (status: PlatformStatus) => {
     const task = await useTasks.getState().run(`ship.platform.${status.platform}`,
-      ["add", "platform", status.platform, "--project", root, "--json"], {projectRoot: root});
+      platformInstallArgs(root, status.platform, packagesDir), {projectRoot: root});
     await targets.check();
     if (task.status === "success") toast.success(t("targets.desktop.runtimeInstalled", {platform: label(status.platform, status.label)}));
   };
@@ -360,7 +401,9 @@ function PlatformTargets({targets, macHost, root}: {targets: ReturnType<typeof u
           </ul>
           {(targets.statuses ?? []).map((status) => {
             const task = tasks[`ship.platform.${status.platform}`];
-            return task?.status === "failed" ? <TaskStrip key={status.platform} task={task} /> : null;
+            return task?.status === "failed"
+              ? <InstallFailure key={status.platform} task={task} title={t("install.failed.platform", {platform: label(status.platform, status.label)})} />
+              : null;
           })}
           {foreignMac && <p className="flex items-center gap-1 text-xs text-faint-foreground">{t("targets.desktop.macSigning")}<InfoTip label={t("targets.desktop.macSigning")}>{t("targets.desktop.macSigningHint")}</InfoTip></p>}
         </div>
@@ -541,6 +584,7 @@ function WebCard() {
   const root = useProject((state) => state.root)!;
   const task = useTasks((state) => state.tasks["ship.target.web"]);
   const installTask = useTasks((state) => state.tasks["ship.web.install"]);
+  const packagesDir = usePackagesDir();
   // The Web Player (both renderers) is the project's @prismatix/web-player,
   // installed on demand; a folder here only overrides it, for example with
   // an engine checkout's own build.
@@ -574,7 +618,7 @@ function WebCard() {
   }, [root]);
 
   const installWebPlayer = async () => {
-    const result = await useTasks.getState().run("ship.web.install", ["add", "web-player", "--project", root, "--json"], {projectRoot: root});
+    const result = await useTasks.getState().run("ship.web.install", webPlayerInstallArgs(root, packagesDir), {projectRoot: root});
     await checkWebPlayer();
     if (result.status === "success") toast.success(t("targets.web.playerInstalled"));
   };
@@ -628,7 +672,8 @@ function WebCard() {
           )}
         </div>
       )}
-      {installTask && installTask.status !== "success" && <TaskStrip task={installTask} />}
+      {installTask?.status === "running" && <TaskStrip task={installTask} />}
+      {installTask?.status === "failed" && <InstallFailure task={installTask} title={t("install.failed.web")} />}
       <Field label={t("targets.web.renderer")} hint={t(renderer === "webgpu" ? "targets.web.rendererWebgpuHint" : "targets.web.rendererWebgl2Hint")}>
         <Segmented<"webgl2" | "webgpu">
           size="xs"
