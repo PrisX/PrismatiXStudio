@@ -7,6 +7,7 @@
 mod applog;
 mod bridge;
 mod desktop;
+mod foreground;
 mod process_tree;
 mod recovery;
 mod update;
@@ -65,6 +66,7 @@ fn main() {
             desktop::log_info,
             desktop::notify,
             desktop::quit_ack,
+            foreground::bring_to_front,
             recovery::recovery_write,
             recovery::recovery_remove,
             recovery::recovery_list

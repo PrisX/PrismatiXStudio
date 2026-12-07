@@ -61,6 +61,17 @@ export async function windowAction(action: "minimize" | "toggleMaximize" | "clos
   else await window.close();
 }
 
+/**
+ * Brings the game whose Player is process `pid` to the front (Windows would
+ * leave a window the Studio did not start itself behind the Studio;
+ * src-tauri/src/foreground.rs). Nothing outside the desktop app.
+ */
+export async function bringToFront(pid: number): Promise<void> {
+  if (!isTauri()) return;
+  const {invoke} = await import("@tauri-apps/api/core");
+  await invoke("bring_to_front", {pid}).catch(() => undefined);
+}
+
 /** Paths of files dropped onto the window (desktop app only). */
 export async function onFileDrop(handler: (paths: string[], position: {x: number; y: number}) => void, hover?: (active: boolean) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;

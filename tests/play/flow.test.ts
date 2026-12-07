@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {canReload, mustAwaitBuild, outputLocked, playArgs, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, reuseUnavailable, windowChange} from "../../src/lib/play/flow.ts";
+import {canReload, mustAwaitBuild, outputLocked, playArgs, playerProcess, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, reuseUnavailable, windowChange} from "../../src/lib/play/flow.ts";
 
 test("the real game starts kept open, at the cursor when there is one", () => {
   assert.deepEqual(playArgs("P", {mode: "game"}), ["run", "P", "--dev", "--keep-open", "--json"]);
@@ -49,6 +49,14 @@ test("the Player's start record says there is a game to reload", () => {
   assert.equal(playerStarted(JSON.stringify({event: "run.player", phase: "hidden"})), false);
   assert.equal(playerStarted(JSON.stringify({event: "run.reuse", phase: "unavailable", code: "PXCLI1318"})), false);
   assert.equal(playerStarted("Game started \"run.player\" start"), false);
+});
+
+test("the start record names the Player's process: Play hands it the front (src-tauri/src/foreground.rs)", () => {
+  // A tester's first Play left the game window behind the Studio, as if minimized.
+  assert.equal(playerProcess(JSON.stringify({event: "run.player", phase: "start", code: "PXCLI1313", pid: 4120})), 4120);
+  assert.equal(playerProcess(JSON.stringify({event: "run.player", phase: "start", code: "PXCLI1313"})), null, "no pid (the CLI could not tell)");
+  assert.equal(playerProcess(JSON.stringify({event: "run.player", phase: "start", pid: "4120"})), null);
+  assert.equal(playerProcess(JSON.stringify({event: "run.player", phase: "exit", pid: 4120})), null);
 });
 
 test("a run that found the game's output held is told apart from a broken project", () => {

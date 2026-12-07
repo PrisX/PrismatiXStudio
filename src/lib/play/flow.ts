@@ -70,6 +70,17 @@ export function playerStarted(line: string): boolean {
   }
 }
 
+/** The game's Player process named by the CLI's `run.player` start record (PXCLI1313, `pid`); null for every other line. */
+export function playerProcess(line: string): number | null {
+  if (!playerStarted(line)) return null;
+  try {
+    const pid = (JSON.parse(line.slice(line.indexOf("{"))) as {pid?: unknown}).pid;
+    return typeof pid === "number" && Number.isInteger(pid) && pid > 0 ? pid : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * A run that failed because another run still holds the game's output
  * ("Output is locked by another publication (process N[ on host]): <output>";

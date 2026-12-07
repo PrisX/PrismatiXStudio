@@ -1,9 +1,10 @@
 import {isQuickExit, playerStartedAt} from "@/lib/play/quick-exit";
 import {create} from "zustand";
 import {app, cli, fs, on} from "@/lib/host/bridge";
+import {bringToFront} from "@/lib/host/native";
 import {syncManyStoryIds, useProject} from "@/lib/project/store";
 import {appendEntries, LineSplitter, type ConsoleEntry} from "@/lib/play/console";
-import {canReload, mustAwaitBuild, outputLocked, playArgs, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
+import {canReload, mustAwaitBuild, outputLocked, playArgs, playerProcess, playerStarted, prepareAllowed, reloadArgs, reloadOutcome, windowChange, type PlayMode, type PlayStatus} from "@/lib/play/flow";
 import {EditFollower, followTarget, textOnlyEdit, type FollowOutcome, type FollowState} from "@/lib/play/follow";
 import {writeSetting} from "@/lib/settings";
 import {requireEngine} from "@/lib/engine-missing";
@@ -67,8 +68,10 @@ interface PlayState {
   /**
    * Plays the real game: from the title, or from `at` (a Story line or label).
    * `route` shows one registered screen in the live Preview, as does `mode: "live"`.
+   * `background`: not the author's press of Play (a followed edit that needs a
+   * new game): the game's window is not brought to the front.
    */
-  start(options?: {at?: string; route?: string; mode?: PlayMode}): Promise<void>;
+  start(options?: {at?: string; route?: string; mode?: PlayMode; background?: boolean}): Promise<void>;
   /** Ends the game (or the Preview), also one kept open. */
   stop(): Promise<void>;
   /** Stops and starts again at the same place. */
@@ -85,6 +88,10 @@ const exitWaiters = new Map<string, Array<(code: number | null) => void>>();
 type PlayKey = typeof playMessages extends MessageTable<infer K> ? K : never;
 /** The run the author stopped on purpose; its exit is not a failure. */
 let stopping: string | null = null;
+/** The open game's Player process, from its run's start record; null before it started. */
+let playerPid: number | null = null;
+/** The game starting now was asked for by the author: its window comes to the front once it opens. */
+let raiseOnStart = false;
 /** A reload of the open game in progress: its CLI run's id. */
 let reloading: {id: string | null; done: Promise<number | null>; finish(code: number | null): void} | null = null;
 
@@ -177,7 +184,7 @@ function playerOrExit(id: string): Promise<boolean> {
   });
 }
 
-async function startPlay(options: {at?: string; route?: string; mode?: PlayMode}) {
+async function startPlay(options: {at?: string; route?: string; mode?: PlayMode; background?: boolean}) {
   const get = usePlay.getState;
   const set = usePlay.setState;
   const root = useProject.getState().root;
@@ -216,11 +223,16 @@ async function startPlay(options: {at?: string; route?: string; mode?: PlayMode}
   }
   if (mode === "game") void rememberBase(options.at ?? null);
   if (reuse) {
-    if (await reload(root, options.at) !== "restart") return;
+    const reloaded = await reload(root, options.at);
+    // Play pressed with the game open: it comes to the front with the change (src-tauri/src/foreground.rs).
+    if (reloaded === "reloaded" && !options.background && playerPid !== null) void bringToFront(playerPid);
+    if (reloaded !== "restart") return;
     // The open game cannot take this change: start a new one.
     await stopRun();
   }
   const args = playArgs(root, request);
+  raiseOnStart = mode === "game" && !options.background;
+  playerPid = null;
   set((state) => ({
     status: "starting",
     // The previous Preview's exit (if any) no longer concerns this one.
@@ -365,7 +377,7 @@ async function followReload(): Promise<FollowOutcome> {
   // as a press of Play does, start one there.
   if (usePlay.getState().processId === null && usePlay.getState().status === "exited") return "skipped";
   await stopRun();
-  await usePlay.getState().start(target ? {at: target} : {});
+  await usePlay.getState().start(target ? {at: target, background: true} : {background: true});
   return usePlay.getState().status === "running" ? "reloaded" : "failed";
 }
 
@@ -474,7 +486,13 @@ on<{id: string; stream: "stdout" | "stderr"; chunk: string}>("proc.output", (eve
     if (change === "hidden" && status === "running") status = "ready";
     else if (change === "shown" && status === "ready") status = "running";
     // The game run's Player is up: from now on a Play reloads it.
-    if (!reload && playerStarted(line)) player = true;
+    if (!reload && playerStarted(line)) {
+      player = true;
+      playerPid = playerProcess(line);
+      // Windows would leave it behind the Studio: the Studio hands it the front (src-tauri/src/foreground.rs).
+      if (raiseOnStart && playerPid !== null) void bringToFront(playerPid);
+      raiseOnStart = false;
+    }
   }
   usePlay.setState((state) => ({status, player, log: appendEntries(state.log, lines, event.stream, maxLines)}));
 });
@@ -496,6 +514,8 @@ on<{id: string; code: number | null}>("proc.exit", (event) => {
   }
   if (event.id !== usePlay.getState().processId) return;
   follower.reset();
+  playerPid = null;
+  raiseOnStart = false;
   const rest = [...splitter.flush(`${event.id}:stdout`), ...splitter.flush(`${event.id}:stderr`)];
   usePlay.setState((state) => ({
     followFailure: null,
