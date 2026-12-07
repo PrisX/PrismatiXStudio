@@ -22,6 +22,8 @@ export function createArgs(options: {
     "--template", "minimal",
     ...(options.sample ? [] : ["--empty"]),
     ...(options.cast === "placeholder" ? ["--placeholder-art"] : []),
+    // The steps as progress records (bridge/create-progress.ts), a failure as a diagnostic record.
+    "--json",
   ];
 }
 

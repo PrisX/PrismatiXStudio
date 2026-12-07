@@ -22,7 +22,7 @@ test("create always passes --template minimal", () => {
 
 test("the rest of the arguments", () => {
   assert.deepEqual(createArgs({...base, sample: false}), [
-    "create", "first-light", "--name", "First Light", "--id", "first-light", "--locale", "zh-TW", "--width", "1920", "--height", "1080", "--template", "minimal", "--empty",
+    "create", "first-light", "--name", "First Light", "--id", "first-light", "--locale", "zh-TW", "--width", "1920", "--height", "1080", "--template", "minimal", "--empty", "--json",
   ]);
   assert.equal(createArgs({...base, sample: true}).includes("--empty"), false, "the sample story comes with it");
   assert.deepEqual(createArgs({...base, name: "", sample: true}).slice(2, 4), ["--name", "first-light"], "an empty name uses the ID");

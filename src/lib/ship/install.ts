@@ -62,14 +62,35 @@ export function carriedVersion(files: readonly string[]): string | null {
 
 // While it runs --------------------------------------------------------------------
 
-/** What an install is doing, from the CLI's progress lines (PXCLI1241 for the Web Player, PXCLI1274 for a runtime). */
-export type InstallStep = "local" | "lookup" | "download" | "extract";
+// The CLI says what it is doing in records of code PXCLI1241 (the Web Player)
+// and PXCLI1274 (a runtime). From engine 0.1.0 on they are structured
+// (docs/cli.md, "Progress records"): `add-source` names where the package
+// comes from (`source` local, registry or release, with `totalBytes` when
+// known), then `add-download` records count the bytes of a download the CLI
+// makes itself (`bytes`, `total` when the server states it). An older engine
+// (0.1.0-rc.2) only writes readable messages ("Looking up…",
+// "Downloading…"), read as before.
+
+/**
+ * What an install is doing: from the Studio's own packages ("local"), from the
+ * npm registry or the engine's GitHub Release (both downloads), or, from an
+ * older engine's messages, looking it up, downloading or unpacking;
+ * "install" once a download has arrived.
+ */
+export type InstallStep = "local" | "registry" | "release" | "lookup" | "download" | "extract" | "install";
 
 const progressCodes = new Set(["PXCLI1241", "PXCLI1274"]);
 
+type ProgressRecord = {code?: unknown; message?: unknown; phase?: unknown; source?: unknown; location?: unknown; totalBytes?: unknown; bytes?: unknown; current?: unknown; total?: unknown; done?: unknown};
+
+const byteCount = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+const sourceStep = (source: unknown): InstallStep | null => (source === "local" || source === "registry" || source === "release" ? source : null);
+
 /** The step a progress record names, or null for any other record. */
-export function installStep(record: {code?: unknown; message?: unknown}): InstallStep | null {
-  if (typeof record.code !== "string" || !progressCodes.has(record.code) || typeof record.message !== "string") return null;
+export function installStep(record: ProgressRecord): InstallStep | null {
+  if (typeof record.code !== "string" || !progressCodes.has(record.code)) return null;
+  if (record.phase === "add-source" || record.phase === "add-download") return sourceStep(record.source);
+  if (typeof record.message !== "string") return null;
   const message = record.message;
   if (/^Downloading\b/u.test(message)) return "download";
   if (/^Extracting\b/u.test(message)) return "extract";
@@ -88,15 +109,43 @@ export function installSize(message: string): number | null {
   return Math.round(Number(sized[1]) * 1024 ** (unit === "KB" ? 1 : unit === "MB" ? 2 : 3));
 }
 
-/** The latest step of a running install, with the size when the CLI said it. */
-export function currentInstallStep(lines: readonly {record?: {code?: unknown; message?: unknown} | undefined}[]): {step: InstallStep; bytes: number | null} | null {
+/**
+ * The latest step of a running install. `bytes`: the package's size when the
+ * CLI said it; `received`: how much of a download has arrived (structured
+ * records only), so a bar can show `received` of `bytes`.
+ */
+export function currentInstallStep(lines: readonly {record?: ProgressRecord | undefined}[]): {step: InstallStep; bytes: number | null; received?: number} | null {
+  // An engine that writes structured records says more in them than in its readable ones, written beside them.
+  const structured = lines.some((line) => line.record && installStep(line.record) !== null && typeof line.record.phase === "string");
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const record = lines[index]!.record;
     if (!record) continue;
     const step = installStep(record);
-    if (step) return {step, bytes: installSize(String(record.message))};
+    if (!step || (structured && typeof record.phase !== "string")) continue;
+    if (record.phase === "add-download") {
+      const received = byteCount(record.bytes) ?? byteCount(record.current) ?? 0;
+      const bytes = byteCount(record.total) ?? sourceSize(lines, index, record.location);
+      return {step: record.done === true ? "install" : step, bytes, received};
+    }
+    if (record.phase === "add-source") return {step, bytes: byteCount(record.totalBytes)};
+    return {step, bytes: installSize(String(record.message))};
   }
   return null;
+}
+
+/** The size the `add-source` record before `before` gave the package at `location`. */
+function sourceSize(lines: readonly {record?: ProgressRecord | undefined}[], before: number, location: unknown): number | null {
+  for (let index = before - 1; index >= 0; index -= 1) {
+    const record = lines[index]!.record;
+    if (record?.phase === "add-source" && record.location === location) return byteCount(record.totalBytes);
+  }
+  return null;
+}
+
+/** How far along a download is, 0 to 1; null when its size is not known. */
+export function installFraction(current: {bytes: number | null; received?: number} | null): number | null {
+  if (!current || current.received === undefined || !current.bytes) return null;
+  return Math.min(1, current.received / current.bytes);
 }
 
 // When it failed -------------------------------------------------------------------

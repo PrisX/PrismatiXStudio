@@ -19,7 +19,7 @@ import type {ProjectManifest} from "@/lib/project/types";
 import {formatBytes, useTasks, type Task} from "@/lib/ship/tasks";
 import {useNow} from "@/lib/use-now";
 import {
-  carriedVersion, currentInstallStep, installCause, installText, platformInstallArgs, refusedSettings, webPlayerInstallArgs,
+  carriedVersion, currentInstallStep, installCause, installFraction, installText, platformInstallArgs, refusedSettings, webPlayerInstallArgs,
   type CarriedPackages,
 } from "@/lib/ship/install";
 import {distribution, runStage} from "@/lib/ship/pipeline";
@@ -172,30 +172,39 @@ function useCarriedPackages(root: string): {carried: CarriedPackages | null; ver
 }
 
 /**
- * What a running install is doing, in the author's words ("正在下載 Web
- * Player…"), with how long it has run under a bar that moves. The CLI says
- * which step it is on (PXCLI1241/1274: looking it up, downloading,
- * unpacking) but neither the size nor how much has arrived, so the bar shows
- * activity, not a fraction; a size shows when a step names one.
+ * What a running install is doing, in the author's words ("正在從 GitHub
+ * Release 下載 Web Player…"). The CLI says where the package comes from and,
+ * while it downloads one itself, how much has arrived of how much
+ * (PXCLI1241/1274 progress records, lib/ship/install.ts): then the bar is the
+ * real fraction with the sizes beside it. Otherwise (a package manager's
+ * download, an older engine) the bar shows activity with how long it has run.
  */
 function InstallProgress({task, what}: {task: Task; what: string}) {
   const t = useT(messages);
   const current = currentInstallStep(task.lines);
-  const now = useNow(true);
+  const fraction = installFraction(current);
+  const now = useNow(fraction === null);
   const seconds = Math.max(0, Math.floor((now - task.startedAt) / 1000));
   return (
     <div className="space-y-1.5" role="status">
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
         <Loader2 className="size-3.5 shrink-0 animate-spin" />
-        <span className="min-w-0 truncate">
-          {t(`install.step.${current?.step ?? "start"}`, {what})}
-          {current?.bytes ? <span className="ml-1 tabular-nums text-faint-foreground">{formatBytes(current.bytes)}</span> : null}
+        <span className="min-w-0 truncate">{t(`install.step.${current?.step ?? "start"}`, {what})}</span>
+        <span className="ml-auto shrink-0 tabular-nums text-faint-foreground">
+          {fraction !== null
+            ? t("install.received", {received: formatBytes(current!.received), total: formatBytes(current!.bytes!), percent: Math.floor(fraction * 100)})
+            : current?.bytes ? `${formatBytes(current.bytes)} · ${t("install.elapsed", {seconds})}` : t("install.elapsed", {seconds})}
         </span>
-        <span className="ml-auto shrink-0 tabular-nums text-faint-foreground">{t("install.elapsed", {seconds})}</span>
       </p>
-      <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
-        <div className="h-full w-1/3 rounded-full bg-blue/60 motion-safe:animate-pulse" />
-      </div>
+      {fraction !== null ? (
+        <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(fraction * 100)}>
+          <div className="h-full rounded-full bg-blue/70 transition-[width] duration-200" style={{width: `${fraction * 100}%`}} />
+        </div>
+      ) : (
+        <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
+          <div className="h-full w-1/3 rounded-full bg-blue/60 motion-safe:animate-pulse" />
+        </div>
+      )}
     </div>
   );
 }

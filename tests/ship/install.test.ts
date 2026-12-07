@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  carriedVersion, currentInstallStep, installCause, installSize, installStep, installText, packTarballName,
+  carriedVersion, currentInstallStep, installCause, installFraction, installSize, installStep, installText, packTarballName,
   platformInstallArgs, refusedSettings, webPlayerInstallArgs,
 } from "../../src/lib/ship/install.ts";
 
@@ -54,6 +54,35 @@ test("a running install says what it is doing, from the CLI's progress lines", (
   assert.deepEqual(currentInstallStep([{record: web("Looking up a")}, {}, {record: web("Downloading b.tgz from c")}, {record: {code: "PXCLI0001", message: "x"}}]),
     {step: "download", bytes: null});
   assert.equal(currentInstallStep([{}]), null);
+});
+
+test("from engine 0.1.0 on, an install says where the package comes from and how much of it has arrived", () => {
+  // What `add web-player --json` writes (engine 1864b144, docs/cli.md "Progress records"), its readable records beside them.
+  const location = "https://github.com/PrisX/PrismatiXEngine/releases/download/v0.1.0/prisx-prismatix-web-player-0.1.0.tgz";
+  const common = {event: "progress", severity: "information", code: "PXCLI1241", package: "@prisx/prismatix-web-player", version: "0.1.0"};
+  const source = {...common, phase: "add-source", source: "release", location, totalBytes: 20_000_000, message: "Taking … from the GitHub Release"};
+  const download = (bytes: number, done = false, total: number | null = 20_000_000) =>
+    ({...common, phase: "add-download", source: "release", location, current: bytes, bytes, ...(total === null ? {} : {total}), done, message: "Downloading …"});
+  const readable = {severity: "information", code: "PXCLI1241", message: "Downloading prisx-prismatix-web-player-0.1.0.tgz from the release"};
+  assert.equal(installStep(source), "release");
+  assert.deepEqual(currentInstallStep([{record: source}]), {step: "release", bytes: 20_000_000});
+  assert.equal(installFraction(currentInstallStep([{record: source}])), null, "nothing has arrived yet: no fraction");
+  assert.equal(currentInstallStep([{record: source}, {record: readable}])!.step, "release", "the readable record beside it says less");
+  const halfway = currentInstallStep([{record: source}, {record: readable}, {record: download(0)}, {record: download(10_000_000)}]);
+  assert.deepEqual(halfway, {step: "release", bytes: 20_000_000, received: 10_000_000});
+  assert.equal(installFraction(halfway), 0.5);
+  // A server that states no size: the size the source record gave, else no fraction (the bar shows activity).
+  assert.equal(installFraction(currentInstallStep([{record: source}, {record: download(5_000_000, false, null)}])), 0.25);
+  const unsized = {...source, totalBytes: undefined};
+  assert.equal(installFraction(currentInstallStep([{record: unsized}, {record: download(5_000_000, false, null)}])), null);
+  // Arrived: it is being installed now.
+  assert.equal(currentInstallStep([{record: source}, {record: download(20_000_000, true)}])!.step, "install");
+  // The npm registry (the package manager downloads; no byte counts) and the Studio's own packages.
+  assert.deepEqual(currentInstallStep([{record: {...source, source: "registry", location: "https://registry.npmjs.org/", totalBytes: undefined}}]), {step: "registry", bytes: null});
+  const runtime = {...source, code: "PXCLI1274", platform: "linux-x64", source: "local", location: "C:/S/engine/packages/prisx-prismatix-native-linux-x64-0.1.0.tgz", totalBytes: 9_000_000};
+  assert.deepEqual(currentInstallStep([{record: runtime}]), {step: "local", bytes: 9_000_000});
+  // Another command's progress record is not an install's.
+  assert.equal(installStep({...source, code: "PXCLI1505"}), null);
 });
 
 test("a failed install says why in a few words", () => {

@@ -70,6 +70,10 @@ export const ship = defineMessages({
     "install.elapsed": "{seconds} 秒",
     "install.step.download": "正在下載 {what}…",
     "install.step.extract": "正在解開 {what}…",
+    "install.step.registry": "正在從 npm 套件庫下載並安裝 {what}…",
+    "install.step.release": "正在從 GitHub Release 下載 {what}…",
+    "install.step.install": "已下載，正在安裝 {what}…",
+    "install.received": "{received} / {total} · {percent}%",
     "pipeline.allOutputs": "所有輸出",
 
     "stage.check": "檢查",
@@ -487,6 +491,10 @@ export const ship = defineMessages({
     "install.elapsed": "{seconds} s",
     "install.step.download": "Downloading {what}…",
     "install.step.extract": "Unpacking {what}…",
+    "install.step.registry": "Downloading {what} from the npm registry…",
+    "install.step.release": "Downloading {what} from the GitHub Release…",
+    "install.step.install": "Downloaded; installing {what}…",
+    "install.received": "{received} / {total} · {percent}%",
     "pipeline.allOutputs": "All outputs",
 
     "stage.check": "Check",

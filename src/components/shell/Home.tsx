@@ -148,7 +148,10 @@ async function discardCreated(processId: string | null): Promise<boolean> {
 function describeFailure(task: Task, t: Translate<keyof typeof common.zh>): CreateFailure {
   const output = [
     ...(task.error ? [task.error] : []),
-    ...task.lines.filter((line) => line.stream !== "studio").map((line) => line.record?.message ?? line.text),
+    // A record (create runs with --json) by its words, a failure's details with it.
+    ...task.lines.filter((line) => line.stream !== "studio").map((line) => (line.record
+      ? [line.record.message, typeof line.record.details === "string" ? line.record.details : ""].filter(Boolean).join(": ") || line.text
+      : line.text)),
   ].slice(-60).join("\n").trim();
   const noCli = /no-cli|No PrismatiX CLI/u.test(task.error ?? "");
   return {message: t(noCli ? "create.noCli" : "create.failed"), details: output || undefined};
