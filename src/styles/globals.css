@@ -243,8 +243,9 @@
 }
 
 @theme inline {
-  --font-sans: "Geist Variable", "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", "Cascadia Mono", "SF Mono", Consolas, "Microsoft JhengHei UI", monospace;
+  /* Latin from Geist; Han and kana from the system font of the text's language (--font-cjk below). */
+  --font-sans: "Geist Variable", var(--font-cjk), system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Cascadia Mono", "SF Mono", Consolas, var(--font-cjk), monospace;
 
   /* The type scale: the only font sizes the Studio uses (tests/app/type-scale.test.ts
      fails on any other). Every size is in rem, so the Interface size preference
@@ -354,6 +355,29 @@
   #root {
     height: 100%;
     overflow: hidden;
+  }
+  /* Han characters take the shapes of the text's language (Han unification):
+     the same code point is drawn differently in Japanese, Simplified and
+     Traditional Chinese. The page's lang is the interface language
+     (lib/i18n); an element showing the game's own text carries the game's
+     lang, and its font-family is set again so the variable is read there. */
+  :root {
+    --font-cjk: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC";
+  }
+  :lang(ja) {
+    --font-cjk: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP";
+  }
+  :lang(zh-CN), :lang(zh-SG), :lang(zh-Hans) {
+    --font-cjk: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC";
+  }
+  :lang(zh-TW), :lang(zh-HK), :lang(zh-MO), :lang(zh-Hant) {
+    --font-cjk: "Microsoft JhengHei UI", "PingFang TC", "Noto Sans TC", "Noto Sans CJK TC";
+  }
+  :lang(ko) {
+    --font-cjk: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR";
+  }
+  :where([lang]:not(:root)) {
+    font-family: "Geist Variable", var(--font-cjk), system-ui, sans-serif;
   }
   /* Interface size: one root variable (lib/ui-scale.ts). Every size in the
      Studio is in rem, so this one value scales text, spacing and controls. */

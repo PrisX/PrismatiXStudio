@@ -43,7 +43,7 @@ const theme = EditorView.theme({
     backgroundColor: "transparent",
   },
   ".cm-scroller": {
-    fontFamily: "\"Geist Mono Variable\", \"Cascadia Mono\", \"SF Mono\", Consolas, \"Microsoft JhengHei UI\", monospace",
+    fontFamily: "\"Geist Mono Variable\", \"Cascadia Mono\", \"SF Mono\", Consolas, var(--font-cjk), monospace",
     lineHeight: "1.6",
   },
   ".cm-content": {caretColor: "var(--blue)", padding: "8px 0"},

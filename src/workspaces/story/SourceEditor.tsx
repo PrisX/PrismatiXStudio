@@ -1,4 +1,5 @@
 import {useEffect, useRef} from "react";
+import {useStoryLang} from "./story-lang";
 import {Annotation, EditorState} from "@codemirror/state";
 import {
   EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers,
@@ -121,6 +122,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
   const placeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const diagnostics = useFileDiagnostics(path);
   const reveal = useEditor((state) => state.sourceReveal);
+  const lang = useStoryLang();
 
   useEffect(() => {
     if (!host.current) return;
@@ -138,6 +140,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       state: EditorState.create({
         doc: text.slice(bomOf(text).length),
         extensions: [
+          ...(lang ? [EditorView.contentAttributes.of({lang})] : []),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),

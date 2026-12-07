@@ -24,7 +24,7 @@ const proseCss = `
 .px-prose ul { list-style: disc; } .px-prose ol { list-style: decimal; }
 .px-prose li { margin: 0.25rem 0; } .px-prose li::marker { color: var(--faint-foreground); }
 .px-prose li > p { margin-bottom: 0.4rem; }
-.px-prose code { font-family: "Geist Mono Variable", "Cascadia Mono", Consolas, "Microsoft JhengHei UI", monospace; font-size: 0.86em; padding: 0.1em 0.35em; border-radius: 4px; background: oklch(1 0 0 / 0.07); color: oklch(0.9 0.04 165); }
+.px-prose code { font-family: "Geist Mono Variable", "Cascadia Mono", Consolas, var(--font-cjk), monospace; font-size: 0.86em; padding: 0.1em 0.35em; border-radius: 4px; background: oklch(1 0 0 / 0.07); color: oklch(0.9 0.04 165); }
 .px-prose pre { position: relative; margin: 0 0 1.1rem; padding: 0.85rem 1rem; border-radius: 8px; background: var(--well); border: 1px solid oklch(1 0 0 / 0.06); overflow-x: auto; line-height: 1.6; }
 .px-prose pre code { padding: 0; background: none; color: oklch(0.9 0.01 285); font-size: var(--text-xs); }
 .px-prose pre[data-lang]:not([data-lang=""])::after { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font-size: var(--text-meta); color: var(--faint-foreground); text-transform: uppercase; letter-spacing: 0.06em; }

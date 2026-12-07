@@ -1,4 +1,5 @@
 import {memo, useMemo, useRef, useState, type ReactNode} from "react";
+import {useStoryLang} from "./story-lang";
 import {
   AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleAlert, CornerDownRight, CornerLeftUp, Fingerprint, Hash,
   ListPlus, MoreHorizontal, Plus, Trash2, TriangleAlert, Wrench,
@@ -190,7 +191,7 @@ function ScopeHint({speaker}: {speaker: string}) {
 function DisplayText({text, sub, highlight}: {text: string; sub?: number; highlight: RegExp | null}) {
   const t = useT(story);
   return (
-    <div data-text-sub={sub ?? ""} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.75)*1em)] cursor-text text-foreground/95")}>
+    <div data-text-sub={sub ?? ""} lang={useStoryLang()} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.75)*1em)] cursor-text text-foreground/95")}>
       <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />
     </div>
   );

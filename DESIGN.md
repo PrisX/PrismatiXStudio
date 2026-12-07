@@ -261,10 +261,10 @@ Each family is applied as a set: full-strength text, a 10 to 13% fill behind the
 
 ## Typography
 
-**UI Font:** Geist Variable (with Microsoft JhengHei UI, PingFang TC, Noto Sans TC, system-ui)
-**Mono Font:** Geist Mono Variable (with Cascadia Mono, SF Mono, Consolas, Microsoft JhengHei UI)
+**UI Font:** Geist Variable, then the platform's CJK UI face for the text's language (`--font-cjk`): Microsoft JhengHei UI / PingFang TC / Noto Sans TC for zh-TW, Microsoft YaHei UI / PingFang SC / Noto Sans SC for zh-CN, Yu Gothic UI / Meiryo UI / Hiragino Sans / Noto Sans JP for Japanese
+**Mono Font:** Geist Mono Variable (with Cascadia Mono, SF Mono, Consolas, then the same CJK face)
 
-**Character:** A neutral grotesk tuned for density (`cv11`, `ss01` on), paired with its mono sibling for anything that is a number, an id, a path or source. Headings are 600 with slight negative tracking, the Geist way. CJK falls through to the platform's UI face, so zh-TW reads natively.
+**Character:** A neutral grotesk tuned for density (`cv11`, `ss01` on), paired with its mono sibling for anything that is a number, an id, a path or source. Headings are 600 with slight negative tracking, the Geist way. CJK falls through to the platform's UI face for the text's `lang`, so zh-TW, zh-CN and Japanese each read natively, with their own Han shapes; the story's text carries the game's language, not the interface's.
 
 ### Hierarchy
 - **Display** (600, 28px, 1.25, -0.02em): Home's title only.
@@ -369,7 +369,7 @@ Centred: a 40px tile (`#111`, 1px `#2e2e2e`, card shadow) holding an 18px icon, 
 - **Do** use Lucide icons at `strokeWidth={1.75}`, 14 to 16px; give every IconButton a label and its shortcut.
 - **Do** set numbers, ids, durations and source in Geist Mono with tabular figures.
 - **Do** colour Story commands by family with the `categoryTone` set.
-- **Do** route every string through the i18n tables; design layouts that hold both zh-TW and English.
+- **Do** route every string through the i18n tables; design layouts that hold zh-TW, zh-CN, Japanese (often the longest) and English: let labels wrap or truncate with a title rather than shrink.
 - **Do** keep motion to 150 to 250ms colour and opacity changes on state; honour reduced motion.
 
 ### Don't:

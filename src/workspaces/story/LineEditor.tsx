@@ -4,7 +4,8 @@ import {createPortal} from "react-dom";
 import {Bold, GitBranch, Gauge, Hourglass, Italic, Link2, Palette, Strikethrough, Type, Underline, Zap} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {compositionStart, markKey, snapSelection} from "@/lib/story/mark-units";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {useStoryLang} from "./story-lang";
 import {story} from "@/lib/i18n/messages/story";
 import {breakGroup} from "@/lib/story/history";
 import {deleteMarkBefore, insertAt, wrapRange} from "@/lib/story/markup";
@@ -706,12 +707,14 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
   const speakerOpen = speakerMenu !== null && speakerQuery(local) !== null;
   const trigger = speakerOpen ? "speaker" : commandMenu && local.startsWith("/") ? "command" : null;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const storyLang = useStoryLang();
+  const uiLocale = useLocale((state) => state.locale);
 
   return (
-    <div ref={setHost} className={cn("relative min-w-0", className)}>
+    <div ref={setHost} lang={storyLang} className={cn("relative min-w-0", className)}>
       <div aria-hidden className={cn(proseClass, "pointer-events-none min-h-[calc(var(--story-leading,1.75)*1em)] text-foreground")}>
         {local.length === 0 && placeholder ? (
-          <span className="text-faint-foreground">{placeholder}</span>
+          <span lang={uiLocale} className="text-faint-foreground">{placeholder}</span>
         ) : trigger ? (
           <TriggerOverlay text={local} kind={trigger} />
         ) : (

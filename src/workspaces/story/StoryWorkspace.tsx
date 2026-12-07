@@ -1,5 +1,6 @@
 import {useUiScale} from "@/lib/ui-scale";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {StoryLang} from "./story-lang";
 import {FilePlus2, FolderOpen, GraduationCap, PenLine, Plus, X} from "lucide-react";
 import {useWidth} from "@/lib/use-width";
 import {useFocusTrap} from "@/lib/focus-trap";
@@ -371,17 +372,19 @@ export default function StoryWorkspace() {
             {/* Block and source modes alike: autosave waits while the file conflicts. */}
             <ConflictBanner path={path} />
             <WriteHint />
-            <BlockEditor
-              key={path}
-              path={path}
-              text={text}
-              scene={scene}
-              loading={handle.loading}
-              error={handle.error}
-              reserveRight={stageDock?.place === "side" ? stageDock.reserve : 0}
-              above={stageDock?.place === "top" ? <StagePreview path={path} strip /> : undefined}
-              switcher={switcher}
-            />
+            <StoryLang.Provider value={locale ?? manifest?.defaultLocale}>
+              <BlockEditor
+                key={path}
+                path={path}
+                text={text}
+                scene={scene}
+                loading={handle.loading}
+                error={handle.error}
+                reserveRight={stageDock?.place === "side" ? stageDock.reserve : 0}
+                above={stageDock?.place === "top" ? <StagePreview path={path} strip /> : undefined}
+                switcher={switcher}
+              />
+            </StoryLang.Provider>
             {stageDock?.place === "side" && (
               <div className="pointer-events-none absolute z-20" style={{right: floatingStageInset, bottom: floatingStageInset, width: floatingStageWidth}}>
                 <div className="pointer-events-auto overflow-hidden rounded-lg shadow-2xl ring-1 ring-white/12">
