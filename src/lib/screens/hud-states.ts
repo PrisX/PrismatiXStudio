@@ -12,7 +12,7 @@
 // sample data the canvas draws from, plus what the Player does with a click
 // (hit-test.ts). No React or app imports, so node can run it in tests.
 
-import {mockText, type MockState} from "./mock.ts";
+import {mockLanguage, mockText, type MockState} from "./mock.ts";
 import {record, str, walk, type JsonValue, type StudioDocument} from "./model.ts";
 
 export type HudMode = "adv" | "nvl";
@@ -74,7 +74,7 @@ export const hudStatePaths = [
 ];
 
 /** The sample data for `state`, on top of the screen's base preview data. */
-export function applyHudState(base: MockState, state: HudState, locale: "zh-TW" | "en"): MockState {
+export function applyHudState(base: MockState, state: HudState, locale: string): MockState {
   const has = (overlay: HudOverlay) => state.overlays.includes(overlay);
   const nvl = state.mode === "nvl";
   const auto = has("auto");
@@ -82,7 +82,7 @@ export function applyHudState(base: MockState, state: HudState, locale: "zh-TW" 
   const speaker = base.values["dialogue.speaker"];
   const plate = base.values["dialogue.speakerPlate"];
   const hasSpeaker = !nvl && typeof speaker === "string" && speaker !== "";
-  const sample = base.lists["dialogue.choices"]?.length ? base.lists["dialogue.choices"] : mockText[locale].choices.map((text, index) => ({key: `c${index}`, text, index}));
+  const sample = base.lists["dialogue.choices"]?.length ? base.lists["dialogue.choices"] : mockText[mockLanguage(locale)].choices.slice(0, 3).map((text, index) => ({key: `c${index}`, text, index}));
   const values: Record<string, JsonValue> = {
     ...base.values,
     "dialogue.nvl": nvl,

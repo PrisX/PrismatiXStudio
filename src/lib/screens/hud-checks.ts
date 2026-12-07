@@ -65,7 +65,8 @@ export interface HudCheckOptions {
   route?: string;
   /** The screen's base preview data (defaultMock with the game's uiData). */
   base: MockState;
-  locale: "zh-TW" | "en";
+  /** The sample language (a locale id). */
+  locale: string;
   strings?: ResolveOptions["strings"];
   measure?: ResolveOptions["measure"];
   /** Whether an action id is one of the Player's own (others may close anything). */

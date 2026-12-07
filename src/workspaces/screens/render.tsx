@@ -556,11 +556,16 @@ function Cells({box, context}: {box: Box; context: RenderContext}) {
         if (cell.kind === "gallery") {
           return <div key={index} data-cell={index} className="absolute flex items-end overflow-hidden rounded-[0.3em] p-[0.4em]" style={{...style, background: item.locked ? "#FFFFFF0A" : "#FFFFFF1A", color: "#FFFFFFB3", fontSize: fontSize * 0.8}}>{item.locked ? "🔒" : String(item.title ?? "")}</div>;
         }
+        // A save's picture (item.image), at 16:9 on the slot's left, as the stock save screen lays it out.
+        const picture = item.occupied && typeof item.image === "string" && item.image ? assetUrl(context, item.image) : undefined;
         return (
-          <div key={index} data-cell={index} className="absolute flex flex-col justify-center gap-[0.2em] overflow-hidden rounded-[0.3em] px-[0.8em]" style={{...style, background: "#FFFFFF12", boxShadow: "inset 0 0 0 1px #FFFFFF1F", color: "#FFFFFFD9", fontSize: fontSize * 0.75}}>
+          <div key={index} data-cell={index} className="absolute flex items-center gap-[0.6em] overflow-hidden rounded-[0.3em] px-[0.6em]" style={{...style, background: "#FFFFFF12", boxShadow: "inset 0 0 0 1px #FFFFFF1F", color: "#FFFFFFD9", fontSize: fontSize * 0.75}}>
+            {picture && <img src={picture} alt="" draggable={false} className="h-[78%] shrink-0 rounded-[0.2em] object-cover" style={{aspectRatio: "16 / 9"}} />}
+            <div className="flex min-w-0 flex-col justify-center gap-[0.2em]">
             <span style={{color: "#FFFFFF80"}}>No.{String(item.number ?? index + 1)}</span>
             <span className="truncate" style={{fontSize: fontSize * 0.9}}>{item.occupied ? String(item.title ?? "") : "—"}</span>
             {Boolean(item.occupied) && <span style={{color: "#FFFFFF8C"}}>{String(item.subtitle ?? "")}</span>}
+            </div>
           </div>
         );
       })}

@@ -4,6 +4,7 @@
 // used as-is because it is the game's own initial data.
 
 import type {JsonValue} from "./model.ts";
+import {stockLanguageOf, stockStringKey, stockTexts, stockLanguages, type StockLanguage} from "./stock-text.ts";
 
 export interface MockState {
   values: Record<string, JsonValue>;
@@ -12,10 +13,16 @@ export interface MockState {
 
 export interface MockLocale {
   speaker: string;
+  /** A long name, for checking that name plates and slots hold one. */
+  longSpeaker: string;
   line: string;
   nvl: string;
+  /** Four options; a preview shows two to four of them. */
   choices: string[];
+  /** Longer options, for checking that a menu holds them. */
+  longChoices: string[];
   chapter: string;
+  longChapter: string;
   music: string;
   prompt: string;
   slotTitle: string;
@@ -23,13 +30,19 @@ export interface MockLocale {
   preview: string;
 }
 
-export const mockText: Record<"zh-TW" | "en", MockLocale> = {
+/** The sample languages: the ones the Player has its own words in. */
+export type MockLanguage = StockLanguage;
+
+export const mockText: Record<MockLanguage, MockLocale> = {
   "zh-TW": {
     speaker: "小光",
+    longSpeaker: "艾莉西亞・馮・羅森堡",
     line: "今天的天空好像特別清澈呢。要不要一起去山丘上看星星？",
     nvl: "夜風輕輕吹過草地。\n遠方的城市燈火一盞一盞亮起，像是另一片落在地上的星空。",
-    choices: ["一起去看星星", "留在房間聊天", "改天再說吧"],
+    choices: ["一起去看星星", "留在房間聊天", "改天再說吧", "什麼也不說"],
+    longChoices: ["帶著望遠鏡和熱可可，一起爬上山丘看星星", "留在溫暖的房間裡，聊一整晚彼此的事", "今天好像有點累了，改天再約她出來吧", "什麼也不說，只是靜靜地陪在她身邊"],
     chapter: "第一章　初光",
+    longChapter: "第十二章　在星光落下的山丘上，我們許下的約定",
     music: "♪ 黃昏的約定",
     prompt: "請輸入主角的名字",
     slotTitle: "第一章　初光",
@@ -43,12 +56,59 @@ export const mockText: Record<"zh-TW" | "en", MockLocale> = {
     ],
     preview: "文字會以這個速度出現。",
   },
+  "zh-CN": {
+    speaker: "小光",
+    longSpeaker: "艾莉西亚・冯・罗森堡",
+    line: "今天的天空好像特别清澈呢。要不要一起去山丘上看星星？",
+    nvl: "夜风轻轻吹过草地。\n远方的城市灯火一盏一盏亮起，像是另一片落在地上的星空。",
+    choices: ["一起去看星星", "留在房间聊天", "改天再说吧", "什么也不说"],
+    longChoices: ["带着望远镜和热可可，一起爬上山丘看星星", "留在温暖的房间里，聊一整晚彼此的事", "今天好像有点累了，改天再约她出来吧", "什么也不说，只是静静地陪在她身边"],
+    chapter: "第一章　初光",
+    longChapter: "第十二章　在星光落下的山丘上，我们许下的约定",
+    music: "♪ 黄昏的约定",
+    prompt: "请输入主角的名字",
+    slotTitle: "第一章　初光",
+    backlog: [
+      {speaker: "小光", text: "你终于来了！我等了好久哦。"},
+      {speaker: "", text: "她笑着朝我挥手，夕阳把影子拉得好长。"},
+      {speaker: "我", text: "抱歉，路上耽搁了一下。"},
+      {speaker: "小光", text: "那今天就罚你陪我看完所有的星星。"},
+      {speaker: "", text: "山丘上的风带着青草的味道。"},
+      {speaker: "小光", text: "你看，第一颗星星亮起来了。"},
+    ],
+    preview: "文字会以这个速度出现。",
+  },
+  ja: {
+    speaker: "ひかり",
+    longSpeaker: "アレクサンドラ・フォン・ローゼンベルク",
+    line: "今日の空、なんだか特別に澄んでるね。一緒に丘の上で星を見ない？",
+    nvl: "夜風がそっと草原を渡っていく。\n遠くの街の灯りがひとつ、またひとつと灯り、地上に落ちたもうひとつの星空のようだった。",
+    choices: ["一緒に星を見に行く", "部屋で話をする", "また今度にしよう", "何も言わない"],
+    longChoices: ["望遠鏡とココアを持って、一緒に丘の上まで星を見に行く", "暖かい部屋に残って、お互いのことを一晩中話す", "今日は少し疲れたから、また今度誘うことにする", "何も言わずに、ただ静かに彼女のそばにいる"],
+    chapter: "第一章　はじまりの光",
+    longChapter: "第十二章　星の降る丘で、ふたりが交わした約束",
+    music: "♪ 黄昏の約束",
+    prompt: "主人公の名前を入力してください",
+    slotTitle: "第一章　はじまりの光",
+    backlog: [
+      {speaker: "ひかり", text: "やっと来た！ずっと待ってたんだよ。"},
+      {speaker: "", text: "彼女は笑って手を振った。夕日が影を長く伸ばしている。"},
+      {speaker: "僕", text: "ごめん、途中で少し遅れちゃって。"},
+      {speaker: "ひかり", text: "じゃあ罰として、今日は全部の星を一緒に見てもらうからね。"},
+      {speaker: "", text: "丘を渡る風は草の匂いがした。"},
+      {speaker: "ひかり", text: "見て、一番星が出たよ。"},
+    ],
+    preview: "文字はこの速さで表示されます。",
+  },
   en: {
     speaker: "Hikari",
+    longSpeaker: "Alexandria Wintermoor-Valentine",
     line: "The sky looks especially clear today. Want to watch the stars on the hill together?",
     nvl: "A night breeze moved across the grass.\nOne by one the city lights came on, like a second sky fallen to the ground.",
-    choices: ["Watch the stars together", "Stay in and talk", "Maybe another day"],
+    choices: ["Watch the stars together", "Stay in and talk", "Maybe another day", "Say nothing"],
+    longChoices: ["Take the telescope and hot cocoa up the hill to watch the stars", "Stay in the warm room and talk about each other all night", "I'm a little tired today, so ask her out another time", "Say nothing at all, and simply stay quietly by her side"],
     chapter: "Chapter 1  First Light",
+    longChapter: "Chapter 12  The Promise We Made on the Hill Where the Stars Fell",
     music: "♪ A Promise at Dusk",
     prompt: "Enter the hero's name",
     slotTitle: "Chapter 1  First Light",
@@ -72,10 +132,50 @@ const falseByDefault = [
   "platform.touch", "platform.mobile", "settings.previewWaiting", "item.pending",
 ];
 
-export function defaultMock(locale: "zh-TW" | "en", uiData: Record<string, JsonValue> = {}): MockState {
-  const text = mockText[locale];
+/**
+ * How the sample data is filled in, so an author can check a screen against
+ * what players will see: the language, short or long names, two to four
+ * options and save slots with or without pictures.
+ */
+export interface SampleOptions {
+  /** A locale id of the project (zh-TW, ja, en-US...); the Player's words follow its language. */
+  language?: string;
+  names?: "short" | "long";
+  choices?: 2 | 3 | 4;
+  /** Project pictures shown as the save slots' and gallery's pictures; none: empty pictures. */
+  pictures?: readonly string[];
+  /** The project's own locale strings for `language` (they replace the Player's words: ui.<key>). */
+  strings?: Readonly<Record<string, string>>;
+}
+
+export const defaultSample = {names: "short", choices: 3} as const;
+
+/** The sample language for a locale id (the Player's word table: zh-TW, zh-CN, ja, else en). */
+export function mockLanguage(locale: string): MockLanguage {
+  return stockLanguageOf(locale);
+}
+
+/** The Player's own words (stockText.<key>) in `locale`, as a project's `ui.<key>` strings replace them. */
+export function stockTextValues(locale: string, strings: Readonly<Record<string, string>> = {}): Record<string, string> {
+  const column = stockLanguages.indexOf(stockLanguageOf(locale));
+  const values: Record<string, string> = {};
+  for (const [key, words] of stockTexts) values[`stockText.${key}`] = strings[stockStringKey(key)] ?? words[column]!;
+  return values;
+}
+
+export function defaultMock(locale: string, uiData: Record<string, JsonValue> = {}, sample: SampleOptions = {}): MockState {
+  const language = mockLanguage(sample.language ?? locale);
+  const text = mockText[language];
+  const long = sample.names === "long";
+  const speaker = long ? text.longSpeaker : text.speaker;
+  const chapter = long ? text.longChapter : text.chapter;
+  const choiceCount = sample.choices ?? defaultSample.choices;
+  const choices = (long ? text.longChoices : text.choices).slice(0, Math.min(4, Math.max(2, choiceCount)));
+  const pictures = sample.pictures ?? [];
+  const picture = (index: number) => (pictures.length > 0 ? pictures[index % pictures.length]! : "");
   const values: Record<string, JsonValue> = {
-    "dialogue.speaker": text.speaker,
+    ...stockTextValues(sample.language ?? locale, sample.strings),
+    "dialogue.speaker": speaker,
     "dialogue.text": text.line,
     "dialogue.nvlText": text.nvl,
     "dialogue.hasSpeaker": true,
@@ -83,8 +183,8 @@ export function defaultMock(locale: "zh-TW" | "en", uiData: Record<string, JsonV
     "dialogue.speakerPlate": "",
     "dialogue.hasSpeakerPlate": false,
     "dialogue.waiting": true,
-    "chapter.title": text.chapter,
-    "chapter.number": "1",
+    "chapter.title": chapter,
+    "chapter.number": long ? "12" : "1",
     "music.title": text.music,
     "input.prompt": text.prompt,
     "settings.preview": text.preview,
@@ -97,15 +197,16 @@ export function defaultMock(locale: "zh-TW" | "en", uiData: Record<string, JsonV
     "settings.page1": true,
   };
   for (const path of falseByDefault) values[path] = false;
+  const comment = language === "en" ? "Before the hill" : language === "ja" ? "丘に行く前" : language === "zh-CN" ? "上山前" : "上山前";
   const lists: MockState["lists"] = {
-    "dialogue.choices": text.choices.map((label, index) => ({key: `c${index}`, text: label, index})),
+    "dialogue.choices": choices.map((label, index) => ({key: `c${index}`, text: label, index})),
     "saveLoad.slots": Array.from({length: 9}, (_, index) => ({
       key: index, number: index + 1, argument: String(index), occupied: index < 4,
-      title: index < 4 ? text.slotTitle : "", subtitle: index < 4 ? `2026/10/${String(17 - index).padStart(2, "0")} 21:${String(10 + index * 7).padStart(2, "0")}` : "",
-      comment: index === 0 ? (locale === "en" ? "Before the hill" : "上山前") : "", pending: false, enabled: true, image: "",
+      title: index < 4 ? (long && index % 2 === 0 ? text.longChapter : text.slotTitle) : "", subtitle: index < 4 ? `2026/10/${String(17 - index).padStart(2, "0")} 21:${String(10 + index * 7).padStart(2, "0")}` : "",
+      comment: index === 0 ? comment : "", pending: false, enabled: true, image: index < 4 ? picture(index) : "",
     })),
-    "backlog.entries": text.backlog.map((entry, index) => ({key: index, speaker: entry.speaker, text: entry.text, voice: index % 3 === 0, choice: false})),
-    "gallery.items": Array.from({length: 8}, (_, index) => ({key: `cg${index}`, title: `CG ${index + 1}`, image: "", enabled: index < 5, locked: index >= 5})),
+    "backlog.entries": text.backlog.map((entry, index) => ({key: index, speaker: long && entry.speaker === text.speaker ? text.longSpeaker : entry.speaker, text: entry.text, voice: index % 3 === 0, choice: false})),
+    "gallery.items": Array.from({length: 8}, (_, index) => ({key: `cg${index}`, title: `CG ${index + 1}`, image: index < 5 ? picture(index) : "", enabled: index < 5, locked: index >= 5})),
   };
   for (const [path, value] of Object.entries(uiData)) {
     if (Array.isArray(value)) lists[path] = value.filter((item): item is Record<string, JsonValue> => !!item && typeof item === "object" && !Array.isArray(item));

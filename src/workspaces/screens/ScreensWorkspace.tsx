@@ -61,6 +61,7 @@ import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
 import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut} from "@/components/ui/context-menu";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
+import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -74,6 +75,7 @@ import {LayersPanel} from "./LayersPanel";
 import {StockTextPanel} from "./StockTextPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
 import {EngineOverlay} from "./EngineOverlay";
+import {SamplePopover, useSampleData} from "./sample-data";
 import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
@@ -680,22 +682,27 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const hud = useMemo(() => !!doc && isHudScreen(doc, entry.route), [doc, entry.route]);
   const gameplay = entry.route === "hud" || (!entry.route && hud);
   const hudState = useScreenEditor((state) => state.hudStates[entry.path]) ?? defaultHudState;
-  const baseMock = useMemo(() => defaultMock(locale, uiData), [locale, uiData]);
+  // Sample data in the game's language (the project's, not the Studio's), as the author chose it.
+  const sampleData = useSampleData();
+  const sampleLanguage = sampleData.language;
+  const baseMock = useMemo(() => defaultMock(sampleLanguage, uiData, sampleData.options), [sampleLanguage, uiData, sampleData.options]);
+  // Locale strings for textKey: the chosen language's own, else the default locale's.
+  const textStrings = useMemo(() => (Object.keys(sampleData.strings).length > 0 ? sampleData.strings : contract.strings), [sampleData.strings, contract.strings]);
   const mock = useMemo<MockState | null>(() => {
     if (settings.preview !== "data") return null;
     // The state follows the author's sample data (a sample plate shows its plate).
     const sample = {...baseMock, values: {...baseMock.values, ...mockOverrides}};
-    const base = hud ? applyHudState(sample, hudState, locale) : sample;
+    const base = hud ? applyHudState(sample, hudState, sampleLanguage) : sample;
     return {...base, values: {...base.values, ...mockOverrides}};
-  }, [settings.preview, baseMock, hud, hudState, locale, mockOverrides]);
+  }, [settings.preview, baseMock, hud, hudState, sampleLanguage, mockOverrides]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
   const scene = useMemo(() => {
     if (!doc) return null;
-    const resolved = resolveScene(doc, {mock, strings: contract.strings, measure: measureText});
+    const resolved = resolveScene(doc, {mock, strings: textStrings, measure: measureText});
     // The player hid the HUD: nothing of it is drawn.
     if (hudHidden) for (const box of resolved.boxes) box.shown = false;
     return resolved;
-  }, [doc, mock, contract.strings, hudHidden]);
+  }, [doc, mock, textStrings, hudHidden]);
   const pickHudState = useCallback((next: HudState) => {
     const store = useScreenEditor.getState();
     store.setHudState(entry.path, next);
@@ -718,9 +725,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     if (!box || box.shown || box.editorHidden) return null;
     const candidates = [hudState, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
     const showing = candidates.find((state) => !state.overlays.includes("hidden") && !sameHudState(state, hudState) &&
-      resolveScene(doc, {mock: applyHudState(baseMock, state, locale), strings: contract.strings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
+      resolveScene(doc, {mock: applyHudState(baseMock, state, sampleLanguage), strings: textStrings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
     return {name: nodeName(box.node), showing};
-  }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, locale, contract.strings]);
+  }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, sampleLanguage, textStrings]);
 
   // Focus mode: one top-level layer, previewed in a state where it shows.
   const focus = useScreenEditor((state) => state.focus);
@@ -733,8 +740,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const current = settings.preview === "data" ? [hudState] : [];
     const candidates = [...(preferred ? [preferred] : []), ...current, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
     return candidates.find((state) => !state.overlays.includes("hidden") &&
-      resolveScene(doc, {mock: applyHudState(baseMock, state, locale), strings: contract.strings, measure: measureText}).byId.get(id)?.shown) ?? null;
-  }, [doc, settings.preview, hudState, baseMock, locale, contract.strings]);
+      resolveScene(doc, {mock: applyHudState(baseMock, state, sampleLanguage), strings: textStrings, measure: measureText}).byId.get(id)?.shown) ?? null;
+  }, [doc, settings.preview, hudState, baseMock, sampleLanguage, textStrings]);
   const enterFocus = useCallback((id: string) => {
     const store = useScreenEditor.getState();
     if (!doc || !findNode(doc.nodes, id)) return;
@@ -835,9 +842,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   // Where clicks go, checked in every HUD state (deferred: drags change the layout each frame).
   const checkedDoc = useDeferredValue(doc);
   const hudIssues = useMemo((): HudIssue[] => (checkedDoc ? hudChecks(checkedDoc, {
-    route: entry.route, base: baseMock, locale, strings: contract.strings, measure: measureText,
+    route: entry.route, base: baseMock, locale: sampleLanguage, strings: textStrings, measure: measureText,
     isPlayerAction: (id) => actionCatalog.playerNamespaces.has(id.slice(0, Math.max(0, id.indexOf(".")))),
-  }) : []), [checkedDoc, entry.route, baseMock, locale, contract.strings, actionCatalog.playerNamespaces]);
+  }) : []), [checkedDoc, entry.route, baseMock, sampleLanguage, textStrings, actionCatalog.playerNamespaces]);
   const hudItems = useMemo((): ProblemItem[] => hudIssues.map((issue) => {
     const separator = t("check.listSeparator");
     const states = issue.states.map((state) => hudStateLabel(t, state)).join(separator);
@@ -1002,13 +1009,13 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     let created: string[] = [];
     // The image size is read asynchronously: resolve the document as it is now.
     store.update((current) => {
-      const result = addNodes(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), target, [node], placeAt, bandIndex(current, target, node));
+      const result = addNodes(current, resolveScene(current, {mock, strings: textStrings, measure: measureText}), target, [node], placeAt, bandIndex(current, target, node));
       created = result.ids;
       return result.document;
     });
     if (created.length) store.select(created);
     setLeft("layers");
-  }, [doc, scene, editable, locale, selection, root, mock, contract.strings, insertHudLayer, insertTarget, bandIndex]);
+  }, [doc, scene, editable, locale, selection, root, mock, textStrings, insertHudLayer, insertTarget, bandIndex]);
 
   const copy = () => {
     if (!doc || !scene) return;
@@ -1036,7 +1043,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const nudge = (dx: number, dy: number) => {
     const store = useScreenEditor.getState();
     if (!store.editable || store.selection.length === 0) return;
-    store.update((current) => moveBy(current, resolveScene(current, {mock, strings: contract.strings, measure: measureText}), store.selection, dx, dy), {coalesce: "nudge"});
+    store.update((current) => moveBy(current, resolveScene(current, {mock, strings: textStrings, measure: measureText}), store.selection, dx, dy), {coalesce: "nudge"});
   };
   const farStep = () => (useScreenEditor.getState().settings.snapGrid ? Math.max(1, useScreenEditor.getState().settings.grid) : 10);
   const alignTo = (edge: AlignEdge) => run((current, resolved) => align(current, resolved, selection, edge));
@@ -1289,7 +1296,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             options={[{value: "design", label: t("preview.design"), title: t("preview.designHint")}, {value: "data", label: t("preview.data"), icon: Database, title: t("preview.dataHint")}]}
             onChange={(value) => editor.setSettings({preview: value})}
           />
-          {settings.preview === "data" && doc && <PreviewDataPopover doc={doc} />}
+          {settings.preview === "data" && doc && <SamplePopover languages={sampleData.languages} language={sampleData.language} advanced={<PreviewDataPaths doc={doc} base={baseMock} />} />}
           {fits && (
             <>
               <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"} onClick={cycleInteraction} />
@@ -1390,6 +1397,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             menu={menu}
             clicks={clicks}
             overlay={engineView && status !== "missing" ? <EngineOverlay path={entry.path} /> : undefined}
+            badge={engineView ? undefined : <SketchBadge onEngine={() => setEngineView(true)} />}
             onInsert={(payload, at, parentId) => insert(payload, at, parentId)}
             onEditText={(box) => {
               const props = box.node.props;
@@ -1434,6 +1442,29 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       {/* Right: inspector (docked, or over the canvas on a narrow window). */}
       {docked.right && <Panel className="w-[15.5rem] xl:w-[18.75rem] shrink-0">{rightContent}</Panel>}
     </>
+  );
+}
+
+/** The canvas is the Studio's drawing, not the engine's: said on it, with the way to the engine's. */
+function SketchBadge({onEngine}: {onEngine(): void}) {
+  const t = useT(screens);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          data-testid="canvas-sketch"
+          onClick={onEngine}
+          aria-label={`${t("canvas.sketch")} · ${t("canvas.sketchEngine")}`}
+          className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2 text-xs font-medium text-white/70 backdrop-blur-sm hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
+        >
+          <span className="size-1.5 rounded-full bg-white/40" />
+          {t("canvas.sketch")}
+          <ScanEye className="size-3.5 opacity-70" strokeWidth={1.75} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-72 text-sm leading-snug">{t("canvas.sketchHint")}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -1517,14 +1548,11 @@ function ProblemsBar({diagnostics, onPick, onOpenLine}: {diagnostics: ProblemIte
   );
 }
 
-/** Paths this screen reads, with switches and values for the preview. */
-function PreviewDataPopover({doc}: {doc: StudioDocument}) {
+/** Paths this screen reads, with switches and values for the preview (behind 進階 in the sample picker). */
+function PreviewDataPaths({doc, base}: {doc: StudioDocument; base: MockState}) {
   const t = useT(screens);
-  const locale = useLocale((state) => state.locale);
   const overrides = useScreenEditor((state) => state.mockOverrides);
   const setMock = useScreenEditor((state) => state.setMock);
-  const manifest = useProject((state) => state.manifest);
-  const base = useMemo(() => defaultMock(locale, uiDataOf(manifest?.settings as Record<string, unknown> | undefined)), [locale, manifest?.settings]);
   const paths = useMemo(() => {
     const conditions = new Set<string>();
     const texts = new Set<string>();
@@ -1536,7 +1564,7 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
       const bind = record(node.props.bind) ?? {};
       for (const [key, value] of Object.entries(bind)) {
         const path = typeof value === "string" ? value.replace(/^!/u, "") : str(record(value)?.path);
-        if (!path || path.startsWith("item.")) continue;
+        if (!path || path.startsWith("item.") || path.startsWith("stockText.")) continue;
         // Text and a picture's path take a value; other bindings switch on or off.
         if (key === "text" || key === "path") texts.add(path);
         else conditions.add(path);
@@ -1546,42 +1574,37 @@ function PreviewDataPopover({doc}: {doc: StudioDocument}) {
   }, [doc]);
   const value = (path: string): JsonValue | undefined => overrides[path] ?? base.values[path];
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" className="h-7 rounded-md px-2 text-sm text-muted-foreground hover:bg-white/[0.07] hover:text-foreground">{t("preview.edit")}</button>
-      </PopoverTrigger>
-      <PopoverContent className="w-80 space-y-3 p-3" align="start">
-        <p className="text-xs leading-relaxed text-faint-foreground">{t("preview.popoverHint")}</p>
-        {paths.conditions.length === 0 && paths.texts.length === 0 && <p className="text-xs text-faint-foreground">{t("preview.nothing")}</p>}
-        {paths.conditions.length > 0 && (
-          <div className="space-y-1">
-            {paths.conditions.map((path) => {
-              const current = value(path);
-              const on = current === undefined ? true : current === true || (typeof current === "number" && current !== 0);
-              return (
-                <div key={path} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={path}>{path}</span>
-                  <SwitchInput value={on} onCommit={(next) => setMock(path, next)} />
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {paths.texts.map((path) => (
-          <label key={path} className="block space-y-1">
-            <span className="block truncate font-mono text-xs text-muted-foreground">{path}</span>
-            <input
-              defaultValue={String(value(path) ?? "")}
-              onBlur={(event) => setMock(path, event.target.value)}
-              className="field h-7 w-full rounded-md px-2 text-sm text-foreground outline-none"
-            />
-          </label>
-        ))}
-        {Object.keys(overrides).length > 0 && (
-          <button type="button" className="text-sm text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
-        )}
-      </PopoverContent>
-    </Popover>
+    <>
+      <p className="text-sm leading-relaxed text-muted-foreground">{t("preview.popoverHint")}</p>
+      {paths.conditions.length === 0 && paths.texts.length === 0 && <p className="text-sm text-muted-foreground">{t("preview.nothing")}</p>}
+      {paths.conditions.length > 0 && (
+        <div className="space-y-1">
+          {paths.conditions.map((path) => {
+            const current = value(path);
+            const on = current === undefined ? true : current === true || (typeof current === "number" && current !== 0);
+            return (
+              <div key={path} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={path}>{path}</span>
+                <SwitchInput value={on} label={path} onCommit={(next) => setMock(path, next)} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {paths.texts.map((path) => (
+        <label key={path} className="block space-y-1">
+          <span className="block truncate font-mono text-xs text-muted-foreground">{path}</span>
+          <input
+            key={String(value(path) ?? "")}
+            defaultValue={String(value(path) ?? "")}
+            onBlur={(event) => setMock(path, event.target.value)}
+            className="field h-7 w-full rounded-md px-2 text-sm text-foreground outline-none"
+          />
+        </label>
+      ))}
+      {Object.keys(overrides).length > 0 && (
+        <button type="button" className="text-sm text-blue hover:underline" onClick={() => Object.keys(overrides).forEach((path) => setMock(path, undefined))}>{t("preview.reset")}</button>
+      )}
+    </>
   );
 }
-

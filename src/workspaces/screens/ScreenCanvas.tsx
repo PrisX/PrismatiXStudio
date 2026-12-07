@@ -60,8 +60,10 @@ function isDescendant(scene: ResolvedScene, id: string, ancestor: string): boole
   return false;
 }
 
-export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks, overlay}: {
+export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks, overlay, badge}: {
   scene: ResolvedScene;
+  /** Says what the picture is (the Studio's sketch), at the screen's top-left corner. */
+  badge?: ReactNode;
   /** Drawn over the screen in screen space (the engine view), under the grid and edit handles. */
   overlay?: ReactNode;
   context: RenderContext;
@@ -722,6 +724,15 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           {clicks && <ClickLegend />}
           {probe && !gesture.current && <ClickReadout outcome={probe.outcome} x={probe.x} y={probe.y} bounds={view.viewport} />}
           {settings.rulers && <Rulers scene={scene} bounds={bounds} />}
+          {badge && (
+            // Above the screen's corner when there is room, so it covers none of the screen; else inside it.
+            <div className="absolute z-10" style={{
+              left: Math.max(panX, settings.rulers ? 24 : 0) + (panY - 32 >= (settings.rulers ? 24 : 0) ? 0 : 8),
+              top: panY - 32 >= (settings.rulers ? 24 : 0) ? panY - 32 : Math.max(panY, settings.rulers ? 24 : 0) + 8,
+            }}>
+              {badge}
+            </div>
+          )}
           {!editable && (
             <div className="pointer-events-none absolute right-3 bottom-3 rounded-md bg-black/50 px-2 py-1 text-sm text-muted-foreground backdrop-blur">
               {t("canvas.readOnly")}

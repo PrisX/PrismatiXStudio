@@ -25,6 +25,16 @@ export interface CanvasSettings {
 
 const settingsKey = "prismatix.screens.canvas";
 
+/** The author's choice of sample data (lib/screens/mock.ts SampleOptions, before the project fills it in). */
+export interface SampleChoice {
+  /** A project locale; unset: the project's default language. */
+  language?: string;
+  names: "short" | "long";
+  choices: 2 | 3 | 4;
+  /** Save slots and gallery items show the project's pictures. */
+  pictures: boolean;
+}
+
 function initialSettings(): CanvasSettings {
   const fallback: CanvasSettings = {grid: 8, showGrid: false, snapGrid: false, snapObjects: true, rulers: true, preview: "design", background: "checker", interaction: "none", outlines: false};
   try {
@@ -54,6 +64,8 @@ export interface EditorState {
   settings: CanvasSettings;
   /** Per-path overrides of the preview data. */
   mockOverrides: Record<string, JsonValue>;
+  /** How the sample data is filled in (for the session): language, name length, options, save pictures. */
+  sample: SampleChoice;
   /** The HUD state previewed on each screen (by path), for the session. */
   hudStates: Record<string, HudState>;
   /** The canvas shows where a click goes. */
@@ -83,6 +95,7 @@ export interface EditorState {
   setScope(id: string | null): void;
   setSettings(patch: Partial<CanvasSettings>): void;
   setMock(path: string, value: JsonValue | undefined): void;
+  setSample(patch: Partial<SampleChoice>): void;
   /** Previews `state` on the screen at `path`; the state's data replaces overrides of it. */
   setHudState(path: string, state: HudState): void;
   setClickView(on: boolean): void;
@@ -114,6 +127,7 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   scope: null,
   settings: initialSettings(),
   mockOverrides: {},
+  sample: {names: "short", choices: 3, pictures: true},
   hudStates: {},
   clickView: false,
   focus: null,
@@ -237,6 +251,8 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
     else next[path] = value;
     set({mockOverrides: next});
   },
+
+  setSample: (patch) => set({sample: {...get().sample, ...patch}}),
 
   setHudState(path, state) {
     const overrides = {...get().mockOverrides};
