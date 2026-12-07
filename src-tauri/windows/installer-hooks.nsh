@@ -6,7 +6,11 @@
 ; says so when it is not one. The installer installs for the current user
 ; (Tauri's default installMode), so SHCTX is HKCU and no administrator rights
 ; are needed; a per-machine install writes HKLM the same way. The uninstaller
-; removes both entries. Saved as UTF-8 with a BOM: the menu text is Chinese.
+; removes both entries. The menu text, and the names File Explorer shows for
+; .pxstudio and .pxproject files, follow the Windows display language at
+; install time: Japanese, Simplified Chinese, Traditional Chinese, else
+; English, like the Studio's own first-run language (src/lib/i18n/locale.ts).
+; Saved as UTF-8 with a BOM: the text is Chinese and Japanese.
 ;
 ; The engine, the bridge and the Node.js runtime the Studio carries
 ; (tauri.engine.conf.json resources engine/, bridge/, node/) are replaced as a
@@ -48,18 +52,59 @@
   !insertmacro PRISMATIX_REMOVE_CARRIED
 !macroend
 
+; The file types' names, written over the English ones the template's file
+; associations wrote just before (tauri.conf.json bundle.fileAssociations: the
+; class key is the association's name), with the open verb's text.
+!macro PRISMATIX_FILE_TYPE CLASS NAME VERB
+  Push $5
+  ClearErrors
+  ReadRegStr $5 SHCTX "Software\Classes\${CLASS}" ""
+  ${IfNot} ${Errors}
+    WriteRegStr SHCTX "Software\Classes\${CLASS}" "" "${NAME}"
+    WriteRegStr SHCTX "Software\Classes\${CLASS}\shell\open" "" "${VERB}"
+  ${EndIf}
+  Pop $5
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   Push $0
   Push $1
-  ; The menu follows the Windows display language: Chinese, else English.
+  Push $2
+  Push $3
+  Push $4
+  ; The Windows display language (a LANGID: primary language in the low ten
+  ; bits; for Chinese the sublanguage tells Simplified from Traditional).
   System::Call 'kernel32::GetUserDefaultUILanguage() i .r0'
-  IntOp $0 $0 & 0x3FF
-  StrCpy $1 "Open with PrismatiX Studio"
-  ${If} $0 = 0x04
-    StrCpy $1 "用 PrismatiX Studio 開啟"
+  IntOp $1 $0 & 0x3FF
+  StrCpy $2 "Open with PrismatiX Studio"
+  StrCpy $3 "PrismatiX Studio project"
+  StrCpy $4 "PrismatiX project"
+  ${If} $1 = 0x11
+    StrCpy $2 "PrismatiX Studio で開く"
+    StrCpy $3 "PrismatiX Studio プロジェクト"
+    StrCpy $4 "PrismatiX プロジェクト"
+  ${ElseIf} $1 = 0x04
+    ; zh-CN 0x0804, zh-SG 0x1004, zh-Hans 0x0004 / 0x7804: Simplified; the rest Traditional.
+    ${If} $0 = 0x0804
+    ${OrIf} $0 = 0x1004
+    ${OrIf} $0 = 0x0004
+    ${OrIf} $0 = 0x7804
+      StrCpy $2 "用 PrismatiX Studio 打开"
+      StrCpy $3 "PrismatiX Studio 项目"
+      StrCpy $4 "PrismatiX 项目"
+    ${Else}
+      StrCpy $2 "用 PrismatiX Studio 開啟"
+      StrCpy $3 "PrismatiX Studio 專案"
+      StrCpy $4 "PrismatiX 專案"
+    ${EndIf}
   ${EndIf}
-  !insertmacro PRISMATIX_FOLDER_VERB "Directory" "$1"
-  !insertmacro PRISMATIX_FOLDER_VERB "Directory\Background" "$1"
+  !insertmacro PRISMATIX_FOLDER_VERB "Directory" "$2"
+  !insertmacro PRISMATIX_FOLDER_VERB "Directory\Background" "$2"
+  !insertmacro PRISMATIX_FILE_TYPE "PrismatiX Studio project" "$3" "$2"
+  !insertmacro PRISMATIX_FILE_TYPE "PrismatiX project" "$4" "$2"
+  Pop $4
+  Pop $3
+  Pop $2
   Pop $1
   Pop $0
 !macroend
