@@ -9,7 +9,8 @@ import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
 import {revealWhenOpened} from "@/lib/story/reveal-on-open";
 import {useNav} from "@/lib/nav";
-import {getPref, setPref} from "@/lib/prefs";
+import {setPref} from "@/lib/prefs";
+import {rememberedLocation} from "@/lib/project/location-rule";
 import {createArgs, folderNameFor, projectIdFor} from "@/lib/project/create-flow";
 import {findImported, importArgs, importFormatOf, readImportReport, reportReason, type ImportFormat, type ImportReport, type ReportGroup, type ReportItem} from "@/lib/project/import-flow";
 import {useTasks} from "@/lib/ship/tasks";
@@ -27,7 +28,14 @@ type Step = "pick" | "running" | "report";
 
 const groups: ReportGroup[] = ["untranslated", "approximated", "unsupported", "missingAssets"];
 
-export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boolean; onOpenChange(open: boolean): void; defaultLocation: string}) {
+export function ImportDialog({open, onOpenChange, defaultLocation, standard}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** Where new projects go (Home, lib/project/location.ts): the folder chosen last while it is usable, else the default one. */
+  defaultLocation: string;
+  /** The default projects folder: choosing it remembers nothing. */
+  standard: string;
+}) {
   const t = useT(common);
   const [source, setSource] = useState("");
   const [format, setFormat] = useState<ImportFormat | null>(null);
@@ -45,7 +53,7 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
     setStep("pick");
     setReport(null);
     setFailure(null);
-    setLocation(getPref("lastProjectLocation") || defaultLocation);
+    setLocation(defaultLocation);
   }, [open, defaultLocation]);
 
   // Which importer the folder needs, read from its scripts.
@@ -83,11 +91,11 @@ export function ImportDialog({open, onOpenChange, defaultLocation}: {open: boole
       const created = await useTasks.getState().run("import:create",
         createArgs({id: projectIdFor(name), folder: target, name, locale: format === "kag" ? "ja" : "en", width: 1280, height: 720, sample: false}), {cwd: location});
       useTasks.getState().clear("import:create");
-      if (created.status !== "success") throw new Error(created.error ?? created.lines.at(-1)?.text ?? "create");
+      if (created.status !== "success") throw new Error(created.diagnostics[0]?.message ?? created.error ?? created.lines.at(-1)?.text ?? "create");
       const imported = await useTasks.getState().run("import:run", importArgs(format, source.trim(), made), {cwd: location});
       useTasks.getState().clear("import:run");
       if (imported.status !== "success") throw new Error(imported.diagnostics[0]?.message as string | undefined ?? imported.error ?? "import");
-      void setPref("lastProjectLocation", location);
+      void setPref("lastProjectLocation", standard ? rememberedLocation(location, standard) : location);
       const reportText = await fs.read(join(made, typeof imported.result?.report === "string" ? imported.result.report : "docs/conversion-report.json")).catch(() => "{}");
       setReport(readImportReport(JSON.parse(reportText) as unknown, imported.result ?? {}));
       const storyFiles = (await fs.list(join(made, "Story"), {recursive: true})).filter((entry) => entry.kind === "file" && entry.path.endsWith(".pxstory"));

@@ -2,7 +2,7 @@ import {nameEncodings, restoreBackup, writeBackup} from "./backup.ts";
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
 import {existsSync, watch, type FSWatcher} from "node:fs";
-import {copyFile, cp, mkdir, readFile, realpath, rename, stat} from "node:fs/promises";
+import {copyFile, cp, mkdir, mkdtemp, readFile, realpath, rename, rmdir, stat} from "node:fs/promises";
 import {homedir, platform, tmpdir} from "node:os";
 import path from "node:path";
 import {importAllowed, noteCreate} from "./import-guard.ts";
@@ -777,6 +777,17 @@ export const methods: Record<string, Handler> = {
       return {exists: true, kind: info.isDirectory() ? "directory" : "file", size: info.size, mtime: info.mtimeMs};
     } catch {
       return {exists: false};
+    }
+  },
+  // Whether new projects can go into the folder: it is there and a folder can be made in it (a probe, removed at once).
+  "fs.usableFolder": async (params: {path: string}) => {
+    const folder = requireAbsolute(params.path);
+    try {
+      if (!(await stat(folder)).isDirectory()) return false;
+      await rmdir(await mkdtemp(path.join(folder, ".prismatix-check-")));
+      return true;
+    } catch {
+      return false;
     }
   },
   "fs.mkdir": async (params: {path: string}) => {

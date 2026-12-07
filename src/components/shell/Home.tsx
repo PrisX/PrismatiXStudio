@@ -12,7 +12,7 @@ import {isTauri, onFileDrop, pickFolder, platform} from "@/lib/host/native";
 import {openPaths} from "@/lib/project/open-path";
 import {useHomeRequests} from "@/lib/home-requests";
 import {defaultProjectLocation, type ProjectLocation, type SyncProvider} from "@/lib/project/location";
-import {pickerStart} from "@/lib/project/location-rule";
+import {pickerStart, rememberedLocation} from "@/lib/project/location-rule";
 import {InfoTip} from "@/components/studio/info-tip";
 import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
@@ -345,8 +345,8 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           setStep(next);
           if (next === "opening") {
             onOpenChange(false);
-            // The next project starts in the same folder.
-            void setPref("lastProjectLocation", location);
+            // The next project starts in the same folder: remembered when it is not the default one (lib/project/location-rule.ts).
+            void setPref("lastProjectLocation", defaultLocation.standard ? rememberedLocation(location, defaultLocation.standard) : location);
           }
         },
         open: () => openProject(folder),
@@ -543,8 +543,8 @@ export function Home() {
     };
   }, [recent]);
   const [engineRoot, setEngineRoot] = useState<string | null | undefined>(undefined);
-  // Where new projects go: the last folder used, else the system's Documents folder (lib/project/location.ts).
-  const [location, setLocation] = useState<ProjectLocation>({folder: "", synced: null, movedFrom: null});
+  // Where new projects go: the folder chosen last while it is still usable, else the default projects folder (lib/project/location.ts).
+  const [location, setLocation] = useState<ProjectLocation>({folder: "", synced: null, movedFrom: null, standard: ""});
   // The Help menu can ask for a new project (to start the tutorial in it).
   const creating = useHomeRequests((state) => state.creating);
   const setCreating = (open: boolean) => useHomeRequests.setState(open ? {creating: true} : {creating: false, tutorialAfterCreate: false});
@@ -556,15 +556,25 @@ export function Home() {
   const [importing, setImporting] = useState(false);
   const {locale, setLocale} = useLocale();
 
+  const home = useRef<string | null>(null);
+  const readLocation = () => {
+    if (home.current !== null) void defaultProjectLocation(home.current, {cloudSync: fs.cloudSync, usable: fs.usableFolder}).then(setLocation);
+  };
   const readInfo = () => app.info().then((info) => {
     setEngineRoot(info.engineRoot);
-    void defaultProjectLocation(info.home, fs.cloudSync).then(setLocation);
+    home.current = info.home;
+    readLocation();
   }).catch(() => setEngineRoot(null));
 
   useEffect(() => {
     void app.readSettings().then((settings) => setRecent(orderRecent(recentList(settings)))).catch(() => setRecent([]));
     void readInfo();
   }, []);
+  // Asked again as New project or Import opens: the remembered folder may have gone since.
+  useEffect(() => {
+    if (creating || importing) readLocation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creating, importing]);
 
   // A project folder (or anything in one) dropped on Home opens it.
   const [dropping, setDropping] = useState(false);
@@ -742,7 +752,7 @@ export function Home() {
         </div>
       )}
       <CreateDialog open={creating} onOpenChange={setCreating} defaultLocation={location} firstProject={recent !== null && recent.length === 0} />
-      <ImportDialog open={importing} onOpenChange={setImporting} defaultLocation={location.folder} />
+      <ImportDialog open={importing} onOpenChange={setImporting} defaultLocation={location.folder} standard={location.standard} />
       <EngineDialog open={engineOpen} onOpenChange={setEngineOpen} found={engineRoot ?? null} onSaved={() => void readInfo()} />
     </div>
   );

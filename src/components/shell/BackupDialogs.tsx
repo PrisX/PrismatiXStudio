@@ -243,7 +243,15 @@ export function RestoreDialog({open, onClose}: {open: boolean; onClose(): void})
     setZip("");
     setChoices(null);
     setEncoding(null);
-    setParent(getPref("lastProjectLocation") ?? (root ? dirname(root) : ""));
+    // The folder chosen last for a project, while it is still there and can take one; else beside the open project.
+    const fallback = root ? dirname(root) : "";
+    const remembered = getPref("lastProjectLocation");
+    setParent(remembered ?? fallback);
+    let live = true;
+    if (remembered) void fs.usableFolder(remembered).then((usable) => live && !usable && setParent((shown) => (shown === remembered ? fallback : shown)));
+    return () => {
+      live = false;
+    };
   }, [open, root]);
   const choose = async () => {
     const [picked] = await pickFiles({title: t("restore.title"), extensions: ["zip"], name: t("restore.zipFilter")});
