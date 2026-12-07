@@ -27,6 +27,9 @@ const banned: [RegExp, string][] = [
   [/轉換成 Studio 版面|轉成 Studio 版面/u, "轉換成 Studio 版面 → 改成可拖曳編輯"],
   [/hand-written TSX|Convert (?:it )?to a Studio layout|converted to a Studio layout/iu, "Handwritten TSX / Convert to a Studio layout"],
   [/選項區塊|Choice block/u, "選項區塊 → 選項"],
+  [/手書き ?TSX|手写 ?TSX|手写的(?:画面|程序代码|代码)/u, "手書きTSX / 手写 TSX → コードレイアウト / 代码布局"],
+  [/Studio ?(?:レイアウト|版面|布局)に変換|转换成 ?Studio ?(?:版面|布局)/u, "Studio レイアウトに変換 / 转换成 Studio 布局 → ドラッグ編集にする / 改为可拖动编辑"],
+  [/選択肢ブロック|选项区块/u, "選択肢ブロック / 选项区块 → 選択肢 / 选项"],
   [/Runtime IR|source map|stable identifier/iu, "implementation terms"],
 ];
 

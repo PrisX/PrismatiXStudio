@@ -315,8 +315,24 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
   `withChanges(block, fields)`; read and write command arguments with
   `readParam`/`writeParam` so authored spelling is kept. Who says a narration
   block comes from `storySpeakerScopes` (a speaker goes on to the next blank line).
-- **Strings** live in `src/lib/i18n/messages/<area>.ts` (`defineMessages`, zh + en
-  columns, identical keys). Never hard-code UI text in components.
+- **Strings** live in `src/lib/i18n/messages/<area>.ts` (`defineMessages`), one
+  column per interface language: `zh` (Traditional Chinese, zh-TW), `en`, `ja`
+  and `zhCN` (Simplified Chinese, zh-CN). **Every new string needs all four**,
+  with the same keys and the same placeholders; text kept beside its data (help
+  tasks, lessons, keymaps, Library items, What's new) is a `Localized` with the
+  same four fields, read with `pick(text, locale)`. The types refuse a missing
+  key and `tests/app/i18n-columns.test.ts` fails on a missing or empty string,
+  a placeholder one language drops, Traditional-only characters in zh-CN,
+  Simplified-only ones in zh-TW and Chinese-only forms in Japanese. zh-CN is
+  written in mainland words (项目, 文件, 设置, 默认, 导入), not converted from
+  zh-TW; Japanese and Simplified Chinese use the words those visual-novel
+  communities use (シナリオ, 立ち絵, 選択肢, セーブ; 剧本, 立绘, 选项, 存档). All
+  four stay concise: a short label, a one-sentence hint. Never hard-code UI
+  text in components. The page's `lang` is the interface language, and the
+  story's own text carries the game's (`workspaces/story/story-lang.ts`), so
+  Han characters take the right shapes (`--font-cjk` in `styles/globals.css`).
+  The first-run language follows the OS (`lib/i18n/locale.ts`); the title
+  bar's project menu and Preferences change it at once.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
   Global keys already taken: mod+1…9, mod+shift+9, mod+, (workspaces: Story, Cast,
