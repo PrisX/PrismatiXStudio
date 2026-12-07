@@ -96,9 +96,11 @@ function MixedNote({value}: {value: Value}) {
   return value === mixed ? <span className="text-xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
 }
 
-export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips, restore}: {
+export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips, restore, notice}: {
   /** Gives a customised built-in screen back to the Player (asks first). */
   restore?: ReactNode;
+  /** Said above the selected control's fields (what its code decides, on a hand-written screen). */
+  notice?: ReactNode;
   doc: StudioDocument;
   scene: ResolvedScene;
   route?: string;
@@ -113,7 +115,12 @@ export function Inspector({doc, scene, route, editable, routes, tsxPath, studioP
   const selection = useScreenEditor((state) => state.selection);
   const boxes = selection.map((id) => scene.byId.get(id)).filter((box): box is Box => !!box);
   if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} playback={playback} clips={clips} restore={restore} />;
-  return <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} playback={playback} clips={clips} />;
+  return (
+    <>
+      {notice}
+      <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} playback={playback} clips={clips} />
+    </>
+  );
 }
 
 function NodeInspector({boxes, doc, scene, route, editable, routes, playback, clips}: {

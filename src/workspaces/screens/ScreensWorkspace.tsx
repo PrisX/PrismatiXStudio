@@ -80,7 +80,7 @@ import {EngineOverlay} from "./EngineOverlay";
 import {SamplePopover, useSampleData} from "./sample-data";
 import {RestoreStockButton} from "./RestoreStock";
 import {ScreenSource} from "./ScreenSource";
-import {sourceEdits, type Refusal} from "@/lib/screens/jsx-source";
+import {elementAt, inPlaceProps, offsetAt, sourceEdits, type Refusal} from "@/lib/screens/jsx-source";
 import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
@@ -1002,6 +1002,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     // Back to what the file says; the step is gone from redo too.
     const store = useScreenEditor.getState();
     store.load(entry.path, before, true);
+    // The refused step leaves no empty step behind in undo.
+    if (store.past.at(-1) === before) useScreenEditor.setState((state) => ({past: state.past.slice(0, -1)}));
     const name = refusal.reason !== "structure" || refusal.nodeId ? nodeName(findNode(before.nodes, refusal.nodeId ?? "") ?? {props: {}, type: "Group"} as StudioNode) : "";
     const line = "line" in refusal ? refusal.line : refusal.nodeId ? locate(refusal.nodeId)?.line ?? selectedLineOf(refusal.nodeId) : undefined;
     const label = (prop: string) => (propLabels.has(prop) ? t(`inPlace.prop.${prop}` as "inPlace.prop.position") : prop);
@@ -1049,6 +1051,24 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const sourceDiagnostics = useMemo(() => diagnostics.filter((item) => typeof item.line === "number").map((item) => ({
     line: item.line!, severity: item.severity === "error" ? "error" as const : "warning" as const, message: item.message,
   })), [diagnostics]);
+
+  // What the file decides about the selected control of a hand-written screen, said before the author tries.
+  const sourceText = useProject((state) => (inPlace ? state.documents[entry.path]?.text ?? null : null));
+  useEffect(() => {
+    if (inPlace && sourceText === null) void useProject.getState().loadText(entry.path).catch(() => undefined);
+  }, [inPlace, sourceText, entry.path]);
+  const codeNote = useMemo(() => {
+    if (!inPlace || selection.length !== 1 || sourceText === null) return null;
+    const id = selection[0]!;
+    const where = locate(id);
+    if (!where) return compileState.indexOf.has(id) ? {generated: true, props: [] as string[], line: selectedLineOf(id)} : null;
+    const element = elementAt(sourceText, offsetAt(sourceText, where.line, where.column));
+    if (!element) return null;
+    const props = element.attributes.filter((attribute) => attribute.kind === "code" && (inPlaceProps.has(attribute.name) || attribute.name === "appearance"))
+      .map((attribute) => (attribute.name === "appearance" ? "style" : attribute.name));
+    if (element.attributes.some((attribute) => attribute.kind === "spread")) props.push("spread");
+    return props.length > 0 ? {generated: false, props, line: where.line} : null;
+  }, [inPlace, selection, sourceText, locate, compileState.indexOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Editing actions ----------------------------------------------------------------
   const run = (change: (doc: StudioDocument, scene: ResolvedScene) => StudioDocument | {document: StudioDocument; ids: string[]}, options?: {coalesce?: string}) => {
@@ -1415,6 +1435,14 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         {doc && scene ? (
           <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined}
             playback={playback} clips={clips}
+            notice={codeNote ? (
+              <div className="hairline-b flex items-start gap-2 px-3 py-2 text-sm text-muted-foreground" data-testid="code-note">
+                <Code2 className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="min-w-0 flex-1">{codeNote.generated ? t("inPlace.noteGenerated")
+                  : t("inPlace.note", {props: codeNote.props.map((prop) => (prop === "spread" ? t("inPlace.prop.spread") : propLabels.has(prop) ? t(`inPlace.prop.${prop}` as "inPlace.prop.position") : prop)).join(t("check.listSeparator"))})}</span>
+                <button type="button" onClick={() => showSource(codeNote.line)} className="shrink-0 rounded text-sm text-blue hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue">{t("inPlace.openSource")}</button>
+              </div>
+            ) : undefined}
             restore={entry.route && ejectableStockRoutes.includes(entry.route) && entry.registered && entry.exists ? <RestoreStockButton entry={entry} onRestored={() => onOpen(null)} /> : undefined} />
         ) : null}
       </div>
