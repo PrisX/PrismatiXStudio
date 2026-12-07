@@ -6,8 +6,10 @@ import {useNav, type WorkspaceId} from "@/lib/nav";
 import {addFileAction, historyStep, undoEdit, undoLatest} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {
-  assetsFor, libraryContext, resolvePlan, uniqueIn, type LibraryItem, type ResolvedPlan,
+  assetsFor, libraryContext, resolvePlan, uniqueIn, unusedAfter, type LibraryItem, type ResolvedPlan,
 } from "@/lib/library/catalog";
+import type {ProjectManifest} from "@/lib/project/types";
+import {studioPathFor} from "@/lib/screens/files";
 import {allNames, insertNodes, uniqueName, type StudioNode} from "@/lib/screens/model";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {writeStudioScreen} from "@/lib/screens/project";
@@ -94,9 +96,11 @@ export function previewPlan(item: LibraryItem): ResolvedPlan | null {
 /**
  * Adds the item to the project. Returns true when something was added.
  * `scope`: the edit history the step is recorded in (default: the item's
- * own workspace, Screens for screens).
+ * own workspace, Screens for screens). `starter`: the project was just made
+ * (New project's look): the screens it replaces are the starter's, so the
+ * toast does not name them.
  */
-export async function addLibraryItem(item: LibraryItem, options: {scope?: string} = {}): Promise<boolean> {
+export async function addLibraryItem(item: LibraryItem, options: {scope?: string; starter?: boolean} = {}): Promise<boolean> {
   const reason = blocked(item);
   if (reason) {
     toast.error(reason, {id: "library"});
@@ -113,6 +117,8 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
     const root = store.root!;
     const abs = (rel: string) => `${root}/${rel}`;
     let wroteFiles = false;
+    /** The screen files the item replaced, now in the project's trash. */
+    let replaced: string[] = [];
     await store.saveAll();
     await historyStep(scope, label, async () => {
       for (const screen of plan.screens) writeStudioScreen(abs(screen.studioPath), screen.doc, {immediate: true});
@@ -135,13 +141,14 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
       const next = plan.manifest(useProject.getState().manifest!);
       if (JSON.stringify(next) !== before) await useProject.getState().updateManifest(() => next);
       else if (wroteFiles) await useProject.getState().refreshFiles();
+      replaced = await trashReplaced(root, plan.rerouted, next);
     });
     let snippetPath: string | null = null;
     if (plan.snippet) {
       const story = liveStory();
       snippetPath = story ? insertSnippet(plan.snippet(uniqueIn(story.text)).lines) : null;
     }
-    announce(item, name, scope, label, snippetPath !== null, wroteFiles || item.kind === "settings");
+    announce(item, name, scope, label, snippetPath !== null, wroteFiles || item.kind === "settings", options.starter ? [] : replaced);
     return true;
   } catch (error) {
     toast.error(t("failed", {name, message: error instanceof Error ? error.message : String(error)}), {id: "library"});
@@ -186,11 +193,57 @@ async function insertPiece(item: LibraryItem, name: string): Promise<boolean> {
   return true;
 }
 
-function announce(item: LibraryItem, name: string, scope: string, label: string, storyEdited: boolean, recorded: boolean) {
+/**
+ * Moves the screen files the item took routes from to the project's trash
+ * when nothing uses them any more (lib/library/catalog.ts unusedAfter), with
+ * their Studio layouts, as part of the item's undo step: Undo puts them back.
+ * As converting a screen does with its original. Returns their paths.
+ */
+async function trashReplaced(root: string, rerouted: ResolvedPlan["rerouted"], manifest: ProjectManifest): Promise<string[]> {
+  const store = useProject.getState();
+  const present = new Set(store.files.filter((file) => file.kind === "file").map((file) => file.path));
+  const candidates = rerouted.filter((entry) => present.has(`${root}/${entry.before}`));
+  if (candidates.length === 0) return [];
+  // The scripts that could import one of them.
+  const scripts = [...present].filter((path) => path.startsWith(`${root}/Content/`) && /\.(?:tsx|ts|jsx|js|mjs)$/iu.test(path));
+  const texts = scripts.length > 0 ? await fs.readMany(scripts) : {};
+  const sources: Record<string, string> = {};
+  for (const [path, text] of Object.entries(texts)) if (typeof text === "string") sources[path.slice(root.length + 1)] = text;
+  const unused = unusedAfter(candidates, manifest, sources);
+  if (unused.length === 0) return [];
+  // Recorded first: should one move fail, Undo still puts back those that went.
+  const moved: {original: string; trashed: string}[] = [];
+  addFileAction({
+    async undo() {
+      for (const entry of moved) await fs.restore(entry.trashed, entry.original);
+    },
+    async redo() {
+      for (const entry of moved) {
+        useProject.getState().forget(entry.original);
+        entry.trashed = (await fs.trash(entry.original, root)).trashed;
+      }
+    },
+  });
+  for (const rel of unused) {
+    const file = `${root}/${rel}`;
+    for (const path of [file, studioPathFor(file)].filter((path, index, all) => all.indexOf(path) === index && present.has(path))) {
+      store.forget(path);
+      moved.push({original: path, trashed: (await fs.trash(path, root)).trashed});
+    }
+  }
+  await useProject.getState().refreshFiles();
+  return unused;
+}
+
+function announce(item: LibraryItem, name: string, scope: string, label: string, storyEdited: boolean, recorded: boolean, replaced: readonly string[] = []) {
   const workspace = homeWorkspace(item);
+  const files = replaced.map((path) => path.split("/").pop()!);
   toast.success(t("added", {name}), {
     id: "library",
-    description: undefined,
+    // The screens it replaced went to the project's trash; Undo brings them back.
+    description: files.length === 0 ? undefined
+      : files.length <= 2 ? t("added.replaced", {files: files.join(useLocale.getState().locale === "en" ? ", " : "、")})
+        : t("added.replacedMany", {count: files.length}),
     action: {
       label: t("added.undo"),
       onClick: () => {

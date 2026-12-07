@@ -355,7 +355,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       const set = plan.look ? (await import("@/lib/library/catalog")).findItem(`set-${plan.look}`) : undefined;
       if (set) {
         const {addLibraryItem} = await import("@/components/library/apply");
-        await addLibraryItem(set);
+        await addLibraryItem(set, {starter: true});
       }
       // Asked for from the Help menu: the Story tutorial starts in the new project.
       if (useHomeRequests.getState().tutorialAfterCreate) {

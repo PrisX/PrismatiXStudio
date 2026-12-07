@@ -559,6 +559,59 @@ export function resolvePlan(plan: Plan, manifest: ProjectManifest, exists: (rel:
   };
 }
 
+/**
+ * The files a route showed before an item took the route over (`rerouted`)
+ * that nothing uses once `manifest` (the project's, with the item's change
+ * in) is in place: no route, component or startup screen names them, and no
+ * other script in `sources` (project-relative path → text) imports them.
+ * Adding the item moves these to the project's trash, in its undo step
+ * (components/library/apply.ts): left behind they would be screens the game
+ * never shows, listed under Screens' unregistered files with nothing to say
+ * where they came from. A file something still uses stays where it is.
+ */
+export function unusedAfter(rerouted: readonly {before: string}[], manifest: ProjectManifest, sources: Readonly<Record<string, string>>): string[] {
+  const named = new Set<string>();
+  for (const source of Object.values(manifest.uiEntryPoints ?? {})) if (typeof source === "string") named.add(normalized(source));
+  for (const component of manifest.uiComponents ?? []) if (typeof component?.source === "string") named.add(normalized(component.source));
+  const splashes = manifest.settings?.["player.splashes"];
+  for (const entry of Array.isArray(splashes) ? splashes : []) {
+    const scene = entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as Record<string, JsonValue>).scene : undefined;
+    if (typeof scene === "string") named.add(normalized(scene));
+  }
+  const unused: string[] = [];
+  for (const {before} of rerouted) {
+    const file = normalized(before);
+    if (unused.includes(file) || named.has(file) || file.startsWith("../") || file.startsWith("/")) continue;
+    const imported = Object.entries(sources).some(([path, text]) => normalized(path) !== file && importsFile(path, text, file));
+    if (!imported) unused.push(file);
+  }
+  return unused;
+}
+
+const normalized = (path: string) => {
+  const parts: string[] = [];
+  for (const part of path.replaceAll("\\", "/").split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === ".." && parts.length > 0 && parts.at(-1) !== "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+};
+
+const scriptExtension = /\.(?:tsx|ts|jsx|js|mjs)$/iu;
+
+/** Whether the script at `path` imports (or re-exports, or loads) `file`, both project-relative. */
+function importsFile(path: string, text: string, file: string): boolean {
+  const target = file.replace(scriptExtension, "");
+  const folder = normalized(path).split("/").slice(0, -1).join("/");
+  for (const match of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["']([^"'\n]+)["']/gu)) {
+    const specifier = match[1]!;
+    if (!specifier.startsWith(".")) continue;
+    if (normalized(`${folder}/${specifier}`).replace(scriptExtension, "") === target) return true;
+  }
+  return false;
+}
+
 function hasNode(nodes: readonly StudioNode[], name: string): boolean {
   return nodes.some((node) => node.props.name === name || hasNode(node.children, name));
 }

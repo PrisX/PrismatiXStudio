@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync} from "node:fs";
-import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {after, describe, test} from "node:test";
@@ -34,7 +34,8 @@ import {createArgs, newProjectPlan} from "../../src/lib/project/create-flow.ts";
 import {libraryFiles} from "../../src/lib/library/library-files.ts";
 import {addStarterContent, type StarterIo} from "../../src/lib/library/starter-content.ts";
 import {problemRecords} from "../../src/lib/project/validation.ts";
-import {findItem, libraryContext, resolvePlan} from "../../src/lib/library/catalog.ts";
+import {findItem, libraryContext, resolvePlan, unusedAfter} from "../../src/lib/library/catalog.ts";
+import {listScreens, studioPathFor} from "../../src/lib/screens/files.ts";
 import {styleIds} from "../../src/lib/library/styles.ts";
 import {generateTsx} from "../../src/lib/screens/generate.ts";
 import type {ProjectManifest} from "../../src/lib/project/types.ts";
@@ -118,7 +119,30 @@ async function applyLook(root: string, look: string) {
   }
   for (const file of plan.texts) await nodeIo.write(path.join(root, file.path), file.text);
   for (const asset of plan.assets) await nodeIo.writeBytes(path.join(root, asset.to), await library.bytes(asset.key));
-  await writeFile(manifestPath, `${JSON.stringify(plan.manifest(manifest), null, 2)}\n`);
+  const next = plan.manifest(manifest);
+  await writeFile(manifestPath, `${JSON.stringify(next, null, 2)}\n`);
+  // The screens it took routes from go to the project's trash when nothing uses them (apply.ts trashReplaced).
+  const sources: Record<string, string> = {};
+  for (const file of filesUnder(root)) if (file.startsWith("Content/") && /\.(?:tsx|ts|jsx|js|mjs)$/u.test(file)) sources[file] = await readFile(path.join(root, file), "utf8");
+  const trash = path.join(root, ".prismatix-studio", "trash", "matrix");
+  for (const rel of unusedAfter(plan.rerouted, next, sources)) {
+    for (const file of [rel, studioPathFor(rel)].filter((file) => existsSync(path.join(root, file)))) {
+      await mkdir(path.dirname(path.join(trash, file)), {recursive: true});
+      await rename(path.join(root, file), path.join(trash, file));
+    }
+  }
+}
+
+/** Every file under `root` (project-relative, forward slashes), node_modules and dot folders left out. */
+function filesUnder(root: string, folder = ""): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(path.join(root, folder), {withFileTypes: true})) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const rel = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...filesUnder(root, rel));
+    else out.push(rel);
+  }
+  return out;
 }
 
 /** Removes a folder, unlinking every link and junction first (never following one into the engine). */
@@ -197,6 +221,10 @@ describe("a new project from the Studio validates without a warning", {skip}, ()
           if (plan.starter) await addStarterContent(root.split(path.sep).join("/"), plan.starter, nodeIo);
           if (plan.look) await applyLook(root, plan.look);
           const where = `${id} with the ${look} look`;
+          // Screens lists no file the game does not use (the starter's Title.tsx, once a set took its route).
+          const manifestNow = JSON.parse(await readFile(path.join(root, "prismatix.json"), "utf8")) as ProjectManifest;
+          const listed = listScreens("P", manifestNow, filesUnder(root).map((file) => ({path: `P/${file}`, kind: "file" as const, name: path.basename(file), size: 0, mtime: 0})));
+          assert.deepEqual(listed.filter((entry) => !entry.registered).map((entry) => entry.source), [], `${where}: unregistered screens`);
           const checked = run(["validate", root, "--json"], root);
           assert.deepEqual(problemsOf(checked), [], `${where}: the problem list`);
           assert.equal(checked.code, 0, checked.stderr);
