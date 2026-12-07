@@ -13,7 +13,7 @@ import {common as commonMessages} from "@/lib/i18n/messages/common";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {DiagnosticDetails, diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
-import {useLocale, useT} from "@/lib/i18n";
+import {localeName, useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {preview} from "@/lib/i18n/messages/preview";
 import {fs} from "@/lib/host/bridge";
@@ -47,6 +47,7 @@ import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve"
 import {applyHudState, checkedHudStates, defaultHudState, hudFlags, hudOverlays, isHudScreen, sameHudState, toggleOverlay, type HudState} from "@/lib/screens/hud-states";
 import {buildHitTree, type ClickContext} from "@/lib/screens/hit-test";
 import {hudChecks, type HudIssue} from "@/lib/screens/hud-checks";
+import {layoutChecks, type LayoutIssue} from "@/lib/screens/layout-checks";
 import {addHudLayer, buildHudLayer, existingHudLayer, type HudLayerKind} from "@/lib/screens/hud-layers";
 import {
   bandInsertIndex, bandIssues, derivedRole, isTopLayer, layerRoot, layerSection, putInBand, roleBand, sectionStates, topLayers, type LayerSection,
@@ -845,6 +846,44 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     route: entry.route, base: baseMock, locale: sampleLanguage, strings: textStrings, measure: measureText,
     isPlayerAction: (id) => actionCatalog.playerNamespaces.has(id.slice(0, Math.max(0, id.indexOf(".")))),
   }) : []), [checkedDoc, entry.route, baseMock, sampleLanguage, textStrings, actionCatalog.playerNamespaces]);
+  // Layout: missing files, controls off the screen, text that does not fit in a language, controls too small to tap.
+  const files = useProject((state) => state.files);
+  const projectFiles = useMemo(() => new Set(files.filter((file) => file.kind === "file" && file.path.startsWith(`${root}/`)).map((file) => file.path.slice(root.length + 1))), [files, root]);
+  const touch = useMemo(() => {
+    const distribution = record(manifest?.distribution as JsonValue | undefined);
+    return manifest?.settings?.["player.touchProfile"] === "on" || !!distribution?.android || !!distribution?.ios;
+  }, [manifest]);
+  const layoutIssues = useMemo((): LayoutIssue[] => {
+    if (!checkedDoc) return [];
+    const design = resolveScene(checkedDoc, {mock: null, strings: textStrings, measure: measureText});
+    // Each language with long names and four options: what has to fit.
+    const languages = sampleData.languages.map((language) => {
+      const own = sampleData.stringsOf[language] ?? {};
+      const strings = Object.keys(own).length > 0 ? own : language === sampleData.languages[0] ? contract.strings : own;
+      let mock = defaultMock(language, uiData, {language, names: "long", choices: 4, strings, pictures: []});
+      if (hud) mock = applyHudState(mock, {mode: "adv", overlays: ["choices"]}, language);
+      return {locale: language, scene: resolveScene(checkedDoc, {mock, strings, measure: measureText})};
+    });
+    return layoutChecks(checkedDoc, {design, languages, files: projectFiles.size > 0 ? projectFiles : undefined, touch, measure: measureText});
+  }, [checkedDoc, textStrings, sampleData.languages, sampleData.stringsOf, contract.strings, uiData, hud, projectFiles, touch]);
+  const layoutItems = useMemo((): ProblemItem[] => layoutIssues.map((issue) => {
+    const separator = t("check.listSeparator");
+    const message = issue.kind === "missingFile" ? t("check.missingFile", {name: issue.name, file: issue.file ?? ""})
+      : issue.kind === "outside" ? t("check.outside", {name: issue.name})
+      : issue.kind === "partlyOutside" ? t("check.partlyOutside", {name: issue.name})
+      : issue.kind === "overflow" ? t("check.overflow", {name: issue.name, languages: (issue.languages ?? []).map((item) => localeName(item)).join(separator)})
+      : t("check.touchSmall", {name: issue.name, actual: issue.size?.actual ?? 0, least: issue.size?.least ?? 0});
+    const move = issue.move;
+    return {
+      severity: issue.severity, code: issue.code, message, hint: t(`check.${issue.kind}.hint`), nodeId: issue.nodeId,
+      line: owned ? generatedLines.get(issue.nodeId) : undefined,
+      fix: move && editable ? {label: t("check.fix.moveIn"), run: () => {
+        const store = useScreenEditor.getState();
+        store.update((current) => moveBy(current, resolveScene(current, {mock: null, measure: measureText}), [issue.nodeId], move.dx, move.dy), {select: [issue.nodeId]});
+        toast.success(t("check.movedIn", {name: issue.name}));
+      }} : undefined,
+    };
+  }), [layoutIssues, owned, generatedLines, editable, t]);
   const hudItems = useMemo((): ProblemItem[] => hudIssues.map((issue) => {
     const separator = t("check.listSeparator");
     const states = issue.states.map((state) => hudStateLabel(t, state)).join(separator);
@@ -880,8 +919,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     // The paused stand-in (not trusted) is said once, on the canvas: it is not a problem of the screen.
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item) &&
       !isRestrictedScreen({diagnostics: [item]}));
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems] as ProblemItem[];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems]);
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems, ...layoutItems] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems, layoutItems]);
 
   // Reveal at a line.
   useEffect(() => {

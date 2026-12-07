@@ -2,7 +2,8 @@ import {useEffect, useMemo} from "react";
 import {Database, Languages} from "lucide-react";
 import {localeName, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
-import {useDocument, useProject} from "@/lib/project/store";
+import {useProject} from "@/lib/project/store";
+import {useDocumentTexts} from "@/lib/project/document-texts";
 import {localeFilesIn, localePath} from "@/lib/project-settings/locales";
 import {useScreenEditor, type SampleChoice} from "@/lib/screens/editor";
 import type {SampleOptions} from "@/lib/screens/mock";
@@ -26,6 +27,19 @@ export interface SampleData {
   options: SampleOptions;
   /** The language's own strings (textKey and ui.<key>). */
   strings: Record<string, string>;
+  /** Every language's own strings, for checking text in each. */
+  stringsOf: Record<string, Record<string, string>>;
+  /** The project's pictures the slots show (whether or not they are on). */
+  pictures: string[];
+}
+
+function stringsIn(text: string | null): Record<string, string> {
+  try {
+    const parsed = text ? JSON.parse(text) as {strings?: Record<string, unknown>} : null;
+    return Object.fromEntries(Object.entries(parsed?.strings ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  } catch {
+    return {};
+  }
 }
 
 export function useSampleData(): SampleData {
@@ -34,22 +48,26 @@ export function useSampleData(): SampleData {
   const files = useProject((state) => state.files);
   const choice = useScreenEditor((state) => state.sample);
   const fallback = manifest?.defaultLocale ?? "zh-TW";
-  const languages = useMemo(() => [...new Set([fallback, ...localeFilesIn(root, files)])], [fallback, root, files]);
+  const present = useMemo(() => (root ? localeFilesIn(root, files) : []), [root, files]);
+  const languages = useMemo(() => [...new Set([fallback, ...present])], [fallback, present]);
   const language = choice.language && languages.includes(choice.language) ? choice.language : languages[0]!;
-  const path = root ? localePath(root, language) : null;
-  const exists = !!path && files.some((file) => file.path === path);
-  const document = useDocument(exists ? path : null);
+  // Each language's locale file, read through the project store (edits elsewhere show at once).
+  const paths = useMemo(() => languages.filter((item) => present.includes(item)).map((item) => localePath(root, item)), [languages, present, root]);
+  const texts = useDocumentTexts(paths);
   useEffect(() => {
-    if (exists && path && !document) void useProject.getState().loadText(path).catch(() => undefined);
-  }, [exists, path, document]);
-  const strings = useMemo(() => {
-    try {
-      const parsed = document?.text ? JSON.parse(document.text) as {strings?: Record<string, unknown>} : null;
-      return Object.fromEntries(Object.entries(parsed?.strings ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-    } catch {
-      return {};
+    paths.forEach((path, index) => {
+      if (texts[index] === null) void useProject.getState().loadText(path).catch(() => undefined);
+    });
+  }, [paths, texts]);
+  const stringsOf = useMemo(() => {
+    const result: Record<string, Record<string, string>> = {};
+    for (const item of languages) {
+      const index = paths.indexOf(localePath(root, item));
+      result[item] = index < 0 ? {} : stringsIn(texts[index] ?? null);
     }
-  }, [document?.text]);
+    return result;
+  }, [languages, paths, texts, root]);
+  const strings = stringsOf[language] ?? {};
   const pictures = useMemo(() => (manifest?.assets ?? [])
     .filter((asset) => pictureKinds.has(String(asset.kind)) && typeof asset.source === "string" && /\.(?:png|jpe?g|webp)$/iu.test(asset.source))
     .map((asset) => asset.source as string).slice(0, 6), [manifest?.assets]);
@@ -57,7 +75,7 @@ export function useSampleData(): SampleData {
     language, names: choice.names, choices: choice.choices, strings,
     pictures: choice.pictures ? pictures : [],
   }), [language, choice.names, choice.choices, choice.pictures, strings, pictures]);
-  return {languages, language, options, strings};
+  return {languages, language, options, strings, stringsOf, pictures};
 }
 
 /** The sample-data picker beside 範例資料: language, names, options, pictures; raw paths behind 進階. */
