@@ -227,7 +227,8 @@ function ItemCard({item, context, themeFont, label, kind, selected, busy, onSele
       <LibraryThumbnail item={item} context={context} themeFont={themeFont} />
       <div className="flex min-h-12 items-center gap-2 border-t border-edge px-3 py-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm leading-5 font-medium tracking-[-0.01em] text-foreground">{label}</div>
+          {/* Two lines before it is cut: preset names run long in Japanese ("メッセージ枠・ステッチ · 放課後"). */}
+          <div title={label} className="line-clamp-2 text-sm leading-5 font-medium tracking-[-0.01em] text-foreground">{label}</div>
           <div className="flex items-center gap-1.5 text-xs text-faint-foreground">
             {item.style && <span className="size-2 shrink-0 rounded-full border border-white/20" style={{background: swatch[item.style]}} />}
             <span className="truncate">{kind}</span>

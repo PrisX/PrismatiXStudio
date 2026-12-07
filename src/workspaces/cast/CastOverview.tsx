@@ -137,8 +137,12 @@ function CharacterCard({character, usage, portraits}: {character: CharacterInfo;
       <div className="checker relative aspect-[4/5] w-full overflow-hidden">
         <ExpressionPicture assetPath={defaultAsset(character)} portraits={portraits} fallback={<Monogram name={character.displayName} color={nameColorOf(doc)} />} />
       </div>
-      <div className="flex h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3">
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground tabular-nums">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? ` · ${t("overview.scenes", {count: usage.scenes.size})}` : ""}</span>
+      {/* The counts wrap at the dot onto a second line rather than lose the scenes ("10 句台詞 · 1 個場景" fills a narrow card). */}
+      <div className="mt-auto flex min-h-9 w-full items-center gap-1.5 border-t border-edge bg-surface px-3 py-1">
+        <span className="flex min-w-0 flex-1 flex-wrap gap-x-1 text-sm leading-5 text-muted-foreground tabular-nums">
+          <span className="whitespace-nowrap">{t("overview.lines", {count: usage.lines})}{usage.scenes.size > 0 ? " ·" : ""}</span>
+          {usage.scenes.size > 0 && <span className="whitespace-nowrap">{t("overview.scenes", {count: usage.scenes.size})}</span>}
+        </span>
         <Pill>{t("overview.expressions", {count: doc?.expressions.length ?? 0})}</Pill>
       </div>
     </button>
