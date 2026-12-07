@@ -15,7 +15,7 @@ import {cn} from "@/lib/utils";
 // Geist Mono, blue selection. Shared by the Extensions and Project
 // workspaces for manifests, scripts, macro bodies, JSON and Markdown.
 
-export type CodeLanguage = "json" | "javascript" | "typescript" | "markdown" | "story" | "text";
+export type CodeLanguage = "json" | "javascript" | "typescript" | "tsx" | "markdown" | "story" | "text";
 
 /** A finding from outside the editor (a build or type check), shown inline. */
 export interface EditorDiagnostic {
@@ -112,6 +112,8 @@ function languageExtension(language: CodeLanguage, lint: boolean): Extension {
       return javascript();
     case "typescript":
       return javascript({typescript: true});
+    case "tsx":
+      return javascript({typescript: true, jsx: true});
     case "markdown":
       return [markdown(), EditorView.lineWrapping];
     case "story":
@@ -129,8 +131,12 @@ export interface CodeEditorProps {
   /** Show JSON parse errors inline (json only). */
   lint?: boolean;
   placeholder?: string;
-  /** Move the cursor to this 1-based line whenever `nonce` changes. */
-  goto?: {line: number; column?: number; nonce: number} | null;
+  /** Move the cursor to this 1-based line whenever `nonce` changes (and focus the editor unless `focus` is false). */
+  goto?: {line: number; column?: number; nonce: number; focus?: boolean} | null;
+  /** The 1-based line the cursor moved to, while the author works in the editor. */
+  onCursorLine?(line: number): void;
+  /** Wrap long lines (a narrow pane). */
+  wrap?: boolean;
   className?: string;
   /** Hide line numbers and folding (small embedded editors). */
   minimal?: boolean;
@@ -154,11 +160,13 @@ function lintDiagnostics(view: EditorView, diagnostics: readonly EditorDiagnosti
   });
 }
 
-export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel, diagnostics}: CodeEditorProps) {
+export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel, diagnostics, onCursorLine, wrap}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onCursorRef = useRef(onCursorLine);
+  onCursorRef.current = onCursorLine;
   const languageSlot = useRef(new Compartment());
   const readOnlySlot = useRef(new Compartment());
 
@@ -168,7 +176,7 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
       doc: value,
       extensions: [
         minimal ? [] : basicSetup,
-        minimal ? [EditorView.lineWrapping] : [],
+        minimal || wrap ? [EditorView.lineWrapping] : [],
         keymap.of([indentWithTab]),
         theme,
         syntaxHighlighting(highlight),
@@ -179,6 +187,10 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
         EditorView.contentAttributes.of({"aria-label": ariaLabel ?? "Code", spellcheck: "false"}),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
+          // The author's own moves only (a click or a key), not a goto from outside.
+          if (update.selectionSet && update.view.hasFocus && update.transactions.some((transaction) => transaction.isUserEvent("select") || transaction.isUserEvent("input") || transaction.isUserEvent("delete"))) {
+            onCursorRef.current?.(update.state.doc.lineAt(update.state.selection.main.head).number);
+          }
         }),
       ],
     });
@@ -224,7 +236,7 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
     const line = current.state.doc.line(lineNumber);
     const position = Math.min(line.to, line.from + Math.max(0, (goto.column ?? 1) - 1));
     current.dispatch({selection: {anchor: position}, effects: EditorView.scrollIntoView(position, {y: "center"})});
-    current.focus();
+    if (goto.focus !== false) current.focus();
   }, [goto?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={host} className={cn("selectable min-h-0 overflow-hidden", className)} />;

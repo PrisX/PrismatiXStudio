@@ -79,6 +79,8 @@ import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
 import {EngineOverlay} from "./EngineOverlay";
 import {SamplePopover, useSampleData} from "./sample-data";
 import {RestoreStockButton} from "./RestoreStock";
+import {ScreenSource} from "./ScreenSource";
+import {sourceEdits, type Refusal} from "@/lib/screens/jsx-source";
 import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
@@ -590,6 +592,40 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const [drift, setDrift] = useState(false);
   const [compileState, setCompileState] = useState<{loading: boolean; diagnostics: ScreenDiagnostic[]; sources: Record<number, {line: number}>; indexOf: Map<string, number>; byIndex: Map<number, string>}>({loading: false, diagnostics: [], sources: {}, indexOf: new Map(), byIndex: new Map()});
   const compile = useCompiledScreens((state) => state.compile);
+  // A hand-written TSX screen is edited in place: each change is written into its file (lib/screens/jsx-source.ts).
+  const inPlace = status === "code" && /\.(?:tsx|jsx)$/iu.test(entry.path);
+  const inPlaceRef = useRef(inPlace);
+  inPlaceRef.current = inPlace;
+  /** The compiled tree the file's text stands for, and that text: edits are written relative to them. */
+  const committed = useRef<StudioDocument | null>(null);
+  const compiledText = useRef<string | null>(null);
+  const takeCompiled = useCallback((document: StudioDocument) => {
+    committed.current = document;
+    const loaded = useProject.getState().documents[entry.path];
+    compiledText.current = loaded ? loaded.saved : null;
+    if (!loaded) void fs.read(entry.path).then((text) => {
+      if (committed.current === document) compiledText.current = text;
+    }).catch(() => undefined);
+  }, [entry.path]);
+  // 原始碼 beside the canvas.
+  const [sourceOpen, setSourceOpen] = useState(false);
+  const [sourceGoto, setSourceGoto] = useState<{line: number; nonce: number; focus?: boolean} | null>(null);
+  const fromSource = useRef(false);
+  // The canvas gets narrower or wider: the screen is fitted to it again.
+  const refit = useRef(false);
+  useEffect(() => {
+    refit.current = true;
+  }, [sourceOpen]);
+  const viewportWidth = useCanvasView((state) => state.viewport.w);
+  useEffect(() => {
+    if (!refit.current || viewportWidth < 50) return;
+    refit.current = false;
+    useCanvasView.getState().fit();
+  }, [viewportWidth]);
+  const showSource = useCallback((line?: number) => {
+    setSourceOpen(true);
+    if (line) setSourceGoto({line, nonce: Date.now(), focus: true});
+  }, []);
 
   // Load the screen: the Studio layout, or the compiled tree of a hand-written one.
   useEffect(() => {
@@ -618,8 +654,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       void compile(root, entry.path, revision, true).then((result) => {
         if (cancelled || ownedRef.current) return;
         if (result?.document) {
-          const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity});
-          store.load(entry.path, imported.document, false);
+          const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity, stableStudioIds: true});
+          takeCompiled(imported.document);
+          store.load(entry.path, imported.document, inPlaceRef.current);
           setCompileState({loading: false, diagnostics: result.diagnostics, sources: result.sources, indexOf: imported.indexOf, byIndex: imported.byIndex});
         } else setCompileState({loading: false, diagnostics: result?.diagnostics ?? [], sources: {}, indexOf: new Map(), byIndex: new Map()});
       });
@@ -641,8 +678,11 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
           if (result) setCompileState((state) => ({...state, diagnostics: result.diagnostics}));
           return;
         }
-        const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity});
-        useScreenEditor.getState().load(entry.path, imported.document, false);
+        const imported = importCanonical(result.document, {seeds: result.seeds, documentIdentity: result.documentIdentity, stableStudioIds: true});
+        // A drag in progress keeps its own picture; the file's next compile catches up.
+        if (useScreenEditor.getState().gesture) return;
+        takeCompiled(imported.document);
+        useScreenEditor.getState().load(entry.path, imported.document, inPlaceRef.current);
         setCompileState({loading: false, diagnostics: result.diagnostics, sources: result.sources, indexOf: imported.indexOf, byIndex: imported.byIndex});
       });
     }, 300);
@@ -653,6 +693,10 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const editorRevision = useScreenEditor((state) => state.revision);
   const firstRevision = useRef(editorRevision);
   useEffect(() => {
+    if (!owned && inPlace && doc && editable && editorRevision !== firstRevision.current && !useScreenEditor.getState().gesture) {
+      writeInPlace(doc);
+      return;
+    }
     if (!owned || !doc || !editable || editorRevision === firstRevision.current) return;
     if (useScreenEditor.getState().gesture) return;
     // The layout editor keeps its own undo for these writes.
@@ -940,6 +984,72 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     return index === undefined ? undefined : compileState.sources[index]?.line;
   })();
 
+  // A hand-written screen's edits, written into its TSX in place ------------------------
+  /** Where each control's element starts in the file; null for one a loop or another file makes. */
+  const locate = useCallback((id: string): {line: number; column: number} | null => {
+    const index = compileState.indexOf.get(id);
+    const source = index === undefined ? undefined : compileState.sources[index] as {path?: string; line: number; column?: number} | undefined;
+    if (!source || source.column === undefined) return null;
+    const rel = entry.path.startsWith(`${root}/`) ? entry.path.slice(root.length + 1) : entry.path;
+    if (source.path && source.path.replaceAll("\\", "/") !== rel) return null;
+    let copies = 0;
+    for (const other of Object.values(compileState.sources) as {path?: string; line: number; column?: number}[]) {
+      if (other.line === source.line && other.column === source.column && other.path === source.path) copies += 1;
+    }
+    return copies === 1 ? {line: source.line, column: source.column} : null;
+  }, [compileState, entry.path, root]);
+  const refuse = (refusal: Refusal, before: StudioDocument) => {
+    // Back to what the file says; the step is gone from redo too.
+    const store = useScreenEditor.getState();
+    store.load(entry.path, before, true);
+    const name = refusal.reason !== "structure" || refusal.nodeId ? nodeName(findNode(before.nodes, refusal.nodeId ?? "") ?? {props: {}, type: "Group"} as StudioNode) : "";
+    const line = "line" in refusal ? refusal.line : refusal.nodeId ? locate(refusal.nodeId)?.line ?? selectedLineOf(refusal.nodeId) : undefined;
+    const label = (prop: string) => (propLabels.has(prop) ? t(`inPlace.prop.${prop}` as "inPlace.prop.position") : prop);
+    const message = refusal.reason === "structure" ? t("inPlace.structure")
+      : refusal.reason === "generated" ? t("inPlace.generated", {name})
+      : refusal.reason === "code" ? t("inPlace.code", {name, prop: label(refusal.prop)})
+      : t("inPlace.unsupported", {name, prop: label(refusal.prop)});
+    toast(message, {id: "in-place", duration: 8000, action: {label: t("inPlace.openSource"), onClick: () => showSource(line)}});
+  };
+  const selectedLineOf = (id: string): number | undefined => {
+    const index = compileState.indexOf.get(id);
+    return index === undefined ? undefined : compileState.sources[index]?.line;
+  };
+  const writeInPlace = (next: StudioDocument) => {
+    const before = committed.current;
+    const store = useProject.getState();
+    const text = store.documents[entry.path]?.text ?? compiledText.current;
+    if (!before || text === null || text === undefined) return;
+    // The file moved on since it was compiled (typed in 原始碼): wait for its compile.
+    if (compiledText.current !== null && text !== compiledText.current) {
+      refuse({reason: "structure"}, before);
+      return;
+    }
+    const result = sourceEdits(text, before, next, locate);
+    if ("reason" in result) {
+      refuse(result, before);
+      return;
+    }
+    committed.current = next;
+    if (result.nodes === 0) return;
+    compiledText.current = result.text;
+    // The layout editor's undo writes the file back the same way.
+    store.setText(entry.path, result.text, {history: false});
+  };
+
+  // The selected control's element in 原始碼; the cursor there selects the control at its line.
+  useEffect(() => {
+    if (!sourceOpen || selectedLine === undefined) return;
+    if (fromSource.current) {
+      fromSource.current = false;
+      return;
+    }
+    setSourceGoto({line: selectedLine, nonce: Date.now(), focus: false});
+  }, [sourceOpen, selection[0], selectedLine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sourceDiagnostics = useMemo(() => diagnostics.filter((item) => typeof item.line === "number").map((item) => ({
+    line: item.line!, severity: item.severity === "error" ? "error" as const : "warning" as const, message: item.message,
+  })), [diagnostics]);
+
   // Editing actions ----------------------------------------------------------------
   const run = (change: (doc: StudioDocument, scene: ResolvedScene) => StudioDocument | {document: StudioDocument; ids: string[]}, options?: {coalesce?: string}) => {
     if (!scene || !editable) return;
@@ -1205,6 +1315,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       ...([["t", "Text"], ["b", "Button"], ["f", "Group"], ["r", "ColorRect"], ["i", "Image"]] as const).map(([key, type]) => ({
         id: `screens.insert.${type}`, title: t("cmd.insert", {type: t(`type.${type}`)}), shortcut: key, group: group_, enabled: () => editable && canvasKeys(), run: () => insert({kind: "node", type}),
       })),
+      {id: "screens.source", title: t("source.toggle"), icon: Code2, group: group_, run: () => (sourceOpen ? setSourceOpen(false) : showSource(selectedLine))},
       {id: "screens.openTsx", title: t("cmd.openTsx"), icon: Code2, group: group_, run: () => void openExternally(tsxPath, selectedLine)},
       {id: "screens.list", title: t("cmd.list"), icon: LayoutTemplate, group: group_, run: () => onOpen(null)},
       {id: "screens.new", title: t("home.new"), icon: Plus, group: group_, run: onNew},
@@ -1379,6 +1490,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
                 <IconButton icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onClick={() => useCanvasView.getState().zoomAt(1.25)} />
                 <IconButton icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onClick={() => useCanvasView.getState().fit()} />
                 <ToolbarDivider />
+                <IconButton icon={Code2} label={t("source.toggle")} active={sourceOpen} data-testid="source-toggle" onClick={() => (sourceOpen ? setSourceOpen(false) : showSource(selectedLine))} />
                 <OpenExternalButton path={tsxPath} line={selectedLine} label={t("cmd.openTsx")} />
               </>
             )}
@@ -1405,6 +1517,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
                 <OverflowItem icon={ZoomIn} label={t("cmd.zoomIn")} shortcut="mod+=" onSelect={() => useCanvasView.getState().zoomAt(1.25)} />
                 <OverflowItem icon={Maximize} label={t("cmd.fit")} shortcut="mod+0" onSelect={() => useCanvasView.getState().fit()} />
                 <DropdownMenuSeparator />
+                <OverflowItem icon={Code2} label={t("source.toggle")} checked={sourceOpen} onSelect={() => (sourceOpen ? setSourceOpen(false) : showSource(selectedLine))} />
                 <OverflowItem icon={Code2} label={t("cmd.openTsx")} onSelect={() => void openExternally(tsxPath, selectedLine)} />
               </OverflowMenu>
             )}
@@ -1412,13 +1525,14 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         </header>
         {!owned && status !== "missing" && (
           <Banner tone={status === "detached" ? "warning" : "neutral"}>
-            <span className="min-w-0 flex-1">{status === "detached" ? t("banner.detached") : status === "canonical" ? t("banner.canonical") : animated ? t("banner.codeAnimated") : t("banner.code")}</span>
+            <span className="min-w-0 flex-1">{status === "detached" ? t("banner.detached") : status === "canonical" ? t("banner.canonical") : inPlace ? t("banner.codeInPlace") : animated ? t("banner.codeAnimated") : t("banner.code")}</span>
             {status === "detached" && (
               <Button size="xs" variant="ghost" onClick={() => void regenerate(entry).then((trashed) => {
                 toast.success(t("banner.regenerated"), {description: trashed ? t("convert.backup") : undefined});
               })}>{t("banner.useLayout")}</Button>
             )}
-            <Button size="xs" variant={animated ? "ghost" : "default"} onClick={onConvert}><ArrowRightLeft />{status === "detached" ? t("banner.reconvert") : t("banner.convert")}</Button>
+            {inPlace && !sourceOpen && <Button size="xs" variant="ghost" onClick={() => showSource(selectedLine)}><Code2 />{t("source.toggle")}</Button>}
+            <Button size="xs" variant={animated || inPlace ? "ghost" : "default"} onClick={onConvert}><ArrowRightLeft />{status === "detached" ? t("banner.reconvert") : t("banner.convert")}</Button>
           </Banner>
         )}
         {!entry.registered && entry.kind === "scene" && (
@@ -1448,6 +1562,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         )}
         {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data"} onChange={pickHudState} />}
         {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}
+        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {doc && scene ? (
           <ScreenCanvas
             scene={scene}
@@ -1480,6 +1596,23 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             <div className="flex flex-1 items-center justify-center gap-2 text-xs text-faint-foreground"><Loader2 className="size-4 animate-spin" />{t("editor.compiling")}</div>
           )
         ) : null}
+        </div>
+        {sourceOpen && status !== "missing" && (
+          <ScreenSource
+            path={owned ? tsxPath : entry.path}
+            generated={owned || !inPlace}
+            goto={sourceGoto}
+            diagnostics={sourceDiagnostics}
+            onCursorLine={(line) => {
+              const id = nodeAtLine(line);
+              if (!id || useScreenEditor.getState().selection[0] === id) return;
+              fromSource.current = true;
+              useScreenEditor.getState().select([id]);
+            }}
+            onClose={() => setSourceOpen(false)}
+          />
+        )}
+        </div>
         {doc && scene && timeline && (
           <>
             <AnimationTimeline scene={scene} timeline={timeline} editable={editable} />
@@ -1495,8 +1628,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             useScreenEditor.getState().setClickView(true);
           }
           if (id) useScreenEditor.getState().select(item.nodeIds ?? [id]);
-          else void openExternally(tsxPath, item.line);
-        }} onOpenLine={(line) => void openExternally(tsxPath, line)} />
+          else showSource(item.line);
+        }} onOpenLine={(line) => showSource(line)} />
       </Panel>
 
       {/* Right: inspector (docked, or over the canvas on a narrow window). */}
@@ -1506,6 +1639,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
 }
 
 /** The canvas is the Studio's drawing, not the engine's: said on it, with the way to the engine's. */
+/** Props a refused edit names in words (inPlace.prop.*); any other is named as written. */
+const propLabels = new Set(["position", "size", "text", "fontSize", "font", "style", "color", "opacity", "path", "margin", "anchor", "fill", "pivot", "letterSpacing", "wrap", "visible"]);
+
 function SketchBadge({onEngine}: {onEngine(): void}) {
   const t = useT(screens);
   return (

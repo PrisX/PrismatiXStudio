@@ -19,6 +19,12 @@ export interface ImportOptions {
   documentIdentity?: {id?: string; stableId?: string};
   /** Keep canonical ids on every node (behaviour graphs refer to them). */
   keepIds?: boolean;
+  /**
+   * Studio ids from the compiled nodes' own ids, so the same control keeps
+   * its id each time a hand-written screen is compiled again (its selection
+   * and undo follow it across edits written into the file).
+   */
+  stableStudioIds?: boolean;
 }
 
 export interface ImportResult {
@@ -485,7 +491,7 @@ function importNode(tree: CanonicalTree, ctx: Context, containerOwned: boolean, 
   if (node.componentSlot) props.componentSlot = node.componentSlot as JsonValue;
   if (Object.keys(rp).length > 0) props.runtimeProperties = rp;
 
-  const id = newId();
+  const id = ctx.options.stableStudioIds && typeof node.id === "string" && node.id !== "" && !ctx.indexOf.has(`c-${node.id}`) ? `c-${node.id}` : newId();
   ctx.byIndex.set(tree.index, id);
   ctx.indexOf.set(id, tree.index);
   const ownsLayout = ["stack", "hbox", "vbox", "grid"].includes(node.kind);
