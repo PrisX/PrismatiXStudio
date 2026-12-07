@@ -1,7 +1,7 @@
 import {memo, useEffect, useMemo, useRef, useState} from "react";
 import {ArrowRightLeft, FileCode2, Settings2} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useLocale} from "@/lib/i18n";
+import {pick, useLocale} from "@/lib/i18n";
 import {useProject} from "@/lib/project/store";
 import {libraryAssetKey, type LibraryContext, type LibraryItem} from "@/lib/library/catalog";
 import {defaultMock} from "@/lib/screens/mock";
@@ -76,7 +76,7 @@ export const LibraryThumbnail = memo(function LibraryThumbnail({item, context, t
       )}
       {preview && !preview.doc && (
         <LinesPreview item={item} lines={preview.lines ?? []} image={preview.image ? libraryAssetUrl(preview.image) : undefined}
-          caption={preview.caption ? (locale === "en" ? preview.caption.en : preview.caption.zh) : undefined} />
+          caption={preview.caption ? pick(preview.caption, locale) : undefined} />
       )}
     </div>
   );

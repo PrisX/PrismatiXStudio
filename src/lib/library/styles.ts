@@ -227,21 +227,44 @@ const nocturne: Style = {
 
 export const styles: Record<StyleId, Style> = {washi, pastel, nocturne};
 
-/** Names and blurbs, for the library and the new-project picker. */
-export const styleInfo: Record<StyleId, {name: {zh: string; en: string}; blurb: {zh: string; en: string}; swatch: string}> = {
+/** A text in each interface language (the shape of `Localized` in lib/i18n). */
+interface Text4 {
+  zh: string;
+  en: string;
+  ja: string;
+  zhCN: string;
+}
+
+/** Names and blurbs, for the library and the new-project picker. A blurb has no closing full stop (the library's sets append to it). */
+export const styleInfo: Record<StyleId, {name: Text4; blurb: Text4; swatch: string}> = {
   washi: {
-    name: {zh: "和箋", en: "Washi"},
-    blurb: {zh: "和紙、墨筆與朱印，明朝體；適合時代劇、和風奇譚與靜謐的戀愛故事", en: "Washi paper, ink brushwork and a vermilion seal in serif type; for period drama, folklore and quiet romance"},
+    name: {zh: "和箋", en: "Washi", ja: "和箋", zhCN: "和笺"},
+    blurb: {
+      zh: "和紙、墨筆與朱印，明朝體；適合時代劇、和風奇譚與靜謐的戀愛故事",
+      en: "Washi paper, ink brushwork and a vermilion seal in serif type; for period drama, folklore and quiet romance",
+      ja: "和紙と墨筆、朱印に明朝体。時代劇、和風奇譚、静かな恋愛ものにおすすめ",
+      zhCN: "和纸、墨笔与朱印，宋体；适合时代剧、和风奇谭与静谧的恋爱故事",
+    },
     swatch: "linear-gradient(135deg,#F3ECDC 0 60%,#BC3B26 60%)",
   },
   pastel: {
-    name: {zh: "放課後", en: "After School"},
-    blurb: {zh: "白色縫線卡片、櫻粉與天藍、圓形圖示；適合校園日常、喜劇與戀愛", en: "White stitched cards, sakura pink and sky blue, round icons; for school life, comedy and romance"},
+    name: {zh: "放課後", en: "After School", ja: "放課後", zhCN: "放学后"},
+    blurb: {
+      zh: "白色縫線卡片、櫻粉與天藍、圓形圖示；適合校園日常、喜劇與戀愛",
+      en: "White stitched cards, sakura pink and sky blue, round icons; for school life, comedy and romance",
+      ja: "ステッチ入りの白いカード、桜色と空色、丸いアイコン。学園もの、コメディ、恋愛ものにおすすめ",
+      zhCN: "白色缝线卡片、樱花粉与天蓝、圆形图标；适合校园日常、喜剧与恋爱",
+    },
     swatch: "linear-gradient(135deg,#FDE4EB 0 50%,#8DCDF0 50%)",
   },
   nocturne: {
-    name: {zh: "夜想", en: "Nocturne"},
-    blurb: {zh: "午夜藍、古金色卷草紋與菱形，明朝體；適合懸疑、哥德與群像劇", en: "Midnight navy, antique gold filigree and diamonds in serif type; for mystery, gothic and suspense"},
+    name: {zh: "夜想", en: "Nocturne", ja: "夜想", zhCN: "夜想"},
+    blurb: {
+      zh: "午夜藍、古金色卷草紋與菱形，明朝體；適合懸疑、哥德與群像劇",
+      en: "Midnight navy, antique gold filigree and diamonds in serif type; for mystery, gothic and suspense",
+      ja: "ミッドナイトブルーに金の唐草模様とダイヤ柄、明朝体。ミステリー、ゴシック、群像劇におすすめ",
+      zhCN: "午夜蓝、古金色卷草纹与菱形，宋体；适合悬疑、哥特与群像剧",
+    },
     swatch: "linear-gradient(135deg,#18213F 0 60%,#C9A45C 60%)",
   },
 };

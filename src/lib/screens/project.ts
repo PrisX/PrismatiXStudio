@@ -4,6 +4,7 @@
 // hand-written or canonical screen into a Studio layout with a way back.
 
 import {BridgeError, cli, fs} from "@/lib/host/bridge";
+import type {Locale} from "@/lib/i18n";
 import {currentText, recordDiskChange, untracked} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
@@ -38,7 +39,7 @@ async function flush() {
 
 export type Starter = "blank" | "menu" | "overlay" | "splash";
 
-export async function createScreen(route: string, starter: Starter, locale: "zh-TW" | "en"): Promise<string> {
+export async function createScreen(route: string, starter: Starter, locale: Locale): Promise<string> {
   const store = useProject.getState();
   const root = store.root!;
   const width = store.manifest?.resolution?.width ?? 1920;

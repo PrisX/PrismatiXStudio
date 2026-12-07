@@ -2,33 +2,18 @@ import {useCallback, useMemo} from "react";
 import {create} from "zustand";
 
 // Every visible string lives in a message table: one table per area of the
-// app, each with a Traditional Chinese and an English column. A table is
-// defined with `defineMessages({zh: {...}, en: {...}})` and read with
-// `useT(table)`; `{name}` placeholders are filled from the second argument.
+// app, each with a column per interface language: `zh` (Traditional Chinese,
+// zh-TW), `en`, `ja` and `zhCN` (Simplified Chinese, zh-CN). A table is
+// defined with `defineMessages({zh: {...}, en: {...}, ja: {...}, zhCN: {...}})`
+// and read with `useT(table)`; `{name}` placeholders are filled from the
+// second argument. Every key is in every column (the type requires it, and
+// tests/app/i18n-columns.test.ts checks the placeholders and the script of
+// each column); text kept beside its data instead (help tasks, lessons, the
+// Library) is a `Localized` with the same four fields.
 
-export type Locale = "zh-TW" | "en";
+import {columnOf, localeFor, type Locale, type MessageTable} from "./locale.ts";
 
-export interface MessageTable<K extends string> {
-  zh: Record<K, string>;
-  en: Record<K, string>;
-}
-
-export function defineMessages<const Z extends Record<string, string>>(table: {
-  zh: Z;
-  en: {[K in keyof Z]: string};
-}): MessageTable<Extract<keyof Z, string>> {
-  return table as MessageTable<Extract<keyof Z, string>>;
-}
-
-/**
- * The language to start in when the author has not picked one: the system's
- * (Chinese of any region reads the Traditional Chinese tables, anything else
- * English).
- */
-export function localeFor(languages: readonly string[]): Locale {
-  const first = languages.find((language) => typeof language === "string" && language.trim() !== "");
-  return first && /^zh(?:$|[-_])/iu.test(first.trim()) ? "zh-TW" : "en";
-}
+export * from "./locale.ts";
 
 function systemLocale(): Locale {
   if (typeof navigator === "undefined") return "zh-TW";
@@ -63,7 +48,7 @@ export type Translate<K extends string> = (key: K, values?: Record<string, strin
 // Plurals: `{count, one {# file} other {# files}}` picks the branch the
 // language's plural rule names for the number (Intl.PluralRules), `=0 {...}`
 // matches an exact number first, and `#` inside a branch is the number,
-// written the language's way. Chinese has only `other`.
+// written the language's way. Chinese and Japanese have only `other`.
 
 const pluralRules = new Map<string, Intl.PluralRules>();
 
@@ -135,8 +120,7 @@ export function format(template: string, values?: Record<string, string | number
 }
 
 export function translate<K extends string>(table: MessageTable<K>, locale: Locale, key: K, values?: Record<string, string | number>): string {
-  const column = locale === "en" ? table.en : table.zh;
-  return format(column[key] ?? table.zh[key] ?? key, values, locale);
+  return format(table[columnOf[locale]]?.[key] ?? table.en[key] ?? key, values, locale);
 }
 
 export function useT<K extends string>(table: MessageTable<K>): Translate<K> {
@@ -149,7 +133,7 @@ export function t<K extends string>(table: MessageTable<K>, key: K, values?: Rec
   return translate(table, useLocale.getState().locale, key, values);
 }
 
-/** A locale code in the Studio's language: "zh-TW" → 中文（台灣） / Chinese (Taiwan). */
+/** A locale code in the Studio's language: "zh-TW" → 中文（台灣） / 中国語 (台湾) / Chinese (Taiwan). */
 export function localeName(locale: string): string {
   try {
     return new Intl.DisplayNames([typeof document !== "undefined" && document.documentElement.lang || "zh-TW"], {type: "language"}).of(locale) ?? locale;

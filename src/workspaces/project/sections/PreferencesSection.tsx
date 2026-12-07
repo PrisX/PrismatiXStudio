@@ -2,7 +2,7 @@ import * as React from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
 import {FolderOpen, RotateCcw, Save, Shield, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
-import {useLocale, useT} from "@/lib/i18n";
+import {locales, useLocale, useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {project as messages} from "@/lib/i18n/messages/project";
 import {useAppearance} from "@/lib/appearance";
@@ -68,7 +68,7 @@ export function PreferencesSection() {
           <Segmented
             value={locale}
             onChange={setLocale}
-            options={[{value: "zh-TW", label: "繁體中文"}, {value: "en", label: "English"}]}
+            options={locales.map((entry) => ({value: entry.locale, label: <span lang={entry.locale}>{entry.name}</span>}))}
           />
         </Row>
         <Row label={t("prefs.ambient")} hint={t("prefs.ambient.hint")}>

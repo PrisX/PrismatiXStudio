@@ -4,6 +4,7 @@ import {frameGuard} from "./frame-guard";
 import type {StudioPermission} from "@/lib/extensions/manifest";
 import {hostCall, StudioCallError} from "./calls";
 import type {ImportSource} from "./import-plan.ts";
+import type {Locale} from "../../i18n/locale.ts";
 
 // One sandboxed frame running an extension's Studio side.
 //
@@ -20,7 +21,7 @@ export const sandboxPolicy =
   "default-src 'none'; script-src blob: 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:";
 
 export type Theme = "light" | "dark";
-export type Locale = "zh-TW" | "en";
+export type {Locale};
 
 export interface Registrations {
   inspectors: string[];

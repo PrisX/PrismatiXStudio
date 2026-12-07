@@ -1,7 +1,7 @@
 import {useEffect, useState} from "react";
 import {ArrowUpRight, Check} from "lucide-react";
 import {create} from "zustand";
-import {useLocale, useT} from "@/lib/i18n";
+import {pick, useLocale, useT} from "@/lib/i18n";
 import {update as messages} from "@/lib/i18n/messages/update";
 import {whatsNew} from "@/lib/i18n/messages/whats-new";
 import {app, shell} from "@/lib/host/bridge";
@@ -108,7 +108,7 @@ function WhatsNewDialog({onClosed}: {onClosed(): void}) {
   const support = useUpdate((state) => state.support);
   const version = support?.current || __STUDIO_VERSION__;
   const entry = highlightsFor(whatsNew, version);
-  const lines = entry ? (locale === "en" ? entry.en : entry.zh) : [];
+  const lines = entry ? pick(entry, locale) : [];
   const notesPage = support?.notesPage ?? null;
   const close = () => {
     useWhatsNew.setState({open: false});

@@ -1,6 +1,6 @@
 import {toast} from "sonner";
 import {fs} from "@/lib/host/bridge";
-import {translate, useLocale} from "@/lib/i18n";
+import {pick, translate, useLocale} from "@/lib/i18n";
 import {library as messages} from "@/lib/i18n/messages/library";
 import {useNav, type WorkspaceId} from "@/lib/nav";
 import {addFileAction, historyStep, undoEdit, undoLatest} from "@/lib/project/history";
@@ -24,7 +24,7 @@ import {libraryAssetBlob} from "./assets";
 type Key = keyof typeof messages.zh;
 const t = (key: Key, values?: Record<string, string | number>) => translate(messages, useLocale.getState().locale, key, values);
 
-export const itemName = (item: LibraryItem) => (useLocale.getState().locale === "en" ? item.name.en : item.name.zh);
+export const itemName = (item: LibraryItem) => pick(item.name, useLocale.getState().locale);
 
 /** The workspace whose Undo takes the item back, unless the caller names one. */
 function homeScope(item: LibraryItem): string {
@@ -54,7 +54,7 @@ export function blocked(item: LibraryItem): string | null {
   const context = currentContext();
   if (!context) return t("noProject");
   const reason = item.unavailable?.(context);
-  if (reason) return useLocale.getState().locale === "en" ? reason.en : reason.zh;
+  if (reason) return pick(reason, useLocale.getState().locale);
   if (item.kind === "piece") {
     const editor = useScreenEditor.getState();
     if (useNav.getState().workspace !== "screens" || !editor.doc || !editor.editable) return t("piece.needsScreen");

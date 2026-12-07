@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from "react";
 import {create} from "zustand";
 import {app} from "@/lib/host/bridge";
+import {isLocale, type Locale} from "@/lib/i18n";
 import {updateSettings} from "@/lib/settings";
 import type {Settings} from "@/lib/settings-update";
 
@@ -17,7 +18,7 @@ import type {Settings} from "@/lib/settings-update";
 
 export interface Prefs {
   /** The interface language; unset follows the system's. */
-  locale?: "zh-TW" | "en";
+  locale?: Locale;
   /** The project open when the Studio last closed. */
   lastProject?: string | null;
   /** Reopen `lastProject` at start (default on). */
@@ -68,7 +69,7 @@ function storage(): Storage | null {
 
 function pick(settings: Settings): Prefs {
   const prefs: Prefs = {};
-  if (settings.locale === "zh-TW" || settings.locale === "en") prefs.locale = settings.locale;
+  if (isLocale(settings.locale)) prefs.locale = settings.locale;
   if (typeof settings.lastProject === "string" || settings.lastProject === null) prefs.lastProject = settings.lastProject;
   if (typeof settings.reopenLastProject === "boolean") prefs.reopenLastProject = settings.reopenLastProject;
   if (typeof settings.ambientLight === "boolean") prefs.ambientLight = settings.ambientLight;

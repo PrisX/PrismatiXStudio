@@ -38,7 +38,7 @@ The Studio edits the engine's real source files losslessly; there is no propriet
 
 - Story editor: block-based, complete coverage of the Story syntax, keyboard shortcuts first-class.
 - Assets, characters (expressions, layered portraits, faces), flow (scenes, chapters, jumps, choices, conditions), UI screen editor, effects/animation/transitions with a timeline, preview/playtest, build/export/release, extensions, project settings and docs, external editor integration.
-- Interface language: Traditional Chinese and English, switchable; every string goes through an i18n dictionary.
+- Interface language: Traditional Chinese, Simplified Chinese, Japanese and English, switchable at once; the first run follows the system's language; every string goes through an i18n dictionary.
 - Gaps found in the SDK while building are fixed in the engine repository and committed there.
 
 ## Product Principles

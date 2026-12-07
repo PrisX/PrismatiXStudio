@@ -4,7 +4,7 @@ import {toast} from "sonner";
 import {Toaster} from "@/components/ui/sonner";
 import {cn} from "@/lib/utils";
 import {TooltipProvider} from "@/components/ui/tooltip";
-import {t as translate, useLocale, useT} from "@/lib/i18n";
+import {allOf, pick, t as translate, useLocale, useT} from "@/lib/i18n";
 import {helpTasks} from "@/lib/help-tasks";
 import {settingsHealth} from "@/lib/settings";
 import {common} from "@/lib/i18n/messages/common";
@@ -125,8 +125,8 @@ function AppCommands() {
     // Each How do I…? task, found in the palette in either language.
     ...helpTasks.map((task) => ({
       id: `help.task.${task.id}`,
-      title: `${ta("howto.prefix")}${locale === "en" ? task.en.title : task.zh.title}`,
-      keywords: `${task.zh.title} ${task.en.title} ${task.keywords}`,
+      title: `${ta("howto.prefix")}${pick(task, locale).title}`,
+      keywords: `${allOf({zh: task.zh.title, en: task.en.title, ja: task.ja.title, zhCN: task.zhCN.title})} ${task.keywords}`,
       icon: Lightbulb,
       group: ta("howto.title"),
       run: () => void import("@/components/shell/HowTo").then((module) => module.runHelpTask(task)),

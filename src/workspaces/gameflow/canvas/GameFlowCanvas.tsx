@@ -10,7 +10,7 @@ import {
   ArrowRight, BookOpen, FilePlus2, Flag, House, LayoutTemplate, Library, LogOut, Play, Power, Sparkles, Square, SquareStack, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useLocale, useT} from "@/lib/i18n";
+import {allOf, pick, useLocale, useT} from "@/lib/i18n";
 import {gameflowMessages} from "@/lib/i18n/messages/gameflow";
 import {library as libraryMessages} from "@/lib/i18n/messages/library";
 import {libraryItems} from "@/lib/library/catalog";
@@ -458,8 +458,8 @@ export function GameFlowCanvas({flow, ready: readyNow}: {flow: GameFlow; ready: 
         if (item.kind !== "screens") continue;
         entries.push({
           id: `library:${item.id}`, group: "library", icon: item.category === "splash" ? Sparkles : LayoutTemplate, tint: "var(--cat-system)",
-          label: locale === "en" ? item.name.en : item.name.zh, detail: item.style, hint: locale === "en" ? item.description.en : item.description.zh,
-          keywords: `${item.name.zh} ${item.name.en} ${item.tags.join(" ")} library preset 範本`, remember: true,
+          label: pick(item.name, locale), detail: item.style, hint: pick(item.description, locale),
+          keywords: `${allOf(item.name)} ${item.tags.join(" ")} library preset 範本 模板 テンプレート`, remember: true,
           run: () => void addLibraryItem(item, {scope: gameflowHistory}),
         });
       }

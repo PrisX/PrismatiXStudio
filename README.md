@@ -6,7 +6,7 @@ play and ship, all on the project's real files: everything the Studio writes is
 the same `.pxstory`, `.pxcharacter`, `.pxmotion`, TSX and `prismatix.json` the CLI,
 VS Code and version control read.
 
-The interface is in Traditional Chinese, switchable to English (project menu ▾).
+The interface is in Traditional Chinese, Simplified Chinese, Japanese and English; it starts in your system's language and switches from the project menu ▾ (Language) or Preferences.
 
 ## Workspaces
 

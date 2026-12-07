@@ -11,6 +11,7 @@
 //
 // No React or app imports, so node can run it in tests.
 
+import type {Locale} from "../i18n/locale.ts";
 import {makeCtx, libraryFolder} from "../library/kit.ts";
 import {choiceList, confirmDialog, inputPanel, noticePanel} from "../library/pieces.ts";
 import {styleIds, styles, type StyleId} from "../library/styles.ts";
@@ -64,7 +65,7 @@ export function screenStyle(doc: StudioDocument): StyleId | null {
 }
 
 /** A new layer of `kind` for the screen. */
-export function buildHudLayer(kind: HudLayerKind, doc: StudioDocument, locale: "zh-TW" | "en"): StudioNode {
+export function buildHudLayer(kind: HudLayerKind, doc: StudioDocument, locale: Locale): StudioNode {
   const {width, height} = doc.scene;
   const style = screenStyle(doc);
   if (style) {

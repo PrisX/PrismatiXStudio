@@ -6,7 +6,7 @@ import {openLogsFolder} from "@/lib/report";
 import {startTutorialInNewProject} from "@/lib/home-requests";
 import {useId} from "react";
 import {cn} from "@/lib/utils";
-import {useT, useLocale} from "@/lib/i18n";
+import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useNav} from "@/lib/nav";
 import {useProject} from "@/lib/project/store";
@@ -18,11 +18,12 @@ import {ShortcutKeys} from "@/components/studio/primitives";
 import {ValidationPill} from "./ValidationPill";
 import {UpdateIndicator} from "./UpdateIndicator";
 import {openWhatsNew} from "./WhatsNew";
+import {LanguageItems, useLanguageName} from "./LanguageMenu";
 import {update as updateMessages} from "@/lib/i18n/messages/update";
 import {useUpdate} from "@/lib/update/store";
 import {PlayButton} from "./PlayButton";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {useAppearance} from "@/lib/appearance";
 import {useWorkspaceMode} from "@/lib/workspace-mode";
@@ -58,7 +59,7 @@ export function PrismMark({className}: {className?: string}) {
 export function TitleBar() {
   const t = useT(common);
   const ta = useT(appBasics);
-  const {locale, setLocale} = useLocale();
+  const languageName = useLanguageName();
   const manifest = useProject((state) => state.manifest);
   const root = useProject((state) => state.root);
   const setPaletteOpen = useNav((state) => state.setPaletteOpen);
@@ -109,9 +110,15 @@ export function TitleBar() {
                 <LayoutGrid /> {t("mode.full")}
                 {mode === "full" && <Check className="ml-auto" />}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setLocale(locale === "en" ? "zh-TW" : "en")}>
-                <Languages /> {t("action.switchLanguage")}
-              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Languages /> {t("action.language")}
+                  <span className="ml-auto pl-3 text-muted-foreground">{languageName}</span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="min-w-36">
+                  <LanguageItems />
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               <DropdownMenuItem onSelect={(event) => {
                 event.preventDefault();
                 setAmbient(!ambient);

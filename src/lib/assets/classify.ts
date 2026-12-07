@@ -99,7 +99,7 @@ const folderWords: [LibraryCategory, string[]][] = [
   ["voice", ["voice", "voices", "vo", "vox", "cv", "語音", "语音", "ボイス", "音声", "台詞", "セリフ"]],
   ["ambience", ["amb", "ambience", "ambient", "ambiences", "env", "environment", "環境音", "环境音", "atmos", "atmosphere"]],
   ["se", ["se", "sfx", "sound", "sounds", "effect", "effects", "sysse", "効果音", "效果音", "音效", "soundeffects", "sound effects"]],
-  ["video", ["movie", "movies", "video", "videos", "mov", "ムービー", "影片", "動画", "opening", "op", "ed"]],
+  ["video", ["movie", "movies", "video", "videos", "mov", "ムービー", "影片", "视频", "動画", "opening", "op", "ed"]],
   ["font", ["font", "fonts", "字型", "字体", "フォント"]],
   ["other", ["other", "others", "misc", "其他", "その他"]],
 ];

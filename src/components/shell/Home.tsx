@@ -3,11 +3,12 @@ import {errorText, showError} from "@/components/studio/error-toast";
 import {ArrowRight, ChevronRight, Clock, FileInput, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, Settings2, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
-import {useLocale, useT, type Translate} from "@/lib/i18n";
+import {pick, useLocale, useT, type Locale, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {app, fs, project, shell} from "@/lib/host/bridge";
 import {changeRecent, orderRecent, recentList, withoutRecent, withPinned, type RecentProject} from "@/lib/project/recent";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
+import {LanguageItems, useLanguageName} from "./LanguageMenu";
 import {isTauri, onFileDrop, pickFolder, platform} from "@/lib/host/native";
 import {openPaths} from "@/lib/project/open-path";
 import {useHomeRequests} from "@/lib/home-requests";
@@ -111,6 +112,11 @@ function folderOf(root: string): string {
 function parentOf(root: string): string {
   const parts = root.replace(/[/]+$/u, "").split("/");
   return parts.slice(0, -1).join("/");
+}
+
+/** The game language New project suggests for an interface language (one of the Picker's values below). */
+function gameLocaleFor(locale: Locale): string {
+  return locale === "ja" ? "ja-JP" : locale === "zh-CN" ? "zh-CN" : "zh-TW";
 }
 
 function relativeTime(at: number, locale: string) {
@@ -250,10 +256,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
     if (open) setSample(sampleDefault(firstProject ? 0 : 1, getPref("createWithSample")));
   }, [open, firstProject]);
   const [resolution, setResolution] = useState("1920x1080");
-  const [locale, setLocale] = useState("zh-TW");
+  // The game's language starts as the author's: a Japanese or Simplified Chinese interface
+  // suggests a Japanese or Simplified Chinese game; otherwise Traditional Chinese, as before.
+  const [locale, setLocale] = useState(() => gameLocaleFor(useLocale.getState().locale));
   // A complete screen set from the preset library, applied once the project opens.
   const [look, setLook] = useState<StyleId | "builtin">("builtin");
-  const english = useLocale((state) => state.locale) === "en";
+  const uiLocale = useLocale((state) => state.locale);
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
   const [step, setStep] = useState<CreateStep | null>(null);
@@ -283,7 +291,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const effectiveId = projectIdFor(name, suffix);
   const folderName = folderNameFor(name, effectiveId);
   const folder = join(location, folderName);
-  const lookName = (value: StyleId | "builtin") => (value === "builtin" ? t("create.look.builtin") : english ? styleInfo[value].name.en : styleInfo[value].name.zh);
+  const lookName = (value: StyleId | "builtin") => (value === "builtin" ? t("create.look.builtin") : pick(styleInfo[value].name, uiLocale));
 
   const create = async () => {
     setPhase("template");
@@ -554,7 +562,8 @@ export function Home() {
   const [engineOpen, setEngineOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [importing, setImporting] = useState(false);
-  const {locale, setLocale} = useLocale();
+  const locale = useLocale((state) => state.locale);
+  const languageName = useLanguageName();
 
   const home = useRef<string | null>(null);
   const readLocation = () => {
@@ -675,15 +684,18 @@ export function Home() {
                 {t("home.advanced")}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setLocale(locale === "en" ? "zh-TW" : "en")}
-              title={t("action.switchLanguage")}
-              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
-            >
-              <Languages className="size-3.5" strokeWidth={1.75} />
-              {locale === "en" ? "繁體中文" : "English"}
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={`${t("action.language")}: ${languageName}`}
+                className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground"
+              >
+                <Languages className="size-3.5" strokeWidth={1.75} />
+                {languageName}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-36">
+                <LanguageItems />
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {advanced && (
             <div className="mt-2 space-y-2 border-l border-edge pl-3">

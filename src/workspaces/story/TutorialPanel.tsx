@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {toast} from "sonner";
 import {ArrowLeft, Check, ChevronRight, GraduationCap, LayoutList, Lightbulb, Loader2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useLocale, useT} from "@/lib/i18n";
+import {pick, useLocale, useT} from "@/lib/i18n";
 import {tutorial} from "@/lib/i18n/messages/tutorial";
 import {runCommand, useCommands} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
@@ -118,7 +118,7 @@ function Prose({text, className}: {text: string; className?: string}) {
 export function TutorialPanel() {
   const t = useT(tutorial);
   const locale = useLocale((state) => state.locale);
-  const say = (text: Text) => (locale === "en" ? text.en : text.zh);
+  const say = (text: Text) => pick(text, locale);
   const view = useTutorial((state) => state.view);
   const lessonId = useTutorial((state) => state.lesson);
   const index = useTutorial((state) => state.step);

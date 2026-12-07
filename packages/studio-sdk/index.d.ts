@@ -5,7 +5,11 @@
 // DOM access outside its own frame, no files outside the project, and only
 // the project access its manifest's `studio.permissions` declare.
 
-export type StudioLocale = "zh-TW" | "en";
+/**
+ * The Studio's interface language. More may be added; an extension with no
+ * text for the one it is given shows its English text.
+ */
+export type StudioLocale = "zh-TW" | "zh-CN" | "ja" | "en";
 export type StudioTheme = "light" | "dark";
 export type StudioPermission = "project.read" | "project.write";
 

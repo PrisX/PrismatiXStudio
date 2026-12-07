@@ -61,8 +61,8 @@ it. To move it:
    `src-tauri/Cargo.toml` (then `cargo update -p prismatix-studio` or any cargo
    command to refresh `Cargo.lock`).
 2. Fill in What's new: add the version to
-   `src/lib/i18n/messages/whats-new.ts`, three to six short lines in zh-TW and
-   English, each something an author will notice or can now do ("With the game
+   `src/lib/i18n/messages/whats-new.ts`, three to six short lines in zh-TW,
+   English, Japanese and Simplified Chinese, each something an author will notice or can now do ("With the game
    open, every save reloads it"), not a changelog. After the update, the
    Studio's first start shows them once (never on a first install); the command
    palette, the Help menu and Preferences > Updates show them again. A version

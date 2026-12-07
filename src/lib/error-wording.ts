@@ -59,7 +59,8 @@ export function errorLine(error: unknown, locale: Locale): string {
     const worded = wordDiagnostic({code: engine[1], message: engine[2]!.split("\n")[0]}, locale);
     if (worded) return worded.message;
   }
-  // Text already in the author's language (Chinese) can show as it is.
-  if (locale === "zh-TW" && /[一-鿿]/u.test(text) && text.length <= 120) return text;
+  // Text already in the author's language (the Studio's own words, thrown in
+  // that language) can show as it is.
+  if (locale !== "en" && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) && text.length <= 120) return text;
   return line("error.generic");
 }

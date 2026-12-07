@@ -156,9 +156,9 @@ describe("a game that closes right after starting", () => {
 });
 
 describe("Help → How do I…?", () => {
-  test("about a dozen tasks, each in both languages", () => {
+  test("about a dozen tasks, each in every interface language", () => {
     assert.ok(helpTasks.length >= 12);
-    for (const task of helpTasks) assert.ok(task.zh.title && task.en.title && task.zh.text && task.en.text);
+    for (const task of helpTasks) for (const column of ["zh", "en", "ja", "zhCN"] as const) assert.ok(task[column].title && task[column].text, `${task.id} ${column}`);
   });
   test("Chinese queries find the task", () => {
     assert.equal(searchHelp("加音樂")[0]?.id, "music");
@@ -167,9 +167,19 @@ describe("Help → How do I…?", () => {
     assert.equal(searchHelp("分支")[0]?.id, "choice");
     assert.equal(searchHelp("備份")[0]?.id, "backup");
     assert.equal(searchHelp("字太小")[0]?.id, "bigger");
-    assert.equal(searchHelp("英文")[0]?.id, "english");
+    assert.equal(searchHelp("英文")[0]?.id, "language");
     assert.equal(searchHelp("music")[0]?.id, "music");
     assert.deepEqual(searchHelp("zzzz"), []);
+    assert.equal(searchHelp("").length, helpTasks.length);
+  });
+  test("Japanese and Simplified Chinese queries find the task", () => {
+    assert.equal(searchHelp("BGMを追加したい")[0]?.id, "music");
+    assert.equal(searchHelp("キャラクターを追加")[0]?.id, "character");
+    assert.equal(searchHelp("表示言語")[0]?.id, "language");
+    assert.equal(searchHelp("バックアップ")[0]?.id, "backup");
+    assert.equal(searchHelp("加音乐")[0]?.id, "music");
+    assert.equal(searchHelp("备份")[0]?.id, "backup");
+    assert.equal(searchHelp("界面语言")[0]?.id, "language");
     assert.equal(searchHelp("").length, helpTasks.length);
   });
 });

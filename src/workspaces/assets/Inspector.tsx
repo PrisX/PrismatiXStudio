@@ -463,7 +463,7 @@ function Details({entry}: {entry: LibraryEntry}) {
         {meta?.sampleRate ? row(t("details.audio"), `${(meta.sampleRate / 1000).toFixed(1)} kHz · ${meta.channels === 1 ? t("details.mono") : t("details.stereo")}`) : null}
         {meta?.family ? row(t("details.family"), meta.family) : null}
         {row(t("details.size"), formatBytes(entry.size))}
-        {row(t("details.modified"), formatDate(entry.mtime, locale === "en" ? "en" : "zh-TW"))}
+        {row(t("details.modified"), formatDate(entry.mtime, locale))}
         {roots.length > 0 && row(t("details.roots"), roots.join(", "))}
         {included && row(t("details.included"), included)}
         {entry.group && entry.category === "voice" && row(t("details.profile"), entry.group)}

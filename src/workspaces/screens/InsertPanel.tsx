@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {createPortal} from "react-dom";
 import {BellRing, Check, Layers, Library, ListOrdered, MessageSquareWarning, Sparkles, TextCursorInput, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useLocale, useT} from "@/lib/i18n";
+import {pick, useLocale, useT} from "@/lib/i18n";
 import {styleInfo} from "@/lib/library/styles";
 import {existingHudLayer, hudLayerKinds, hudLayerRoles, screenStyle, type HudLayerKind} from "@/lib/screens/hud-layers";
 import {RoleBadge} from "./layer-ui";
@@ -67,7 +67,7 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
         <Layers className="size-3" strokeWidth={1.75} /> {t("insert.hudLayers")}
       </h3>
       <p className="mb-1.5 px-1 text-xs leading-snug text-faint-foreground">
-        {style ? t("insert.hudLayersStyled", {style: locale === "en" ? styleInfo[style].name.en : styleInfo[style].name.zh}) : t("insert.hudLayersPlain")}
+        {style ? t("insert.hudLayersStyled", {style: pick(styleInfo[style].name, locale)}) : t("insert.hudLayersPlain")}
       </p>
       <div className="space-y-1">
         {shown.map((kind) => {

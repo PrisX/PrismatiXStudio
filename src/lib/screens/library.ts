@@ -2,9 +2,8 @@
 // and ready-made patterns (a title menu, a message window, a save grid...)
 // that already carry the names and bindings the Player looks for.
 
+import type {Locale} from "../i18n/locale.ts";
 import {newId, nodeSpecs, type JsonValue, type NodeType, type Props, type StudioNode} from "./model.ts";
-
-type Locale = "zh-TW" | "en";
 
 const words = {
   "zh-TW": {
@@ -14,6 +13,22 @@ const words = {
     confirm: "確定要這麼做嗎？", yes: "確定", no: "取消", back: "返回",
     title: "標題", auto: "自動", skip: "略過", log: "履歷", save: "存檔", config: "設定",
     choose: "選擇", empty: "空白欄位",
+  },
+  "zh-CN": {
+    text: "输入文字", rich: "一段较长的文字，可以使用 [ruby] 等标记。", button: "按钮", field: "请输入…",
+    start: "开始游戏", continue: "继续游戏", load: "读取进度", settings: "设置", quit: "退出",
+    music: "音乐", sound: "音效", voice: "语音", textSpeed: "文字速度",
+    confirm: "确定要这样做吗？", yes: "确定", no: "取消", back: "返回",
+    title: "标题", auto: "自动", skip: "快进", log: "历史", save: "存档", config: "设置",
+    choose: "选择", empty: "空存档位",
+  },
+  ja: {
+    text: "テキストを入力", rich: "長めの文章です。[ruby] などのタグも使えます。", button: "ボタン", field: "入力してください…",
+    start: "はじめから", continue: "つづきから", load: "ロード", settings: "設定", quit: "終了",
+    music: "BGM", sound: "効果音", voice: "ボイス", textSpeed: "文字速度",
+    confirm: "よろしいですか？", yes: "はい", no: "いいえ", back: "戻る",
+    title: "タイトル", auto: "オート", skip: "スキップ", log: "ログ", save: "セーブ", config: "コンフィグ",
+    choose: "選択", empty: "空きスロット",
   },
   en: {
     text: "Type something", rich: "A longer passage of text; markup such as [ruby] works here.", button: "Button", field: "Type here…",

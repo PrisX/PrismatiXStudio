@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {Search, type LucideIcon} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
-import {translate, useT, type MessageTable} from "@/lib/i18n";
+import {locales, translate, useT, type MessageTable} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {IconTile, ShortcutKeys} from "@/components/studio/primitives";
@@ -37,9 +37,9 @@ export interface NodeSearchGroup {
   title: string;
 }
 
-/** Both languages' text of a message, for `keywords`. */
+/** Every interface language's text of a message, for `keywords` (a search matches whichever the author types in). */
 export function bothLanguages<K extends string>(table: MessageTable<K>, key: K, values?: Record<string, string | number>): string {
-  return `${translate(table, "zh-TW", key, values)} ${translate(table, "en", key, values)}`;
+  return locales.map((entry) => translate(table, entry.locale, key, values)).join(" ");
 }
 
 const recentLimit = 5;

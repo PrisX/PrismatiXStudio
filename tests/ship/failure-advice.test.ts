@@ -48,12 +48,12 @@ describe("export failure families", () => {
     assert.equal(failureAdvice([]).family, null);
   });
 
-  test("every family has its advice, its button and a list sentence in both languages", () => {
+  test("every family has its advice, its button and a list sentence in every language", () => {
     const count = (file: string, key: string) => readFileSync(path.join(messages, file), "utf8").split(`"${key}":`).length - 1;
     for (const family of ["platform", "signing", "assets", "story", "packaging"] as const) {
-      assert.equal(count("ship.ts", `failure.advice.${family}`), 2, `failure.advice.${family} in zh-TW and English`);
-      if (family !== "packaging") assert.equal(count("ship.ts", `failure.action.${family}`), 2, `failure.action.${family}`);
-      assert.equal(count("common.ts", `diag.generic.${family}`), 2, `diag.generic.${family}`);
+      assert.equal(count("ship.ts", `failure.advice.${family}`), 4, `failure.advice.${family} in zh-TW, English, Japanese and zh-CN`);
+      if (family !== "packaging") assert.equal(count("ship.ts", `failure.action.${family}`), 4, `failure.action.${family}`);
+      assert.equal(count("common.ts", `diag.generic.${family}`), 4, `diag.generic.${family}`);
     }
   });
 });

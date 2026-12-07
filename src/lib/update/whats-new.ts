@@ -5,10 +5,12 @@
 
 import {isNewer, isVersion} from "./logic.ts";
 
-/** A version's highlights for authors: three to six short lines, each a benefit, in both languages. */
+/** A version's highlights for authors: three to six short lines, each a benefit, in every interface language. */
 export interface Highlights {
   zh: readonly string[];
   en: readonly string[];
+  ja: readonly string[];
+  zhCN: readonly string[];
   /** A picture for the dialog, for later (a path under public/). */
   picture?: string;
 }
@@ -18,7 +20,7 @@ export type HighlightTable = Readonly<Record<string, Highlights>>;
 /** The highlights of `version`, or null when nobody wrote any. */
 export function highlightsFor(table: HighlightTable, version: string): Highlights | null {
   const entry = table[version.replace(/^v/u, "")];
-  return entry && entry.zh.length > 0 && entry.en.length > 0 ? entry : null;
+  return entry && entry.zh.length > 0 && entry.en.length > 0 && entry.ja.length > 0 && entry.zhCN.length > 0 ? entry : null;
 }
 
 export interface WhatsNewDecision {

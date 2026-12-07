@@ -7,7 +7,7 @@ import {
   Plus, Save, ScrollText, Settings2, Sparkles, Undo2, X, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useLocale, useT} from "@/lib/i18n";
+import {allOf, pick, useLocale, useT, type Localized} from "@/lib/i18n";
 import {library as messages} from "@/lib/i18n/messages/library";
 import {useProject} from "@/lib/project/store";
 import {useScreenEditor} from "@/lib/screens/editor";
@@ -36,7 +36,7 @@ const swatch: Record<StyleId, string> = Object.fromEntries(styleIds.map((id) => 
 
 function matches(item: LibraryItem, query: string): boolean {
   if (!query) return true;
-  const haystack = `${item.name.zh} ${item.name.en} ${item.description.zh} ${item.description.en} ${item.tags.join(" ")} ${item.id}`.toLowerCase();
+  const haystack = `${allOf(item.name)} ${allOf(item.description)} ${item.tags.join(" ")} ${item.id}`.toLowerCase();
   return query.toLowerCase().split(/\s+/u).filter(Boolean).every((word) => haystack.includes(word));
 }
 
@@ -65,7 +65,7 @@ export default function LibraryDialog() {
   }, [visible]);
   const shown = useMemo(() => visible.filter((item) => !category || item.category === category), [visible, category]);
   const current = shown.find((item) => item.id === selected) ?? null;
-  const name = (item: LibraryItem) => (locale === "en" ? item.name.en : item.name.zh);
+  const name = (item: LibraryItem) => pick(item.name, locale);
 
   const add = async (item: LibraryItem) => {
     setBusy(item.id);
@@ -98,7 +98,7 @@ export default function LibraryDialog() {
                   ...styleIds.map((id) => ({value: id, label: (
                     <span className="inline-flex items-center gap-1.5">
                       <span className="size-2.5 rounded-full border border-white/20" style={{background: swatch[id]}} />
-                      {locale === "en" ? styleLabel[id].en : styleLabel[id].zh}
+                      {pick(styleLabel[id], locale)}
                     </span>
                   )})),
                 ]}
@@ -165,7 +165,7 @@ export default function LibraryDialog() {
   );
 }
 
-const styleLabel: Record<StyleId, {zh: string; en: string}> = Object.fromEntries(styleIds.map((id) => [id, styleInfo[id].name])) as Record<StyleId, {zh: string; en: string}>;
+const styleLabel: Record<StyleId, Localized> = Object.fromEntries(styleIds.map((id) => [id, styleInfo[id].name])) as Record<StyleId, Localized>;
 
 function GroupLabel({children}: {children: React.ReactNode}) {
   return <div className="mt-3 mb-1 px-2 text-xs font-semibold text-faint-foreground">{children}</div>;
@@ -287,18 +287,18 @@ function Detail({item, context, themeFont, busy, onAdd}: {item: LibraryItem; con
       </div>
       <div className="flex flex-col gap-3 p-4">
         <div>
-          <h3 className="text-base leading-5 font-semibold tracking-[-0.02em] text-foreground">{locale === "en" ? item.name.en : item.name.zh}</h3>
+          <h3 className="text-base leading-5 font-semibold tracking-[-0.02em] text-foreground">{pick(item.name, locale)}</h3>
           <div className="mt-1.5 flex flex-wrap gap-1">
             <Pill>{t(`cat.${item.category}`)}</Pill>
             {item.style && (
               <Pill>
                 <span className="size-2 rounded-full border border-white/20" style={{background: swatch[item.style]}} />
-                {locale === "en" ? styleLabel[item.style].en : styleLabel[item.style].zh}
+                {pick(styleLabel[item.style], locale)}
               </Pill>
             )}
           </div>
         </div>
-        <p className="text-sm leading-5 text-muted-foreground">{locale === "en" ? item.description.en : item.description.zh}</p>
+        <p className="text-sm leading-5 text-muted-foreground">{pick(item.description, locale)}</p>
         {steps.length > 0 && (
           <div>
             <div className="mb-1.5 text-xs font-semibold text-faint-foreground">{t("plan.title")}</div>

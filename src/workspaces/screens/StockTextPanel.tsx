@@ -41,7 +41,7 @@ export function StockTextPanel() {
     }
   }, [exists, text, locale]);
   // The rows are named in the Studio's own language: the stock word as it reads there.
-  const labelLocale = ui.startsWith("zh") ? "zh-TW" : "en";
+  const labelLocale = ui;
 
   const write = async (key: string, value: string | undefined) => {
     if (!doc) return;

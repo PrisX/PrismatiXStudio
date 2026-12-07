@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {ArrowRight, Lightbulb} from "lucide-react";
-import {useLocale, useT} from "@/lib/i18n";
+import {pick, useLocale, useT} from "@/lib/i18n";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {helpTasks, searchHelp, type HelpTask} from "@/lib/help-tasks";
 import {useNav} from "@/lib/nav";
@@ -82,7 +82,7 @@ export function runHelpTask(task: HelpTask) {
 
 export function HowToDialog({open, onClose}: {open: boolean; onClose(): void}) {
   const t = useT(appBasics);
-  const english = useLocale((state) => state.locale) === "en";
+  const locale = useLocale((state) => state.locale);
   const hasProject = useProject((state) => state.root !== null);
   const [query, setQuery] = useState("");
   const results = useMemo(() => searchHelp(query), [query]);
@@ -97,7 +97,7 @@ export function HowToDialog({open, onClose}: {open: boolean; onClose(): void}) {
         <ul className="-mx-1 min-h-0 flex-1 space-y-1 overflow-y-auto px-1">
           {results.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">{t("howto.none")}</li>}
           {results.map((task) => {
-            const text = english ? task.en : task.zh;
+            const text = pick(task, locale);
             const reachable = hasProject || task.go.kind === "dialog";
             return (
               <li key={task.id} className="flex items-start gap-3 rounded-md px-2 py-2 hover:bg-white/[0.04]">

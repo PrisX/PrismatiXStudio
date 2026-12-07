@@ -850,7 +850,7 @@ function ListView({items}: {items: BrowserItem[]}) {
                     onPointerDown={pointerDown}
                     onDoubleClick={open}
                     model={model}
-                    locale={uiLocale === "en" ? "en" : "zh-TW"}
+                    locale={uiLocale}
                     usage={item.type === "file" ? model.usage?.byRel.get(item.entry.rel)?.length ?? 0 : 0}
                   />
                 );

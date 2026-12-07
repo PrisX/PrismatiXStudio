@@ -1,6 +1,6 @@
 import {Fragment, useMemo, useState} from "react";
 import {Search} from "lucide-react";
-import {useLocale, useT, type MessageTable, type Translate} from "@/lib/i18n";
+import {pick, useLocale, useT, type MessageTable, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {help} from "@/lib/i18n/messages/help";
 import {shortcutKeys, useCommands} from "@/lib/commands";
@@ -28,8 +28,11 @@ interface Section {
 
 /** Keys handled inside a workspace's editors rather than as commands. */
 function inPlaceKeys(workspace: WorkspaceId, t: Translate<HelpKey>): KeyGroup[] {
-  // Already translated by `t`; KeyGroup carries both languages for keymaps defined elsewhere.
-  const both = (key: HelpKey) => ({zh: t(key), en: t(key)});
+  // Already translated by `t`; KeyGroup carries every language for keymaps defined elsewhere.
+  const both = (key: HelpKey) => {
+    const text = t(key);
+    return {zh: text, en: text, ja: text, zhCN: text};
+  };
   if (workspace === "story") return storyKeymap;
   if (workspace === "screens") return [{
     title: both("canvas.screens"),
@@ -122,8 +125,8 @@ export function Cheatsheet() {
     const global: Section[] = [];
     for (const [title, rows] of byGroup) (general.has(title) || title === t("sheet.general") ? global : here).push({title, rows: [...rows.values()]});
     const inPlace: Section[] = inPlaceKeys(workspace, t).map((group) => ({
-      title: locale === "en" ? group.title.en : group.title.zh,
-      rows: group.items.map((item) => ({label: locale === "en" ? item.label.en : item.label.zh, keys: item.keys})),
+      title: pick(group.title, locale),
+      rows: group.items.map((item) => ({label: pick(item.label, locale), keys: item.keys})),
     }));
     const switching: Section = {
       title: t("sheet.workspaces"),
