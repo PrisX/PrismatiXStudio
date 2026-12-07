@@ -99,6 +99,38 @@ export async function ejectStock(route: string): Promise<{path: string; error?: 
   return {path: `${root}/${rel}`};
 }
 
+/**
+ * Gives a customised built-in screen back to the Player: its files go to the
+ * project's trash and its route leaves uiEntryPoints, so the game shows the
+ * stock screen again. Inside a history step, undo puts the files and the
+ * route back as they were.
+ */
+export async function restoreStock(entry: ScreenEntry): Promise<{trashed: string[]}> {
+  const store = useProject.getState();
+  const root = store.root!;
+  if (!entry.route) throw new Error("not a route");
+  await flush();
+  const files = [...new Set([entry.path, tsxPathFor(entry.path), entry.studioPath])];
+  const before = new Map<string, string | null>();
+  for (const file of files) before.set(file, await currentText(file));
+  const manifestBefore = store.manifestPath ? await currentText(store.manifestPath) : null;
+  const trashed: string[] = [];
+  for (const file of files) {
+    if (before.get(file) === null) continue;
+    trashed.push((await fs.trash(file, root)).trashed);
+  }
+  const route = entry.route;
+  await store.updateManifest((manifest) => {
+    const routes = {...(manifest.uiEntryPoints ?? {})};
+    delete routes[route];
+    return {...manifest, uiEntryPoints: routes};
+  });
+  for (const file of files) if (before.get(file) !== null) await recordDiskChange(file, before.get(file)!);
+  if (store.manifestPath) await recordDiskChange(store.manifestPath, manifestBefore);
+  await store.refreshFiles();
+  return {trashed};
+}
+
 export interface ConversionUndo {
   restore(): Promise<void>;
 }

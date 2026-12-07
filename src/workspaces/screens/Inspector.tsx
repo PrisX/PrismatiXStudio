@@ -96,7 +96,9 @@ function MixedNote({value}: {value: Value}) {
   return value === mixed ? <span className="text-xs text-faint-foreground italic">{t("field.mixed")}</span> : null;
 }
 
-export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips}: {
+export function Inspector({doc, scene, route, editable, routes, tsxPath, studioPath, playback, clips, restore}: {
+  /** Gives a customised built-in screen back to the Player (asks first). */
+  restore?: ReactNode;
   doc: StudioDocument;
   scene: ResolvedScene;
   route?: string;
@@ -110,7 +112,7 @@ export function Inspector({doc, scene, route, editable, routes, tsxPath, studioP
 }) {
   const selection = useScreenEditor((state) => state.selection);
   const boxes = selection.map((id) => scene.byId.get(id)).filter((box): box is Box => !!box);
-  if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} playback={playback} clips={clips} />;
+  if (boxes.length === 0) return <ScreenInspector doc={doc} scene={scene} route={route} editable={editable} tsxPath={tsxPath} studioPath={studioPath} playback={playback} clips={clips} restore={restore} />;
   return <NodeInspector key={selection.join(",")} boxes={boxes} doc={doc} scene={scene} route={route} editable={editable} routes={routes} playback={playback} clips={clips} />;
 }
 
@@ -1150,7 +1152,8 @@ function AdvancedSection({edit, node}: {edit: EditApi; node: StudioNode}) {
 
 // The screen itself ---------------------------------------------------------------
 
-function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, playback, clips}: {
+function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, playback, clips, restore}: {
+  restore?: ReactNode;
   doc: StudioDocument;
   scene: ResolvedScene;
   route?: string;
@@ -1209,6 +1212,7 @@ function ScreenInspector({doc, scene, route, editable, tsxPath, studioPath, play
             <span className="block truncate font-mono text-xs text-muted-foreground" title={studioPath}>{studioPath.slice(root.length + 1)}</span>
           </Field>
         )}
+        {restore}
       </Section>
       {doc.scene.kind === "scene" && <ScreenAnimationSection doc={doc} clips={clips} context={playback} editable={editable} />}
       {named && (

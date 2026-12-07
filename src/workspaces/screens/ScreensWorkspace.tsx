@@ -4,7 +4,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, PenLine, Play, Plus,
-  Library, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, Type, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
+  Library, Paintbrush, PaintbrushVertical, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, Type, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {useUiScale} from "@/lib/ui-scale";
@@ -48,6 +48,7 @@ import {applyHudState, checkedHudStates, defaultHudState, hudFlags, hudOverlays,
 import {buildHitTree, type ClickContext} from "@/lib/screens/hit-test";
 import {hudChecks, type HudIssue} from "@/lib/screens/hud-checks";
 import {layoutChecks, type LayoutIssue} from "@/lib/screens/layout-checks";
+import {copyStyle, pasteStyle, styleClipboard} from "@/lib/screens/style-copy";
 import {addHudLayer, buildHudLayer, existingHudLayer, type HudLayerKind} from "@/lib/screens/hud-layers";
 import {
   bandInsertIndex, bandIssues, derivedRole, isTopLayer, layerRoot, layerSection, putInBand, roleBand, sectionStates, topLayers, type LayerSection,
@@ -77,6 +78,7 @@ import {StockTextPanel} from "./StockTextPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
 import {EngineOverlay} from "./EngineOverlay";
 import {SamplePopover, useSampleData} from "./sample-data";
+import {RestoreStockButton} from "./RestoreStock";
 import {dropInsert} from "./drag";
 import {ScreenThumbnail} from "./Thumbnail";
 import {useCanvasView} from "./view";
@@ -1077,6 +1079,20 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       return addNodes(current, resolved, target, copies, undefined, copies.length === 1 ? bandIndex(current, target, copies[0]!) : undefined);
     });
   };
+  // A control's look onto others (lib/screens/style-copy.ts): one undo step.
+  const [styleCopied, setStyleCopied] = useState(() => styleClipboard.get() !== null);
+  const copyLook = () => {
+    const node = selection.length === 1 && doc ? findNode(doc.nodes, selection[0]!) : undefined;
+    if (!node) return;
+    styleClipboard.set(copyStyle(node));
+    setStyleCopied(true);
+    toast.success(t("style.copied", {name: nodeName(node)}), {id: "style-copy"});
+  };
+  const pasteLook = () => {
+    const clip = styleClipboard.get();
+    if (!clip || selection.length === 0) return;
+    run((current) => pasteStyle(current, selection, clip));
+  };
   // Arrow keys repeat faster than the canvas re-renders: each nudge resolves
   // the document as it is now, and a burst merges into one undo step.
   const nudge = (dx: number, dy: number) => {
@@ -1163,6 +1179,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         id: `screens.${how}`, title: t(`cmd.${how}`), icon, shortcut, group: group_, enabled: () => editable && canArrange(how), run: () => reorder(how),
       })),
       {id: "screens.hide", title: t("cmd.hide"), icon: Eye, shortcut: "mod+shift+h", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {hidden: !selectedBoxes.every((box) => box.node.editor?.hidden)}))},
+      {id: "screens.copyStyle", title: t("style.copy"), icon: Paintbrush, shortcut: "mod+alt+shift+c", group: group_, enabled: () => selection.length === 1, run: copyLook},
+      {id: "screens.pasteStyle", title: t("style.paste"), icon: PaintbrushVertical, shortcut: "mod+alt+shift+v", group: group_, enabled: () => editable && has && styleClipboard.get() !== null, run: pasteLook},
       {id: "screens.lock", title: t("cmd.lock"), icon: Lock, shortcut: "mod+shift+l", group: group_, enabled: can, run: () => run((current) => setEditorFlags(current, selection, {locked: !selectedBoxes.every((box) => box.node.editor?.locked)}))},
       ...([["arrowleft", -1, 0], ["arrowright", 1, 0], ["arrowup", 0, -1], ["arrowdown", 0, 1]] as const).flatMap(([key, dx, dy]) => [
         {id: `screens.nudge.${key}`, title: t(`cmd.nudge.${key}`), group: group_, shortcut: key, hidden: true, enabled: () => can() && canvasKeys(), run: () => nudge(dx, dy)},
@@ -1198,6 +1216,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => duplicate(current, resolved, selection))}><Copy />{t("cmd.duplicate")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+d" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuItem disabled={!has} onSelect={copy}><Copy />{t("cmd.copy")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+c" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuItem disabled={!editable || screenClipboard.get().length === 0} onSelect={paste}><ClipboardPaste />{t("cmd.paste")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+v" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={selection.length !== 1} onSelect={copyLook}><Paintbrush />{t("style.copy")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+alt+shift+c" /></ContextMenuShortcut></ContextMenuItem>
+      <ContextMenuItem disabled={!editable || !has || !styleCopied} onSelect={pasteLook}><PaintbrushVertical />{t("style.paste")}<ContextMenuShortcut><ShortcutKeys shortcut="mod+alt+shift+v" /></ContextMenuShortcut></ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem disabled={!editable || !has} onSelect={() => run((current, resolved) => {
         const result = group(current, resolved, selection);
@@ -1283,7 +1303,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       <div className="min-h-0 flex-1 overflow-y-auto">
         {doc && scene ? (
           <Inspector doc={doc} scene={scene} route={entry.route} editable={editable} routes={routes} tsxPath={tsxPath} studioPath={owned ? entry.studioPath : undefined}
-            playback={playback} clips={clips} />
+            playback={playback} clips={clips}
+            restore={entry.route && ejectableStockRoutes.includes(entry.route) && entry.registered && entry.exists ? <RestoreStockButton entry={entry} onRestored={() => onOpen(null)} /> : undefined} />
         ) : null}
       </div>
     </>
