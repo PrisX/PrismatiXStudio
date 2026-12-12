@@ -76,7 +76,7 @@ import {StockTextPanel} from "./StockTextPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
 import {EngineOverlay, type EngineState} from "./EngineOverlay";
 import {ViewSwitch, engineOnScreen, type ScreenView} from "./ViewSwitch";
-import {engineSampleData, engineScreenOf} from "@/lib/screens/engine-sample";
+import {engineSampleData, engineScreenFallback, engineScreenOf} from "@/lib/screens/engine-sample";
 import {SamplePopover, useSampleData} from "./sample-data";
 import {RestoreStockButton} from "./RestoreStock";
 import {ScreenSource} from "./ScreenSource";
@@ -753,6 +753,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const mock = settings.preview === "data" ? sampleMock : null;
   // The engine view: this screen of the Player, on the same sample data, in the sample language.
   const engineScreen = useMemo(() => engineScreenOf(entry.route, hud ? hudState : null), [entry.route, hud, hudState]);
+  const engineFallback = useMemo(() => engineScreenFallback(entry.route, hud ? hudState : null), [entry.route, hud, hudState]);
   const engineSample = useMemo(() => engineSampleData(sampleMock, {locale: sampleLanguage, languages: sampleData.languages, nvl: hud ? hudState.mode === "nvl" : undefined}),
     [sampleMock, sampleLanguage, sampleData.languages, hud, hudState.mode]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
@@ -1616,7 +1617,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             menu={menu}
             clicks={clicks}
             overlay={screenView === "engine" && status !== "missing"
-              ? <EngineOverlay path={entry.path} uiScreen={engineScreen} sampleData={engineSample} locale={sampleLanguage} hidden={statePreview} onState={setEngineState} />
+              ? <EngineOverlay path={entry.path} uiScreen={engineScreen} uiScreenFallback={engineFallback} sampleData={engineSample} locale={sampleLanguage} hidden={statePreview} onState={setEngineState} />
               : undefined}
             badge={<ViewSwitch view={screenView} onView={setScreenView} state={screenView === "engine" ? engineState : null} trusted={trusted} statePreview={statePreview} />}
             onInsert={(payload, at, parentId) => insert(payload, at, parentId)}

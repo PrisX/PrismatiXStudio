@@ -20,6 +20,10 @@ export interface UiSampleData {
   backlog?: {speaker?: string; text: string; voice?: boolean; choice?: boolean}[];
   choices?: {options: string[]; timed?: boolean};
   dialogue?: {speaker?: string; text?: string; nvl?: boolean; nvlLines?: {text: string}[]};
+  /** The `[input]` panel (the `input` HUD state): its prompt and the name typed so far. */
+  input?: {prompt?: string; value?: string};
+  /** What the Player asks before (the `confirm` HUD state): exit, returnToTitle, resetSettings or a `player.confirmations` key. */
+  confirm?: {operation: string};
   settings?: Record<string, JsonValue>;
   gallery?: {title?: string; image?: string; locked?: boolean}[];
 }
@@ -30,20 +34,37 @@ export type SampleSlot = {slot: number; empty: true} | {slot: number; chapter: s
 /** The Player's screens the engine shows by name; any other route is the project's own. */
 const engineScreens = new Set(["title", "hud", "dialogue", "choice", "nvl", "save", "load", "backlog", "gallery", "settings", "licenses"]);
 
+/** The HUD states the engine shows by name since b9676d33 (an older module refuses them: it gets `engineScreenFallback`). */
+export const hudStateScreens = ["input", "confirm", "auto", "skip", "hidden"] as const;
+
 /**
  * The screen to ask the engine for: a route of the Player or of the project;
- * the HUD in the state being previewed (the dialogue, NVL or a choice). A
- * screen without a route (a component, a scene not registered yet) has none:
- * the engine shows it as before, as the title.
+ * the HUD in the state being previewed: hidden, a confirmation, the name
+ * input, a choice, skip or auto on, else the dialogue or NVL. A screen without
+ * a route (a component, a scene not registered yet) has none: the engine shows
+ * it as before, as the title.
  */
 export function engineScreenOf(route: string | undefined, hud: HudState | null): string | undefined {
   if (!route || !/^[A-Za-z0-9._-]{1,128}$/u.test(route)) return undefined;
   if (route === "hud" || (hud && !engineScreens.has(route))) {
     if (!hud) return "hud";
-    if (hud.overlays.includes("choices")) return "choice";
+    const has = (overlay: HudState["overlays"][number]) => hud.overlays.includes(overlay);
+    if (has("hidden")) return "hidden";
+    if (has("confirm")) return "confirm";
+    if (has("input")) return "input";
+    if (has("choices")) return "choice";
+    if (has("skip")) return "skip";
+    if (has("auto")) return "auto";
     return hud.mode === "nvl" ? "nvl" : "dialogue";
   }
   return route;
+}
+
+/** The screen a module without the HUD state screens is asked for instead (the dialogue, NVL or a choice). */
+export function engineScreenFallback(route: string | undefined, hud: HudState | null): string | undefined {
+  const screen = engineScreenOf(route, hud);
+  if (!hud || !screen || !(hudStateScreens as readonly string[]).includes(screen)) return screen;
+  return engineScreenOf(route, {mode: hud.mode, overlays: hud.overlays.filter((overlay) => overlay === "choices")});
 }
 
 const text = (value: JsonValue | undefined): string | undefined => (typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined);
@@ -60,7 +81,7 @@ export function saveDate(subtitle: string): string | null {
 }
 
 /** The sample data the sketch draws, as the engine reads it. */
-export function engineSampleData(mock: MockState, input: {locale: string; languages: readonly string[]; nvl?: boolean}): UiSampleData {
+export function engineSampleData(mock: MockState, input: {locale: string; languages: readonly string[]; nvl?: boolean; confirm?: string}): UiSampleData {
   const values = mock.values;
   const lists = mock.lists;
   const slots = (lists["saveLoad.slots"] ?? []).map((slot, index): SampleSlot => {
@@ -106,6 +127,11 @@ export function engineSampleData(mock: MockState, input: {locale: string; langua
       nvl,
       nvlLines: nvlText.split("\n").filter((line) => line.trim() !== "").map((line) => ({text: line})),
     },
+    ...(text(values["input.prompt"]) !== undefined || text(values["input.value"]) !== undefined ? {input: {
+      ...(text(values["input.prompt"]) !== undefined ? {prompt: text(values["input.prompt"])} : {}),
+      ...(text(values["input.value"]) !== undefined ? {value: text(values["input.value"])} : {}),
+    }} : {}),
+    ...(input.confirm ? {confirm: {operation: input.confirm}} : {}),
     settings,
     gallery: (lists["gallery.items"] ?? []).map((item) => ({
       title: text(item.title) ?? "",

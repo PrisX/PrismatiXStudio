@@ -30,9 +30,11 @@ export interface EngineState {
   diagnostics: PreviewDiagnostic[];
 }
 
-export function EngineOverlay({path, uiScreen, sampleData, locale, hidden = false, onState}: {
+export function EngineOverlay({path, uiScreen, uiScreenFallback, sampleData, locale, hidden = false, onState}: {
   path: string;
   uiScreen?: string;
+  /** Shown by an engine whose preview predates `uiScreen` (a HUD state): the nearest screen it has. */
+  uiScreenFallback?: string;
   sampleData?: UiSampleData;
   locale?: string;
   /** Kept running but out of sight (a button state is previewed in the sketch). */
@@ -52,8 +54,9 @@ export function EngineOverlay({path, uiScreen, sampleData, locale, hidden = fals
   const document = compiled?.result?.document ?? null;
   // The sample data as text: a new object with the same data is the same picture (no second apply).
   const sampleText = sampleData ? JSON.stringify(sampleData) : "";
-  const target = useMemo<ViewTarget>(() => (document ? {screen: {document, uiScreen, sampleData: sampleText ? JSON.parse(sampleText) as unknown : undefined, locale}} : {}),
-    [document, uiScreen, sampleText, locale]);
+  const target = useMemo<ViewTarget>(() => (document ? {screen: {document, uiScreen, ...(uiScreenFallback && uiScreenFallback !== uiScreen ? {uiScreenFallback} : {}),
+    sampleData: sampleText ? JSON.parse(sampleText) as unknown : undefined, locale}} : {}),
+    [document, uiScreen, uiScreenFallback, sampleText, locale]);
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
   const state = useRef<EngineState>({status: {kind: "loading", step: "runtime"}, drawn: false, notice: null, diagnostics: []});

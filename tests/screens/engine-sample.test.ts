@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {defaultMock, mockText} from "../../src/lib/screens/mock.ts";
-import {applyHudState} from "../../src/lib/screens/hud-states.ts";
-import {engineSampleData, engineScreenOf, saveDate, uiSampleDataFormat} from "../../src/lib/screens/engine-sample.ts";
+import {applyHudState, type HudState} from "../../src/lib/screens/hud-states.ts";
+import {engineSampleData, engineScreenFallback, engineScreenOf, saveDate, uiSampleDataFormat} from "../../src/lib/screens/engine-sample.ts";
 import {applyEnvelope} from "../../src/lib/preview/protocol.ts";
 
 test("a route is the screen asked for; the HUD in the state being previewed", () => {
@@ -25,6 +25,22 @@ test("a route is the screen asked for; the HUD in the state being previewed", ()
   // No route (a component, a scene not registered yet): the engine shows it as before.
   assert.equal(engineScreenOf(undefined, null), undefined);
   assert.equal(engineScreenOf("a b", null), undefined, "not a name the engine takes");
+});
+
+test("the HUD's states go to the engine by name, and to the nearest screen on an engine without them", () => {
+  const state = (overlays: HudState["overlays"], mode: HudState["mode"] = "adv"): HudState => ({mode, overlays});
+  assert.equal(engineScreenOf("hud", state(["input"])), "input");
+  assert.equal(engineScreenOf("hud", state(["confirm", "choices"])), "confirm", "a confirmation shows over everything but hiding");
+  assert.equal(engineScreenOf("hud", state(["auto"])), "auto");
+  assert.equal(engineScreenOf("hud", state(["skip", "auto"])), "skip");
+  assert.equal(engineScreenOf("hud", state(["hidden", "choices"])), "hidden");
+  assert.equal(engineScreenOf("hud", state(["choices", "auto"])), "choice");
+  assert.equal(engineScreenFallback("hud", state(["auto"], "nvl")), "nvl");
+  assert.equal(engineScreenFallback("hud", state(["confirm", "choices"])), "choice");
+  assert.equal(engineScreenFallback("title", null), "title");
+  const sample = engineSampleData(applyHudState(defaultMock("ja"), state(["input"]), "ja"), {locale: "ja", languages: ["ja"], confirm: "returnToTitle"});
+  assert.ok(sample.input?.prompt, "the name input's prompt");
+  assert.deepEqual(sample.confirm, {operation: "returnToTitle"});
 });
 
 test("save times read as the Player shows them", () => {
