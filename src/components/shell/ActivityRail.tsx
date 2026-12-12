@@ -46,8 +46,9 @@ function RailButton({entry}: {entry: WorkspaceEntry}) {
           >
             <Icon className="size-[1.125rem]" strokeWidth={active ? 2 : 1.6} />
           </span>
-          {/* A name too long for the rail wraps into two even lines, not one with a lone word or character. */}
-          <span className={cn("max-w-full text-center text-sm leading-tight text-balance [overflow-wrap:anywhere]", active ? "font-medium text-foreground" : "")}>{t(`ws.${entry.id}`)}</span>
+          {/* A name too long for the rail wraps into two even lines, not one with a lone word or character; a single
+              word may use the rail's side padding first ("Extensions" stays whole). */}
+          <span className={cn("-mx-1 max-w-[calc(100%+0.5rem)] text-center text-sm leading-tight text-balance [overflow-wrap:anywhere]", active ? "font-medium text-foreground" : "")}>{t(`ws.${entry.id}`)}</span>
           {entry.id === "play" && playing && <span className="absolute top-2 right-3 size-1.5 rounded-full bg-success" />}
         </button>
       </TooltipTrigger>

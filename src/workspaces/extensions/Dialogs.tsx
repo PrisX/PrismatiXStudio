@@ -42,6 +42,9 @@ interface CreatedExtension {
  * `studio.ts` built to dist/studio.js, its type listed in the manifest).
  * Without a CLI, a JavaScript game side is written from the same shapes here.
  */
+/** "Extension ID" needs more than the default label column in English and Japanese. */
+const labelColumn = "grid-cols-[7.5rem_minmax(0,1fr)]";
+
 export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated}: {
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -163,7 +166,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
           <DialogDescription className="text-sm">{t("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Field label={t("new.id")} hint={t("new.id.hint", {ns})}>
+          <Field label={t("new.id")} hint={t("new.id.hint", {ns})} className={labelColumn}>
             <TextInput mono value={id} live onCommit={setId} autoFocus />
           </Field>
           {!validId && <IssueLine level="error">{t("new.id.invalid")}</IssueLine>}
@@ -185,7 +188,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
           </div>
           <Disclosure label={t("new.more")}>
             <div className="space-y-3">
-              <Field label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
+              <Field className={labelColumn} label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
                 <Segmented<ExtensionLanguage>
                   value={effectiveLanguage}
                   onChange={setLanguage}
@@ -196,13 +199,14 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
                 />
               </Field>
               {hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
-              <Field label={t("new.folder")}>
+              <Field label={t("new.folder")} className={labelColumn}>
                 <TextInput mono value={folder} live onCommit={(value) => setFolderEdit(value.replace(/\/+$/u, ""))} />
               </Field>
               {!validFolder && <IssueLine level="error">{t("new.folder.invalid")}</IssueLine>}
               <div className="space-y-1">
                 <span className="text-sm text-faint-foreground">{t("new.files")}</span>
-                <Snippet>{files.join("\n")}</Snippet>
+                {/* Inside the folder above: names short enough not to break mid-word in any language's dialog width. */}
+                <Snippet>{files.map((file) => (file.startsWith(`${folder}/`) ? file.slice(folder.length + 1) : file)).join("\n")}</Snippet>
               </div>
             </div>
           </Disclosure>

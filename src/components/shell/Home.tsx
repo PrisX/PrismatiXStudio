@@ -472,7 +472,8 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
                       )}
                     >
                       <TemplateThumbnail id={value} />
-                      <span className={cn("mt-1 line-clamp-2 block px-0.5 text-center text-sm leading-tight", start === value ? "text-foreground" : "text-muted-foreground")}>{label}</span>
+                      {/* Words are not split where a language puts no space (キネティック|ノベル breaks only where the name allows). */}
+                      <span className={cn("mt-1 line-clamp-2 block px-0.5 text-center text-sm leading-tight [overflow-wrap:anywhere] [word-break:keep-all]", start === value ? "text-foreground" : "text-muted-foreground")}>{label}</span>
                     </button>
                   );
                 })}

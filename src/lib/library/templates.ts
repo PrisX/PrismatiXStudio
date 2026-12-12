@@ -43,7 +43,7 @@ const lines = (...parts: string[]) => `${parts.join("\n")}\n`;
 
 const kinetic: StoryTemplate = {
   id: "kinetic",
-  name: {zh: "動態小說", zhCN: "动态小说", ja: "キネティックノベル", en: "Kinetic novel"},
+  name: {zh: "動態小說", zhCN: "动态小说", ja: "キネティック\u200Bノベル", en: "Kinetic novel"},
   about: {zh: "一條線讀到底，靠鏡頭與演出說故事。", zhCN: "一条线读到底，靠镜头与演出讲故事。", ja: "選択肢なし、カメラと演出で語る一本道。", en: "One path, told with camera moves and staging."},
   story: {
     zh: lines(
@@ -123,7 +123,7 @@ const kinetic: StoryTemplate = {
 
 const romance: StoryTemplate = {
   id: "romance",
-  name: {zh: "分支戀愛", zhCN: "分支恋爱", ja: "恋愛アドベンチャー", en: "Branching romance"},
+  name: {zh: "分支戀愛", zhCN: "分支恋爱", ja: "恋愛ADV", en: "Branching romance"},
   about: {zh: "選項累積好感度，旗標決定走哪條路線。", zhCN: "选项累积好感度，旗标决定走哪条路线。", ja: "選択で好感度を貯め、フラグでルートが分かれる。", en: "Choices build affection; flags pick the route."},
   story: {
     zh: lines(
