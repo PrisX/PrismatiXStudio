@@ -1,9 +1,12 @@
 import {useState} from "react";
-import {useT} from "@/lib/i18n";
+import {useT, type MessageTable, type Translate} from "@/lib/i18n";
 import {debug as messages} from "@/lib/i18n/messages/debug";
+import type {StoryDebugBreakpointResult} from "@/lib/story/sdk/story-debug-protocol.js";
 import {cn} from "@/lib/utils";
 import {useProject} from "@/lib/project/store";
-import {breakpointKey, encodedExpression, removeBreakpoint, setBreakpointCondition, toggleBreakpoint, useStoryDebug} from "@/lib/debug/store";
+import {breakpointKey, encodedExpression, removeBreakpoint, setBreakpointCondition, toggleBreakpoint, useStoryDebug, type Breakpoint} from "@/lib/debug/store";
+
+export type DebugKey = typeof messages extends MessageTable<infer K> ? K : never;
 import {Popover, PopoverAnchor, PopoverContent} from "@/components/ui/popover";
 import {TextInput} from "@/components/studio/fields";
 import {Button} from "@/components/ui/button";
@@ -28,6 +31,34 @@ export function useStoppedOn(path: string | undefined, first: number, count: num
   });
 }
 
+/** Why the engine could not place a breakpoint, in the author's words (the engine's own text otherwise). */
+export function bindReason(message: string | undefined): DebugKey | null {
+  if (!message) return null;
+  if (/^This file has no line the running story uses/u.test(message)) return "bp.reason.file";
+  if (/^The story has no source map/u.test(message)) return "bp.reason.noMap";
+  if (/^No line after \d+ in this file runs/u.test(message)) return "bp.reason.after";
+  if (/^Condition: /u.test(message)) return "bp.reason.condition";
+  return null;
+}
+
+export type BreakpointKind = "set" | "condition" | "pending" | "unverified";
+
+/**
+ * How a breakpoint shows: set (bound, or no game to ask yet), with a
+ * condition, waiting for the story to load (pending: the engine binds it
+ * then), or not placeable, with why on hover; and the hover text.
+ */
+export function breakpointLook(point: Breakpoint, line: number, result: StoryDebugBreakpointResult | undefined, t: Translate<DebugKey>): {kind: BreakpointKind; title: string} {
+  if (result?.pending) return {kind: "pending", title: t("bp.pending")};
+  if (result && !result.verified) {
+    const reason = bindReason(result.message);
+    return {kind: "unverified", title: `${t("bp.unverified")}${reason ? `: ${t(reason)}` : result.message ? `: ${result.message}` : ""}`};
+  }
+  if (result?.verified && result.line !== undefined && result.line !== line) return {kind: point.condition ? "condition" : "set", title: t("bp.moved", {line: result.line})};
+  if (point.condition) return {kind: "condition", title: `${t("bp.condition")}: ${point.condition}`};
+  return {kind: "set", title: `${t("bp.remove")} · ${t("bp.menuHint")}`};
+}
+
 /** The dot in the block view's gutter for the row that starts at `line`. */
 export function BreakpointDot({path, line}: {path: string; line: number}) {
   const t = useT(messages);
@@ -36,12 +67,8 @@ export function BreakpointDot({path, line}: {path: string; line: number}) {
   const result = useStoryDebug((state) => state.verified[breakpointKey(file, line)]);
   const stoppedHere = useStoryDebug((state) => state.stopped?.event.frames[0]?.file === file && state.stopped.event.frames[0]?.line === line);
   const [editing, setEditing] = useState(false);
-  const unverified = point && result && !result.verified;
-  const moved = point && result?.verified && result.line !== undefined && result.line !== line;
-  const title = !point ? `${t("bp.set")} · ${t("bp.menuHint")}`
-    : unverified ? `${t("bp.unverified")}${result.message ? `: ${result.message}` : ""}`
-    : moved ? t("bp.moved", {line: result.line!})
-    : point.condition ? `${t("bp.condition")}: ${point.condition}` : `${t("bp.remove")} · ${t("bp.menuHint")}`;
+  const look = point ? breakpointLook(point, line, result, t) : null;
+  const title = look ? look.title : `${t("bp.set")} · ${t("bp.menuHint")}`;
   return (
     <Popover open={editing} onOpenChange={setEditing}>
       <PopoverAnchor asChild>
@@ -67,12 +94,15 @@ export function BreakpointDot({path, line}: {path: string; line: number}) {
             <span className="block size-0 border-y-[5px] border-l-[7px] border-y-transparent border-l-warning" />
           ) : (
             <span
+              data-breakpoint-kind={look?.kind}
               className={cn(
                 "block size-2.5 rounded-full transition-opacity duration-100",
-                point
-                  ? unverified ? "border-[1.5px] border-danger/80 bg-transparent" : "bg-danger"
-                  : "bg-danger/50 opacity-0 group-hover/row:opacity-40 group-hover/bp:opacity-90",
-                point?.condition && !unverified && "ring-2 ring-danger/30",
+                !look ? "bg-danger/50 opacity-0 group-hover/row:opacity-40 group-hover/bp:opacity-90"
+                  // Waiting for the story: kept, not yet placed.
+                  : look.kind === "pending" ? "border-[1.5px] border-dashed border-danger/80 bg-danger/20"
+                  : look.kind === "unverified" ? "border-[1.5px] border-danger/80 bg-transparent"
+                  : "bg-danger",
+                look?.kind === "condition" && "ring-2 ring-danger/30",
               )}
             />
           )}

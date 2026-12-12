@@ -22,13 +22,15 @@ export interface PlayRequest {
   mode: PlayMode;
   at?: string;
   route?: string;
+  /** `--debug <file>`: the author's breakpoints and watches, applied before the first line (lib/debug/start.ts). */
+  debug?: readonly string[];
 }
 
 /** The command line of a Play: the real game kept open, or the live Preview. */
 export function playArgs(root: string, request: PlayRequest): string[] {
   if (request.mode === "live")
     return ["dev", root, ...(request.route ? ["--route", request.route] : request.at ? ["--at", request.at] : [])];
-  return ["run", root, "--dev", "--keep-open", ...(request.at ? ["--at", request.at] : []), "--json"];
+  return ["run", root, "--dev", "--keep-open", ...(request.at ? ["--at", request.at] : []), ...(request.debug ?? []), "--json"];
 }
 
 /** Reloads the open game at `at` (its title without one); never starts a Player. */

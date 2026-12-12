@@ -8,8 +8,10 @@ import path from "node:path";
 // <project>/.prismatix/play-session.json with the session's secret. The
 // Studio's page asks through here: play.debug sends one debugger request
 // (op `debug`, Engine/Session/StoryDebugger.h) and answers the Player's
-// {response, events} — events (a stop, the end) come only in the reply to
-// the next request, so the page asks `state` while the story runs.
+// {response, events}; play.debugEvents keeps one `debugEvents` waiting, which
+// the Player answers as soon as the story stops or ends (a Player older than
+// that op has events only in the reply to the next request: the page then
+// asks `state` while the story runs).
 //
 // One connection per project, opened on the first request and kept while the
 // record names the same Player; a new Play (another port or secret) opens a
@@ -182,6 +184,34 @@ export const methods = {
       status: "ok" as const,
       response: reply.result.response ?? null,
       events: Array.isArray(reply.result.events) ? reply.result.events : [],
+    };
+  },
+
+  /**
+   * Waits for the game's next debugger events (DevSession op `debugEvents`,
+   * engine 73d0f237): answered as soon as the story stops or ends, else
+   * after `timeoutMs` (default 25 s, at most 60 s) with none. {status: "ok",
+   * events, timedOut?, replaced?}; "no-game" when no game of this project is
+   * open; "failed" with the Player's code (PXPLAYER5042 from a Player that
+   * predates the op).
+   */
+  "play.debugEvents": async (params: {projectRoot?: unknown; timeoutMs?: unknown}) => {
+    const root = requireAbsolute(params.projectRoot, "projectRoot");
+    const timeoutMs = typeof params.timeoutMs === "number" && Number.isInteger(params.timeoutMs)
+      ? Math.min(60_000, Math.max(1000, params.timeoutMs)) : 25_000;
+    const connection = await connectionFor(root);
+    if (!connection) return {status: "no-game" as const};
+    // The Player answers by the deadline; a little more for the way back.
+    const reply = await connection.request("debugEvents", {timeoutMs}, timeoutMs + 5000);
+    if (!reply.ok) {
+      if (reply.error.code === lost) return {status: "no-game" as const};
+      return {status: "failed" as const, code: reply.error.code, message: reply.error.message};
+    }
+    return {
+      status: "ok" as const,
+      events: Array.isArray(reply.result.events) ? reply.result.events : [],
+      ...(reply.result.timedOut === true ? {timedOut: true} : {}),
+      ...(reply.result.replaced === true ? {replaced: true} : {}),
     };
   },
 };

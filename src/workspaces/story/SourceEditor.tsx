@@ -24,7 +24,8 @@ import {setSourceSearch} from "./find-state";
 import {setSourceSelectionLines} from "./source-selection";
 import {breakpointGutter, setDebugMarks, type DotKind} from "./source-breakpoints";
 import {breakpointKey, toggleBreakpoint, useStoryDebug, type DebugState} from "@/lib/debug/store";
-import {ConditionEditor, storyRel} from "@/components/debug/breakpoints";
+import {breakpointLook, ConditionEditor, storyRel, type DebugKey} from "@/components/debug/breakpoints";
+import {debug as debugMessages} from "@/lib/i18n/messages/debug";
 import {Popover, PopoverAnchor, PopoverContent} from "@/components/ui/popover";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
 import {autocompletion, type CompletionContext, type CompletionResult} from "@codemirror/autocomplete";
@@ -317,11 +318,11 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
   useEffect(() => {
     const file = storyRel(path);
     const marksOf = (state: DebugState) => {
-      const breakpoints = new Map<number, DotKind>();
+      const breakpoints = new Map<number, {kind: DotKind; title: string}>();
+      const t: Translate<DebugKey> = (key, values) => translate(debugMessages, key, values);
       for (const point of state.breakpoints) {
         if (point.file !== file) continue;
-        const result = state.verified[breakpointKey(file, point.line)];
-        breakpoints.set(point.line, result && !result.verified ? "unverified" : point.condition ? "condition" : "set");
+        breakpoints.set(point.line, breakpointLook(point, point.line, state.verified[breakpointKey(file, point.line)], t));
       }
       const frame = state.stopped?.event.frames[0];
       return {breakpoints, stopped: frame && frame.file === file ? frame.line : null};

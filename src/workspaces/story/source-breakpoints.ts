@@ -6,11 +6,11 @@ import {Decoration, EditorView, GutterMarker, gutter, type DecorationSet} from "
 // the line numbers, and the line the story is paused at. A click sets or
 // removes one; a right-click asks for its condition.
 
-export type DotKind = "set" | "condition" | "unverified";
+export type DotKind = "set" | "condition" | "pending" | "unverified";
 
 export interface DebugMarks {
-  /** By 1-based line. */
-  breakpoints: ReadonlyMap<number, DotKind>;
+  /** By 1-based line: how it shows, and what hovering it says (why it waits or cannot stop). */
+  breakpoints: ReadonlyMap<number, DotKind | {kind: DotKind; title: string}>;
   /** The line the story is paused at in this file, if it is. */
   stopped: number | null;
 }
@@ -29,19 +29,22 @@ const marksField = StateField.define<DebugMarks>({
 
 class Dot extends GutterMarker {
   readonly kind: DotKind | "none" | "stopped";
+  readonly title: string;
 
-  constructor(kind: DotKind | "none" | "stopped") {
+  constructor(kind: DotKind | "none" | "stopped", title = "") {
     super();
     this.kind = kind;
+    this.title = title;
   }
 
   eq(other: GutterMarker): boolean {
-    return other instanceof Dot && other.kind === this.kind;
+    return other instanceof Dot && other.kind === this.kind && other.title === this.title;
   }
 
   toDOM(): Node {
     const dot = document.createElement("span");
     dot.className = `cm-px-dot cm-px-dot-${this.kind}`;
+    if (this.title) dot.title = this.title;
     return dot;
   }
 }
@@ -50,6 +53,7 @@ const dots = {
   none: new Dot("none"),
   set: new Dot("set"),
   condition: new Dot("condition"),
+  pending: new Dot("pending"),
   unverified: new Dot("unverified"),
   stopped: new Dot("stopped"),
 };
@@ -70,6 +74,7 @@ const theme = EditorView.baseTheme({
   ".cm-px-dot-set": {background: "var(--color-danger, #e5484d)"},
   ".cm-px-dot-condition": {background: "var(--color-danger, #e5484d)", boxShadow: "0 0 0 2px color-mix(in oklab, var(--color-danger, #e5484d) 35%, transparent)"},
   ".cm-px-dot-unverified": {border: "1.5px solid var(--color-danger, #e5484d)", background: "transparent"},
+  ".cm-px-dot-pending": {border: "1.5px dashed var(--color-danger, #e5484d)", background: "color-mix(in oklab, var(--color-danger, #e5484d) 20%, transparent)"},
   ".cm-px-dot-stopped": {width: "0", height: "0", borderRadius: "0", borderTop: "5px solid transparent", borderBottom: "5px solid transparent",
     borderLeft: "7px solid var(--color-warning, #f5a524)"},
   ".cm-px-stopped": {background: "color-mix(in oklab, var(--color-warning, #f5a524) 14%, transparent)"},
@@ -87,7 +92,8 @@ export function breakpointGutter(handlers: {toggle(line: number): void; conditio
         const number = view.state.doc.lineAt(line.from).number;
         const marks = view.state.field(marksField);
         if (marks.stopped === number) return dots.stopped;
-        return dots[marks.breakpoints.get(number) ?? "none"];
+        const mark = marks.breakpoints.get(number);
+        return mark === undefined ? dots.none : typeof mark === "string" ? dots[mark] : new Dot(mark.kind, mark.title);
       },
       lineMarkerChange: (update) => update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(setDebugMarks))),
       initialSpacer: () => dots.none,

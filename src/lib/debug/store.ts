@@ -13,9 +13,12 @@ import {
 //   play.debug (bridge/methods-debug.ts; debug/game-channel.ts);
 // - "preview": the engine playing inside the Studio (Play → 即時預覽, the WASM
 //   Preview's `debug` control; debug/preview-channel.ts).
-// The engine forgets breakpoints when the game reloads or the Preview applies
-// a build: a channel asks for `setup()` again then. With no breakpoint and no
-// watch the Studio sends nothing at all. No React here.
+// Breakpoints belong to the engine's debugger, not to one story (engine
+// 768d773c): sent before the story is loaded they wait (`pending`) and the
+// engine binds every one again after each apply and reload, telling the
+// Studio in a `breakpoints` event. The game gets them before its first line
+// (`run --dev --debug`, debug/start.ts). With no breakpoint and no watch the
+// Studio sends nothing at all. No React here.
 
 export type DebugChannel = "game" | "preview";
 
@@ -65,7 +68,7 @@ export interface DebugState {
   root: string | null;
   breakpoints: Breakpoint[];
   watches: string[];
-  /** What the engine made of each breakpoint (by `file:line` as asked): where it stops, or why it cannot. */
+  /** What the engine made of each breakpoint (by `file:line` as asked): where it stops, waits for the story (`pending`), or why it cannot. */
   verified: Record<string, StoryDebugBreakpointResult>;
   /** Channels that can be debugged now (a game open, a Preview playing). */
   channels: Partial<Record<DebugChannel, DebugSend>>;
@@ -173,7 +176,9 @@ export function detachChannel(channel: DebugChannel) {
     const channels = {...state.channels};
     delete channels[channel];
     const stopped = state.stopped?.channel === channel ? null : state.stopped;
-    return {channels, stopped, variables: stopped ? state.variables : null, running: state.running === channel ? null : state.running};
+    // What a game that has closed made of the breakpoints says nothing any more.
+    const verified = Object.keys(channels).length === 0 ? {} : state.verified;
+    return {channels, stopped, verified, variables: stopped ? state.variables : null, running: state.running === channel ? null : state.running};
   });
 }
 
@@ -220,7 +225,7 @@ export function resendBreakpoints(channel: DebugChannel): Promise<unknown[] | nu
   return send(channel, {command: "setBreakpoints", breakpoints: breakpointRequests(useStoryDebug.getState().breakpoints)});
 }
 
-/** Whether some breakpoint was refused for want of a loaded story (asked too early). */
+/** Whether some breakpoint is not placed yet (a Player older than pending breakpoints refused it, asked too early). */
 export function breakpointsPending(state: DebugState = useStoryDebug.getState()): boolean {
   return state.breakpoints.some((point) => {
     const result = state.verified[breakpointKey(point.file, point.line)];
@@ -239,6 +244,30 @@ async function broadcast(request: StoryDebugRequest) {
   await Promise.all(channels.map((channel) => send(channel, request)));
 }
 
+/**
+ * What the engine made of the breakpoints (a setBreakpoints answer, a
+ * `breakpoints` event after it bound them again, a `state`), by the line the
+ * Studio asked for: each result names its file and the line asked
+ * (`requestedLine` when it stops elsewhere); one without a file goes by its
+ * place in the list, the order asked.
+ */
+export function bindingsOf(results: readonly StoryDebugBreakpointResult[], breakpoints: readonly Breakpoint[]): Record<string, StoryDebugBreakpointResult> {
+  const verified: Record<string, StoryDebugBreakpointResult> = {};
+  const asked = new Set(breakpoints.map((point) => breakpointKey(point.file, point.line)));
+  results.forEach((result, at) => {
+    const line = result.requestedLine ?? result.line;
+    const named = typeof result.file === "string" && typeof line === "number" ? breakpointKey(result.file, line) : null;
+    const key = named && asked.has(named) ? named : breakpoints[at] ? breakpointKey(breakpoints[at]!.file, breakpoints[at]!.line) : null;
+    if (key) verified[key] = result;
+  });
+  return verified;
+}
+
+function bind(results: unknown) {
+  if (!Array.isArray(results)) return;
+  useStoryDebug.setState((state) => ({verified: bindingsOf(results as StoryDebugBreakpointResult[], state.breakpoints)}));
+}
+
 /** Answers and events from a channel: a stop shows where, an end clears it, a refusal is kept for the author. */
 export function receive(channel: DebugChannel, messages: readonly unknown[]) {
   for (const raw of messages) {
@@ -246,30 +275,24 @@ export function receive(channel: DebugChannel, messages: readonly unknown[]) {
     if (!message) continue;
     if ("event" in message && !("ok" in message)) {
       if (message.event === "stopped") stop(channel, message);
+      // Bound again (the story loaded, an apply, a reload): where each one stops now.
+      else if (message.event === "breakpoints") bind(message.breakpoints);
       else if (useStoryDebug.getState().stopped?.channel === channel || useStoryDebug.getState().running === channel) {
         useStoryDebug.setState({stopped: null, variables: null, running: null});
       }
       continue;
     }
     if (!message.ok) {
-      // Asking whether it stopped while the story is not running is not the author's problem.
-      if (message.command === "state" || (message.error.code === "PXDEBUG1102" && message.command !== "setVariable")) continue;
+      // Asking whether it stopped while the story is not running (or not loaded yet) is not the author's problem.
+      const notRunning = message.error.code === "PXDEBUG1102" || message.error.code === "PXDEBUG1103";
+      if (message.command === "state" || (notRunning && message.command !== "setVariable" && message.command !== "pause")) continue;
       useStoryDebug.setState({error: message.error});
       continue;
     }
     switch (message.command) {
-      case "setBreakpoints": {
-        const results = Array.isArray(message.breakpoints) ? message.breakpoints as StoryDebugBreakpointResult[] : [];
-        const {breakpoints} = useStoryDebug.getState();
-        const verified: Record<string, StoryDebugBreakpointResult> = {};
-        // Answered in the order asked.
-        results.forEach((result, at) => {
-          const asked = breakpoints[at];
-          if (asked) verified[breakpointKey(asked.file, asked.line)] = result;
-        });
-        useStoryDebug.setState({verified});
+      case "setBreakpoints":
+        bind(message.breakpoints);
         break;
-      }
       case "variables":
         if (Array.isArray(message.variables)) useStoryDebug.setState({variables: message.variables as StoryDebugVariable[]});
         break;

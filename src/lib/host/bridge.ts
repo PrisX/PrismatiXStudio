@@ -608,6 +608,10 @@ export const debugBridge = {
   send: (projectRoot: string, request: object) =>
     call<{status: "ok"; response: unknown; events: unknown[]} | {status: "no-game"} | {status: "failed"; code: string; message: string}>(
       "play.debug", {projectRoot, request}),
+  /** Waits up to `timeoutMs` for the game's next debugger events (the Player answers as soon as the story stops). */
+  events: (projectRoot: string, timeoutMs = 25_000) =>
+    call<{status: "ok"; events: unknown[]; timedOut?: boolean; replaced?: boolean} | {status: "no-game"} | {status: "failed"; code: string; message: string}>(
+      "play.debugEvents", {projectRoot, timeoutMs}),
 };
 
 /** What story.extractCommand answers: the SDK's proposal, or why not ("refused", with what to select). */

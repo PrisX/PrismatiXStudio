@@ -200,3 +200,85 @@ test("the Preview's debug events carry the debugger's answers and events", () =>
     {type: "runtimeFocus", line: 3},
   ]), [{ok: true, command: "pause", running: false}, {event: "ended"}]);
 });
+
+test("pending breakpoints show as waiting, bind when the engine says so, and an unbindable one says why", () => {
+  reset("C:/games/bind");
+  toggleBreakpoint("Story/main.pxstory", 3);
+  toggleBreakpoint("Story/main.pxstory", 9);
+  toggleBreakpoint("Story/side.pxstory", 2);
+  // Before the story loads (engine 768d773c): every one kept, pending.
+  receive("game", [{ok: true, command: "setBreakpoints", breakpoints: [
+    {id: 1, verified: false, pending: true, file: "Story/main.pxstory", line: 3, message: "Waits for the story to load"},
+    {id: 2, verified: false, pending: true, file: "Story/main.pxstory", line: 9, message: "Waits for the story to load"},
+    {id: 3, verified: false, pending: true, file: "Story/side.pxstory", line: 2, message: "Waits for the story to load"},
+  ]}]);
+  assert.equal(useStoryDebug.getState().verified[breakpointKey("Story/main.pxstory", 3)]?.pending, true);
+  // Bound when the story loaded: the event lists them all by id, in any order; one moved to the next line that runs.
+  receive("game", [{event: "breakpoints", breakpoints: [
+    {id: 3, verified: false, file: "Story/side.pxstory", requestedLine: 2, message: "This file has no line the running story uses"},
+    {id: 2, verified: true, file: "Story/main.pxstory", line: 10, requestedLine: 9},
+    {id: 1, verified: true, file: "Story/main.pxstory", line: 3},
+  ]}]);
+  const verified = useStoryDebug.getState().verified;
+  assert.equal(verified[breakpointKey("Story/main.pxstory", 3)]?.verified, true);
+  assert.equal(verified[breakpointKey("Story/main.pxstory", 9)]?.line, 10);
+  assert.equal(verified[breakpointKey("Story/side.pxstory", 2)]?.verified, false);
+  // A breakpoints event while paused does not end the pause.
+  useStoryDebug.setState({stopped: {channel: "game", event: {event: "stopped", reason: "breakpoint", frames: [], hiddenFrames: 0, watches: []}}});
+  receive("game", [{event: "breakpoints", breakpoints: []}]);
+  assert.ok(useStoryDebug.getState().stopped);
+  useStoryDebug.setState({stopped: null});
+  // Asking before the story loaded is not the author's problem; pausing then is.
+  receive("game", [{ok: false, command: "variables", error: {code: "PXDEBUG1103", message: "no story", fix: ""}}]);
+  assert.equal(useStoryDebug.getState().error, null);
+  receive("game", [{ok: false, command: "pause", error: {code: "PXDEBUG1103", message: "no story", fix: ""}}]);
+  assert.equal(useStoryDebug.getState().error?.code, "PXDEBUG1103");
+});
+
+test("play.debugEvents keeps one wait in the Player and says when the Player has no such op", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "studio-debug-events-"));
+  const token = "e".repeat(43);
+  const seen: Record<string, unknown>[] = [];
+  const sockets = new Set<Socket>();
+  let knowsOp = true;
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    let buffer = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+        const message = JSON.parse(buffer.slice(0, at)) as Record<string, unknown>;
+        buffer = buffer.slice(at + 1);
+        seen.push(message);
+        if (!knowsOp) {
+          socket.write(`${JSON.stringify({id: message.id, ok: false, error: {code: "PXPLAYER5042", message: "unknown op debugEvents"}})}\n`);
+          continue;
+        }
+        // The story stops a moment later: the waiting request is answered then.
+        setTimeout(() => socket.write(`${JSON.stringify({id: message.id, ok: true, result: {events: [{event: "stopped", reason: "breakpoint", frames: [], hiddenFrames: 0}]}})}\n`), 50);
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as {port: number}).port;
+  try {
+    assert.deepEqual(await methods["play.debugEvents"]({projectRoot: root, timeoutMs: 2000}), {status: "no-game"});
+    await mkdir(path.join(root, ".prismatix"), {recursive: true});
+    await writeFile(path.join(root, ".prismatix", "play-session.json"), JSON.stringify({
+      format: "PrismatiXPlaySession", schemaRevision: 1, ownerPid: process.pid, playerPid: process.pid, port, token, keepOpen: true, output: root,
+    }));
+    const answer = await methods["play.debugEvents"]({projectRoot: root, timeoutMs: 99_999});
+    assert.equal(answer.status, "ok");
+    assert.deepEqual((answer as {events: unknown[]}).events.length, 1);
+    // At most a minute, as the Player takes it.
+    assert.deepEqual(seen.map((message) => [message.op, message.timeoutMs, message.token === token]), [["debugEvents", 60_000, true]]);
+    knowsOp = false;
+    assert.deepEqual(await methods["play.debugEvents"]({projectRoot: root}), {status: "failed", code: "PXPLAYER5042", message: "unknown op debugEvents"});
+  } finally {
+    await closeDebugConnections();
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(root, {recursive: true, force: true});
+  }
+});

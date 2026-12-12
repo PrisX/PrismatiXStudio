@@ -15,6 +15,7 @@ import {play as playMessages} from "@/lib/i18n/messages/play";
 import {useNav} from "@/lib/nav";
 import {displayDiagnostic} from "@/lib/project/diagnostic-display";
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
+import {debugStartArgs} from "@/lib/debug/start";
 
 // Playing the game from anywhere in the Studio. Two kinds:
 // - "game": the real Player (`prismatix run`), exactly what players get: every
@@ -230,7 +231,8 @@ async function startPlay(options: {at?: string; route?: string; mode?: PlayMode;
     // The open game cannot take this change: start a new one.
     await stopRun();
   }
-  const args = playArgs(root, request);
+  // The author's breakpoints go with a new game, so one on its first line stops it (none when nothing is set).
+  const args = playArgs(root, {...request, ...(mode === "game" ? {debug: await debugStartArgs(root)} : {})});
   raiseOnStart = mode === "game" && !options.background;
   playerPid = null;
   set((state) => ({

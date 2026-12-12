@@ -10,6 +10,10 @@ import {canReload, mustAwaitBuild, outputLocked, playArgs, playerProcess, player
 test("the real game starts kept open, at the cursor when there is one", () => {
   assert.deepEqual(playArgs("P", {mode: "game"}), ["run", "P", "--dev", "--keep-open", "--json"]);
   assert.deepEqual(playArgs("P", {mode: "game", at: "main:4"}), ["run", "P", "--dev", "--keep-open", "--at", "main:4", "--json"]);
+  // The author's breakpoints and watches go with a new game (lib/debug/start.ts); the live Preview has its own way.
+  assert.deepEqual(playArgs("P", {mode: "game", debug: ["--debug", "P/.prismatix/studio-debug.json"]}),
+    ["run", "P", "--dev", "--keep-open", "--debug", "P/.prismatix/studio-debug.json", "--json"]);
+  assert.deepEqual(playArgs("P", {mode: "live", debug: ["--debug", "x"]}), ["dev", "P"]);
   // The live Preview is unchanged: a route wins over a position.
   assert.deepEqual(playArgs("P", {mode: "live", at: "main:4"}), ["dev", "P", "--at", "main:4"]);
   assert.deepEqual(playArgs("P", {mode: "live", route: "save", at: "main:4"}), ["dev", "P", "--route", "save"]);
