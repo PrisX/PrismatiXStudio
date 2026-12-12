@@ -237,6 +237,26 @@ no engine checkout and no package that has not been published yet; Vite and the
 Node test runner load it as plain ES modules. `--check` fails when a copy is
 stale, and `tests/story/sdk-version.test.ts` runs it whenever a built engine
 checkout is around. Never edit `src/lib/story/sdk/`; change the SDK and sync.
+The sync also writes `story-labels.js`: the words the SDK's schema gives
+commands, arguments and values (`labels`, only Traditional Chinese so far),
+which `commandLabel`, `paramLabel` and `valueLabel` fall back to where the
+Story table (`messages/story.ts`) has no word of its own; the table's
+per-command keys (`p.tone.amount`, `v.particles.layer.back`) come first.
+
+## The Story stage
+
+The stage at the selected line (`StagePreview` in `workspaces/story/Inspector.tsx`)
+is the engine's frame when its Preview is built, else the Studio's sketch:
+`simulateStage` (`lib/story/stage.ts`) replays the Story to that line,
+including automatic direction (whom the focus is on, the parts `[direction]`
+turned off over the project's `player.direction`) and the stage dressing, which
+`components/stage/dressing.tsx` draws as the Player does (`StageDressing.cpp`:
+the tone's multiply and added light, the same mask cover per point, bars, the
+curtain, captions by the same margins, a still particle field). Gestures on it
+(`workspaces/story/stage-drag.tsx`) are edits of the Story text made by
+`lib/story/stage-edit.ts`, each one undo step and refused, with the line to
+open, when it would change who says a line, its branch or block, a timed
+choice, or a value the Story computes.
 
 Validation, Play and builds use the project's own SDK (through the bridge), which
 may be another version than the bundled syntax. Project → About shows the

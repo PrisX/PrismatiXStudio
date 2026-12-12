@@ -46,7 +46,7 @@ function RestrictedSurface({placeholder, className}: {placeholder?: ReactNode; c
   );
 }
 
-function EngineSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true}: {
+function EngineSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true, badgeSide = "left"}: {
   target: ViewTarget;
   /** Shown under the engine's picture until it draws, and instead of it when it cannot. */
   placeholder?: ReactNode;
@@ -58,6 +58,8 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   onView?: (view: EngineView | null) => void;
   onEvents?: (events: PreviewEvent[]) => void;
   badge?: boolean;
+  /** Where the badge sits: the Story stage keeps the top left for a place card. */
+  badgeSide?: "left" | "right";
 }) {
   const root = useProject((state) => state.root);
   const resolution = useProject((state) => state.manifest?.resolution);
@@ -156,12 +158,12 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
           void viewRef.current?.pointer(event.clientX - rect.left, event.clientY - rect.top);
         } : undefined}
       />
-      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
+      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
     </div>
   );
 }
 
-function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean}) {
+function StatusBadge({status, drawn, busy, buildProblems, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; side?: "left" | "right"}) {
   const t = useT(preview);
   let label: string;
   let detail: string;
@@ -193,7 +195,8 @@ function StatusBadge({status, drawn, busy, buildProblems}: {status: ViewStatus; 
         <span
           data-preview-status={status.kind}
           className={cn(
-            "absolute top-1.5 left-1.5 inline-flex h-[1.125rem] max-w-[calc(100%-0.75rem)] items-center gap-1 rounded-full border px-1.5 text-xs font-medium whitespace-nowrap backdrop-blur-sm",
+            "absolute top-1.5 z-10 inline-flex h-[1.125rem] max-w-[calc(100%-0.75rem)] items-center gap-1 rounded-full border px-1.5 text-xs font-medium whitespace-nowrap backdrop-blur-sm",
+            side === "left" ? "left-1.5" : "right-1.5",
             tone === "engine" && "border-white/15 bg-black/55 text-white/80",
             tone === "sketch" && "border-white/10 bg-black/45 text-white/55",
             tone === "warning" && "border-warning/30 bg-black/60 text-warning",

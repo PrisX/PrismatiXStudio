@@ -43,7 +43,7 @@ import {InlineSection} from "./InlineTools";
 import {CallFields, LabelParamsEditor} from "./SubroutineFields";
 import {CollectionDefault, ForFields} from "./CollectionFields";
 import {TransitionField} from "./staging-ui";
-import {StageDragLayer} from "./stage-drag";
+import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
 import {SaveMacroDialog, selectedCommandRows} from "./SaveMacroDialog";
 import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
@@ -164,7 +164,10 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
   const blocks = doc && doc.path === path ? doc.model.blocks : noBlocks;
   const index = Math.max(0, Math.min(focus, blocks.length - 1));
   const line = (doc && doc.path === path ? doc.starts[index] ?? 0 : 0) + 1;
-  const state = useMemo(() => simulateStage(blocks, index), [blocks, index]);
+  const simulated = useMemo(() => simulateStage(blocks, index), [blocks, index]);
+  // A shot being framed on the stage (stage-drag.tsx) shows before it is written.
+  const framing = useStageTools((tools) => tools.camera);
+  const state = useMemo(() => (framing ? {...simulated, camera: framing} : simulated), [simulated, framing]);
   // Nothing drawable at this line (no background, layer, character or text):
   // say so in the frame instead of showing a bare black box.
   const empty = !(state.background && resolve("bg", state.background.asset)) &&
@@ -229,7 +232,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
     return (
       <div data-tour="story-stage" className="bg-background">
         <div className="relative">
-          <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full" />
+          <PreviewSurface target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full" />
           <StageDragLayer state={state} index={index} />
           {pick}
         </div>
@@ -244,10 +247,11 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
     <div data-tour="story-stage" className="shrink-0 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-foreground">{t("inspector.stage")}</span>
-        <span className="min-w-0 truncate text-sm text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+        <StageTools state={state} index={index} />
       </div>
       <div className="relative">
-        <PreviewSurface target={target} placeholder={sketch} className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+        <PreviewSurface target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full rounded-md ring-1 ring-white/10" />
         <StageDragLayer state={state} index={index} />
         {pick}
       </div>

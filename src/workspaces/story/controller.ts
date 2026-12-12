@@ -42,6 +42,7 @@ import {formatStory, noteStoryEdited} from "@/lib/story/format";
 import {takeRevealOnOpen} from "@/lib/story/reveal-on-open";
 import {noteCut, notePaste, noteRowsEdit} from "@/lib/story/identity-moves";
 import {formulaValue} from "@/lib/story/value";
+import type {StageEdit} from "@/lib/story/stage-edit";
 import {labelHead} from "@/lib/story/scope";
 import {formatOpenStory} from "./SourceEditor";
 
@@ -2456,3 +2457,19 @@ export function canAddLabelFor(row: number): boolean {
 
 export {choiceRange, placeRow};
 
+// The stage ----------------------------------------------------------------------------------
+
+/**
+ * Writes a gesture on the stage (lib/story/stage-edit.ts) as one undo step
+ * and keeps the line the author was on selected (or the new line, when it
+ * comes after it, so the stage shows it); `group` merges a gesture repeated on the
+ * same line (framing the camera) into that step. Returns the edit's line, or
+ * null when nothing was written.
+ */
+export function applyStageEdit(edit: StageEdit, group?: string): number | null {
+  if (!edit.ok || !doc) return null;
+  flushEdits();
+  if (!writeText(edit.text, group ?? `stage:${Date.now()}`)) return null;
+  select(edit.row, {align: "auto"});
+  return edit.line;
+}
