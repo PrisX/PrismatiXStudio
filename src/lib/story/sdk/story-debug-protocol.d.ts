@@ -91,6 +91,8 @@ export interface StoryDebugBreakpointResult {
     readonly requestedLine?: number;
     readonly sourceId?: string;
     readonly condition?: string;
+    /** Kept until the story is loaded; bound then (a "breakpoints" event tells). */
+    readonly pending?: boolean;
     /** Why it is not verified. */
     readonly message?: string;
 }
@@ -104,7 +106,12 @@ export interface StoryDebugStoppedEvent {
     /** Command lines inside this line that stepIn shows without running anything. */
     readonly hiddenFrames: number;
 }
-export type StoryDebugEvent = StoryDebugStoppedEvent | {
+/** The breakpoints were bound again (the story loaded, an apply or a reload) and that changed them. */
+export interface StoryDebugBreakpointsEvent {
+    readonly event: "breakpoints";
+    readonly breakpoints: readonly StoryDebugBreakpointResult[];
+}
+export type StoryDebugEvent = StoryDebugStoppedEvent | StoryDebugBreakpointsEvent | {
     readonly event: "ended";
 };
 export interface StoryDebugError {

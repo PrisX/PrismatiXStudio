@@ -9,7 +9,13 @@
 // Carried by the WASM Preview (px_preview_control {"command": "debug",
 // "request": ...}, answered by a "debug" event {"scope": "story", ...}), the
 // native Preview Host (request {"type": "storyDebug", "request": ...}) and the
-// development Player of `prismatix run --dev` (DevSession op "debug").
+// development Player of `prismatix run --dev` (DevSession op "debug"; its op
+// "debugEvents" waits for the next events, so an editor need not poll).
+//
+// Breakpoints belong to the engine's debugger, not to one program: sent
+// before the story is loaded they are kept (`pending`), and after each apply
+// or reload the engine binds them again; a "breakpoints" event says when
+// that changed what they are bound to.
 // Browser-safe: no Node.js imports.
 import { parseStoryValueExpression } from "./story-expression.js";
 /** The protocol revision this SDK speaks; the engine refuses another (PXDEBUG1003). */
@@ -48,6 +54,7 @@ function isVariable(value) {
 function isBreakpointResult(value) {
     return isObject(value) && isWhole(value.id) && typeof value.verified === "boolean" &&
         (value.verified || typeof value.message === "string") &&
+        (value.pending === undefined || value.pending === true) &&
         (value.line === undefined || isWhole(value.line)) && (value.file === undefined || typeof value.file === "string");
 }
 /**
@@ -60,6 +67,9 @@ export function parseStoryDebugMessage(value) {
         return undefined;
     if (value.event === "ended")
         return { event: "ended" };
+    if (value.event === "breakpoints")
+        return Array.isArray(value.breakpoints) && value.breakpoints.every(isBreakpointResult)
+            ? value : undefined;
     if (value.event === "stopped") {
         const reason = value.reason;
         return (reason === "breakpoint" || reason === "step" || reason === "pause") && Array.isArray(value.frames) &&
