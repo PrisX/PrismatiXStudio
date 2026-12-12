@@ -40,7 +40,7 @@ test("Enter in a New project field: the field commits first, then the form submi
   const {submitAfterCommit} = await import("../../src/lib/project/create-flow.ts");
   // A field that commits on blur into state, and a form whose submit reads the state then in place.
   let location = "C:/Users/me/Documents/PrismatiX";
-  const typed = "H:/prismatix-wt/tmp/round3-fix/projects";
+  const typed = "D:/Games/PrismatiX/projects";
   const order: string[] = [];
   let submittedWith: string | null = null;
   const field = {blur: () => {

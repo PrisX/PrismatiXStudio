@@ -26,7 +26,6 @@ import {spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {existsSync, lstatSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync} from "node:fs";
 import {cp, mkdir, mkdtemp, readFile, rename, rm, writeFile} from "node:fs/promises";
-import {tmpdir} from "node:os";
 import path from "node:path";
 import {after, describe, test} from "node:test";
 import {cliRecords} from "../../bridge/ndjson.ts";
@@ -39,6 +38,7 @@ import {listScreens, studioPathFor} from "../../src/lib/screens/files.ts";
 import {styleIds} from "../../src/lib/library/styles.ts";
 import {generateTsx} from "../../src/lib/screens/generate.ts";
 import type {ProjectManifest} from "../../src/lib/project/types.ts";
+import {scratchFolder} from "../support/scratch.ts";
 
 const engineRoot = process.env.PRISMATIX_ENGINE_ROOT;
 const cli = engineRoot ? path.join(engineRoot, "packages", "cli", "dist", "src", "cli.js") : "";
@@ -46,8 +46,8 @@ const skip = !engineRoot ? "PRISMATIX_ENGINE_ROOT is not set (point it at a buil
   : !existsSync(cli) ? `${cli} is missing: build the engine first` : false;
 
 const libraryAssets = path.resolve(import.meta.dirname, "../../src/lib/library/assets");
-/** Large folders go under H:/prismatix-wt/tmp when that exists (the work drive), else the system temp folder. */
-const scratch = existsSync("H:/prismatix-wt/tmp") ? "H:/prismatix-wt/tmp" : tmpdir();
+/** Large folders go under PRISMATIX_TEST_SCRATCH when it is set, else the system temp folder. */
+const scratch = scratchFolder();
 
 function run(args: string[], cwd: string): {code: number | null; stdout: string; stderr: string} {
   const result = spawnSync(process.execPath, [cli, ...args], {

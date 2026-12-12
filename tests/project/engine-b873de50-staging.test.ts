@@ -16,7 +16,7 @@ import {hintLine, missingMacroValue, stagingFix} from "../../src/lib/project/dia
 
 interface Record {code: string; message: string; hint?: string; severity?: string}
 
-/** As the engine reports them (H:/prismatix-wt/engine-tests-ci, dab90aef): a corrected line keeps the rest of the line. */
+/** As the engine reports them (engine dab90aef): a corrected line keeps the rest of the line. */
 const records: Record[] = [
   {code: "PXSTORY1128", message: "Unknown character position: centre", hint: "[show kei center z=2]"},
   {code: "PXSTORY1285", message: "Unknown transition false", hint: "[bg street duration=1s transition=none x=5]"},

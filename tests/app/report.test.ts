@@ -25,15 +25,15 @@ test("the Windows home folder is hidden in every spelling, case ignored", () => 
 });
 
 test("Windows short names, URL-encoded paths and bridge tokens are hidden too", () => {
-  const home = "C:/Users/owenliu";
-  assert.equal(redactHome(String.raw`C:\Users\OWENLI~1\AppData\Local\Temp\x`, home), String.raw`~\AppData\Local\Temp\x`);
-  assert.equal(redactHome("path=C%3A%2FUsers%2Fowenliu%2FGame%2Fa.png", home), "path=~%2FGame%2Fa.png");
-  assert.equal(redactHome("C%3A%5CUsers%5Cowenliu%5Cx", home), "~%5Cx");
+  const home = "C:/Users/annsmith";
+  assert.equal(redactHome(String.raw`C:\Users\ANNSMI~1\AppData\Local\Temp\x`, home), String.raw`~\AppData\Local\Temp\x`);
+  assert.equal(redactHome("path=C%3A%2FUsers%2Fannsmith%2FGame%2Fa.png", home), "path=~%2FGame%2Fa.png");
+  assert.equal(redactHome("C%3A%5CUsers%5Cannsmith%5Cx", home), "~%5Cx");
   assert.equal(
     redactHome("GET http://127.0.0.1:4000/bridge/file?token=abc123&path=x failed; x-bridge-token: abc123", home),
     "GET http://127.0.0.1:4000/bridge/file?token=[hidden]&path=x failed; x-bridge-token: [hidden]",
   );
-  assert.equal(redactHome("Users/owenliu2 stays", home), "Users/owenliu2 stays");
+  assert.equal(redactHome("Users/annsmith2 stays", home), "Users/annsmith2 stays");
 });
 
 test("a macOS or Linux home folder is hidden, with case kept", () => {

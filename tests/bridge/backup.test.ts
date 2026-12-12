@@ -10,17 +10,17 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {existsSync} from "node:fs";
 import {appendFile, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, truncate, unlink, writeFile} from "node:fs/promises";
-import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
 import {
   backupEntries, backupFileName, backupRecords, guessNameEncoding, keyLike, markerName, planRestore, readZipEntries, restoreBackup, safeEntryPath, unsafeSegment, writeBackup,
 } from "../../bridge/backup.ts";
 import {projectIdentity} from "../../bridge/trust.ts";
+import {scratchFolder} from "../support/scratch.ts";
 import {craft, type CraftEntry} from "./zipcraft.ts";
 
-/** Large files go under H:/prismatix-wt/tmp when that exists (the work drive), else the system temp folder. */
-const scratch = existsSync("H:/prismatix-wt/tmp") ? "H:/prismatix-wt/tmp" : tmpdir();
+/** Large files go under PRISMATIX_TEST_SCRATCH when it is set, else the system temp folder. */
+const scratch = scratchFolder();
 
 async function makeProject(parent: string) {
   const root = path.join(parent, "雨停之後");

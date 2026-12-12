@@ -12,7 +12,7 @@ import {
 } from "../../src/lib/extensions/user-files.ts";
 
 const root = "C:/Games/demo";
-const rel = "Extensions/owenliu0924/live2d-cubism/live2d-cubism.pxextension";
+const rel = "Extensions/someone/live2d-cubism/live2d-cubism.pxextension";
 const accepted = "d883c00d114fdf6cef61f439feb23e02d000fdf683e092803010470b80dfaf09";
 
 /** The shape of the Live2D extension's manifest, with an allow list on Windows. */
