@@ -20,7 +20,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {IconButton} from "@/components/studio/primitives";
 import {InfoTip} from "@/components/studio/info-tip";
-import {doc, selectionRange, useEditor, writeText} from "./controller";
+import {doc, revealLine, selectionRange, useEditor, writeText} from "./controller";
 import {sourceSelectionLines} from "./source-selection";
 import {transitionLabel} from "./staging-ui";
 
@@ -179,6 +179,8 @@ export function SaveMacroDialog() {
         const indent = /^[ \t]*/u.exec(lines[range.startLine - 1] ?? "")?.[0] ?? "";
         writeText([...lines.slice(0, range.startLine - 1), `${indent}${made.call}`, ...lines.slice(range.endLine)].join(newline), `macro:${range.startLine}`);
       }
+      // The call is selected where the lines were.
+      revealLine(range.startLine);
       toast.success(t("macro.created", {name: description.trim() || normalized, count}));
       close();
     } catch (error) {

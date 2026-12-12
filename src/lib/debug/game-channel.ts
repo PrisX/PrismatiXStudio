@@ -1,16 +1,20 @@
 import {debugBridge} from "@/lib/host/bridge";
 import {usePlay} from "@/lib/play";
 import {useProject} from "@/lib/project/store";
-import {attachChannel, debugInUse, detachChannel, poll, sendSetup, useStoryDebug, type DebugSend} from "./store";
+import {attachChannel, breakpointsPending, debugInUse, detachChannel, poll, resendBreakpoints, sendSetup, useStoryDebug, type DebugSend} from "./store";
 
 // The game Play runs (`prismatix run --dev`) as a debugger channel: attached
 // once its Player is up, set up again after every reload (a reload starts a
-// new debugger in the Player), detached when it ends. The Player tells of a
+// new debugger in the Player), detached when it ends. Breakpoints sent while
+// its story is still loading come back unplaced; they are sent again for a
+// few seconds until the game places them. The Player tells of a
 // stop only in its answer to the next request, so while the story runs with a
 // breakpoint set (or a step pending) the Studio asks `state` a few times a
 // second; with nothing set it asks nothing.
 
 const pollMs = 300;
+/** How long after the game starts breakpoints it could not place yet are sent again (its story loads in this time). */
+const settleMs = 15_000;
 
 function transport(root: string): DebugSend {
   return async (request) => {
@@ -32,6 +36,7 @@ export function watchGameChannel(): () => void {
   let polling = false;
   /** The setup found no game answering yet: it is sent again until one does. */
   let setupPending = false;
+  let attachedAt = 0;
   const update = (state = usePlay.getState(), previous?: ReturnType<typeof usePlay.getState>) => {
     const root = useProject.getState().root;
     const live = !!root && state.mode === "game" && state.player && (state.status === "running" || state.status === "ready");
@@ -44,6 +49,7 @@ export function watchGameChannel(): () => void {
     const reloaded = previous !== undefined && previous.status === "starting" && state.status === "running";
     if (attachedTo !== root || reloaded || !previous?.player) {
       attachedTo = root;
+      attachedAt = Date.now();
       setupPending = true;
       void attachChannel("game", transport(root)).then((done) => {
         if (done) setupPending = false;
@@ -58,7 +64,10 @@ export function watchGameChannel(): () => void {
     polling = true;
     const asked = setupPending ? sendSetup("game").then((done) => {
       if (done) setupPending = false;
-    }) : debug.breakpoints.length > 0 || debug.running === "game" ? poll("game") : Promise.resolve();
+    })
+      // Asked before its story had loaded, the game knows no line yet: once more until it does.
+      : Date.now() - attachedAt < settleMs && breakpointsPending(debug) ? resendBreakpoints("game")
+      : debug.breakpoints.length > 0 || debug.running === "game" ? poll("game") : Promise.resolve();
     void asked.finally(() => {
       polling = false;
     });

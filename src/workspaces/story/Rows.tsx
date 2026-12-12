@@ -9,7 +9,7 @@ import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
 import {commandLabel, story} from "@/lib/i18n/messages/story";
 import type {Diagnostic} from "@/lib/project/store";
-import {categoryTone, commandSpec, labelIcon} from "@/lib/story/catalog";
+import {categoryTone, commandSpec, labelIcon, useCommandCatalogVersion} from "@/lib/story/catalog";
 import {parseFlowTarget} from "@/lib/story/analyze";
 import {formatArgs} from "@/lib/story/args";
 import type {MergeCheck} from "@/lib/story/line-options";
@@ -331,6 +331,8 @@ function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
 const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlock}) {
   const {block, index, editing} = props;
   const t = useT(story);
+  // A command of the project's own made or renamed a moment ago: the row learns it as the catalog does.
+  useCommandCatalogVersion();
   const spec = commandSpec(block.name);
   // A line the parser could not read as one command (`[endchoice] ; done`): shown as written, as a problem line.
   if (block.name === "" && editing?.target.kind !== "raw") {

@@ -106,7 +106,7 @@ export function ConditionEditor({file, line, onDone}: {file: string; line: numbe
         <Button size="sm" disabled={bad} onClick={() => {
           setBreakpointCondition(file, line, text);
           onDone();
-        }}>{t("bp.set")}</Button>
+        }}>{point ? t("bp.save") : t("bp.set")}</Button>
       </div>
     </div>
   );

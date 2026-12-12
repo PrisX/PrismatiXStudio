@@ -103,7 +103,7 @@ function DebugDock() {
       role="region"
       aria-label={t("paused")}
       data-story-debugger
-      className="glass-strong fixed right-4 bottom-10 z-40 flex w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg shadow-2xl ring-1 ring-white/10"
+      className="glass-strong fixed right-4 bottom-10 z-40 flex w-[26rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg shadow-2xl ring-1 ring-white/10"
     >
       <div className="flex h-10 shrink-0 items-center gap-1 pr-1 pl-3">
         <span className={cn("size-2 shrink-0 rounded-full", stopped ? "bg-warning" : "animate-pulse bg-success")} />
@@ -188,23 +188,37 @@ function VariableRow({variable}: {variable: StoryDebugVariable}) {
   const [editing, setEditing] = useState(false);
   const [wrong, setWrong] = useState(false);
   const editable = variable.type !== "null" && variable.type !== "value";
+  const written = variable.type === "text" ? String(variable.value ?? "") : shownValue(variable.value);
+  const close = () => {
+    setEditing(false);
+    setWrong(false);
+  };
+  const commit = (text: string) => {
+    if (text === written) return close();
+    const parsed = parseTypedValue(variable.type, text);
+    if (!parsed) return setWrong(true);
+    close();
+    void setVariable(variable, parsed.value);
+  };
   return (
     <div className="group flex min-h-7 items-center gap-2 rounded-md px-1 hover:bg-white/[0.04]">
       <span className="w-28 shrink-0 truncate font-mono text-sm text-foreground" title={variable.level ? `${variable.name} (${variable.level})` : variable.name}>{variable.name}</span>
       {editing ? (
         <span className="min-w-0 flex-1">
-          <TextInput
-            value={variable.type === "text" ? String(variable.value ?? "") : shownValue(variable.value)}
-            onCommit={(text) => {
-              const parsed = parseTypedValue(variable.type, text);
-              if (!parsed) {
-                setWrong(true);
-                return;
-              }
-              setWrong(false);
-              setEditing(false);
-              void setVariable(variable, parsed.value);
+          <input
+            autoFocus
+            defaultValue={written}
+            spellCheck={false}
+            aria-label={variable.name}
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") commit(event.currentTarget.value);
+              if (event.key === "Escape") close();
             }}
+            onBlur={(event) => commit(event.currentTarget.value)}
+            className="h-7 w-full rounded-md border border-edge-strong bg-surface-2 px-2 font-mono text-sm text-foreground outline-none focus:border-blue/60"
           />
           {wrong && <span className="block pt-0.5 text-sm text-warning">{t("variables.wrongType", {type: typeWord(t, variable.type)})}</span>}
         </span>
@@ -220,7 +234,6 @@ function VariableRow({variable}: {variable: StoryDebugVariable}) {
         </button>
       )}
       <span className="shrink-0 text-sm text-faint-foreground">{typeWord(t, variable.type)}</span>
-      {editing && <IconButton icon={X} label={t("collapse")} onClick={() => { setEditing(false); setWrong(false); }} />}
     </div>
   );
 }
@@ -263,6 +276,13 @@ function Watches() {
   );
 }
 
+/** A frame as the author names it: the label or command; an id the compiler made up reads as the file. */
+function frameName(frame: StoryDebugFrame): string {
+  const file = frame.file.split("/").pop() ?? frame.file;
+  if (!frame.name || /^px[a-z]+\.[a-z]+\.[0-9a-f]{8,}$/iu.test(frame.name)) return file.replace(/\.pxstory$/iu, "");
+  return frame.name;
+}
+
 function Stack() {
   const t = useT(messages);
   const frames = useStoryDebug((state) => state.stopped?.event.frames ?? []);
@@ -277,7 +297,7 @@ function Stack() {
           className={cn("flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left hover:bg-white/[0.05]", frame.index === 0 && "bg-warning/[0.08]")}
         >
           {frame.index === 0 ? <ArrowRight className="size-3.5 shrink-0 text-warning" strokeWidth={2} /> : <span className="size-3.5 shrink-0" />}
-          <span className="min-w-0 flex-1 truncate text-sm text-foreground">{frame.name || frame.file.split("/").pop()}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground">{frameName(frame)}</span>
           <span className="shrink-0 text-sm text-faint-foreground">{t(`frame.${frame.kind}` as DebugKey)}</span>
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{frame.file.split("/").pop()}:{frame.line}</span>
         </button>

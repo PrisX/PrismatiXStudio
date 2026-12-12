@@ -208,6 +208,23 @@ async function send(channel: DebugChannel, request: StoryDebugRequest): Promise<
   return messages;
 }
 
+/**
+ * The breakpoints again, on one channel: a game asked while its story was
+ * still loading answers that no line is known yet (and never looks again),
+ * so a channel just attached repeats them until they are verified.
+ */
+export function resendBreakpoints(channel: DebugChannel): Promise<unknown[] | null> {
+  return send(channel, {command: "setBreakpoints", breakpoints: breakpointRequests(useStoryDebug.getState().breakpoints)});
+}
+
+/** Whether some breakpoint was refused for want of a loaded story (asked too early). */
+export function breakpointsPending(state: DebugState = useStoryDebug.getState()): boolean {
+  return state.breakpoints.some((point) => {
+    const result = state.verified[breakpointKey(point.file, point.line)];
+    return !result || !result.verified;
+  });
+}
+
 /** Asks a channel whether the story stopped (the game's events come only with an answer). */
 export function poll(channel: DebugChannel): Promise<unknown[] | null> {
   return send(channel, {command: "state"});

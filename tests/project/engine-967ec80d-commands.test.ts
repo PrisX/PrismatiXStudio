@@ -135,3 +135,22 @@ test("a command's documentation lines read as the SDK reads them", {skip: !sdkPa
   }
   assert.equal(ours!.docLines, 7);
 });
+
+test("the shared commands file, checked while it is edited, is not read as defining its commands twice", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+  const root = await project();
+  try {
+    await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "T", id: "t", defaultLocale: "ja", resolution: {width: 1280, height: 720},
+      storyMacros: ["Story/_commands.pxstory"]}));
+    const shared = "; 登場：角色走進來\n[macro 登場 誰:character]\n@%誰 我來了。\n[endmacro]\n";
+    await writeFile(path.join(root, "Story", "_commands.pxstory"), shared);
+    await writeFile(path.join(root, "Story", "main.pxstory"), "*start\n[登場 kei]\n");
+    const checked = await checkStory({projectRoot: root, path: path.join(root, "Story", "_commands.pxstory"), text: shared, revision: 1}, sdkPath!);
+    assert.deepEqual(checked.diagnostics.filter((item) => item.code === "PXSTORY1191"), []);
+    // A scene still sees the shared command.
+    const scene = await checkStory({projectRoot: root, path: path.join(root, "Story", "main.pxstory"), text: "*start\n[登場 kei]\n", revision: 2}, sdkPath!);
+    assert.deepEqual(scene.diagnostics.filter((item) => item.code === "PXSTORY1199"), []);
+  } finally {
+    resetStoryCaches();
+    await rm(root, {recursive: true, force: true});
+  }
+});

@@ -557,7 +557,7 @@ async function otherScene(file: string, virtual: string, collect: Collect | unde
   return facts;
 }
 
-let macroMemo: {model: Model; sources: string[]; library: unknown} | undefined;
+let macroMemo: {model: Model; paths: string[]; sources: string[]; library: unknown} | undefined;
 const portraitDocuments = new Map<string, {text: string; value: unknown}>();
 let portraitMemo: {model: Model; texts: (string | undefined)[]; index: unknown} | undefined;
 /** Whether the files a scene names exist, for one model (its key covers the file-list revision). */
@@ -699,12 +699,14 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
   const read = async (file: string) => files[file] ?? await sourceText(toFs(root, file)) ?? undefined;
   let storyMacros: unknown;
   const macroLibrary = sdk.createStoryMacroLibrary as ((files: object[], extensions: unknown[]) => {library: unknown}) | undefined;
-  if (model.storyMacroPaths.length > 0 && macroLibrary) {
-    const macroSources = await Promise.all(model.storyMacroPaths.map(async (file) => (await read(file)) ?? ""));
-    if (macroMemo?.model === model && macroMemo.sources.every((source, at) => source === macroSources[at])) storyMacros = macroMemo.library;
+  // A shared commands file checked on its own is not its own library: its [macro]s would read as defined twice.
+  const macroPaths = model.storyMacroPaths.filter((file) => file !== virtual);
+  if (macroPaths.length > 0 && macroLibrary) {
+    const macroSources = await Promise.all(macroPaths.map(async (file) => (await read(file)) ?? ""));
+    if (macroMemo?.model === model && macroMemo.paths.join("\n") === macroPaths.join("\n") && macroMemo.sources.every((source, at) => source === macroSources[at])) storyMacros = macroMemo.library;
     else {
-      storyMacros = macroLibrary(model.storyMacroPaths.map((file, at) => ({path: file, source: macroSources[at]!})), model.extensions).library;
-      macroMemo = {model, sources: macroSources, library: storyMacros};
+      storyMacros = macroLibrary(macroPaths.map((file, at) => ({path: file, source: macroSources[at]!})), model.extensions).library;
+      macroMemo = {model, paths: macroPaths, sources: macroSources, library: storyMacros};
     }
   }
   let portraits: unknown;
