@@ -158,6 +158,9 @@ export async function attachChannel(channel: DebugChannel, transport: DebugSend,
   if (options.setupSent) initialized.add(channel);
   else initialized.delete(channel);
   useStoryDebug.setState((state) => ({channels: {...state.channels, [channel]: transport}}));
+  // Stopped before it could be asked anything (a breakpoint on the story's first line): its variables now.
+  const {stopped, variables} = useStoryDebug.getState();
+  if (stopped?.channel === channel && variables === null) void send(channel, {command: "variables"});
   return options.setupSent ? true : sendSetup(channel);
 }
 

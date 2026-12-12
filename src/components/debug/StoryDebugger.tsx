@@ -69,7 +69,8 @@ export function StoryDebugger() {
     clearDebugError();
   }, [error, t]);
 
-  const attached = useStoryDebug((state) => Object.keys(state.channels).length > 0);
+  // 暫停 is offered once the author debugs (a breakpoint or a watch) and a story runs: nothing shows for anyone else.
+  const attached = useStoryDebug((state) => Object.keys(state.channels).length > 0 && (state.breakpoints.length > 0 || state.watches.length > 0));
   // Keys while paused (they win over Play's F5 only then); 暫停 while a story runs.
   useRegisterCommands(() => {
     const group = t("palette.group");
