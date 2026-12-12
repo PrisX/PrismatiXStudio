@@ -145,6 +145,17 @@ export function parseEvents(json: string): PreviewEvent[] {
   }
 }
 
+/**
+ * The Story debugger's messages among a batch of events: each `debug` event
+ * of kind `storyDebug` carries an answer (`response`) or an event (`event`).
+ */
+export function debugMessages(events: readonly PreviewEvent[]): unknown[] {
+  return events.flatMap((event) => {
+    if (event.type !== "debug" || event.kind !== "storyDebug") return [];
+    return event.response !== undefined ? [event.response] : event.event !== undefined ? [event.event] : [];
+  });
+}
+
 export function diagnosticsOf(events: readonly PreviewEvent[]): PreviewDiagnostic[] {
   return events.flatMap((event) => event.type === "diagnostics" || event.type === "unsupported" ? event.diagnostics ?? [] : []);
 }

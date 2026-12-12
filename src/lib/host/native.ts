@@ -72,6 +72,15 @@ export async function bringToFront(pid: number): Promise<void> {
   await invoke("bring_to_front", {pid}).catch(() => undefined);
 }
 
+/** Brings the Studio's own window forward (the game stopped at a breakpoint while it was in front). */
+export async function focusStudio(): Promise<void> {
+  if (!isTauri()) return;
+  const {getCurrentWindow} = await import("@tauri-apps/api/window");
+  const window = getCurrentWindow();
+  await window.unminimize().catch(() => undefined);
+  await window.setFocus().catch(() => undefined);
+}
+
 /** Paths of files dropped onto the window (desktop app only). */
 export async function onFileDrop(handler: (paths: string[], position: {x: number; y: number}) => void, hover?: (active: boolean) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;

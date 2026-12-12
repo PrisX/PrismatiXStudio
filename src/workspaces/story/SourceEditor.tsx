@@ -1,4 +1,4 @@
-import {useEffect, useRef} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useStoryLang} from "./story-lang";
 import {Annotation, EditorState} from "@codemirror/state";
 import {
@@ -22,6 +22,10 @@ import {blockAtLine} from "@/lib/story/editor-ops";
 import {doc, registerFlush, rememberSourcePlace, storedLine, useEditor, writeText} from "./controller";
 import {setSourceSearch} from "./find-state";
 import {setSourceSelectionLines} from "./source-selection";
+import {breakpointGutter, setDebugMarks, type DotKind} from "./source-breakpoints";
+import {breakpointKey, toggleBreakpoint, useStoryDebug, type DebugState} from "@/lib/debug/store";
+import {ConditionEditor, storyRel} from "@/components/debug/breakpoints";
+import {Popover, PopoverAnchor, PopoverContent} from "@/components/ui/popover";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
 import {autocompletion, type CompletionContext, type CompletionResult} from "@codemirror/autocomplete";
 import {t as translate, type Translate} from "@/lib/i18n";
@@ -152,6 +156,8 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
   const diagnostics = useFileDiagnostics(path);
   const reveal = useEditor((state) => state.sourceReveal);
   const lang = useStoryLang();
+  /** A right-click on the breakpoint gutter: the condition popover, where it was clicked. */
+  const [condition, setCondition] = useState<{line: number; x: number; y: number} | null>(null);
 
   useEffect(() => {
     if (!host.current) return;
@@ -170,6 +176,10 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
         doc: text.slice(bomOf(text).length),
         extensions: [
           ...(lang ? [EditorView.contentAttributes.of({lang})] : []),
+          breakpointGutter({
+            toggle: (line) => toggleBreakpoint(storyRel(path), line),
+            condition: (line, x, y) => setCondition({line, x, y}),
+          }),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),
@@ -303,6 +313,26 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     instance.dispatch(setDiagnostics(instance.state, lint));
   }, [diagnostics, path, text]);
 
+  // The Story debugger's marks for this file: breakpoints and the line it is paused at.
+  useEffect(() => {
+    const file = storyRel(path);
+    const marksOf = (state: DebugState) => {
+      const breakpoints = new Map<number, DotKind>();
+      for (const point of state.breakpoints) {
+        if (point.file !== file) continue;
+        const result = state.verified[breakpointKey(file, point.line)];
+        breakpoints.set(point.line, result && !result.verified ? "unverified" : point.condition ? "condition" : "set");
+      }
+      const frame = state.stopped?.event.frames[0];
+      return {breakpoints, stopped: frame && frame.file === file ? frame.line : null};
+    };
+    const apply = (state: DebugState) => view.current?.dispatch({effects: setDebugMarks.of(marksOf(state))});
+    apply(useStoryDebug.getState());
+    return useStoryDebug.subscribe((state, previous) => {
+      if (state.breakpoints !== previous.breakpoints || state.verified !== previous.verified || state.stopped !== previous.stopped) apply(state);
+    });
+  }, [path]);
+
   useEffect(() => {
     const instance = view.current;
     if (!instance || !reveal || reveal.nonce === appliedReveal) return;
@@ -313,5 +343,17 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
     instance.focus();
   }, [reveal]);
 
-  return <div ref={host} data-tour="story-editor" className="min-h-0 flex-1 overflow-hidden" />;
+  return (
+    <>
+      <div ref={host} data-tour="story-editor" className="min-h-0 flex-1 overflow-hidden" />
+      <Popover open={condition !== null} onOpenChange={(open) => !open && setCondition(null)}>
+        <PopoverAnchor asChild>
+          <span aria-hidden className="pointer-events-none fixed size-0" style={{left: condition?.x ?? 0, top: condition?.y ?? 0}} />
+        </PopoverAnchor>
+        <PopoverContent side="right" align="start" className="w-72 p-3" onOpenAutoFocus={(event) => event.preventDefault()}>
+          {condition && <ConditionEditor file={storyRel(path)} line={condition.line} onDone={() => setCondition(null)} />}
+        </PopoverContent>
+      </Popover>
+    </>
+  );
 }

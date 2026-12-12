@@ -12,6 +12,7 @@ import {PreviewSurface} from "@/components/preview/PreviewSurface";
 import {Button} from "@/components/ui/button";
 import {IconButton, Panel, PanelHeader, ToolbarDivider} from "@/components/studio/primitives";
 import {openLocation} from "./links";
+import {connectPreviewDebugger} from "@/lib/debug/preview-channel";
 
 // Live preview: the engine itself plays the game inside the Studio (the WASM
 // Preview in a worker). It reloads after every save and starts from the top
@@ -54,6 +55,7 @@ export function LiveView() {
   const rel = useProject((state) => state.rel);
   const cursor = useStoryCursor();
   const viewRef = useRef<EngineView | null>(null);
+  const disconnectDebug = useRef<(() => void) | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
   const [line, setLine] = useState<number | null>(null);
   // What the engine starts from after each load: the top, or a Story line it plays on from.
@@ -108,7 +110,12 @@ export function LiveView() {
             target={start}
             interactive
             animate
-            onView={(view) => { viewRef.current = view; }}
+            onView={(view) => {
+              viewRef.current = view;
+              // The Story debugger follows this view while it plays (when the engine has one).
+              disconnectDebug.current?.();
+              disconnectDebug.current = view ? connectPreviewDebugger(view) : null;
+            }}
             onEvents={onEvents}
             className="aspect-video max-h-full w-full rounded-sm"
           />

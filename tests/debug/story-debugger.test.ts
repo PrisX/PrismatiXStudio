@@ -1,0 +1,202 @@
+// The Story debugger in the Studio (lib/debug/store.ts, bridge/methods-debug.ts):
+// breakpoints and watches are kept per project on this computer and sent
+// only when the author set some; the engine's recorded session
+// (Contracts/fixtures/story-debug-protocol.json) drives the store through
+// stops, steps, variables and the end; breakpoints follow their lines as the
+// file is edited; play.debug speaks the development Player's session (a fake
+// one here: newline JSON with the CLI's token).
+// Run: pnpm test
+
+import "../support/bridge-settings.ts";
+import assert from "node:assert/strict";
+import {existsSync, readFileSync} from "node:fs";
+import {mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {createServer, type Socket} from "node:net";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {test} from "node:test";
+import {
+  addWatch, attachChannel, breakpointKey, detachChannel, followEdit, openDebugProject, parseTypedValue, receive, setBreakpointCondition, setDebugStorage,
+  setupRequests, step, toggleBreakpoint, useStoryDebug,
+} from "../../src/lib/debug/store.ts";
+import {closeDebugConnections, methods} from "../../bridge/methods-debug.ts";
+import type {StoryDebugRequest} from "../../src/lib/story/sdk/story-debug-protocol.js";
+import {debugMessages} from "../../src/lib/preview/protocol.ts";
+
+const saved = new Map<string, string>();
+setDebugStorage({read: (key) => saved.get(key) ?? null, write: (key, value) => void saved.set(key, value)});
+
+const studio = path.resolve(import.meta.dirname, "..", "..");
+const fixture = [process.env.PRISMATIX_ENGINE_ROOT, path.resolve(studio, "..", "PrismatiXEngine")]
+  .filter((root): root is string => !!root)
+  .map((root) => path.join(root, "Contracts", "fixtures", "story-debug-protocol.json"))
+  .find((file) => existsSync(file));
+
+function reset(root = "C:/games/a") {
+  openDebugProject(null);
+  openDebugProject(root);
+}
+
+test("nothing is sent until the author sets a breakpoint or a watch; they come back with the project", async () => {
+  saved.clear();
+  reset();
+  assert.deepEqual(setupRequests(), []);
+  const sent: StoryDebugRequest[] = [];
+  await attachChannel("game", async (request) => {
+    sent.push(request);
+    return [{ok: true, command: request.command}];
+  });
+  assert.equal(sent.length, 0, "an author who never debugs sends nothing");
+  toggleBreakpoint("Story/main.pxstory", 12);
+  setBreakpointCondition("Story/main.pxstory", 20, "gold > 10");
+  addWatch("gold * 2");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sent.map((request) => request.command), ["initialize", "setBreakpoints", "setBreakpoints", "setWatches"]);
+  const last = sent.findLast((request) => request.command === "setBreakpoints") as Extract<StoryDebugRequest, {command: "setBreakpoints"}>;
+  assert.equal(last.breakpoints.length, 2);
+  const conditional = last.breakpoints[1] as {condition?: {expression: string; encoded?: unknown}};
+  assert.equal(conditional.condition?.expression, "gold > 10");
+  assert.ok(conditional.condition?.encoded, "the condition is compiled as [if] is");
+  detachChannel("game");
+  // Another project, then back: its breakpoints and watches return.
+  openDebugProject("C:/games/b");
+  assert.deepEqual(useStoryDebug.getState().breakpoints, []);
+  openDebugProject("C:/games/a");
+  assert.deepEqual(useStoryDebug.getState().breakpoints.map((point) => [point.line, point.condition ?? null]), [[12, null], [20, "gold > 10"]]);
+  assert.deepEqual(useStoryDebug.getState().watches, ["gold * 2"]);
+  assert.deepEqual(setupRequests().map((request) => request.command), ["initialize", "setBreakpoints", "setWatches"]);
+});
+
+test("breakpoints follow their lines as the file is edited", () => {
+  saved.clear();
+  reset();
+  toggleBreakpoint("Story/main.pxstory", 3);
+  toggleBreakpoint("Story/main.pxstory", 6);
+  toggleBreakpoint("Story/other.pxstory", 3);
+  const before = ["a", "b", "c", "d", "e", "f"].join("\n");
+  // Two lines added above line 3.
+  followEdit("Story/main.pxstory", before, ["a", "x", "y", "b", "c", "d", "e", "f"].join("\n"));
+  assert.deepEqual(useStoryDebug.getState().breakpoints.map((point) => `${point.file}:${point.line}`), ["Story/main.pxstory:5", "Story/main.pxstory:8", "Story/other.pxstory:3"]);
+  // Line 5 ("c") deleted outright: its breakpoint goes; the one below moves up.
+  followEdit("Story/main.pxstory", ["a", "x", "y", "b", "c", "d", "e", "f"].join("\n"), ["a", "x", "y", "b", "d", "e", "f"].join("\n"));
+  assert.deepEqual(useStoryDebug.getState().breakpoints.map((point) => `${point.file}:${point.line}`), ["Story/main.pxstory:7", "Story/other.pxstory:3"]);
+});
+
+test("a value typed in the variables panel keeps the variable's type", () => {
+  assert.deepEqual(parseTypedValue("integer", " 42 "), {value: 42});
+  assert.equal(parseTypedValue("integer", "4.5"), null);
+  assert.deepEqual(parseTypedValue("boolean", "是"), {value: true});
+  assert.deepEqual(parseTypedValue("text", " 湊 "), {value: " 湊 "});
+  assert.deepEqual(parseTypedValue("list", "[1, \"a\"]"), {value: [1, "a"]});
+  assert.equal(parseTypedValue("table", "[1]"), null);
+});
+
+test("the engine's recorded session drives the stops, steps, variables and end", {skip: !fixture && "no engine checkout"}, async () => {
+  saved.clear();
+  reset();
+  const steps = (JSON.parse(readFileSync(fixture!, "utf8")) as {steps: {request?: {command: string}; response?: unknown; events: unknown[]}[]}).steps;
+  // Breakpoints as the fixture asks, so its answers line up with them.
+  toggleBreakpoint("Story/main.pxstory", 20);
+  toggleBreakpoint("Story/main.pxstory", 29);
+  toggleBreakpoint("Story/other.pxstory", 1);
+  let stops = 0;
+  let ended = false;
+  for (const item of steps) {
+    receive("preview", [...(item.response ? [item.response] : []), ...item.events]);
+    const state = useStoryDebug.getState();
+    if (item.request?.command === "setBreakpoints") {
+      assert.equal(state.verified[breakpointKey("Story/main.pxstory", 20)]?.line, 21, "a blank line stops at the next line with a command");
+      assert.equal(state.verified[breakpointKey("Story/other.pxstory", 1)]?.verified, false);
+    }
+    if (item.events.some((event) => (event as {event?: string}).event === "stopped")) {
+      stops += 1;
+      assert.ok(state.stopped, "stopped");
+      assert.ok(state.stopped!.event.frames.length > 0);
+    }
+    if (item.request?.command === "variables" && (item.response as {ok?: boolean}).ok) {
+      assert.ok(state.variables?.some((variable) => variable.name === "gold"));
+    }
+    if (item.events.some((event) => (event as {event?: string}).event === "ended")) ended = true;
+  }
+  assert.ok(stops >= 3, `stops: ${stops}`);
+  assert.ok(ended);
+  assert.equal(useStoryDebug.getState().stopped, null, "the end clears the stop");
+});
+
+test("a step goes to the channel that stopped and waits for the next stop", async () => {
+  saved.clear();
+  reset();
+  toggleBreakpoint("Story/main.pxstory", 21);
+  const sent: string[] = [];
+  await attachChannel("preview", async (request) => {
+    sent.push(request.command);
+    return request.command === "next" ? [{ok: true, command: "next", running: true}] : [{ok: true, command: request.command}];
+  }, {setupSent: true});
+  receive("preview", [{event: "stopped", reason: "breakpoint", breakpoint: 1, hiddenFrames: 0, watches: [],
+    frames: [{index: 0, kind: "scene", name: "start", file: "Story/main.pxstory", line: 21, level: 0}]}]);
+  assert.equal(useStoryDebug.getState().stopped?.channel, "preview");
+  await step("next");
+  assert.equal(useStoryDebug.getState().stopped, null);
+  assert.equal(useStoryDebug.getState().running, "preview");
+  assert.deepEqual(sent.slice(-1), ["next"]);
+  detachChannel("preview");
+  assert.equal(useStoryDebug.getState().running, null);
+});
+
+test("play.debug speaks the development Player's session with its token", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "studio-debug-"));
+  const token = "t".repeat(43);
+  const seen: Record<string, unknown>[] = [];
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    let buffer = "";
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+        const message = JSON.parse(buffer.slice(0, at)) as Record<string, unknown>;
+        buffer = buffer.slice(at + 1);
+        seen.push(message);
+        if (message.token !== token) {
+          socket.write(`${JSON.stringify({id: message.id, ok: false, error: {code: "PXPLAYER5040", message: "bad token"}})}\n`);
+          continue;
+        }
+        const request = message.request as {command: string};
+        socket.write(`${JSON.stringify({id: message.id, ok: true, result: {
+          response: {ok: true, command: request.command, paused: false},
+          events: request.command === "state" ? [{event: "ended"}] : [],
+        }})}\n`);
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as {port: number}).port;
+  try {
+    assert.deepEqual(await methods["play.debug"]({projectRoot: root, request: {command: "state"}}), {status: "no-game"});
+    await mkdir(path.join(root, ".prismatix"), {recursive: true});
+    await writeFile(path.join(root, ".prismatix", "play-session.json"), JSON.stringify({
+      format: "PrismatiXPlaySession", schemaRevision: 1, ownerPid: process.pid, playerPid: process.pid, port, token, keepOpen: true, output: root,
+    }));
+    const answer = await methods["play.debug"]({projectRoot: root, request: {command: "state"}});
+    assert.deepEqual(answer, {status: "ok", response: {ok: true, command: "state", paused: false}, events: [{event: "ended"}]});
+    await methods["play.debug"]({projectRoot: root, request: {command: "continue"}});
+    assert.equal(seen.length, 2);
+    assert.deepEqual(seen.map((message) => [message.op, message.token === token, (message.request as {command: string}).command]), [["debug", true, "state"], ["debug", true, "continue"]]);
+    await assert.rejects(methods["play.debug"]({projectRoot: root, request: "state"}), /request must be/u);
+  } finally {
+    await closeDebugConnections();
+    for (const socket of sockets) socket.destroy();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test("the Preview's debug events carry the debugger's answers and events", () => {
+  assert.deepEqual(debugMessages([
+    {type: "debug", kind: "storyDebug", response: {ok: true, command: "pause", running: false}},
+    {type: "debug", kind: "storyDebug", event: {event: "ended"}},
+    {type: "debug", kind: "other", response: {}},
+    {type: "runtimeFocus", line: 3},
+  ]), [{ok: true, command: "pause", running: false}, {event: "ended"}]);
+});

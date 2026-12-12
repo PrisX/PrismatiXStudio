@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
+import {BreakpointDot, useStoppedOn} from "@/components/debug/breakpoints";
 import {
   addLineToBranch, addOption, branchToLabelUnavailable, convertBranchToLabel, convertLabelToBranch, doc, isCollapsed, isMalformed,
   closeChoiceAt, labelToBranchUnavailable, moveOption, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
@@ -83,14 +84,19 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
   const t = useT(story);
   const severity = problems.some((problem) => problem.severity === "error") ? "error" : problems.length > 0 ? "warning" : null;
   const marks = useMemo(() => problemMarks(problems, block, line), [problems, block, line]);
+  const path = doc?.path;
+  // The Story debugger paused on this row's lines.
+  const stopped = useStoppedOn(path, line, block.lines.length);
   return (
     <ProblemProvider value={marks}>
     <div
       data-row={index}
+      data-stopped={stopped || undefined}
       className={cn(
         "group/row relative flex items-stretch rounded-md transition-colors duration-100",
         selected ? cn("bg-blue/[0.07] ring-1 ring-inset", focused ? "ring-blue/45" : "ring-blue/20") : "hover:bg-white/[0.025]",
         activeMatch && !selected && "bg-warning/[0.07]",
+        stopped && "bg-warning/[0.12] ring-1 ring-warning/40 ring-inset",
         className,
       )}
       onMouseDown={(event) => {
@@ -112,7 +118,8 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         startEdit(index);
       }}
     >
-      <div className="flex w-9 shrink-0 items-start justify-end gap-1 pt-[calc(var(--story-row-py,3px)+2px)] pr-2">
+      <div className="flex w-12 shrink-0 items-start justify-end gap-1 pt-[calc(var(--story-row-py,3px)+2px)] pr-2">
+        {path && !hideLine && <span className="mr-auto pl-0.5"><BreakpointDot path={path} line={line} /></span>}
         {severity && (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -914,7 +921,7 @@ export function DraftRow({draft, scopeSpeaker, depth = 0, branchEnd = false}: {
     return (
       <div className="relative flex flex-col">
         <div className="flex items-center rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
-          <div className="w-9 shrink-0" />
+          <div className="w-12 shrink-0" />
           <DepthGuides depth={depth} />
           <div className="flex min-w-0 flex-1 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
             <div className={cn(leftColumn, "flex justify-end")}><OptionMark /></div>
@@ -937,7 +944,7 @@ export function DraftRow({draft, scopeSpeaker, depth = 0, branchEnd = false}: {
         </div>
       )}
       <div className="flex items-stretch rounded-md bg-blue/[0.07] ring-1 ring-blue/45 ring-inset">
-        <div className="w-9 shrink-0" />
+        <div className="w-12 shrink-0" />
         <DepthGuides depth={depth} />
         <div className="flex min-w-0 flex-1 items-start gap-3 py-[var(--story-row-py,3px)] pr-3">
           <div className={cn(leftColumn, "pt-[1px]")}>

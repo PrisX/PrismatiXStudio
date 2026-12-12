@@ -5,7 +5,7 @@
 
 import {PreviewClient, localPort, type PreviewPort} from "./client.ts";
 import {PreviewCore, type CoreReply, type CoreRequest} from "./core.ts";
-import type {PreviewDiagnostic, PreviewEvent, RuntimeFocus} from "./protocol.ts";
+import {debugMessages, type PreviewDiagnostic, type PreviewEvent, type RuntimeFocus} from "./protocol.ts";
 import {gameFiles, loadGame, loadRuntime, PreviewUnavailable, storyFiles, type LoadedGame} from "./runtime.ts";
 import type {VersionNotice, VersionProblem} from "./version.ts";
 
@@ -24,7 +24,9 @@ export interface ViewTarget {
    * still on `sampleData` in the UI language `locale` (an engine whose
    * preview reads sample data; an older one shows the scene as before).
    */
-  screen?: {document: unknown; components?: unknown[]; uiScreen?: string; sampleData?: unknown; locale?: string};
+  screen?: {document: unknown; components?: unknown[]; uiScreen?: string; sampleData?: unknown; locale?: string;
+    /** Asked for instead when the module does not list `uiScreen` among its screens (a HUD state an older engine lacks). */
+    uiScreenFallback?: string};
   /** Without a story line or screen: play the story from its start. */
   play?: boolean;
 }
@@ -108,6 +110,17 @@ export class EngineView {
   private screenPreview = false;
   private readonly appliedListeners = new Set<(diagnostics: PreviewDiagnostic[]) => void>();
   private stopMotionWatch: (() => void) | null = null;
+  /** Whether the module has the Story debugger (its contract lists the `debug` control, protocol 1). */
+  debuggable = false;
+  /** The stock screens the module's `uiScreen` names (its contract's list); null when it does not say. */
+  uiScreens: string[] | null = null;
+  /**
+   * What the Story debugger needs again after each apply of the story
+   * (breakpoints, watches): sent before the story seeks or plays, so a
+   * breakpoint on its first lines stops it. Their answers go to `onDebug`.
+   */
+  private debugSetup: (() => object[]) | null = null;
+  private readonly debugListeners = new Set<(messages: unknown[]) => void>();
 
   constructor(private readonly root: string, private readonly canvas: HTMLCanvasElement, private readonly logical: {width: number; height: number}) {}
 
@@ -172,9 +185,12 @@ export class EngineView {
         this.notice = runtime.notice;
         this.projectEngineVersion = runtime.engineVersion;
         this.screenPreview = typeof runtime.contract.uiSampleDataVersion === "number";
+        this.debuggable = runtime.contract.storyDebugProtocol === 1 && (runtime.contract.controls ?? []).includes("debug");
+        this.uiScreens = Array.isArray(runtime.contract.uiScreens) ? runtime.contract.uiScreens : null;
         this.client = new PreviewClient(this.spawn());
         this.client.onEvents((events) => {
           for (const listener of this.eventListeners) listener(events);
+          this.emitDebug(events);
         });
         const canvas = this.worker ? this.canvas.transferControlToOffscreen() : this.canvas;
         const booted = await this.request({op: "boot", moduleText: runtime.moduleText, wasm: runtime.wasm, logical: this.logical, canvas,
@@ -235,8 +251,10 @@ export class EngineView {
 
   private async applyTarget(): Promise<{reply: CoreReply; seekMs: number}> {
     const screen = this.target.screen;
-    const sample = this.screenPreview && screen?.uiScreen ? {
-      uiScreen: screen.uiScreen,
+    // A HUD state the module does not name (its contract lists the screens it shows): the nearest screen it has.
+    const uiScreen = screen?.uiScreen && screen.uiScreenFallback && !(this.uiScreens ?? []).includes(screen.uiScreen) ? screen.uiScreenFallback : screen?.uiScreen;
+    const sample = this.screenPreview && screen && uiScreen ? {
+      uiScreen,
       ...(screen.sampleData ? {uiSampleData: screen.sampleData} : {}),
       ...(screen.locale ? {uiLocale: screen.locale} : {}),
     } : {};
@@ -244,6 +262,11 @@ export class EngineView {
       ...(this.screenPreview && this.projectEngineVersion ? {projectEngineVersion: this.projectEngineVersion} : {})});
     for (const listener of this.appliedListeners) listener(applied.diagnostics);
     if (!applied.ok) return {reply: applied, seekMs: 0};
+    // The debugger forgets its breakpoints on an apply: set them again before the story moves.
+    if (!screen && this.debuggable && this.debugSetup) {
+      // Their answers reach onDebug with every other event of a reply (the client's event listeners).
+      for (const request of this.debugSetup()) await this.request({op: "control", command: "debug", payload: {request}});
+    }
     const story = this.target.story;
     // A game being played (Live) whose edit changed only Story text keeps
     // its place and progress: draw it as it stands instead of starting over.
@@ -299,6 +322,32 @@ export class EngineView {
     });
   }
 
+  /** Asks for the Story debugger's setup after every apply of the story (null: none). */
+  setDebugSetup(setup: (() => object[]) | null) {
+    this.debugSetup = setup;
+  }
+
+  /** The Story debugger's answers and events (`debug` events' `response` or `event`), whenever the module drains some. */
+  onDebug(listener: (messages: unknown[]) => void): () => void {
+    this.debugListeners.add(listener);
+    return () => void this.debugListeners.delete(listener);
+  }
+
+  private emitDebug(events: readonly PreviewEvent[]) {
+    const messages = debugMessages(events);
+    if (messages.length > 0) for (const listener of this.debugListeners) listener(messages);
+  }
+
+  /** One Story debugger request: its answer and any event it caused (they reach `onDebug` too, as every reply's events do). */
+  debug(request: object): Promise<unknown[] | null> {
+    return this.serial(async () => {
+      if (!this.client || this.status.kind !== "ready" || !this.debuggable) return null;
+      const reply = await this.request({op: "control", command: "debug", payload: {request}});
+      this.focus = reply.focus ?? this.focus;
+      return debugMessages(reply.events);
+    });
+  }
+
   control(command: string, payload: Record<string, unknown> = {}): Promise<CoreReply | null> {
     return this.serial(async () => {
       if (!this.client || this.status.kind !== "ready") return null;
@@ -341,6 +390,8 @@ export class EngineView {
     this.stopMotionWatch?.();
     this.stopMotionWatch = null;
     this.appliedListeners.clear();
+    this.debugListeners.clear();
+    this.debugSetup = null;
     this.client?.dispose();
     this.client = null;
     this.statusListeners.clear();

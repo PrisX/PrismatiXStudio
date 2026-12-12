@@ -87,6 +87,8 @@ export class PreviewCore {
   private context: Draw2D | null = null;
   private placed = new Map<string, string>();
   private story: LoadedStory | null = null;
+  /** The story's source map as built: the Story debugger reads it from Runtime/main.pxmap after each apply. */
+  private sourceMap: {sha: string; bytes: Uint8Array} | null = null;
   private packTimer: ReturnType<typeof setTimeout> | null = null;
   private identity: PreviewIdentity | null = null;
   private applied = false;
@@ -251,6 +253,7 @@ export class PreviewCore {
     // a Preview applies revisions from 1 up, one per load of this host.
     this.revision += 1;
     await this.readStory(request.runtimeIr, request.sourceMap);
+    this.placeSourceMap();
     if (!this.instance) {
       const created = this.create();
       if (!created.ok) return created;
@@ -276,8 +279,25 @@ export class PreviewCore {
       return {path: file.path, bytes: new Uint8Array(await response.arrayBuffer())};
     };
     const ir = await read(runtimeIr);
-    const story = readCompiledStory(ir, await read(sourceMap), this.revision);
+    const map = await read(sourceMap);
+    this.sourceMap = {sha: sourceMap.sha256, bytes: map.bytes.slice()};
+    const story = readCompiledStory(ir, map, this.revision);
     this.story = {...story, packed: null, revision: this.revision, runtimeIrSha: runtimeIr.sha256, sourceMapSha: sourceMap.sha256};
+  }
+
+  /**
+   * The source map where the module's Story debugger reads it (engine
+   * 967ec80d: Runtime/main.pxmap under /project, read again after each
+   * apply), so breakpoints and the call stack know the author's lines.
+   */
+  private placeSourceMap() {
+    if (!this.module || !this.sourceMap) return;
+    try {
+      this.module.FS.mkdirTree("/project/Runtime");
+      this.module.FS.writeFile("/project/Runtime/main.pxmap", this.sourceMap.bytes);
+    } catch {
+      // A module without a file system there: the debugger says it has no lines.
+    }
   }
 
   /** The story's Runtime IR bytes, unpacked if they were packed (and kept so until packed again). */

@@ -23,6 +23,12 @@ export interface PreviewContract {
   surfaces?: string[];
   /** The sample data version the module reads (one UI screen with sample data, engine df796dae on); absent before. */
   uiSampleDataVersion?: number;
+  /** The stock screens `uiScreen` may name (engine b9676d33 adds the HUD's input, confirm, auto, skip and hidden states). */
+  uiScreens?: string[];
+  /** Controls beyond the protocol's own: `debug` is the Story debugger (engine 967ec80d). */
+  controls?: string[];
+  /** The Story debugger's protocol revision, when the module has one. */
+  storyDebugProtocol?: number;
 }
 
 /** What preview.runtime answers (bridge/methods-preview.ts). */

@@ -52,6 +52,7 @@ import {AppDialogs, openAppDialog} from "@/components/shell/AppDialogs";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
+import {StoryDebugger} from "@/components/debug/StoryDebugger";
 import {StudioExtensionsHost} from "@/lib/extensions/studio/StudioExtensionsHost";
 import {useUserFiles} from "@/lib/extensions/user-files-store";
 import {library} from "@/lib/i18n/messages/library";
@@ -402,6 +403,7 @@ export default function App() {
       <EngineMismatchDialog />
       <ProjectEngineDialog />
       {root && <ExtensionCatalogSync key={root} />}
+      {root && !loading && <StoryDebugger />}
       {/* A project's Studio extensions are its code: they load once it may run (lib/project/trust.ts). */}
       {root && !loading && codeRuns && <StudioExtensionsHost key={`studio:${root}`} />}
       {root && !loading && <Suspense fallback={null}><GlobalImport key={root} /></Suspense>}

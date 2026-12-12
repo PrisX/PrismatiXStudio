@@ -602,6 +602,14 @@ export const story = {
     call<StoryCommandExtraction>("story.extractCommand", params),
 };
 
+/** The Story debugger of the game Play started (bridge/methods-debug.ts). */
+export const debugBridge = {
+  /** One debugger request: the Player's answer and the events since the last request, or no game open. */
+  send: (projectRoot: string, request: object) =>
+    call<{status: "ok"; response: unknown; events: unknown[]} | {status: "no-game"} | {status: "failed"; code: string; message: string}>(
+      "play.debug", {projectRoot, request}),
+};
+
 /** What story.extractCommand answers: the SDK's proposal, or why not ("refused", with what to select). */
 export interface StoryCommandExtraction {
   status: "ok" | "refused" | "no-sdk";

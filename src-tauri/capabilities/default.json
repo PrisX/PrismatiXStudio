@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The Studio window: its version, its own title bar controls (closing waits for saves, then destroys the window; maximise, full screen, the title naming the project), taskbar progress and attention for long tasks, file drops, the open dialog, opening links and receiving prismatix:// links.",
+  "description": "The Studio window: its version, its own title bar controls (closing waits for saves, then destroys the window; maximise, full screen, the title naming the project), taskbar progress and attention for long tasks, coming forward when the game stops at a breakpoint, file drops, the open dialog, opening links and receiving prismatix:// links.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
@@ -20,6 +20,8 @@
     "core:window:allow-set-title",
     "core:window:allow-set-progress-bar",
     "core:window:allow-request-user-attention",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
     "deep-link:default",
     "dialog:allow-open",
     "dialog:allow-save",
