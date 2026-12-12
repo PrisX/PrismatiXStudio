@@ -732,7 +732,7 @@ rule(["PXCLI1204"], (record, message) => {
   return {message: ["ship.runtimeOtherBuild"], hint: ["ship.runtimeOtherBuildHint"], hideDetails: false};
 });
 
-// The web version (engine a1f30238: publish web). Its size and itch.io's limits come in
+// The web version (engine 9401a86d: publish web; publish itch is gone, authors upload the web version themselves). Its size and itch.io's limits come in
 // the result and as progress records, with or without the "Warning: " those add.
 const mb = (text: string) => text.replace(/ MiB$/u, " MB");
 const always = (key: Key): readonly HintShape[] => [[/./u, () => [key]]];
