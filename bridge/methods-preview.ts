@@ -53,7 +53,8 @@ async function readJson(file: string): Promise<Record<string, unknown> | null> {
 // Runtime ---------------------------------------------------------------------
 
 export interface PreviewContract {
-  format: string;
+  /** Missing in a contract from an older or unknown build (PXPREVIEW-VERSION-004). */
+  format?: string | null;
   schemaRevision: number;
   protocolVersion: number;
   engineVersion?: string;
@@ -66,7 +67,7 @@ export interface PreviewContract {
 export type RuntimeLookup =
   | {ok: true; dir: string; module: string; wasm: string; contract: PreviewContract; source: string; engineVersion: string | null; moduleBytes: number; wasmBytes: number; mtime: number}
   | {ok: false; reason: "missing"; engineVersion: string | null; searched: string[]}
-  | {ok: false; reason: "version" | "protocol" | "surface"; engineVersion: string | null; found: {dir: string; engineVersion: string | null; protocolVersion: number; schemaRevision: number}; searched: string[]};
+  | {ok: false; reason: "version" | "protocol" | "surface" | "unknownBuild"; engineVersion: string | null; found: {dir: string; engineVersion: string | null; protocolVersion: number; schemaRevision: number}; searched: string[]};
 
 /** The engine checkout a CLI belongs to: <engine>/packages/cli. */
 function engineOfCli(cli: string): string | null {
@@ -104,9 +105,10 @@ export function runtimeCandidates(input: {env?: string; engines: string[]; bundl
 }
 
 /** Whether a found Preview fits this Studio and project (the engine's rule); the first problem otherwise. */
-export function contractProblem(contract: PreviewContract, engineVersion: string | null): "protocol" | "surface" | "version" | null {
+export function contractProblem(contract: PreviewContract, engineVersion: string | null): "protocol" | "surface" | "version" | "unknownBuild" | null {
   const check = checkPreviewContract(contract, {protocolVersion, schemaRevision, surface: "memory", projectEngineVersion: engineVersion});
   if (check.compatible) return null;
+  if (check.problem === "unknownBuild") return "unknownBuild";
   return check.problem === "format" || check.problem === "protocol" ? "protocol" : check.problem === "surface" ? "surface" : "version";
 }
 

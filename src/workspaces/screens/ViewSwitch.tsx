@@ -46,7 +46,7 @@ export function ViewSwitch({view, onView, state, trusted, available = true, stat
     : [t("view.engineHint"), state?.notice ? noticeLine(t, state.notice) : null].filter(Boolean).join("\n");
   // A version notice is said on the engine half already.
   const notes = shown ? engineNotes(state?.diagnostics ?? []).filter((note) => !(state?.notice && note.code.startsWith("PXPREVIEW-VERSION-"))) : [];
-  const warn = view === "engine" && (unavailable || failed || state?.notice?.code === "PXPREVIEW-VERSION-003");
+  const warn = view === "engine" && (unavailable || failed || state?.notice?.code === "PXPREVIEW-VERSION-003" || state?.notice?.code === "PXPREVIEW-VERSION-004");
   const segment = "inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue";
   return (
     <div className="flex items-center gap-1">

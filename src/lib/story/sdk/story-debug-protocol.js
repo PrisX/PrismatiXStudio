@@ -104,7 +104,8 @@ export function parseStoryDebugMessage(value) {
                 types.has(value.type) && typeof value.scope === "string" && scopes.has(value.scope);
             case "setWatches": return Array.isArray(value.watches) && value.watches.every(isWatch);
             case "evaluate": return "value" in value && typeof value.type === "string" && types.has(value.type);
-            case "state": return typeof value.paused === "boolean" && typeof value.vmState === "string";
+            case "state": return typeof value.paused === "boolean" && typeof value.vmState === "string" &&
+                Array.isArray(value.breakpoints) && value.breakpoints.every(isBreakpointResult) && isWhole(value.watches);
             default: return false;
         }
     })();

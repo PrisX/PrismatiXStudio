@@ -111,6 +111,18 @@ export interface StoryDebugBreakpointsEvent {
     readonly event: "breakpoints";
     readonly breakpoints: readonly StoryDebugBreakpointResult[];
 }
+/** The answer to `state`, after `ok` and `command`. */
+export interface StoryDebugState {
+    readonly paused: boolean;
+    /** The VM's state; "notLoaded" before there is a story. */
+    readonly vmState: string;
+    /** Every breakpoint as bound now (as setBreakpoints answers): an editor that connects late draws these. */
+    readonly breakpoints: readonly StoryDebugBreakpointResult[];
+    /** How many watches are set. */
+    readonly watches: number;
+    /** The last stopped event while paused. */
+    readonly stop?: StoryDebugStoppedEvent;
+}
 export type StoryDebugEvent = StoryDebugStoppedEvent | StoryDebugBreakpointsEvent | {
     readonly event: "ended";
 };

@@ -13,7 +13,7 @@ import {fs, shell, type CliRecord} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import {formatBytes, useTasks, type Task} from "@/lib/ship/tasks";
 import {
-  existingWebBuild, publishTask, publishWeb, serveUrl, serveWeb, sizeParts, stopServing, webResultOf, webStep, webWarnings, type SizeKind,
+  existingWebBuild, publishTask, publishWeb, servedPortMove, serveUrl, serveWeb, sizeParts, stopServing, webResultOf, webStep, webWarnings, type SizeKind,
   type WebPublishResult,
 } from "@/lib/ship/publish";
 import {showError} from "@/components/studio/error-toast";
@@ -254,6 +254,7 @@ function WebResult({result, builtAt, stale}: {result: WebPublishResult; builtAt:
   const resolution = useProject((state) => state.manifest?.resolution);
   const serve = useTasks((state) => state.tasks[publishTask.serve]);
   const url = serveUrl(serve);
+  const moved = servedPortMove(serve);
   const serving = serve?.status === "running";
   const warnings = useMemo(() => webWarnings(result), [result]);
   // Open the browser once the server says where it is (the try was asked for, not a server left from before).
@@ -319,6 +320,13 @@ function WebResult({result, builtAt, stale}: {result: WebPublishResult; builtAt:
           {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {t("web.copyZip")}
         </Button>
       </div>
+      {serving && url && moved?.port != null && (
+        <p className="flex items-center gap-1.5 text-sm text-warning">
+          <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.75} />
+          {t(`web.portMoved.${moved.problem}`, {requested: moved.requested, port: moved.port})}
+          <InfoTip>{t("web.portMovedHint", {requested: moved.requested})}</InfoTip>
+        </p>
+      )}
       {serve?.status === "failed" && <Failure task={serve} title={t("web.tryFailed")} />}
       <HostNotes zip={zipName} width={resolution?.width ?? 1280} height={resolution?.height ?? 720} />
     </div>

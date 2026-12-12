@@ -268,10 +268,31 @@ function bind(results: unknown) {
   useStoryDebug.setState((state) => ({verified: bindingsOf(results as StoryDebugBreakpointResult[], state.breakpoints)}));
 }
 
+/**
+ * A `state` answer from a Player before engine 56bab074 counts its
+ * breakpoints and watches instead of listing them, which the SDK no longer
+ * reads: kept for whether it is paused and where, with no bindings.
+ */
+function countedState(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const answer = raw as {command?: unknown; ok?: unknown; breakpoints?: unknown; watches?: unknown};
+  if (answer.ok !== true || answer.command !== "state" || Array.isArray(answer.breakpoints)) return raw;
+  return {...answer, breakpoints: [], watches: typeof answer.watches === "number" ? answer.watches : 0, counted: true};
+}
+
+/** Whether a channel's answers include a `state` that lists every breakpoint as bound (engine 56bab074 and later). */
+export function stateListsBreakpoints(messages: readonly unknown[] | null): boolean {
+  return !!messages?.some((raw) => {
+    const answer = raw as {ok?: unknown; command?: unknown; breakpoints?: unknown} | null;
+    return !!answer && answer.ok === true && answer.command === "state" && Array.isArray(answer.breakpoints);
+  });
+}
+
 /** Answers and events from a channel: a stop shows where, an end clears it, a refusal is kept for the author. */
 export function receive(channel: DebugChannel, messages: readonly unknown[]) {
   for (const raw of messages) {
-    const message = parseStoryDebugMessage(raw);
+    const counted = countedState(raw);
+    const message = parseStoryDebugMessage(counted);
     if (!message) continue;
     if ("event" in message && !("ok" in message)) {
       if (message.event === "stopped") stop(channel, message);
@@ -297,6 +318,8 @@ export function receive(channel: DebugChannel, messages: readonly unknown[]) {
         if (Array.isArray(message.variables)) useStoryDebug.setState({variables: message.variables as StoryDebugVariable[]});
         break;
       case "state": {
+        // Every breakpoint as the engine has it bound now: a Studio that connects late draws them at once.
+        if (counted === raw) bind(message.breakpoints);
         // A stop this Studio missed (it opened after the stop, or the event went to another request).
         const stopEvent = message.stop as StoryDebugStoppedEvent | undefined;
         if (message.paused === true && stopEvent?.event === "stopped" && !useStoryDebug.getState().stopped) stop(channel, stopEvent);

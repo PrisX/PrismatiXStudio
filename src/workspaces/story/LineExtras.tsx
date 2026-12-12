@@ -60,7 +60,6 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
   lineHover?: boolean;
 }) {
   const t = useT(story);
-  const tm = useT(motion);
   const td = useT(direction);
   const look = useSpeakerLook(speaker);
   const anchors = useRef(new Map<ExtraKind, HTMLElement>());
@@ -119,7 +118,7 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
     }
     const body: ReactNode =
       kind === "expression" ? <><ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />{expressionLabel(t, value)}</>
-      : kind === "act" ? <><PersonStanding className="size-3" strokeWidth={1.75} />{actLabel(tm, value)}</>
+      : kind === "act" ? <><PersonStanding className="size-3" strokeWidth={1.75} />{actLabel(t, value)}</>
       : kind === "position" ? <><PositionGlyph value={value} />{valueLabel(t, normalizeSlot(value) ?? value)}</>
       : <><Mic className="size-3" strokeWidth={1.75} /><span className="truncate font-mono">{value}</span></>;
     return (
@@ -184,7 +183,6 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
  */
 export function DraftExtras({speaker, options}: {speaker: string; options: StoryArg[] | null | undefined}) {
   const t = useT(story);
-  const tm = useT(motion);
   const look = useSpeakerLook(speaker);
   const open = useEditor((state) => (state.extras && state.extras.index === -1 ? state.extras : null));
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -204,7 +202,7 @@ export function DraftExtras({speaker, options}: {speaker: string; options: Story
             className="inline-flex h-5 max-w-[10rem] min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.06] pr-1.5 pl-0.5 text-sm text-muted-foreground hover:bg-white/[0.1] hover:text-foreground"
           >
             {kind === "expression" && <ExpressionThumb character={look.character} expression={value} size={16} className="rounded-[3px]" />}
-            <span className="truncate">{kind === "act" ? actLabel(tm, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : kind === "expression" ? expressionLabel(t, value) : value}</span>
+            <span className="truncate">{kind === "act" ? actLabel(t, value) : kind === "position" ? valueLabel(t, normalizeSlot(value) ?? value) : kind === "expression" ? expressionLabel(t, value) : value}</span>
           </button>
         );
       })}
@@ -215,9 +213,9 @@ export function DraftExtras({speaker, options}: {speaker: string; options: Story
   );
 }
 
-function actLabel(tm: Translate<keyof typeof motion.zh>, value: string): string {
-  const key = `act.${value}`;
-  return key in motion.zh ? tm(key as keyof typeof motion.zh) : value;
+/** A character action's words, from the engine's catalog (engine f25faca6 names all 19). */
+function actLabel(t: Translate<StoryKey>, value: string): string {
+  return valueLabel(t, value, "@", "act");
 }
 
 interface Item {
@@ -256,7 +254,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
         keywords: [expression.name, expressionLabel(t, expression.name), ...expression.aliases].join(" "),
       }));
     }
-    if (kind === "act") return actorActions.map((name) => ({value: name, keywords: `${name} ${actLabel(tm, name)}`}));
+    if (kind === "act") return actorActions.map((name) => ({value: name, keywords: `${name} ${actLabel(t, name)}`}));
     if (kind === "position") return slotWords.map((slot) => ({value: slot, keywords: `${slot} ${valueLabel(t, slot)}`}));
     return voices.map((asset) => ({value: asset.name, keywords: `${asset.name} ${asset.rel}`, path: asset.path}));
   }, [kind, character, voices, t, tm]);
@@ -462,7 +460,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                     if (kind === "act") {
                       return option(item, at, (
                         <>
-                          <span className="min-w-0 flex-1 truncate">{actLabel(tm, item.value)}</span>
+                          <span className="min-w-0 flex-1 truncate">{actLabel(t, item.value)}</span>
                           <span className="truncate font-mono text-xs text-faint-foreground">{item.value}</span>
                         </>
                       ), "flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-sm");

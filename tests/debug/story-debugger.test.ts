@@ -17,7 +17,7 @@ import path from "node:path";
 import {test} from "node:test";
 import {
   addWatch, attachChannel, breakpointKey, detachChannel, followEdit, openDebugProject, parseTypedValue, receive, setBreakpointCondition, setDebugStorage,
-  setupRequests, step, toggleBreakpoint, useStoryDebug,
+  setupRequests, stateListsBreakpoints, step, toggleBreakpoint, useStoryDebug,
 } from "../../src/lib/debug/store.ts";
 import {closeDebugConnections, methods} from "../../bridge/methods-debug.ts";
 import type {StoryDebugRequest} from "../../src/lib/story/sdk/story-debug-protocol.js";
@@ -233,6 +233,30 @@ test("pending breakpoints show as waiting, bind when the engine says so, and an 
   assert.equal(useStoryDebug.getState().error, null);
   receive("game", [{ok: false, command: "pause", error: {code: "PXDEBUG1103", message: "no story", fix: ""}}]);
   assert.equal(useStoryDebug.getState().error?.code, "PXDEBUG1103");
+});
+
+test("a Studio that connects late draws the breakpoints its game's state lists; an older Player's counted state still reports a stop", () => {
+  reset("C:/games/late");
+  toggleBreakpoint("Story/main.pxstory", 4);
+  toggleBreakpoint("Story/main.pxstory", 8);
+  // Engine 56bab074: state lists every breakpoint as bound, the shape setBreakpoints answers.
+  const listed = [{ok: true, command: "state", paused: false, vmState: "waitingClick", watches: 0, breakpoints: [
+    {id: 1, verified: true, file: "Story/main.pxstory", line: 4},
+    {id: 2, verified: false, pending: true, file: "Story/main.pxstory", line: 8, message: "Waits for the story to load"},
+  ]}];
+  assert.equal(stateListsBreakpoints(listed), true);
+  receive("game", listed);
+  const verified = useStoryDebug.getState().verified;
+  assert.equal(verified[breakpointKey("Story/main.pxstory", 4)]?.verified, true);
+  assert.equal(verified[breakpointKey("Story/main.pxstory", 8)]?.pending, true);
+  // An older Player counts them: no bindings are made up, the bindings shown stay, and its stop is still read.
+  const stop = {event: "stopped", reason: "breakpoint", frames: [{index: 0, kind: "scene", name: "start", file: "Story/main.pxstory", line: 4, level: 0}], hiddenFrames: 0, watches: []};
+  const counted = [{ok: true, command: "state", paused: true, vmState: "paused", breakpoints: 2, watches: 0, stop}];
+  assert.equal(stateListsBreakpoints(counted), false);
+  receive("game", counted);
+  assert.equal(useStoryDebug.getState().verified[breakpointKey("Story/main.pxstory", 4)]?.verified, true);
+  assert.equal(useStoryDebug.getState().stopped?.event.reason, "breakpoint");
+  useStoryDebug.setState({stopped: null});
 });
 
 test("play.debugEvents keeps one wait in the Player and says when the Player has no such op", async () => {

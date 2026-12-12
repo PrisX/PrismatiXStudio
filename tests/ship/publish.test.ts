@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import "../support/project-env.ts";
-import {publishWebArgs, serveArgs, serveUrl, sizeParts, webResultOf, webStep, webWarnings} from "../../src/lib/ship/publish.ts";
+import {publishWebArgs, servedPortMove, serveArgs, serveUrl, sizeParts, webResultOf, webStep, webWarnings} from "../../src/lib/ship/publish.ts";
 import type {Task} from "../../src/lib/ship/tasks.ts";
 import type {CliRecord} from "../../src/lib/host/bridge.ts";
 import {wordDiagnostic} from "../../src/lib/project/diagnostic-wording.ts";
@@ -60,6 +60,12 @@ test("where a running publish is: building, checking, zipping (with how far), se
   assert.deepEqual(webStep(running({event: "progress", code: "PXCLI1822", phase: "web-zip", current: 5, total: 10})), {step: "zip", current: 5, total: 10});
   assert.equal(webStep(task({status: "success"})), null);
   assert.equal(serveUrl(running({event: "progress", code: "PXCLI1823", phase: "serve", url: "http://127.0.0.1:8080/"})), "http://127.0.0.1:8080/");
+  // Another port than the one asked (engine c3e3be03): which, and why, so the author knows saves stay behind.
+  const moved = running({event: "progress", code: "PXCLI1823", phase: "serve", url: "http://127.0.0.1:53124/", requestedPort: 8080,
+    portProblem: "port 8080 may not be used here (Windows reserves some port ranges for Hyper-V, WSL and Docker; ports below 1024 need administrator rights elsewhere)"});
+  assert.deepEqual(servedPortMove(moved), {requested: 8080, port: 53124, problem: "reserved"});
+  assert.equal(servedPortMove(running({phase: "serve", url: "http://127.0.0.1:9/", requestedPort: 8080, portProblem: "port 8080 is in use by another program"}))?.problem, "inUse");
+  assert.equal(servedPortMove(running({event: "progress", code: "PXCLI1823", phase: "serve", url: "http://127.0.0.1:8080/"})), null);
   // A server that stopped serves nothing.
   assert.equal(serveUrl(task({status: "cancelled", lines: [line({phase: "serve", url: "http://127.0.0.1:8080/"})]})), null);
 });
@@ -75,6 +81,10 @@ const problems: CliRecord[] = [
   {code: "PXCLI1826", message: "Warning: The Web Player's notices have no copy of the engine's licence (Notices/LICENSE)", hint: "Use the released @prisx/prismatix-web-player"},
   {code: "PXCLI1827", message: "The web version lacks licences or notices it must carry: Notices/SDL/LICENSE.txt, RuntimeSource.tar.gz", hint: "Export it again"},
   {code: "PXCLI1828", message: "The web version could not be served on port 8080", hint: "Error: listen EACCES"},
+  // Engine c3e3be03: why, and a --port the author chose that fails.
+  {code: "PXCLI1828", message: "The web version could not be served: port 9000 is in use by another program", hint: "Give another port with --port, 0 for any free one, or leave --port out to let PrismatiX pick one"},
+  {code: "PXCLI1828", message: "The web version could not be served: port 8080 may not be used here (Windows reserves some port ranges for Hyper-V, WSL and Docker; ports below 1024 need administrator rights elsewhere), and no free port was given either (port 0 could not be used (boom))", hint: "Give a free port with --port"},
+  {code: "PXCLI1828", message: "The web version could not be served: 127.0.0.1:8080 is not available on this computer", hint: "Give a free port with --port"},
 ];
 
 test("every problem of the web version is worded in the four languages, with what to do", () => {
@@ -87,4 +97,9 @@ test("every problem of the web version is worded in the four languages, with wha
     }
   }
   assert.match(wordDiagnostic(problems[0]!, "zh-TW")!.message, /18\.2 MB.*31%/u);
+  const port = (index: number) => wordDiagnostic(problems[index]!, "en")!;
+  assert.match(port(9).message, /9000/u);
+  assert.match(port(10).message, /8080.*reserved/u);
+  assert.match(port(10).hint!, /Hyper-V/u);
+  assert.match(port(11).message, /8080/u);
 });

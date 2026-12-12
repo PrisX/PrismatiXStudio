@@ -15,7 +15,8 @@ export function unavailableLine(t: PreviewT, problem: VersionProblem, developmen
   const message = problemMessage(problem);
   // The hint on a line of its own (each language ends its own sentences).
   const said = `${t(message.key, message.values)}\n${t(`${message.key}.hint` as PreviewKey, message.values)}`;
-  if (problem.kind === "version") return said;
+  // Another version, or an older or unknown build: the author can act on it, so it is said in full.
+  if (problem.kind === "version" || problem.kind === "unknownBuild") return said;
   return development ? `${t("unavailable.plain")} (${said})` : t("unavailable.plain");
 }
 

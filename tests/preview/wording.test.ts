@@ -80,11 +80,15 @@ test("the version rule's outcomes are worded with what to update, in all four la
       noticeLine(t, {code: "PXPREVIEW-VERSION-002", preview: "0.1.0-rc.2", project: "0.1.0", older: "preview"}),
       noticeLine(t, {code: "PXPREVIEW-VERSION-003", preview: "", project: "0.1.0", side: "preview"}),
       noticeLine(t, {code: "PXPREVIEW-VERSION-003", preview: "0.1.0", project: "latest", side: "project"}),
+      noticeLine(t, {code: "PXPREVIEW-VERSION-004"}),
+      unavailableLine(t, {kind: "unknownBuild", dir: ""}, false),
     ];
     for (const line of lines) assert.ok(!/\{\w+\}/u.test(line) && line.length > 10, `${locale}: ${line}`);
     assert.match(lines[0]!, /0\.2/u, "names the line to update to");
     assert.match(lines[1]!, /0\.2\.x/u);
     // Not the version: one plain line outside a development build.
     assert.equal(unavailableLine(t, {kind: "missing", searched: []}, false), t("unavailable.plain"));
+    // An older or unknown build (PXPREVIEW-VERSION-004) is its own message, with what to rebuild, in any build.
+    assert.equal(lines[7], `${t("problem.unknownBuild")}\n${t("problem.unknownBuild.hint")}`);
   }
 });

@@ -1,7 +1,7 @@
 import {debugBridge} from "@/lib/host/bridge";
 import {usePlay} from "@/lib/play";
 import {useProject} from "@/lib/project/store";
-import {attachChannel, breakpointsPending, debugInUse, detachChannel, poll, receive, resendBreakpoints, sendSetup, useStoryDebug, type DebugSend} from "./store";
+import {attachChannel, breakpointsPending, debugInUse, detachChannel, poll, receive, resendBreakpoints, sendSetup, stateListsBreakpoints, useStoryDebug, type DebugSend} from "./store";
 import {startedWithCurrentSetup} from "./start";
 
 // The game Play runs (`prismatix run --dev`) as a debugger channel: attached
@@ -79,10 +79,12 @@ export function watchGameChannel(): () => void {
         await nextChange(60_000);
         continue;
       }
-      // Once: where its breakpoints stand (its `state` only counts them, so they are set again, which
-      // answers each one: bound, or pending until the story loads) and a stop the Studio missed.
+      // Once: where its breakpoints stand and a stop the Studio missed. Its `state` lists every breakpoint
+      // as bound; a Player before engine 56bab074 only counts them, so they are set again, which answers
+      // each one (bound, or pending until the story loads).
       if (!asked) {
-        asked = (await resendBreakpoints("game")) !== null && (await poll("game")) !== null;
+        const state = await poll("game");
+        asked = state !== null && (stateListsBreakpoints(state) || (await resendBreakpoints("game")) !== null);
         if (!asked) {
           await sleep(500);
           continue;

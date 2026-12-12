@@ -137,6 +137,31 @@ export function serveUrl(task: Task | undefined): string | null {
   return null;
 }
 
+/** Why the port asked for could not be used: taken by another program, reserved by the system (EACCES, as Windows' excluded ranges), or something else. */
+export type PortProblem = "inUse" | "reserved" | "other";
+
+/**
+ * The port the try was asked on, when the CLI served it on another one (engine
+ * c3e3be03: PXCLI1823 carries requestedPort and portProblem): saves a browser
+ * kept for the old address do not show at the new one.
+ */
+export function servedPortMove(task: Task | undefined): {requested: number; port: number | null; problem: PortProblem} | null {
+  if (task?.status !== "running") return null;
+  for (let index = task.lines.length - 1; index >= 0; index -= 1) {
+    const record = task.lines[index]!.record;
+    if (record?.phase !== "serve") continue;
+    if (typeof record.requestedPort !== "number") return null;
+    const said = typeof record.portProblem === "string" ? record.portProblem : "";
+    const port = typeof record.url === "string" ? Number(/:(\d+)\/?$/u.exec(record.url)?.[1] ?? NaN) : NaN;
+    return {
+      requested: record.requestedPort,
+      port: Number.isInteger(port) ? port : null,
+      problem: /in use/u.test(said) ? "inUse" : /may not be used|reserves/u.test(said) ? "reserved" : "other",
+    };
+  }
+  return null;
+}
+
 /** This session's choice of a packed desktop build to make the web version from (Targets → Web → Reuse). */
 export const useWebOptions = create<{webPackage: string; setWebPackage(value: string): void}>((set) => ({
   webPackage: "",
@@ -181,7 +206,8 @@ export function serveWeb(output: string): void {
   if (!root) return;
   void (async () => {
     const first = await useTasks.getState().run(publishTask.serve, serveArgs(root, output), {projectRoot: root});
-    // 8080 refused (Windows reserves it on some computers, and the CLI moves on only when it is taken): any free port.
+    // 8080 refused by a CLI before engine c3e3be03, which moved on only when it was taken: any free port.
+    // A newer CLI moves on by itself and says so (servedPortMove); when it fails too, so would this.
     if (first.status === "failed" && first.diagnostics.some((record) => record.code === "PXCLI1828"))
       await useTasks.getState().run(publishTask.serve, serveArgs(root, output, 0), {projectRoot: root});
   })();

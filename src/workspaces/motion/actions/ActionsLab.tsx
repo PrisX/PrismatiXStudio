@@ -5,6 +5,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+import {useT} from "@/lib/i18n";
+import {story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileUrl} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import type {CharacterInfo} from "@/lib/project/types";
@@ -96,7 +98,8 @@ const presetIcons: Record<string, LucideIcon> = {
 };
 
 function PresetCard({name, active, onClick}: {name: string; active: boolean; onClick(): void}) {
-  const t = useMotionT();
+  // The action's words come from the engine's catalog (engine f25faca6), as in the Story editor.
+  const ts = useT(story);
   const preset = actionPreset(name)!;
   const track = React.useMemo(() => expandAction({preset: name, loop: 1}), [name]);
   const total = track ? trackDuration(track) : 1;
@@ -113,7 +116,7 @@ function PresetCard({name, active, onClick}: {name: string; active: boolean; onC
     >
       <span className="flex items-center gap-1">
         <Icon className={cn("size-3.5 shrink-0", active ? "text-blue" : "text-muted-foreground")} strokeWidth={1.75} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{t(`act.${name}` as "act.hop")}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-foreground">{valueLabel(ts, name, "@", "act")}</span>
       </span>
       <CurvePlot fn={fn} className="h-5 w-full" samples={40} stroke={active ? "var(--blue)" : "oklch(1 0 0 / 0.4)"} />
       <span className="font-mono text-xs text-faint-foreground">{name}</span>

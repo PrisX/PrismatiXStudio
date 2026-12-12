@@ -185,7 +185,7 @@ function StatusBadge({status, drawn, busy, buildProblems, notice, side = "left"}
     label = t("engine");
     detail = buildProblems ? t("buildProblems") : t("engine.hint");
     if (notice) detail = `${detail}\n${noticeLine(t, notice)}`;
-    tone = buildProblems || notice?.code === "PXPREVIEW-VERSION-003" ? "warning" : "engine";
+    tone = buildProblems || (notice?.code === "PXPREVIEW-VERSION-003" || notice?.code === "PXPREVIEW-VERSION-004") ? "warning" : "engine";
   }
   const loading = busy || (status.kind === "loading");
   return (

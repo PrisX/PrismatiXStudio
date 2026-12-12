@@ -54,7 +54,7 @@ test("every staging diagnostic is worded in both languages, with no syntax and n
     }
   }
   assert.equal(wordDiagnostic(records[0]!, "zh-TW")!.hint, "你是不是要「中」？");
-  assert.equal(wordDiagnostic(records[2]!, "zh-TW")!.hint, "你是不是要「擦除・向左」？");
+  assert.equal(wordDiagnostic(records[2]!, "zh-TW")!.hint, "你是不是要「向左擦除」？");
   assert.equal(wordDiagnostic(records[1]!, "en")!.hint, "Did you mean None?");
 });
 

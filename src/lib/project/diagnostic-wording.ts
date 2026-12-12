@@ -196,14 +196,10 @@ rule(["PXSTORY1114"], shape(/^Unknown expression (\S+) for (.+)$/u, (m) => ["exp
 
 // Staging (engine b873de50) -----------------------------------------------------------------
 
-/** A position or transition in the author's words (the Story editor's own labels). */
+/** A position or transition in the author's words: a style's from the engine's catalog (engine f25faca6), none and auto the Story editor's. */
 const staged = (value: string) => {
-  const family = /^(slide|push|wipe)-(left|right|up|down)$/u.exec(value);
-  if (family) return translate(storyMessages, locale(), "tr.withDirection", {
-    style: translate(storyMessages, locale(), `tr.family.${family[1] === "wipe" ? "wipe-edge" : family[1]}` as never),
-    direction: translate(storyMessages, locale(), `tr.dir.${family[2]}` as never)});
-  if (["dissolve", "fade", "wipe", "pixellate", "none", "auto"].includes(value)) return translate(storyMessages, locale(), `tr.family.${value}` as never);
-  return storyNames(locale()).value(value) ?? value;
+  if (value === "none" || value === "auto") return translate(storyMessages, locale(), `tr.family.${value}`);
+  return storyNames(locale()).value(value, "transition", "style") ?? value;
 };
 /**
  * A position or transition the engine reads as another (`centre`, `1`,
@@ -756,8 +752,12 @@ rule(["PXCLI1825"],
   shape(/^(?:Warning: )?(.+) is (\S+ MiB); itch\.io takes no single file over (\S+ MiB)$/u, (m) => ["publish.itchFile", {file: m[1]!, size: mb(m[2]!), max: mb(m[3]!)}], always("publish.itchFileHint"), () => ["publish.itchFileHint"]));
 rule(["PXCLI1826"], shape(/^(?:Warning: )?The Web Player's notices have no copy of the engine's licence/u, () => ["publish.noEngineLicence"], always("publish.officialPlayerHint"), () => ["publish.officialPlayerHint"]));
 rule(["PXCLI1827"], shape(/^The web version lacks licences or notices it must carry: (.+)$/u, (m) => ["publish.noticesMissing", {files: listOf(m[1]!)}], always("publish.noticesMissingHint"), () => ["publish.noticesMissingHint"]));
+// Engine c3e3be03 says why: taken, reserved (Windows' excluded ranges), or another reason (kept in Details).
 rule(["PXCLI1828"],
   shape(/^The web version could not be served on port (\d+)$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
+  shape(/^The web version could not be served: port (\d+) is in use by another program/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
+  shape(/^The web version could not be served: port (\d+) may not be used here/u, (m) => ["publish.portReserved", {port: m[1]!}], always("publish.portReservedHint"), () => ["publish.portReservedHint"]),
+  shape(/^The web version could not be served: (?:port |127\.0\.0\.1:)(\d+)/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portOtherHint"), () => ["publish.portOtherHint"]),
   shape(/^--port (\S+) is not a port$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]));
 // The progress of a publish web (1820-1823) is drawn by Ship → 上線 in its own words.
 

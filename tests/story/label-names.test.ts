@@ -86,8 +86,22 @@ function namesIn(locale: Locale, where: Recorded["contexts"]): Names {
   return names;
 }
 
+/** Where to record: every place recorded before (the Studio's own tables have shrunk since) and every one the schema has now. */
+function recordContexts(): Recorded["contexts"] {
+  const now = contexts();
+  let before: Recorded["contexts"] | undefined;
+  try {
+    before = (JSON.parse(readFileSync(fixture, "utf8")) as Recorded).contexts;
+  } catch {
+    return now;
+  }
+  const merged = (part: keyof Recorded["contexts"]) => [...before![part], ...now[part].filter((key) => !before![part].includes(key))];
+  return {commands: merged("commands"), params: merged("params"), values: merged("values"), generalParams: merged("generalParams"),
+    generalValues: merged("generalValues"), positions: merged("positions")};
+}
+
 function record(): Recorded {
-  const where = contexts();
+  const where = recordContexts();
   const each = locales.map((locale) => namesIn(locale, where));
   const parts = ["commands", "params", "values", "wording"] as const;
   return {contexts: where, names: Object.fromEntries(parts.map((part) =>

@@ -150,11 +150,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           }
         }
       },
@@ -492,11 +588,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           },
           "auto": {
             "zh-TW": "自動",
@@ -620,11 +812,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           }
         }
       },
@@ -930,11 +1218,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           },
           "auto": {
             "zh-TW": "自動",
@@ -1016,6 +1400,122 @@ export const storyCommandLabels = {
           "zh-CN": "动作",
           "ja": "動作",
           "en": "Action"
+        },
+        "values": {
+          "hop": {
+            "zh-TW": "小跳",
+            "zh-CN": "小跳",
+            "ja": "小ジャンプ",
+            "en": "Hop"
+          },
+          "jump": {
+            "zh-TW": "跳起",
+            "zh-CN": "跳起",
+            "ja": "ジャンプ",
+            "en": "Jump"
+          },
+          "startle": {
+            "zh-TW": "嚇一跳",
+            "zh-CN": "吓一跳",
+            "ja": "びっくり",
+            "en": "Startle"
+          },
+          "yawn": {
+            "zh-TW": "打哈欠",
+            "zh-CN": "打哈欠",
+            "ja": "あくび",
+            "en": "Yawn"
+          },
+          "bow": {
+            "zh-TW": "鞠躬",
+            "zh-CN": "鞠躬",
+            "ja": "お辞儀",
+            "en": "Bow"
+          },
+          "nod": {
+            "zh-TW": "點頭",
+            "zh-CN": "点头",
+            "ja": "うなずく",
+            "en": "Nod"
+          },
+          "nods": {
+            "zh-TW": "點頭兩次",
+            "zh-CN": "点头两次",
+            "ja": "二回うなずく",
+            "en": "Nod twice"
+          },
+          "tremble": {
+            "zh-TW": "顫抖",
+            "zh-CN": "颤抖",
+            "ja": "震える",
+            "en": "Tremble"
+          },
+          "shake-head": {
+            "zh-TW": "搖頭",
+            "zh-CN": "摇头",
+            "ja": "首を振る",
+            "en": "Shake head"
+          },
+          "sway": {
+            "zh-TW": "搖擺",
+            "zh-CN": "摇摆",
+            "ja": "ゆらゆら",
+            "en": "Sway"
+          },
+          "float": {
+            "zh-TW": "漂浮",
+            "zh-CN": "漂浮",
+            "ja": "ふわふわ",
+            "en": "Float"
+          },
+          "wiggle": {
+            "zh-TW": "伸縮扭動",
+            "zh-CN": "伸缩扭动",
+            "ja": "ウゴウゴ",
+            "en": "Wiggle"
+          },
+          "dip": {
+            "zh-TW": "下沉",
+            "zh-CN": "下沉",
+            "ja": "沈む",
+            "en": "Dip"
+          },
+          "lift": {
+            "zh-TW": "上抬",
+            "zh-CN": "上抬",
+            "ja": "浮き上がる",
+            "en": "Lift"
+          },
+          "nudge-right": {
+            "zh-TW": "右移",
+            "zh-CN": "右移",
+            "ja": "右へ寄る",
+            "en": "Nudge right"
+          },
+          "nudge-left": {
+            "zh-TW": "左移",
+            "zh-CN": "左移",
+            "ja": "左へ寄る",
+            "en": "Nudge left"
+          },
+          "bob": {
+            "zh-TW": "上下晃動",
+            "zh-CN": "上下晃动",
+            "ja": "上下に揺れる",
+            "en": "Bob"
+          },
+          "waver": {
+            "zh-TW": "左右晃動",
+            "zh-CN": "左右晃动",
+            "ja": "左右に揺れる",
+            "en": "Waver"
+          },
+          "stop": {
+            "zh-TW": "停止動作",
+            "zh-CN": "停止动作",
+            "ja": "動作を止める",
+            "en": "Stop"
+          }
         }
       },
       "size": {
@@ -2030,11 +2530,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           }
         }
       },
@@ -2120,11 +2716,107 @@ export const storyCommandLabels = {
           "en": "Transition"
         },
         "values": {
+          "dissolve": {
+            "zh-TW": "溶解",
+            "zh-CN": "溶解",
+            "ja": "ディゾルブ",
+            "en": "Dissolve"
+          },
+          "fade": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          },
           "none": {
             "zh-TW": "無",
             "zh-CN": "无",
             "ja": "なし",
             "en": "None"
+          },
+          "slide-left": {
+            "zh-TW": "向左滑入",
+            "zh-CN": "向左滑入",
+            "ja": "左へスライド",
+            "en": "Slide left"
+          },
+          "slide-right": {
+            "zh-TW": "向右滑入",
+            "zh-CN": "向右滑入",
+            "ja": "右へスライド",
+            "en": "Slide right"
+          },
+          "slide-up": {
+            "zh-TW": "向上滑入",
+            "zh-CN": "向上滑入",
+            "ja": "上へスライド",
+            "en": "Slide up"
+          },
+          "slide-down": {
+            "zh-TW": "向下滑入",
+            "zh-CN": "向下滑入",
+            "ja": "下へスライド",
+            "en": "Slide down"
+          },
+          "push-left": {
+            "zh-TW": "向左推移",
+            "zh-CN": "向左推移",
+            "ja": "左へプッシュ",
+            "en": "Push left"
+          },
+          "push-right": {
+            "zh-TW": "向右推移",
+            "zh-CN": "向右推移",
+            "ja": "右へプッシュ",
+            "en": "Push right"
+          },
+          "push-up": {
+            "zh-TW": "向上推移",
+            "zh-CN": "向上推移",
+            "ja": "上へプッシュ",
+            "en": "Push up"
+          },
+          "push-down": {
+            "zh-TW": "向下推移",
+            "zh-CN": "向下推移",
+            "ja": "下へプッシュ",
+            "en": "Push down"
+          },
+          "wipe-left": {
+            "zh-TW": "向左擦除",
+            "zh-CN": "向左擦除",
+            "ja": "左へワイプ",
+            "en": "Wipe left"
+          },
+          "wipe-right": {
+            "zh-TW": "向右擦除",
+            "zh-CN": "向右擦除",
+            "ja": "右へワイプ",
+            "en": "Wipe right"
+          },
+          "wipe-up": {
+            "zh-TW": "向上擦除",
+            "zh-CN": "向上擦除",
+            "ja": "上へワイプ",
+            "en": "Wipe up"
+          },
+          "wipe-down": {
+            "zh-TW": "向下擦除",
+            "zh-CN": "向下擦除",
+            "ja": "下へワイプ",
+            "en": "Wipe down"
+          },
+          "wipe": {
+            "zh-TW": "遮罩擦除",
+            "zh-CN": "遮罩擦除",
+            "ja": "ルールワイプ",
+            "en": "Rule wipe"
+          },
+          "pixellate": {
+            "zh-TW": "像素化",
+            "zh-CN": "像素化",
+            "ja": "モザイク",
+            "en": "Pixellate"
           }
         }
       },
@@ -3306,6 +3998,124 @@ export const storyCommandLabels = {
   }
 };
 export const storyLineOptionLabels = {
+  "act": {
+    "values": {
+      "hop": {
+        "zh-TW": "小跳",
+        "zh-CN": "小跳",
+        "ja": "小ジャンプ",
+        "en": "Hop"
+      },
+      "jump": {
+        "zh-TW": "跳起",
+        "zh-CN": "跳起",
+        "ja": "ジャンプ",
+        "en": "Jump"
+      },
+      "startle": {
+        "zh-TW": "嚇一跳",
+        "zh-CN": "吓一跳",
+        "ja": "びっくり",
+        "en": "Startle"
+      },
+      "yawn": {
+        "zh-TW": "打哈欠",
+        "zh-CN": "打哈欠",
+        "ja": "あくび",
+        "en": "Yawn"
+      },
+      "bow": {
+        "zh-TW": "鞠躬",
+        "zh-CN": "鞠躬",
+        "ja": "お辞儀",
+        "en": "Bow"
+      },
+      "nod": {
+        "zh-TW": "點頭",
+        "zh-CN": "点头",
+        "ja": "うなずく",
+        "en": "Nod"
+      },
+      "nods": {
+        "zh-TW": "點頭兩次",
+        "zh-CN": "点头两次",
+        "ja": "二回うなずく",
+        "en": "Nod twice"
+      },
+      "tremble": {
+        "zh-TW": "顫抖",
+        "zh-CN": "颤抖",
+        "ja": "震える",
+        "en": "Tremble"
+      },
+      "shake-head": {
+        "zh-TW": "搖頭",
+        "zh-CN": "摇头",
+        "ja": "首を振る",
+        "en": "Shake head"
+      },
+      "sway": {
+        "zh-TW": "搖擺",
+        "zh-CN": "摇摆",
+        "ja": "ゆらゆら",
+        "en": "Sway"
+      },
+      "float": {
+        "zh-TW": "漂浮",
+        "zh-CN": "漂浮",
+        "ja": "ふわふわ",
+        "en": "Float"
+      },
+      "wiggle": {
+        "zh-TW": "伸縮扭動",
+        "zh-CN": "伸缩扭动",
+        "ja": "ウゴウゴ",
+        "en": "Wiggle"
+      },
+      "dip": {
+        "zh-TW": "下沉",
+        "zh-CN": "下沉",
+        "ja": "沈む",
+        "en": "Dip"
+      },
+      "lift": {
+        "zh-TW": "上抬",
+        "zh-CN": "上抬",
+        "ja": "浮き上がる",
+        "en": "Lift"
+      },
+      "nudge-right": {
+        "zh-TW": "右移",
+        "zh-CN": "右移",
+        "ja": "右へ寄る",
+        "en": "Nudge right"
+      },
+      "nudge-left": {
+        "zh-TW": "左移",
+        "zh-CN": "左移",
+        "ja": "左へ寄る",
+        "en": "Nudge left"
+      },
+      "bob": {
+        "zh-TW": "上下晃動",
+        "zh-CN": "上下晃动",
+        "ja": "上下に揺れる",
+        "en": "Bob"
+      },
+      "waver": {
+        "zh-TW": "左右晃動",
+        "zh-CN": "左右晃动",
+        "ja": "左右に揺れる",
+        "en": "Waver"
+      },
+      "stop": {
+        "zh-TW": "停止動作",
+        "zh-CN": "停止动作",
+        "ja": "動作を止める",
+        "en": "Stop"
+      }
+    }
+  },
   "direction": {
     "label": {
       "zh-TW": "自動演出"

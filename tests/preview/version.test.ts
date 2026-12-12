@@ -62,6 +62,25 @@ test("another protocol or no memory surface is refused before the version", () =
   assert.equal(bridgeProblem({...good, surfaces: ["canvas"]}, "0.1.0"), "surface");
 });
 
+test("a contract with no format is an older or unknown build: shown with a warning when it speaks this protocol, else refused as such (PXPREVIEW-VERSION-004)", () => {
+  const unknown: PreviewContract = {...good, format: undefined};
+  assert.equal(contractProblem(unknown, "0.1.0"), null);
+  assert.equal(bridgeProblem(unknown, "0.1.0"), null);
+  const notice = contractNotice(unknown, "0.1.0")!;
+  assert.deepEqual(notice, {code: "PXPREVIEW-VERSION-004"});
+  assert.deepEqual(noticeMessage(notice), {key: "notice.unknownBuild", values: {}});
+  // Not this protocol, or no memory surface: its own problem, not a version or protocol mismatch.
+  const refused = contractProblem({...unknown, protocolVersion: 2}, "0.1.0", "E:/old")!;
+  assert.deepEqual(refused, {kind: "unknownBuild", dir: "E:/old"});
+  assert.deepEqual(problemMessage(refused), {key: "problem.unknownBuild", values: {}});
+  assert.equal(contractProblem({...unknown, format: null, surfaces: ["canvas"]}, "0.1.0")?.kind, "unknownBuild");
+  assert.equal(bridgeProblem({...unknown, protocolVersion: 2}, "0.1.0"), "unknownBuild");
+  assert.deepEqual(lookupProblem({ok: false, reason: "unknownBuild", engineVersion: "0.1.0", searched: [], found: {dir: "d", engineVersion: null, protocolVersion: 2, schemaRevision: 1}}),
+    {kind: "unknownBuild", dir: "d"});
+  // Another engine line still says so.
+  assert.equal(contractProblem({...unknown, engineVersion: "0.2.0"}, "0.1.0")?.kind, "version");
+});
+
 const engineRoot = [process.env.PRISMATIX_ENGINE_ROOT, path.resolve(import.meta.dirname, "..", "..", "..", "PrismatiXEngine")]
   .find((root): root is string => !!root && existsSync(path.join(root, "Contracts", "fixtures", "preview-compatibility.json")));
 

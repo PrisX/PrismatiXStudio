@@ -384,12 +384,21 @@ export function useRuleUrl(): (name: string | undefined) => string | undefined {
 
 // Transition field --------------------------------------------------------------------------------
 
-/** A style's words: 向左推移 / Push left. */
+/**
+ * A style's words: 向左推移 / Push left, from the engine's catalog (engine
+ * f25faca6 names all 17 styles). `none` and `auto`, which are not styles of
+ * their own, keep the Studio's words.
+ */
 export function transitionLabel(t: Translate<StoryKey>, style: string | undefined): string {
-  if (style === undefined) return t("tr.family.dissolve");
-  const {family, direction} = transitionParts(style);
-  const name = t(`tr.family.${family}` as StoryKey);
-  return direction ? t("tr.withDirection", {style: name, direction: t(`tr.dir.${direction}` as StoryKey)}) : name;
+  const shown = style ?? "dissolve";
+  if (shown === "none" || shown === "auto") return t(`tr.family.${shown}`);
+  return valueLabel(t, shown, "transition", "style");
+}
+
+/** A family in the picker: a style's own words where the family is one style; slide, push and wipe-edge (four directions each) the Studio's. */
+function familyLabel(t: Translate<StoryKey>, family: TransitionFamily): string {
+  return family === "slide" || family === "push" || family === "wipe-edge" || family === "none" || family === "auto"
+    ? t(`tr.family.${family}`) : transitionLabel(t, family);
 }
 
 const directions: {value: TransitionDirection; icon: typeof ArrowLeft}[] = [
@@ -464,7 +473,7 @@ export function TransitionField({values, onChange, allowAuto, defaultStyle, defa
                 selected ? "border-blue bg-blue/10" : "border-edge-strong hover:border-edge-hover")}
             >
               <TransitionThumb look={look(style)} className="w-full" />
-              <span className="mt-1 block truncate text-sm text-foreground/90">{t(`tr.family.${item}` as StoryKey)}</span>
+              <span className="mt-1 block truncate text-sm text-foreground/90">{familyLabel(t, item)}</span>
             </button>
           );
         })}

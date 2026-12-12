@@ -7,9 +7,12 @@ export interface PreviewCompatibility {
     /**
      * Empty for identical versions; PXPREVIEW-VERSION-001 (another
      * major.minor line: refused), -002 (the same line, another patch or
-     * prerelease: shown), -003 (a version that cannot be read: shown).
+     * prerelease: shown), -003 (a version that cannot be read: shown), -004
+     * (checkPreviewContract only: a contract with no format, from an older or
+     * unknown preview build: shown with a warning when it speaks the Studio's
+     * protocol, else refused).
      */
-    readonly code: "" | "PXPREVIEW-VERSION-001" | "PXPREVIEW-VERSION-002" | "PXPREVIEW-VERSION-003";
+    readonly code: "" | "PXPREVIEW-VERSION-001" | "PXPREVIEW-VERSION-002" | "PXPREVIEW-VERSION-003" | "PXPREVIEW-VERSION-004";
     readonly severity: "info" | "warning" | "error";
     /** Which side is older. */
     readonly older: PreviewOlderSide;
@@ -27,7 +30,8 @@ export interface PreviewCompatibility {
 export declare function previewCompatibility(previewVersion: string, projectVersion: string | null | undefined): PreviewCompatibility;
 /** What preview-contract.json says about a WASM Preview module. */
 export interface PreviewContractDocument {
-    readonly format: string;
+    /** "PrismatiXPreviewContract"; missing in a contract from an older or unknown build. */
+    readonly format?: string | null;
     readonly schemaRevision: number;
     readonly protocolVersion: number;
     readonly engineVersion?: string;
@@ -35,13 +39,21 @@ export interface PreviewContractDocument {
     readonly uiSampleDataVersion?: number;
 }
 export interface PreviewContractCheck extends PreviewCompatibility {
-    /** Why it was refused before versions were compared, if it was. */
-    readonly problem?: "format" | "protocol" | "surface";
+    /**
+     * Why it was refused before versions were compared, if it was;
+     * "unknownBuild": the contract has no format and does not speak the
+     * Studio's protocol (PXPREVIEW-VERSION-004).
+     */
+    readonly problem?: "format" | "protocol" | "surface" | "unknownBuild";
 }
 /**
  * The whole check a Studio makes before it uses a preview module: the
  * contract's format, the protocol and schema revisions it speaks (exactly
- * the Studio's), the surface it needs, then the version rule.
+ * the Studio's), the surface it needs, then the version rule. A contract
+ * with no format at all is read as an older or unknown build, not as a
+ * version mismatch: PXPREVIEW-VERSION-004, a warning when it speaks the
+ * Studio's protocol and surface (and the version rule does not refuse it),
+ * else refused with what to rebuild.
  */
 export declare function checkPreviewContract(contract: PreviewContractDocument, studio: {
     readonly protocolVersion: number;
