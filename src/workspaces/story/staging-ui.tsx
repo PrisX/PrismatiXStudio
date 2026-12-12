@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from "r
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Columns3, ImagePlus} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
-import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {paramLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {useStoryAssetNames} from "@/lib/project/assets";
 import {fileUrl} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
@@ -74,7 +74,7 @@ export function PositionStrip({value, onChange, character, expression, allowAuto
   };
   return (
     <div className="space-y-1.5">
-      <div role="radiogroup" aria-label={t("p.position")} className="relative flex h-16 items-stretch overflow-hidden rounded-md border border-edge-strong bg-[linear-gradient(180deg,#2b2e37_0%,#1c1e25_100%)]">
+      <div role="radiogroup" aria-label={paramLabel(t, "position")} className="relative flex h-16 items-stretch overflow-hidden rounded-md border border-edge-strong bg-[linear-gradient(180deg,#2b2e37_0%,#1c1e25_100%)]">
         {/* The floor the characters stand on. */}
         <span className="pointer-events-none absolute inset-x-[7%] bottom-2 h-px bg-white/15" />
         {stripOrder.map((position, at) => {
@@ -441,7 +441,7 @@ export function TransitionField({values, onChange, allowAuto, defaultStyle, defa
   });
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t("p.transition")}>
+      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={paramLabel(t, "transition")}>
         {families.map((item) => {
           const style = transitionStyle(item, item === family && direction ? direction : lastDirection);
           const selected = item === family;
@@ -491,33 +491,33 @@ export function TransitionField({values, onChange, allowAuto, defaultStyle, defa
         </Field>
       )}
       {!stylesOnly && family !== "none" && (
-        <Field label={t("p.duration")} stacked onReset={values.duration !== undefined ? () => onChange({duration: undefined}) : undefined}>
+        <Field label={paramLabel(t, "duration")} stacked onReset={values.duration !== undefined ? () => onChange({duration: undefined}) : undefined}>
           <DurationInput value={values.duration} onCommit={(value) => onChange({duration: value})} presets={[300, 500, 1000, 2000]} placeholder={defaultDuration ?? "500ms"} />
         </Field>
       )}
       {!stylesOnly && takes.includes("color") && (
-        <Field label={t("p.color")} onReset={values.color !== undefined ? () => onChange({color: undefined}) : undefined}>
+        <Field label={paramLabel(t, "color")} onReset={values.color !== undefined ? () => onChange({color: undefined}) : undefined}>
           <ColorInput value={values.color} onCommit={(value) => onChange({color: value?.replace(/^#/u, "")})} placeholder="000000" swatches={["#000000", "#FFFFFF"]} />
         </Field>
       )}
       {!stylesOnly && takes.includes("hold") && (
-        <Field label={t("p.hold")} onReset={values.hold !== undefined ? () => onChange({hold: undefined}) : undefined}>
+        <Field label={paramLabel(t, "hold")} onReset={values.hold !== undefined ? () => onChange({hold: undefined}) : undefined}>
           <DurationInput value={values.hold} onCommit={(value) => onChange({hold: value})} presets={[0, 200, 500]} />
         </Field>
       )}
       {!stylesOnly && takes.includes("rule") && (
-        <Field label={t("p.rule")} stacked>
+        <Field label={paramLabel(t, "rule")} stacked>
           <RulePicker value={values.rule} onChange={(value) => onChange({rule: value})} />
         </Field>
       )}
       {!stylesOnly && takes.includes("softness") && (
-        <Field label={t("p.softness")} onReset={values.softness !== undefined ? () => onChange({softness: undefined}) : undefined}>
+        <Field label={paramLabel(t, "softness")} onReset={values.softness !== undefined ? () => onChange({softness: undefined}) : undefined}>
           <NumberInput value={values.softness !== undefined ? Number(values.softness) : undefined} min={0} max={1} step={0.05} placeholder="0.25"
             onCommit={(value) => onChange({softness: value === undefined ? undefined : String(Math.max(0, Math.min(1, Math.round(value * 100) / 100)))})} />
         </Field>
       )}
       {!stylesOnly && takes.includes("reverse") && (
-        <Field label={t("p.reverse")}>
+        <Field label={paramLabel(t, "reverse")}>
           <SwitchInput value={values.reverse === "true"} onCommit={(value) => onChange({reverse: value ? "true" : undefined})} />
         </Field>
       )}
@@ -549,7 +549,7 @@ export function RulePicker({value, onChange}: {value: string | undefined; onChan
   );
   return (
     <div className="space-y-1.5">
-      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label={t("p.rule")}>
+      <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label={paramLabel(t, "rule")}>
         {builtinRuleNames.map((name) => tile(name, <img src={`/rules/${name}.png`} alt="" draggable={false} className="block aspect-video w-full rounded-[3px] object-cover" />, t(`rule.${name}` as StoryKey)))}
         {own.filter((asset) => !(builtinRuleNames as readonly string[]).includes(asset.name)).map((asset) =>
           tile(asset.name, <AssetThumb category="rule" name={asset.name} className="aspect-video h-auto w-full" />, asset.name))}

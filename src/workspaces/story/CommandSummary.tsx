@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {expressionLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {expressionLabel, paramLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
@@ -443,7 +443,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       body = (
         <>
           {mode && <Flagged value={mode}><span className="text-sm text-foreground/90">{valueLabel(t, mode)}</span></Flagged>}
-          {parts.map((part) => <Chip key={part}>{t(`p.${part}` as StoryKey)} {valueLabel(t, read(part)!)}</Chip>)}
+          {parts.map((part) => <Chip key={part}>{paramLabel(t, part, "direction")} {valueLabel(t, read(part)!)}</Chip>)}
         </>
       );
       break;

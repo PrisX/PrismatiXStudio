@@ -1,6 +1,6 @@
 import {translate, type Locale} from "@/lib/i18n";
 import {diagnostics as table} from "@/lib/i18n/messages/diagnostics";
-import {story as storyMessages} from "@/lib/i18n/messages/story";
+import {story as storyMessages, storyNames} from "@/lib/i18n/messages/story";
 import {diagnosticHints} from "../story/sdk/diagnostic-hints.js";
 import {storyPositionSuggestion, storyTransitionSuggestion} from "../story/sdk/story-staging.js";
 
@@ -195,13 +195,12 @@ rule(["PXSTORY1114"], shape(/^Unknown expression (\S+) for (.+)$/u, (m) => ["exp
 
 /** A position or transition in the author's words (the Story editor's own labels). */
 const staged = (value: string) => {
-  const key = `v.${value}`;
   const family = /^(slide|push|wipe)-(left|right|up|down)$/u.exec(value);
   if (family) return translate(storyMessages, locale(), "tr.withDirection", {
     style: translate(storyMessages, locale(), `tr.family.${family[1] === "wipe" ? "wipe-edge" : family[1]}` as never),
     direction: translate(storyMessages, locale(), `tr.dir.${family[2]}` as never)});
   if (["dissolve", "fade", "wipe", "pixellate", "none", "auto"].includes(value)) return translate(storyMessages, locale(), `tr.family.${value}` as never);
-  return key in storyMessages.zh ? translate(storyMessages, locale(), key as never) : value;
+  return storyNames(locale()).value(value) ?? value;
 };
 /**
  * A position or transition the engine reads as another (`centre`, `1`,
@@ -226,10 +225,10 @@ rule(["PXSTORY1285"], stagingWord("transition"),
   shape(/^\[transition\.default\] needs a transition$/u, () => ["transition.unknownHint"]));
 rule(["PXSTORY1286"],
   shape(/^(\S+)= goes with (fade|wipe transitions), not (\S+)$/u,
-    (m) => ["transition.argumentFor", {argument: translate(storyMessages, locale(), `p.${m[1]}` as never), owner: translate(table, locale(), m[2] === "fade" ? "transition.ownerFade" : "transition.ownerWipe")}],
+    (m) => ["transition.argumentFor", {argument: paramLabel(m[1]!), owner: translate(table, locale(), m[2] === "fade" ? "transition.ownerFade" : "transition.ownerWipe")}],
     [[/.*/u, () => ["transition.argumentForHint"]]]),
-  shape(/^(?:fade |show |)(color|hold|softness|reverse|z)\b.*$/u, (m) => ["transition.badValue", {argument: translate(storyMessages, locale(), `p.${m[1]}` as never)}], [[/.*/u, () => ["transition.badValueHint"]]]),
-  shape(/^transition=auto picks its own fade.*$/u, () => ["transition.badValue", {argument: translate(storyMessages, locale(), "p.transition")}], [[/.*/u, () => ["transition.badValueHint"]]]));
+  shape(/^(?:fade |show |)(color|hold|softness|reverse|z)\b.*$/u, (m) => ["transition.badValue", {argument: paramLabel(m[1]!)}], [[/.*/u, () => ["transition.badValueHint"]]]),
+  shape(/^transition=auto picks its own fade.*$/u, () => ["transition.badValue", {argument: paramLabel("transition")}], [[/.*/u, () => ["transition.badValueHint"]]]));
 rule(["PXSTORY1287"], shape(/^wipe needs a rule image/u, () => ["transition.needsRule"], [[/.*/u, () => ["transition.needsRuleHint"]]]));
 rule(["PXSTORY1148"], shape(/^(?:bgm|bgm\.queue) (?:lists tracks with then between them|needs a track.*)$/u, () => ["music.tracks"], [[/.*/u, () => ["music.tracksHint"]]]));
 rule(["PXSTORY1143"],
@@ -241,12 +240,9 @@ rule(["PXSTORY1235"], shape(/^show z must be .*$/u, () => ["show.zRange"], [[/.*
 
 // Automatic direction and the stage dressing (engine 923dc056) -------------------------------------
 
-/** A Story editor word if it has one ("" or the fallback otherwise). */
-const storyWord = (key: string, fallback: string) => (key in storyMessages.zh ? translate(storyMessages, locale(), key as never) : fallback);
 /** A value as the editor names it, on its command's argument first ([particles layer=back] 角色後). */
-const dressingValue = (value: string, command: string, param?: string) =>
-  (param ? storyWord(`v.${command}.${param}.${value}`, "") : "") || storyWord(`v.${value}`, value);
-const dressingParam = (name: string, command: string) => storyWord(`p.${command}.${name}`, "") || storyWord(`p.${name}`, name);
+const dressingValue = (value: string, command: string, param?: string) => storyNames(locale()).value(value, command, param) ?? value;
+const dressingParam = (name: string, command: string) => storyNames(locale()).param(name, command) ?? name;
 
 /** What a corrected line (`[tone evening]`, `[particles snow amount=heavy]`) puts in: its first bare word, or `param`'s value. */
 export function hintValue(hint: string, param?: string): string | undefined {
@@ -375,8 +371,12 @@ rule(["PXSTORY1199"], shape(/^Unknown Story command: (.+)$/u, (m) => ["command.u
 ]));
 
 /** A command or one of its arguments in the Story editor's words (`[bg]` → 背景, `duration` → 時間); the name itself when it has none. */
-const commandLabel = (name: string) => (`c.${name}` in storyMessages.zh ? translate(storyMessages, locale(), `c.${name}` as never) : name);
-const paramLabel = (name: string) => (`p.${name}` in storyMessages.zh ? translate(storyMessages, locale(), `p.${name}` as never) : name);
+function commandLabel(name: string) {
+  return storyNames(locale()).command(name) ?? name;
+}
+function paramLabel(name: string) {
+  return storyNames(locale()).param(name) ?? name;
+}
 
 rule(["PXSTORY1017"],
   // [hide character=yuki] (engine 21853683): the character goes by place; the hint is the line written so (the fix writes it).
@@ -760,6 +760,20 @@ export const cataloguedCodes: readonly string[] = Object.keys(catalogueWording);
 
 /** The codes the Studio words itself (tests, and the report of what is covered). */
 export const wordedCodes: readonly string[] = [...rules.keys()];
+
+/** The names the wordings put in, in `locale` (tests: they stay the same words wherever they come from). */
+export function wordingNames<T>(inLocale: Locale, read: (names: {
+  command(name: string): string; param(name: string): string; staged(value: string): string;
+  dressingParam(name: string, command: string): string; dressingValue(value: string, command: string, param?: string): string;
+}) => T): T {
+  const previous = current;
+  current = inLocale;
+  try {
+    return read({command: commandLabel, param: paramLabel, staged, dressingParam, dressingValue});
+  } finally {
+    current = previous;
+  }
+}
 
 /**
  * The Studio's wording of a problem in `locale`, or null to show the engine's
