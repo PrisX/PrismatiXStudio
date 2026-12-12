@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from "react";
-import {Fingerprint, FolderOutput, GitBranch, Hammer, MonitorSmartphone, PackageCheck, Rocket, ShieldCheck, UploadCloud, type LucideIcon} from "lucide-react";
+import {Fingerprint, FolderOutput, GitBranch, Hammer, MonitorSmartphone, PackageCheck, Rocket, Scale, ShieldCheck, UploadCloud, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
@@ -21,19 +21,20 @@ import {IdentitiesView} from "./IdentitiesView";
 import {UpdatesView} from "./UpdatesView";
 import {OutputView} from "./OutputView";
 import {PublishView} from "./PublishView";
+import {LicencesView} from "./LicencesView";
 import {publishWeb} from "@/lib/ship/publish";
 import {TaskStatusIcon} from "./parts";
 
 // Ship: from a checked project to files players can run, and keeping the
 // saves of players who already have an earlier version working.
 
-export type ShipView = "release" | "publish" | "targets" | "identities" | "updates" | "output";
+export type ShipView = "release" | "publish" | "licences" | "targets" | "identities" | "updates" | "output";
 
 // Each project opens on its own last view; a project never seen here opens on the release flow.
 const viewKey = (root: string | null) => `prismatix.ship.view:${root ?? ""}`;
 
 export function isShipView(value: unknown): value is ShipView {
-  return value === "release" || value === "publish" || value === "targets" || value === "identities" || value === "updates" || value === "output";
+  return value === "release" || value === "publish" || value === "licences" || value === "targets" || value === "identities" || value === "updates" || value === "output";
 }
 
 /** The view Ship opens on for `stored` (the project's last one, if any). */
@@ -121,6 +122,7 @@ export default function ShipWorkspace() {
       setView("publish");
       void publishWeb();
     }},
+    {id: "ship.licences", title: t("cmd.licences"), icon: Scale, group: t("title"), run: () => setView("licences")},
     {id: "ship.ids", title: t("cmd.ids"), icon: Fingerprint, group: t("title"), run: () => {
       setView("identities");
       void useIds.getState().check();
@@ -131,6 +133,7 @@ export default function ShipWorkspace() {
   const items: {id: ShipView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
     {id: "release", icon: Rocket, label: t("nav.release"), hint: t("nav.release.hint"), badge: releaseTask ? <TaskStatusIcon status={releaseTask.status} /> : undefined},
     {id: "publish", icon: UploadCloud, label: t("nav.publish"), hint: t("nav.publish.hint")},
+    {id: "licences", icon: Scale, label: t("nav.licences"), hint: t("nav.licences.hint")},
     {id: "targets", icon: MonitorSmartphone, label: t("nav.targets"), hint: t("nav.targets.hint")},
     {id: "identities", icon: Fingerprint, label: t("nav.identities"), hint: t("nav.identities.hint"),
       badge: idsStatus === "changed" || idsStatus === "missing" ? <Pill tone="warning">!</Pill> : idsStatus === "problem" ? <Pill tone="danger">!</Pill> : undefined},
@@ -200,6 +203,7 @@ export default function ShipWorkspace() {
       )}
       {view === "release" && <PipelineView onShow={setView} />}
       {view === "publish" && <PublishView onShow={setView} />}
+      {view === "licences" && <LicencesView />}
       {view === "targets" && <TargetsView onShow={setView} />}
       {view === "identities" && <IdentitiesView />}
       {view === "updates" && <UpdatesView />}
