@@ -42,6 +42,8 @@ export const notedCodes = [
   "PXPREVIEW-SAMPLE-001", "PXPREVIEW-SAMPLE-002", "PXPREVIEW-SAMPLE-003", "PXPREVIEW-SAMPLE-004",
   "PXWASM-LOCALE-002", "PXWASM-PROTOCOL-011", "PXWASM-PROTOCOL-012", "PXWASM-PROTOCOL-013", "PXWASM-PROTOCOL-014",
   "PXPREVIEW-VERSION-001", "PXPREVIEW-VERSION-002", "PXPREVIEW-VERSION-003", "PXUI2124",
+  // A HUD state the screen cannot show (engine b9676d33): no name field, nothing asked before an operation.
+  "PXPREVIEW-HUD-001", "PXPREVIEW-HUD-002",
 ] as const;
 
 const severityOf = (value: string): EngineNote["severity"] => (value === "error" || value === "fatal" ? "error" : value === "warning" ? "warning" : "info");
@@ -63,6 +65,11 @@ function noteOf(item: PreviewDiagnostic): Omit<EngineNote, "code" | "severity" |
   const none = {key: null, values: {}, hint: null};
   switch (item.code) {
     case "PXPREVIEW-SAMPLE-001": return {key: "note.sample.format", values: {}, hint: null};
+    case "PXPREVIEW-HUD-001": return {key: "note.hud.noInput", values: {}, hint: {key: "note.hud.noInputHint", values: {}}};
+    case "PXPREVIEW-HUD-002": {
+      const operation = /asks nothing before (\S+):/u.exec(String(item.message ?? ""))?.[1] ?? "";
+      return {key: "note.hud.noConfirm", values: {operation}, hint: {key: "note.hud.noConfirmHint", values: {}}};
+    }
     case "PXPREVIEW-SAMPLE-002": return {key: "note.sample.newer", values: {}, hint: {key: "note.sample.newer.hint", values: {}}};
     case "PXPREVIEW-SAMPLE-003": return {key: "note.sample.field", values: {field: item.source?.property ?? ""}, hint: null};
     case "PXPREVIEW-SAMPLE-004": {

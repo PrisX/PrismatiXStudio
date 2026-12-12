@@ -33,6 +33,9 @@ const said: PreviewDiagnostic[] = [
   {severity: "warning", code: "PXPREVIEW-VERSION-003", message: "The engine version of the project cannot be read (latest): the project is shown, but the preview may differ from the Player.",
     details: JSON.stringify({previewEngineVersion: "0.1.0", projectEngineVersion: "latest", older: "none"})},
   {severity: "warning", code: "PXUI2124", message: "This engine has no words for stockText.newWord: StartButton keeps its own text", details: "stockText.newWord"},
+  // HudStatePreview.cpp (engine b9676d33).
+  {severity: "info", code: "PXPREVIEW-HUD-001", message: "This HUD has no LineEdit named TextInput: [input] stores its default without asking"},
+  {severity: "info", code: "PXPREVIEW-HUD-002", message: "This HUD asks nothing before exit: the Player does it at once"},
 ];
 
 test("every code the Screens editor notes is worded in all four languages, values filled in", () => {
