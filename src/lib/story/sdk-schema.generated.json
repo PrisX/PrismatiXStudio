@@ -3,8 +3,8 @@
   "sdkVersion": "0.1.0-rc.2",
   "engine": {
     "version": "0.1.0-rc.2",
-    "commit": "923dc056832684e8b76ba4c6a62ba31d4c2e939d",
-    "fingerprint": "fd0a32fb782c0b67f51bb340f91b066ca9899a09c1456dc7dc3c4d50c4910b31",
+    "commit": "f6bbf47d1668f4236d24b2a59b59a79d928904c4",
+    "fingerprint": "3a84bcede8e577c2c55ba6a27310c7a38b6c80fef78ec75cecad983ea8c597b7",
     "contentFormat": 2
   },
   "families": [
@@ -153,7 +153,13 @@
           "kind": {
             "type": "text"
           },
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "說話者",
+            "zh-CN": "说话人",
+            "ja": "話者",
+            "en": "Speaker"
+          }
         },
         {
           "name": "text",
@@ -161,17 +167,35 @@
             "type": "text",
             "multiline": true
           },
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "文字",
+            "zh-CN": "文字",
+            "ja": "テキスト",
+            "en": "Text"
+          }
         },
         {
           "name": "character",
           "kind": {
             "type": "character"
+          },
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
           }
         }
       ],
       "positionals": "fixed",
-      "hidden": true
+      "hidden": true,
+      "labels": {
+        "zh-TW": "說話",
+        "zh-CN": "说话",
+        "ja": "セリフ",
+        "en": "Say"
+      }
     },
     {
       "name": "narrate",
@@ -184,32 +208,62 @@
             "type": "text",
             "multiline": true
           },
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "文字",
+            "zh-CN": "文字",
+            "ja": "テキスト",
+            "en": "Text"
+          }
         }
       ],
       "positionals": "fixed",
-      "hidden": true
+      "hidden": true,
+      "labels": {
+        "zh-TW": "旁白",
+        "zh-CN": "旁白",
+        "ja": "地の文",
+        "en": "Narrate"
+      }
     },
     {
       "name": "nvl",
       "family": "text",
       "description": "Full-screen text: following lines collect on a page.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "全螢幕文字",
+        "zh-CN": "全屏文字",
+        "ja": "全画面テキスト",
+        "en": "Full-screen text"
+      }
     },
     {
       "name": "nvl.clear",
       "family": "text",
       "description": "Starts a new full-screen text page.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "換頁",
+        "zh-CN": "换页",
+        "ja": "改ページ",
+        "en": "New page"
+      }
     },
     {
       "name": "adv",
       "family": "text",
       "description": "Returns to the message window.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "對話框模式",
+        "zh-CN": "对话框模式",
+        "ja": "メッセージウィンドウ",
+        "en": "Message window"
+      }
     },
     {
       "name": "credits",
@@ -224,14 +278,26 @@
             "maxMs": 600000
           },
           "positional": 0,
-          "default": "30s"
+          "default": "30s",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "skippable",
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "可略過",
+            "zh-CN": "可跳过",
+            "ja": "スキップ可",
+            "en": "Skippable"
+          }
         },
         {
           "name": "size",
@@ -241,13 +307,25 @@
             "max": 200,
             "unit": "px"
           },
-          "default": "32"
+          "default": "32",
+          "labels": {
+            "zh-TW": "大小",
+            "zh-CN": "大小",
+            "ja": "サイズ",
+            "en": "Size"
+          }
         },
         {
           "name": "color",
           "kind": {
             "type": "color",
             "alpha": true
+          },
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
           }
         },
         {
@@ -258,11 +336,23 @@
               ".ttf",
               ".otf"
             ]
+          },
+          "labels": {
+            "zh-TW": "字型",
+            "zh-CN": "字体",
+            "ja": "フォント",
+            "en": "Font"
           }
         }
       ],
       "positionals": "fixed",
-      "block": "credits"
+      "block": "credits",
+      "labels": {
+        "zh-TW": "工作人員名單",
+        "zh-CN": "制作人员名单",
+        "ja": "スタッフロール",
+        "en": "Credits"
+      }
     },
     {
       "name": "endcredits",
@@ -285,7 +375,13 @@
             "category": "bg"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "transition",
@@ -309,10 +405,24 @@
               "wipe-down",
               "wipe",
               "pixellate"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              }
+            }
           },
           "default": "dissolve",
-          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -322,7 +432,13 @@
             "maxMs": 2147483647
           },
           "description": "How long the transition takes; also the time a reframing pans.",
-          "default": "400ms"
+          "default": "400ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -335,7 +451,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: the colour it goes through."
+          "description": "fade: the colour it goes through.",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -348,7 +470,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: how much of the duration stays on the colour."
+          "description": "fade: how much of the duration stays on the colour.",
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -369,7 +497,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: the rule image; dark parts change first."
+          "description": "wipe: the rule image; dark parts change first.",
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -380,7 +514,13 @@
           },
           "default": "0.25",
           "advanced": true,
-          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -392,7 +532,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: light parts change first."
+          "description": "wipe: light parts change first.",
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         },
         {
           "name": "x",
@@ -400,7 +546,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "X",
+            "zh-CN": "X",
+            "ja": "X",
+            "en": "X"
+          }
         },
         {
           "name": "y",
@@ -408,7 +560,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "Y",
+            "zh-CN": "Y",
+            "ja": "Y",
+            "en": "Y"
+          }
         },
         {
           "name": "zoom",
@@ -417,7 +575,13 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "縮放",
+            "zh-CN": "缩放",
+            "ja": "ズーム",
+            "en": "Zoom"
+          }
         },
         {
           "name": "rotate",
@@ -425,7 +589,13 @@
             "type": "number",
             "unit": "deg"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "旋轉",
+            "zh-CN": "旋转",
+            "ja": "回転",
+            "en": "Rotate"
+          }
         },
         {
           "name": "anchor",
@@ -433,7 +603,13 @@
             "type": "vec2"
           },
           "advanced": true,
-          "description": "Zoom and rotation centre in image pixels."
+          "description": "Zoom and rotation centre in image pixels.",
+          "labels": {
+            "zh-TW": "錨點",
+            "zh-CN": "锚点",
+            "ja": "アンカー",
+            "en": "Anchor"
+          }
         },
         {
           "name": "ease",
@@ -467,7 +643,13 @@
             ]
           },
           "advanced": true,
-          "default": "outCubic"
+          "default": "outCubic",
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
+          }
         },
         {
           "name": "from-x",
@@ -475,7 +657,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始 X",
+            "zh-CN": "起始 X",
+            "ja": "開始X",
+            "en": "From X"
+          }
         },
         {
           "name": "from-y",
@@ -483,7 +671,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始 Y",
+            "zh-CN": "起始 Y",
+            "ja": "開始Y",
+            "en": "From Y"
+          }
         },
         {
           "name": "from-zoom",
@@ -492,10 +686,22 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始縮放",
+            "zh-CN": "起始缩放",
+            "ja": "開始ズーム",
+            "en": "From zoom"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "背景",
+        "zh-CN": "背景",
+        "ja": "背景",
+        "en": "Background"
+      }
     },
     {
       "name": "image",
@@ -508,7 +714,13 @@
             "type": "identifier"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "asset",
@@ -517,7 +729,13 @@
             "category": "bg"
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "duration",
@@ -525,6 +743,12 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
+          },
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
           }
         },
         {
@@ -533,6 +757,12 @@
             "type": "integer",
             "min": -9999,
             "max": 9999
+          },
+          "labels": {
+            "zh-TW": "層次",
+            "zh-CN": "层级",
+            "ja": "重なり順",
+            "en": "Depth"
           }
         },
         {
@@ -541,7 +771,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "X",
+            "zh-CN": "X",
+            "ja": "X",
+            "en": "X"
+          }
         },
         {
           "name": "y",
@@ -549,7 +785,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "Y",
+            "zh-CN": "Y",
+            "ja": "Y",
+            "en": "Y"
+          }
         },
         {
           "name": "zoom",
@@ -558,7 +800,13 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "縮放",
+            "zh-CN": "缩放",
+            "ja": "ズーム",
+            "en": "Zoom"
+          }
         },
         {
           "name": "rotate",
@@ -566,7 +814,13 @@
             "type": "number",
             "unit": "deg"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "旋轉",
+            "zh-CN": "旋转",
+            "ja": "回転",
+            "en": "Rotate"
+          }
         },
         {
           "name": "anchor",
@@ -574,7 +828,13 @@
             "type": "vec2"
           },
           "advanced": true,
-          "description": "Zoom and rotation centre in image pixels."
+          "description": "Zoom and rotation centre in image pixels.",
+          "labels": {
+            "zh-TW": "錨點",
+            "zh-CN": "锚点",
+            "ja": "アンカー",
+            "en": "Anchor"
+          }
         },
         {
           "name": "alpha",
@@ -584,7 +844,13 @@
             "max": 1
           },
           "advanced": true,
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "不透明度",
+            "zh-CN": "不透明度",
+            "ja": "不透明度",
+            "en": "Opacity"
+          }
         },
         {
           "name": "ease",
@@ -618,7 +884,13 @@
             ]
           },
           "advanced": true,
-          "default": "outCubic"
+          "default": "outCubic",
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
+          }
         },
         {
           "name": "from-x",
@@ -626,7 +898,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始 X",
+            "zh-CN": "起始 X",
+            "ja": "開始X",
+            "en": "From X"
+          }
         },
         {
           "name": "from-y",
@@ -634,7 +912,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始 Y",
+            "zh-CN": "起始 Y",
+            "ja": "開始Y",
+            "en": "From Y"
+          }
         },
         {
           "name": "from-zoom",
@@ -643,7 +927,13 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始縮放",
+            "zh-CN": "起始缩放",
+            "ja": "開始ズーム",
+            "en": "From zoom"
+          }
         },
         {
           "name": "from-alpha",
@@ -652,10 +942,22 @@
             "min": 0,
             "max": 1
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "起始不透明度",
+            "zh-CN": "起始不透明度",
+            "ja": "開始不透明度",
+            "en": "From opacity"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "圖層",
+        "zh-CN": "图层",
+        "ja": "画像レイヤー",
+        "en": "Image layer"
+      }
     },
     {
       "name": "image.hide",
@@ -669,7 +971,13 @@
             "allowAll": true
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "duration",
@@ -678,10 +986,22 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 1
+          "positional": 1,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "隱藏圖層",
+        "zh-CN": "隐藏图层",
+        "ja": "レイヤーを消去",
+        "en": "Hide layer"
+      }
     },
     {
       "name": "show",
@@ -695,7 +1015,13 @@
           },
           "positional": 0,
           "positionalOnly": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
+          }
         },
         {
           "name": "expression",
@@ -703,7 +1029,13 @@
             "type": "expression"
           },
           "positional": 1,
-          "positionalOnly": true
+          "positionalOnly": true,
+          "labels": {
+            "zh-TW": "表情",
+            "zh-CN": "表情",
+            "ja": "表情",
+            "en": "Expression"
+          }
         },
         {
           "name": "position",
@@ -719,10 +1051,72 @@
               "far-right",
               "offstage-left",
               "offstage-right"
-            ]
+            ],
+            "labels": {
+              "far-left": {
+                "zh-TW": "最左",
+                "zh-CN": "最左",
+                "ja": "左端",
+                "en": "Far left"
+              },
+              "left": {
+                "zh-TW": "左",
+                "zh-CN": "左",
+                "ja": "左",
+                "en": "Left"
+              },
+              "center-left": {
+                "zh-TW": "中左",
+                "zh-CN": "中左",
+                "ja": "左寄り",
+                "en": "Center left"
+              },
+              "center": {
+                "zh-TW": "中",
+                "zh-CN": "中",
+                "ja": "中央",
+                "en": "Center"
+              },
+              "center-right": {
+                "zh-TW": "中右",
+                "zh-CN": "中右",
+                "ja": "右寄り",
+                "en": "Center right"
+              },
+              "right": {
+                "zh-TW": "右",
+                "zh-CN": "右",
+                "ja": "右",
+                "en": "Right"
+              },
+              "far-right": {
+                "zh-TW": "最右",
+                "zh-CN": "最右",
+                "ja": "右端",
+                "en": "Far right"
+              },
+              "offstage-left": {
+                "zh-TW": "左側場外",
+                "zh-CN": "左侧场外",
+                "ja": "画面外（左）",
+                "en": "Offstage left"
+              },
+              "offstage-right": {
+                "zh-TW": "右側場外",
+                "zh-CN": "右侧场外",
+                "ja": "画面外（右）",
+                "en": "Offstage right"
+              }
+            }
           },
           "positional": 2,
-          "positionalOnly": true
+          "positionalOnly": true,
+          "labels": {
+            "zh-TW": "位置",
+            "zh-CN": "位置",
+            "ja": "位置",
+            "en": "Position"
+          }
         },
         {
           "name": "z",
@@ -731,14 +1125,26 @@
             "min": -99,
             "max": 99
           },
-          "description": "Who stands in front: higher is nearer. Kept until changed."
+          "description": "Who stands in front: higher is nearer. Kept until changed.",
+          "labels": {
+            "zh-TW": "層次",
+            "zh-CN": "层级",
+            "ja": "重なり順",
+            "en": "Depth"
+          }
         },
         {
           "name": "flip",
           "kind": {
             "type": "boolean"
           },
-          "description": "true faces the other way. Kept until changed."
+          "description": "true faces the other way. Kept until changed.",
+          "labels": {
+            "zh-TW": "翻轉",
+            "zh-CN": "翻转",
+            "ja": "反転",
+            "en": "Flip"
+          }
         },
         {
           "name": "transition",
@@ -763,10 +1169,30 @@
               "wipe",
               "pixellate",
               "auto"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              },
+              "auto": {
+                "zh-TW": "自動",
+                "zh-CN": "自动",
+                "ja": "自動",
+                "en": "Auto"
+              }
+            }
           },
           "default": "dissolve",
-          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -775,7 +1201,13 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "description": "How long the transition takes."
+          "description": "How long the transition takes.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -788,7 +1220,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: the colour it goes through."
+          "description": "fade: the colour it goes through.",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -801,7 +1239,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: how much of the duration stays on the colour."
+          "description": "fade: how much of the duration stays on the colour.",
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -822,7 +1266,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: the rule image; dark parts change first."
+          "description": "wipe: the rule image; dark parts change first.",
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -833,7 +1283,13 @@
           },
           "default": "0.25",
           "advanced": true,
-          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -845,7 +1301,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: light parts change first."
+          "description": "wipe: light parts change first.",
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         },
         {
           "name": "x",
@@ -853,7 +1315,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "X",
+            "zh-CN": "X",
+            "ja": "X",
+            "en": "X"
+          }
         },
         {
           "name": "y",
@@ -861,7 +1329,13 @@
             "type": "number",
             "unit": "px"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "Y",
+            "zh-CN": "Y",
+            "ja": "Y",
+            "en": "Y"
+          }
         },
         {
           "name": "scale",
@@ -870,7 +1344,13 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "縮放",
+            "zh-CN": "缩放",
+            "ja": "拡大率",
+            "en": "Scale"
+          }
         },
         {
           "name": "rotate",
@@ -878,7 +1358,13 @@
             "type": "number",
             "unit": "deg"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "旋轉",
+            "zh-CN": "旋转",
+            "ja": "回転",
+            "en": "Rotate"
+          }
         },
         {
           "name": "asset",
@@ -887,14 +1373,26 @@
             "category": "sprite"
           },
           "advanced": true,
-          "description": "An image to show instead of the expression's."
+          "description": "An image to show instead of the expression's.",
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         }
       ],
       "positionals": "shift",
       "anyOrder": [
         "expression",
         "position"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "顯示角色",
+        "zh-CN": "显示立绘",
+        "ja": "立ち絵を表示",
+        "en": "Show character"
+      }
     },
     {
       "name": "hide",
@@ -911,7 +1409,13 @@
           "positionalOnly": true,
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
+          }
         },
         {
           "name": "transition",
@@ -935,13 +1439,27 @@
               "wipe-down",
               "wipe",
               "pixellate"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              }
+            }
           },
           "default": "dissolve",
           "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -951,7 +1469,13 @@
             "maxMs": 2147483647
           },
           "description": "How long the transition takes.",
-          "positional": 1
+          "positional": 1,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -967,7 +1491,13 @@
           "description": "fade: the colour it goes through.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -983,7 +1513,13 @@
           "description": "fade: how much of the duration stays on the colour.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -1007,7 +1543,13 @@
           "description": "wipe: the rule image; dark parts change first.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -1021,7 +1563,13 @@
           "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -1036,7 +1584,13 @@
           "description": "wipe: light parts change first.",
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         },
         {
           "name": "image",
@@ -1047,14 +1601,26 @@
           "advanced": true,
           "conflicts": [
             "character"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "圖層",
+            "zh-CN": "图层",
+            "ja": "レイヤー",
+            "en": "Layer"
+          }
         }
       ],
       "positionals": "shift",
       "requiresAnyOf": [
         "character",
         "image"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "隱藏",
+        "zh-CN": "隐藏",
+        "ja": "退場",
+        "en": "Hide"
+      }
     },
     {
       "name": "arrange",
@@ -1068,13 +1634,39 @@
             "values": [
               "on",
               "off"
-            ]
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
+              },
+              "off": {
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
+              }
+            }
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "模式",
+            "zh-CN": "模式",
+            "ja": "モード",
+            "en": "Mode"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "自動排列",
+        "zh-CN": "自动排列",
+        "ja": "自動配置",
+        "en": "Auto arrange"
+      }
     },
     {
       "name": "direction",
@@ -1091,15 +1683,27 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "positional": 0,
-          "description": "on: the project's automatic direction; off: none of it."
+          "description": "on: the project's automatic direction; off: none of it.",
+          "labels": {
+            "zh-TW": "整體",
+            "zh-CN": "整体",
+            "ja": "全体",
+            "en": "All of it"
+          }
         },
         {
           "name": "focus",
@@ -1111,15 +1715,24 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "labels": {
-            "zh-TW": "聚焦"
+            "zh-TW": "聚焦",
+            "zh-CN": "聚焦",
+            "ja": "フォーカス",
+            "en": "Focus"
           },
           "description": "The speaking character in focus, the others a little dimmer and smaller."
         },
@@ -1133,15 +1746,24 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "labels": {
-            "zh-TW": "運鏡"
+            "zh-TW": "運鏡",
+            "zh-CN": "运镜",
+            "ja": "カメラワーク",
+            "en": "Camera"
           },
           "description": "A new background settles in; the camera leans gently towards someone joining the scene."
         },
@@ -1155,15 +1777,24 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "labels": {
-            "zh-TW": "進退場"
+            "zh-TW": "進退場",
+            "zh-CN": "进退场",
+            "ja": "入退場",
+            "en": "Entrances"
           },
           "description": "Characters slide in and out by the side they stand on; the others make room unhurried."
         }
@@ -1176,7 +1807,10 @@
         "motion"
       ],
       "labels": {
-        "zh-TW": "自動演出"
+        "zh-TW": "自動演出",
+        "zh-CN": "自动演出",
+        "ja": "オート演出",
+        "en": "Auto direction"
       }
     },
     {
@@ -1190,7 +1824,13 @@
             "type": "character"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
+          }
         },
         {
           "name": "position",
@@ -1206,16 +1846,84 @@
               "far-right",
               "offstage-left",
               "offstage-right"
-            ]
+            ],
+            "labels": {
+              "far-left": {
+                "zh-TW": "最左",
+                "zh-CN": "最左",
+                "ja": "左端",
+                "en": "Far left"
+              },
+              "left": {
+                "zh-TW": "左",
+                "zh-CN": "左",
+                "ja": "左",
+                "en": "Left"
+              },
+              "center-left": {
+                "zh-TW": "中左",
+                "zh-CN": "中左",
+                "ja": "左寄り",
+                "en": "Center left"
+              },
+              "center": {
+                "zh-TW": "中",
+                "zh-CN": "中",
+                "ja": "中央",
+                "en": "Center"
+              },
+              "center-right": {
+                "zh-TW": "中右",
+                "zh-CN": "中右",
+                "ja": "右寄り",
+                "en": "Center right"
+              },
+              "right": {
+                "zh-TW": "右",
+                "zh-CN": "右",
+                "ja": "右",
+                "en": "Right"
+              },
+              "far-right": {
+                "zh-TW": "最右",
+                "zh-CN": "最右",
+                "ja": "右端",
+                "en": "Far right"
+              },
+              "offstage-left": {
+                "zh-TW": "左側場外",
+                "zh-CN": "左侧场外",
+                "ja": "画面外（左）",
+                "en": "Offstage left"
+              },
+              "offstage-right": {
+                "zh-TW": "右側場外",
+                "zh-CN": "右侧场外",
+                "ja": "画面外（右）",
+                "en": "Offstage right"
+              }
+            }
           },
           "positional": 1,
-          "positionalOnly": true
+          "positionalOnly": true,
+          "labels": {
+            "zh-TW": "位置",
+            "zh-CN": "位置",
+            "ja": "位置",
+            "en": "Position"
+          }
         },
         {
           "name": "x",
           "kind": {
             "type": "number",
             "unit": "px"
+          },
+          "labels": {
+            "zh-TW": "X",
+            "zh-CN": "X",
+            "ja": "X",
+            "en": "X"
           }
         },
         {
@@ -1223,6 +1931,12 @@
           "kind": {
             "type": "number",
             "unit": "px"
+          },
+          "labels": {
+            "zh-TW": "Y",
+            "zh-CN": "Y",
+            "ja": "Y",
+            "en": "Y"
           }
         },
         {
@@ -1231,6 +1945,12 @@
             "type": "number",
             "min": 0,
             "exclusiveMin": true
+          },
+          "labels": {
+            "zh-TW": "縮放",
+            "zh-CN": "缩放",
+            "ja": "拡大率",
+            "en": "Scale"
           }
         },
         {
@@ -1238,6 +1958,12 @@
           "kind": {
             "type": "number",
             "unit": "deg"
+          },
+          "labels": {
+            "zh-TW": "旋轉",
+            "zh-CN": "旋转",
+            "ja": "回転",
+            "en": "Rotate"
           }
         },
         {
@@ -1247,7 +1973,13 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "default": "600ms"
+          "default": "600ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "ease",
@@ -1280,14 +2012,26 @@
               "smoothstep"
             ]
           },
-          "default": "outCubic"
+          "default": "outCubic",
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
+          }
         },
         {
           "name": "wait",
           "kind": {
             "type": "boolean"
           },
-          "default": "false"
+          "default": "false",
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
+          }
         }
       ],
       "positionals": "fixed",
@@ -1297,7 +2041,13 @@
         "y",
         "scale",
         "rotate"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "移動角色",
+        "zh-CN": "移动立绘",
+        "ja": "立ち絵を移動",
+        "en": "Move character"
+      }
     },
     {
       "name": "face",
@@ -1310,7 +2060,13 @@
             "type": "character"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
+          }
         },
         {
           "name": "face",
@@ -1318,7 +2074,13 @@
             "type": "expression"
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "臉",
+            "zh-CN": "脸",
+            "ja": "顔",
+            "en": "Face"
+          }
         },
         {
           "name": "transition",
@@ -1343,10 +2105,30 @@
               "wipe",
               "pixellate",
               "auto"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              },
+              "auto": {
+                "zh-TW": "自動",
+                "zh-CN": "自动",
+                "ja": "自動",
+                "en": "Auto"
+              }
+            }
           },
           "default": "auto",
-          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -1355,7 +2137,13 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "description": "How long the transition takes."
+          "description": "How long the transition takes.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -1368,7 +2156,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: the colour it goes through."
+          "description": "fade: the colour it goes through.",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -1381,7 +2175,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "fade: how much of the duration stays on the colour."
+          "description": "fade: how much of the duration stays on the colour.",
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -1402,7 +2202,13 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: the rule image; dark parts change first."
+          "description": "wipe: the rule image; dark parts change first.",
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -1413,7 +2219,13 @@
           },
           "default": "0.25",
           "advanced": true,
-          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -1425,10 +2237,22 @@
             "transition"
           ],
           "advanced": true,
-          "description": "wipe: light parts change first."
+          "description": "wipe: light parts change first.",
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         }
       ],
-      "positionals": "shift"
+      "positionals": "shift",
+      "labels": {
+        "zh-TW": "換臉",
+        "zh-CN": "换脸",
+        "ja": "顔を差し替え",
+        "en": "Change face"
+      }
     },
     {
       "name": "act",
@@ -1448,7 +2272,13 @@
           "positional": 0,
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "角色",
+            "zh-CN": "角色",
+            "ja": "キャラクター",
+            "en": "Character"
+          }
         },
         {
           "name": "preset",
@@ -1477,7 +2307,13 @@
             ]
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "動作",
+            "zh-CN": "动作",
+            "ja": "動作",
+            "en": "Action"
+          }
         },
         {
           "name": "size",
@@ -1485,6 +2321,12 @@
             "type": "number",
             "min": -4096,
             "max": 4096
+          },
+          "labels": {
+            "zh-TW": "大小",
+            "zh-CN": "大小",
+            "ja": "サイズ",
+            "en": "Size"
           }
         },
         {
@@ -1493,6 +2335,12 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 600000
+          },
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
           }
         },
         {
@@ -1506,7 +2354,13 @@
             ]
           },
           "default": "1",
-          "description": "-1 repeats until [act ... stop]."
+          "description": "-1 repeats until [act ... stop].",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         },
         {
           "name": "ease",
@@ -1542,6 +2396,12 @@
               "outBounce",
               "smoothstep"
             ]
+          },
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
           }
         },
         {
@@ -1552,14 +2412,26 @@
           "advanced": true,
           "conflicts": [
             "character"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "圖層",
+            "zh-CN": "图层",
+            "ja": "レイヤー",
+            "en": "Layer"
+          }
         }
       ],
       "positionals": "shift",
       "requiresAnyOf": [
         "character",
         "image"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "角色動作",
+        "zh-CN": "角色动作",
+        "ja": "キャラアクション",
+        "en": "Character action"
+      }
     },
     {
       "name": "camera",
@@ -1571,6 +2443,12 @@
           "kind": {
             "type": "number",
             "unit": "px"
+          },
+          "labels": {
+            "zh-TW": "X",
+            "zh-CN": "X",
+            "ja": "X",
+            "en": "X"
           }
         },
         {
@@ -1578,6 +2456,12 @@
           "kind": {
             "type": "number",
             "unit": "px"
+          },
+          "labels": {
+            "zh-TW": "Y",
+            "zh-CN": "Y",
+            "ja": "Y",
+            "en": "Y"
           }
         },
         {
@@ -1587,7 +2471,13 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "縮放",
+            "zh-CN": "缩放",
+            "ja": "ズーム",
+            "en": "Zoom"
+          }
         },
         {
           "name": "duration",
@@ -1596,7 +2486,13 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "default": "600ms"
+          "default": "600ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "ease",
@@ -1629,14 +2525,26 @@
               "smoothstep"
             ]
           },
-          "default": "outCubic"
+          "default": "outCubic",
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
+          }
         },
         {
           "name": "wait",
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
+          }
         },
         {
           "name": "value",
@@ -1650,7 +2558,13 @@
             "y",
             "zoom"
           ],
-          "description": "A camera preset name."
+          "description": "A camera preset name.",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
       "positionals": "fixed",
@@ -1659,7 +2573,13 @@
         "x",
         "y",
         "zoom"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "鏡頭",
+        "zh-CN": "镜头",
+        "ja": "カメラ",
+        "en": "Camera"
+      }
     },
     {
       "name": "bgm",
@@ -1675,7 +2595,13 @@
           "positional": 0,
           "required": true,
           "separator": "then",
-          "description": "One track, or several with then between them: each plays once, the last loops."
+          "description": "One track, or several with then between them: each plays once, the last loops.",
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "fade",
@@ -1684,14 +2610,26 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "description": "Fade in, or cross-fade from the music playing."
+          "description": "Fade in, or cross-fade from the music playing.",
+          "labels": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          }
         },
         {
           "name": "loop",
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         },
         {
           "name": "loop-start",
@@ -1699,7 +2637,13 @@
             "type": "loopPoint"
           },
           "advanced": true,
-          "description": "Where the loop starts again; read from the file's LOOPSTART tag (or WAV smpl loop) when left out."
+          "description": "Where the loop starts again; read from the file's LOOPSTART tag (or WAV smpl loop) when left out.",
+          "labels": {
+            "zh-TW": "循環起點",
+            "zh-CN": "循环起点",
+            "ja": "ループ開始点",
+            "en": "Loop start"
+          }
         },
         {
           "name": "loop-end",
@@ -1707,7 +2651,13 @@
             "type": "loopPoint"
           },
           "advanced": true,
-          "description": "Where the loop goes back; the file's LOOPEND/LOOPLENGTH, else its end."
+          "description": "Where the loop goes back; the file's LOOPEND/LOOPLENGTH, else its end.",
+          "labels": {
+            "zh-TW": "循環終點",
+            "zh-CN": "循环终点",
+            "ja": "ループ終了点",
+            "en": "Loop end"
+          }
         },
         {
           "name": "volume",
@@ -1718,10 +2668,22 @@
             "unit": "%"
           },
           "default": "100",
-          "description": "Per-play gain in percent of the bus volume."
+          "description": "Per-play gain in percent of the bus volume.",
+          "labels": {
+            "zh-TW": "音量",
+            "zh-CN": "音量",
+            "ja": "音量",
+            "en": "Volume"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "背景音樂",
+        "zh-CN": "播放音乐",
+        "ja": "BGMを再生",
+        "en": "Music"
+      }
     },
     {
       "name": "bgm.queue",
@@ -1736,7 +2698,13 @@
           },
           "positional": 0,
           "required": true,
-          "separator": "then"
+          "separator": "then",
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "loop",
@@ -1744,31 +2712,61 @@
             "type": "boolean"
           },
           "default": "true",
-          "description": "Whether the last track loops."
+          "description": "Whether the last track loops.",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         },
         {
           "name": "loop-start",
           "kind": {
             "type": "loopPoint"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "循環起點",
+            "zh-CN": "循环起点",
+            "ja": "ループ開始点",
+            "en": "Loop start"
+          }
         },
         {
           "name": "loop-end",
           "kind": {
             "type": "loopPoint"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "循環終點",
+            "zh-CN": "循环终点",
+            "ja": "ループ終了点",
+            "en": "Loop end"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "加入佇列",
+        "zh-CN": "加入队列",
+        "ja": "キューに追加",
+        "en": "Queue music"
+      }
     },
     {
       "name": "bgm.queue.clear",
       "family": "audio",
       "description": "Forgets the tracks waiting after the current one; it then loops.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "清空佇列",
+        "zh-CN": "清空队列",
+        "ja": "キューをクリア",
+        "en": "Clear queue"
+      }
     },
     {
       "name": "bgm.next",
@@ -1783,24 +2781,48 @@
             "maxMs": 2147483647
           },
           "positional": 0,
-          "description": "Cross-fades over this time; cuts when left out."
+          "description": "Cross-fades over this time; cuts when left out.",
+          "labels": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "下一首",
+        "zh-CN": "下一首",
+        "ja": "次の曲",
+        "en": "Next track"
+      }
     },
     {
       "name": "bgm.pause",
       "family": "audio",
       "description": "Pauses the music where it is.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "暫停音樂",
+        "zh-CN": "暂停音乐",
+        "ja": "BGMを一時停止",
+        "en": "Pause music"
+      }
     },
     {
       "name": "bgm.resume",
       "family": "audio",
       "description": "Plays paused music on from where it stopped.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "繼續音樂",
+        "zh-CN": "继续音乐",
+        "ja": "BGMを再開",
+        "en": "Resume music"
+      }
     },
     {
       "name": "bgm.stop",
@@ -1815,10 +2837,22 @@
             "maxMs": 2147483647
           },
           "positional": 0,
-          "description": "Fades out over this time; stops at once when left out."
+          "description": "Fades out over this time; stops at once when left out.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止音樂",
+        "zh-CN": "停止音乐",
+        "ja": "BGMを停止",
+        "en": "Stop music"
+      }
     },
     {
       "name": "se",
@@ -1832,7 +2866,13 @@
             "category": "se"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "channel",
@@ -1840,6 +2880,12 @@
             "type": "integer",
             "min": 1,
             "max": 64
+          },
+          "labels": {
+            "zh-TW": "聲道",
+            "zh-CN": "通道",
+            "ja": "チャンネル",
+            "en": "Channel"
           }
         },
         {
@@ -1850,7 +2896,13 @@
           "default": "false",
           "requires": [
             "channel"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         },
         {
           "name": "fade",
@@ -1861,7 +2913,13 @@
           },
           "requires": [
             "channel"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
+          }
         },
         {
           "name": "volume",
@@ -1872,10 +2930,22 @@
             "unit": "%"
           },
           "default": "100",
-          "description": "Per-play gain in percent of the bus volume."
+          "description": "Per-play gain in percent of the bus volume.",
+          "labels": {
+            "zh-TW": "音量",
+            "zh-CN": "音量",
+            "ja": "音量",
+            "en": "Volume"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "音效",
+        "zh-CN": "播放音效",
+        "ja": "効果音を再生",
+        "en": "Sound effect"
+      }
     },
     {
       "name": "se.stop",
@@ -1889,7 +2959,13 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0
+          "positional": 0,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "channel",
@@ -1897,10 +2973,22 @@
             "type": "integer",
             "min": 1,
             "max": 64
+          },
+          "labels": {
+            "zh-TW": "聲道",
+            "zh-CN": "通道",
+            "ja": "チャンネル",
+            "en": "Channel"
           }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止音效",
+        "zh-CN": "停止音效",
+        "ja": "効果音を停止",
+        "en": "Stop sounds"
+      }
     },
     {
       "name": "voice",
@@ -1914,7 +3002,13 @@
             "category": "voice"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "volume",
@@ -1925,17 +3019,35 @@
             "unit": "%"
           },
           "default": "100",
-          "description": "Per-play gain in percent of the bus volume."
+          "description": "Per-play gain in percent of the bus volume.",
+          "labels": {
+            "zh-TW": "音量",
+            "zh-CN": "音量",
+            "ja": "音量",
+            "en": "Volume"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "語音",
+        "zh-CN": "播放语音",
+        "ja": "ボイスを再生",
+        "en": "Voice"
+      }
     },
     {
       "name": "voice.stop",
       "family": "audio",
       "description": "Stops the voice.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止語音",
+        "zh-CN": "停止语音",
+        "ja": "ボイスを停止",
+        "en": "Stop voice"
+      }
     },
     {
       "name": "ambience",
@@ -1949,7 +3061,13 @@
             "category": "ambience"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "fade",
@@ -1957,6 +3075,12 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 2147483647
+          },
+          "labels": {
+            "zh-TW": "淡入淡出",
+            "zh-CN": "淡入淡出",
+            "ja": "フェード",
+            "en": "Fade"
           }
         },
         {
@@ -1964,21 +3088,39 @@
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         },
         {
           "name": "loop-start",
           "kind": {
             "type": "loopPoint"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "循環起點",
+            "zh-CN": "循环起点",
+            "ja": "ループ開始点",
+            "en": "Loop start"
+          }
         },
         {
           "name": "loop-end",
           "kind": {
             "type": "loopPoint"
           },
-          "advanced": true
+          "advanced": true,
+          "labels": {
+            "zh-TW": "循環終點",
+            "zh-CN": "循环终点",
+            "ja": "ループ終了点",
+            "en": "Loop end"
+          }
         },
         {
           "name": "volume",
@@ -1989,10 +3131,22 @@
             "unit": "%"
           },
           "default": "100",
-          "description": "Per-play gain in percent of the bus volume."
+          "description": "Per-play gain in percent of the bus volume.",
+          "labels": {
+            "zh-TW": "音量",
+            "zh-CN": "音量",
+            "ja": "音量",
+            "en": "Volume"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "環境音",
+        "zh-CN": "播放环境音",
+        "ja": "環境音を再生",
+        "en": "Ambience"
+      }
     },
     {
       "name": "ambience.stop",
@@ -2006,10 +3160,22 @@
             "minMs": 0,
             "maxMs": 2147483647
           },
-          "positional": 0
+          "positional": 0,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止環境音",
+        "zh-CN": "停止环境音",
+        "ja": "環境音を停止",
+        "en": "Stop ambience"
+      }
     },
     {
       "name": "choice",
@@ -2021,7 +3187,13 @@
           "kind": {
             "type": "text"
           },
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "文字",
+            "zh-CN": "文字",
+            "ja": "テキスト",
+            "en": "Text"
+          }
         },
         {
           "name": "goto",
@@ -2029,7 +3201,13 @@
             "type": "label"
           },
           "positional": 0,
-          "description": "Where picking it goes. Left out (block: `- text`), the story goes on after the choice."
+          "description": "Where picking it goes. Left out (block: `- text`), the story goes on after the choice.",
+          "labels": {
+            "zh-TW": "目標標籤",
+            "zh-CN": "目标标签",
+            "ja": "対象ラベル",
+            "en": "Label"
+          }
         },
         {
           "name": "scene",
@@ -2038,6 +3216,12 @@
             "values": [
               "next"
             ]
+          },
+          "labels": {
+            "zh-TW": "場景",
+            "zh-CN": "场景",
+            "ja": "シーン",
+            "en": "Scene"
           }
         },
         {
@@ -2045,7 +3229,13 @@
           "kind": {
             "type": "condition"
           },
-          "description": "Hides the option while false."
+          "description": "Hides the option while false.",
+          "labels": {
+            "zh-TW": "條件",
+            "zh-CN": "条件",
+            "ja": "条件",
+            "en": "Condition"
+          }
         },
         {
           "name": "else",
@@ -2060,7 +3250,13 @@
           "requires": [
             "if"
           ],
-          "description": "disabled shows the option greyed out while its condition is false (block: `if <condition> else disabled \"reason\"`)."
+          "description": "disabled shows the option greyed out while its condition is false (block: `if <condition> else disabled \"reason\"`).",
+          "labels": {
+            "zh-TW": "條件不成立時",
+            "zh-CN": "条件不成立时",
+            "ja": "条件が成り立たないとき",
+            "en": "When the condition is false"
+          }
         },
         {
           "name": "reason",
@@ -2070,7 +3266,13 @@
           "requires": [
             "else"
           ],
-          "description": "Shown with the greyed-out option."
+          "description": "Shown with the greyed-out option.",
+          "labels": {
+            "zh-TW": "原因",
+            "zh-CN": "原因",
+            "ja": "理由",
+            "en": "Reason"
+          }
         },
         {
           "name": "duration",
@@ -2082,7 +3284,13 @@
           "requires": [
             "default"
           ],
-          "description": "A timed choice: how long it waits. Written on the block's [choice] line or the first option."
+          "description": "A timed choice: how long it waits. Written on the block's [choice] line or the first option.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "default",
@@ -2092,11 +3300,23 @@
           "requires": [
             "duration"
           ],
-          "description": "What a timed choice takes when time runs out: an option number (1 is the first) or a label."
+          "description": "What a timed choice takes when time runs out: an option number (1 is the first) or a label.",
+          "labels": {
+            "zh-TW": "預設值",
+            "zh-CN": "默认值",
+            "ja": "初期値",
+            "en": "Default"
+          }
         }
       ],
       "positionals": "fixed",
-      "block": "choice"
+      "block": "choice",
+      "labels": {
+        "zh-TW": "選項",
+        "zh-CN": "选项",
+        "ja": "選択肢",
+        "en": "Choice"
+      }
     },
     {
       "name": "endchoice",
@@ -2113,7 +3333,13 @@
       "description": "Waits for the choices written so far.",
       "parameters": [],
       "positionals": "fixed",
-      "hidden": true
+      "hidden": true,
+      "labels": {
+        "zh-TW": "等待選擇",
+        "zh-CN": "等待选择",
+        "ja": "選択待ち",
+        "en": "Wait for choice"
+      }
     },
     {
       "name": "jump",
@@ -2125,7 +3351,13 @@
           "kind": {
             "type": "label"
           },
-          "positional": 0
+          "positional": 0,
+          "labels": {
+            "zh-TW": "目標標籤",
+            "zh-CN": "目标标签",
+            "ja": "対象ラベル",
+            "en": "Label"
+          }
         },
         {
           "name": "scene",
@@ -2134,6 +3366,12 @@
             "values": [
               "next"
             ]
+          },
+          "labels": {
+            "zh-TW": "場景",
+            "zh-CN": "场景",
+            "ja": "シーン",
+            "en": "Scene"
           }
         }
       ],
@@ -2141,7 +3379,13 @@
       "requiresAnyOf": [
         "target",
         "scene"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "跳轉",
+        "zh-CN": "跳转",
+        "ja": "ジャンプ",
+        "en": "Jump"
+      }
     },
     {
       "name": "call",
@@ -2153,7 +3397,13 @@
           "kind": {
             "type": "label"
           },
-          "positional": 0
+          "positional": 0,
+          "labels": {
+            "zh-TW": "目標標籤",
+            "zh-CN": "目标标签",
+            "ja": "対象ラベル",
+            "en": "Label"
+          }
         },
         {
           "name": "scene",
@@ -2162,6 +3412,12 @@
             "values": [
               "next"
             ]
+          },
+          "labels": {
+            "zh-TW": "場景",
+            "zh-CN": "场景",
+            "ja": "シーン",
+            "en": "Scene"
           }
         }
       ],
@@ -2170,7 +3426,13 @@
         "target",
         "scene"
       ],
-      "subroutine": true
+      "subroutine": true,
+      "labels": {
+        "zh-TW": "呼叫",
+        "zh-CN": "调用",
+        "ja": "呼び出し",
+        "en": "Call"
+      }
     },
     {
       "name": "return",
@@ -2200,11 +3462,23 @@
           },
           "positional": 0,
           "rest": true,
-          "description": "What the [call ... -> name] stores."
+          "description": "What the [call ... -> name] stores.",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
       "positionals": "fixed",
-      "expression": true
+      "expression": true,
+      "labels": {
+        "zh-TW": "回傳",
+        "zh-CN": "返回",
+        "ja": "リターン",
+        "en": "Return"
+      }
     },
     {
       "name": "local",
@@ -2220,20 +3494,64 @@
               "integer",
               "number",
               "string"
-            ]
+            ],
+            "labels": {
+              "boolean": {
+                "zh-TW": "是／否",
+                "zh-CN": "是／否",
+                "ja": "はい／いいえ",
+                "en": "Yes/no"
+              },
+              "integer": {
+                "zh-TW": "整數",
+                "zh-CN": "整数",
+                "ja": "整数",
+                "en": "Integer"
+              },
+              "number": {
+                "zh-TW": "小數",
+                "zh-CN": "小数",
+                "ja": "小数",
+                "en": "Decimal"
+              },
+              "string": {
+                "zh-TW": "文字",
+                "zh-CN": "文字",
+                "ja": "文字列",
+                "en": "Text"
+              }
+            }
           },
-          "description": "Inferred from the default when left out."
+          "description": "Inferred from the default when left out.",
+          "labels": {
+            "zh-TW": "類型",
+            "zh-CN": "类型",
+            "ja": "タイプ",
+            "en": "Type"
+          }
         }
       ],
       "positionals": "fixed",
-      "assignment": true
+      "assignment": true,
+      "labels": {
+        "zh-TW": "區域變數",
+        "zh-CN": "局部变量",
+        "ja": "ローカル変数",
+        "en": "Local variable"
+      }
     },
     {
       "name": "end",
       "family": "flow",
       "description": "Ends the story.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "結束",
+        "zh-CN": "结束",
+        "ja": "終了",
+        "en": "End"
+      }
     },
     {
       "name": "if",
@@ -2247,11 +3565,23 @@
           },
           "positional": 0,
           "rest": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "條件",
+            "zh-CN": "条件",
+            "ja": "条件",
+            "en": "Condition"
+          }
         }
       ],
       "positionals": "fixed",
-      "expression": true
+      "expression": true,
+      "labels": {
+        "zh-TW": "如果",
+        "zh-CN": "如果",
+        "ja": "もし",
+        "en": "If"
+      }
     },
     {
       "name": "elseif",
@@ -2265,25 +3595,49 @@
           },
           "positional": 0,
           "rest": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "條件",
+            "zh-CN": "条件",
+            "ja": "条件",
+            "en": "Condition"
+          }
         }
       ],
       "positionals": "fixed",
-      "expression": true
+      "expression": true,
+      "labels": {
+        "zh-TW": "否則如果",
+        "zh-CN": "否则如果",
+        "ja": "でなければもし",
+        "en": "Else if"
+      }
     },
     {
       "name": "else",
       "family": "flow",
       "description": "The lines run when no condition of the [if] held.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "否則",
+        "zh-CN": "否则",
+        "ja": "でなければ",
+        "en": "Else"
+      }
     },
     {
       "name": "endif",
       "family": "flow",
       "description": "Closes an [if].",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "條件結束",
+        "zh-CN": "条件结束",
+        "ja": "条件終了",
+        "en": "End if"
+      }
     },
     {
       "name": "while",
@@ -2297,32 +3651,62 @@
           },
           "positional": 0,
           "rest": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "條件",
+            "zh-CN": "条件",
+            "ja": "条件",
+            "en": "Condition"
+          }
         }
       ],
       "positionals": "fixed",
-      "expression": true
+      "expression": true,
+      "labels": {
+        "zh-TW": "重複",
+        "zh-CN": "重复",
+        "ja": "繰り返し",
+        "en": "Repeat while"
+      }
     },
     {
       "name": "endwhile",
       "family": "flow",
       "description": "Closes a [while] loop.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "結束重複",
+        "zh-CN": "结束重复",
+        "ja": "繰り返し終了",
+        "en": "End repeat"
+      }
     },
     {
       "name": "break",
       "family": "flow",
       "description": "Leaves the innermost [while] loop.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "跳出重複",
+        "zh-CN": "跳出重复",
+        "ja": "ループを抜ける",
+        "en": "Leave the loop"
+      }
     },
     {
       "name": "continue",
       "family": "flow",
       "description": "Goes back to the innermost [while] loop's condition (or [for]'s next item).",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "下一輪",
+        "zh-CN": "下一轮",
+        "ja": "次の回へ",
+        "en": "Next round"
+      }
     },
     {
       "name": "for",
@@ -2337,18 +3721,36 @@
           "positional": 0,
           "rest": true,
           "required": true,
-          "description": "`item in list`: item takes each item of the list (each name of a table) in turn. The loop makes item itself, for its lines only; it may not be the name of a variable, parameter, [local] or outer loop variable."
+          "description": "`item in list`: item takes each item of the list (each name of a table) in turn. The loop makes item itself, for its lines only; it may not be the name of a variable, parameter, [local] or outer loop variable.",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         }
       ],
       "positionals": "fixed",
-      "expression": true
+      "expression": true,
+      "labels": {
+        "zh-TW": "逐項處理",
+        "zh-CN": "逐项处理",
+        "ja": "項目ごとに処理",
+        "en": "For each"
+      }
     },
     {
       "name": "endfor",
       "family": "flow",
       "description": "Closes a [for] loop.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "結束逐項處理",
+        "zh-CN": "结束逐项处理",
+        "ja": "項目ごとの処理終了",
+        "en": "End for each"
+      }
     },
     {
       "name": "list.add",
@@ -2362,7 +3764,13 @@
             "varType": "list"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "value",
@@ -2387,10 +3795,22 @@
           },
           "positional": 1,
           "required": true,
-          "description": "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable). Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
+          "description": "Quoted text, a number, a variable or a calculation; text is always quoted (a bare word is a variable). Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310).",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "加入清單",
+        "zh-CN": "加入列表",
+        "ja": "リストに追加",
+        "en": "Add to list"
+      }
     },
     {
       "name": "list.remove",
@@ -2404,7 +3824,13 @@
             "varType": "list"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "value",
@@ -2429,10 +3855,22 @@
           },
           "positional": 1,
           "required": true,
-          "description": "The item to take out: quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
+          "description": "The item to take out: quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([list.add L a + 3], [list.add L max(1, 2)]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310).",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "從清單移除",
+        "zh-CN": "从列表移除",
+        "ja": "リストから削除",
+        "en": "Remove from list"
+      }
     },
     {
       "name": "list.clear",
@@ -2446,10 +3884,22 @@
             "varType": "list"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "清空清單",
+        "zh-CN": "清空列表",
+        "ja": "リストを空にする",
+        "en": "Clear list"
+      }
     },
     {
       "name": "table.set",
@@ -2463,7 +3913,13 @@
             "varType": "table"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "key",
@@ -2488,7 +3944,13 @@
           },
           "positional": 1,
           "required": true,
-          "description": "One word: quoted text or a variable holding text."
+          "description": "One word: quoted text or a variable holding text.",
+          "labels": {
+            "zh-TW": "鍵",
+            "zh-CN": "键",
+            "ja": "キー",
+            "en": "Key"
+          }
         },
         {
           "name": "value",
@@ -2513,10 +3975,22 @@
           },
           "positional": 2,
           "required": true,
-          "description": "Quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.set T \"k\" n + 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
+          "description": "Quoted text, a number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.set T \"k\" n + 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310).",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "設定表格",
+        "zh-CN": "表中设值",
+        "ja": "テーブルに設定",
+        "en": "Set in table"
+      }
     },
     {
       "name": "table.add",
@@ -2530,7 +4004,13 @@
             "varType": "table"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "key",
@@ -2554,7 +4034,13 @@
             ]
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "鍵",
+            "zh-CN": "键",
+            "ja": "キー",
+            "en": "Key"
+          }
         },
         {
           "name": "amount",
@@ -2579,10 +4065,22 @@
           },
           "positional": 2,
           "default": "1",
-          "description": "A whole number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.add T \"k\" n * 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310)."
+          "description": "A whole number, a variable or a calculation. Everything after the list (and the key) is this one calculation, spaces and all ([table.add T \"k\" n * 2]); commas count only inside parentheses and quotes, and words left over after a whole calculation are an error (PXSTORY1310).",
+          "labels": {
+            "zh-TW": "增加量",
+            "zh-CN": "增加量",
+            "ja": "増加量",
+            "en": "Amount"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "表格數值增加",
+        "zh-CN": "表中数值增加",
+        "ja": "テーブルの数値を加算",
+        "en": "Add in table"
+      }
     },
     {
       "name": "table.remove",
@@ -2596,7 +4094,13 @@
             "varType": "table"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "key",
@@ -2620,10 +4124,22 @@
             ]
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "鍵",
+            "zh-CN": "键",
+            "ja": "キー",
+            "en": "Key"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "從表格移除",
+        "zh-CN": "从表中移除",
+        "ja": "テーブルから削除",
+        "en": "Remove from table"
+      }
     },
     {
       "name": "table.clear",
@@ -2637,10 +4153,22 @@
             "varType": "table"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "清空表格",
+        "zh-CN": "清空表",
+        "ja": "テーブルを空にする",
+        "en": "Clear table"
+      }
     },
     {
       "name": "chapter",
@@ -2654,10 +4182,22 @@
           },
           "positional": 0,
           "rest": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "標題",
+            "zh-CN": "标题",
+            "ja": "タイトル",
+            "en": "Title"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "章節",
+        "zh-CN": "章节",
+        "ja": "章",
+        "en": "Chapter"
+      }
     },
     {
       "name": "wait",
@@ -2672,10 +4212,22 @@
             "maxMs": 2147483647
           },
           "positional": 0,
-          "description": "How long to pause. Left out, the story waits for a click (what is on screen stays)."
+          "description": "How long to pause. Left out, the story waits for a click (what is on screen stays).",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "等待",
+        "zh-CN": "等待",
+        "ja": "ウェイト",
+        "en": "Wait"
+      }
     },
     {
       "name": "transition",
@@ -2704,11 +4256,25 @@
               "wipe-down",
               "wipe",
               "pixellate"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              }
+            }
           },
           "default": "dissolve",
           "positional": 0,
-          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -2719,7 +4285,13 @@
           },
           "description": "How long the transition takes.",
           "positional": 1,
-          "default": "500ms"
+          "default": "500ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -2732,7 +4304,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "fade: the colour it goes through."
+          "description": "fade: the colour it goes through.",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -2745,7 +4323,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "fade: how much of the duration stays on the colour."
+          "description": "fade: how much of the duration stays on the colour.",
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -2766,7 +4350,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "wipe: the rule image; dark parts change first."
+          "description": "wipe: the rule image; dark parts change first.",
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -2777,7 +4367,13 @@
           },
           "default": "0.25",
           "advanced": true,
-          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -2789,14 +4385,26 @@
             "style"
           ],
           "advanced": true,
-          "description": "wipe: light parts change first."
+          "description": "wipe: light parts change first.",
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         },
         {
           "name": "wait",
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
+          }
         },
         {
           "name": "effect",
@@ -2807,14 +4415,26 @@
             "style",
             "rule"
           ],
-          "description": "A project transition effect (.pxeffect); its uniforms are further name=value arguments (softness=, color=... are then its own)."
+          "description": "A project transition effect (.pxeffect); its uniforms are further name=value arguments (softness=, color=... are then its own).",
+          "labels": {
+            "zh-TW": "效果",
+            "zh-CN": "效果",
+            "ja": "エフェクト",
+            "en": "Effect"
+          }
         }
       ],
       "positionals": "shift",
       "anyOrder": [
         "style",
         "duration"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "轉場",
+        "zh-CN": "转场",
+        "ja": "トランジション",
+        "en": "Transition"
+      }
     },
     {
       "name": "transition.default",
@@ -2843,12 +4463,26 @@
               "wipe-down",
               "wipe",
               "pixellate"
-            ]
+            ],
+            "labels": {
+              "none": {
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
+              }
+            }
           },
           "default": "dissolve",
           "positional": 0,
           "required": true,
-          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen."
+          "description": "dissolve fades this change itself; fade, slide, push, wipe and pixellate play over the whole screen.",
+          "labels": {
+            "zh-TW": "轉場",
+            "zh-CN": "转场",
+            "ja": "トランジション",
+            "en": "Transition"
+          }
         },
         {
           "name": "duration",
@@ -2858,7 +4492,13 @@
             "maxMs": 2147483647
           },
           "description": "How long the transition takes.",
-          "positional": 1
+          "positional": 1,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "color",
@@ -2871,7 +4511,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "fade: the colour it goes through."
+          "description": "fade: the colour it goes through.",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "hold",
@@ -2884,7 +4530,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "fade: how much of the duration stays on the colour."
+          "description": "fade: how much of the duration stays on the colour.",
+          "labels": {
+            "zh-TW": "停留",
+            "zh-CN": "停留",
+            "ja": "ホールド",
+            "en": "Hold"
+          }
         },
         {
           "name": "rule",
@@ -2905,7 +4557,13 @@
             "style"
           ],
           "advanced": true,
-          "description": "wipe: the rule image; dark parts change first."
+          "description": "wipe: the rule image; dark parts change first.",
+          "labels": {
+            "zh-TW": "遮罩圖",
+            "zh-CN": "遮罩图",
+            "ja": "ルール画像",
+            "en": "Rule image"
+          }
         },
         {
           "name": "softness",
@@ -2916,7 +4574,13 @@
           },
           "default": "0.25",
           "advanced": true,
-          "description": "wipe: how soft the edge is, 0 (sharp) to 1."
+          "description": "wipe: how soft the edge is, 0 (sharp) to 1.",
+          "labels": {
+            "zh-TW": "柔邊",
+            "zh-CN": "柔边",
+            "ja": "ぼかし",
+            "en": "Softness"
+          }
         },
         {
           "name": "reverse",
@@ -2928,14 +4592,26 @@
             "style"
           ],
           "advanced": true,
-          "description": "wipe: light parts change first."
+          "description": "wipe: light parts change first.",
+          "labels": {
+            "zh-TW": "反向",
+            "zh-CN": "反向",
+            "ja": "逆方向",
+            "en": "Reverse"
+          }
         }
       ],
       "positionals": "shift",
       "anyOrder": [
         "style",
         "duration"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "預設轉場",
+        "zh-CN": "默认转场",
+        "ja": "デフォルトのトランジション",
+        "en": "Default transition"
+      }
     },
     {
       "name": "shake",
@@ -2950,7 +4626,13 @@
             "maxMs": 2147483647
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "amplitude",
@@ -2959,7 +4641,13 @@
             "unit": "px"
           },
           "positional": 1,
-          "default": "12"
+          "default": "12",
+          "labels": {
+            "zh-TW": "幅度",
+            "zh-CN": "幅度",
+            "ja": "振幅",
+            "en": "Amplitude"
+          }
         },
         {
           "name": "target",
@@ -2968,9 +4656,29 @@
             "values": [
               "stage",
               "window"
-            ]
+            ],
+            "labels": {
+              "stage": {
+                "zh-TW": "舞台",
+                "zh-CN": "舞台",
+                "ja": "ステージ",
+                "en": "Stage"
+              },
+              "window": {
+                "zh-TW": "對話框",
+                "zh-CN": "对话框",
+                "ja": "ウィンドウ",
+                "en": "Window"
+              }
+            }
           },
-          "default": "stage"
+          "default": "stage",
+          "labels": {
+            "zh-TW": "目標標籤",
+            "zh-CN": "目标标签",
+            "ja": "対象ラベル",
+            "en": "Label"
+          }
         },
         {
           "name": "dir",
@@ -2980,9 +4688,35 @@
               "h",
               "v",
               "r"
-            ]
+            ],
+            "labels": {
+              "h": {
+                "zh-TW": "水平",
+                "zh-CN": "水平",
+                "ja": "水平",
+                "en": "Horizontal"
+              },
+              "v": {
+                "zh-TW": "垂直",
+                "zh-CN": "垂直",
+                "ja": "垂直",
+                "en": "Vertical"
+              },
+              "r": {
+                "zh-TW": "隨機",
+                "zh-CN": "随机",
+                "ja": "ランダム",
+                "en": "Rumble"
+              }
+            }
           },
-          "description": "Switches to a quake that swings count times."
+          "description": "Switches to a quake that swings count times.",
+          "labels": {
+            "zh-TW": "方向",
+            "zh-CN": "方向",
+            "ja": "方向",
+            "en": "Direction"
+          }
         },
         {
           "name": "count",
@@ -2993,10 +4727,22 @@
           },
           "requires": [
             "dir"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "次數",
+            "zh-CN": "次数",
+            "ja": "回数",
+            "en": "Count"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "震動",
+        "zh-CN": "震动",
+        "ja": "揺れ",
+        "en": "Shake"
+      }
     },
     {
       "name": "flash",
@@ -3009,7 +4755,13 @@
             "type": "color",
             "alpha": false
           },
-          "default": "ffffff"
+          "default": "ffffff",
+          "labels": {
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
+          }
         },
         {
           "name": "alpha",
@@ -3018,7 +4770,13 @@
             "min": 0,
             "max": 1
           },
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "不透明度",
+            "zh-CN": "不透明度",
+            "ja": "不透明度",
+            "en": "Opacity"
+          }
         },
         {
           "name": "duration",
@@ -3028,7 +4786,13 @@
             "maxMs": 2147483647
           },
           "positional": 0,
-          "default": "200ms"
+          "default": "200ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         },
         {
           "name": "loop",
@@ -3037,10 +4801,22 @@
             "min": 1,
             "max": 99
           },
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "循環",
+            "zh-CN": "循环",
+            "ja": "ループ",
+            "en": "Loop"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "閃光",
+        "zh-CN": "闪光",
+        "ja": "フラッシュ",
+        "en": "Flash"
+      }
     },
     {
       "name": "tone",
@@ -3061,22 +4837,40 @@
             ],
             "labels": {
               "evening": {
-                "zh-TW": "黃昏"
+                "zh-TW": "黃昏",
+                "zh-CN": "黄昏",
+                "ja": "夕暮れ",
+                "en": "Evening"
               },
               "night": {
-                "zh-TW": "夜晚"
+                "zh-TW": "夜晚",
+                "zh-CN": "夜晚",
+                "ja": "夜",
+                "en": "Night"
               },
               "sepia": {
-                "zh-TW": "懷舊"
+                "zh-TW": "懷舊",
+                "zh-CN": "怀旧",
+                "ja": "セピア",
+                "en": "Sepia"
               },
               "memory": {
-                "zh-TW": "回憶"
+                "zh-TW": "回憶",
+                "zh-CN": "回忆",
+                "ja": "回想",
+                "en": "Memory"
               },
               "gray": {
-                "zh-TW": "灰階"
+                "zh-TW": "灰階",
+                "zh-CN": "灰度",
+                "ja": "グレースケール",
+                "en": "Grey"
               },
               "none": {
-                "zh-TW": "無"
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
               }
             }
           },
@@ -3084,7 +4878,13 @@
           "conflicts": [
             "color"
           ],
-          "description": "gray needs graphicsTier gpu-effects; sepia and memory also desaturate there, elsewhere they tint."
+          "description": "gray needs graphicsTier gpu-effects; sepia and memory also desaturate there, elsewhere they tint.",
+          "labels": {
+            "zh-TW": "色調",
+            "zh-CN": "色调",
+            "ja": "色調",
+            "en": "Look"
+          }
         },
         {
           "name": "color",
@@ -3096,7 +4896,10 @@
             "mode"
           ],
           "labels": {
-            "zh-TW": "顏色"
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
           },
           "description": "A tone of your own: the picture multiplied halfway towards this colour."
         },
@@ -3109,7 +4912,10 @@
           },
           "default": "1",
           "labels": {
-            "zh-TW": "強度"
+            "zh-TW": "強度",
+            "zh-CN": "强度",
+            "ja": "強さ",
+            "en": "Strength"
           },
           "description": "How strong the tone is."
         },
@@ -3121,14 +4927,26 @@
             "maxMs": 60000
           },
           "default": "800ms",
-          "description": "How long it takes to change."
+          "description": "How long it takes to change.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
       "requiresAnyOf": [
         "mode",
         "color"
-      ]
+      ],
+      "labels": {
+        "zh-TW": "色調",
+        "zh-CN": "色调",
+        "ja": "色調",
+        "en": "Tone"
+      }
     },
     {
       "name": "particles",
@@ -3149,27 +4967,51 @@
             ],
             "labels": {
               "snow": {
-                "zh-TW": "雪"
+                "zh-TW": "雪",
+                "zh-CN": "雪",
+                "ja": "雪",
+                "en": "Snow"
               },
               "rain": {
-                "zh-TW": "雨"
+                "zh-TW": "雨",
+                "zh-CN": "雨",
+                "ja": "雨",
+                "en": "Rain"
               },
               "petals": {
-                "zh-TW": "花瓣"
+                "zh-TW": "花瓣",
+                "zh-CN": "花瓣",
+                "ja": "花びら",
+                "en": "Petals"
               },
               "dust": {
-                "zh-TW": "塵埃"
+                "zh-TW": "塵埃",
+                "zh-CN": "尘埃",
+                "ja": "塵",
+                "en": "Dust"
               },
               "embers": {
-                "zh-TW": "火星"
+                "zh-TW": "火星",
+                "zh-CN": "火星",
+                "ja": "火の粉",
+                "en": "Embers"
               },
               "none": {
-                "zh-TW": "無"
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
               }
             }
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "種類",
+            "zh-CN": "种类",
+            "ja": "種類",
+            "en": "Kind"
+          }
         },
         {
           "name": "amount",
@@ -3182,19 +5024,31 @@
             ],
             "labels": {
               "light": {
-                "zh-TW": "稀疏"
+                "zh-TW": "稀疏",
+                "zh-CN": "稀疏",
+                "ja": "少なめ",
+                "en": "Light"
               },
               "normal": {
-                "zh-TW": "適中"
+                "zh-TW": "適中",
+                "zh-CN": "适中",
+                "ja": "ふつう",
+                "en": "Normal"
               },
               "heavy": {
-                "zh-TW": "濃密"
+                "zh-TW": "濃密",
+                "zh-CN": "浓密",
+                "ja": "多め",
+                "en": "Heavy"
               }
             }
           },
           "default": "normal",
           "labels": {
-            "zh-TW": "數量"
+            "zh-TW": "數量",
+            "zh-CN": "数量",
+            "ja": "量",
+            "en": "Amount"
           }
         },
         {
@@ -3206,7 +5060,10 @@
           },
           "default": "0",
           "labels": {
-            "zh-TW": "風"
+            "zh-TW": "風",
+            "zh-CN": "风",
+            "ja": "風",
+            "en": "Wind"
           },
           "description": "-3 blows to the left, 3 to the right."
         },
@@ -3220,16 +5077,25 @@
             ],
             "labels": {
               "front": {
-                "zh-TW": "角色前"
+                "zh-TW": "角色前",
+                "zh-CN": "角色前",
+                "ja": "キャラの前",
+                "en": "In front"
               },
               "back": {
-                "zh-TW": "角色後"
+                "zh-TW": "角色後",
+                "zh-CN": "角色后",
+                "ja": "キャラの後ろ",
+                "en": "Behind"
               }
             }
           },
           "default": "front",
           "labels": {
-            "zh-TW": "層"
+            "zh-TW": "層",
+            "zh-CN": "层",
+            "ja": "レイヤー",
+            "en": "Layer"
           },
           "description": "front: before the characters; back: behind them, before the background. One field each."
         },
@@ -3242,12 +5108,21 @@
           },
           "positional": 1,
           "default": "1s",
-          "description": "How long it takes to fade in (or out, for none; 1.5s then)."
+          "description": "How long it takes to fade in (or out, for none; 1.5s then).",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
       "labels": {
-        "zh-TW": "粒子"
+        "zh-TW": "粒子",
+        "zh-CN": "粒子",
+        "ja": "パーティクル",
+        "en": "Particles"
       }
     },
     {
@@ -3268,26 +5143,47 @@
             ],
             "labels": {
               "vignette": {
-                "zh-TW": "暗角"
+                "zh-TW": "暗角",
+                "zh-CN": "暗角",
+                "ja": "ビネット",
+                "en": "Vignette"
               },
               "memory": {
-                "zh-TW": "回憶"
+                "zh-TW": "回憶",
+                "zh-CN": "回忆",
+                "ja": "回想",
+                "en": "Memory"
               },
               "scope": {
-                "zh-TW": "望遠鏡"
+                "zh-TW": "望遠鏡",
+                "zh-CN": "望远镜",
+                "ja": "スコープ",
+                "en": "Scope"
               },
               "keyhole": {
-                "zh-TW": "鑰匙孔"
+                "zh-TW": "鑰匙孔",
+                "zh-CN": "钥匙孔",
+                "ja": "鍵穴",
+                "en": "Keyhole"
               },
               "none": {
-                "zh-TW": "無"
+                "zh-TW": "無",
+                "zh-CN": "无",
+                "ja": "なし",
+                "en": "None"
               }
             }
           },
           "positional": 0,
           "conflicts": [
             "image"
-          ]
+          ],
+          "labels": {
+            "zh-TW": "種類",
+            "zh-CN": "种类",
+            "ja": "種類",
+            "en": "Kind"
+          }
         },
         {
           "name": "image",
@@ -3299,7 +5195,10 @@
             "kind"
           ],
           "labels": {
-            "zh-TW": "圖片"
+            "zh-TW": "圖片",
+            "zh-CN": "图片",
+            "ja": "画像",
+            "en": "Image"
           },
           "description": "A picture of your own over the Stage: its dark parts cover, its white parts show."
         },
@@ -3312,7 +5211,10 @@
           },
           "default": "1",
           "labels": {
-            "zh-TW": "強度"
+            "zh-TW": "強度",
+            "zh-CN": "强度",
+            "ja": "強さ",
+            "en": "Strength"
           }
         },
         {
@@ -3323,7 +5225,13 @@
             "maxMs": 60000
           },
           "default": "800ms",
-          "description": "How long it takes to come in or go."
+          "description": "How long it takes to come in or go.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
@@ -3332,7 +5240,10 @@
         "image"
       ],
       "labels": {
-        "zh-TW": "遮罩"
+        "zh-TW": "遮罩",
+        "zh-CN": "遮罩",
+        "ja": "マスク",
+        "en": "Mask"
       }
     },
     {
@@ -3350,15 +5261,27 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "模式",
+            "zh-CN": "模式",
+            "ja": "モード",
+            "en": "Mode"
+          }
         },
         {
           "name": "size",
@@ -3369,7 +5292,10 @@
           },
           "default": "0.12",
           "labels": {
-            "zh-TW": "高度"
+            "zh-TW": "高度",
+            "zh-CN": "高度",
+            "ja": "高さ",
+            "en": "Height"
           },
           "description": "Each bar's height, a fraction of the screen's."
         },
@@ -3381,7 +5307,10 @@
           },
           "default": "000000",
           "labels": {
-            "zh-TW": "顏色"
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
           }
         },
         {
@@ -3392,12 +5321,21 @@
             "maxMs": 60000
           },
           "positional": 1,
-          "default": "800ms"
+          "default": "800ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
       "labels": {
-        "zh-TW": "遮幅"
+        "zh-TW": "遮幅",
+        "zh-CN": "遮幅",
+        "ja": "レターボックス",
+        "en": "Letterbox"
       }
     },
     {
@@ -3415,15 +5353,27 @@
             ],
             "labels": {
               "on": {
-                "zh-TW": "開"
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
               },
               "off": {
-                "zh-TW": "關"
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
               }
             }
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "模式",
+            "zh-CN": "模式",
+            "ja": "モード",
+            "en": "Mode"
+          }
         },
         {
           "name": "color",
@@ -3433,7 +5383,10 @@
           },
           "default": "000000",
           "labels": {
-            "zh-TW": "顏色"
+            "zh-TW": "顏色",
+            "zh-CN": "颜色",
+            "ja": "色",
+            "en": "Colour"
           }
         },
         {
@@ -3444,12 +5397,21 @@
             "maxMs": 60000
           },
           "positional": 1,
-          "default": "1s"
+          "default": "1s",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
       "labels": {
-        "zh-TW": "布幕"
+        "zh-TW": "布幕",
+        "zh-CN": "幕布",
+        "ja": "幕",
+        "en": "Curtain"
       }
     },
     {
@@ -3464,7 +5426,13 @@
           },
           "positional": 0,
           "rest": true,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "文字",
+            "zh-CN": "文字",
+            "ja": "テキスト",
+            "en": "Text"
+          }
         },
         {
           "name": "style",
@@ -3476,16 +5444,25 @@
             ],
             "labels": {
               "place": {
-                "zh-TW": "地點時間"
+                "zh-TW": "地點時間",
+                "zh-CN": "地点时间",
+                "ja": "場所・時間",
+                "en": "Place card"
               },
               "subtitle": {
-                "zh-TW": "字幕"
+                "zh-TW": "字幕",
+                "zh-CN": "字幕",
+                "ja": "字幕",
+                "en": "Subtitle"
               }
             }
           },
           "default": "place",
           "labels": {
-            "zh-TW": "樣式"
+            "zh-TW": "樣式",
+            "zh-CN": "样式",
+            "ja": "スタイル",
+            "en": "Style"
           }
         },
         {
@@ -3503,30 +5480,54 @@
             ],
             "labels": {
               "top-left": {
-                "zh-TW": "左上"
+                "zh-TW": "左上",
+                "zh-CN": "左上",
+                "ja": "左上",
+                "en": "Top left"
               },
               "top": {
-                "zh-TW": "上"
+                "zh-TW": "上",
+                "zh-CN": "上",
+                "ja": "上",
+                "en": "Top"
               },
               "top-right": {
-                "zh-TW": "右上"
+                "zh-TW": "右上",
+                "zh-CN": "右上",
+                "ja": "右上",
+                "en": "Top right"
               },
               "center": {
-                "zh-TW": "中"
+                "zh-TW": "中",
+                "zh-CN": "中",
+                "ja": "中央",
+                "en": "Center"
               },
               "bottom-left": {
-                "zh-TW": "左下"
+                "zh-TW": "左下",
+                "zh-CN": "左下",
+                "ja": "左下",
+                "en": "Bottom left"
               },
               "bottom": {
-                "zh-TW": "下"
+                "zh-TW": "下",
+                "zh-CN": "下",
+                "ja": "下",
+                "en": "Bottom"
               },
               "bottom-right": {
-                "zh-TW": "右下"
+                "zh-TW": "右下",
+                "zh-CN": "右下",
+                "ja": "右下",
+                "en": "Bottom right"
               }
             }
           },
           "labels": {
-            "zh-TW": "位置"
+            "zh-TW": "位置",
+            "zh-CN": "位置",
+            "ja": "位置",
+            "en": "Place"
           },
           "description": "top-left for a place card, top for a subtitle when left out (captions stand under the message window; use bottom while it is hidden)."
         },
@@ -3537,12 +5538,21 @@
             "minMs": 0,
             "maxMs": 60000
           },
-          "description": "How long it stays: 4s for a place card; a subtitle stays until the next caption or [caption none]."
+          "description": "How long it stays: 4s for a place card; a subtitle stays until the next caption or [caption none].",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
       "positionals": "fixed",
       "labels": {
-        "zh-TW": "字幕"
+        "zh-TW": "字幕",
+        "zh-CN": "字幕",
+        "ja": "テロップ",
+        "en": "Caption"
       }
     },
     {
@@ -3556,7 +5566,13 @@
             "type": "text"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         },
         {
           "name": "duration",
@@ -3566,10 +5582,22 @@
             "maxMs": 2147483647
           },
           "positional": 1,
-          "description": "How long the effect takes to come in. A project effect takes its uniforms as name=value arguments."
+          "description": "How long the effect takes to come in. A project effect takes its uniforms as name=value arguments.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "特效",
+        "zh-CN": "特效",
+        "ja": "エフェクト",
+        "en": "Effect"
+      }
     },
     {
       "name": "motion",
@@ -3585,14 +5613,26 @@
             ]
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "await",
           "kind": {
             "type": "boolean"
           },
-          "default": "false"
+          "default": "false",
+          "labels": {
+            "zh-TW": "等待播完",
+            "zh-CN": "等待播完",
+            "ja": "再生終了を待つ",
+            "en": "Wait to finish"
+          }
         },
         {
           "name": "speed",
@@ -3602,17 +5642,35 @@
             "max": 16,
             "exclusiveMin": true
           },
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "速度",
+            "zh-CN": "速度",
+            "ja": "速度",
+            "en": "Speed"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "動態演出",
+        "zh-CN": "动态演出",
+        "ja": "モーション",
+        "en": "Motion"
+      }
     },
     {
       "name": "motion.stop",
       "family": "effect",
       "description": "Stops stage motion.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止演出",
+        "zh-CN": "停止演出",
+        "ja": "演出を停止",
+        "en": "Stop motion"
+      }
     },
     {
       "name": "timeline",
@@ -3629,14 +5687,26 @@
             ]
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "時間軸",
+            "zh-CN": "时间轴",
+            "ja": "タイムライン",
+            "en": "Timeline"
+          }
         },
         {
           "name": "await",
           "kind": {
             "type": "boolean"
           },
-          "default": "false"
+          "default": "false",
+          "labels": {
+            "zh-TW": "等待播完",
+            "zh-CN": "等待播完",
+            "ja": "再生終了を待つ",
+            "en": "Wait to finish"
+          }
         },
         {
           "name": "speed",
@@ -3645,10 +5715,22 @@
             "min": 0,
             "exclusiveMin": true
           },
-          "default": "1"
+          "default": "1",
+          "labels": {
+            "zh-TW": "速度",
+            "zh-CN": "速度",
+            "ja": "速度",
+            "en": "Speed"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "時間軸",
+        "zh-CN": "时间轴",
+        "ja": "タイムライン",
+        "en": "Timeline"
+      }
     },
     {
       "name": "video",
@@ -3662,17 +5744,35 @@
             "category": "video"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "素材",
+            "zh-CN": "素材",
+            "ja": "素材",
+            "en": "Asset"
+          }
         },
         {
           "name": "skippable",
           "kind": {
             "type": "boolean"
           },
-          "default": "true"
+          "default": "true",
+          "labels": {
+            "zh-TW": "可略過",
+            "zh-CN": "可跳过",
+            "ja": "スキップ可",
+            "en": "Skippable"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "影片",
+        "zh-CN": "视频",
+        "ja": "ムービー",
+        "en": "Video"
+      }
     },
     {
       "name": "var",
@@ -3690,9 +5790,53 @@
               "string",
               "list",
               "table"
-            ]
+            ],
+            "labels": {
+              "boolean": {
+                "zh-TW": "是／否",
+                "zh-CN": "是／否",
+                "ja": "はい／いいえ",
+                "en": "Yes/no"
+              },
+              "integer": {
+                "zh-TW": "整數",
+                "zh-CN": "整数",
+                "ja": "整数",
+                "en": "Integer"
+              },
+              "number": {
+                "zh-TW": "小數",
+                "zh-CN": "小数",
+                "ja": "小数",
+                "en": "Decimal"
+              },
+              "string": {
+                "zh-TW": "文字",
+                "zh-CN": "文字",
+                "ja": "文字列",
+                "en": "Text"
+              },
+              "list": {
+                "zh-TW": "清單",
+                "zh-CN": "列表",
+                "ja": "リスト",
+                "en": "List"
+              },
+              "table": {
+                "zh-TW": "表格",
+                "zh-CN": "表",
+                "ja": "テーブル",
+                "en": "Table"
+              }
+            }
           },
-          "description": "Inferred from the default when left out."
+          "description": "Inferred from the default when left out.",
+          "labels": {
+            "zh-TW": "類型",
+            "zh-CN": "类型",
+            "ja": "タイプ",
+            "en": "Type"
+          }
         },
         {
           "name": "scope",
@@ -3701,13 +5845,39 @@
             "values": [
               "session",
               "profile"
-            ]
+            ],
+            "labels": {
+              "session": {
+                "zh-TW": "本次遊玩",
+                "zh-CN": "本次游玩",
+                "ja": "このプレイ中",
+                "en": "Session"
+              },
+              "profile": {
+                "zh-TW": "跨存檔",
+                "zh-CN": "跨存档",
+                "ja": "全セーブ共通",
+                "en": "Profile"
+              }
+            }
           },
-          "default": "session"
+          "default": "session",
+          "labels": {
+            "zh-TW": "範圍",
+            "zh-CN": "范围",
+            "ja": "範囲",
+            "en": "Scope"
+          }
         }
       ],
       "positionals": "fixed",
-      "assignment": true
+      "assignment": true,
+      "labels": {
+        "zh-TW": "宣告變數",
+        "zh-CN": "声明变量",
+        "ja": "変数を宣言",
+        "en": "Declare variable"
+      }
     },
     {
       "name": "set",
@@ -3718,6 +5888,12 @@
           "name": "name",
           "kind": {
             "type": "variable"
+          },
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
           }
         },
         {
@@ -3741,11 +5917,23 @@
               "pick"
             ]
           },
-          "description": "A value, or a calculation with + - * / % ( ) and random(), chance(), min(), max(), abs(), floor(), ceil(), round()."
+          "description": "A value, or a calculation with + - * / % ( ) and random(), chance(), min(), max(), abs(), floor(), ceil(), round().",
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
       "positionals": "fixed",
-      "assignment": true
+      "assignment": true,
+      "labels": {
+        "zh-TW": "設定變數",
+        "zh-CN": "设置变量",
+        "ja": "変数を設定",
+        "en": "Set variable"
+      }
     },
     {
       "name": "add",
@@ -3759,7 +5947,13 @@
             "varType": "integer"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         },
         {
           "name": "amount",
@@ -3769,10 +5963,22 @@
             "max": 9007199254740991
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "增加量",
+            "zh-CN": "增加量",
+            "ja": "増加量",
+            "en": "Amount"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "增加數值",
+        "zh-CN": "增加数值",
+        "ja": "数値を加算",
+        "en": "Add to variable"
+      }
     },
     {
       "name": "input",
@@ -3786,18 +5992,36 @@
             "varType": "string"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "變數",
+            "zh-CN": "变量",
+            "ja": "変数",
+            "en": "Variable"
+          }
         },
         {
           "name": "prompt",
           "kind": {
             "type": "text"
+          },
+          "labels": {
+            "zh-TW": "提示文字",
+            "zh-CN": "提示文字",
+            "ja": "案内テキスト",
+            "en": "Prompt"
           }
         },
         {
           "name": "default",
           "kind": {
             "type": "text"
+          },
+          "labels": {
+            "zh-TW": "預設值",
+            "zh-CN": "默认值",
+            "ja": "初期値",
+            "en": "Default"
           }
         },
         {
@@ -3807,10 +6031,22 @@
             "min": 1,
             "max": 256
           },
-          "default": "32"
+          "default": "32",
+          "labels": {
+            "zh-TW": "字數上限",
+            "zh-CN": "字数上限",
+            "ja": "最大文字数",
+            "en": "Max length"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "輸入文字",
+        "zh-CN": "输入文字",
+        "ja": "テキスト入力",
+        "en": "Text input"
+      }
     },
     {
       "name": "hud",
@@ -3823,7 +6059,13 @@
             "type": "boolean"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "顯示",
+            "zh-CN": "显示",
+            "ja": "表示",
+            "en": "Visible"
+          }
         },
         {
           "name": "duration",
@@ -3833,10 +6075,22 @@
             "maxMs": 10000
           },
           "positional": 1,
-          "default": "200ms"
+          "default": "200ms",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "介面顯示",
+        "zh-CN": "界面显示",
+        "ja": "UI表示",
+        "en": "HUD visibility"
+      }
     },
     {
       "name": "ui",
@@ -3849,7 +6103,13 @@
             "type": "route"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "畫面",
+            "zh-CN": "界面",
+            "ja": "画面",
+            "en": "Screen"
+          }
         },
         {
           "name": "operation",
@@ -3860,12 +6120,50 @@
               "replace",
               "modal",
               "back"
-            ]
+            ],
+            "labels": {
+              "push": {
+                "zh-TW": "疊加",
+                "zh-CN": "叠加",
+                "ja": "重ねる",
+                "en": "Push"
+              },
+              "replace": {
+                "zh-TW": "取代",
+                "zh-CN": "替换",
+                "ja": "置き換え",
+                "en": "Replace"
+              },
+              "modal": {
+                "zh-TW": "對話視窗",
+                "zh-CN": "弹窗",
+                "ja": "ダイアログ",
+                "en": "Modal"
+              },
+              "back": {
+                "zh-TW": "返回上一層",
+                "zh-CN": "返回上一层",
+                "ja": "前の画面に戻る",
+                "en": "Back"
+              }
+            }
           },
-          "default": "push"
+          "default": "push",
+          "labels": {
+            "zh-TW": "操作",
+            "zh-CN": "操作",
+            "ja": "操作",
+            "en": "Operation"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "開啟畫面",
+        "zh-CN": "打开界面",
+        "ja": "画面を開く",
+        "en": "Open screen"
+      }
     },
     {
       "name": "auto",
@@ -3879,10 +6177,30 @@
             "values": [
               "on",
               "off"
-            ]
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開",
+                "zh-CN": "开",
+                "ja": "オン",
+                "en": "On"
+              },
+              "off": {
+                "zh-TW": "關",
+                "zh-CN": "关",
+                "ja": "オフ",
+                "en": "Off"
+              }
+            }
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "模式",
+            "zh-CN": "模式",
+            "ja": "モード",
+            "en": "Mode"
+          }
         },
         {
           "name": "speed",
@@ -3891,6 +6209,12 @@
             "min": 0,
             "max": 1000,
             "unit": "ms/char"
+          },
+          "labels": {
+            "zh-TW": "速度",
+            "zh-CN": "速度",
+            "ja": "速度",
+            "en": "Speed"
           }
         },
         {
@@ -3899,6 +6223,12 @@
             "type": "duration",
             "minMs": 0,
             "maxMs": 60000
+          },
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
           }
         },
         {
@@ -3906,31 +6236,61 @@
           "kind": {
             "type": "boolean"
           },
-          "description": "Also ignores the player until [auto off]."
+          "description": "Also ignores the player until [auto off].",
+          "labels": {
+            "zh-TW": "鎖定",
+            "zh-CN": "锁定",
+            "ja": "ロック",
+            "en": "Lock"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "自動播放",
+        "zh-CN": "自动播放",
+        "ja": "オート",
+        "en": "Auto-read"
+      }
     },
     {
       "name": "skip.stop",
       "family": "system",
       "description": "Stops skipping.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "停止快進",
+        "zh-CN": "停止快进",
+        "ja": "スキップ停止",
+        "en": "Stop skipping"
+      }
     },
     {
       "name": "skip.disable",
       "family": "system",
       "description": "Disables skipping.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "禁止快進",
+        "zh-CN": "禁止快进",
+        "ja": "スキップ禁止",
+        "en": "Disable skip"
+      }
     },
     {
       "name": "skip.enable",
       "family": "system",
       "description": "Enables skipping again.",
       "parameters": [],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "允許快進",
+        "zh-CN": "允许快进",
+        "ja": "スキップ許可",
+        "en": "Enable skip"
+      }
     },
     {
       "name": "unlock",
@@ -3943,7 +6303,13 @@
             "type": "identifier"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "種類",
+            "zh-CN": "种类",
+            "ja": "種類",
+            "en": "Kind"
+          }
         },
         {
           "name": "id",
@@ -3951,10 +6317,22 @@
             "type": "identifier"
           },
           "positional": 1,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "ID",
+            "zh-CN": "ID",
+            "ja": "ID",
+            "en": "ID"
+          }
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "解鎖",
+        "zh-CN": "解锁",
+        "ja": "解放",
+        "en": "Unlock"
+      }
     },
     {
       "name": "macro",
@@ -3967,12 +6345,24 @@
             "type": "identifier"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "名稱",
+            "zh-CN": "名称",
+            "ja": "名前",
+            "en": "Name"
+          }
         }
       ],
       "positionals": "fixed",
       "block": "macro",
-      "variadic": true
+      "variadic": true,
+      "labels": {
+        "zh-TW": "巨集",
+        "zh-CN": "宏",
+        "ja": "マクロ",
+        "en": "Macro"
+      }
     },
     {
       "name": "endmacro",
@@ -3994,11 +6384,23 @@
             "type": "identifier"
           },
           "positional": 0,
-          "required": true
+          "required": true,
+          "labels": {
+            "zh-TW": "值",
+            "zh-CN": "值",
+            "ja": "値",
+            "en": "Value"
+          }
         }
       ],
       "positionals": "fixed",
-      "hidden": true
+      "hidden": true,
+      "labels": {
+        "zh-TW": "存檔識別",
+        "zh-CN": "存档标识",
+        "ja": "セーブID",
+        "en": "Save identity"
+      }
     }
   ]
 }
