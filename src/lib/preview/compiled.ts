@@ -15,6 +15,9 @@ import {
 const runtimeIrMagic = [0x89, 0x50, 0x58, 0x49, 0x52, 0x0d, 0x0a, 0x1a];  // \x89PXIR\r\n\x1a
 const sourceMapMagic = [0x89, 0x50, 0x58, 0x4d, 0x50, 0x0d, 0x0a, 0x1a];  // \x89PXMP\r\n\x1a
 const formatRevision = 2;
+/** A binary source map's flag: its mappings carry custom command frames (engine b941f9f6). */
+const sourceMapMacroFramesFlag = 1;
+const maximumMacroFrames = 16;
 // The SDK's and the engine's limits (runtime-binary.ts, ContractBinary.h).
 const maximumBytes = 64 * 1024 * 1024;
 const maximumOperations = 1_000_000;
@@ -79,6 +82,8 @@ const mapKind: Kind = {name: "source map", code: "PXSDKMAP11", magic: sourceMapM
  */
 export class Reader {
   offset = 0;
+  /** The header's flags (a source map's custom command frames). */
+  flags = 0;
   low = 0;
   high = 0;
   private starts = new Uint32Array(0);
@@ -196,7 +201,7 @@ export class Reader {
   }
 }
 
-function header(bytes: Uint8Array, kind: Kind): Reader {
+function header(bytes: Uint8Array, kind: Kind, allowedFlags = 0): Reader {
   if (bytes.length > maximumBytes) throw new CompiledFileError(`${kind.code}07`, `${kind.name} exceeds the size limit`);
   const starts = (magic: readonly number[]) => bytes.length >= magic.length && magic.every((byte, at) => bytes[at] === byte);
   if (!starts(kind.magic)) {
@@ -211,8 +216,9 @@ function header(bytes: Uint8Array, kind: Kind): Reader {
   if (revision !== formatRevision)
     throw new CompiledFileError(`${kind.code}03`, `Unsupported ${kind.name} format revision ${revision}; ` +
       "this Studio reads revision 2");
-  if (flags !== 0) throw new CompiledFileError(`${kind.code}31`, `Binary ${kind.name} sets flags that revision 2 does not define`);
+  if ((flags & ~allowedFlags) !== 0) throw new CompiledFileError(`${kind.code}31`, `Binary ${kind.name} sets flags that revision 2 does not define`);
   reader.table();
+  reader.flags = flags;
   return reader;
 }
 
@@ -346,7 +352,9 @@ function idIndex(ir: BinaryRuntimeIr): Map<string, number> {
  * lookup by identity text. A later mapping of the same operation wins.
  */
 export function binaryFileLines(ir: BinaryRuntimeIr, bytes: Uint8Array): Map<string, FileLines> {
-  const reader = header(bytes, mapKind);
+  const reader = header(bytes, mapKind, sourceMapMacroFramesFlag);
+  // Engine b941f9f6: each mapping of an operation from a custom command carries the command frames it runs in.
+  const withFrames = (reader.flags & sourceMapMacroFramesFlag) !== 0;
   reader.index("its document identity");
   const count = reader.varint("its mapping count");
   if (count > maximumOperations) throw new CompiledFileError("PXSDKMAP1106", "Source map mapping count exceeds the limit");
@@ -371,6 +379,12 @@ export function binaryFileLines(ir: BinaryRuntimeIr, bytes: Uint8Array): Map<str
     reader.varint(where);  // startColumn
     reader.varint(where);  // endLine - startLine
     reader.varint(where);  // endColumn
+    const frames = withFrames ? reader.count(maximumMacroFrames, where) : 0;
+    for (let frame = 0; frame < frames; frame += 1) {
+      reader.index(where);  // the command's name
+      reader.index(where);  // its file
+      reader.varint(where);  // the line of its body
+    }
     let operation = -1;
     if (next < total && tags[next]! % 2 === tag % 2 && low[next] === mappedLow && high[next] === mappedHigh &&
         (tag % 2 === 1

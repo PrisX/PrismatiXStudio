@@ -88,6 +88,16 @@ test("a source map out of operation order, or with operations it lacks, joins by
   assert.deepEqual(plain(read(encodeRuntimeIr(ir), encodeSourceMap(extra)).index), plain(storyIndex(ir as unknown as RuntimeIr, extra)));
 });
 
+test("a source map whose lines come from custom commands (macro frames, engine b941f9f6) reads the same", () => {
+  const {ir, map} = compiled();
+  const framed = {...map, mappings: map.mappings.map((mapping, index) => index % 3 === 1
+    ? {...mapping, macroFrames: [{name: "角色登場", sourceUri: "Story/_commands.pxstory", line: 2 + index}, {name: "招手", sourceUri: "Story/a.pxstory", line: 1}]}
+    : mapping)};
+  const bytes = encodeSourceMap(framed);
+  assert.equal(bytes[12], 1, "the frames flag is set");
+  assert.deepEqual(plain(read(encodeRuntimeIr(ir), bytes).index), plain(storyIndex(ir as unknown as RuntimeIr, map)));
+});
+
 test("a JSON story is refused: the engine writes only the binary form", () => {
   const {ir, map} = compiled();
   assert.throws(() => read(json(ir), json(map), 4), /^Error: Runtime\/main\.pxir: PXSDKIR1001 Runtime IR is not in the binary form the engine writes/u);
