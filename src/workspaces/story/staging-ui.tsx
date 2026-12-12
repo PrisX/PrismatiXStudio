@@ -54,12 +54,16 @@ const stripOrder: readonly StagePosition[] = ["offstage-left", ...stagePositionN
  * (the character's picture in its slot), and 自動排列 (no position: the
  * engine shares the stage among everyone shown without one).
  */
-export function PositionStrip({value, onChange, character, expression, allowAuto = true}: {
+export function PositionStrip({value, onChange, character, expression, allowAuto = true, shown, extra}: {
   value: string | undefined;
   onChange(value: string | undefined): void;
   character?: string;
   expression?: string;
   allowAuto?: boolean;
+  /** What the value reads as, when it is not a position of the strip (a custom command's `%位置` field, as its chip). */
+  shown?: ReactNode;
+  /** More choices beside 自動排列 (a custom command's position fields). */
+  extra?: ReactNode;
 }) {
   const t = useT(story);
   const current = value?.toLowerCase();
@@ -103,9 +107,12 @@ export function PositionStrip({value, onChange, character, expression, allowAuto
               style={{left: offstage ? (position === "offstage-left" ? "3.5%" : "96.5%") : `${7 + (fraction ?? 0.5) * 86}%`}}
             >
               {selected ? (
-                <span className="flex flex-col items-center">
-                  <Avatar name={character} expression={expression} size={30} className="ring-2 ring-blue" />
-                </span>
+                // The character standing there; with none (a command's default position), the slot lit.
+                character ? (
+                  <span className="flex flex-col items-center">
+                    <Avatar name={character} expression={expression} size={30} className="ring-2 ring-blue" />
+                  </span>
+                ) : <span className="mb-1 h-7 w-2 rounded-full bg-blue shadow-[0_0_0_3px_color-mix(in_oklab,var(--blue)_30%,transparent)]" />
               ) : (
                 <span className={cn("mb-1 h-5 w-1.5 rounded-full transition-colors", offstage ? "bg-white/10" : "bg-white/20 group-hover/slot:bg-white/45")} />
               )}
@@ -130,9 +137,10 @@ export function PositionStrip({value, onChange, character, expression, allowAuto
               {t("stage.auto")}
             </button>
             <InfoTip label={t("stage.auto")}>{t("stage.autoHint")}</InfoTip>
+            {extra}
           </span>
-        ) : <span />}
-        <span className="truncate text-sm text-muted-foreground">{current ? positionLabel(t, current) : ""}</span>
+        ) : extra ? <span className="flex items-center gap-1">{extra}</span> : <span />}
+        <span className="min-w-0 truncate text-sm text-muted-foreground">{shown ?? (current ? positionLabel(t, current) : "")}</span>
       </div>
     </div>
   );

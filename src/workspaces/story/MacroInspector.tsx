@@ -17,6 +17,7 @@ import {doc} from "./controller";
 import {Disclosure, FieldRow, LabelInputs} from "./CommandFields";
 import {openFileIsShared, rewriteDefinition, writeDefinitionText} from "./macro-edit";
 import {ParamControl, TextArea} from "./ParamFields";
+import {MacroFieldsContext} from "./macro-fields";
 import {BlockActions, Header} from "./Inspector";
 
 // The inspector of a custom command's definition (its `[macro]` or
@@ -136,12 +137,15 @@ export function MacroInspector({head, where}: {head: number; where: string}) {
                   <div className="flex items-start gap-2">
                     <span className="shrink-0 pt-1.5 text-sm text-muted-foreground">{t("macro.default")}</span>
                     <div className="min-w-0 flex-1">
-                      <ParamControl
-                        spec={{name: field.name, kind: macroParamKind(field.type)}}
-                        value={decodeValue(field.defaultRaw)}
-                        read={() => undefined}
-                        onChange={(value) => setField(at, {defaultRaw: encodeValue(value ?? "")})}
-                      />
+                      {/* A default is a value of its own, never another field: the pickers offer no %fields here. */}
+                      <MacroFieldsContext.Provider value={null}>
+                        <ParamControl
+                          spec={{name: field.name, kind: macroParamKind(field.type)}}
+                          value={decodeValue(field.defaultRaw)}
+                          read={() => undefined}
+                          onChange={(value) => setField(at, {defaultRaw: encodeValue(value ?? "")})}
+                        />
+                      </MacroFieldsContext.Provider>
                     </div>
                   </div>
                 )}

@@ -815,9 +815,33 @@ export interface ExtractResult {
 }
 
 /**
+ * The engine passes a character as its id, which for a character file
+ * without one is an id the loader made up (a UUID nobody writes). The call
+ * and the fields keep the name the Story uses for it instead: its first
+ * alias, as everywhere else in the Studio.
+ */
+export function spelledAsAuthored(extraction: NonNullable<ExtractResult["extraction"]>, characters: readonly unknown[]): NonNullable<ExtractResult["extraction"]> {
+  const spelled = new Map<string, string>();
+  for (const value of characters) {
+    const character = object(value);
+    const aliases = Array.isArray(character?.aliases) ? character.aliases.filter((alias): alias is string => typeof alias === "string") : [];
+    if (typeof character?.id === "string" && aliases.length > 0 && !aliases.includes(character.id)) spelled.set(character.id, aliases[0]!);
+  }
+  let call = extraction.call;
+  const parameters = extraction.parameters.map((parameter) => {
+    const alias = parameter.type === "character" ? spelled.get(parameter.value) : undefined;
+    if (alias === undefined) return parameter;
+    call = call.split(parameter.value).join(alias);
+    return {...parameter, value: alias};
+  });
+  return {...extraction, parameters, call};
+}
+
+/**
  * The SDK's extractStoryCommand (engine b941f9f6) on a Story's unsaved text,
- * with the project's extensions and shared macro files, so their names are
- * taken and their commands' arguments understood. Refused with diagnostics
+ * with the project's extensions, shared macro files and characters, so their
+ * names are taken, their commands' arguments understood and every spelling of
+ * a character proposed as one field (passed as the character's id). Refused with diagnostics
  * that say what to select (PXSTORY1442, PXSTORY1193, PXSTORY1191).
  */
 export async function extractCommand(params: ExtractParams, sdkPath: string | null): Promise<ExtractResult> {
@@ -841,7 +865,9 @@ export async function extractCommand(params: ExtractParams, sdkPath: string | nu
     ...(params.description ? {description: params.description} : {}),
     extensions: model.extensions,
     ...(storyMacros === undefined ? {} : {storyMacros}),
+    // A character's name, alias and display name become one field (engine 24f85387); an older SDK ignores it.
+    characters: model.characters,
   });
   const diagnostics = result.diagnostics.map((diagnostic) => toChecked(diagnostic, params.startLine));
-  return result.extraction ? {status: "ok", extraction: result.extraction, diagnostics} : {status: "refused", diagnostics};
+  return result.extraction ? {status: "ok", extraction: spelledAsAuthored(result.extraction, model.characters), diagnostics} : {status: "refused", diagnostics};
 }

@@ -115,11 +115,14 @@ function writeCollectionParam(block: CommandBlock, paramName: string, value: str
 /** Where `[show]`'s expression or position is written, or -1. */
 function showSlot(args: readonly StoryArg[], which: "expression" | "position"): number {
   // By place only: the first word is the character, never `character=`, `expression=` or `position=`.
-  for (const slot of positionalIndexes(args).slice(1)) {
-    const position = isPositionWord(decodeStoryArgValue(args[slot]!.raw));
-    if (which === "position" ? position : !position) return slot;
-  }
-  return -1;
+  const slots = positionalIndexes(args).slice(1);
+  const word = (slot: number) => decodeStoryArgValue(args[slot]!.raw);
+  let position = slots.find((slot) => isPositionWord(word(slot)));
+  // In a custom command's lines, `[show %誰 smile %位置]`: a field after the expression is the position.
+  const last = slots[slots.length - 1];
+  if (position === undefined && slots.length >= 2 && last !== undefined && /^%[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(word(last).trim())) position = last;
+  if (which === "position") return position ?? -1;
+  return slots.find((slot) => slot !== position && !isPositionWord(word(slot))) ?? -1;
 }
 
 /** Where `[transition]`'s style (or `[tone]`'s look, `[mask]`'s shape) or duration is written, or -1. */

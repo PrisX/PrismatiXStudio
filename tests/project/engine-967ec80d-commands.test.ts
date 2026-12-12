@@ -154,3 +154,25 @@ test("the shared commands file, checked while it is edited, is not read as defin
     await rm(root, {recursive: true, force: true});
   }
 });
+
+test("a character's name and alias become one field when the engine knows the characters (engine 24f85387)", {skip: !sdkPath && "no Authoring SDK"}, async () => {
+  const root = await project();
+  try {
+    await mkdir(path.join(root, "Characters"), {recursive: true});
+    await writeFile(path.join(root, "Characters", "koharu.pxcharacter"), JSON.stringify({
+      format: "PrismatiXCharacter", schemaRevision: 1, revision: 1, displayName: "小春", aliases: ["koharu"], expressions: [],
+    }));
+    await writeFile(path.join(root, "prismatix.json"), JSON.stringify({name: "T", id: "t", defaultLocale: "zh-TW", resolution: {width: 1280, height: 720},
+      characters: [{alias: "koharu", displayName: "小春", source: "Characters/koharu.pxcharacter"}]}));
+    const text = "*start\n@小春 「早安」\n[hide koharu]\n";
+    const file = path.join(root, "Story", "main.pxstory");
+    await writeFile(file, text);
+    const proposal = await extractCommand({projectRoot: root, path: file, text, startLine: 2, endLine: 3, name: "studio_proposed_command", revision: 1}, sdkPath!);
+    assert.equal(proposal.status, "ok", JSON.stringify(proposal.diagnostics));
+    const characters = proposal.extraction!.parameters.filter((parameter) => parameter.type === "character");
+    assert.deepEqual(characters.map((parameter) => parameter.value), ["koharu"]);
+  } finally {
+    resetStoryCaches();
+    await rm(root, {recursive: true, force: true});
+  }
+});

@@ -205,3 +205,18 @@ test("the 存成自訂指令 dialog names fields in the interface language and m
   assert.equal(made.definition, "; 小春出門散步\n[macro 出門 背景:bg=street 角色:character 位置:position=right]\n[bg %背景]\n[show %角色 normal %位置]\n@%角色 今天天氣真好。\n[hide %角色]\n[endmacro]\n");
   assert.equal(made.call, "[出門 角色=koharu]");
 });
+
+test("a custom command's [show %誰 smile %位置] reads its last field as the position, so the inspector shows the field", async () => {
+  const {readParam} = await import("../../src/lib/story/edit.ts");
+  const [block] = parseStoryText("[show %角色 normal %位置]\n").blocks;
+  assert.equal(block!.kind, "command");
+  const show = block as Parameters<typeof readParam>[0];
+  assert.equal(readParam(show, "position"), "%位置");
+  assert.equal(readParam(show, "expression"), "normal");
+  // A position word still wins, wherever it stands; one field alone stays the expression.
+  const [left] = parseStoryText("[show %角色 left %表情]\n").blocks;
+  assert.equal(readParam(left as typeof show, "position"), "left");
+  assert.equal(readParam(left as typeof show, "expression"), "%表情");
+  const [alone] = parseStoryText("[show %角色 %表情]\n").blocks;
+  assert.equal(readParam(alone as typeof show, "position"), undefined);
+});

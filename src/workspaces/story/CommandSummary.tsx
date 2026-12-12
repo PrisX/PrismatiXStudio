@@ -21,6 +21,7 @@ import {Flagged} from "./problems";
 import {readCall} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
 import {fieldReference} from "@/lib/story/macro-rows";
+import {FieldReference} from "./macro-fields";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -431,7 +432,8 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       const text = read("text");
       body = text === "none" ? <span className="text-sm text-foreground/90">{valueLabel(t, "none")}</span> : (
         <>
-          <span className="min-w-0 truncate text-sm text-foreground/90">「{text ?? "—"}」</span>
+          {/* In a custom command's definition the words can be one of its fields (`%說明`): its chip. */}
+          {fieldReference(text) ? <FieldReference name={fieldReference(text)!} /> : <span className="min-w-0 truncate text-sm text-foreground/90">「{text ?? "—"}」</span>}
           {read("style") && <Chip>{valueLabel(t, read("style")!)}</Chip>}
           {read("at") && <Chip>{valueLabel(t, read("at")!)}</Chip>}
         </>

@@ -138,14 +138,18 @@ export function SaveMacroDialog() {
 
   /** A value as the author reads it: a character's name, a position's or transition's words. */
   const shown = (field: ExtractedField) => {
-    if (field.type === "character") return useProject.getState().characters.find((item) => item.alias === field.value)?.displayName ?? field.value;
+    // The engine proposes a character by its id (one field for every spelling); an older one by the spelling the lines used.
+    if (field.type === "character") return useProject.getState().characters.find((item) => item.alias === field.value || item.doc?.id === field.value)?.displayName ?? field.value;
     if (field.type === "position") return valueLabel(t, field.value);
     if (field.type === "transition") return transitionLabel(t, field.value);
     return field.value;
   };
   const update = (at: number, change: Partial<ExtractedField>) => setFields((current) => current.map((field, index) => (index === at ? {...field, ...change} : field)));
-  // The same character proposed twice (by its name and by its alias): one field can do.
-  const characterOf = (value: string) => useProject.getState().characters.find((item) => item.alias === value || item.displayName === value)?.alias;
+  // The same character proposed twice (by its name and by its alias): one field can do. The engine
+  // merges them itself since 24f85387 (when given the characters); a project's own older engine, or a
+  // character file the engine could not read, can still propose two.
+  const characterOf = (value: string) => useProject.getState().characters.find((item) =>
+    item.alias === value || item.displayName === value || item.doc?.id === value || Object.values(item.doc?.displayNames ?? {}).includes(value))?.alias;
   const doubles = sameCharacterFields(fields, characterOf);
   const merge = (from: string, into: string) => setFields((current) => {
     const target = current.find((field) => field.from === into);

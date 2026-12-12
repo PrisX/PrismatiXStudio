@@ -89,7 +89,7 @@ export function ParamControl({spec, value, onChange, read, command}: ParamFieldP
     case "expression":
       return <ExpressionGrid character={read("character")} value={value} onChange={onChange} />;
     case "position":
-      return <PositionStrip value={value} onChange={onChange} character={read("character")} expression={read("expression")} />;
+      return <PositionField value={value} onChange={onChange} character={read("character")} expression={read("expression")} />;
     case "label":
       return <LabelField value={value} onChange={onChange} />;
     case "scene":
@@ -142,7 +142,7 @@ export function ParamControl({spec, value, onChange, read, command}: ParamFieldP
     case "variable":
       return <VariableField value={value} onChange={onChange} />;
     case "text":
-      return kind.multiline ? <TextArea value={value} onChange={onChange} /> : <TextInput value={value} onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />;
+      return <TextValue multiline={kind.multiline} value={value} onChange={onChange} placeholder={placeholder} />;
     case "vec2":
       return <Vec2Input value={value} onCommit={onChange} />;
     case "ease":
@@ -527,9 +527,62 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
   );
 }
 
-/** A position: the stage strip with its nine slots (and 自動排列 when it may be left out). */
+/**
+ * A position: the stage strip with its nine slots (and 自動排列 when it may be
+ * left out). In a custom command's definition its position fields are
+ * choices too, and a value that is one (`%位置`) reads as the field's chip.
+ */
 export function PositionField({value, onChange, character, expression}: {value: string | undefined; onChange(value: string | undefined): void; character?: string; expression?: string}) {
-  return <PositionStrip value={value} onChange={onChange} character={character} expression={expression} />;
+  const t = useT(story);
+  const macro = useMacroFields();
+  const field = macro ? fieldReference(value) : null;
+  const fields = (macro?.fields ?? []).filter((item) => item.type?.kind === "position");
+  // A character that is itself a field (`%誰`) has no picture to stand in its slot.
+  const who = character && !fieldReference(character) ? character : undefined;
+  return (
+    <PositionStrip
+      value={value}
+      onChange={onChange}
+      character={who}
+      expression={expression}
+      shown={field ? <FieldReference name={field} /> : undefined}
+      extra={fields.map((item) => (
+        <button
+          key={item.name}
+          type="button"
+          aria-pressed={field === item.name}
+          title={t("macro.useField", {name: item.name})}
+          onClick={() => onChange(`%${item.name}`)}
+          className={cn("flex h-7 items-center rounded-md border px-1", field === item.name ? "border-blue bg-blue/10" : "border-transparent hover:border-edge-strong")}
+        >
+          <FieldChip field={item} />
+        </button>
+      ))}
+    />
+  );
+}
+
+/**
+ * Text: typed as it is. In a custom command's definition a value that is one
+ * of its fields (`%台詞`, what each use passes) reads as the field's chip,
+ * with a way to write text there instead.
+ */
+function TextValue({value, onChange, placeholder, multiline}: {value: string | undefined; onChange(value: string | undefined): void; placeholder?: string; multiline?: boolean}) {
+  const t = useT(story);
+  const macro = useMacroFields();
+  const field = macro ? fieldReference(value) : null;
+  const [writing, setWriting] = useState(false);
+  if (field && !writing) {
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <FieldReference name={field} />
+        <button type="button" onClick={() => setWriting(true)} className="shrink-0 text-sm text-blue hover:underline">{t("macro.writeText")}</button>
+      </span>
+    );
+  }
+  return multiline
+    ? <TextArea value={value} onChange={onChange} placeholder={placeholder} />
+    : <TextInput value={value} autoFocus={writing} onCommit={(next) => onChange(next === "" ? undefined : next)} placeholder={placeholder} />;
 }
 
 // Flow ------------------------------------------------------------------------------------
