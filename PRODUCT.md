@@ -10,7 +10,7 @@ web
 
 ## Stack
 
-Tauri 2 (Rust shell) + React + TypeScript + Vite, Tailwind CSS and shadcn/ui components, Lucide icons. Engine operations go through the PrismatiXEngine Authoring SDK and CLI, run by Node: the project's own installed CLI first, the sibling `../PrismatiXEngine` workspace build as fallback.
+Tauri 2 (Rust shell) + React + TypeScript + Vite, Tailwind CSS and shadcn/ui components, Lucide icons. Engine operations go through the PrismatiXEngine Authoring SDK and CLI, run by the Node.js the Studio ships: an engine checkout when there is one (`PRISMATIX_ENGINE_ROOT`, Preferences, a sibling `../PrismatiXEngine`), else the engine inside the installer; a project's own installed CLI only when the author trusts the project and chooses its engine.
 
 ## Users
 

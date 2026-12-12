@@ -38,7 +38,7 @@ PrismatiXStudio/
 │   │   ├── preview/        engine view: the WASM Preview in a worker, its protocol, versions
 │   │   ├── i18n/           defineMessages/useT and one message table per area
 │   │   ├── commands.ts     command registry + global shortcuts
-│   │   ├── workspace-tiers.ts  Simple/Full workspace sets, shortcut table and aliases (pure)
+│   │   ├── workspace-tiers.ts  Simple/Full workspace sets and the shortcut table (pure)
 │   │   ├── workspace-mode.ts   the saved mode (Studio settings.json)
 │   │   ├── nav.ts          active workspace and cross-workspace "reveal"
 │   │   └── play.ts         the real game (kept open, reloaded in place) and the native Preview
@@ -60,9 +60,11 @@ pnpm subset-fonts    # the Library's preview subset of its 10 MB serif (dev and 
 node scripts/measure-resources.mjs --suite <steps.json>   # CPU/GPU/memory per Studio process (Windows)
 ```
 
-The bridge finds the CLI in the project's `node_modules/@prisx/prismatix-cli` first,
-then the engine checkout (`PRISMATIX_ENGINE_ROOT`, the Preferences setting, the
-sibling `../PrismatiXEngine`), then the engine bundled in a build.
+The bridge runs the project's own CLI (`node_modules/@prisx/prismatix-cli`) only
+for a project the author trusted and chose to run with its own engine
+(`bridge/trust.ts`). Otherwise it takes the first engine checkout with a built
+CLI (`PRISMATIX_ENGINE_ROOT`, the Preferences setting, `../PrismatiXEngine`,
+`../../PrismatiXEngine`), then the engine bundled in a build.
 
 ### CLI commands: worker threads or processes
 
@@ -372,8 +374,7 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
   Global keys already taken: mod+1…9, mod+shift+9, mod+, (workspaces: Story, Cast,
   Assets, Play, Ship, Story map, Screens, Screen flow, Motion, Extensions, Project;
-  `lib/workspace-tiers.ts` is the table, and mod+shift+5 stays an alias of the Screen
-  flow for one release), mod+k, mod+shift+p,
+  `lib/workspace-tiers.ts` is the table), mod+k, mod+shift+p,
   mod+s, mod+shift+b (validate), F5 / shift+F5 (play). A workspace may reuse a
   global key only while focus is inside its own canvas (Screens uses mod+1 for
   100% zoom on its canvas); plain-letter shortcuts likewise act only when the
@@ -405,8 +406,10 @@ primary buttons; blue (`text-blue`, `border-blue`, `bg-blue/10`) only for the
 selected object and keyboard focus; the current item in navigation uses
 `bg-surface-3` with an inset `ring-edge-strong`. Story command families have
 their own hue (`categoryTone` in `lib/story/catalog.ts`). Geist for UI, Geist
-Mono for numbers and source; base text 13px (`text-sm`), labels 12px
-(`text-xs`), meta 11px (`text-2xs`); titles 600 with slight negative tracking.
+Mono for numbers and source; base text 14px (`text-sm`), secondary 13px
+(`text-xs`), incidental 12px (`text-meta`), the author's prose 16px
+(`text-prose`), and no other sizes (`tests/app/type-scale.test.ts`); titles
+600 with slight negative tracking.
 Lucide icons at `strokeWidth={1.75}`, 14–16px. Motion 150–250 ms, state changes
 only. A faint prism light sits on the ground (toggle in the project menu); do
 not add other background gradients, and keep it free of per-frame work: the
