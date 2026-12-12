@@ -4,7 +4,7 @@ import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
   AlignStartVertical, AlignVerticalDistributeCenter, ArrowLeft, ArrowRightLeft, ArrowUpRight, CircleAlert, ClipboardPaste, Code2, Copy, Crosshair,
   Database, Eye, Focus, Grid2x2, Group, Layers, LayoutTemplate, Loader2, Lock, Magnet, Maximize, MousePointerClick, PenLine, Play, Plus,
-  Library, Paintbrush, PaintbrushVertical, Puzzle, RefreshCw, Ruler, ScanEye, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, Type, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
+  Library, Paintbrush, PaintbrushVertical, Puzzle, RefreshCw, Ruler, Scissors, Shapes, ShieldAlert, SlidersHorizontal, Trash2, Type, TriangleAlert, Ungroup, Wrench, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {useUiScale} from "@/lib/ui-scale";
@@ -15,7 +15,6 @@ import {cn} from "@/lib/utils";
 import {DiagnosticDetails, diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {localeName, useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
-import {preview} from "@/lib/i18n/messages/preview";
 import {fs} from "@/lib/host/bridge";
 import {imageSize} from "@/lib/cast/host";
 import {useRegisterCommands} from "@/lib/commands";
@@ -63,7 +62,6 @@ import {DropdownMenuSeparator} from "@/components/ui/dropdown-menu";
 import {Button} from "@/components/ui/button";
 import {ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut} from "@/components/ui/context-menu";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
-import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -76,7 +74,9 @@ import {Inspector} from "./Inspector";
 import {LayersPanel} from "./LayersPanel";
 import {StockTextPanel} from "./StockTextPanel";
 import {ScreenCanvas, type InsertPayload} from "./ScreenCanvas";
-import {EngineOverlay} from "./EngineOverlay";
+import {EngineOverlay, type EngineState} from "./EngineOverlay";
+import {ViewSwitch, engineOnScreen, type ScreenView} from "./ViewSwitch";
+import {engineSampleData, engineScreenOf} from "@/lib/screens/engine-sample";
 import {SamplePopover, useSampleData} from "./sample-data";
 import {RestoreStockButton} from "./RestoreStock";
 import {ScreenSource} from "./ScreenSource";
@@ -157,29 +157,33 @@ const layoutEditor = {
   },
 };
 
-/** The Undo/Redo state for the editor toolbar (layout edits first, then the workspace's). */
-const engineViewKey = "prismatix.screens.engineView";
+const screenViewKey = "prismatix.screens.view";
 
-/** Whether the engine view is laid over the canvas; remembered per computer. */
-function useEngineViewSetting(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
+/**
+ * Which picture the canvas shows: the engine's frame (the default; the
+ * sketch shows through wherever the engine view cannot draw) or the Studio's
+ * sketch. Remembered per computer.
+ */
+function useScreenViewSetting(): [ScreenView, (view: ScreenView) => void] {
+  const [view, setView] = useState<ScreenView>(() => {
     try {
-      return localStorage.getItem(engineViewKey) === "1";
+      return localStorage.getItem(screenViewKey) === "sketch" ? "sketch" : "engine";
     } catch {
-      return false;
+      return "engine";
     }
   });
-  const set = (next: boolean) => {
-    setOn(next);
+  const set = (next: ScreenView) => {
+    setView(next);
     try {
-      localStorage.setItem(engineViewKey, next ? "1" : "0");
+      localStorage.setItem(screenViewKey, next);
     } catch {
       // Not remembered; harmless.
     }
   };
-  return [on, set];
+  return [view, set];
 }
 
+/** The Undo/Redo state for the editor toolbar (layout edits first, then the workspace's). */
 function useScreensHistory(): EditHistoryHandle {
   const workspace = useHistoryHandle(screensHistory);
   useScreenEditor((state) => `${state.editable}|${state.past.length}|${state.future.length}`);
@@ -577,8 +581,12 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const {doc, editable, selection, settings} = editor;
   const history = useScreensHistory();
   const [left, setLeft] = useState<LeftTab>("layers");
-  const tp = useT(preview);
-  const [engineView, setEngineView] = useEngineViewSetting();
+  const [screenView, setScreenView] = useScreenViewSetting();
+  const [engineState, setEngineState] = useState<EngineState | null>(null);
+  const trusted = useProject((state) => state.codeTrust === "trusted");
+  // A button state is previewed in the sketch only (the engine draws the normal state).
+  const statePreview = settings.interaction !== "none";
+  const engineShown = status !== "missing" && engineOnScreen(screenView, engineState, trusted, statePreview);
   const tsxPath = tsxPathFor(entry.path);
   const owned = status === "studio";
   // Timers and compiles finish after renders; they must see the screen's status now.
@@ -735,13 +743,18 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const baseMock = useMemo(() => defaultMock(sampleLanguage, uiData, sampleData.options), [sampleLanguage, uiData, sampleData.options]);
   // Locale strings for textKey: the chosen language's own, else the default locale's.
   const textStrings = useMemo(() => (Object.keys(sampleData.strings).length > 0 ? sampleData.strings : contract.strings), [sampleData.strings, contract.strings]);
-  const mock = useMemo<MockState | null>(() => {
-    if (settings.preview !== "data") return null;
+  // The sample data in the state being previewed: what the sketch draws in 範例資料, and what the engine view always shows.
+  const sampleMock = useMemo<MockState>(() => {
     // The state follows the author's sample data (a sample plate shows its plate).
     const sample = {...baseMock, values: {...baseMock.values, ...mockOverrides}};
     const base = hud ? applyHudState(sample, hudState, sampleLanguage) : sample;
     return {...base, values: {...base.values, ...mockOverrides}};
-  }, [settings.preview, baseMock, hud, hudState, sampleLanguage, mockOverrides]);
+  }, [baseMock, hud, hudState, sampleLanguage, mockOverrides]);
+  const mock = settings.preview === "data" ? sampleMock : null;
+  // The engine view: this screen of the Player, on the same sample data, in the sample language.
+  const engineScreen = useMemo(() => engineScreenOf(entry.route, hud ? hudState : null), [entry.route, hud, hudState]);
+  const engineSample = useMemo(() => engineSampleData(sampleMock, {locale: sampleLanguage, languages: sampleData.languages, nvl: hud ? hudState.mode === "nvl" : undefined}),
+    [sampleMock, sampleLanguage, sampleData.languages, hud, hudState.mode]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
   const scene = useMemo(() => {
     if (!doc) return null;
@@ -832,7 +845,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const themeFontPath = (manifest?.assets ?? []).find((asset) => asset.kind === "font")?.source;
   // Text without its own font is drawn in the project's font, as the game's theme does.
   const themeFont = useProjectFont(themeFontPath);
-  const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, design: settings.preview === "design", revision, focus: focusNode?.id ?? null};
+  const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, selected: selection, design: settings.preview === "design", revision, focus: focusNode?.id ?? null};
 
   useEffect(() => {
     if (doc) useCanvasView.getState().setScene(doc.scene.width, doc.scene.height);
@@ -1376,7 +1389,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const headerRef = useRef<HTMLElement>(null);
   const fits = useToolbarFits(headerRef, `${selection.length > 1 ? Math.min(selection.length, 3) : 0}|${settings.preview}`);
   const aligns = [["left", AlignStartVertical], ["hcenter", AlignCenterVertical], ["right", AlignEndVertical], ["top", AlignStartHorizontal], ["vcenter", AlignCenterHorizontal], ["bottom", AlignEndHorizontal]] as const;
-  const cycleInteraction = () => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed" : "none"});
+  const cycleInteraction = () => editor.setSettings({interaction: settings.interaction === "none" ? "hover" : settings.interaction === "hover" ? "pressed"
+    : settings.interaction === "pressed" ? "disabled" : "none"});
   const playLive = () => void (play.status === "running" ? play.stop() : play.start(entry.route ? {route: entry.route} : {}));
   // A small window or a large interface size: the layers and the inspector open over the canvas on demand
   // instead of squeezing it (lib/use-width.ts dockedSides); Esc closes them (lib/focus-trap.ts).
@@ -1489,18 +1503,20 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
               <ToolbarDivider />
             </>
           )}
-          <Segmented
-            size="xs"
-            value={settings.preview}
-            options={[{value: "design", label: t("preview.design"), title: t("preview.designHint")}, {value: "data", label: t("preview.data"), icon: Database, title: t("preview.dataHint")}]}
-            onChange={(value) => editor.setSettings({preview: value})}
-          />
-          {settings.preview === "data" && doc && <SamplePopover languages={sampleData.languages} language={sampleData.language} advanced={<PreviewDataPaths doc={doc} base={baseMock} />} />}
+          {/* The engine's frame always has sample data: design or sample data is the sketch's choice. */}
+          {!engineShown && (
+            <Segmented
+              size="xs"
+              value={settings.preview}
+              options={[{value: "design", label: t("preview.design"), title: t("preview.designHint")}, {value: "data", label: t("preview.data"), icon: Database, title: t("preview.dataHint")}]}
+              onChange={(value) => editor.setSettings({preview: value})}
+            />
+          )}
+          {(settings.preview === "data" || engineShown) && doc && <SamplePopover languages={sampleData.languages} language={sampleData.language} advanced={<PreviewDataPaths doc={doc} base={baseMock} />} />}
           {fits && (
             <>
               <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"} onClick={cycleInteraction} />
               <IconButton icon={Crosshair} label={`${t("click.toggle")} · ${t("click.toggleHint")}`} shortcut={clickViewKey} active={clickView} data-testid="click-view-toggle" onClick={toggleClickView} />
-              <IconButton icon={ScanEye} label={`${tp("screen.engine")} · ${tp("screen.engineHint")}`} active={engineView} data-testid="engine-view-toggle" onClick={() => setEngineView(!engineView)} />
             </>
           )}
           <div className="ml-auto flex items-center gap-0.5">
@@ -1536,7 +1552,6 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
                 )}
                 <OverflowItem icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} checked={settings.interaction !== "none"} onSelect={cycleInteraction} />
                 <OverflowItem icon={Crosshair} label={t("click.toggle")} shortcut={clickViewKey} checked={clickView} onSelect={toggleClickView} />
-                <OverflowItem icon={ScanEye} label={tp("screen.engine")} checked={engineView} onSelect={() => setEngineView(!engineView)} />
                 <DropdownMenuSeparator />
                 <OverflowItem icon={Grid2x2} label={t("cmd.grid")} shortcut="mod+'" checked={settings.showGrid} onSelect={() => editor.setSettings({showGrid: !settings.showGrid})} />
                 <OverflowItem icon={Magnet} label={t("canvas.snapObjects")} checked={settings.snapObjects} onSelect={() => editor.setSettings({snapObjects: !settings.snapObjects})} />
@@ -1588,7 +1603,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         {focusNode && doc && (
           <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={nodeName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
         )}
-        {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data"} onChange={pickHudState} />}
+        {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data" || engineShown} onChange={pickHudState} />}
         {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}
         <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1600,8 +1615,10 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             background={settings.background}
             menu={menu}
             clicks={clicks}
-            overlay={engineView && status !== "missing" ? <EngineOverlay path={entry.path} /> : undefined}
-            badge={engineView ? undefined : <SketchBadge onEngine={() => setEngineView(true)} />}
+            overlay={screenView === "engine" && status !== "missing"
+              ? <EngineOverlay path={entry.path} uiScreen={engineScreen} sampleData={engineSample} locale={sampleLanguage} hidden={statePreview} onState={setEngineState} />
+              : undefined}
+            badge={<ViewSwitch view={screenView} onView={setScreenView} state={screenView === "engine" ? engineState : null} trusted={trusted} statePreview={statePreview} />}
             onInsert={(payload, at, parentId) => insert(payload, at, parentId)}
             onEditText={(box) => {
               const props = box.node.props;
@@ -1666,31 +1683,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   );
 }
 
-/** The canvas is the Studio's drawing, not the engine's: said on it, with the way to the engine's. */
 /** Props a refused edit names in words (inPlace.prop.*); any other is named as written. */
 const propLabels = new Set(["position", "size", "text", "fontSize", "font", "style", "color", "opacity", "path", "margin", "anchor", "fill", "pivot", "letterSpacing", "wrap", "visible"]);
-
-function SketchBadge({onEngine}: {onEngine(): void}) {
-  const t = useT(screens);
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-testid="canvas-sketch"
-          onClick={onEngine}
-          aria-label={`${t("canvas.sketch")} · ${t("canvas.sketchEngine")}`}
-          className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/10 bg-black/55 px-2 text-xs font-medium text-white/70 backdrop-blur-sm hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue"
-        >
-          <span className="size-1.5 rounded-full bg-white/40" />
-          {t("canvas.sketch")}
-          <ScanEye className="size-3.5 opacity-70" strokeWidth={1.75} />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-72 text-sm leading-snug">{t("canvas.sketchHint")}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 function Banner({tone, children}: {tone: "warning" | "neutral"; children: React.ReactNode}) {
   return (

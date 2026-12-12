@@ -35,11 +35,34 @@ export function envelope(type: PreviewEnvelope["type"], identity: PreviewIdentit
   };
 }
 
-/** `apply` for a compiled game: its Runtime IR text, and a UI scene to show instead of the story. */
-export function applyEnvelope(identity: PreviewIdentity, input: {runtimeIr: string; uiScene?: unknown; uiComponents?: unknown[]}): PreviewEnvelope {
+/** What an apply may carry besides the game: one UI screen with sample data, and the project's engine version. */
+export interface ApplyScreen {
+  /** A compiled screen document shown instead of the story (without `uiScreen`: as the title). */
+  uiScene?: unknown;
+  uiComponents?: unknown[];
+  /** Which screen it is: title, hud, dialogue, choice, nvl, save, load, backlog, gallery, settings, licenses or a project route. */
+  uiScreen?: string;
+  /** PrismatiXUiSampleData: what the screen shows (lib/screens/engine-sample.ts). */
+  uiSampleData?: unknown;
+  /** The UI language: a tag, or {locale, strings?, fonts?}. */
+  uiLocale?: unknown;
+  /** The project's CLI version: the module applies the engine-line rule too. */
+  projectEngineVersion?: string;
+}
+
+/**
+ * `apply` for a compiled game: its Runtime IR text, and a UI scene to show
+ * instead of the story; with `uiScreen` that screen holds still on its sample
+ * data in `uiLocale` (docs/studio-preview.md "One screen" in the engine).
+ */
+export function applyEnvelope(identity: PreviewIdentity, input: {runtimeIr: string} & ApplyScreen): PreviewEnvelope {
   return envelope("apply", identity, {
     runtimeIr: input.runtimeIr,
     ...(input.uiScene ? {uiScene: input.uiScene, uiComponents: input.uiComponents ?? []} : {}),
+    ...(input.uiScreen ? {uiScreen: input.uiScreen} : {}),
+    ...(input.uiScreen && input.uiSampleData ? {uiSampleData: input.uiSampleData} : {}),
+    ...(input.uiLocale ? {uiLocale: input.uiLocale} : {}),
+    ...(input.projectEngineVersion ? {projectEngineVersion: input.projectEngineVersion} : {}),
   });
 }
 
@@ -95,7 +118,12 @@ export interface PreviewDiagnostic {
   message: string;
   category?: string;
   suggestion?: string;
-  source?: {documentId?: string; blockId?: string; path?: string; line?: number};
+  /** What to do about it, in the engine's words. */
+  quickFix?: string;
+  /** More about it (a version problem's versions, as JSON text; a binding's path). */
+  details?: string;
+  /** `property`: the field it is about (a sample data field: saves.slots[2].date). */
+  source?: {documentId?: string; blockId?: string; path?: string; line?: number; property?: string};
 }
 
 /** One drained event: the envelope fields plus the event's own. */

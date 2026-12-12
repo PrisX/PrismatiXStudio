@@ -726,7 +726,8 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           {settings.rulers && <Rulers scene={scene} bounds={bounds} />}
           {badge && (
             // Above the screen's corner when there is room, so it covers none of the screen; else inside it.
-            <div className="absolute z-10" style={{
+            // Its clicks are its own: the canvas would take the pointer for a selection.
+            <div className="absolute z-10" onPointerDown={(event) => event.stopPropagation()} style={{
               left: Math.max(panX, settings.rulers ? 24 : 0) + (panY - 32 >= (settings.rulers ? 24 : 0) ? 0 : 8),
               top: panY - 32 >= (settings.rulers ? 24 : 0) ? panY - 32 : Math.max(panY, settings.rulers ? 24 : 0) + 8,
             }}>

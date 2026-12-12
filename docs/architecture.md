@@ -275,9 +275,24 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
   looks in `PRISMATIX_PREVIEW_DIR`, then the engine checkout of the project's CLI
   (`out/build/wasm-preview/PrismatiXEngine`, then `out/package/wasm-preview`),
   then `<resources>/engine/preview` (`scripts/bundle-engine.mjs --preview`). Its
-  `preview-contract.json` must speak this Studio's protocol, have the `memory`
-  surface and name the project CLI's engine version; otherwise the badge names
-  the mismatch and the fix, and the sketch stays.
+  `preview-contract.json` must pass the engine's own rule (`checkPreviewContract`
+  from the Authoring SDK, copied by `pnpm sync:sdk` to `src/lib/story/sdk/` and
+  `bridge/sdk-preview-compatibility.ts`): this Studio's protocol and schema, the
+  `memory` surface, and the project CLI's engine line (the same major.minor
+  draws, telling a patch or prerelease apart, PXPREVIEW-VERSION-002; an
+  unreadable version draws with a warning, -003; another line is refused, -001,
+  naming the older side and what to update). A refusal keeps the sketch.
+- **One screen (Screens editor)**: the engine's frame is the default view of a
+  screen, the sketch its fallback, with a switch above the canvas between them.
+  The apply names the screen (`uiScreen`: the route, or for the HUD the
+  dialogue, NVL or choice state being previewed), the author's sample data as
+  PrismatiXUiSampleData (`lib/screens/engine-sample.ts`, the same data the
+  sketch draws), the sample language (`uiLocale`) and the project's engine
+  version; what the engine says of them (PXPREVIEW-SAMPLE-*, PXWASM-LOCALE-002,
+  PXUI2124, the version codes) is worded beside the switch
+  (`lib/preview/wording.ts`). The sketch shows while a drag is under way and
+  while a button state (hover, pressed, disabled) is previewed. Every engine
+  view follows the OS's reduced motion (`reducedMotion`, `setReducedMotion`).
 - **What it loads**: `preview.build` runs `prismatix build --artifact-only` into
   `<project>/.prismatix/studio-preview` (again only after the watch saw a change).
   The host fetches each file by its content hash and applies the Runtime IR.

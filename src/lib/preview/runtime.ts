@@ -5,7 +5,7 @@
 
 import {call, fileUrl, fs} from "@/lib/host/bridge";
 import {engineReadsFile} from "./story.ts";
-import {contractProblem, lookupProblem, type PreviewContract, type RuntimeLookup, type VersionProblem} from "./version.ts";
+import {contractNotice, contractProblem, lookupProblem, type PreviewContract, type RuntimeLookup, type VersionNotice, type VersionProblem} from "./version.ts";
 
 export class PreviewUnavailable extends Error {
   readonly problem: VersionProblem;
@@ -21,6 +21,10 @@ export interface LoadedRuntime {
   contract: PreviewContract;
   source: string;
   dir: string;
+  /** The project's engine (its CLI's version), when it has a CLI. */
+  engineVersion: string | null;
+  /** What the version rule says of a preview that draws (another patch of the same line, a version that cannot be read). */
+  notice: VersionNotice | null;
   /** Milliseconds to fetch and compile it (0 when it was already loaded). */
   ms: number;
 }
@@ -131,7 +135,8 @@ export async function loadRuntime(root: string): Promise<LoadedRuntime> {
       const changed = contractProblem(contract, lookup.engineVersion, lookup.dir);
       if (changed) throw new PreviewUnavailable(changed);
       const wasm = await compiling;
-      return {moduleText, wasm, contract, source: lookup.source, dir: lookup.dir, ms: performance.now() - started};
+      return {moduleText, wasm, contract, source: lookup.source, dir: lookup.dir, engineVersion: lookup.engineVersion,
+        notice: contractNotice(contract, lookup.engineVersion), ms: performance.now() - started};
     })();
     runtimes.set(key, pending);
     pending.catch(() => runtimes.delete(key));

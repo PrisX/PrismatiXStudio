@@ -19,6 +19,14 @@ export interface UiAppearance {
   borderColor?: string | null;
   hoverBorderColor?: string | null;
   hoverTextColor?: string | null;
+  /** Held down (engine 7c098a9d); left out: the hover fill a shade darker, the hover border and text. */
+  pressedBackgroundColor?: string | null;
+  pressedBorderColor?: string | null;
+  pressedTextColor?: string | null;
+  /** Disabled, as written; left out: the control's own colours at disabledOpacity. */
+  disabledBackgroundColor?: string | null;
+  disabledBorderColor?: string | null;
+  disabledTextColor?: string | null;
   gradientColor?: string | null;
   gradientDirection?: "vertical" | "horizontal";
   shadowColor?: string | null;

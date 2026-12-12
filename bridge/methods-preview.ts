@@ -2,6 +2,7 @@ import {existsSync, realpathSync} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
 import {fileAccess} from "./access.ts";
+import {checkPreviewContract} from "./sdk-preview-compatibility.ts";
 import {methods as core, toPosix, type BridgeContext} from "./methods.ts";
 import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 
@@ -10,8 +11,11 @@ import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 // the Screens editor.
 //
 // preview.runtime {projectRoot} -> the prismatix-preview.{mjs,wasm} built from
-//   the engine this project uses, or why there is none (missing, other
-//   version, other protocol). Looked for in PRISMATIX_PREVIEW_DIR, then the
+//   the engine this project uses, or why there is none (missing, another
+//   engine line, other protocol). The engine's rule decides
+//   (checkPreviewContract, copied from the Authoring SDK by
+//   scripts/sync-sdk-schema.mjs): the same major.minor line draws, a patch or
+//   prerelease apart included. Looked for in PRISMATIX_PREVIEW_DIR, then the
 //   engine checkout's build output (out/build/wasm-preview/PrismatiXEngine,
 //   then out/package/wasm-preview), then the engine bundled with the
 //   Studio (<resources>/engine/preview, scripts/bundle-engine.mjs --preview).
@@ -56,6 +60,7 @@ export interface PreviewContract {
   engineCommit?: string;
   emscriptenVersion?: string;
   surfaces?: string[];
+  uiSampleDataVersion?: number;
 }
 
 export type RuntimeLookup =
@@ -98,12 +103,11 @@ export function runtimeCandidates(input: {env?: string; engines: string[]; bundl
   });
 }
 
-/** Whether a found Preview fits this Studio and project; the first problem otherwise. */
+/** Whether a found Preview fits this Studio and project (the engine's rule); the first problem otherwise. */
 export function contractProblem(contract: PreviewContract, engineVersion: string | null): "protocol" | "surface" | "version" | null {
-  if (contract.format !== "PrismatiXPreviewContract" || contract.protocolVersion !== protocolVersion || contract.schemaRevision !== schemaRevision) return "protocol";
-  if (!contract.surfaces?.includes("memory")) return "surface";
-  if (engineVersion && contract.engineVersion !== engineVersion) return "version";
-  return null;
+  const check = checkPreviewContract(contract, {protocolVersion, schemaRevision, surface: "memory", projectEngineVersion: engineVersion});
+  if (check.compatible) return null;
+  return check.problem === "format" || check.problem === "protocol" ? "protocol" : check.problem === "surface" ? "surface" : "version";
 }
 
 async function locateRuntime(params: {projectRoot: string}, context: BridgeContext): Promise<RuntimeLookup> {

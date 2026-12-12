@@ -8,7 +8,8 @@ import {preview} from "@/lib/i18n/messages/preview";
 import {useProject} from "@/lib/project/store";
 import {EngineView, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
 import type {PreviewEvent} from "@/lib/preview/protocol";
-import {problemMessage} from "@/lib/preview/version";
+import type {VersionNotice} from "@/lib/preview/version";
+import {noticeLine, unavailableLine} from "@/lib/preview/wording";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
 // The engine's own picture of the game (the WASM Preview, src/lib/preview),
@@ -158,23 +159,20 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
           void viewRef.current?.pointer(event.clientX - rect.left, event.clientY - rect.top);
         } : undefined}
       />
-      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
+      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} notice={viewRef.current?.notice ?? null}
+        buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
     </div>
   );
 }
 
-function StatusBadge({status, drawn, busy, buildProblems, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; side?: "left" | "right"}) {
+function StatusBadge({status, drawn, busy, buildProblems, notice, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; notice: VersionNotice | null; side?: "left" | "right"}) {
   const t = useT(preview);
   let label: string;
   let detail: string;
   let tone: "engine" | "sketch" | "warning" = "sketch";
   if (status.kind === "unavailable") {
-    const message = problemMessage(status.problem);
     label = t("sketch");
-    // Authors get one plain line; how to build the engine view is for a development build only.
-    detail = import.meta.env.DEV
-      ? `${t("unavailable.plain")} (${t(message.key, message.values)}: ${t(`${message.key}.hint` as typeof message.key)})`
-      : t("unavailable.plain");
+    detail = unavailableLine(t, status.problem);
     tone = "warning";
   } else if (status.kind === "error") {
     label = drawn ? t("engine") : t("sketch");
@@ -186,7 +184,8 @@ function StatusBadge({status, drawn, busy, buildProblems, side = "left"}: {statu
   } else {
     label = t("engine");
     detail = buildProblems ? t("buildProblems") : t("engine.hint");
-    tone = buildProblems ? "warning" : "engine";
+    if (notice) detail = `${detail}\n${noticeLine(t, notice)}`;
+    tone = buildProblems || notice?.code === "PXPREVIEW-VERSION-003" ? "warning" : "engine";
   }
   const loading = busy || (status.kind === "loading");
   return (
@@ -207,7 +206,7 @@ function StatusBadge({status, drawn, busy, buildProblems, side = "left"}: {statu
           <span className="min-w-0 truncate">{label}</span>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-72 text-xs leading-snug">{detail}</TooltipContent>
+      <TooltipContent side="bottom" className="max-w-72 whitespace-pre-line text-xs leading-snug">{detail}</TooltipContent>
     </Tooltip>
   );
 }

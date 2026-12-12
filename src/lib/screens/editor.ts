@@ -18,7 +18,7 @@ export interface CanvasSettings {
   /** checker | dark | light | an absolute image path from the project. */
   background: string;
   /** Show hover or pressed styling on the hovered button. */
-  interaction: "none" | "hover" | "pressed";
+  interaction: "none" | "hover" | "pressed" | "disabled";
   /** Outline every node, not just the hovered one. */
   outlines: boolean;
 }

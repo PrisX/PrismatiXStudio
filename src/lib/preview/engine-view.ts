@@ -7,7 +7,7 @@ import {PreviewClient, localPort, type PreviewPort} from "./client.ts";
 import {PreviewCore, type CoreReply, type CoreRequest} from "./core.ts";
 import type {PreviewDiagnostic, PreviewEvent, RuntimeFocus} from "./protocol.ts";
 import {gameFiles, loadGame, loadRuntime, PreviewUnavailable, storyFiles, type LoadedGame} from "./runtime.ts";
-import type {VersionProblem} from "./version.ts";
+import type {VersionNotice, VersionProblem} from "./version.ts";
 
 export type ViewStatus =
   | {kind: "loading"; step: "runtime" | "build" | "files" | "apply"}
@@ -18,8 +18,13 @@ export type ViewStatus =
 export interface ViewTarget {
   /** Seek to a Story line (project-relative path) and stop there, or play on from it. */
   story?: {sourceUri: string; line: number; play?: boolean};
-  /** Show a UI scene (a compiled screen document) instead of the story. */
-  screen?: {document: unknown; components?: unknown[]};
+  /**
+   * Show a UI scene (a compiled screen document) instead of the story. With
+   * `uiScreen` (a stock screen or a project route) it is that screen, holding
+   * still on `sampleData` in the UI language `locale` (an engine whose
+   * preview reads sample data; an older one shows the scene as before).
+   */
+  screen?: {document: unknown; components?: unknown[]; uiScreen?: string; sampleData?: unknown; locale?: string};
   /** Without a story line or screen: play the story from its start. */
   play?: boolean;
 }
@@ -55,6 +60,17 @@ function recordSeek(ms: number) {
   if (window.__pxPreview.seeks.length > 200) window.__pxPreview.seeks.shift();
 }
 
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+
+/** Whether the OS asks for less motion (the Studio follows it; it has no setting of its own). */
+export function reducedMotion(): boolean {
+  try {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(reducedMotionQuery).matches;
+  } catch {
+    return false;
+  }
+}
+
 /** The most pixels one frame may have (about 1440p). */
 const maxFramePixels = 2560 * 1440;
 
@@ -84,6 +100,14 @@ export class EngineView {
   focus: RuntimeFocus | null = null;
   /** Problems of the last build, shown while the last good game keeps drawing. */
   buildDiagnostics: LoadedGame["build"]["diagnostics"] = [];
+  /** What the version rule says of this preview, when it draws with something to say. */
+  notice: VersionNotice | null = null;
+  /** The project's engine version, sent with each apply (the module checks the rule too). */
+  private projectEngineVersion: string | null = null;
+  /** Whether the module shows one screen with sample data and follows reduced motion (engine df796dae on). */
+  private screenPreview = false;
+  private readonly appliedListeners = new Set<(diagnostics: PreviewDiagnostic[]) => void>();
+  private stopMotionWatch: (() => void) | null = null;
 
   constructor(private readonly root: string, private readonly canvas: HTMLCanvasElement, private readonly logical: {width: number; height: number}) {}
 
@@ -100,6 +124,12 @@ export class EngineView {
   onEvents(listener: (events: PreviewEvent[]) => void): () => void {
     this.eventListeners.add(listener);
     return () => void this.eventListeners.delete(listener);
+  }
+
+  /** What the engine said of each apply (sample data, UI language, version problems); [] when it had nothing to say. */
+  onApplied(listener: (diagnostics: PreviewDiagnostic[]) => void): () => void {
+    this.appliedListeners.add(listener);
+    return () => void this.appliedListeners.delete(listener);
   }
 
   private set(status: ViewStatus) {
@@ -139,14 +169,18 @@ export class EngineView {
         timing.runtimeMs = performance.now() - runtimeStarted;
         timing.cold = runtime.ms > 0;
         if (this.disposed) return;
+        this.notice = runtime.notice;
+        this.projectEngineVersion = runtime.engineVersion;
+        this.screenPreview = typeof runtime.contract.uiSampleDataVersion === "number";
         this.client = new PreviewClient(this.spawn());
         this.client.onEvents((events) => {
           for (const listener of this.eventListeners) listener(events);
         });
         const canvas = this.worker ? this.canvas.transferControlToOffscreen() : this.canvas;
-        const booted = await this.request({op: "boot", moduleText: runtime.moduleText, wasm: runtime.wasm, logical: this.logical, canvas},
-          this.worker ? [canvas as OffscreenCanvas] : []);
+        const booted = await this.request({op: "boot", moduleText: runtime.moduleText, wasm: runtime.wasm, logical: this.logical, canvas,
+          reducedMotion: this.screenPreview && reducedMotion()}, this.worker ? [canvas as OffscreenCanvas] : []);
         if (!booted.ok) return this.fail(booted.error ?? "The engine did not start");
+        if (this.screenPreview) this.watchMotion();
         if (this.size.width > 0) await this.request({op: "resize", ...this.size});
         this.set({kind: "loading", step: "build"});
         const buildStarted = performance.now();
@@ -201,7 +235,14 @@ export class EngineView {
 
   private async applyTarget(): Promise<{reply: CoreReply; seekMs: number}> {
     const screen = this.target.screen;
-    const applied = await this.request({op: "apply", ...(screen ? {uiScene: screen.document, uiComponents: screen.components ?? []} : {})});
+    const sample = this.screenPreview && screen?.uiScreen ? {
+      uiScreen: screen.uiScreen,
+      ...(screen.sampleData ? {uiSampleData: screen.sampleData} : {}),
+      ...(screen.locale ? {uiLocale: screen.locale} : {}),
+    } : {};
+    const applied = await this.request({op: "apply", ...(screen ? {uiScene: screen.document, uiComponents: screen.components ?? []} : {}), ...sample,
+      ...(this.screenPreview && this.projectEngineVersion ? {projectEngineVersion: this.projectEngineVersion} : {})});
+    for (const listener of this.appliedListeners) listener(applied.diagnostics);
     if (!applied.ok) return {reply: applied, seekMs: 0};
     const story = this.target.story;
     // A game being played (Live) whose edit changed only Story text keeps
@@ -286,8 +327,20 @@ export class EngineView {
     void this.serial(async () => { if (this.client) await this.request({op: "resize", ...size}); });
   }
 
+  /** Follows the OS's reduced motion as the Player follows its setting. */
+  private watchMotion() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function" || this.stopMotionWatch) return;
+    const query = window.matchMedia(reducedMotionQuery);
+    const changed = () => void this.serial(async () => { if (this.client) await this.request({op: "reducedMotion", on: query.matches}); });
+    query.addEventListener("change", changed);
+    this.stopMotionWatch = () => query.removeEventListener("change", changed);
+  }
+
   dispose(): void {
     this.disposed = true;
+    this.stopMotionWatch?.();
+    this.stopMotionWatch = null;
+    this.appliedListeners.clear();
     this.client?.dispose();
     this.client = null;
     this.statusListeners.clear();

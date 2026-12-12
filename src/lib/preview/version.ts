@@ -1,9 +1,16 @@
-// Whether the WASM Preview the bridge found can draw this project: the same
-// protocol as this Studio, a memory surface (worker-safe drawing), and the
-// engine version the project's CLI is. Pure; the bridge applies the same rule
-// when it picks a folder (bridge/methods-preview.ts), and the client checks the
-// contract again after loading, since the files may change in between.
+// Whether the WASM Preview the bridge found can draw this project: the
+// engine's own rule (checkPreviewContract from the Authoring SDK, vendored as
+// src/lib/story/sdk/preview-compatibility.js): the protocol and schema this
+// Studio speaks, a memory surface (worker-safe drawing), and the engine line
+// (major.minor) of the project's CLI. The same line draws: a patch or
+// prerelease apart is PXPREVIEW-VERSION-002 (info), a version that cannot be
+// read PXPREVIEW-VERSION-003 (warning); another line is refused,
+// PXPREVIEW-VERSION-001, naming the older side. Pure; the bridge applies the
+// same rule when it picks a folder (bridge/methods-preview.ts), and the client
+// checks the contract again after loading, since the files may change in between.
 
+import {checkPreviewContract, previewCompatibility} from "../story/sdk/preview-compatibility.js";
+import {parseSemVer} from "../story/sdk/version-range.js";
 import {protocolVersion, schemaRevision} from "./protocol.ts";
 
 export interface PreviewContract {
@@ -14,6 +21,8 @@ export interface PreviewContract {
   engineCommit?: string;
   emscriptenVersion?: string;
   surfaces?: string[];
+  /** The sample data version the module reads (one UI screen with sample data, engine df796dae on); absent before. */
+  uiSampleDataVersion?: number;
 }
 
 /** What preview.runtime answers (bridge/methods-preview.ts). */
@@ -22,18 +31,42 @@ export type RuntimeLookup =
   | {ok: false; reason: "missing"; engineVersion: string | null; searched: string[]}
   | {ok: false; reason: "version" | "protocol" | "surface"; engineVersion: string | null; found: {dir: string; engineVersion: string | null; protocolVersion: number; schemaRevision: number}; searched: string[]};
 
+/** Which side is behind: the preview module (the engine the Studio draws with) or the project's packages. */
+export type OlderSide = "preview" | "project";
+
 export type VersionProblem =
   | {kind: "missing"; searched: string[]}
-  | {kind: "version"; preview: string | null; project: string | null; dir: string}
+  /** PXPREVIEW-VERSION-001: another engine line. */
+  | {kind: "version"; preview: string | null; project: string | null; dir: string; older: OlderSide}
   | {kind: "protocol"; preview: number; studio: number; dir: string}
   | {kind: "surface"; dir: string};
 
+/** A preview that draws, with something to say about its version. */
+export type VersionNotice =
+  /** PXPREVIEW-VERSION-002: the same line, another patch or prerelease. */
+  | {code: "PXPREVIEW-VERSION-002"; preview: string; project: string; older: OlderSide}
+  /** PXPREVIEW-VERSION-003: a version that cannot be read (`side`'s). */
+  | {code: "PXPREVIEW-VERSION-003"; preview: string; project: string; side: OlderSide};
+
+const studio = (engineVersion: string | null) => ({protocolVersion, schemaRevision, surface: "memory", projectEngineVersion: engineVersion});
+
 export function contractProblem(contract: PreviewContract, engineVersion: string | null, dir = ""): VersionProblem | null {
-  if (contract.format !== "PrismatiXPreviewContract" || contract.protocolVersion !== protocolVersion || contract.schemaRevision !== schemaRevision)
-    return {kind: "protocol", preview: contract.protocolVersion, studio: protocolVersion, dir};
-  if (!contract.surfaces?.includes("memory")) return {kind: "surface", dir};
-  if (engineVersion && contract.engineVersion !== engineVersion)
-    return {kind: "version", preview: contract.engineVersion ?? null, project: engineVersion, dir};
+  const check = checkPreviewContract(contract, studio(engineVersion));
+  if (check.compatible) return null;
+  if (check.problem === "format" || check.problem === "protocol") return {kind: "protocol", preview: contract.protocolVersion, studio: protocolVersion, dir};
+  if (check.problem === "surface") return {kind: "surface", dir};
+  return {kind: "version", preview: contract.engineVersion ?? null, project: engineVersion, dir, older: check.older === "project" ? "project" : "preview"};
+}
+
+/** What a preview that draws says about its version (none when both are the same). */
+export function contractNotice(contract: PreviewContract, engineVersion: string | null): VersionNotice | null {
+  const check = checkPreviewContract(contract, studio(engineVersion));
+  const preview = contract.engineVersion ?? "";
+  const project = engineVersion ?? "";
+  if (!check.compatible) return null;
+  if (check.code === "PXPREVIEW-VERSION-002") return {code: check.code, preview, project, older: check.older === "project" ? "project" : "preview"};
+  // The SDK names the preview's version first when both cannot be read.
+  if (check.code === "PXPREVIEW-VERSION-003") return {code: check.code, preview, project, side: parseSemVer(preview) === undefined ? "preview" : "project"};
   return null;
 }
 
@@ -41,18 +74,43 @@ export function lookupProblem(lookup: RuntimeLookup): VersionProblem | null {
   if (lookup.ok) return contractProblem(lookup.contract, lookup.engineVersion, lookup.dir);
   switch (lookup.reason) {
     case "missing": return {kind: "missing", searched: lookup.searched};
-    case "version": return {kind: "version", preview: lookup.found.engineVersion, project: lookup.engineVersion, dir: lookup.found.dir};
+    case "version": {
+      const check = previewCompatibility(lookup.found.engineVersion ?? "", lookup.engineVersion);
+      return {kind: "version", preview: lookup.found.engineVersion, project: lookup.engineVersion, dir: lookup.found.dir, older: check.older === "project" ? "project" : "preview"};
+    }
     case "protocol": return {kind: "protocol", preview: lookup.found.protocolVersion, studio: protocolVersion, dir: lookup.found.dir};
     case "surface": return {kind: "surface", dir: lookup.found.dir};
   }
 }
 
-/** The i18n key (messages/preview.ts) and values that explain a problem and its fix. */
-export function problemMessage(problem: VersionProblem): {key: "problem.missing" | "problem.version" | "problem.protocol" | "problem.surface"; values: Record<string, string | number>} {
+/** The engine line of a version ("0.1.3" → "0.1"), as the fixes name it. */
+export function engineLine(version: string | null): string {
+  const match = /^[vV]?(\d+)\.(\d+)\./u.exec(version ?? "");
+  return match ? `${match[1]}.${match[2]}` : version ?? "?";
+}
+
+type ProblemKey = "problem.missing" | "problem.version.previewOlder" | "problem.version.projectOlder" | "problem.protocol" | "problem.surface";
+
+/** The i18n key (messages/preview.ts) and values that explain a problem; `${key}.hint` is what to do. */
+export function problemMessage(problem: VersionProblem): {key: ProblemKey; values: Record<string, string | number>} {
   switch (problem.kind) {
     case "missing": return {key: "problem.missing", values: {}};
-    case "version": return {key: "problem.version", values: {preview: problem.preview ?? "?", project: problem.project ?? "?"}};
+    case "version": {
+      const values = {preview: problem.preview ?? "?", project: problem.project ?? "?"};
+      return problem.older === "preview"
+        ? {key: "problem.version.previewOlder", values: {...values, line: engineLine(problem.project)}}
+        : {key: "problem.version.projectOlder", values: {...values, line: engineLine(problem.preview)}};
+    }
     case "protocol": return {key: "problem.protocol", values: {preview: problem.preview, studio: problem.studio}};
     case "surface": return {key: "problem.surface", values: {}};
   }
+}
+
+type NoticeKey = "notice.sameLine.previewOlder" | "notice.sameLine.projectOlder" | "notice.unread.preview" | "notice.unread.project";
+
+/** The i18n key and values of a notice; `${key}.hint` is what to do if the picture differs from the Player. */
+export function noticeMessage(notice: VersionNotice): {key: NoticeKey; values: Record<string, string>} {
+  if (notice.code === "PXPREVIEW-VERSION-002")
+    return {key: notice.older === "preview" ? "notice.sameLine.previewOlder" : "notice.sameLine.projectOlder", values: {preview: notice.preview, project: notice.project, line: engineLine(notice.preview)}};
+  return {key: notice.side === "preview" ? "notice.unread.preview" : "notice.unread.project", values: {version: (notice.side === "preview" ? notice.preview : notice.project) || "?"}};
 }

@@ -1,30 +1,56 @@
 // Which WASM Preview may draw a project (src/lib/preview/version.ts and the
-// bridge's lookup, bridge/methods-preview.ts), and Story positions in a
-// compiled game (src/lib/preview/seek.ts).
+// bridge's lookup, bridge/methods-preview.ts): the engine's rule
+// (checkPreviewContract, vendored from the Authoring SDK), held to the
+// engine's own cases (Contracts/fixtures/preview-compatibility.json) when an
+// engine checkout is at hand; and Story positions in a compiled game
+// (src/lib/preview/seek.ts).
 // Run: pnpm test
 
 import assert from "node:assert/strict";
+import {existsSync, readFileSync} from "node:fs";
+import path from "node:path";
 import {test} from "node:test";
-import {contractProblem, lookupProblem, problemMessage, type PreviewContract} from "../../src/lib/preview/version.ts";
+import {contractNotice, contractProblem, engineLine, lookupProblem, noticeMessage, problemMessage, type PreviewContract} from "../../src/lib/preview/version.ts";
 import {choicePaths, operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "../../src/lib/preview/seek.ts";
 import {contractProblem as bridgeProblem, parseRecords, runtimeCandidates} from "../../bridge/methods-preview.ts";
 
 const good: PreviewContract = {format: "PrismatiXPreviewContract", schemaRevision: 1, protocolVersion: 1, engineVersion: "0.1.0", surfaces: ["canvas", "memory"]};
 
-test("a Preview of the project's engine version and this protocol fits", () => {
+test("a Preview of the project's engine version and this protocol fits, saying nothing", () => {
   assert.equal(contractProblem(good, "0.1.0"), null);
+  assert.equal(contractNotice(good, "0.1.0"), null);
   assert.equal(bridgeProblem(good, "0.1.0"), null);
   // Without a CLI there is nothing to compare against: any version is used.
   assert.equal(contractProblem(good, null), null);
+  assert.equal(contractNotice(good, null), null);
 });
 
-test("another engine version is named with both versions", () => {
+test("the same engine line draws and says which side is older (PXPREVIEW-VERSION-002)", () => {
+  assert.equal(contractProblem({...good, engineVersion: "0.1.3"}, "0.1.0"), null);
+  assert.equal(bridgeProblem({...good, engineVersion: "0.1.0-rc.2"}, "0.1.0"), null);
+  const newer = contractNotice({...good, engineVersion: "0.1.3"}, "0.1.0")!;
+  assert.deepEqual(newer, {code: "PXPREVIEW-VERSION-002", preview: "0.1.3", project: "0.1.0", older: "project"});
+  assert.deepEqual(noticeMessage(newer), {key: "notice.sameLine.projectOlder", values: {preview: "0.1.3", project: "0.1.0", line: "0.1"}});
+  assert.deepEqual(contractNotice({...good, engineVersion: "0.1.0-rc.2"}, "0.1.0"), {code: "PXPREVIEW-VERSION-002", preview: "0.1.0-rc.2", project: "0.1.0", older: "preview"});
+});
+
+test("another engine line is refused, naming the older side and the line to update to (PXPREVIEW-VERSION-001)", () => {
   const problem = contractProblem({...good, engineVersion: "0.2.0"}, "0.1.0", "E:/engine");
-  assert.deepEqual(problem, {kind: "version", preview: "0.2.0", project: "0.1.0", dir: "E:/engine"});
-  assert.deepEqual(problemMessage(problem!), {key: "problem.version", values: {preview: "0.2.0", project: "0.1.0"}});
+  assert.deepEqual(problem, {kind: "version", preview: "0.2.0", project: "0.1.0", dir: "E:/engine", older: "project"});
+  assert.deepEqual(problemMessage(problem!), {key: "problem.version.projectOlder", values: {preview: "0.2.0", project: "0.1.0", line: "0.2"}});
+  const older = contractProblem({...good, engineVersion: "0.1.4"}, "0.2.0-rc.1")!;
+  assert.deepEqual(problemMessage(older), {key: "problem.version.previewOlder", values: {preview: "0.1.4", project: "0.2.0-rc.1", line: "0.2"}});
   assert.equal(bridgeProblem({...good, engineVersion: "0.2.0"}, "0.1.0"), "version");
-  // A build from before the contract named its version is not this version either.
-  assert.equal(contractProblem({...good, engineVersion: undefined}, "0.1.0")?.kind, "version");
+  assert.equal(engineLine("1.12.3-rc.1"), "1.12");
+});
+
+test("a version that cannot be read draws, with a warning naming whose (PXPREVIEW-VERSION-003)", () => {
+  // A build from before the contract named its version.
+  assert.equal(contractProblem({...good, engineVersion: undefined}, "0.1.0"), null);
+  assert.deepEqual(contractNotice({...good, engineVersion: undefined}, "0.1.0"), {code: "PXPREVIEW-VERSION-003", preview: "", project: "0.1.0", side: "preview"});
+  assert.deepEqual(contractNotice(good, "latest"), {code: "PXPREVIEW-VERSION-003", preview: "0.1.0", project: "latest", side: "project"});
+  assert.deepEqual(noticeMessage(contractNotice(good, "latest")!), {key: "notice.unread.project", values: {version: "latest"}});
+  assert.equal(bridgeProblem({...good, engineVersion: "@PRISMATIX_ENGINE_VERSION@"}, "0.1.0"), null);
 });
 
 test("another protocol or no memory surface is refused before the version", () => {
@@ -36,11 +62,32 @@ test("another protocol or no memory surface is refused before the version", () =
   assert.equal(bridgeProblem({...good, surfaces: ["canvas"]}, "0.1.0"), "surface");
 });
 
+const engineRoot = [process.env.PRISMATIX_ENGINE_ROOT, path.resolve(import.meta.dirname, "..", "..", "..", "PrismatiXEngine")]
+  .find((root): root is string => !!root && existsSync(path.join(root, "Contracts", "fixtures", "preview-compatibility.json")));
+
+test("the Studio and the bridge follow the engine's own version cases", {skip: engineRoot ? false : "no engine checkout (PRISMATIX_ENGINE_ROOT)"}, () => {
+  const {cases} = JSON.parse(readFileSync(path.join(engineRoot!, "Contracts", "fixtures", "preview-compatibility.json"), "utf8")) as
+    {cases: {preview: string; project: string; compatible: boolean; code: string; older: string}[]};
+  assert.ok(cases.length >= 10);
+  for (const item of cases) {
+    const contract = {...good, engineVersion: item.preview};
+    const project = item.project === "" ? null : item.project;
+    const problem = contractProblem(contract, project);
+    const notice = contractNotice(contract, project);
+    const label = `${item.preview} / ${item.project}`;
+    assert.equal(problem === null, item.compatible, label);
+    assert.equal(bridgeProblem(contract, project) === null, item.compatible, label);
+    if (!item.compatible) assert.equal(problem?.kind === "version" && problem.older, item.older, label);
+    assert.equal(problem ? "PXPREVIEW-VERSION-001" : notice?.code ?? "", item.code, label);
+    if (notice?.code === "PXPREVIEW-VERSION-002") assert.equal(notice.older, item.older, label);
+  }
+});
+
 test("the bridge's answers become the same problems", () => {
   assert.deepEqual(lookupProblem({ok: false, reason: "missing", engineVersion: "0.1.0", searched: ["a", "b"]}), {kind: "missing", searched: ["a", "b"]});
   assert.deepEqual(
     lookupProblem({ok: false, reason: "version", engineVersion: "0.1.0", searched: [], found: {dir: "d", engineVersion: "0.0.9", protocolVersion: 1, schemaRevision: 1}}),
-    {kind: "version", preview: "0.0.9", project: "0.1.0", dir: "d"});
+    {kind: "version", preview: "0.0.9", project: "0.1.0", dir: "d", older: "preview"});
   assert.equal(lookupProblem({ok: true, dir: "d", module: "m", wasm: "w", contract: good, source: "engine-build", engineVersion: "0.1.0", moduleBytes: 1, wasmBytes: 1, mtime: 1}), null);
 });
 

@@ -9,6 +9,7 @@ import {modalPanel} from "@/lib/screens/ops";
 import {num, paddingSides, record, str, type JsonValue} from "@/lib/screens/model";
 import {lookup, type MockState} from "@/lib/screens/mock";
 import {fauxBoldPx, fauxItalicDegrees, maxOutlineSize, textGradientOf, textShadowOf} from "@/lib/screens/text-effects";
+import {controlTypes, stateLook, type ControlState} from "@/lib/screens/control-states";
 
 // Draws a resolved screen as positioned DOM boxes at game resolution; the
 // canvas scales the whole stage. It is an authoring view of what the Player
@@ -192,7 +193,10 @@ export interface RenderContext {
   /** Theme font for nodes without a `font`. */
   themeFont?: string;
   hover: string | null;
-  interaction: "none" | "hover" | "pressed";
+  /** The state the hovered and selected controls are drawn in (the toolbar's pointer button, the Inspector's states). */
+  interaction: "none" | ControlState;
+  /** The selected layers: drawn in `interaction` too, so an edit to a state's look is seen on the control. */
+  selected?: readonly string[];
   /** Faint drawing of nodes hidden at start, while designing. */
   design: boolean;
   /** Draws again when files change on disk (each file's URL carries its own version). */
@@ -218,25 +222,25 @@ function cssColor(value: JsonValue | undefined): string | undefined {
   return typeof value === "string" && /^#?[0-9a-f]{3,8}$/iu.test(value) ? (value.startsWith("#") ? value : `#${value}`) : undefined;
 }
 
-function boxStyle(box: Box, context: RenderContext, state: "normal" | "hover" | "pressed"): CSSProperties {
+function boxStyle(box: Box, context: RenderContext, state: "normal" | ControlState): CSSProperties {
   const style = record(box.node.props.style) ?? {};
   const css: CSSProperties = {};
-  const hovering = state !== "normal";
-  const background = cssColor(hovering ? style.hoverBackgroundColor ?? style.backgroundColor : style.backgroundColor);
-  const gradient = cssColor(style.gradientColor);
+  // The colours of this state, as the Player picks them (lib/screens/control-states.ts).
+  const look = stateLook(style, state);
+  const background = cssColor(look.fill);
+  const gradient = look.gradient ? cssColor(look.gradient) : undefined;
   if (background && gradient) css.background = `linear-gradient(${style.gradientDirection === "horizontal" ? "to right" : "to bottom"}, ${background}, ${gradient})`;
   else if (background) css.background = background;
   if (typeof style.cornerRadius === "number") css.borderRadius = style.cornerRadius;
-  const borderColor = cssColor(hovering ? style.hoverBorderColor ?? style.borderColor : style.borderColor);
+  const borderColor = cssColor(look.border);
   if (typeof style.borderWidth === "number" && style.borderWidth > 0 && borderColor) css.boxShadow = `inset 0 0 0 ${style.borderWidth}px ${borderColor}`;
-  const shadow = cssColor(style.shadowColor);
+  const shadow = cssColor(look.shadow);
   if (shadow) {
     const drop = `${num(style.shadowOffsetX, 0)}px ${num(style.shadowOffsetY, 4)}px ${num(style.shadowBlur, 12)}px ${shadow}`;
     css.boxShadow = css.boxShadow ? `${css.boxShadow}, ${drop}` : drop;
   }
-  const color = cssColor(hovering ? style.hoverTextColor ?? style.textColor : style.textColor);
+  const color = cssColor(look.text);
   if (color) css.color = color;
-  if (state === "pressed") css.filter = "brightness(0.85)";
   void context;
   return css;
 }
@@ -424,7 +428,7 @@ function sliderValue(box: Box, context: RenderContext): number {
   return max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
 }
 
-function Content({box, context, state}: {box: Box; context: RenderContext; state: "normal" | "hover" | "pressed"}) {
+function Content({box, context, state}: {box: Box; context: RenderContext; state: "normal" | ControlState}) {
   const props = box.node.props;
   const runtime = record(props.runtimeProperties);
   switch (box.node.type) {
@@ -437,7 +441,8 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
     case "KeyBindingButton":
     case "WheelBindingButton": {
       const path = state === "pressed" ? str(props.pressedPath) ?? str(props.hoverPath) ?? str(props.normalPath)
-        : state === "hover" ? str(props.hoverPath) ?? str(props.normalPath) : str(props.normalPath);
+        : state === "hover" ? str(props.hoverPath) ?? str(props.normalPath)
+        : state === "disabled" ? str(props.disabledPath) ?? str(props.normalPath) : str(props.normalPath);
       const url = assetUrl(context, path);
       return (
         <>
@@ -574,8 +579,9 @@ function Cells({box, context}: {box: Box; context: RenderContext}) {
 }
 
 const NodeBox = memo(function NodeBox({box, context, opacity}: {box: Box; context: RenderContext; opacity: number}) {
-  const hovered = context.hover === box.id;
-  const state: "normal" | "hover" | "pressed" = hovered && context.interaction !== "none" ? context.interaction : "normal";
+  // The hovered layer, and a selected control: drawn in the state being previewed.
+  const shown = context.hover === box.id || (controlTypes.has(box.node.type) && (context.selected?.includes(box.id) ?? false));
+  const state: "normal" | ControlState = shown && context.interaction !== "none" ? context.interaction : "normal";
   const style = boxStyle(box, context, state);
   const clip = box.clip;
   const clipPath = clip

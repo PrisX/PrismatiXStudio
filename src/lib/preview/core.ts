@@ -137,6 +137,7 @@ export class PreviewCore {
       case "resize": return this.resize(request.width, request.height, request.dpr);
       case "render": return this.result(this.draw(), this.drain(), {frame: this.lastFrame});
       case "animate": this.animate(request.on); return this.result(true, []);
+      case "reducedMotion": return this.reducedMotion(request.on);
       case "dispose": this.dispose(); return this.result(true, []);
     }
   }
@@ -322,6 +323,7 @@ export class PreviewCore {
       height: Math.max(1, Math.round(this.size.height * this.size.dpr)),
       logicalWidth: logical.width,
       logicalHeight: logical.height,
+      reducedMotion: this.boot!.reducedMotion === true,
     }));
     const events = this.drain();
     const crash = crashOf(events);
@@ -355,7 +357,8 @@ export class PreviewCore {
       }
     }
     const accepted = sendWithRuntimeIr(this.module, this.exports.stage, this.exports.apply, this.instance, (runtimeIr) => applyEnvelope(identity, {
-      runtimeIr, uiScene: request.uiScene, uiComponents: request.uiComponents,
+      runtimeIr, uiScene: request.uiScene, uiComponents: request.uiComponents, uiScreen: request.uiScreen, uiSampleData: request.uiSampleData,
+      uiLocale: request.uiLocale, projectEngineVersion: request.projectEngineVersion,
     }), bytes) === 1;
     this.applied = accepted;
     this.appliedStory = accepted && !request.uiScene ? {revision: story.revision, structure: story.index.structure} : null;
@@ -408,6 +411,13 @@ export class PreviewCore {
       }
     }
     return this.result(false, events, {operationIndex});
+  }
+
+  /** The OS's reduced motion changed: kept for the next instance, and told to this one. */
+  private reducedMotion(on: boolean): CoreReply {
+    if (this.boot) this.boot = {...this.boot, reducedMotion: on};
+    if (!this.applied) return this.result(true, []);
+    return this.control("setReducedMotion", {value: on});
   }
 
   private pointer(x: number, y: number): CoreReply {

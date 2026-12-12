@@ -11,6 +11,7 @@ import {useProject} from "@/lib/project/store";
 import {SpeakerOverrides} from "./SpeakerOverrides";
 import {useScreenContract, uiDataOf} from "@/lib/screens/client";
 import {useScreenEditor} from "@/lib/screens/editor";
+import {controlTypes, pressableTypes, stateFields, stateLook, type ControlState} from "@/lib/screens/control-states";
 import {union, type Rect} from "@/lib/screens/layout";
 import {imageSize, imageSizes} from "@/lib/cast/host";
 import {keepsAspect, maxContentPadding, nodeName, nodeSpecs, paddingSides, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
@@ -735,13 +736,54 @@ function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: stri
 
 // Appearance --------------------------------------------------------------------
 
+/**
+ * Hover, pressed and disabled looks: a state's fill, border and text colour.
+ * Picking a state shows the selected control in it on the canvas; an empty
+ * field shows (greyed) the colour the Player makes for it.
+ */
+function StateLooks({edit, pressable}: {edit: EditApi; pressable: boolean}) {
+  const t = useT(screens);
+  const interaction = useScreenEditor((state) => state.settings.interaction);
+  const setSettings = useScreenEditor((state) => state.setSettings);
+  const style = edit.style;
+  const color = (key: string) => (style[key] === mixed ? undefined : style[key] as JsonValue);
+  const states: ControlState[] = pressable ? ["hover", "pressed", "disabled"] : ["hover", "disabled"];
+  const [own, setOwn] = useState<ControlState>("hover");
+  const shown: ControlState = interaction !== "none" && states.includes(interaction) ? interaction : own;
+  const fields = stateFields[shown];
+  const plain = Object.fromEntries(Object.entries(style).filter((entry): entry is [string, JsonValue] => entry[1] !== mixed));
+  const made = stateLook(plain, shown);
+  const authored = states.some((state) => Object.values(stateFields[state]).some((key) => style[key] !== undefined));
+  return (
+    <details open={authored || interaction !== "none"} data-testid="state-looks">
+      <summary className="cursor-pointer list-none text-xs text-faint-foreground hover:text-foreground">{t("look.states")}</summary>
+      <div className="mt-2 space-y-2">
+        <Segmented size="xs" value={shown} options={states.map((state) => ({value: state, label: t(`look.state.${state}`)}))}
+          onChange={(value) => {
+            setOwn(value as ControlState);
+            // Seen on the selected control at once.
+            setSettings({interaction: value as ControlState});
+          }} />
+        <Field label={t("look.fill")}><ColorField value={color(fields.fill)} placeholder={made.fill} onCommit={(value) => edit.setStyle(fields.fill, value)} /></Field>
+        <Field label={t("look.border")}><ColorField value={color(fields.border)} placeholder={made.border} onCommit={(value) => edit.setStyle(fields.border, value)} /></Field>
+        <Field label={t("text.color")}><ColorField value={color(fields.text)} placeholder={made.text} onCommit={(value) => edit.setStyle(fields.text, value)} /></Field>
+        {shown === "disabled" && (
+          <Field label={t("look.disabledOpacity")}><NumberInput value={val(style.disabledOpacity, isNum)} placeholder="0.5" min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("disabledOpacity", value, true)} /></Field>
+        )}
+        <Field label={t("look.focus")}><ColorField value={color("focusColor")} onCommit={(value) => edit.setStyle("focusColor", value)} /></Field>
+        <Hint>{t("look.statesHint")}</Hint>
+      </div>
+    </details>
+  );
+}
+
 function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | null; theme: JsonValue | undefined}) {
   const t = useT(screens);
   const style = edit.style;
   const color = (key: string) => (style[key] === mixed ? undefined : style[key] as JsonValue);
   const gradient = style.gradientColor !== undefined && style.gradientColor !== mixed && style.gradientColor !== null;
   const tokens = Array.isArray(theme) ? theme.map((item) => record(item)).filter(Boolean) as Record<string, JsonValue>[] : [];
-  const interactive = type === null || ["Button", "TextureButton", "KeyBindingButton", "WheelBindingButton", "TextField"].includes(type);
+  const interactive = type === null || controlTypes.has(type);
   return (
     <Section title={t("section.appearance")}>
       {type === "ColorRect" && <Field label={t("look.color")}><ColorField value={edit.props.color === mixed ? undefined : edit.props.color as JsonValue} onCommit={(value) => edit.set("color", value ?? "#000000FF")} /></Field>}
@@ -786,18 +828,7 @@ function AppearanceSection({edit, type, theme}: {edit: EditApi; type: string | n
         </div>
       )}
       <Field label={t("look.opacity")}><NumberInput value={val(style.opacity, isNum)} placeholder="1" min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("opacity", value, true)} /></Field>
-      {interactive && (
-        <details open={style.hoverBackgroundColor !== undefined || style.hoverBorderColor !== undefined}>
-          <summary className="cursor-pointer list-none text-xs text-faint-foreground hover:text-foreground">{t("look.states")}</summary>
-          <div className="mt-2 space-y-2">
-            <Field label={t("look.hoverFill")}><ColorField value={color("hoverBackgroundColor")} onCommit={(value) => edit.setStyle("hoverBackgroundColor", value)} /></Field>
-            <Field label={t("look.hoverBorder")}><ColorField value={color("hoverBorderColor")} onCommit={(value) => edit.setStyle("hoverBorderColor", value)} /></Field>
-            <Field label={t("look.focus")}><ColorField value={color("focusColor")} onCommit={(value) => edit.setStyle("focusColor", value)} /></Field>
-            <Field label={t("look.disabledOpacity")}><NumberInput value={val(style.disabledOpacity, isNum)} min={0} max={1} step={0.05} onCommit={(value) => edit.setStyle("disabledOpacity", value, true)} /></Field>
-            <Hint>{t("look.statesHint")}</Hint>
-          </div>
-        </details>
-      )}
+      {interactive && <StateLooks edit={edit} pressable={type === null || pressableTypes.has(type)} />}
       {tokens.length > 0 && (
         <Field label={t("look.token")}>
           <Picker value={val(style.styleToken, isStr)} emptyLabel={t("field.none")} options={tokens.map((token) => ({value: String(token.id), label: String(token.name ?? token.id), icon: <span className="size-3 rounded-[3px] ring-1 ring-white/20" style={{background: String(token.value)}} />}))}

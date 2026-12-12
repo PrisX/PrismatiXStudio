@@ -80,6 +80,9 @@ export function styleShorthand(style: Record<string, JsonValue>): Record<string,
     out.shadow = shadow;
   }
   if (rest.hoverBackgroundColor !== undefined) out.hoverBackground = take("hoverBackgroundColor")!;
+  // pressedBorderColor, pressedTextColor, disabledBorderColor and disabledTextColor go as they are (below).
+  if (rest.pressedBackgroundColor !== undefined) out.pressedBackground = take("pressedBackgroundColor")!;
+  if (rest.disabledBackgroundColor !== undefined) out.disabledBackground = take("disabledBackgroundColor")!;
   if (rest.focusColor !== undefined) out.focus = take("focusColor")!;
   if (rest.styleToken !== undefined) out.token = take("styleToken")!;
   for (const [name, value] of Object.entries(rest)) if (value !== undefined) out[name] = value;
