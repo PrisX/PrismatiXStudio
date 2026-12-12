@@ -597,7 +597,23 @@ export const story = {
   check: (projectRoot: string, path: string, text: string, revision: number) =>
     call<{status: "project" | "standalone" | "no-sdk" | "superseded"; diagnostics: StoryCheckDiagnostic[]; variables: string[]; ms: number}>(
       "story.check", {projectRoot, path, text, revision}),
+  /** Lines `startLine`..`endLine` of a Story's unsaved text as a command of the author's own (the SDK's extractStoryCommand). */
+  extractCommand: (params: {projectRoot: string; path: string; text: string; startLine: number; endLine: number; name: string; description?: string; revision?: number}) =>
+    call<StoryCommandExtraction>("story.extractCommand", params),
 };
+
+/** What story.extractCommand answers: the SDK's proposal, or why not ("refused", with what to select). */
+export interface StoryCommandExtraction {
+  status: "ok" | "refused" | "no-sdk";
+  extraction?: {
+    name: string;
+    parameters: {name: string; type: string; value: string; required: boolean}[];
+    definition: string;
+    call: string;
+    source: string;
+  };
+  diagnostics: StoryCheckDiagnostic[];
+}
 
 let cliGuard: ((projectRoot: string | undefined) => void) | null = null;
 

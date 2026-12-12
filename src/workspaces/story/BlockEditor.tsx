@@ -1,5 +1,6 @@
 import {memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from "react";
-import {ArrowDown, ArrowUp, AtSign} from "lucide-react";
+import {ArrowDown, ArrowUp, AtSign, Braces} from "lucide-react";
+import {openSaveCommand} from "./SaveMacroDialog";
 import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {useHintFolded} from "./WriteHint";
 import {SceneSwitcher, type SceneSwitch} from "./SceneSwitcher";
@@ -628,6 +629,7 @@ function BlockContextMenu() {
       {canMoveToOption(-1) && item(t("choice.moveToPrevious"), "", () => moveSelectionToOption(-1), ArrowUp)}
       {canMoveToOption(1) && item(t("choice.moveToNext"), "", () => moveSelectionToOption(1), ArrowDown)}
       {item(t("action.toggleComment"), "mod+/", toggleCommentSelection, MessageSquareQuote)}
+      {item(t("macro.save"), undefined, () => void openSaveCommand(), Braces)}
       <ContextMenuSeparator />
       {mergeHere && item(mergeHere.label, undefined, mergeHere.run, Merge)}
       {item(t("merge.tidy"), undefined, tidyLineOptions, Merge)}

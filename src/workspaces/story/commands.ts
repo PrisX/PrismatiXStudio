@@ -1,4 +1,4 @@
-import {AlignLeft, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
+import {AlignLeft, ArrowDown, Braces, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
@@ -12,6 +12,7 @@ import {
   startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
 import {extraKinds, extrasPanelFocused} from "./LineExtras";
+import {openSaveCommand} from "./SaveMacroDialog";
 import {openFind} from "./find-state";
 import {runQuickFix} from "./problems";
 import {densityOrder, presetWidth, stepWidth, widthPresetOrder} from "@/lib/story/editor-view";
@@ -130,6 +131,8 @@ export function useStoryCommands(active: boolean) {
       }}),
     ];
     list.push(base({id: "story.tidyOptions", title: t("merge.tidy"), icon: Merge, enabled: inBlocks, run: tidyLineOptions}));
+    // The selected lines, in either view, as a command of the project's own.
+    list.push(base({id: "story.saveCommand", title: t("macro.save"), icon: Braces, keywords: "macro command custom 指令 巨集", enabled: () => doc !== null, run: () => void openSaveCommand()}));
     // The writing column's width and density (also in the toolbar's View menu).
     const view = useEditorView.getState;
     for (const preset of widthPresetOrder) {

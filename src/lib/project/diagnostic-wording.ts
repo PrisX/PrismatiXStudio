@@ -93,6 +93,9 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1419: "ids.inStoryHint", PXBUILD1112: "titleBgm.notListHint",
   PXSTORY1422: "ids.takenHintAny", PXSTORY1423: "ids.nameTakenHint", PXSTORY1424: "ids.unplacedHintAny", PXSTORY1245: "hide.imageOnlyHint",
   PXSTORY1195: "macro.callHint", PXSTORY1198: "macro.wrongTypeHint", PXSTORY1192: "macro.paramTypeHint",
+  // Custom commands and saving lines as one (b941f9f6).
+  PXSTORY1190: "macro.closeHint", PXSTORY1191: "macro.pickAnother", PXSTORY1193: "macro.noLabelsHint", PXSTORY1194: "macro.cycleHint",
+  PXSTORY1196: "macro.sharedOnlyHint", PXSTORY1442: "extract.selectLinesHint",
   // Automatic direction and the stage dressing (923dc056).
   PXSTORY1430: "direction.needsHint", PXSTORY1431: "direction.needsHint", PXSTORY1432: "direction.needsHint", PXSTORY1433: "direction.lineHint",
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
@@ -336,6 +339,35 @@ rule(["PXSTORY1198"], shape(/^(\S+): (\S+) must be (a number|true or false|a sta
       : m[3] === "a transition" ? "macro.type.transition" : m[3] === "a character of the project" ? "macro.type.character"
       : m[3]!.startsWith("one of") ? "macro.type.choice" : "macro.type.asset") as Key)}],
   [[/^Write the call as \[.+\]$/u, () => ["macro.wrongTypeHint"]]]));
+// Saving selected lines as a command (SDK extractStoryCommand): each refusal says what to select.
+const wholeBlock: HintShape = [/^Select a whole block: /u, () => ["extract.wholeBlockHint"]];
+rule(["PXSTORY1442"],
+  shape(/^Lines (\d+)-(\d+) are not lines of this Story$/u, (m) => ["extract.notLines", {from: m[1]!, to: m[2]!}], [[/^Select one or more whole lines/u, () => ["extract.selectLinesHint"]]]),
+  shape(/^Line (\d+) goes on past the selection \(to line (\d+)\)$/u, (m) => ["extract.pastEnd", {start: m[1]!, end: m[2]!}],
+    [[/^Select through line (\d+), or stop before line (\d+)$/u, (m) => ["extract.pastEndHint", {end: m[1]!, start: m[2]!}]]]),
+  shape(/^The selection starts inside the lines (\d+)-(\d+)$/u, (m) => ["extract.startsInside", {start: m[1]!, end: m[2]!}],
+    [[/^Start the selection at line (\d+)$/u, (m) => ["extract.startAtHint", {line: m[1]!}]]]),
+  shape(/^The selection has no Story lines$/u, () => ["extract.empty"], [[/^Select the lines the command should do$/u, () => ["extract.emptyHint"]]]),
+  shape(/^The selected lines do not stand alone: /u, () => ["extract.notAlone"], [wholeBlock]),
+  shape(/^Line (\d+) \(.*\) belongs to a block that starts before the selection$/u, (m) => ["extract.blockBefore", {line: m[1]!}], [wholeBlock]),
+  shape(/^Line (\d+) opens a block that ends after the selection$/u, (m) => ["extract.blockAfter", {line: m[1]!}], [wholeBlock]),
+  shape(/^These lines could not be turned into a command$/u, () => ["extract.failed"], [[/^Copy them into a \[macro /u, () => ["extract.byHandHint"]]]));
+rule(["PXSTORY1193"],
+  shape(/^Line (\d+) \(.*\) cannot be in a command$/u, (m) => ["extract.notInCommand", {line: m[1]!}], [[/^Leave labels, \[id\] and \[macro\] out/u, () => ["extract.noLabelsHint"]]]),
+  shape(/^macro (\S+) cannot contain labels, \[id\] or another \[macro\]/u, (m) => ["macro.noLabels", {name: m[1]!}]));
+rule(["PXSTORY1191"],
+  shape(/^(.+) cannot be a command name$/u, (m) => ["macro.badName", {name: m[1]!}], [[/^Use letters and digits of any language/u, () => ["macro.badNameHint"]]]),
+  shape(/^\[(.+)\] is already a command$/u, (m) => ["macro.taken", {name: m[1]!}],
+    [[/^Pick another name, such as (\S+)$/u, (m) => ["macro.takenHint", {suggestion: m[1]!}]], [/^Pick another name$/u, () => ["macro.pickAnother"]]]),
+  shape(/^macro needs a name: /u, () => ["macro.needsName"], [[/./u, () => ["macro.badNameHint"]]]),
+  shape(/^macro (\S+) would hide the \S+ command$/u, (m) => ["macro.hides", {name: m[1]!}]),
+  shape(/^macro (\S+) is defined twice$/u, (m) => ["macro.twice", {name: m[1]!}]),
+  shape(/^macro (\S+) is already defined at (.+)$/u, (m) => ["macro.definedAt", {name: m[1]!, where: m[2]!}]));
+rule(["PXSTORY1190"],
+  shape(/^macro is missing its \[endmacro\]$/u, () => ["macro.unclosed"], [[/^Close it with a line that is exactly \[endmacro\]/u, () => ["macro.closeHint"]]]),
+  shape(/^\[endmacro\] closes no \[macro\]$/u, () => ["macro.strayEnd"], [[/^Delete this line, or open the macro above it/u, () => ["macro.strayEndHint"]]]));
+rule(["PXSTORY1194"], shape(/^macro (\S+) calls itself$/u, (m) => ["macro.cycle", {name: m[1]!}]));
+rule(["PXSTORY1196"], shape(/^A storyMacros file holds only \[macro\] definitions and comments$/u, () => ["macro.sharedOnly"]));
 rule(["PXSTORY1192"], shape(/^macro (\S+) parameter (\S+)(?::| has no type| must be).*$/u, (m) => ["macro.paramType", {name: m[1]!, param: m[2]!}], [[/.*/u, () => ["macro.paramTypeHint"]]]));
 const labelHints: HintShape[] = [
   didYouMean,

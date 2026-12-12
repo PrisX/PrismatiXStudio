@@ -45,7 +45,7 @@ import {CollectionDefault, ForFields} from "./CollectionFields";
 import {TransitionField} from "./staging-ui";
 import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
-import {SaveMacroDialog, selectedCommandRows} from "./SaveMacroDialog";
+import {openSaveCommand} from "./SaveMacroDialog";
 import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
 
 // The right panel: every setting of the selected block as a control, its
@@ -274,26 +274,21 @@ function MultiInspector() {
   const t = useT(story);
   const [first, last] = selectionRange();
   const lines = (doc?.starts[last + 1] ?? 0) - (doc?.starts[first] ?? 0);
-  const [saving, setSaving] = useState(false);
-  // Command rows only (stage, sound...): they can become a custom command.
-  const commands = selectedCommandRows() !== null;
+  // Any lines can become a custom command; the SDK says when a selection cannot (and what to select).
   return (
     <>
       <Header icon={MessagesSquare} tone="bg-blue/15 text-blue" title={t("inspector.multi", {count: last - first + 1})} subtitle={t("inspector.blockLines", {from: (doc?.starts[first] ?? 0) + 1, to: (doc?.starts[first] ?? 0) + lines})}>
         <BlockActions />
       </Header>
-      {commands && (
-        <div className="px-3 py-3">
-          <button
-            type="button"
-            onClick={() => setSaving(true)}
-            className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-edge-strong text-sm text-foreground transition-colors hover:bg-white/[0.06]"
-          >
-            <Braces className="size-3.5" strokeWidth={1.75} />{t("macro.save")}
-          </button>
-        </div>
-      )}
-      <SaveMacroDialog open={saving} onOpenChange={setSaving} />
+      <div className="px-3 py-3">
+        <button
+          type="button"
+          onClick={() => openSaveCommand()}
+          className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-edge-strong text-sm text-foreground transition-colors hover:bg-white/[0.06]"
+        >
+          <Braces className="size-3.5" strokeWidth={1.75} />{t("macro.save")}
+        </button>
+      </div>
     </>
   );
 }

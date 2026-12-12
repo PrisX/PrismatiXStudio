@@ -1,141 +1,186 @@
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
+import {create} from "zustand";
 import {toast} from "sonner";
-import {Braces} from "lucide-react";
+import {Braces, CircleAlert, Loader2, MessageSquareText} from "lucide-react";
+import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
-import {commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {common} from "@/lib/i18n/messages/common";
-import {fs} from "@/lib/host/bridge";
+import {fs, story as storyBridge, type StoryCommandExtraction} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
-import {allCommandSpecs, commandSpec} from "@/lib/story/catalog";
-import {locateParam} from "@/lib/story/edit";
-import {planMacro, typeOfKind, uniqueName, type MacroCandidate} from "@/lib/story/macros";
-import type {CommandBlock} from "@/lib/story/model";
-import {decodeStoryArgValue, normalizeStoryName} from "@/lib/story/sdk/story-syntax.js";
+import {allCommandSpecs} from "@/lib/story/catalog";
+import {fieldProblem, finishExtraction, withCommandInFile, type ExtractedField} from "@/lib/story/macros";
+import {storyMacroParameterTypes} from "@/lib/story/sdk/story-macro-types.js";
+import {normalizeStoryName} from "@/lib/story/sdk/story-syntax.js";
 import {reservedStoryNames} from "@/lib/extensions/stories";
+import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
-import {Field, TextInput} from "@/components/studio/fields";
+import {Field, Picker, TextInput} from "@/components/studio/fields";
+import {IconButton} from "@/components/studio/primitives";
 import {InfoTip} from "@/components/studio/info-tip";
-import {doc, replaceRowsWithLine, selectionRange} from "./controller";
+import {doc, selectionRange, useEditor, writeText} from "./controller";
+import {sourceSelectionLines} from "./source-selection";
 import {transitionLabel} from "./staging-ui";
 
-// "存成自訂指令…": selected command rows become a command of the project's
-// own. The author names it, says in a sentence what it does (its label),
-// and ticks which values change from one use to the next; each ticked value
-// becomes a typed field (its type is the kind of value it was) whose default
-// is the value. The definition goes into the project's shared macro file
-// (`storyMacros`, created as Story/_macros.pxstory when the project has
-// none) and the rows are replaced by one call: one undo step in the scene.
+// "存成自訂指令…": the selected lines (block or source view) become a command
+// of the project's own. The engine's Authoring SDK proposes it
+// (extractStoryCommand, through the bridge): the characters, positions and
+// files the lines name become typed fields, and it refuses a selection that
+// cuts a block or holds labels, saying what to select. The author names the
+// command, says what it does, and for each field may rename it, retype it,
+// keep it as a default or ask for it at every use, and describe it. The
+// definition goes into this file (only it may call the command) or the
+// project's shared commands file (`storyMacros`, created as
+// Story/_macros.pxstory when there is none); the lines become one call, in
+// one undo step of the scene.
 
 const macroFile = "Story/_macros.pxstory";
 const namePattern = /^[\p{ID_Start}][\p{ID_Continue}-]*$/u;
+/** A name no project uses, for the first proposal (the parameters do not depend on the name). */
+const probeName = "studio_proposed_command";
 
-/** The same value used in several places is one field. */
-interface Group {
-  key: string;
-  raw: string;
-  paramName: string;
-  candidates: MacroCandidate[];
+interface SaveCommandState {
+  /** 1-based, inclusive lines of the open Story; null: closed. */
+  range: {startLine: number; endLine: number} | null;
 }
 
-/** The selected rows (blank ones at the edges left out), when every one is a command the catalog knows. */
-export function selectedCommandRows(): {first: number; last: number; rows: CommandBlock[]} | null {
-  const list = doc?.model.blocks ?? [];
+export const useSaveCommand = create<SaveCommandState>(() => ({range: null}));
+
+/** The lines the author selected, in either view, blank lines at the edges left out; null when none. */
+export function selectedLines(): {startLine: number; endLine: number} | null {
+  if (!doc) return null;
+  if (useEditor.getState().mode === "source") {
+    const lines = sourceSelectionLines();
+    if (!lines) return null;
+    const text = doc.text.split(/\r?\n/u);
+    let [start, end] = lines;
+    while (start < end && (text[start - 1] ?? "").trim() === "") start += 1;
+    while (end > start && (text[end - 1] ?? "").trim() === "") end -= 1;
+    return {startLine: start, endLine: end};
+  }
+  const list = doc.model.blocks;
   let [first, last] = selectionRange();
   while (first <= last && list[first]?.kind === "blank") first += 1;
   while (last >= first && list[last]?.kind === "blank") last -= 1;
   if (last < first) return null;
-  const rows = list.slice(first, last + 1);
-  if (!rows.every((row): row is CommandBlock => row.kind === "command" && commandSpec(row.name) !== undefined && !commandSpec(row.name)?.block)) return null;
-  return {first, last, rows};
+  return {startLine: doc.starts[first]! + 1, endLine: doc.starts[last]! + list[last]!.lines.length};
 }
 
-function candidatesOf(rows: readonly CommandBlock[]): Group[] {
-  const groups = new Map<string, Group>();
-  rows.forEach((row, at) => {
-    const spec = commandSpec(row.name);
-    if (!spec) return;
-    for (const param of spec.params) {
-      const index = locateParam(spec, param, row.args);
-      if (index < 0) continue;
-      const raw = row.args[index]!.raw;
-      const type = typeOfKind(param.kind);
-      const key = `${type ? JSON.stringify(type) : "text"}\u0000${raw}`;
-      const candidate: MacroCandidate = {row: at, arg: index, raw, paramName: param.name, ...(type ? {type} : {})};
-      const group = groups.get(key) ?? {key, raw, paramName: param.name, candidates: []};
-      group.candidates.push(candidate);
-      groups.set(key, group);
-    }
-  });
-  return [...groups.values()];
+/** Opens the dialog on the current selection. */
+export function openSaveCommand(): boolean {
+  const range = selectedLines();
+  if (!range) return false;
+  useSaveCommand.setState({range});
+  return true;
 }
 
-export function SaveMacroDialog({open, onOpenChange}: {open: boolean; onOpenChange(open: boolean): void}) {
+/** The type names a field may take, in the order the picker shows them. */
+const typeChoices = storyMacroParameterTypes;
+
+function typeLabel(t: (key: StoryKey) => string, type: string): string {
+  return (typeChoices as readonly string[]).includes(type) ? t(`macro.type.${type}` as StoryKey) : type;
+}
+
+export function SaveMacroDialog() {
   const t = useT(story);
   const tc = useT(common);
-  const selection = useMemo(() => (open ? selectedCommandRows() : null), [open]);
-  const groups = useMemo(() => (selection ? candidatesOf(selection.rows) : []), [selection]);
+  const range = useSaveCommand((state) => state.range);
+  const open = range !== null;
+  const close = () => useSaveCommand.setState({range: null});
+  const [proposal, setProposal] = useState<StoryCommandExtraction | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [ticked, setTicked] = useState<Record<string, string>>({});
+  const [fields, setFields] = useState<ExtractedField[]>([]);
+  const [describing, setDescribing] = useState<string | null>(null);
+  const [target, setTarget] = useState<"file" | "shared">("shared");
+  const [refusal, setRefusal] = useState<StoryCommandExtraction["diagnostics"]>([]);
   const [busy, setBusy] = useState(false);
+  const manifest = useProject((state) => state.manifest);
+  const sharedFile = manifest?.storyMacros?.[0] ?? macroFile;
+  // A shared commands file itself: its commands are already shared.
+  const inShared = !!doc && !!manifest?.storyMacros?.some((rel) => doc!.path.endsWith(rel));
+
+  // The SDK's proposal for these lines, once per opening.
+  useEffect(() => {
+    if (!range || !doc) return;
+    let live = true;
+    setProposal(null);
+    setRefusal([]);
+    setName("");
+    setDescription("");
+    setDescribing(null);
+    setTarget(inShared ? "file" : "shared");
+    const root = useProject.getState().root ?? "";
+    void storyBridge.extractCommand({projectRoot: root, path: doc.path, text: doc.text, ...range, name: probeName, revision: useProject.getState().revision})
+      .then((result) => {
+        if (!live) return;
+        setProposal(result);
+        setFields((result.extraction?.parameters ?? []).map((parameter) => ({
+          from: parameter.name, name: parameter.name, type: parameter.type, value: parameter.value, required: parameter.required,
+        })));
+      })
+      .catch((error: unknown) => live && setProposal({status: "refused", diagnostics: [{severity: "error", code: "", message: error instanceof Error ? error.message : String(error), line: range.startLine, column: 1, endLine: range.startLine, endColumn: 1}]}));
+    return () => {
+      live = false;
+    };
+  }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const normalized = normalizeStoryName(name.trim());
   const taken = normalized !== "" && (reservedStoryNames.has(normalized) || allCommandSpecs().some((spec) => spec.name === normalized));
   const bad = normalized !== "" && !namePattern.test(normalized);
-  /** What the value is, in the author's words: "背景" for a background's picture, else the field ("角色", "表情"). */
-  const what = (group: Group) => {
-    const row = selection!.rows[group.candidates[0]!.row]!;
-    return group.paramName === "asset" || group.paramName === "style" ? commandLabel(t, row.name) : paramLabel(t, group.paramName);
+  const problems = useMemo(() => fields.map((field) => fieldProblem(field, fields)), [fields]);
+  const ready = proposal?.status === "ok" && normalized !== "" && !taken && !bad && problems.every((problem) => problem === null);
+
+  /** A value as the author reads it: a character's name, a position's or transition's words. */
+  const shown = (field: ExtractedField) => {
+    if (field.type === "character") return useProject.getState().characters.find((item) => item.alias === field.value)?.displayName ?? field.value;
+    if (field.type === "position") return valueLabel(t, field.value);
+    if (field.type === "transition") return transitionLabel(t, field.value);
+    return field.value;
   };
-  const shown = (group: Group) => {
-    const kind = commandSpec(selection!.rows[group.candidates[0]!.row]!.name)?.params.find((param) => param.name === group.paramName)?.kind;
-    const value = decodeStoryArgValue(group.raw);
-    if (kind?.type === "position") return valueLabel(t, value);
-    if (kind?.type === "transition") return transitionLabel(t, value);
-    if (kind?.type === "character") return useProject.getState().characters.find((item) => item.alias === value)?.displayName ?? value;
-    return value;
-  };
+  const update = (at: number, change: Partial<ExtractedField>) => setFields((current) => current.map((field, index) => (index === at ? {...field, ...change} : field)));
 
   const create = async () => {
-    if (!selection || !normalized || taken || bad) return;
     const root = useProject.getState().root;
-    const manifest = useProject.getState().manifest;
-    if (!root || !manifest) return;
+    const current = useProject.getState().manifest;
+    if (!range || !doc || !root || !current || !ready) return;
     setBusy(true);
     try {
-      const fields = new Set<string>();
-      const chosen = groups.filter((group) => ticked[group.key] !== undefined).flatMap((group) => {
-        const param = uniqueName(ticked[group.key] || what(group), fields);
-        fields.add(param);
-        return group.candidates.map((candidate) => ({...candidate, param}));
-      });
-      const plan = planMacro({name: normalized, description: description.trim() || undefined, rows: selection.rows, chosen});
-      const definition = plan.definition;
-      // The shared macro file: the project's first, or a new one listed in prismatix.json.
-      const rel = manifest.storyMacros?.[0] ?? macroFile;
-      const path = join(root, rel);
-      const exists = (await fs.stat(path)).exists;
-      if (exists) {
-        const text = await useProject.getState().loadText(path);
-        const separator = text === "" || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
-        useProject.getState().setText(path, `${text}${separator}${definition.join("\n")}\n`, {immediate: true});
+      // The SDK again with the real name and description: it checks the name against every command the project has.
+      const final = await storyBridge.extractCommand({projectRoot: root, path: doc.path, text: doc.text, ...range, name: normalized,
+        ...(description.trim() ? {description: description.trim()} : {}), revision: useProject.getState().revision});
+      if (final.status !== "ok" || !final.extraction) {
+        setRefusal(final.diagnostics);
+        return;
+      }
+      const made = finishExtraction({name: final.extraction.name, description: description.trim() || undefined, definition: final.extraction.definition, fields});
+      const lines = doc.text.split(/\r?\n/u);
+      const count = range.endLine - range.startLine + 1;
+      if (target === "file") {
+        writeText(withCommandInFile(doc.text, range.startLine, range.endLine, made.call, made.definition), `macro:${range.startLine}`);
       } else {
-        await fs.write(path, `${definition.join("\n")}\n`);
+        const rel = current.storyMacros?.[0] ?? macroFile;
+        const path = join(root, rel);
+        if ((await fs.stat(path)).exists) {
+          const text = await useProject.getState().loadText(path);
+          const separator = text === "" || text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
+          useProject.getState().setText(path, `${text}${separator}${made.definition}`, {immediate: true});
+        } else {
+          await fs.write(path, made.definition);
+        }
+        if (!current.storyMacros?.includes(rel)) {
+          await useProject.getState().updateManifest((next) => ({...next, storyMacros: [...(next.storyMacros ?? []), rel]}));
+        } else {
+          await useProject.getState().refreshFiles();
+        }
+        const newline = doc.text.includes("\r\n") ? "\r\n" : "\n";
+        const indent = /^[ \t]*/u.exec(lines[range.startLine - 1] ?? "")?.[0] ?? "";
+        writeText([...lines.slice(0, range.startLine - 1), `${indent}${made.call}`, ...lines.slice(range.endLine)].join(newline), `macro:${range.startLine}`);
       }
-      if (!manifest.storyMacros?.includes(rel)) {
-        await useProject.getState().updateManifest((next) => ({...next, storyMacros: [...(next.storyMacros ?? []), rel]}));
-      } else {
-        await useProject.getState().refreshFiles();
-      }
-      if (replaceRowsWithLine(selection.first, selection.last, plan.call)) {
-        toast.success(t("macro.created", {name: description.trim() || normalized, count: selection.rows.length}));
-      }
-      onOpenChange(false);
-      setName("");
-      setDescription("");
-      setTicked({});
+      toast.success(t("macro.created", {name: description.trim() || normalized, count}));
+      close();
     } catch (error) {
       toast.error(t("macro.failed"), {description: error instanceof Error ? error.message : String(error)});
     } finally {
@@ -143,15 +188,22 @@ export function SaveMacroDialog({open, onOpenChange}: {open: boolean; onOpenChan
     }
   };
 
+  const shownRefusal = refusal.length > 0 ? refusal : proposal?.status === "refused" ? proposal.diagnostics : [];
+  const problemText = (problem: ReturnType<typeof fieldProblem>) => (problem ? t(`macro.field.${problem}` as StoryKey) : undefined);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[30rem]">
+    <Dialog open={open} onOpenChange={(value) => !value && close()}>
+      <DialogContent className="max-w-[34rem]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Braces className="size-4" strokeWidth={1.75} />{t("macro.saveTitle")}</DialogTitle>
-          <DialogDescription className="sr-only">{t("macro.valuesHint")}</DialogDescription>
+          <DialogDescription>{range ? t("macro.lines", {from: range.startLine, to: range.endLine}) : ""}</DialogDescription>
         </DialogHeader>
-        {!selection ? (
-          <p className="text-sm text-muted-foreground">{t("macro.onlyCommands")}</p>
+        {proposal === null ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{t("macro.reading")}</p>
+        ) : proposal.status === "no-sdk" ? (
+          <p className="text-sm text-muted-foreground">{t("macro.noSdk")}</p>
+        ) : proposal.status === "refused" && refusal.length === 0 ? (
+          <Refusal problems={shownRefusal} />
         ) : (
           <div className="space-y-3">
             <Field label={t("macro.description")}>
@@ -160,44 +212,96 @@ export function SaveMacroDialog({open, onOpenChange}: {open: boolean; onOpenChan
             <Field label={t("macro.name")} hint={taken ? <span className="text-warning">{t("macro.nameTaken")}</span> : bad ? <span className="text-warning">{t("macro.nameBad")}</span> : undefined}>
               <TextInput value={name} onCommit={setName} placeholder={t("macro.namePlaceholder")} />
             </Field>
+            {refusal.length > 0 && <Refusal problems={refusal} />}
             <div className="space-y-1.5">
-              <p className="flex items-center gap-1 text-sm font-medium text-foreground">{t("macro.values")}<InfoTip>{t("macro.valuesHint")}</InfoTip></p>
-              {groups.length === 0 && <p className="text-sm text-muted-foreground">{t("macro.noValues")}</p>}
+              <p className="flex items-center gap-1 text-sm font-medium text-foreground">{t("macro.fields")}<InfoTip>{t("macro.fieldsHint")}</InfoTip></p>
+              {fields.length === 0 && <p className="text-sm text-muted-foreground">{t("macro.noValues")}</p>}
               <div className="max-h-64 space-y-1 overflow-y-auto">
-                {groups.map((group) => {
-                  const on = ticked[group.key] !== undefined;
-                  return (
-                    <div key={group.key} className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-white/[0.04]">
-                      <Checkbox
-                        checked={on}
-                        aria-label={`${what(group)}: ${shown(group)}`}
-                        onCheckedChange={(value) => setTicked((current) => {
-                          const next = {...current};
-                          if (value === true) next[group.key] = what(group);
-                          else delete next[group.key];
-                          return next;
-                        })}
+                {fields.map((field, at) => (
+                  <div key={field.from} className="rounded-md px-1 py-0.5 hover:bg-white/[0.03]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-28 shrink-0"><TextInput value={field.name} onCommit={(value) => update(at, {name: value})} placeholder={t("macro.field")} /></span>
+                      <span className="w-24 shrink-0">
+                        <Picker
+                          value={field.type}
+                          options={typeChoices.map((type) => ({value: type, label: typeLabel(t, type)}))}
+                          onCommit={(value) => value && update(at, {type: value})}
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={field.value}>{shown(field)}</span>
+                      <label className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground" title={t("macro.eachHint")}>
+                        <Checkbox checked={field.required} onCheckedChange={(value) => update(at, {required: value === true})} />
+                        {t("macro.each")}
+                      </label>
+                      <IconButton
+                        icon={MessageSquareText}
+                        label={t("macro.describeField")}
+                        className={cn(field.description && "text-blue")}
+                        onClick={() => setDescribing((current) => (current === field.from ? null : field.from))}
                       />
-                      <span className="w-20 shrink-0 truncate text-sm text-muted-foreground">{what(group)}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">{shown(group)}</span>
-                      {group.candidates.length > 1 && <span className="shrink-0 text-sm text-faint-foreground">×{group.candidates.length}</span>}
-                      {on && (
-                        <span className="w-28 shrink-0">
-                          <TextInput value={ticked[group.key]} onCommit={(value) => setTicked((current) => ({...current, [group.key]: value}))} placeholder={t("macro.field")} />
-                        </span>
-                      )}
                     </div>
-                  );
-                })}
+                    {problems[at] && <p className="pt-0.5 pl-1 text-sm text-warning">{problemText(problems[at])}</p>}
+                    {describing === field.from && (
+                      <div className="pt-1 pl-1">
+                        <TextInput value={field.description ?? ""} onCommit={(value) => update(at, {description: value})} placeholder={t("macro.fieldDescriptionPlaceholder")} />
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
+            {!inShared && (
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">{t("macro.where")}</p>
+                <div className="flex gap-2">
+                  {(["shared", "file"] as const).map((where) => (
+                    <button
+                      key={where}
+                      type="button"
+                      aria-pressed={target === where}
+                      title={where === "shared" ? t("macro.whereSharedHint", {file: sharedFile}) : t("macro.whereFileHint")}
+                      onClick={() => setTarget(where)}
+                      className={cn(
+                        "flex h-8 flex-1 items-center justify-center rounded-md border text-sm transition-colors",
+                        target === where ? "border-blue/50 bg-blue/[0.08] text-foreground" : "border-edge-strong text-muted-foreground hover:bg-white/[0.04]",
+                      )}
+                    >
+                      {where === "shared" ? t("macro.whereShared") : t("macro.whereFile")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tc("action.cancel")}</Button>
-          <Button disabled={!selection || !normalized || taken || bad || busy} onClick={() => void create()}>{t("macro.create")}</Button>
+          <Button variant="ghost" onClick={close}>{tc("action.cancel")}</Button>
+          {proposal?.status !== "refused" || refusal.length > 0 ? (
+            <Button disabled={!ready || busy} onClick={() => void create()}>{busy && <Loader2 className="size-3.5 animate-spin" />}{t("macro.create")}</Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Why the lines cannot become a command, and what to select instead. */
+function Refusal({problems}: {problems: StoryCommandExtraction["diagnostics"]}) {
+  return (
+    <div className="space-y-2">
+      {problems.map((problem, at) => {
+        const record = {code: problem.code, message: problem.message, hint: problem.hint};
+        const hint = diagnosticHint(record);
+        return (
+          <div key={at} className="flex gap-2 rounded-md border border-warning/30 bg-warning/[0.06] px-3 py-2">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" strokeWidth={1.75} />
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm text-foreground">{diagnosticHeadline(record)}</p>
+              {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
+import type {StoryLabels} from "./sdk/story-labels.js";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
 import {Aperture, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
@@ -68,6 +69,10 @@ export interface ParamSpec {
   separator?: "then";
   /** Parameters that cannot stand with this one (`[tone]`'s look and its `color=`): writing it removes them, in the same step. */
   conflicts?: string[];
+  /** An author command's field: what it is (`; name: words` above its `[macro]`). */
+  description?: string;
+  /** An author command's field: its label per language (`; name@en: words`). */
+  labels?: StoryLabels;
 }
 
 export interface CommandSpec {
@@ -92,6 +97,10 @@ export interface CommandSpec {
   macroBody?: string[];
   /** A macro's 1-based line in its file. */
   macroLine?: number;
+  /** A macro's documentation, as written above it (lines joined by "\n"). */
+  macroDescription?: string;
+  /** An author command's label per language (`; @en: words` above its `[macro]`). */
+  labels?: StoryLabels;
   /** Written as `name=value` (`[set]`, `[var]`): its `name` and `value` parameters are that pair. */
   assignment?: boolean;
 }

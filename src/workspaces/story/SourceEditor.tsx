@@ -21,6 +21,7 @@ import {useStoryCursor} from "@/lib/story/cursor";
 import {blockAtLine} from "@/lib/story/editor-ops";
 import {doc, registerFlush, rememberSourcePlace, storedLine, useEditor, writeText} from "./controller";
 import {setSourceSearch} from "./find-state";
+import {setSourceSelectionLines} from "./source-selection";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
 import {autocompletion, type CompletionContext, type CompletionResult} from "@codemirror/autocomplete";
 import {t as translate, type Translate} from "@/lib/i18n";
@@ -197,6 +198,10 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
             }
             if (update.selectionSet || update.docChanged) {
               const line = update.state.doc.lineAt(update.state.selection.main.head).number;
+              const {from, to} = update.state.selection.main;
+              const last = update.state.doc.lineAt(to);
+              // A selection that ends at the start of a line does not take that line.
+              setSourceSelectionLines([update.state.doc.lineAt(from).number, to > from && last.from === to ? last.number - 1 : last.number]);
               useStoryCursor.getState().set(sceneId, sceneId ? line : null);
               // Story reopens at this line (in either mode).
               clearTimeout(placeTimer.current);
@@ -251,6 +256,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
       unregisterFlush();
       flush(instance.state.doc.toString());
       setSourceSearch(null);
+      setSourceSelectionLines(null);
       instance.destroy();
       view.current = null;
     };

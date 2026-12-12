@@ -1,7 +1,7 @@
 import {stat} from "node:fs/promises";
 import path from "node:path";
 import {methods as core, writeAtomic, type BridgeContext} from "./methods.ts";
-import {checkStoryInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
+import {checkStoryInWorker, extractCommandInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
 import {feedChange} from "./watch-feed.ts";
 
 // Story methods: keep a Story's save-identity sidecar (<story>.pxids.json)
@@ -91,6 +91,18 @@ export const methods = {
   /** Live diagnostics for one scene's unsaved text (see story-check.ts). */
   "story.check": async (params: {projectRoot: string; path: string; text: string; revision?: number}, context: BridgeContext) => {
     return checkStoryInWorker(params, await sdkFor(params.projectRoot, context));
+  },
+  /**
+   * Selected lines of a Story's unsaved text as a command of the author's
+   * own: the SDK's proposal (typed parameters, the definition, the call), or
+   * why not and what to select instead.
+   */
+  "story.extractCommand": async (params: {projectRoot: string; path: string; text: string; startLine: number; endLine: number; name: string; description?: string; revision?: number}, context: BridgeContext) => {
+    if (typeof params.text !== "string" || typeof params.name !== "string" || !Number.isInteger(params.startLine) || !Number.isInteger(params.endLine))
+      throw Object.assign(new Error("text, name, startLine and endLine are required"), {code: "bad-params"});
+    return extractCommandInWorker({projectRoot: params.projectRoot, path: params.path, text: params.text, startLine: params.startLine, endLine: params.endLine,
+      name: params.name, ...(typeof params.description === "string" ? {description: params.description} : {}),
+      ...(typeof params.revision === "number" ? {revision: params.revision} : {})}, await sdkFor(params.projectRoot, context));
   },
   /** Where save identities are now: a save's line, or where it goes on when that line is gone (the Play workspace's save viewer). */
   "story.locateIds": async (params: {projectRoot: string; paths: string[]; ids: string[]}, context: BridgeContext) => {

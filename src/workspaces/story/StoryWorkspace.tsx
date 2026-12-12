@@ -26,7 +26,7 @@ import {BlockEditor} from "./BlockEditor";
 import {JumpDialog, NewSceneDialog} from "./Dialogs";
 import {restoreMode, writeWhenOpened} from "./controller";
 import {Inspector, StagePreview} from "./Inspector";
-import {selectedCommandRows} from "./SaveMacroDialog";
+import {SaveMacroDialog} from "./SaveMacroDialog";
 import {Navigator, scenePath} from "./Navigator";
 import {readRecent, withRecent} from "@/lib/story/scene-switch";
 import type {SceneSwitch} from "./SceneSwitcher";
@@ -272,8 +272,8 @@ export default function StoryWorkspace() {
   const hasScene = !!path && !noStories;
   if (path && text !== null) bindDoc(path, text);
   const focusedBlock = doc && doc.path === path ? doc.model.blocks[focus] : undefined;
-  // Several command rows: the details offer to save them as a custom command.
-  const details = hasScene && !drafting && (hasDetails(focusedBlock, multi) || multi && selectedCommandRows() !== null);
+  // Several rows: the details offer to save them as a custom command.
+  const details = hasScene && !drafting && (hasDetails(focusedBlock, multi) || multi);
   const showsRight = hasScene && rightOn && !compact;
   // Compact: the stage floats beside the writing column (which keeps out of its strip) or docks above it.
   const stageDock = compact && rightOn && width > 0 ? floatingStageDock(width, scale) : null;
@@ -424,6 +424,7 @@ export default function StoryWorkspace() {
       )}
 
       <JumpDialog onOpenScene={open} />
+      <SaveMacroDialog />
       <DeleteSceneDialog
         sceneId={deleting}
         scope={storySceneHistory}

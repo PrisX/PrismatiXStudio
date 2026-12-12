@@ -1,7 +1,7 @@
 import {existsSync, readdirSync, statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
-import type {CheckResult} from "./story-check.ts";
+import type {CheckResult, ExtractParams, ExtractResult} from "./story-check.ts";
 import type {Job, Located, LocateParams, SyncOutcome, SyncParams, WorkerMessage} from "./story-worker.ts";
 import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 
@@ -280,6 +280,12 @@ export function syncIdsInWorker(params: SyncParams, sdkPath: string): Promise<Sy
 /** Where save identities are in the Stories on disk (story-worker.ts locateIds), in the worker. */
 export function locateIdsInWorker(params: LocateParams, sdkPath: string): Promise<Located> {
   return pool(sdkPath).run<Located>({id: ++jobs, kind: "locate", params, sdkPath});
+}
+
+/** Selected lines as a command of the author's own (story-check.ts extractCommand), in the worker. */
+export function extractCommandInWorker(params: ExtractParams, sdkPath: string | null): Promise<ExtractResult> {
+  if (!sdkPath) return Promise.resolve({status: "no-sdk", diagnostics: []});
+  return pool(sdkPath).run<ExtractResult>({id: ++jobs, kind: "extract", params, sdkPath});
 }
 
 /** Stops every worker (tests, benchmarks). */

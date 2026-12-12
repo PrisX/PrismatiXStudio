@@ -1,6 +1,7 @@
 import {Braces} from "lucide-react";
-import {parseStoryMacroType, storyMacroTypeName, type StoryMacroParameterType} from "./sdk/story-macro-types.js";
+import {checkStoryMacroArgument, parseStoryMacroType, storyMacroTypeName, type StoryMacroParameterType} from "./sdk/story-macro-types.js";
 import {normalizeStoryName, decodeStoryArgValue, encodeStoryArgValue} from "./sdk/story-syntax.js";
+import type {StoryLabels} from "./sdk/story-labels.js";
 import type {CommandSpec, ParamKind, ParamSpec} from "./catalog.ts";
 import type {BodyBlock, CommandBlock, StoryArg, StoryBlock} from "./model.ts";
 import {parseStoryText} from "./parse.ts";
@@ -11,7 +12,8 @@ import {parseStoryText} from "./parse.ts";
 // line right above it as its label. This module reads them as the SDK does
 // (story-macros.ts collectDefinitions), describes each as a catalog command
 // with the same pickers as built-in ones, expands a call for the stage
-// preview, and plans a new one from rows the author selected. No React.
+// preview, and finishes a new one the SDK proposed from selected lines
+// (bridge story.extractCommand) as the author shaped it. No React.
 
 export interface MacroParamInfo {
   name: string;
@@ -19,13 +21,21 @@ export interface MacroParamInfo {
   type?: StoryMacroParameterType;
   /** The default as written (quotes kept); undefined for a required parameter. */
   defaultRaw?: string;
+  /** `; name: words` above `[macro]`: what the field is. */
+  description?: string;
+  /** `; name@en: words` above `[macro]`: the field's label in the Studio's languages. */
+  labels?: StoryLabels;
 }
 
 export interface MacroInfo {
   name: string;
   params: MacroParamInfo[];
-  /** The `;` comment right above `[macro]`: its label in the editor. */
+  /** The `;` lines above `[macro]` that are not a field's or a language's: what the command does (lines joined by "\n"). */
   description?: string;
+  /** `; @en: words` above `[macro]`: the command's label in the Studio's languages. */
+  labels?: StoryLabels;
+  /** How many `;` lines right above `[macro]` document it (they go with it when it is deleted). */
+  docLines?: number;
   body: string[];
   /** Project-relative path of the file that defines it. */
   rel: string;
@@ -53,19 +63,90 @@ export function macroHeaderArgs(name: string, params: readonly MacroParamInfo[])
   })];
 }
 
-/** The macros a parsed Story defines, each with the comment above it. */
+/** The languages a command's labels come in (the SDK's StoryLabels). */
+const labelLanguages = ["zh-TW", "zh-CN", "ja", "en"] as const;
+type LabelLanguage = typeof labelLanguages[number];
+
+/**
+ * The comment lines right above `[macro]`, read as the SDK reads them
+ * (story-macros.ts macroDocumentation, engine b941f9f6): `; name: words`
+ * describes a field, `; name@en: words` labels it in a language, `; @en:
+ * words` labels the command, every other line is the description.
+ */
+export function macroDocumentation(comments: readonly string[], name: string, parameterNames: readonly string[]): {
+  description?: string;
+  labels?: StoryLabels;
+  parameters: Map<string, {description?: string; labels?: StoryLabels}>;
+} {
+  const described: string[] = [];
+  const commandLabels: Partial<Record<LabelLanguage, string>> = {};
+  const fields = new Map<string, {description?: string; labels: Partial<Record<LabelLanguage, string>>}>();
+  const field = (parameter: string) => {
+    const existing = fields.get(parameter);
+    if (existing) return existing;
+    const created: {description?: string; labels: Partial<Record<LabelLanguage, string>>} = {labels: {}};
+    fields.set(parameter, created);
+    return created;
+  };
+  for (const comment of comments) {
+    const line = comment.trim();
+    const match = /^([^\s:：@]*)(?:@([A-Za-z]{2}(?:-[A-Za-z]{2})?))?\s*[:：]\s*(.+)$/u.exec(line);
+    const language = match?.[2] === undefined ? undefined : labelLanguages.find((candidate) => candidate.toLowerCase() === match[2]!.toLowerCase());
+    const parameter = match === null || match[1] === "" ? undefined : normalizeStoryName(match[1]!);
+    if (match !== null && match[1] === "" && language !== undefined) commandLabels[language] = match[3]!.trim();
+    else if (match !== null && parameter !== undefined && parameterNames.includes(parameter) && (match[2] === undefined || language !== undefined)) {
+      if (language === undefined) field(parameter).description = match[3]!.trim();
+      else field(parameter).labels[language] = match[3]!.trim();
+    } else if (line.length > 0) described.push(line);
+  }
+  const complete = (labels: Partial<Record<LabelLanguage, string>>, fallback: string): StoryLabels | undefined =>
+    Object.keys(labels).length === 0 ? undefined : {...labels, "zh-TW": labels["zh-TW"] ?? fallback};
+  const parameters = new Map<string, {description?: string; labels?: StoryLabels}>();
+  for (const [parameter, value] of fields) {
+    const labels = complete(value.labels, value.description ?? parameter);
+    parameters.set(parameter, {...(value.description === undefined ? {} : {description: value.description}), ...(labels ? {labels} : {})});
+  }
+  const labels = complete(commandLabels, name);
+  return {...(described.length === 0 ? {} : {description: described.join("\n")}), ...(labels ? {labels} : {}), parameters};
+}
+
+/**
+ * A command's name and what it does, as the editor shows them: its label in
+ * this language (`; @en: …`), else the head of its first description line
+ * when that reads `名稱：做什麼`, else that line; the hint is the rest.
+ */
+export function macroWords(macro: {name: string; description?: string; labels?: StoryLabels}, locale: string): {label?: string; hint?: string} {
+  const own = macro.labels?.[locale]?.trim();
+  const [first = "", ...rest] = (macro.description ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const split = /^([^:：]{1,16})[:：]\s*(.+)$/u.exec(first);
+  if (own) return {label: own, ...(first ? {hint: split && normalizeStoryName(split[1]!.trim()) === macro.name ? split[2] : first} : {})};
+  if (!first) return {};
+  if (split) return {label: split[1]!.trim(), hint: [split[2]!, ...rest].join(" ")};
+  return {label: first, ...(rest.length > 0 ? {hint: rest.join(" ")} : {})};
+}
+
+/** The macros a parsed Story defines, each with the comment lines above it. */
 export function macrosOfBlocks(blocks: readonly StoryBlock[], rel: string, shared: boolean, lineOf: (index: number) => number): MacroInfo[] {
   const found: MacroInfo[] = [];
   blocks.forEach((block, index) => {
     if (block.kind !== "macro") return;
     const head = block.args[0];
     if (!head || head.name !== undefined) return;
-    const above = blocks[index - 1];
-    const description = above?.kind === "comment" && above.text.trim() !== "" ? above.text.trim() : undefined;
+    const comments: string[] = [];
+    for (let at = index - 1; at >= 0; at -= 1) {
+      const above = blocks[at]!;
+      if (above.kind !== "comment") break;
+      comments.unshift(above.text);
+    }
+    const name = normalizeStoryName(head.raw);
+    const params = block.args.slice(1).map(macroParamOf).filter((param): param is MacroParamInfo => param !== null);
+    const documentation = macroDocumentation(comments, name, params.map((param) => param.name));
     found.push({
-      name: normalizeStoryName(head.raw),
-      params: block.args.slice(1).map(macroParamOf).filter((param): param is MacroParamInfo => param !== null),
-      ...(description ? {description} : {}),
+      name,
+      params: params.map((param) => ({...param, ...documentation.parameters.get(param.name)})),
+      ...(documentation.description ? {description: documentation.description} : {}),
+      ...(documentation.labels ? {labels: documentation.labels} : {}),
+      ...(comments.length > 0 ? {docLines: comments.length} : {}),
       body: block.body,
       rel,
       line: lineOf(index),
@@ -104,8 +185,13 @@ export function macroParamKind(type: StoryMacroParameterType | undefined): Param
   }
 }
 
-/** A macro as a command of the catalog: its label is its description, each parameter typed, in order. */
+/**
+ * A macro as a command of the catalog: its label and hint from the comment
+ * lines above it (in the interface language when they give one), each
+ * parameter typed, in order, with its own label and description.
+ */
 export function macroCommandSpecOf(macro: MacroInfo): CommandSpec {
+  const words = macroWords(macro, "zh-TW");
   return {
     name: macro.name,
     category: "system",
@@ -113,13 +199,18 @@ export function macroCommandSpecOf(macro: MacroInfo): CommandSpec {
     macro: macro.rel,
     macroBody: macro.body,
     macroLine: macro.line,
-    ...(macro.description ? {label: macro.description, description: macro.description} : {description: macro.rel}),
+    ...(macro.labels ? {labels: macro.labels} : {}),
+    ...(macro.description ? {macroDescription: macro.description} : {}),
+    ...(words.label ? {label: words.label} : {}),
+    description: words.hint ?? (words.label ? undefined : macro.rel),
     params: macro.params.map((param, index): ParamSpec => ({
       name: param.name,
       kind: macroParamKind(param.type),
       positional: index,
       required: param.defaultRaw === undefined,
       ...(param.defaultRaw === undefined ? {} : {defaultValue: decodeStoryArgValue(param.defaultRaw)}),
+      ...(param.description ? {description: param.description} : {}),
+      ...(param.labels ? {labels: param.labels} : {}),
     })),
   };
 }
@@ -160,83 +251,6 @@ export function expandCall(block: CommandBlock, spec: CommandSpec | undefined, b
   return parseStoryText(`${text}\n`).blocks;
 }
 
-// A new command from rows -------------------------------------------------------------------
-
-export interface MacroCandidate {
-  /** Where the value is: the row (in the selection) and its argument. */
-  row: number;
-  arg: number;
-  /** The value as written. */
-  raw: string;
-  /** The parameter it is, by the command's catalog: its name there and the type it would take. */
-  paramName: string;
-  type?: StoryMacroParameterType;
-}
-
-/** A parameter type for a catalog kind (what a value in that place is). */
-export function typeOfKind(kind: ParamKind | undefined): StoryMacroParameterType | undefined {
-  switch (kind?.type) {
-    case "character": return {kind: "character"};
-    case "position": return {kind: "position"};
-    case "transition": return {kind: "transition"};
-    case "number":
-    case "integer": return {kind: "number"};
-    case "boolean": return {kind: "flag"};
-    case "asset": return kind.category === "bgm" || kind.category === "se" || kind.category === "voice" || kind.category === "ambience" ||
-      kind.category === "bg" || kind.category === "sprite" || kind.category === "rule" || kind.category === "video"
-      ? {kind: "asset", category: kind.category} : undefined;
-    case "enum": return kind.values.length >= 2 && kind.values.every((value) => /^[^\s=\]["|]+$/u.test(value)) ? {kind: "choice", values: [...kind.values]} : {kind: "text"};
-    case undefined: return undefined;
-    default: return {kind: "text"};
-  }
-}
-
-/** A parameter name from what it is (`character` → 角色 in the author's words is the caller's; here a safe identifier). */
-export function uniqueName(base: string, taken: ReadonlySet<string>): string {
-  const clean = normalizeStoryName(base.replace(/[^\p{L}\p{N}_]+/gu, "_").replace(/^_+|_+$/gu, "")) || "value";
-  const start = /^[\p{L}_]/u.test(clean) ? clean : `v_${clean}`;
-  if (!taken.has(start)) return start;
-  for (let at = 2; ; at += 1) if (!taken.has(`${start}${at}`)) return `${start}${at}`;
-}
-
-/**
- * The new macro and the call that replaces the rows: each chosen value
- * becomes `%param` in the body and a typed parameter whose default is the
- * value (so the call needs only what differs); the call passes each value
- * as written, in order.
- */
-export function planMacro(options: {
-  name: string;
-  description?: string;
-  rows: readonly CommandBlock[];
-  /** The values that become parameters, each with the parameter name the author chose. */
-  chosen: readonly (MacroCandidate & {param: string})[];
-  /** Write the values on the call (true), or leave them to the defaults. */
-  passValues?: boolean;
-}): {definition: string[]; call: string} {
-  const body = options.rows.map((row, at) => {
-    const picked = options.chosen.filter((item) => item.row === at);
-    if (picked.length === 0) return row.lines.join("\n");
-    const args = row.args.map((arg, index) => {
-      const hit = picked.find((item) => item.arg === index);
-      return hit ? {...arg, raw: `%${hit.param}`} : arg;
-    });
-    return `[${[row.name, ...args.map((arg) => (arg.name === undefined ? arg.raw : `${arg.name}=${arg.raw}`))].join(" ")}]`;
-  });
-  // A field used in several places is declared (and passed) once.
-  const fields = options.chosen.filter((item, index) => options.chosen.findIndex((other) => other.param === item.param) === index);
-  const params: MacroParamInfo[] = fields.map((item) => ({name: item.param, ...(item.type ? {type: item.type} : {}), defaultRaw: item.raw}));
-  const header = macroHeaderArgs(options.name, params).map((arg) => (arg.name === undefined ? arg.raw : `${arg.name}=${arg.raw}`)).join(" ");
-  const definition = [
-    ...(options.description ? [`; ${options.description}`] : []),
-    `[macro ${header}]`,
-    ...body,
-    "[endmacro]",
-  ];
-  const values = options.passValues === false ? [] : fields.map((item) => item.raw);
-  return {definition, call: `[${[options.name, ...values].join(" ")}]`};
-}
-
 // Renaming and deleting (Project → 自訂指令) ---------------------------------------------------
 
 /** The `[name` of a call at the start of a line (in a scene or a macro body). */
@@ -251,13 +265,14 @@ export function renameMacroIn(text: string, from: string, to: string, definesIt:
   return next;
 }
 
-/** The text without the macro's definition (and the comment line right above it, its label). */
-export function withoutMacro(text: string, macro: Pick<MacroInfo, "line" | "description">): string {
+/** The text without the macro's definition (and the comment lines right above it, its documentation). */
+export function withoutMacro(text: string, macro: Pick<MacroInfo, "line" | "docLines">): string {
   const lines = text.split("\n");
   const start = macro.line - 1;
   let end = start;
   while (end < lines.length && lines[end]!.trim() !== "[endmacro]") end += 1;
-  const from = macro.description !== undefined && start > 0 && /^\s*;/u.test(lines[start - 1]!) ? start - 1 : start;
+  let from = start;
+  while (from > 0 && start - from < (macro.docLines ?? 0) && /^\s*;/u.test(lines[from - 1]!)) from -= 1;
   lines.splice(from, end - from + 1);
   // No double blank line where it was.
   if (lines[from]?.trim() === "" && lines.length > from + 1 && (from === 0 || lines[from - 1]?.trim() === "")) lines.splice(from, 1);
@@ -267,4 +282,108 @@ export function withoutMacro(text: string, macro: Pick<MacroInfo, "line" | "desc
 /** Whether a body block is a macro definition (for lists). */
 export function isMacroBlock(block: StoryBlock): block is BodyBlock {
   return block.kind === "macro";
+}
+
+// Saving lines as a command, after the SDK proposed it (bridge story.extractCommand) ----------
+
+/** A proposed parameter as the author left it in the dialog. */
+export interface ExtractedField {
+  /** The name the SDK gave it (`who`, `where`, `bg`...): how the body refers to it. */
+  from: string;
+  name: string;
+  /** As written on the `[macro]` line: `character`, `bg`, `text`, `a|b`... */
+  type: string;
+  /** The value the lines used. */
+  value: string;
+  /** Passed at every call (true), or the value is the default. */
+  required: boolean;
+  /** What the field is, for the editor (`; name: words`). */
+  description?: string;
+}
+
+/** The body lines of a definition the SDK wrote (`[macro …]` … `[endmacro]`). */
+export function definitionBody(definition: string): string[] {
+  const lines = definition.replace(/\r\n/gu, "\n").replace(/\n$/u, "").split("\n");
+  const head = lines.findIndex((line) => /^\s*\[macro[\s\]]/u.test(line));
+  let end = lines.length - 1;
+  while (end > head && lines[end]!.trim() !== "[endmacro]") end -= 1;
+  return head < 0 ? [] : lines.slice(head + 1, end);
+}
+
+/** `%from` written `%to` in a body (by the SDK's longest-name rule); `%%` stays as it is. */
+export function renameParams(body: readonly string[], renames: ReadonlyMap<string, string>): string[] {
+  const names = [...renames.keys()].sort((left, right) => right.length - left.length);
+  return body.map((line) => line.replace(/%%|%([\p{ID_Start}_][\p{ID_Continue}]*)/gu, (match, written: string | undefined) => {
+    if (written === undefined) return match;
+    const name = normalizeStoryName(written);
+    const exact = renames.get(name);
+    if (exact !== undefined) return `%${exact}`;
+    for (const candidate of names) {
+      if (!name.startsWith(candidate) || name.length === candidate.length) continue;
+      if (/^[\x00-\x7f]$/u.test(name[candidate.length]!)) continue;
+      return `%${renames.get(candidate)!}${name.slice(candidate.length)}`;
+    }
+    return match;
+  }));
+}
+
+/** A value as one Story argument: quoted when it holds a space, a bracket, a quote or `=` (the SDK's rule). */
+export function writtenValue(value: string): string {
+  return /[\s\]["=]/u.test(value) || value === "" ? `"${value.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"` : value;
+}
+
+/** Why a field cannot be written as the author left it: a bad or repeated name, or a default its type refuses. */
+export function fieldProblem(field: ExtractedField, fields: readonly ExtractedField[]): "name" | "duplicate" | "type" | "value" | null {
+  const name = normalizeStoryName(field.name.trim());
+  if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) return "name";
+  if (fields.filter((other) => normalizeStoryName(other.name.trim()) === name).length > 1) return "duplicate";
+  const type = parseStoryMacroType(field.type);
+  if (!type) return "type";
+  if (!field.required && checkStoryMacroArgument(type, field.value) !== undefined) return "value";
+  return null;
+}
+
+/**
+ * The command as the author shaped it: the SDK's body with each field renamed,
+ * the `[macro]` line with the types and defaults chosen, the comment lines
+ * above it (what it does, then each field's description), and the call that
+ * passes what each use must say.
+ */
+export function finishExtraction(options: {
+  name: string;
+  description?: string;
+  definition: string;
+  fields: readonly ExtractedField[];
+}): {definition: string; call: string} {
+  const renames = new Map(options.fields.map((field) => [field.from, normalizeStoryName(field.name.trim())]));
+  const body = renameParams(definitionBody(options.definition), renames);
+  const declared = options.fields.map((field) => {
+    const name = normalizeStoryName(field.name.trim());
+    return field.required ? `${name}:${field.type}` : `${name}:${field.type}=${writtenValue(field.value)}`;
+  });
+  const comment = options.description?.trim().replaceAll(/\s*\r?\n\s*/gu, " ");
+  const documented = options.fields.flatMap((field) => {
+    const words = field.description?.trim().replaceAll(/\s*\r?\n\s*/gu, " ");
+    return words ? [`; ${normalizeStoryName(field.name.trim())}: ${words}`] : [];
+  });
+  const definition = [
+    ...(comment ? [`; ${comment}`] : []),
+    ...documented,
+    `[macro ${[options.name, ...declared].join(" ")}]`,
+    ...body,
+    "[endmacro]",
+  ].join("\n") + "\n";
+  const call = `[${[options.name, ...options.fields.filter((field) => field.required)
+    .map((field) => `${normalizeStoryName(field.name.trim())}=${writtenValue(field.value)}`)].join(" ")}]`;
+  return {definition, call};
+}
+
+/** A Story with lines `startLine`..`endLine` replaced by `call` and `definition` added at its end (the SDK's layout). */
+export function withCommandInFile(source: string, startLine: number, endLine: number, call: string, definition: string): string {
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const lines = source.split(/\r?\n/u);
+  const indent = /^[ \t]*/u.exec(lines[startLine - 1] ?? "")?.[0] ?? "";
+  const updated = [...lines.slice(0, startLine - 1), `${indent}${call}`, ...lines.slice(endLine)].join(newline);
+  const tail = definition.replace(/\r?\n/gu, newline);
+  return `${updated}${updated.endsWith(newline) || updated === "" ? "" : newline}${newline}${tail}`;
 }

@@ -782,3 +782,64 @@ function idsMarkerLine(text: string): number {
   const at = text.split(/\r?\n/u).findIndex((line) => /^\s*;\s*@prismatix-ids/u.test(line));
   return at < 0 ? 1 : at + 1;
 }
+
+// Saving lines as a command ("存成自訂指令…") ------------------------------------------
+
+export interface ExtractParams {
+  projectRoot: string;
+  /** The Story the lines are in (its unsaved text is `text`). */
+  path: string;
+  text: string;
+  /** 1-based, inclusive: whole lines. */
+  startLine: number;
+  endLine: number;
+  name: string;
+  description?: string;
+  revision?: number;
+}
+
+export interface ExtractedParameter {
+  name: string;
+  /** As written on the [macro] line: character, position, bg, se, ... */
+  type: string;
+  value: string;
+  required: boolean;
+}
+
+export interface ExtractResult {
+  status: "ok" | "refused" | "no-sdk";
+  extraction?: {name: string; parameters: ExtractedParameter[]; definition: string; call: string; source: string};
+  diagnostics: CheckedDiagnostic[];
+}
+
+/**
+ * The SDK's extractStoryCommand (engine b941f9f6) on a Story's unsaved text,
+ * with the project's extensions and shared macro files, so their names are
+ * taken and their commands' arguments understood. Refused with diagnostics
+ * that say what to select (PXSTORY1442, PXSTORY1193, PXSTORY1191).
+ */
+export async function extractCommand(params: ExtractParams, sdkPath: string | null): Promise<ExtractResult> {
+  if (!sdkPath) return {status: "no-sdk", diagnostics: []};
+  const root = path.resolve(params.projectRoot);
+  const model = await modelFor(root, sdkPath, params.revision ?? 0);
+  const sdk = model.sdk;
+  const extract = sdk.extractStoryCommand as ((source: string, options: object) => {extraction?: ExtractResult["extraction"]; diagnostics: SdkDiagnostic[]}) | undefined;
+  if (!extract) return {status: "no-sdk", diagnostics: []};
+  const virtual = path.relative(root, path.resolve(params.path)).split(path.sep).join("/");
+  let storyMacros: unknown;
+  const macroLibrary = sdk.createStoryMacroLibrary as ((files: object[], extensions: unknown[]) => {library: unknown}) | undefined;
+  // A shared macro file's own lines are not called from it: only the others' names are taken.
+  const shared = model.storyMacroPaths.filter((file) => file !== virtual);
+  if (shared.length > 0 && macroLibrary) {
+    const sources = await Promise.all(shared.map(async (file) => (await sourceText(toFs(root, file))) ?? ""));
+    storyMacros = macroLibrary(shared.map((file, at) => ({path: file, source: sources[at]!})), model.extensions).library;
+  }
+  const result = extract(params.text, {
+    path: virtual, startLine: params.startLine, endLine: params.endLine, name: params.name,
+    ...(params.description ? {description: params.description} : {}),
+    extensions: model.extensions,
+    ...(storyMacros === undefined ? {} : {storyMacros}),
+  });
+  const diagnostics = result.diagnostics.map((diagnostic) => toChecked(diagnostic, params.startLine));
+  return result.extraction ? {status: "ok", extraction: result.extraction, diagnostics} : {status: "refused", diagnostics};
+}
