@@ -12,6 +12,8 @@ const sourceMapMagic = Uint8Array.of(0x89, 0x50, 0x58, 0x4d, 0x50, 0x0d, 0x0a, 0
 const maximumBytes = 64 * 1024 * 1024;
 const maximumOperations = 1_000_000;
 const maximumArguments = 1_024;
+// Macros nest at most 16 deep (story-macros.ts).
+const maximumMacroFrames = 16;
 const maximumIrString = 1024 * 1024;
 const maximumMapString = 4 * 1024;
 const maximumStrings = 16 * 1024 * 1024;
@@ -127,11 +129,17 @@ function compareCodePoints(left, right) {
     }
     return left.length - right.length;
 }
-function finish(magic, table, body) {
+/**
+ * Source map flag: every mapping is followed by its macro frames (a count,
+ * then name, file and line of each). Unset when no operation comes from a
+ * macro, so such a map is the same bytes as before the flag existed.
+ */
+const sourceMapMacroFramesFlag = 1;
+function finish(magic, table, body, flags = 0) {
     const head = new Writer(body.length + table.strings.length * 8 + 32);
     head.raw(magic);
     head.u32(runtimeBinaryFormatRevision);
-    head.u32(0);
+    head.u32(flags);
     head.varint(table.strings.length);
     for (const value of table.strings)
         head.string(value);
@@ -166,6 +174,7 @@ export function encodeRuntimeIr(document) {
 export function encodeSourceMap(map) {
     const table = new StringTable();
     const body = new Writer(map.mappings.length * 26 + 64);
+    const frames = map.mappings.some((mapping) => (mapping.macroFrames?.length ?? 0) > 0);
     body.varint(table.index(map.documentId));
     body.varint(map.mappings.length);
     for (const mapping of map.mappings) {
@@ -176,8 +185,16 @@ export function encodeSourceMap(map) {
         body.varint(mapping.startColumn);
         body.varint(mapping.endLine - mapping.startLine);
         body.varint(mapping.endColumn);
+        if (!frames)
+            continue;
+        body.varint(mapping.macroFrames?.length ?? 0);
+        for (const frame of mapping.macroFrames ?? []) {
+            body.varint(table.index(frame.name));
+            body.varint(table.index(frame.sourceUri));
+            body.varint(frame.line);
+        }
     }
-    return finish(sourceMapMagic, table, body);
+    return finish(sourceMapMagic, table, body, frames ? sourceMapMacroFramesFlag : 0);
 }
 class Reader {
     bytes;
@@ -288,7 +305,7 @@ function hasMagic(bytes, magic) {
 export function isBinaryRuntimeDocument(input) {
     return input.length > 0 && input[0] === 0x89;
 }
-function header(bytes, magic, other, kind, code, fail) {
+function header(bytes, magic, other, kind, code, fail, allowedFlags = 0) {
     if (bytes.length > maximumBytes)
         throw new RuntimeBinaryError(`${code}07`, `${kind} exceeds the size limit`);
     if (!hasMagic(bytes, magic))
@@ -302,9 +319,9 @@ function header(bytes, magic, other, kind, code, fail) {
     if (revision !== runtimeBinaryFormatRevision)
         throw new RuntimeBinaryError(`${code}03`, `Unsupported ${kind} format revision ${revision}; ` +
             "this reader reads revision 1 (JSON) and revision 2 (binary)");
-    if (flags !== 0)
+    if ((flags & ~allowedFlags) !== 0)
         throw new RuntimeBinaryError(`${code}31`, `Binary ${kind} sets flags that revision 2 does not define`);
-    return reader;
+    return Object.assign(reader, { flags });
 }
 function parseJson(bytes, kind, code) {
     try {
@@ -372,7 +389,8 @@ export function decodeSourceMap(input) {
     const fail = (where) => {
         throw new RuntimeBinaryError("PXSDKMAP1130", `Binary source map is truncated or corrupt in ${where}`);
     };
-    const reader = header(bytes, sourceMapMagic, runtimeIrMagic, "source map", "PXSDKMAP11", fail);
+    const reader = header(bytes, sourceMapMagic, runtimeIrMagic, "source map", "PXSDKMAP11", fail, sourceMapMacroFramesFlag);
+    const withFrames = (reader.flags & sourceMapMacroFramesFlag) !== 0;
     const strings = reader.strings(maximumMapString);
     const documentId = strings[reader.index(strings.length, "its document identity")];
     const count = reader.varint("its mapping count");
@@ -390,7 +408,13 @@ export function decodeSourceMap(input) {
         const startColumn = reader.varint(where);
         const endLine = startLine + reader.varint(where);
         const endColumn = reader.varint(where);
-        mappings[index] = { operationId, sourceId, sourceUri, startLine, startColumn, endLine, endColumn };
+        const frameCount = withFrames ? reader.count(maximumMacroFrames, where) : 0;
+        const macroFrames = [];
+        for (let frame = 0; frame < frameCount; frame += 1)
+            macroFrames.push({ name: strings[reader.index(strings.length, where)],
+                sourceUri: strings[reader.index(strings.length, where)], line: reader.varint(where) });
+        mappings[index] = { operationId, sourceId, sourceUri, startLine, startColumn, endLine, endColumn,
+            ...(macroFrames.length === 0 ? {} : { macroFrames }) };
     }
     if (reader.remaining() !== 0)
         fail("its end (bytes after the last mapping)");

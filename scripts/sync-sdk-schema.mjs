@@ -18,7 +18,8 @@
 //     and story-labels, the words the SDK gives commands, arguments and
 //     values in other languages (`labels`), made here from the schema;
 //     and preview-compatibility, which WASM Preview draws which project
-//     (checkPreviewContract, the engine-line rule);
+//     (checkPreviewContract, the engine-line rule); and story-debug-protocol,
+//     the Story debugger's requests, messages and watch expressions;
 //   - public/rules/: the rule images every Player carries for wipes
 //     (Resources/Rules, CC0), shown as thumbnails in the transition picker;
 //   - bridge/sdk-preview-compatibility.ts, bridge/sdk-version-range.ts: the
@@ -115,7 +116,8 @@ const generated = {
 /** The modules the Studio vendors; each comes with every file it imports. */
 const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js",
   "story-staging.js", "story-music.js", "story-macro-types.js", "story-stage-placement.js",
-  "audio-loop-points.js", "story-line-hint.js", "player-builtins.js", "player-actions.js", "preview-compatibility.js"];
+  "audio-loop-points.js", "story-line-hint.js", "player-builtins.js", "player-actions.js", "preview-compatibility.js",
+  "story-debug-protocol.js"];
 
 /** The built-in rule images, copied as they are (Resources/Rules in the engine). */
 const rulesSource = path.join(engineRoot, "Resources", "Rules");
