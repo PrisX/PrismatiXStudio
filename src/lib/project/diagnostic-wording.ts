@@ -564,6 +564,16 @@ rule(["PXSTORY1417"], (record, message) => {
 const fixed = (codes: readonly string[], text: string, key: Key, hints: readonly HintShape[] = [], absent?: Key) =>
   rule(codes, shape(new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}$`, "u"), () => [key], hints, absent ? () => [absent] : undefined));
 
+// An extension manifest's two sides (engine docs/studio-extensions.md "Diagnostics"): the Extensions editor's engine check shows them.
+fixed(["PXSDKSEM1126"], "A Studio side (\"studio\") needs \"schemaRevision\": 2; this manifest is revision 1", "ext.studioRevision", [[/./u, () => ["ext.studioRevisionHint"]]], "ext.studioRevisionHint");
+fixed(["PXSDKSEM1127"], "An extension has a game side (\"entry\") or a Studio side (\"studio\"), or both", "ext.noSide", [], "ext.noSideHint");
+rule(["PXSDKSEM1128"], shape(/^A Studio-only extension \(no "entry"\) cannot have "(\w+)"; add an "entry" to give it a game side$/u,
+  (m) => ["ext.studioOnlyField", {field: m[1]!}], [], () => ["ext.studioOnlyFieldHint"]));
+fixed(["PXSDKSEM1129"], "studio.requiredStudioVersion is not a SemVer range", "ext.studioRange", [], "ext.studioRangeHint");
+rule(["PXSDKSEM1130"], shape(/^Studio (?:assetTypes|parameterOptions|importers) ids must be unique$/u, () => ["ext.duplicateId"], [], () => ["ext.duplicateIdHint"]));
+rule(["PXSDKSEM1131"], shape(/^A Studio inspector names an asset type the extension does not declare/u, () => ["ext.inspectorType"], [], () => ["ext.inspectorTypeHint"]));
+fixed(["PXSDKSEM1132"], "An extension has at most one Studio inspector per asset type", "ext.inspectorTwice", [], "ext.inspectorTwiceHint");
+fixed(["PXSDKSEM1141"], "A Studio importer's accept list is for pick \"files\"; a folder is picked whole", "ext.importerAccept", [], "ext.importerAcceptHint");
 fixed(["PXSTORY1012"], "Command is missing a closing bracket", "syntax.closingBracket");
 fixed(["PXSTORY1013"], "Unterminated quoted command argument", "syntax.unterminatedQuote");
 fixed(["PXSTORY1240"], "A [choice] block holds `- text -> label` lines", "syntax.choiceLines");

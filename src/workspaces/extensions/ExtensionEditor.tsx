@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  Braces, Check, CircleAlert, CodeXml, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, PackageOpen,
+  Braces, Check, CircleAlert, CodeXml, FileCode2, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, PackageOpen,
   PackagePlus, Plus, ScanSearch, Settings2, Trash2, Unlink, WandSparkles, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -14,7 +14,6 @@ import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {checkProject} from "@/lib/engine-missing";
 import {basename, dirname, useProject, type Diagnostic} from "@/lib/project/store";
 import {pausedFor} from "@/lib/project/trust";
-import {useNav} from "@/lib/nav";
 import {
   extensionCapabilities, handlerStub, hasGameSide, isTypeScriptSource, scriptHandles, scriptTemplate, studioPermissions, usesTypeScript,
   withRuntimeImport, type DeclarationKind, type ExtensionAction,
@@ -40,8 +39,11 @@ import {extensionsHistory} from "./history";
 import {issueText} from "./issues";
 import {ExportDialog} from "./PackageDialogs";
 import {UserFilesSection} from "./UserFiles";
+import {ContributionsEditor} from "./ContributionsEditor";
+import {DiagnosticRow} from "../ship/parts";
+import {useEngineManifestCheck, type EngineManifestCheck} from "@/lib/extensions/engine-check";
 
-export type ExtensionTab = "declarations" | "script" | "manifest";
+export type ExtensionTab = "declarations" | "script" | "manifest" | "source";
 
 export interface DeclarationRef {
   kind: DeclarationKind;
@@ -96,19 +98,31 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         .catch(() => undefined);
     }, 1500);
   });
-  const openRaw = () => useNav.getState().show({workspace: "project", path: entry.path});
+  const openRaw = () => onTab("source");
+  const check = useEngineManifestCheck(entry.path, entry.rel, entry.text);
 
   if (entry.parseError || !manifest) {
+    // Broken JSON: its source, to fix it here (the other tabs need a manifest).
+    if (entry.text !== null && entry.exists) {
+      return (
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="shrink-0 border-b border-danger/20 bg-danger/[0.06] px-4 py-2 text-sm text-danger">
+            <FileWarning className="mr-1.5 inline size-3.5 align-[-2px]" strokeWidth={1.75} />{t("source.invalid", {message: entry.parseError ?? ""})}
+          </div>
+          <SourceView entry={entry} check={check} />
+        </div>
+      );
+    }
     return (
       <EmptyState icon={FileWarning} title={t("ext.invalid.title")} description={entry.parseError ?? t("ext.invalid.missing")}>
-        <Button size="sm" variant="secondary" onClick={openRaw}><Braces /> {t("ext.openJson")}</Button>
         <OpenExternalButton path={entry.path} />
       </EmptyState>
     );
   }
 
-  const errors = issues.filter((issue) => issue.level === "error").length;
-  const warnings = issues.length - errors;
+  // The Studio's own checks and the engine's (the SDK's live check and the last validate).
+  const errors = issues.filter((issue) => issue.level === "error").length + check.errors;
+  const warnings = issues.length - issues.filter((issue) => issue.level === "error").length + (check.records.length - check.errors);
 
   const register = () => void patchManifest(["extensions"], [...(useProject.getState().manifest?.extensions ?? []), entry.rel]);
   const unregister = () => {
@@ -189,6 +203,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
             {value: "declarations", label: t("ext.tab.declarations"), icon: ListTree},
             {value: "script", label: t("ext.tab.script"), icon: CodeXml},
             {value: "manifest", label: t("ext.tab.manifest"), icon: Settings2},
+            {value: "source", label: t("ext.tab.source"), icon: FileCode2},
           ]}
         />
         {!installedPackage && entry.registered && (
@@ -237,9 +252,17 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
       {tab === "script" && (
         <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} reveal={scriptReveal ?? null} />
       )}
-      {tab === "manifest" && (
-        <ManifestForm entry={entry} manifest={manifest} issues={issues} engineVersion={engineVersion} write={write} />
+      {check.errors > 0 && tab !== "manifest" && tab !== "source" && (
+        <button type="button" onClick={() => onTab("manifest")}
+          className="flex shrink-0 items-center gap-1.5 border-b border-danger/15 bg-danger/[0.05] px-4 py-1.5 text-left text-sm text-danger hover:bg-danger/[0.08]">
+          <CircleAlert className="size-3.5 shrink-0" strokeWidth={1.75} />{t("engine.problems", {count: check.records.length})}
+          <span className="ml-auto text-muted-foreground">{t("engine.show")}</span>
+        </button>
       )}
+      {tab === "manifest" && (
+        <ManifestForm entry={entry} manifest={manifest} issues={issues} engineVersion={engineVersion} write={write} check={check} />
+      )}
+      {tab === "source" && <SourceView entry={entry} check={check} />}
     </div>
   );
 }
@@ -501,12 +524,13 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
   );
 }
 
-function ManifestForm({entry, manifest, issues, engineVersion, write}: {
+function ManifestForm({entry, manifest, issues, engineVersion, write, check}: {
   entry: ExtensionEntry;
   manifest: ExtensionManifest;
   issues: ManifestIssue[];
   engineVersion: string;
   write(next: ExtensionManifest): void;
+  check: EngineManifestCheck;
 }) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
@@ -587,6 +611,9 @@ function ManifestForm({entry, manifest, issues, engineVersion, write}: {
           {manifest.safety && <TextButton onClick={() => set({safety: undefined})}>{t("manifest.safety.clear")}</TextButton>}
         </Block>}
         <StudioBlock manifest={manifest} scripts={scripts.filter((option) => option.value.endsWith(".js"))} fieldIssues={fieldIssues} set={set} />
+        <Block title={t("engine.title")}>
+          <EngineFindings check={check} />
+        </Block>
         <Block title={t("manifest.problems")}>
           {issues.length === 0 ? (
             <p className="flex items-center gap-1.5 text-sm text-success"><Check className="size-3.5" /> {t("manifest.noProblems")}</p>
@@ -632,13 +659,6 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
     );
   }
   const permissions = Array.isArray(studio.permissions) ? studio.permissions : [];
-  const contributes = studio.contributes ?? {};
-  const rows = [
-    {label: ts("contrib.assetTypes"), items: (contributes.assetTypes ?? []).map((item) => `${item?.id} (${(item?.patterns ?? []).join(", ")})`)},
-    {label: ts("contrib.inspectors"), items: (contributes.inspectors ?? []).map((item) => String(item?.assetType))},
-    {label: ts("contrib.parameterOptions"), items: (contributes.parameterOptions ?? []).map((item) => `${manifest.id}:${item?.id}`)},
-    {label: ts("contrib.importers"), items: (contributes.importers ?? []).map((item) => `${item?.id} (${item?.pick})`)},
-  ];
   return (
     <Block title={t("manifest.studio")} description={t("manifest.studio.hint")}>
       <div className="space-y-3">
@@ -677,15 +697,8 @@ function StudioBlock({manifest, scripts, fieldIssues, set}: {
             })}
           </div>
         </Field>
-        <Field label={t("manifest.studio.contributes")} hint={t("manifest.studio.contributes.hint")} issues={fieldIssues("studio.contributes")}>
-          <dl className="well grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md px-3 py-2">
-            {rows.map((row) => (
-              <div key={row.label} className="contents">
-                <dt className="text-xs leading-5 text-faint-foreground">{row.label}</dt>
-                <dd className="min-w-0 truncate font-mono text-xs leading-5 text-muted-foreground" title={row.items.join("\n")}>{row.items.length > 0 ? row.items.join(" · ") : "—"}</dd>
-              </div>
-            ))}
-          </dl>
+        <Field label={t("manifest.studio.contributes")} hint={t("manifest.studio.contributes.hint")} issues={fieldIssues("studio.contributes").filter((issue) => issue.at === "studio.contributes")}>
+          <ContributionsEditor value={studio.contributes} fieldIssues={fieldIssues} onChange={(contributes) => setStudio({contributes})} />
         </Field>
         {fieldIssues("studio").filter((issue) => issue.at === "studio").map((issue, index) => <IssueLine key={index} level={issue.level}>{issueText(t, issue)}</IssueLine>)}
         {hasGameSide(manifest) && <TextButton onClick={() => set({studio: undefined})}>{t("manifest.studio.remove")}</TextButton>}
@@ -706,3 +719,42 @@ function Field({label, hint, issues, children, wide}: {label: React.ReactNode; h
   );
 }
 
+
+/** What the engine says about this manifest: the SDK's live check and the last validate, worded as problems are everywhere. */
+function EngineFindings({check}: {check: EngineManifestCheck}) {
+  const t = useT(messages);
+  if (check.available === null && check.checking) return <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> {t("engine.checking")}</p>;
+  return (
+    <div className="space-y-1.5">
+      {check.available === false && <p className="text-sm text-faint-foreground">{t("engine.unavailable")}</p>}
+      {check.records.length === 0
+        ? check.available !== false && <p className="flex items-center gap-1.5 text-sm text-success"><Check className="size-3.5" /> {t("engine.clean")}</p>
+        : <div className="space-y-0.5 rounded-md border border-edge bg-surface p-1">{check.records.map((record, index) => <DiagnosticRow key={index} record={record} />)}</div>}
+    </div>
+  );
+}
+
+/** The manifest's JSON, edited in place (the store saves it); the engine's findings beside it. */
+function SourceView({entry, check}: {entry: ExtensionEntry; check: EngineManifestCheck}) {
+  const t = useT(messages);
+  const text = useProject((state) => state.documents[entry.path]?.text ?? entry.text ?? "");
+  const lines = React.useMemo<EditorDiagnostic[]>(() => check.records
+    .filter((record) => record.span?.start.line !== undefined)
+    .map((record) => ({line: record.span!.start.line, severity: record.severity === "error" ? "error" as const : "warning" as const, message: `${record.code}: ${record.message}`})), [check.records]);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="hairline-b flex shrink-0 items-center gap-2 px-3 py-1.5">
+        <span className="font-mono text-xs text-muted-foreground">{entry.rel}</span>
+        <span className="ml-auto truncate text-sm text-faint-foreground">{t("source.hint")}</span>
+        {check.checking && <Loader2 className="size-3.5 animate-spin text-faint-foreground" />}
+      </div>
+      {check.records.length > 0 && (
+        <div className="hairline-b max-h-40 shrink-0 overflow-auto p-1">{check.records.map((record, index) => <DiagnosticRow key={index} record={record} compact />)}</div>
+      )}
+      <div className="min-h-0 flex-1">
+        <CodeEditor value={text} language="json" lint diagnostics={lines} ariaLabel={entry.rel}
+          onChange={(next) => useProject.getState().setText(entry.path, next)} className="h-full" />
+      </div>
+    </div>
+  );
+}

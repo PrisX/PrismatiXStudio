@@ -1,18 +1,20 @@
 import * as React from "react";
-import {Loader2} from "lucide-react";
+import {Check, Loader2, MousePointerClick, Shapes, Terminal} from "lucide-react";
+import {cn} from "@/lib/utils";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {cli, fs} from "@/lib/host/bridge";
 import {currentText, historyStep, recordDiskChange} from "@/lib/project/history";
 import {join, useProject} from "@/lib/project/store";
-import {manifestTemplate, namespaceFor, scriptTemplate} from "@/lib/extensions/manifest";
+import {namespaceFor, scriptTemplate, type ExtensionManifest} from "@/lib/extensions/manifest";
+import {choiceProblem, createArgs, manifestFor, namesOf, plannedFiles, withAssetType, type NewExtensionChoice} from "@/lib/extensions/new-extension";
 import {reservedStoryNames, type MacroDefinition, type ProjectStory} from "@/lib/extensions/stories";
 import {isSafeAuthorPath, patchManifest} from "@/lib/project-settings/manifest";
 import {Button} from "@/components/ui/button";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
-import {IssueLine, Snippet} from "@/components/studio/form-bits";
+import {Disclosure, IssueLine, Snippet} from "@/components/studio/form-bits";
 import {Segmented} from "@/components/studio/primitives";
 import {extensionsHistory} from "./history";
 import {appendToStory} from "./MacroEditor";
@@ -33,10 +35,12 @@ interface CreatedExtension {
 
 /**
  * Creates an extension with the project's CLI (`prismatix extension create`),
- * so Studio and the terminal scaffold the same files: `<folder>/<id>.pxextension`
- * and `main.ts` (with tsconfig.json and the typed prismatix-extension.d.ts) or
- * `main.js`, registered in prismatix.json. Without a CLI, a JavaScript
- * extension is written from the same template here.
+ * so Studio and the terminal scaffold the same files, from what the author
+ * says it adds (lib/extensions/new-extension.ts): Story commands and screen
+ * actions (the game side: `main.ts` with tsconfig.json and the typed
+ * prismatix-extension.d.ts, or `main.js`) and asset types (the Studio side,
+ * `studio.ts` built to dist/studio.js, its type listed in the manifest).
+ * Without a CLI, a JavaScript game side is written from the same shapes here.
  */
 export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated}: {
   open: boolean;
@@ -49,6 +53,11 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
   const [id, setId] = React.useState("my-extension");
   const [folderEdit, setFolderEdit] = React.useState<string | null>(null);
   const [language, setLanguage] = React.useState<ExtensionLanguage>("typescript");
+  const [adds, setAdds] = React.useState({commands: true, actions: false, assets: false});
+  const [commandText, setCommandText] = React.useState("notify");
+  const [actionText, setActionText] = React.useState("open");
+  const [assetName, setAssetName] = React.useState("Model");
+  const [assetGlob, setAssetGlob] = React.useState("*.model3.json");
   const [hasCli, setHasCli] = React.useState<boolean | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -72,11 +81,16 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
   const folder = folderEdit ?? `Content/Extensions/${id}`;
   const validId = identifier.test(id);
   const validFolder = isSafeAuthorPath(folder);
+  const choice: NewExtensionChoice = {
+    id, folder, language: effectiveLanguage,
+    commands: adds.commands ? namesOf(commandText) : null,
+    actions: adds.actions ? namesOf(actionText) : null,
+    asset: adds.assets ? {name: assetName, pattern: assetGlob} : null,
+  };
+  const problem = choiceProblem(choice, hasCli !== false);
   const manifestRel = `${folder}/${id}.pxextension`;
-  const entryName = effectiveLanguage === "typescript" ? "main.ts" : "main.js";
-  const preview = manifestTemplate(id, entryName, engineVersion);
-  const files = [manifestRel, `${folder}/${entryName}`,
-    ...(effectiveLanguage === "typescript" ? [`${folder}/tsconfig.json`, `${folder}/prismatix-extension.d.ts`] : [])];
+  const files = plannedFiles(choice);
+  const ns = namespaceFor(id);
 
   const createWithCli = async () => {
     const store = useProject.getState();
@@ -84,9 +98,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
     const manifestBefore = store.manifestPath ? await currentText(store.manifestPath) : null;
     const packagePath = join(root, "package.json");
     const packageBefore = await currentText(packagePath);
-    const args = ["extension", "create", id, "--lang", effectiveLanguage === "typescript" ? "ts" : "js",
-      "--dir", folder, "--project", root, "--json"];
-    const result = await cli.exec(args, {projectRoot: root, timeoutMs: 60_000});
+    const result = await cli.exec(createArgs(choice, root), {projectRoot: root, timeoutMs: 120_000});
     const record = result.records.find((item) => Array.isArray((item as CreatedExtension).created)) as CreatedExtension | undefined;
     if (result.code !== 0 || !record) {
       const failure = result.records.find((item) => item.severity === "error");
@@ -97,10 +109,19 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
     for (const created of record.created ?? []) await recordDiskChange(join(root, created), null);
     if ((record.updated ?? []).includes("package.json")) await recordDiskChange(packagePath, packageBefore);
     if (store.manifestPath) await recordDiskChange(store.manifestPath, manifestBefore);
-    return join(root, record.manifest ?? manifestRel);
+    const manifestPath = join(root, record.manifest ?? manifestRel);
+    // The asset type the author named: the Studio side classifies those files by name alone.
+    if (choice.asset) {
+      const created = JSON.parse(await useProject.getState().loadText(manifestPath)) as ExtensionManifest;
+      await useProject.getState().writeJson(manifestPath, withAssetType(created, choice.asset));
+      await useProject.getState().saveAll();
+    }
+    return manifestPath;
   };
 
   const createHere = async () => {
+    const entryName = "main.js";
+    const preview = manifestFor(choice, entryName, engineVersion);
     const manifestPath = join(root, manifestRel);
     const scriptPath = join(root, folder, entryName);
     for (const path of [manifestPath, scriptPath])
@@ -130,48 +151,97 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
     }
   };
 
+  const toggle = (key: keyof typeof adds) => setAdds((current) => ({...current, [key]: !current[key]}));
+  const problemText = problem === "none" ? t("new.adds.none") : problem === "names" ? t("new.names.invalid")
+    : problem === "pattern" ? t("new.assetPattern.invalid") : problem === "assetsNeedCli" ? t("new.assets.noCli") : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong max-w-lg border-white/10">
+      <DialogContent className="glass-strong max-w-xl border-white/10">
         <DialogHeader>
           <DialogTitle className="text-base">{t("new.title")}</DialogTitle>
           <DialogDescription className="text-sm">{t("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <Field label={t("new.id")} hint={t("new.id.hint", {ns: namespaceFor(id)})}>
+          <Field label={t("new.id")} hint={t("new.id.hint", {ns})}>
             <TextInput mono value={id} live onCommit={setId} autoFocus />
           </Field>
           {!validId && <IssueLine level="error">{t("new.id.invalid")}</IssueLine>}
-          <Field label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
-            <Segmented<ExtensionLanguage>
-              value={effectiveLanguage}
-              onChange={setLanguage}
-              options={[
-                {value: "typescript", label: "TypeScript", title: t("new.language.ts.hint")},
-                {value: "javascript", label: "JavaScript", title: t("new.language.js.hint")},
-              ]}
-            />
-          </Field>
-          {hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
-          <Field label={t("new.folder")}>
-            <TextInput mono value={folder} live onCommit={(value) => setFolderEdit(value.replace(/\/+$/u, ""))} />
-          </Field>
-          {!validFolder && <IssueLine level="error">{t("new.folder.invalid")}</IssueLine>}
-          <div className="space-y-1">
-            <span className="text-xs text-faint-foreground">{t("new.files")}</span>
-            <Snippet>{files.join("\n")}</Snippet>
-            <p className="text-xs leading-snug text-faint-foreground">{t("new.contents", {command: preview.commands![0]!.id, action: preview.actions![0]!.id})}</p>
+          <div className="space-y-1.5">
+            <span className="block text-sm font-medium text-foreground">{t("new.adds")}</span>
+            <AddChoice icon={Terminal} on={adds.commands} onToggle={() => toggle("commands")} title={t("new.adds.commands")} hint={t("new.adds.commands.hint", {ns})}>
+              <TextInput mono value={commandText} live onCommit={setCommandText} placeholder={t("new.names")} aria-label={t("new.names")} />
+            </AddChoice>
+            <AddChoice icon={MousePointerClick} on={adds.actions} onToggle={() => toggle("actions")} title={t("new.adds.actions")} hint={t("new.adds.actions.hint")}>
+              <TextInput mono value={actionText} live onCommit={setActionText} placeholder={t("new.names")} aria-label={t("new.names")} />
+            </AddChoice>
+            <AddChoice icon={Shapes} on={adds.assets} onToggle={() => toggle("assets")} title={t("new.adds.assets")} hint={t("new.adds.assets.hint")}>
+              <div className="grid grid-cols-2 gap-2">
+                <TextInput value={assetName} live onCommit={setAssetName} placeholder={t("new.assetName")} aria-label={t("new.assetName")} />
+                <TextInput mono value={assetGlob} live onCommit={setAssetGlob} placeholder={t("new.assetPattern")} aria-label={t("new.assetPattern")} />
+              </div>
+            </AddChoice>
+            {problemText && <IssueLine level={problem === "none" ? "warning" : "error"}>{problemText}</IssueLine>}
           </div>
+          <Disclosure label={t("new.more")}>
+            <div className="space-y-3">
+              <Field label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
+                <Segmented<ExtensionLanguage>
+                  value={effectiveLanguage}
+                  onChange={setLanguage}
+                  options={[
+                    {value: "typescript", label: "TypeScript", title: t("new.language.ts.hint")},
+                    {value: "javascript", label: "JavaScript", title: t("new.language.js.hint")},
+                  ]}
+                />
+              </Field>
+              {hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
+              <Field label={t("new.folder")}>
+                <TextInput mono value={folder} live onCommit={(value) => setFolderEdit(value.replace(/\/+$/u, ""))} />
+              </Field>
+              {!validFolder && <IssueLine level="error">{t("new.folder.invalid")}</IssueLine>}
+              <div className="space-y-1">
+                <span className="text-sm text-faint-foreground">{t("new.files")}</span>
+                <Snippet>{files.join("\n")}</Snippet>
+              </div>
+            </div>
+          </Disclosure>
           {error && <IssueLine level="error">{error}</IssueLine>}
         </div>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t("dialog.cancel")}</Button>
-          <Button size="sm" disabled={!validId || !validFolder || busy || hasCli === null} onClick={() => void create()}>
+          <Button size="sm" disabled={!validId || !validFolder || busy || hasCli === null || problem !== null} onClick={() => void create()}>
             {busy && <Loader2 className="animate-spin" />} {t("new.create")}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** One thing a new extension can add: a toggle row, and its fields while it is on. */
+function AddChoice({icon: Icon, on, onToggle, title, hint, children}: {
+  icon: typeof Terminal;
+  on: boolean;
+  onToggle(): void;
+  title: string;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={cn("rounded-lg border transition-colors", on ? "border-edge-hover bg-surface-3" : "border-edge bg-surface hover:border-edge-strong")}>
+      <button type="button" aria-pressed={on} onClick={onToggle} className="flex w-full items-center gap-2.5 px-3 py-2 text-left">
+        <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-[4px] border", on ? "border-foreground bg-foreground text-primary-foreground" : "border-edge-hover")}>
+          {on && <Check className="size-3" strokeWidth={3} />}
+        </span>
+        <Icon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-foreground">{title}</span>
+          <span className="block truncate text-sm text-faint-foreground">{hint}</span>
+        </span>
+      </button>
+      {on && <div className="px-3 pb-2.5 pl-[3.25rem]">{children}</div>}
+    </div>
   );
 }
 

@@ -46,7 +46,8 @@ function plain(diagnostics: readonly Diagnostic[] | undefined): Diagnostic[] {
   return (diagnostics ?? []).map((item) => ({...item}));
 }
 
-const contracts = new Set(["motion", "effect", "timeline", "animation"]);
+// The documents the SDK checks here: the motion family, and an extension manifest (the Extensions editor's engine check).
+const contracts = new Set(["motion", "effect", "timeline", "animation", "extension"]);
 
 export const methods = {
   /**
@@ -74,7 +75,7 @@ export const methods = {
     };
   },
 
-  /** Contract + semantic validation of an effect, timeline, animation or motion document. */
+  /** Contract + semantic validation of an effect, timeline, animation, motion or extension document. */
   "motion.validateDocument": async (params: {projectRoot?: string; contract: string; document: unknown; path?: string}, context: BridgeContext) => {
     if (!contracts.has(params.contract)) throw Object.assign(new Error(`Unknown contract ${params.contract}`), {code: "bad-contract"});
     const sdk = await loadSdk(params.projectRoot, context);
