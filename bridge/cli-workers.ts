@@ -28,6 +28,9 @@ import {readText} from "./text-stream.ts";
 //                                                  command's output
 //   test                                 process   starts the Player and waits for journeys the
 //                                                  same way
+//   publish                              process   publish web --serve serves until stopped, and
+//                                                  ending the process ends the server with
+//                                                  everything it started
 //   run --dev --reuse-only               worker    reloads the game an earlier run (a process,
 //                                                  which owns it) left open, through its
 //                                                  development session, or exits with 3; it never
@@ -106,7 +109,7 @@ export class CliWorkerError extends Error {
   readonly code = "cli-worker-lost";
 }
 
-const programsInProcess = new Set(["dev", "run", "test"]);
+const programsInProcess = new Set(["dev", "run", "test", "publish"]);
 
 /** The table in the comment above. */
 export function runsInWorker(args: readonly string[]): boolean {

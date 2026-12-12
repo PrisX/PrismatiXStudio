@@ -1,7 +1,6 @@
 import {useEffect, useState, type ReactNode} from "react";
-import {showError} from "@/components/studio/error-toast";
 import {
-  AppWindow, CheckCircle2, ChevronRight, CircleAlert, Download, ExternalLink, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
+  AppWindow, ArrowRight, CheckCircle2, ChevronRight, CircleAlert, Download, FlaskConical, FolderOpen, Globe, Hammer, Loader2, Minimize2,
   Play, Smartphone, Square,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -28,13 +27,14 @@ import {engineCandidates, readStudioSetting, shipHost, writeStudioSetting, type 
 import {ensureUserFiles} from "@/lib/extensions/user-files-store";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
-import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {Textarea} from "@/components/ui/textarea";
 import {Field, NumberInput, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Panel, PanelBody, PanelHeader, Pill, Segmented} from "@/components/studio/primitives";
 import {DiagnosticList, PathField, ProgressLine, runPublishedGame, TaskLog, TaskStatusIcon} from "./parts";
 import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
+import {publishTask, publishWeb, useWebOptions} from "@/lib/ship/publish";
+import type {ShipView} from "./ShipWorkspace";
 
 type Json = Record<string, unknown>;
 
@@ -225,7 +225,7 @@ function RunButton({taskKey, label, icon: Icon, onRun, disabled, variant = "defa
   return <Button size="xs" variant={variant} disabled={disabled} onClick={onRun}><Icon className="size-3" strokeWidth={1.75} /> {label}</Button>;
 }
 
-export function TargetsView() {
+export function TargetsView({onShow}: {onShow(view: ShipView): void}) {
   const t = useT(messages);
   return (
     <Panel className="min-w-0 flex-1">
@@ -234,7 +234,7 @@ export function TargetsView() {
         <div className="mx-auto max-w-3xl space-y-3">
           <div data-help="ship-desktop"><DesktopCard /></div>
           <TranscodeCard />
-          <WebCard />
+          <WebCard onShow={onShow} />
           <div data-help="ship-android"><AndroidCard /></div>
         </div>
       </PanelBody>
@@ -672,11 +672,11 @@ function TranscodeCard() {
   );
 }
 
-function WebCard() {
+function WebCard({onShow}: {onShow(view: ShipView): void}) {
   const t = useT(messages);
   const tp = useT(appBasics);
   const root = useProject((state) => state.root)!;
-  const task = useTasks((state) => state.tasks["ship.target.web"]);
+  const task = useTasks((state) => state.tasks[publishTask.web]);
   const installTask = useTasks((state) => state.tasks["ship.web.install"]);
   const {carried, version} = useCarriedPackages(root);
   // The Web Player (both renderers) is the project's @prisx/prismatix-web-player,
@@ -690,27 +690,15 @@ function WebCard() {
   const playerStatus = playerPaused ? null : playerCheck;
   const [renderer, setRenderer] = useState<"webgl2" | "webgpu">("webgl2");
   const [ffmpeg, setFfmpeg] = useState("");
-  const [webPackage, setWebPackage] = useState("");
-  const [server, setServer] = useState<{id: string; url: string} | null>(null);
-  const output = join(root, renderer === "webgpu" ? "dist/web-webgpu" : "dist/web");
-  // Whether that folder holds an exported game (its index.html): the preview serves only one.
-  const [exported, setExported] = useState<boolean | null>(null);
-  const checkExported = async () => setExported((await fs.stat(join(output, "index.html")).catch(() => ({exists: false}))).exists);
-  useEffect(() => {
-    setExported(null);
-    void checkExported();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [output]);
+  const webPackage = useWebOptions((state) => state.webPackage);
   useEffect(() => {
     void (async () => {
       setWebPlayer((await readStudioSetting<string>("ship.webPlayer")) ?? "");
       const savedRenderer = await readStudioSetting<string>("ship.webRenderer");
       if (savedRenderer === "webgpu" || savedRenderer === "webgl2") setRenderer(savedRenderer);
       setFfmpeg((await readStudioSetting<string>("ship.ffmpeg")) ?? "");
-      const running = (await shipHost.servers()).find((item) => item.directory === output);
-      if (running) setServer({id: running.id, url: running.url});
     })();
-  }, [output]);
+  }, []);
 
   const checkWebPlayer = async () => setPlayerStatus(await checkWebPlayerStatus(root));
   useEffect(() => {
@@ -726,30 +714,11 @@ function WebCard() {
   };
   const playerMissing = !webPlayer && playerStatus?.installed === false;
 
-  const exportWeb = async () => {
-    await useProject.getState().saveAll();
-    if (server) {
-      await shipHost.stopServe(server.id).catch(() => undefined);
-      setServer(null);
-    }
-    const args = ["pack", root, "--target", "web", "--web-renderer", renderer, ...(webPlayer ? ["--web-player", webPlayer] : []),
-      ...(webPackage ? ["--web-package", webPackage] : []), ...(ffmpeg ? ["--ffmpeg", ffmpeg] : []), "--output", output, "--json"];
-    const result = await useTasks.getState().run("ship.target.web", args, {projectRoot: root});
-    await checkExported();
-    if (result.status === "success") toast.success(t(renderer === "webgpu" ? "targets.web.exportedWebgpu" : "targets.web.exported"));
-    // The export names a missing Web Player (PXCLI1262); offer the install again.
-    else if (result.diagnostics.some((item) => item.code === "PXCLI1262")) void checkWebPlayer();
-  };
-
-  const preview = async () => {
-    if (!server && !exported) return;
-    try {
-      const started = server ?? await shipHost.serveWeb(output);
-      setServer(started);
-      await shell.openUrl(started.url);
-    } catch (error) {
-      showError(null, error);
-    }
+  // The same build as Put online's (`publish web`): its result, a try and the uploads are there.
+  const build = async () => {
+    const result = await publishWeb();
+    // The build names a missing Web Player (PXCLI1262); offer the install again.
+    if (result?.diagnostics.some((item) => item.code === "PXCLI1262")) void checkWebPlayer();
   };
 
   return (
@@ -758,7 +727,7 @@ function WebCard() {
       title={t("targets.web.title")}
       badge={<Pill tone="warning">{t("targets.web.experimental")}</Pill>}
       description={t("targets.web.description")}
-      actions={<RunButton taskKey="ship.target.web" icon={Globe} label={t("targets.web.export")} disabled={playerMissing} onRun={() => void exportWeb()} />}
+      actions={<RunButton taskKey={publishTask.web} icon={Globe} label={t("targets.web.build")} disabled={playerMissing} onRun={() => void build()} />}
     >
       {!webPlayer && playerPaused && <PausedState layout="inline" message={tp("restricted.webPlayer")} />}
       {!webPlayer && playerStatus !== null && (
@@ -805,38 +774,14 @@ function WebCard() {
         }} />
       </Field>
       <Field label={t("targets.web.reuse")} hint={t("targets.web.reuseHint")}>
-        <PathField value={webPackage} placeholder={t("targets.optional")} onChange={setWebPackage} />
+        <PathField value={webPackage} placeholder={t("targets.optional")} onChange={(value) => useWebOptions.getState().setWebPackage(value)} />
       </Field>
       <TaskStrip task={task} />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-faint-foreground">{output}</span>
-        {server || exported ? (
-          <Button size="xs" variant="secondary" disabled={task?.status === "running"} onClick={() => void preview()}>
-            <ExternalLink className="size-3" /> {server ? t("targets.web.open") : t("targets.web.preview")}
-          </Button>
-        ) : (
-          // Nothing exported yet: the button says why on hover and focus (it stays focusable, so it can).
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button size="xs" variant="secondary" aria-disabled="true" className="cursor-not-allowed opacity-50" onClick={(event) => event.preventDefault()}>
-                <ExternalLink className="size-3" /> {t("targets.web.preview")}
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-64">{t("targets.web.previewNeedsExport")}</TooltipContent>
-          </Tooltip>
-        )}
-        {server && (
-          <Button size="xs" variant="ghost" onClick={() => void shipHost.stopServe(server.id).then(() => setServer(null))}>
-            <Square className="size-3 fill-current" /> {t("targets.web.stopServer")}
-          </Button>
-        )}
+      <div className="flex justify-end">
+        <Button size="xs" variant="secondary" onClick={() => onShow("publish")}>
+          {t("targets.web.next")} <ArrowRight className="size-3" strokeWidth={1.75} />
+        </Button>
       </div>
-      {server && <p className="font-mono text-xs text-success">{server.url}</p>}
-      <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-faint-foreground">
-        <li>{t("targets.web.host1")}</li>
-        <li>{t("targets.web.host2")}</li>
-        <li>{t("targets.web.host3")}</li>
-      </ul>
     </Card>
   );
 }

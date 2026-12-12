@@ -109,7 +109,8 @@ function absorb(task: Task, stream: "stdout" | "stderr", lines: string[]): Task 
     }
     next.lines.push({stream, text, at: now, record});
     if (!record) continue;
-    if (isProgress(record)) {
+    // A warning sent among the progress records (publish web's size warnings) is a warning, not the step.
+    if (isProgress(record) && record.severity !== "warning" && record.severity !== "error") {
       next.progress = {
         phase: String(record.phase ?? ""), current: record.current as number | undefined, total: record.total as number | undefined,
         bytes: record.bytes as number | undefined, message: String(record.message ?? ""), done: record.done as boolean | undefined,

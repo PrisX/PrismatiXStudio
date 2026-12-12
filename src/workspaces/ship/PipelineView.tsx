@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {
   ArrowRight, ChevronRight, CircleX, FolderOpen, Hammer, ListChecks, Loader2, Package, Play, Rocket, Settings2, ShieldCheck,
-  Square, type LucideIcon,
+  Square, UploadCloud, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -153,6 +153,7 @@ export function PipelineView({onShow}: {onShow(view: ShipView): void}) {
             </div>
             <Button size="xs" variant="secondary" onClick={() => void shell.reveal(player ?? output)}><FolderOpen className="size-3" /> {t("pipeline.openFolder")}</Button>
             {player && <Button size="xs" variant="secondary" onClick={() => runPublishedGame(player, t("pipeline.runFailed"))}><Play className="size-3" /> {t("pipeline.runGame")}</Button>}
+            <Button size="xs" variant="secondary" onClick={() => onShow("publish")}><UploadCloud className="size-3" strokeWidth={1.75} /> {t("pipeline.putOnline")}</Button>
             <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => onShow("output")}>{t("pipeline.allOutputs")}</Button>
             {/* The licences the game ships travel with it (docs/shipping.md "Licences and media formats"). */}
             <p className="flex w-full items-center gap-1 text-sm text-muted-foreground">

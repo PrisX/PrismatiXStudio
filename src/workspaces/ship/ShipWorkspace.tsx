@@ -1,5 +1,5 @@
 import {useEffect, useState, type ReactNode} from "react";
-import {Fingerprint, FolderOutput, GitBranch, Hammer, MonitorSmartphone, PackageCheck, Rocket, ShieldCheck, type LucideIcon} from "lucide-react";
+import {Fingerprint, FolderOutput, GitBranch, Hammer, MonitorSmartphone, PackageCheck, Rocket, ShieldCheck, UploadCloud, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {ship as messages} from "@/lib/i18n/messages/ship";
@@ -20,18 +20,20 @@ import {TargetsView} from "./TargetsView";
 import {IdentitiesView} from "./IdentitiesView";
 import {UpdatesView} from "./UpdatesView";
 import {OutputView} from "./OutputView";
+import {PublishView} from "./PublishView";
+import {publishWeb} from "@/lib/ship/publish";
 import {TaskStatusIcon} from "./parts";
 
 // Ship: from a checked project to files players can run, and keeping the
 // saves of players who already have an earlier version working.
 
-export type ShipView = "release" | "targets" | "identities" | "updates" | "output";
+export type ShipView = "release" | "publish" | "targets" | "identities" | "updates" | "output";
 
 // Each project opens on its own last view; a project never seen here opens on the release flow.
 const viewKey = (root: string | null) => `prismatix.ship.view:${root ?? ""}`;
 
 export function isShipView(value: unknown): value is ShipView {
-  return value === "release" || value === "targets" || value === "identities" || value === "updates" || value === "output";
+  return value === "release" || value === "publish" || value === "targets" || value === "identities" || value === "updates" || value === "output";
 }
 
 /** The view Ship opens on for `stored` (the project's last one, if any). */
@@ -96,7 +98,7 @@ export default function ShipWorkspace() {
   useEffect(() => {
     if (reveal?.workspace !== "ship") return;
     const item = reveal.item;
-    if (item === "release" || item === "targets" || item === "identities" || item === "updates" || item === "output") setView(item);
+    if (isShipView(item)) setView(item);
   }, [reveal]);
 
   // Checked on open; a check paused because the project was not trusted runs once it is (the workspace opens afresh then).
@@ -115,6 +117,10 @@ export default function ShipWorkspace() {
     {id: "ship.pack", title: t("cmd.pack"), icon: PackageCheck, group: t("title"), run: () => void runStage("pack")},
     {id: "ship.verify", title: t("cmd.verify"), icon: ShieldCheck, group: t("title"), run: () => void runStage("verify")},
     {id: "ship.check", title: t("cmd.check"), icon: ShieldCheck, group: t("title"), run: () => void runStage("check")},
+    {id: "ship.publishWeb", title: t("cmd.publishWeb"), icon: UploadCloud, group: t("title"), run: () => {
+      setView("publish");
+      void publishWeb();
+    }},
     {id: "ship.ids", title: t("cmd.ids"), icon: Fingerprint, group: t("title"), run: () => {
       setView("identities");
       void useIds.getState().check();
@@ -124,6 +130,7 @@ export default function ShipWorkspace() {
 
   const items: {id: ShipView; icon: LucideIcon; label: string; hint: string; badge?: ReactNode}[] = [
     {id: "release", icon: Rocket, label: t("nav.release"), hint: t("nav.release.hint"), badge: releaseTask ? <TaskStatusIcon status={releaseTask.status} /> : undefined},
+    {id: "publish", icon: UploadCloud, label: t("nav.publish"), hint: t("nav.publish.hint")},
     {id: "targets", icon: MonitorSmartphone, label: t("nav.targets"), hint: t("nav.targets.hint")},
     {id: "identities", icon: Fingerprint, label: t("nav.identities"), hint: t("nav.identities.hint"),
       badge: idsStatus === "changed" || idsStatus === "missing" ? <Pill tone="warning">!</Pill> : idsStatus === "problem" ? <Pill tone="danger">!</Pill> : undefined},
@@ -192,7 +199,8 @@ export default function ShipWorkspace() {
       </Panel>
       )}
       {view === "release" && <PipelineView onShow={setView} />}
-      {view === "targets" && <TargetsView />}
+      {view === "publish" && <PublishView onShow={setView} />}
+      {view === "targets" && <TargetsView onShow={setView} />}
       {view === "identities" && <IdentitiesView />}
       {view === "updates" && <UpdatesView />}
       {view === "output" && <OutputView />}

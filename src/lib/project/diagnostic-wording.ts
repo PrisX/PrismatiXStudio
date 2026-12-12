@@ -732,6 +732,25 @@ rule(["PXCLI1204"], (record, message) => {
   return {message: ["ship.runtimeOtherBuild"], hint: ["ship.runtimeOtherBuildHint"], hideDetails: false};
 });
 
+// The web version (engine a1f30238: publish web). Its size and itch.io's limits come in
+// the result and as progress records, with or without the "Warning: " those add.
+const mb = (text: string) => text.replace(/ MiB$/u, " MB");
+const always = (key: Key): readonly HintShape[] => [[/./u, () => [key]]];
+rule(["PXCLI1824"],
+  shape(/^(?:Warning: )?Fonts are (\S+ MiB), (\d+%) of the game/u, (m) => ["publish.fonts", {size: mb(m[1]!), share: m[2]!}], always("publish.fontsHint"), () => ["publish.fontsHint"]),
+  shape(/^(?:Warning: )?Movies are (\S+ MiB) of the web build/u, (m) => ["publish.movies", {size: mb(m[1]!)}], always("publish.moviesHint"), () => ["publish.moviesHint"]));
+rule(["PXCLI1825"],
+  shape(/^(?:Warning: )?index\.html is not at the root of the web build$/u, () => ["publish.itchIndex"], always("publish.itchIndexHint"), () => ["publish.itchIndexHint"]),
+  shape(/^(?:Warning: )?The web build has (\d+) files; itch\.io takes at most (\d+)/u, (m) => ["publish.itchFiles", {count: m[1]!, max: m[2]!}], always("publish.itchElsewhereHint"), () => ["publish.itchElsewhereHint"]),
+  shape(/^(?:Warning: )?The web build is (\S+ MiB); itch\.io takes at most (\S+ MiB)/u, (m) => ["publish.itchBytes", {size: mb(m[1]!), max: mb(m[2]!)}], always("publish.itchBytesHint"), () => ["publish.itchBytesHint"]),
+  shape(/^(?:Warning: )?(.+) is (\S+ MiB); itch\.io takes no single file over (\S+ MiB)$/u, (m) => ["publish.itchFile", {file: m[1]!, size: mb(m[2]!), max: mb(m[3]!)}], always("publish.itchFileHint"), () => ["publish.itchFileHint"]));
+rule(["PXCLI1826"], shape(/^(?:Warning: )?The Web Player's notices have no copy of the engine's licence/u, () => ["publish.noEngineLicence"], always("publish.officialPlayerHint"), () => ["publish.officialPlayerHint"]));
+rule(["PXCLI1827"], shape(/^The web version lacks licences or notices it must carry: (.+)$/u, (m) => ["publish.noticesMissing", {files: listOf(m[1]!)}], always("publish.noticesMissingHint"), () => ["publish.noticesMissingHint"]));
+rule(["PXCLI1828"],
+  shape(/^The web version could not be served on port (\d+)$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
+  shape(/^--port (\S+) is not a port$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]));
+// The progress of a publish web (1820-1823) is drawn by Ship → 上線 in its own words.
+
 rule(["PXCLI0002"], (record, message) => {
   if (message !== "Project tool preparation failed") return null;
   const hint = typeof record.hint === "string" ? record.hint.trim().replace(/^Error: /u, "") : "";
