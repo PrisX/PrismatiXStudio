@@ -95,6 +95,13 @@ To work on the UI in a browser instead, run `pnpm bridge` (the Node bridge on
 (http://localhost:1420). `http://localhost:1420/?project=<folder>&ws=story`
 opens a project directly.
 
+Play, Check and the engine view use the project's engine. To try them with a
+Player built elsewhere (another checkout's build, a release), give the bridge
+the programs the CLI should run: `PRISMATIX_PLAYER`, `PRISMATIX_PREVIEW_HOST`
+and `PRISMATIX_PACKAGER` (with the build's `share/PrismatiX/` notices in the
+folder next to the Player's, as a build tree has them), and
+`PRISMATIX_PREVIEW_DIR` for the WASM Preview the engine view draws with.
+
 `pnpm tauri dev` and `pnpm tauri build` download the Node.js the app ships with
 (`scripts/fetch-node.mjs`, checked against pinned SHA-256 sums) into
 `src-tauri/node-runtime/`. The Studio's engine view, which draws what the real
