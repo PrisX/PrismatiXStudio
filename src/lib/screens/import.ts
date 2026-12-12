@@ -334,7 +334,7 @@ function importNode(tree: CanonicalTree, ctx: Context, containerOwned: boolean, 
       liftTextEffects(rp, props);
       break;
     case "RichTextLabel":
-      lift(rp, props, {...textLifts, vertical: isBoolean("vertical"), verticalRows: isNumber("verticalRows")});
+      lift(rp, props, {...textLifts, vertical: isBoolean("vertical"), verticalRows: isNumber("verticalRows"), lineHeight: isNumber("lineHeight")});
       liftTextEffects(rp, props);
       break;
     case "Button":

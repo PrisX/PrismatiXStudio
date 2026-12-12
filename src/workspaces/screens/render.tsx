@@ -1,5 +1,6 @@
 import {memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject} from "react";
 import {Clapperboard, ImageIcon, ToggleLeft} from "lucide-react";
+import {slotLine} from "@/lib/screens/slot-card";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileVersion} from "@/lib/project/file-versions";
 import {useProject} from "@/lib/project/store";
@@ -249,7 +250,8 @@ function boxStyle(box: Box, context: RenderContext, state: "normal" | ControlSta
   const look = stateLook(style, state);
   const background = cssColor(look.fill);
   const gradient = look.gradient ? cssColor(look.gradient) : undefined;
-  if (background && gradient) css.background = `linear-gradient(${style.gradientDirection === "horizontal" ? "to right" : "to bottom"}, ${background}, ${gradient})`;
+  // A gradient without a fill starts from clear, as the Player's (the stock HUD's WindowFade fades in from the picture).
+  if (gradient) css.background = `linear-gradient(${style.gradientDirection === "horizontal" ? "to right" : "to bottom"}, ${background ?? "transparent"}, ${gradient})`;
   else if (background) css.background = background;
   if (typeof style.cornerRadius === "number") css.borderRadius = style.cornerRadius;
   const borderColor = cssColor(look.border);
@@ -268,7 +270,7 @@ function boxStyle(box: Box, context: RenderContext, state: "normal" | ControlSta
 /** Whether a layer's look draws a gradient (boxStyle), which a colour rectangle shows instead of its flat colour. */
 function gradientFill(props: Record<string, JsonValue | undefined>): boolean {
   const style = record(props.style);
-  return !!style && cssColor(style.backgroundColor) !== undefined && cssColor(style.gradientColor) !== undefined;
+  return !!style && cssColor(style.gradientColor) !== undefined;
 }
 
 function alignment(value: JsonValue | undefined, fallback: "start" | "center" | "end"): "start" | "center" | "end" {
@@ -294,7 +296,10 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
   const vertical = alignment(props.verticalAlignment, center ? "center" : "start");
   const vertical90 = props.vertical === true;
   const text = box.text === undefined ? "" : props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
-  const lift = useOpticalLift(span, text, fontSize, "1.35", vertical === "center" && !vertical90 && text !== "");
+  // A RichTextLabel's lineHeight is line to line as a multiple of the font size, as the Player spaces it.
+  const ownLineHeight = box.node.type === "RichTextLabel" ? num(props.lineHeight, 0) : 0;
+  const lineHeight = ownLineHeight > 0 ? ownLineHeight : 1.35;
+  const lift = useOpticalLift(span, text, fontSize, String(lineHeight), vertical === "center" && !vertical90 && text !== "");
   const slant = fauxItalicDegrees(props.italic);
   const baseline = useBaseline(span, fontSize, slant !== 0 && text !== "");
   if (box.text === undefined || box.text === "") return null;
@@ -343,7 +348,7 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
         style={{
           display: "grid",
           position: lift ? "relative" : undefined, top: lift || undefined,
-          fontSize, lineHeight: 1.35, fontFamily: family ?? context.themeFont ?? undefined,
+          fontSize, lineHeight, fontFamily: family ?? context.themeFont ?? undefined,
           letterSpacing: typeof props.letterSpacing === "number" ? props.letterSpacing : undefined,
           whiteSpace: props.wrap === true ? "pre-wrap" : "pre",
           overflowWrap: props.wrap === true ? "anywhere" : undefined,
@@ -630,20 +635,71 @@ function Cells({box, context}: {box: Box; context: RenderContext}) {
         if (cell.kind === "gallery") {
           return <div key={index} data-cell={index} className="absolute flex items-end overflow-hidden rounded-[0.3em] p-[0.4em]" style={{...style, background: item.locked ? "#FFFFFF0A" : "#FFFFFF1A", color: "#FFFFFFB3", fontSize: fontSize * 0.8}}>{item.locked ? "🔒" : String(item.title ?? "")}</div>;
         }
-        // A save's picture (item.image), at 16:9 on the slot's left, as the stock save screen lays it out.
-        const picture = item.occupied && typeof item.image === "string" && item.image ? assetUrl(context, item.image) : undefined;
-        return (
-          <div key={index} data-cell={index} className="absolute flex items-center gap-[0.6em] overflow-hidden rounded-[0.3em] px-[0.6em]" style={{...style, background: "#FFFFFF12", boxShadow: "inset 0 0 0 1px #FFFFFF1F", color: "#FFFFFFD9", fontSize: fontSize * 0.75}}>
-            {picture && <img src={picture} alt="" draggable={false} className="h-[78%] shrink-0 rounded-[0.2em] object-cover" style={{aspectRatio: "16 / 9"}} />}
-            <div className="flex min-w-0 flex-col justify-center gap-[0.2em]">
-            <span style={{color: "#FFFFFF80"}}>No.{String(item.number ?? index + 1)}</span>
-            <span className="truncate" style={{fontSize: fontSize * 0.9}}>{item.occupied ? String(item.title ?? "") : "—"}</span>
-            {Boolean(item.occupied) && <span style={{color: "#FFFFFF8C"}}>{String(item.subtitle ?? "")}</span>}
-            </div>
-          </div>
-        );
+        return <SlotCard key={index} index={index} item={item} style={style} context={context} />;
       })}
     </>
+  );
+}
+
+/**
+ * A save slot of the stock Save and Load screens, as the Player's SlotCard
+ * draws it (engine bd2abc4d, GalgameUIScreens.cpp): the picture at 16:9 on the
+ * left (an outlined frame when empty, the number on a dark plate for a save
+ * without one); its number or QUICK / AUTO tag with the date on the first
+ * row; the chapter; the line that was on screen. Sizes are the Player's for a
+ * 376 x 100 slot of the 1280 x 720 design, scaled.
+ */
+function SlotCard({index, item, style, context}: {index: number; item: Record<string, JsonValue>; style: CSSProperties; context: RenderContext}) {
+  const width = Number(style.width);
+  const height = Number(style.height);
+  const s = Math.max(0.5, Math.min(width / 376, height / 100));
+  const u = (value: number) => value * s;
+  const words = context.mock?.values ?? {};
+  const word = (key: string, fallback: string) => (typeof words[`stockText.${key}`] === "string" && words[`stockText.${key}`] ? String(words[`stockText.${key}`]) : fallback);
+  const text = (value: JsonValue | undefined) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
+  // A host that gives only a title and a subtitle: shown as chapter and date.
+  let chapter = text(item.chapter);
+  let date = text(item.date);
+  if (text(item.title) && !chapter && !text(item.line) && !date) {
+    chapter = text(item.title);
+    date = text(item.subtitle).trimStart();
+  }
+  const occupied = item.occupied !== false && (!!chapter || !!text(item.line) || !!date || !!text(item.image));
+  const enabled = item.enabled !== false;
+  const opacity = enabled ? 1 : 0.42;
+  const pad = u(8);
+  let thumbH = height - pad * 2;
+  let thumbW = thumbH * 16 / 9;
+  if (thumbW > width * 0.42) {
+    thumbW = width * 0.42;
+    thumbH = thumbW * 9 / 16;
+  }
+  const slot = Number.parseInt(text(item.argument), 10);
+  const number = Number.isFinite(slot) && slot >= 0 ? String(slot + 1).padStart(2, "0") : "";
+  const tag = item.group === "auto" ? word("save.auto", "AUTO") : item.group === "quick" ? word("save.quick", "QUICK") : "";
+  const picture = occupied && text(item.image) ? assetUrl(context, text(item.image)) : undefined;
+  const said = occupied ? slotLine(item) : "";
+  const alpha = (value: number) => `rgba(255,255,255,${(value / 255) * opacity})`;
+  const left = pad + thumbW + u(14);
+  return (
+    <div data-cell={index} className="absolute overflow-hidden" style={{...style, borderRadius: u(4), background: enabled ? "#FFFFFF0C" : "#FFFFFF08", boxShadow: `inset 0 0 0 1px ${alpha(30)}`, fontSize: undefined}}>
+      <div className="absolute flex items-center justify-center overflow-hidden" style={{left: pad, top: (height - thumbH) / 2, width: thumbW, height: thumbH, borderRadius: u(2),
+        ...(occupied ? picture ? {background: "#000"} : {background: `linear-gradient(to bottom, rgba(44,46,58,${opacity}), rgba(22,23,30,${opacity}))`} : {background: alpha(8), boxShadow: `inset 0 0 0 1px ${alpha(34)}`})}}>
+        {!occupied && <span style={{fontSize: Math.max(10, u(12)), fontWeight: 700, color: alpha(110)}}>{word("save.empty", "—")}</span>}
+        {occupied && picture && <img src={picture} alt="" draggable={false} className="size-full object-cover" style={{opacity: (215 / 255) * opacity}} />}
+        {occupied && !picture && <span style={{fontSize: Math.max(10, u(26)), fontWeight: 700, color: alpha(56)}}>{number || "—"}</span>}
+      </div>
+      <div className="absolute flex flex-col" style={{left, top: u(9), right: u(12), bottom: u(7)}}>
+        <div className="flex items-center gap-[0.5em] whitespace-nowrap" style={{fontSize: Math.max(10, u(13)), lineHeight: 1.3, marginBottom: u(4)}}>
+          {tag ? (
+            <span className="rounded-full" style={{background: alpha(225), color: `rgba(14,14,18,${opacity})`, fontWeight: 700, fontSize: Math.max(10, u(11.5)), padding: `0 ${u(6)}px`}}>{tag}</span>
+          ) : number ? <span style={{fontWeight: 700, color: alpha(150)}}>No.{number}</span> : null}
+          {occupied && date && <span className="ml-auto truncate" style={{color: alpha(150)}}>{date}</span>}
+        </div>
+        {occupied && chapter && <span className="truncate" style={{fontSize: Math.max(10, u(16)), fontWeight: 700, lineHeight: 1.3, color: `rgba(255,255,255,${0.92 * opacity})`, marginBottom: u(3)}}>{chapter}</span>}
+        {said && <span className="line-clamp-2 min-h-0" style={{fontSize: Math.max(10, u(14)), lineHeight: 1.3, color: alpha(178)}}>{said}</span>}
+      </div>
+    </div>
   );
 }
 

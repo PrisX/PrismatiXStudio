@@ -20,8 +20,8 @@ import {word} from "./words.ts";
 export const routeConfirmations: Record<string, Record<string, JsonValue>> = {
   title: {exit: {}},
   hud: {returnToTitle: {}, quickLoad: {}},
-  save: {overwrite: {}, deleteSave: {}},
-  load: {load: {}, deleteSave: {}},
+  // Saving over and deleting ask in the save screens' own SlotConfirm (lib/library/menus.ts).
+  load: {load: {}},
   settings: {resetSettings: {}},
 };
 

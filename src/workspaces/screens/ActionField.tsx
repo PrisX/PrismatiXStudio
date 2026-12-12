@@ -694,6 +694,15 @@ function PlayerArgumentEditor({id, type, name, value, onCommit, routes, options,
   if (id === "screen.open") {
     return <div>{label}<Picker value={typeof value === "string" ? value : undefined} options={routes.map((route) => ({value: route, label: route}))} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.route")} /></div>;
   }
+  if (id === "saveLoad.page") {
+    // A page number, or the next / previous page (the engine wraps around).
+    const pages = [
+      {value: "previous", label: t("action.page.previous")}, {value: "next", label: t("action.page.next")},
+      ...Array.from({length: 9}, (_, index) => ({value: String(index + 1), label: String(index + 1)})),
+    ];
+    const current = typeof value === "number" ? String(value) : typeof value === "string" ? value : undefined;
+    return <div>{label}<Picker value={current} options={pages} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.page")} /></div>;
+  }
   if (id === "option.set") {
     const [key, number] = typeof value === "string" ? value.split("=") : ["", ""];
     return (

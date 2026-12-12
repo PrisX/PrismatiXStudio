@@ -29,7 +29,8 @@ test("each locale reads as the Player reads it; the script wins over the region"
 });
 
 test("the table is the engine's", {skip: !header && "no engine checkout"}, () => {
+  // An entry may wrap onto the next line (the longer save questions do).
   const source = readFileSync(header!, "utf8");
-  const engine = [...source.matchAll(/\{"([^"]+)", \{"([^"]*)", "([^"]*)", "([^"]*)", "([^"]*)"\}\}/gu)].map((match) => [match[1], [match[2], match[3], match[4], match[5]]]);
+  const engine = [...source.matchAll(/\{"([^"]+)",\s*\{"([^"]*)",\s*"([^"]*)",\s*"([^"]*)",\s*"([^"]*)"\}\}/gu)].map((match) => [match[1], [match[2], match[3], match[4], match[5]]]);
   assert.deepEqual(stockTexts, engine);
 });

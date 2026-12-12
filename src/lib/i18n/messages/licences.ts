@@ -1,7 +1,8 @@
 import {defineMessages} from "@/lib/i18n";
 
 // Ship → 授權 (workspaces/ship/LicencesView.tsx): "Can I sell my game?" first,
-// then what this project ships with licence terms (lib/ship/licence-inventory.ts).
+// then what this project ships with licence terms (the engine's `prismatix licenses`,
+// lib/ship/licence-inventory.ts).
 // The facts follow LICENSE, LICENSE-CONTENT, TRADEMARKS.md and
 // THIRD_PARTY_NOTICES.md (tests/ship/licence-inventory.test.ts holds them to it).
 
@@ -28,6 +29,8 @@ export const licences = defineMessages({
     "status.clear": "這個專案沒有要處理的授權事項",
     "status.attention": "賣之前有 {count} 件事要處理",
     "status.failed": "檢查失敗：{message}",
+    "status.unsupported": "這個專案的引擎還不能檢查授權，更新引擎後再試",
+    "status.paused": "信任這個專案後才會檢查授權",
 
     "ships.title": "這個遊戲帶著什麼",
     "ships.hint": "有授權條件的東西，以及玩家能不能在遊戲的「授權資訊」畫面看到。",
@@ -58,10 +61,7 @@ export const licences = defineMessages({
     "item.extension.native": "原生",
     "item.extension.script": "腳本",
     "item.extension.own": "沒有授權檔：當作你自己寫的程式。",
-    "item.extension.shipped": "授權檔會跟著程式庫一起附上。",
-    "item.extension.unlisted": "{files} 不在授權資訊上：腳本擴充功能的授權不會自動附上。",
-    "item.extension.list": "列入授權資訊",
-    "item.extension.listed": "已列入授權資訊：{files}",
+    "item.extension.shipped": "它旁邊的授權檔會自動放進授權資訊。",
     "item.licence": "授權檔",
     "item.licence.about": "會放進 Notices/licenses/project/。",
 
@@ -93,6 +93,8 @@ export const licences = defineMessages({
     "status.clear": "Nothing in this project needs settling",
     "status.attention": "{count, one {# thing} other {# things}} to settle before you sell",
     "status.failed": "The check failed: {message}",
+    "status.unsupported": "This project's engine cannot check licences yet; update the engine",
+    "status.paused": "Licences are checked once you trust this project",
 
     "ships.title": "What this game ships",
     "ships.hint": "Things with licence terms, and whether players can read them on the game's Licenses screen.",
@@ -123,10 +125,7 @@ export const licences = defineMessages({
     "item.extension.native": "Native",
     "item.extension.script": "Script",
     "item.extension.own": "No licence file: treated as your own code.",
-    "item.extension.shipped": "Its licence ships with its libraries.",
-    "item.extension.unlisted": "{files} is not on the Licenses screen: a script extension's licence is not added by itself.",
-    "item.extension.list": "Add to Licenses screen",
-    "item.extension.listed": "Added to the Licenses screen: {files}",
+    "item.extension.shipped": "The licence file beside it goes on the Licenses screen by itself.",
     "item.licence": "Licence file",
     "item.licence.about": "Goes into Notices/licenses/project/.",
 
@@ -158,6 +157,8 @@ export const licences = defineMessages({
     "status.clear": "このプロジェクトに対応が必要なライセンス事項はありません",
     "status.attention": "販売前に対応が必要な項目：{count} 件",
     "status.failed": "チェックに失敗しました：{message}",
+    "status.unsupported": "このプロジェクトのエンジンはライセンスをチェックできません。エンジンを更新してください",
+    "status.paused": "プロジェクトを信頼するとライセンスをチェックします",
 
     "ships.title": "このゲームに含まれるもの",
     "ships.hint": "ライセンス条件があるもの、そしてゲームの「ライセンス表記」画面でプレイヤーが読めるかどうか。",
@@ -188,10 +189,7 @@ export const licences = defineMessages({
     "item.extension.native": "ネイティブ",
     "item.extension.script": "スクリプト",
     "item.extension.own": "ライセンスファイルなし：自作のコードとして扱います。",
-    "item.extension.shipped": "ライセンスはライブラリと一緒に同梱されます。",
-    "item.extension.unlisted": "{files} はライセンス表記にありません：スクリプト拡張機能のライセンスは自動では入りません。",
-    "item.extension.list": "ライセンス表記に追加",
-    "item.extension.listed": "ライセンス表記に追加しました：{files}",
+    "item.extension.shipped": "隣のライセンスファイルは自動でライセンス表記に入ります。",
     "item.licence": "ライセンスファイル",
     "item.licence.about": "Notices/licenses/project/ に入ります。",
 
@@ -223,6 +221,8 @@ export const licences = defineMessages({
     "status.clear": "这个项目没有要处理的许可事项",
     "status.attention": "卖之前有 {count} 件事要处理",
     "status.failed": "检查失败：{message}",
+    "status.unsupported": "这个项目的引擎还不能检查许可，更新引擎后再试",
+    "status.paused": "信任这个项目后才会检查许可",
 
     "ships.title": "这个游戏带着什么",
     "ships.hint": "有许可条件的东西，以及玩家能不能在游戏的“许可信息”画面看到。",
@@ -253,10 +253,7 @@ export const licences = defineMessages({
     "item.extension.native": "原生",
     "item.extension.script": "脚本",
     "item.extension.own": "没有许可证文件：当作你自己写的程序。",
-    "item.extension.shipped": "许可证文件会随程序库一起附上。",
-    "item.extension.unlisted": "{files} 不在许可信息里上：脚本扩展的许可证不会自动附上。",
-    "item.extension.list": "列入许可信息",
-    "item.extension.listed": "已列入许可信息：{files}",
+    "item.extension.shipped": "它旁边的许可证文件会自动放进许可信息。",
     "item.licence": "许可证文件",
     "item.licence.about": "会放进 Notices/licenses/project/。",
 

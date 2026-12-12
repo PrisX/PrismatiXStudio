@@ -11,6 +11,13 @@ export type PreviewKey = keyof typeof preview.zh;
 export type PreviewT = (key: PreviewKey, values?: Record<string, string | number>) => string;
 
 /** Why the engine view is not shown: what to update when it is the version; one plain line otherwise (details in a development build). */
+/** An engine failure in one line: its message and what it is about (a binding's data path, a sample field), when it says. */
+export function failureLine(diagnostic: PreviewDiagnostic | undefined, fallback: string): string {
+  if (!diagnostic) return fallback;
+  const about = diagnostic.source?.property || diagnostic.details;
+  return about && !diagnostic.message.includes(about) ? `${diagnostic.message} (${about})` : diagnostic.message;
+}
+
 export function unavailableLine(t: PreviewT, problem: VersionProblem, development = import.meta.env?.DEV === true): string {
   const message = problemMessage(problem);
   // The hint on a line of its own (each language ends its own sentences).

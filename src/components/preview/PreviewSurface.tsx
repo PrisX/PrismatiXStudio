@@ -9,7 +9,7 @@ import {useProject} from "@/lib/project/store";
 import {EngineView, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
 import type {PreviewEvent} from "@/lib/preview/protocol";
 import type {VersionNotice} from "@/lib/preview/version";
-import {noticeLine, unavailableLine} from "@/lib/preview/wording";
+import {failureLine, noticeLine, unavailableLine} from "@/lib/preview/wording";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 
 // The engine's own picture of the game (the WASM Preview, src/lib/preview),
@@ -176,7 +176,7 @@ function StatusBadge({status, drawn, busy, buildProblems, notice, side = "left"}
     tone = "warning";
   } else if (status.kind === "error") {
     label = drawn ? t("engine") : t("sketch");
-    detail = status.message === "build" ? t("error.build") : `${t("error.title")}: ${status.diagnostics[0]?.message ?? status.message}`;
+    detail = status.message === "build" ? t("error.build") : `${t("error.title")}: ${failureLine(status.diagnostics[0], status.message)}`;
     tone = "warning";
   } else if (status.kind === "loading" && !drawn) {
     label = t("sketch");

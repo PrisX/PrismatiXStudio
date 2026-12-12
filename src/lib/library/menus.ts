@@ -18,6 +18,14 @@ export const slotsPerPage = 6;
 
 // Save and load ----------------------------------------------------------------------
 
+/**
+ * One save slot, as commercial visual novels lay them out: the save's
+ * picture on the left; its number and when it was made on the first row; the
+ * chapter; who spoke and the line on screen. An empty slot says so where the
+ * chapter goes. Bound to `saveLoad.slots` (engine bd2abc4d): `title` is the
+ * chapter (the time for a story without chapters), `subtitle` the time,
+ * `speaker` and `line` the line on screen.
+ */
 function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, cellH: number): StudioNode {
   const thumbH = cellH - px(ctx, 48);
   const thumbW = Math.round(thumbH * 16 / 9);
@@ -25,17 +33,20 @@ function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, 
   const textX = thumb.x + thumbW + px(ctx, 30);
   const textW = cellW - textX - px(ctx, 36);
   const ignore = {mouseFilter: "Ignore"};
+  const rowH = px(ctx, 40);
+  const top = px(ctx, 20);
+  // The slot's number, in the style's manner. (A tag for the quick save needs a true-or-false item field
+  // from the Player: a condition over item.group, which is text, stops it, PXUISTUDIO2146.)
   const number: StudioNode[] = style.id === "pastel" ? [
-    group("NumberBubble", {x: textX, y: px(ctx, 26), w: px(ctx, 52), h: px(ctx, 40)}, {backgroundColor: "#F38FAAFF", cornerRadius: px(ctx, 20)}, [
-      text(ctx, "SlotNumber", {x: 0, y: 0, w: px(ctx, 52), h: px(ctx, 40)}, "", {size: 22, color: "#FFFFFFFF", align: "Center", valign: "Center", bind: {text: "item.number"}}),
+    group("NumberBubble", {x: textX, y: top, w: px(ctx, 52), h: rowH}, {backgroundColor: "#F38FAAFF", cornerRadius: px(ctx, 20)}, [
+      text(ctx, "SlotNumber", {x: 0, y: 0, w: px(ctx, 52), h: rowH}, "", {size: 22, color: "#FFFFFFFF", align: "Center", valign: "Center", bind: {text: "item.number"}}),
     ], ignore),
   ] : [
-    text(ctx, "SlotNumber", {x: textX, y: px(ctx, 22), w: px(ctx, 120), h: px(ctx, 46)}, "", {
-      size: style.id === "washi" ? 38 : 30, color: style.accent, valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 6 : 2,
+    text(ctx, "SlotNumber", {x: textX, y: top, w: px(ctx, 120), h: rowH}, "", {
+      size: style.id === "washi" ? 34 : 28, color: style.accent, valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 6 : 2,
       bind: {text: "item.number"}, extra: ignore,
     }),
   ];
-  const titleX = textX + px(ctx, style.id === "pastel" ? 68 : style.id === "washi" ? 62 : 78);
   return node("Group", {name: "Cell", size: [cellW, cellH]}, [
     skinButton(ctx, style, "SlotButton", {x: 0, y: 0, w: cellW, h: cellH}, "", act(mode === "save" ? "save.slot" : "load.slot", {slot: "$key"}),
       {skin: style.art.slot, size: 20, color: style.ink}, {position: undefined, size: undefined, fill: true, enabledWhen: "item.enabled"}),
@@ -43,18 +54,24 @@ function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, 
     node("Image", {name: "Thumbnail", ...at(thumb), scaleMode: "Fill", bind: {path: "item.image"}, visibleWhen: "item.occupied", mouseFilter: "Ignore"}),
     picture(ctx, style, "ThumbFrame", style.art.frame, {x: thumb.x - px(ctx, 5), y: thumb.y - px(ctx, 5), w: thumbW + px(ctx, 10), h: thumbH + px(ctx, 10)}),
     ...number,
-    text(ctx, "SlotTitle", {x: titleX, y: px(ctx, 22), w: cellW - titleX - px(ctx, 36), h: px(ctx, 46)}, "", {
-      size: 28, color: style.ink, valign: "Center", font: style.font, bind: {text: "item.title"}, visibleWhen: "item.occupied", extra: ignore,
+    text(ctx, "SlotDate", {x: textX + px(ctx, 140), y: top, w: textW - px(ctx, 140), h: rowH}, "", {
+      size: 20, color: style.muted, align: "Right", valign: "Center", font: style.font, spacing: 1, bind: {text: "item.subtitle"}, visibleWhen: "item.occupied", extra: ignore,
     }),
-    text(ctx, "SlotNote", {x: textX, y: px(ctx, 78), w: textW, h: px(ctx, 36)}, "", {
-      size: 22, color: style.muted, valign: "Center", font: style.font, bind: {text: "item.comment"}, visibleWhen: "item.occupied", extra: ignore,
-    }),
-    text(ctx, "SlotDate", {x: textX, y: cellH - px(ctx, 66), w: textW, h: px(ctx, 36)}, "", {
-      size: 22, color: style.muted, valign: "Center", font: style.font, spacing: 1, bind: {text: "item.subtitle"}, visibleWhen: "item.occupied", extra: ignore,
-    }),
-    text(ctx, "SlotEmpty", {x: titleX, y: px(ctx, 22), w: cellW - titleX - px(ctx, 36), h: px(ctx, 46)}, word(ctx, "empty"), {
-      size: 26, color: style.muted, valign: "Center", font: style.font, spacing: 4, visibleWhen: "!item.occupied", extra: ignore,
-    }),
+    // The words below the first row stay inside the slot, however long the chapter or the line.
+    group("SlotWords", {x: textX, y: top + rowH + px(ctx, 6), w: textW, h: cellH - top - rowH - px(ctx, 26)}, undefined, [
+      text(ctx, "SlotTitle", {x: 0, y: 0, w: textW, h: px(ctx, 44)}, "", {
+        size: 28, color: style.ink, valign: "Center", font: style.font, bind: {text: "item.title"}, visibleWhen: "item.occupied", extra: ignore,
+      }),
+      text(ctx, "SlotSpeaker", {x: 0, y: px(ctx, 50), w: textW, h: px(ctx, 28)}, "", {
+        size: 19, color: style.accent, valign: "Center", font: style.font, spacing: 1, bind: {text: "item.speaker"}, visibleWhen: "item.occupied", extra: ignore,
+      }),
+      text(ctx, "SlotLine", {x: 0, y: px(ctx, 78), w: textW, h: px(ctx, 32)}, "", {
+        size: 21, color: style.muted, valign: "Center", font: style.font, bind: {text: "item.line"}, visibleWhen: "item.occupied", extra: ignore,
+      }),
+      text(ctx, "SlotEmpty", {x: 0, y: 0, w: textW, h: px(ctx, 44)}, word(ctx, "empty"), {
+        size: 26, color: style.muted, valign: "Center", font: style.font, spacing: 4, visibleWhen: "!item.occupied", extra: ignore,
+      }),
+    ], {...ignore, clipContent: true}),
   ]);
 }
 
@@ -86,7 +103,7 @@ function pageTabs(ctx: Ctx, style: Style, area: {x: number; y: number}, vertical
   return node("Group", {name: "PageTabs", position: [Math.round(area.x), Math.round(area.y)], size, mouseFilter: "Ignore"}, tabs);
 }
 
-/** Save or load: six slot cards a page with thumbnail, chapter and date, page tabs, back and title. */
+/** Save or load: six slot cards a page (picture, number, time, chapter, line), page tabs, delete mode and a question before deleting or saving over, back and title. */
 export function saveLoad(ctx: Ctx, styleId: StyleId, mode: "save" | "load"): StudioDocument {
   const style = styles[styleId];
   const cellW = px(ctx, 820);
@@ -102,6 +119,8 @@ export function saveLoad(ctx: Ctx, styleId: StyleId, mode: "save" | "load"): Stu
     ? pageTabs(ctx, style, {x: gridX + gridW + px(ctx, 30), y: gridY}, true)
     : pageTabs(ctx, style, {x: Math.round(ctx.w / 2 - (savePages * px(ctx, 60) + (savePages - 1) * px(ctx, 22)) / 2), y: gridY + gridH + px(ctx, 30)}, false);
   const titleW = px(ctx, 220);
+  const buttonH = px(ctx, style.art.button.normal.h);
+  const barY = ctx.h - px(ctx, 60) - buttonH;
   return screenDocument(mode === "save" ? "Save" : "Load", ctx, mode === "save" ? "SaveRoot" : "LoadRoot", [
     ...menuBackdrop(ctx, style),
     ...screenHeading(ctx, style, heading),
@@ -111,11 +130,66 @@ export function saveLoad(ctx: Ctx, styleId: StyleId, mode: "save" | "load"): Stu
       itemShowTransition: show(ctx, 0.45, {y: 16, ease: "cubic"}), stagger: 0.04,
     }, [slotCell(ctx, style, mode, cellW, cellH)]),
     tabs,
-    skinButton(ctx, style, "ToTitle", {x: ctx.w - px(ctx, 110) - titleW * 2 - px(ctx, 24), y: ctx.h - px(ctx, 60) - px(ctx, style.art.button.normal.h), w: titleW,
-      h: px(ctx, style.art.button.normal.h)}, word(ctx, "title"), act("title.open"), buttonLook(style, false, 26)),
+    ...deleteControls(ctx, style, {x: gridX, y: barY, h: buttonH}),
+    skinButton(ctx, style, "ToTitle", {x: ctx.w - px(ctx, 110) - titleW * 2 - px(ctx, 24), y: barY, w: titleW, h: buttonH},
+      word(ctx, "title"), act("title.open"), buttonLook(style, false, 26)),
     backButton(ctx, style),
-    confirmDialog(ctx, style),
+    slotConfirm(ctx, style),
+    // Loading asks through the Player's confirmations (player.confirmations.load); saving over and deleting ask in SlotConfirm.
+    ...(mode === "load" ? [confirmDialog(ctx, style)] : []),
   ]);
+}
+
+/**
+ * Delete at the bottom left: it turns on delete mode (`saveLoad.deleteMode`),
+ * where the next save picked is deleted after SlotConfirm asks. While it is on
+ * the button wears the style's primary look and a hint says what to do.
+ */
+function deleteControls(ctx: Ctx, style: Style, bar: {x: number; y: number; h: number}): StudioNode[] {
+  const w = px(ctx, 180);
+  const rect = {x: bar.x, y: bar.y, w, h: bar.h};
+  const label = word(ctx, "deleteSave");
+  return [
+    skinButton(ctx, style, "DeleteMode", rect, label, act("saveLoad.deleteMode"), buttonLook(style, false, 26),
+      {visibleWhen: "!saveLoad.deleteMode", accessibilityLabel: label}),
+    skinButton(ctx, style, "DeleteModeOn", rect, label, act("saveLoad.deleteMode"), buttonLook(style, true, 26),
+      {visibleWhen: "saveLoad.deleteMode", accessibilityLabel: label}),
+    text(ctx, "DeleteHint", {x: bar.x + w + px(ctx, 28), y: bar.y, w: px(ctx, 760), h: bar.h}, word(ctx, "deleteHint"), {
+      size: 24, color: style.accent, valign: "Center", font: style.font, spacing: 1, visibleWhen: "saveLoad.deleteMode",
+      extra: {accessibilityRole: "status", mouseFilter: "Ignore"},
+    }),
+  ];
+}
+
+/**
+ * The question before a save is written over or deleted (the Player's
+ * SlotConfirm: it shows `saveLoad.confirm.overwrite` or `.delete`, focus
+ * starts on SlotConfirmCancel), on the style's dialog paper.
+ */
+function slotConfirm(ctx: Ctx, style: Style): StudioNode {
+  const width = px(ctx, 720);
+  const height = px(ctx, 360);
+  const card = {x: Math.round((ctx.w - width) / 2), y: Math.round((ctx.h - height) / 2), w: width, h: height};
+  const buttonW = px(ctx, 220);
+  const buttonH = px(ctx, style.art.button.normal.h);
+  const gap = px(ctx, 28);
+  const left = Math.round((width - buttonW * 2 - gap) / 2);
+  const buttonY = height - px(ctx, 56) - buttonH;
+  const question = (name: string, words: string, when: string) => text(ctx, name, {x: px(ctx, 60), y: px(ctx, 96), w: width - px(ctx, 120), h: px(ctx, 120)}, words, {
+    size: 32, color: style.ink, align: "Center", valign: "Center", wrap: true, font: style.font, visibleWhen: when,
+  });
+  return group("SlotConfirm", "fill", {backgroundColor: style.dim}, [
+    group("SlotConfirmCard", card, undefined, [
+      picture(ctx, style, "SlotConfirmPaper", style.art.panel, {x: 0, y: 0, w: width, h: height}),
+      question("SlotConfirmOverwrite", word(ctx, "overwriteAsk"), "saveLoad.confirm.overwrite"),
+      question("SlotConfirmDeleteAsk", word(ctx, "deleteAsk"), "saveLoad.confirm.delete"),
+      skinButton(ctx, style, "SlotConfirmCancel", {x: left, y: buttonY, w: buttonW, h: buttonH}, word(ctx, "cancel"), act("saveLoad.confirm.cancel"), buttonLook(style, false, 28)),
+      skinButton(ctx, style, "SlotConfirmAccept", {x: left + buttonW + gap, y: buttonY, w: buttonW, h: buttonH}, word(ctx, "overwrite"), act("saveLoad.confirm.accept"),
+        buttonLook(style, true, 28), {visibleWhen: "saveLoad.confirm.overwrite"}),
+      skinButton(ctx, style, "SlotConfirmDelete", {x: left + buttonW + gap, y: buttonY, w: buttonW, h: buttonH}, word(ctx, "deleteSave"), act("saveLoad.confirm.accept"),
+        buttonLook(style, true, 28), {visibleWhen: "saveLoad.confirm.delete"}),
+    ], {showTransition: show(ctx, 0.28, {y: 12, scale: 0.97, ease: "cubic"})}),
+  ], {visible: false, bind: {visible: "saveLoad.confirm.visible"}, modalCapture: true, accessibilityRole: "dialog", showTransition: show(ctx, 0.18)});
 }
 
 // Settings ---------------------------------------------------------------------------

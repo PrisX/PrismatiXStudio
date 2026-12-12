@@ -2,7 +2,7 @@ import {AlertTriangle, ChevronRight, Info, Loader2} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {preview} from "@/lib/i18n/messages/preview";
 import {appBasics} from "@/lib/i18n/messages/app";
-import {engineNotes, noticeLine, unavailableLine, type EngineNote} from "@/lib/preview/wording";
+import {engineNotes, failureLine, noticeLine, unavailableLine, type EngineNote} from "@/lib/preview/wording";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {cn} from "@/lib/utils";
@@ -41,7 +41,7 @@ export function ViewSwitch({view, onView, state, trusted, available = true, stat
   const engineDetail = !trusted ? ta("restricted.preview")
     : statePreview && view === "engine" && !unavailable ? t("view.statePreview")
     : status?.kind === "unavailable" ? unavailableLine(t, status.problem)
-    : failed ? (status.message === "build" ? t("error.build") : `${t("error.title")}: ${status.diagnostics[0]?.message ?? status.message}`)
+    : failed ? (status.message === "build" ? t("error.build") : `${t("error.title")}: ${failureLine(status.diagnostics[0], status.message)}`)
     : loading ? t("view.loading")
     : [t("view.engineHint"), state?.notice ? noticeLine(t, state.notice) : null].filter(Boolean).join("\n");
   // A version notice is said on the engine half already.

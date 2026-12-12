@@ -260,10 +260,10 @@ function menuScreens(context: LibraryContext, style: StyleId, which: MenuKind): 
 
 const menuInfo: Record<MenuKind, {category: Category; name: Text2; description: Text2; tags: string[]}> = {
   save: {category: "save", name: {zh: "存檔與讀檔", en: "Save & load", ja: "セーブ・ロード", zhCN: "存档与读档"}, tags: ["save", "load", "slots", "存檔", "讀檔"],
-    description: {zh: "每頁六格附縮圖、章節與日期的存檔卡，六個分頁標籤，可回到標題；存檔和讀檔兩個畫面。",
-      en: "Six slot cards a page with thumbnail, chapter and date, six page tabs and a way back to the title; both the save and the load screen.",
-      ja: "1ページ6枠のセーブカード（サムネイル・章・日付付き）、6つのページタブ、タイトルへ戻るボタン。セーブとロードの2画面。",
-      zhCN: "每页六格的存档卡，附缩略图、章节与日期；六个分页标签，可回到标题；存档和读档两个界面。"}},
+    description: {zh: "每頁六格存檔卡：縮圖、時間、章節與當時的台詞；六個分頁標籤，可刪除存檔，刪除與覆蓋前都會先問；存檔和讀檔兩個畫面。",
+      en: "Six save cards a page with picture, time, chapter and the line on screen; six page tabs, delete, and a question before deleting or saving over; both the save and the load screen.",
+      ja: "1ページ6枠のセーブカード（サムネイル・日時・章・その時の台詞）、6つのページタブ、削除と上書きの前に確認。セーブとロードの2画面。",
+      zhCN: "每页六格存档卡：缩略图、时间、章节与当时的台词；六个分页标签，可删除存档，删除与覆盖前都会先问；存档和读档两个界面。"}},
   settings: {category: "settings", name: {zh: "環境設定", en: "Settings", ja: "コンフィグ", zhCN: "设置"}, tags: ["settings", "config", "volume", "設定", "音量"],
     description: {zh: "分組的音量與文字速度滑桿、快進與顯示方式選項、即時文字預覽與恢復預設。", en: "Grouped volume and text-speed sliders, skip and screen options, a live text preview and a reset.",
       ja: "グループ分けした音量と文字速度のスライダー、スキップと表示の設定、文字のライブプレビュー、初期設定に戻すボタン。",

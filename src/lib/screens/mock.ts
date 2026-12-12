@@ -127,7 +127,7 @@ export const mockText: Record<MockLanguage, MockLocale> = {
 /** Paths the Player publishes that hide things by default while previewing. */
 export const falseByDefault: readonly string[] = [
   "input.visible", "dialog.visible", "dialog.skipNext", "saveLoad.pending.visible", "saveLoad.pending.copy", "saveLoad.pending.move",
-  "saveLoad.comment.visible", "saveLoad.error.visible", "saveLoad.confirm.visible", "title.confirm.visible", "system.confirm.visible",
+  "saveLoad.comment.visible", "saveLoad.error.visible", "saveLoad.confirm.visible", "saveLoad.deleteMode", "title.confirm.visible", "system.confirm.visible",
   "hud.auto", "hud.skip", "dialogue.nvl", "settings.muted.master", "settings.muted.bgm", "settings.muted.se", "settings.muted.voice",
   "platform.touch", "platform.mobile", "settings.previewWaiting", "item.pending",
   // A timed choice's timer: the sample's choices are not timed (engine-sample.ts), as in the engine's frame.
@@ -196,17 +196,29 @@ export function defaultMock(locale: string, uiData: Record<string, JsonValue> = 
     "platform.desktop": true,
     "platform.os": "windows",
     "saveLoad.page1": true,
+    "saveLoad.pageText": "1 / 6",
     "settings.page1": true,
   };
   for (const path of falseByDefault) values[path] = false;
   const comment = language === "en" ? "Before the hill" : language === "ja" ? "丘に行く前" : language === "zh-CN" ? "上山前" : "上山前";
   const lists: MockState["lists"] = {
     "dialogue.choices": choices.map((label, index) => ({key: `c${index}`, text: label, index})),
-    "saveLoad.slots": Array.from({length: 9}, (_, index) => ({
-      key: index, number: index + 1, argument: String(index), occupied: index < 4,
-      title: index < 4 ? (long && index % 2 === 0 ? text.longChapter : text.slotTitle) : "", subtitle: index < 4 ? `2026/10/${String(17 - index).padStart(2, "0")} 21:${String(10 + index * 7).padStart(2, "0")}` : "",
-      comment: index === 0 ? comment : "", pending: false, enabled: true, image: index < 4 ? picture(index) : "",
-    })),
+    // Four saves, the first the quick save, then empty slots; each save with when it was made, its
+    // chapter and the line on screen (saveLoad.slots as the Player fills it, engine bd2abc4d).
+    "saveLoad.slots": Array.from({length: 9}, (_, index) => {
+      const occupied = index < 4;
+      const said = text.backlog[(text.backlog.length - 1 - index * 2 + text.backlog.length * 4) % text.backlog.length]!;
+      const date = `2026/10/${String(17 - index).padStart(2, "0")} 21:${String(10 + index * 7).padStart(2, "0")}`;
+      const chapter = occupied ? (long && index % 2 === 0 ? text.longChapter : text.slotTitle) : "";
+      return {
+        key: index, number: String(index), argument: String(index), occupied,
+        title: chapter, subtitle: occupied ? date : "",
+        comment: index === 0 ? comment : "", pending: false, enabled: true, image: occupied ? picture(index) : "",
+        date: occupied ? date : "", chapter,
+        line: occupied ? said.text : "", speaker: occupied ? (long && said.speaker === text.speaker ? text.longSpeaker : said.speaker) : "",
+        group: index === 0 ? "quick" : "",
+      };
+    }),
     "backlog.entries": text.backlog.map((entry, index) => ({key: index, speaker: long && entry.speaker === text.speaker ? text.longSpeaker : entry.speaker, text: entry.text, voice: index % 3 === 0, choice: false})),
     "gallery.items": Array.from({length: 8}, (_, index) => ({key: `cg${index}`, title: `CG ${index + 1}`, image: index < 5 ? picture(index) : "", enabled: index < 5, locked: index >= 5})),
   };

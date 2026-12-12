@@ -1,20 +1,18 @@
-import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {useEffect, useState, type ReactNode} from "react";
 import {
   AlertTriangle, Check, CheckCircle2, ChevronRight, Clapperboard, Cpu, FileText, Image, Loader2, Music, Puzzle, RefreshCw, Scale, ScrollText,
   Sparkles, Type, type LucideIcon,
 } from "lucide-react";
-import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {licences as messages} from "@/lib/i18n/messages/licences";
-import {fileUrl, type CliRecord} from "@/lib/host/bridge";
+import type {CliRecord} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
-import {useExtensions} from "@/lib/extensions/discover";
-import {licenceInventory, type Coverage, type InventoryExtension, type InventoryItem, type LicenceInventory} from "@/lib/ship/licence-inventory";
-import {withLicenceAsset} from "@/lib/ship/licence-files";
-import {showError} from "@/components/studio/error-toast";
+import {
+  loadLicenceInventory, mediaGroups, type Coverage, type InventoryItem, type InventoryOutcome, type LicenceInventory, type MediaGroup,
+} from "@/lib/ship/licence-inventory";
 import {IconButton, Panel, PanelBody, PanelHeader, Pill} from "@/components/studio/primitives";
-import {Button} from "@/components/ui/button";
+import {PausedState} from "@/components/studio/paused-state";
 import {DiagnosticRow} from "./parts";
 // The documents the answer rests on, shown as they are in the repository.
 import licenseText from "../../../LICENSE?raw";
@@ -27,65 +25,40 @@ import noticesText from "../../../THIRD_PARTY_NOTICES.md?raw";
 // this project ships that carries licence terms, each with whether the
 // game's Licenses screen covers it and, when it does not, the problem as
 // the Studio words problems everywhere (what is wrong, what to do, details,
-// and the fix). lib/ship/licence-inventory.ts reads the project.
+// and the fix). The project's engine makes the list (`prismatix licenses`,
+// lib/ship/licence-inventory.ts); the page only shows it.
 
-/** A project file's bytes through the bridge: whole, or its first and last part (Range requests). */
-async function projectBytes(path: string, range?: {head: number; tail: number}): Promise<Uint8Array[] | null> {
-  const url = fileUrl(path);
-  const get = async (header?: string) => {
-    const response = await fetch(url, header ? {headers: {Range: header}} : undefined);
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-  };
-  if (!range) {
-    const whole = await get();
-    return whole ? [whole] : null;
-  }
-  const head = await get(`bytes=0-${range.head - 1}`);
-  if (!head) return null;
-  if (head.length < range.head) return [head];
-  const tail = await get(`bytes=-${range.tail}`);
-  return tail ? [head, tail] : [head];
-}
+type InventoryState = {outcome: InventoryOutcome | null; busy: boolean};
 
-function useInventory(nonce: number): {inventory: LicenceInventory | null; busy: boolean; error: string | null} {
+function useInventory(nonce: number): InventoryState {
   const root = useProject((state) => state.root);
   const manifest = useProject((state) => state.manifest);
   const files = useProject((state) => state.files);
-  const entries = useExtensions();
-  const extensions = useMemo<InventoryExtension[]>(() => entries
-    .filter((entry) => entry.registered && entry.manifest && typeof entry.manifest.id === "string")
-    .map((entry) => ({id: entry.manifest!.id, manifest: entry.rel, native: entry.manifest!.native !== undefined})), [entries]);
-  const extensionKey = JSON.stringify(extensions);
-  const [state, setState] = useState<{inventory: LicenceInventory | null; busy: boolean; error: string | null}>({inventory: null, busy: true, error: null});
+  const codeTrust = useProject((state) => state.codeTrust);
+  const [state, setState] = useState<InventoryState>({outcome: null, busy: true});
   useEffect(() => {
     if (!root || !manifest) return;
     let alive = true;
-    setState((previous) => ({...previous, busy: true, error: null}));
-    const relative = files.filter((file) => file.kind === "file" && file.path.startsWith(`${root}/`)).map((file) => file.path.slice(root.length + 1));
-    // Settles after a burst of file changes before reading anything.
+    setState((previous) => ({...previous, busy: true}));
+    // Settles after a burst of file changes before asking the engine.
     const timer = window.setTimeout(() => {
-      void licenceInventory(manifest, extensions, {
-        files: relative,
-        text: (path) => useProject.getState().loadText(`${root}/${path}`).catch(() => null),
-        bytes: (path, range) => projectBytes(`${root}/${path}`, range).catch(() => null),
-      }).then((inventory) => {
-        if (alive) setState({inventory, busy: false, error: null});
-      }, (error: unknown) => {
-        if (alive) setState({inventory: null, busy: false, error: error instanceof Error ? error.message : String(error)});
+      void loadLicenceInventory(root).then((outcome) => {
+        if (alive) setState({outcome, busy: false});
       });
-    }, 250);
+    }, 400);
     return () => {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [root, manifest, files, extensionKey, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [root, manifest, files, codeTrust, nonce]);
   return state;
 }
 
 export function LicencesView() {
   const t = useT(messages);
   const [nonce, setNonce] = useState(0);
-  const {inventory, busy, error} = useInventory(nonce);
+  const {outcome, busy} = useInventory(nonce);
+  const inventory = outcome?.status === "ok" ? outcome.inventory : null;
   return (
     <Panel className="min-w-0 flex-1">
       <PanelHeader icon={Scale} title={t("title")} subtitle={t("subtitle")}>
@@ -93,7 +66,7 @@ export function LicencesView() {
       </PanelHeader>
       <PanelBody className="p-3">
         <div className="mx-auto max-w-3xl space-y-3">
-          <Answer inventory={inventory} busy={busy} error={error} />
+          <Answer inventory={inventory} busy={busy} outcome={outcome} />
           {inventory && <Ships inventory={inventory} />}
           <p className="px-1 text-sm text-faint-foreground">{t("note")}</p>
         </div>
@@ -102,7 +75,7 @@ export function LicencesView() {
   );
 }
 
-function Answer({inventory, busy, error}: {inventory: LicenceInventory | null; busy: boolean; error: string | null}) {
+function Answer({inventory, busy, outcome}: {inventory: LicenceInventory | null; busy: boolean; outcome: InventoryOutcome | null}) {
   const t = useT(messages);
   const facts: {label: string; value: string; about: string; file: string; text: string}[] = [
     {label: t("fact.code"), value: t("fact.code.value"), about: t("fact.code.about"), file: "LICENSE", text: licenseText},
@@ -138,14 +111,30 @@ function Answer({inventory, busy, error}: {inventory: LicenceInventory | null; b
           </li>
         ))}
       </ul>
-      <div className={cn("flex min-h-10 items-center gap-2 border-t border-edge px-5 py-2 text-sm",
-        error ? "bg-danger/[0.05] text-danger" : busy && !inventory ? "bg-surface text-muted-foreground" : attention > 0 ? "bg-warning/[0.05] text-warning" : "bg-surface text-success")}>
-        {error ? <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.75} />
-          : busy && !inventory ? <Loader2 className="size-3.5 shrink-0 animate-spin" />
-            : attention > 0 ? <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.75} /> : <CheckCircle2 className="size-3.5 shrink-0" strokeWidth={1.75} />}
-        <span>{error ? t("status.failed", {message: error}) : busy && !inventory ? t("status.checking") : attention > 0 ? t("status.attention", {count: attention}) : t("status.clear")}</span>
-      </div>
+      {outcome?.status === "paused" && !busy ? (
+        <PausedState layout="inline" message={t("status.paused")} className="min-h-10 border-t border-edge bg-surface px-5 py-2" />
+      ) : (
+        <StatusLine inventory={inventory} busy={busy} outcome={outcome} attention={attention} />
+      )}
     </section>
+  );
+}
+
+function StatusLine({inventory, busy, outcome, attention}: {inventory: LicenceInventory | null; busy: boolean; outcome: InventoryOutcome | null; attention: number}) {
+  const t = useT(messages);
+  const checking = busy && !inventory;
+  const failed = !checking && (outcome?.status === "failed" || outcome?.status === "unsupported");
+  const tone = failed ? "bg-danger/[0.05] text-danger" : checking ? "bg-surface text-muted-foreground" : attention > 0 ? "bg-warning/[0.05] text-warning" : "bg-surface text-success";
+  const Icon = checking ? Loader2 : failed || attention > 0 ? AlertTriangle : CheckCircle2;
+  const line = checking ? t("status.checking")
+    : outcome?.status === "unsupported" ? t("status.unsupported")
+      : outcome?.status === "failed" ? t("status.failed", {message: outcome.message})
+        : attention > 0 ? t("status.attention", {count: attention}) : t("status.clear");
+  return (
+    <div className={cn("flex min-h-10 items-center gap-2 border-t border-edge px-5 py-2 text-sm", tone)}>
+      <Icon className={cn("size-3.5 shrink-0", checking && "animate-spin")} strokeWidth={1.75} />
+      <span>{line}</span>
+    </div>
   );
 }
 
@@ -174,7 +163,12 @@ function Ships({inventory}: {inventory: LicenceInventory}) {
   const t = useT(messages);
   // What needs the author first, then what is covered, then what needs nothing.
   const order: Record<Coverage, number> = {missing: 0, author: 1, shown: 2, free: 3};
-  const items = [...inventory.items].sort((a, b) => order[a.coverage] - order[b.coverage]);
+  // Movies and sounds show as one row each (the engine lists every file).
+  const rows: (InventoryItem | MediaGroup)[] = [
+    ...inventory.items.filter((item) => item.kind !== "movie" && item.kind !== "sound"),
+    ...mediaGroups(inventory.items),
+  ];
+  const items = rows.sort((a, b) => order[a.coverage] - order[b.coverage]);
   return (
     <>
       <section className="card overflow-hidden rounded-lg">
@@ -186,7 +180,7 @@ function Ships({inventory}: {inventory: LicenceInventory}) {
         <div className="px-4 py-2.5">
           {inventory.screen.reachable
             ? <p className="text-sm text-muted-foreground">{t(inventory.screen.via === "own" ? "screen.own" : "screen.stock")}</p>
-            : inventory.screen.record && <DiagnosticRow record={inventory.screen.record as CliRecord} />}
+            : inventory.screen.diagnostic && <DiagnosticRow record={inventory.screen.diagnostic as CliRecord} />}
         </div>
       </section>
       <section className="card overflow-hidden rounded-lg">
@@ -250,9 +244,8 @@ function Row({icon, title, meta, coverage, children, open}: {
   );
 }
 
-function ItemRow({item}: {item: InventoryItem}) {
+function ItemRow({item}: {item: InventoryItem | MediaGroup}) {
   const t = useT(messages);
-  const [busy, setBusy] = useState(false);
   switch (item.kind) {
     case "engine":
       return <Row icon={Cpu} title={t("item.engine")} coverage={item.coverage}><p>{t("item.engine.about")}</p><SourceText file="THIRD_PARTY_NOTICES.md" text={noticesText} /></Row>;
@@ -272,7 +265,7 @@ function ItemRow({item}: {item: InventoryItem}) {
           coverage={item.coverage} open={item.coverage === "missing"}>
           {item.bundled && <p>{t("item.font.bundled")}</p>}
           {item.licence && <p>{t("item.font.licence", {path: item.licence})}</p>}
-          {item.record && <div className="-ml-2"><DiagnosticRow record={item.record as CliRecord} /></div>}
+          {item.diagnostic && <div className="-ml-2"><DiagnosticRow record={item.diagnostic as CliRecord} /></div>}
           {item.names?.licence && <p className="text-faint-foreground">{t("item.font.claims", {licence: item.names.licence.slice(0, 160)})}</p>}
           <p className="font-mono text-xs text-faint-foreground">{item.path}</p>
         </Row>
@@ -290,39 +283,18 @@ function ItemRow({item}: {item: InventoryItem}) {
           <FileList label={t(item.coverage === "author" ? "item.media.patented" : "item.media.all")} paths={item.paths} />
         </Row>
       );
-    case "extension": {
-      const listable = !item.native && item.coverage === "missing";
-      const list = async () => {
-        setBusy(true);
-        try {
-          for (const path of item.licenceFiles)
-            await useProject.getState().updateManifest((manifest) => withLicenceAsset(manifest, path, `${item.id} ${fileName(path)}`, crypto.randomUUID()));
-          toast(t("item.extension.listed", {files: item.licenceFiles.join(", ")}));
-        } catch (error) {
-          showError(null, error);
-        } finally {
-          setBusy(false);
-        }
-      };
+    case "extension":
       return (
         <Row icon={Puzzle} title={t("item.extension", {id: item.id})}
           meta={<span className="text-sm text-faint-foreground">{t(item.native ? "item.extension.native" : "item.extension.script")}</span>}
           coverage={item.coverage} open={item.coverage === "missing"}>
-          {item.record && <div className="-ml-2"><DiagnosticRow record={item.record as CliRecord} /></div>}
-          {listable && (
-            <>
-              <p className="text-warning">{t("item.extension.unlisted", {files: item.licenceFiles.map(fileName).join(", ")})}</p>
-              <Button size="xs" variant="secondary" disabled={busy} onClick={() => void list()}>
-                {busy ? <Loader2 className="size-3 animate-spin" /> : <ScrollText className="size-3" />} {t("item.extension.list")}
-              </Button>
-            </>
-          )}
+          {item.diagnostic && <div className="-ml-2"><DiagnosticRow record={item.diagnostic as CliRecord} /></div>}
           {item.coverage === "free" && <p>{t("item.extension.own")}</p>}
-          {item.coverage === "shown" && <p>{item.native ? t("item.extension.shipped") : t("item.licence.about")}</p>}
+          {item.coverage === "shown" && <p>{t("item.extension.shipped")}</p>}
+          {item.licenceFiles.length > 0 && <p className="font-mono text-xs text-faint-foreground">{item.licenceFiles.join(", ")}</p>}
           <p className="font-mono text-xs text-faint-foreground">{item.manifest}</p>
         </Row>
       );
-    }
     case "licence":
       return (
         <Row icon={FileText} title={<span className="font-mono">{item.name ?? fileName(item.path)}</span>} meta={<span className="hidden text-sm text-faint-foreground sm:inline">{t("item.licence")}</span>} coverage={item.coverage}>

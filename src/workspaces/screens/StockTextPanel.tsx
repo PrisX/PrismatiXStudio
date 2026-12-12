@@ -68,9 +68,10 @@ export function StockTextPanel() {
           {stockTexts.map(([key]) => {
             const mine = doc.strings?.[stockStringKey(key)];
             const standard = stockText(key, locale) ?? "";
-            // The HUD's quick menu repeats words of other screens (存檔, 讀檔): its rows say whose they are.
+            // The HUD's quick menu repeats words of other screens (存檔, 讀檔), and the save slots' words (快速, 刪除) read
+            // alone out of place: their rows say whose they are.
             const word = stockText(key, labelLocale) ?? key;
-            const label = key.startsWith("hud.") ? `${t("stock.hud")} · ${word}` : key === "save.empty" ? `${t("stock.save")} · ${word}` : word;
+            const label = key.startsWith("hud.") ? `${t("stock.hud")} · ${word}` : key.startsWith("save.") && key !== "save.title" ? `${t("stock.save")} · ${word}` : word;
             return (
               <div key={key} className="space-y-1">
                 <div className="flex items-center gap-1">

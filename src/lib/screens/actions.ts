@@ -35,6 +35,7 @@ const noArgument: Record<string, string> = {
   "saveLoad.pending.cancel": "actions.saveLoad.cancelPending",
   "saveLoad.comment.accept": "actions.saveLoad.acceptComment",
   "saveLoad.comment.cancel": "actions.saveLoad.cancelComment",
+  "saveLoad.deleteMode": "actions.saveLoad.deleteMode",
   "choice.previous": "actions.choice.previous",
   "choice.next": "actions.choice.next",
   "mode.auto": "actions.mode.auto",
@@ -83,6 +84,7 @@ export function actionBuilder(action: UiActionValue): string | null {
       return only("argument") && typeof args.argument === "string" ? `actions.screen.open(${literal(args.argument)})` : null;
     case "saveLoad.page": {
       const value = args.argument;
+      if (only("argument") && (value === "next" || value === "previous")) return `actions.save.page(${literal(value)})`;
       return only("argument") && typeof value === "string" && /^-?\d+$/u.test(value) && String(Number(value)) === value
         ? `actions.save.page(${value})` : null;
     }

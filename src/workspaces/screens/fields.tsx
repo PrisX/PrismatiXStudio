@@ -161,11 +161,24 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
 }
 
 const itemFieldsByPath: Record<string, string[]> = {
-  "saveLoad.slots": ["key", "number", "argument", "image", "occupied", "title", "subtitle", "comment", "pending", "enabled"],
+  "saveLoad.slots": ["key", "number", "argument", "image", "occupied", "title", "subtitle", "comment", "pending", "enabled", "date", "chapter", "line", "speaker", "group"],
   "gallery.items": ["key", "title", "image", "enabled", "locked"],
   "backlog.entries": ["key", "speaker", "text", "voice", "choice"],
   "dialogue.choices": ["key", "text", "rect"],
 };
+
+/** The Player's item fields that are true or false; only these can show, hide or disable a control. */
+const booleanItemFields = new Set(["occupied", "pending", "enabled", "locked", "voice", "choice", "disabled"]);
+
+/**
+ * The item fields a condition (visibleWhen, enabledWhen) may use: of the
+ * Player's own lists only the true-or-false ones (the Player stops on a
+ * condition over text, PXUISTUDIO2146: `!item.group`); an author's list as it is.
+ */
+export function conditionItemFields(fields: string[]): string[] {
+  const playerList = Object.values(itemFieldsByPath).some((known) => known === fields);
+  return playerList ? fields.filter((field) => booleanItemFields.has(field)) : fields;
+}
 
 export function itemFieldsFor(path: string | undefined, uiData: Record<string, JsonValue>): string[] {
   if (!path) return [];

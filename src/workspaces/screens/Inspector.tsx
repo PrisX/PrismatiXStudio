@@ -37,7 +37,7 @@ import {AnimationSection} from "./AnimationSection";
 import {ScreenAnimationSection} from "./ScreenAnimationSection";
 import type {PlaybackContext, ScreenClips} from "@/lib/screens/screen-motion";
 import {
-  ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, itemFieldsFor,
+  ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, conditionItemFields, itemFieldsFor,
 } from "./fields";
 import {ActionField, type ActionValue} from "./ActionField";
 import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
@@ -720,6 +720,12 @@ function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: stri
             </>
           )}
           {type === "RichTextLabel" && (
+            <Field label={t("text.lineHeight")}>
+              <NumberInput value={val(edit.props.lineHeight, isNum)} placeholder={t("text.lineHeightAuto")} unit="×" min={0} max={4} step={0.05}
+                onCommit={(value) => edit.set("lineHeight", value === undefined || value <= 0 ? undefined : value, true)} />
+            </Field>
+          )}
+          {type === "RichTextLabel" && (
             <Field label={t("text.vertical")}>
               <div className="flex items-center gap-2">
                 <SwitchInput value={val(edit.props.vertical, isBool)} onCommit={(value) => edit.set("vertical", value || undefined)} />
@@ -1079,7 +1085,7 @@ function BehaviourSection({edit, type, routes, inTemplate, itemFields}: {edit: E
         </Field>
       )}
       <Field label={t("behaviour.enabledWhen")}>
-        <DataPathField value={val(edit.props.enabledWhen, isStr)} itemFields={itemFields} onCommit={(value) => edit.set("enabledWhen", value)} />
+        <DataPathField value={val(edit.props.enabledWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("enabledWhen", value)} />
       </Field>
       {activates && (
         <>
@@ -1110,7 +1116,7 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
   return (
     <Section title={t("section.data")} defaultOpen={hasCondition}>
       <Field label={t("data.visibleWhen")} hint={t("data.visibleWhenHint")}>
-        <DataPathField value={val(edit.props.visibleWhen, isStr)} itemFields={itemFields} onCommit={(value) => edit.set("visibleWhen", value)} />
+        <DataPathField value={val(edit.props.visibleWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("visibleWhen", value)} />
       </Field>
       <Field label={t("data.startVisible")}><SwitchInput value={edit.props.visible !== false} onCommit={(value) => edit.set("visible", value ? undefined : false)} /></Field>
       {extra.map(([key, value]) => (

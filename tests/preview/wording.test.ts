@@ -92,3 +92,11 @@ test("the version rule's outcomes are worded with what to update, in all four la
     assert.equal(lines[7], `${t("problem.unknownBuild")}\n${t("problem.unknownBuild.hint")}`);
   }
 });
+
+test("an engine failure says what it is about: a binding's data path", async () => {
+  const {failureLine} = await import("../../src/lib/preview/wording.ts");
+  assert.equal(failureLine({severity: "error", code: "PXUI2116", message: "Binding path does not exist on the ViewModel", details: "", source: {property: "saveLoad.page1"}}, "x"),
+    "Binding path does not exist on the ViewModel (saveLoad.page1)");
+  assert.equal(failureLine({severity: "error", code: "PX", message: "Broken"}, "x"), "Broken");
+  assert.equal(failureLine(undefined, "build"), "build");
+});
