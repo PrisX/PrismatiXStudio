@@ -5,8 +5,8 @@ import {useResolveStoryAsset} from "@/lib/project/assets";
 import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo, NameStyle} from "@/lib/project/types";
 import {nameColorOf} from "@/lib/cast/name-style";
-import type {StageState} from "@/lib/story/stage";
-import {toneFilter, toneLook} from "./dressing";
+import {effectiveDirection, type StageState} from "@/lib/story/stage";
+import {CaptionLayer, CoverLayers, MaskLayer, ParticleLayer, ToneLayers, toneFilter, toneLook} from "./dressing";
 import {stripMarkup} from "./markup";
 import {ProjectHudLayer, useProjectHud} from "./ProjectHud";
 
@@ -94,7 +94,15 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
   const scale = size.width > 0 ? Math.min(size.width / width, size.height / height) : 0;
 
   const background = state.background ? resolve("bg", state.background.asset) : undefined;
-  const filter = state.dressing.tone ? toneFilter(toneLook(state.dressing.tone, manifest?.graphicsTier === "gpu-effects")) : undefined;
+  // The stage dressing at this line, drawn as the Player does (components/stage/dressing.tsx).
+  const dressing = state.dressing;
+  const tone = dressing.tone ? toneLook(dressing.tone, manifest?.graphicsTier === "gpu-effects") : undefined;
+  const filter = toneFilter(tone);
+  // Automatic direction's focus: with two or more on stage, everyone but the speaker a little dimmer and smaller.
+  const direction = effectiveDirection(state.direction, manifest?.settings?.["player.direction"]);
+  const focused = direction.focus && state.focus !== null && state.characters.length >= 2
+    ? state.characters.find((character) => character.alias === state.focus || findCharacter(characters, state.focus!)?.alias === character.alias)?.alias
+    : undefined;
   const speaker = speakerLabel(characters, state.dialogue?.speaker);
   const face = messageFace(root, characters, state);
   // The project's own HUD when it has one; otherwise the engine's built-in look.
@@ -105,12 +113,12 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
       <style>{keyframes}</style>
       {scale > 0 && (
         // No background yet: a neutral backdrop (never black, never a logo), so a character reads against it.
-        <div className={cn("relative shrink-0 overflow-hidden", state.background ? "bg-black" : "bg-[linear-gradient(160deg,#2b2e37_0%,#1c1e25_55%,#121318_100%)]")} style={{width: width * scale, height: height * scale}}>
+        <div className={cn("relative isolate shrink-0 overflow-hidden", state.background ? "bg-black" : "bg-[linear-gradient(160deg,#2b2e37_0%,#1c1e25_55%,#121318_100%)]")} style={{width: width * scale, height: height * scale}}>
           <div
             className="absolute top-0 left-0 origin-top-left"
             style={{
               width, height, filter,
-              transform: `scale(${scale}) translate(${-state.camera.x}px, ${-state.camera.y}px) scale(${state.camera.zoom})`,
+              transform: `scale(${scale}) translate(${state.camera.x + width / 2}px, ${state.camera.y + height / 2}px) scale(${state.camera.zoom}) translate(${-width / 2}px, ${-height / 2}px)`,
               transformOrigin: "0 0",
               transition: "transform 300ms var(--ease-out), filter 300ms",
             }}
@@ -128,6 +136,7 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
               />
             )}
             {state.images.filter((image) => image.z < 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
+            {dressing.particles.back && <ParticleLayer particles={dressing.particles.back} width={width * scale} height={height * scale} className="pointer-events-none absolute inset-0" style={{width, height}} />}
             {drawingOrder(state.characters).map((character) => {
               const info = findCharacter(characters, character.alias);
               const src = character.asset
@@ -141,12 +150,15 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
               const stage = info?.doc?.stage;
               const anchor = anchorOf(info);
               const shift = character.offstage === "left" ? "-100%" : character.offstage === "right" ? "0%" : `${-anchor * 100}%`;
+              const dimmed = focused !== undefined && character.alias !== focused;
               const style = {
                 left: (character.offstage === "left" ? 0 : character.offstage === "right" ? width : width * character.at) + (character.x ?? 0),
                 bottom: -(character.y ?? stage?.y ?? 0),
-                transform: `translateX(${shift}) scale(${character.scale ?? stage?.scale ?? 1}) rotate(${character.rotate ?? 0}deg)${character.flip ? " scaleX(-1)" : ""}`,
+                transform: `translateX(${shift}) scale(${(character.scale ?? stage?.scale ?? 1) * (dimmed ? 0.985 : 1)}) rotate(${character.rotate ?? 0}deg)${character.flip ? " scaleX(-1)" : ""}`,
                 transformOrigin: `${anchor * 100}% 100%`,
-                transition: "left 300ms var(--ease-out), transform 320ms var(--ease-out)",
+                // 78% and a touch cool, as the Player's focus draws the others.
+                filter: dimmed ? "brightness(0.78) saturate(0.9) hue-rotate(-4deg)" : undefined,
+                transition: "left 300ms var(--ease-out), transform 320ms var(--ease-out), filter 300ms var(--ease-out)",
                 animation: fade,
               };
               if (src?.endsWith(".pxportrait")) {
@@ -163,9 +175,19 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
               }
               return <img key={character.alias} src={fileUrl(src)} alt={character.alias} draggable={false} className="absolute max-w-none" style={style} />;
             })}
+            {dressing.particles.front && <ParticleLayer particles={dressing.particles.front} width={width * scale} height={height * scale} className="pointer-events-none absolute inset-0" style={{width, height}} />}
             {children}
             {state.images.filter((image) => image.z >= 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
           </div>
+          {/* Over the stage, under the message window: the tone, the mask, the bars and curtain, the caption. */}
+          {tone && <ToneLayers look={tone} />}
+          {dressing.mask && <MaskLayer mask={dressing.mask} width={width} height={height} resolveImage={(name) => resolve("bg", name)} />}
+          <CoverLayers dressing={dressing} height={height * scale} />
+          {dressing.caption && (
+            <div className="pointer-events-none absolute top-0 left-0 origin-top-left" style={{width, height, transform: `scale(${scale})`}}>
+              <CaptionLayer caption={dressing.caption} width={width} height={height} />
+            </div>
+          )}
           {showWindow && state.hudVisible && (state.nvl || state.dialogue) && (
             projectHud ? (
               <ProjectHudLayer
