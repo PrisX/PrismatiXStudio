@@ -17,6 +17,7 @@ import {findCharacter} from "@/components/stage/StageView";
 import {doc} from "./controller";
 import {AssetThumb, Avatar, ExpressionThumb, Swatch, togglePreview, unquote} from "./media";
 import {PositionGlyph9, TransitionThumb, transitionLabel} from "./staging-ui";
+import {DressingSwatch, particleIcons} from "./dressing-ui";
 import {stagePositionNames, transitionStyles} from "@/lib/story/staging";
 import {EaseCurve, resourceTest, siblingValues} from "./ParamFields";
 import {useProjectScan, type ScannedVariable} from "./scan";
@@ -323,11 +324,20 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
             footer: () => parts(t("picker.toggle"), defaultHint),
           },
         };
-      case "enum":
+      case "enum": {
+        // A tone's or a mask's look as its swatch, a particle kind as its icon.
+        const look = kind.look;
+        const icon = (value: string): ReactNode => {
+          if (look === "tone" || look === "mask") return <DressingSwatch kind={look} value={value} className="h-3.5 w-6" />;
+          const Icon = look === "particles" ? particleIcons[value] : undefined;
+          return Icon ? <Icon className="size-3.5 text-muted-foreground" strokeWidth={1.75} /> : undefined;
+        };
+        const word = (value: string) => valueLabel(t, value, block?.name, param.name);
         return {
-          suggestions: kind.values.map((value) => ({value, label: valueLabel(t, value), detail: valueLabel(t, value) !== value ? value : undefined, keywords: valueLabel(t, value)})),
+          suggestions: kind.values.map((value) => ({value, label: word(value), detail: word(value) !== value ? value : undefined, keywords: `${value} ${word(value)}`, icon: icon(value)})),
           picker: {openOnFocus: true, footer: () => parts(defaultHint)},
         };
+      }
       case "color": {
         const named = characters.map((character) => nameColorOf(character.doc)).filter((color): color is string => !!color);
         const palette = [...new Set([...named.map((color) => color.toUpperCase()), ...basicColors])];

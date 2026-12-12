@@ -20,6 +20,8 @@ import {Slider} from "@/components/ui/slider";
 import {Switch} from "@/components/ui/switch";
 import {CellInput, Chips, IssueLine, JsonValueEditor, ListEditor, MiniButton, PageHeader, PathPicker, Row, TextButton, useFileOptions} from "@/components/studio/form-bits";
 import {ConditionInput, SettingGroup, useSetting} from "./player-parts";
+import {direction as directionMessages} from "@/lib/i18n/messages/direction";
+import {directionSetting, directionParts, type DirectionPart} from "@/lib/project-settings/direction";
 
 const audioFilter = (_path: string, kind: string) => kind === "audio";
 const fontFilter = (_path: string, kind: string) => kind === "font";
@@ -31,6 +33,7 @@ export function PlayerSection() {
   return (
     <div className="pb-10">
       <PageHeader title={t("player.title")} description={t("player.description")} />
+      <DirectionGroup />
       <OptionsGroup />
       <ConfirmationsGroup />
       <VolumesGroup />
@@ -45,6 +48,29 @@ export function PlayerSection() {
       <SavesGroup />
       <OtherSettingsGroup />
     </div>
+  );
+}
+
+// Automatic direction (engine 923dc056) ------------------------------------------
+
+/** player.direction: one switch for all of it, and its three parts while it is on. */
+function DirectionGroup() {
+  const t = useT(directionMessages);
+  const [value, setValue] = useSetting<unknown>("player.direction");
+  const parts = directionParts(value);
+  const on = parts.focus || parts.camera || parts.motion;
+  const set = (part: DirectionPart | "all", next: boolean) => setValue(directionSetting(parts, part, next));
+  return (
+    <SettingGroup title={t("settings.title")} description={t("settings.description")} keys={["player.direction"]}>
+      <Row label={t("settings.all")} settingKey="player.direction" hint={t("settings.all.hint")}>
+        <SwitchInput value={on} onCommit={(next) => set("all", next)} />
+      </Row>
+      {on && (["focus", "camera", "motion"] as const).map((part) => (
+        <Row key={part} label={t(`settings.${part}`)} settingKey={part} hint={t(`settings.${part}.hint`)}>
+          <SwitchInput value={parts[part]} onCommit={(next) => set(part, next)} />
+        </Row>
+      ))}
+    </SettingGroup>
   );
 }
 
@@ -788,6 +814,7 @@ const coveredKeys = new Set([
   "player.splashes", "player.titleVoiceVariants", "player.profileUiData", "player.uiFont",
   "player.fonts", "player.uiHoverSound", "player.uiActivateSound", "player.uiCancelSound", "player.saveLayout",
   "player.touchProfile", "player.rollbackStepsInSaves", "authoring.actionContract", "player.musicTracks", "player.presentationTransitions",
+  "player.direction",
 ]);
 
 /** Every other `settings` key, edited as JSON. */

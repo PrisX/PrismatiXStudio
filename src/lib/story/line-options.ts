@@ -3,6 +3,7 @@ import {readParam, unknownArgs} from "./edit";
 import {dialogueLines, indentOfLine, speakerTextRanges} from "./editor-ops";
 import type {CommandBlock, DialogueBlock, StoryArg, StoryBlock} from "./model";
 import {withChanges} from "./parse";
+import {positionName} from "./staging";
 
 // A dialogue line's `@alias[...]` options (expression, position, act, voice,
 // face) read and written one at a time, the block-form lines that cannot carry
@@ -15,12 +16,14 @@ import {withChanges} from "./parse";
 // actionArguments as `[act alias preset]` without size/time/loop/ease), then
 // the dialogue. The show persists on stage exactly like a `[show]` line would.
 
-export type LineOptionKind = "expression" | "position" | "act" | "voice" | "face";
+/** `direction`: `@kei[direction=off]`, the line leaves automatic direction's focus where it is (engine 923dc056). */
+export type LineOptionKind = "expression" | "position" | "act" | "voice" | "face" | "direction";
 
-const positionWords = new Set(["left", "center", "centre", "right", "1", "2", "3"]);
+/** Bare words a line reads as its position: the engine's nine (far-left … offstage-right) and the spellings it answers with "did you mean". */
+const positionWords = new Set(["centre", "1", "2", "3"]);
 
 export function isPositionWord(value: string | undefined): boolean {
-  return value !== undefined && positionWords.has(value.toLowerCase());
+  return value !== undefined && (positionWords.has(value.toLowerCase()) || positionName(value) !== undefined);
 }
 
 /** Where an option of `kind` sits in `options` (bare words: expression or position; the rest by name). */

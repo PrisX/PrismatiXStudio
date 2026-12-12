@@ -6,6 +6,7 @@ import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo, NameStyle} from "@/lib/project/types";
 import {nameColorOf} from "@/lib/cast/name-style";
 import type {StageState} from "@/lib/story/stage";
+import {toneFilter, toneLook} from "./dressing";
 import {stripMarkup} from "./markup";
 import {ProjectHudLayer, useProjectHud} from "./ProjectHud";
 
@@ -93,7 +94,7 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
   const scale = size.width > 0 ? Math.min(size.width / width, size.height / height) : 0;
 
   const background = state.background ? resolve("bg", state.background.asset) : undefined;
-  const filter = state.tone === "gray" ? "grayscale(1)" : state.tone === "sepia" ? "sepia(0.85)" : undefined;
+  const filter = state.dressing.tone ? toneFilter(toneLook(state.dressing.tone, manifest?.graphicsTier === "gpu-effects")) : undefined;
   const speaker = speakerLabel(characters, state.dialogue?.speaker);
   const face = messageFace(root, characters, state);
   // The project's own HUD when it has one; otherwise the engine's built-in look.

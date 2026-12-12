@@ -429,7 +429,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
       <button
         key={stop.name}
         type="button"
-        title={`${paramLabel(t, stop.name)}${value ? `: ${value}` : ""}`}
+        title={`${paramLabel(t, stop.name, block.name)}${value ? `: ${value}` : ""}`}
         onMouseDown={(event) => {
           event.preventDefault();
           startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added);
@@ -439,7 +439,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
           upcoming ? "text-faint-foreground" : "bg-white/[0.05] text-muted-foreground",
         )}
       >
-        <span className="shrink-0">{paramLabel(t, stop.name)}</span>
+        <span className="shrink-0">{paramLabel(t, stop.name, block.name)}</span>
         {value && <span className="truncate font-mono text-foreground/80">{value}</span>}
       </button>
     );
@@ -453,7 +453,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
       {name ? (
         <>
           <span className="shrink-0 text-sm text-blue">
-            {paramLabel(t, name)}{param?.required && <span className="text-warning">*</span>}
+            {paramLabel(t, name, block.name)}{param?.required && <span className="text-warning">*</span>}
           </span>
           <InlineInput
             key={`${name}-${editing.nonce}`}
@@ -485,9 +485,9 @@ function MoreInline({block, index, editing, onBack}: {block: CommandBlock; index
   const remaining = useMemo(() => (spec ? moreParams(spec, (name) => readParam(block, name) !== undefined, added) : []), [spec, block, added]);
   const suggestions = useMemo<Suggestion[]>(() => remaining.map((param) => ({
     value: param.name,
-    label: paramLabel(t, param.name),
+    label: paramLabel(t, param.name, block.name),
     detail: param.defaultValue !== undefined ? `${param.name} = ${param.defaultValue}` : param.name,
-    keywords: `${param.name} ${paramLabel(t, param.name)}`,
+    keywords: `${param.name} ${paramLabel(t, param.name, block.name)}`,
   })), [remaining, t]);
   const open = (name: string): boolean => {
     if (!remaining.some((param) => param.name === name)) return false;

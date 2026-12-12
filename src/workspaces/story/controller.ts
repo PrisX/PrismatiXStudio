@@ -580,7 +580,11 @@ export function setParam(index: number, param: string, value: string | undefined
     }
     value = formulaValue(value, variables);
   }
-  const args = writeParam(block, param, value);
+  let next = withChanges(block, {args: writeParam(block, param, value)}) as CommandBlock;
+  // A value that cannot stand with another ([tone]'s look and color=): the other goes in the same step.
+  const conflicts = value === undefined ? [] : commandSpec(block.name)?.params.find((item) => item.name === param)?.conflicts ?? [];
+  for (const other of conflicts) if (readParam(next, other) !== undefined) next = withChanges(next, {args: writeParam(next, other, undefined)}) as CommandBlock;
+  const args = next.args;
   // The same arguments: the line stays as written (its spacing, its quotes).
   if (JSON.stringify(args) === JSON.stringify(block.args)) return true;
   return commitBlock(index, withChanges(block, {args}), group ?? `param:${index}:${param}`);
@@ -2451,3 +2455,4 @@ export function canAddLabelFor(row: number): boolean {
 }
 
 export {choiceRange, placeRow};
+

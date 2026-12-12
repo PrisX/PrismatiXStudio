@@ -1,5 +1,6 @@
 import {commandSpec} from "@/lib/story/catalog";
-import {defineMessages, type Translate} from "@/lib/i18n";
+import {defineMessages, useLocale, type Translate} from "@/lib/i18n";
+import {storyCommandLabels, storyLineOptionLabels, type StoryLabels} from "@/lib/story/sdk/story-labels.js";
 
 export const story = defineMessages({
   zh: {
@@ -682,7 +683,7 @@ export const story = defineMessages({
     "h.transition": "一次揭示所有舞台變化",
     "h.shake": "震動舞台或對話框",
     "h.flash": "用顏色閃一下畫面",
-    "h.tone": "整個畫面變灰階或懷舊色",
+    "h.tone": "整個舞台換上黃昏、夜晚、回憶等色調",
     "h.effect": "套用擴充特效",
     "h.motion": "播放 .pxmotion 演出",
     "h.motion.stop": "停止目前的演出",
@@ -973,6 +974,58 @@ export const story = defineMessages({
     "for.defaultItem": "項目",
     "stage.missingPicture": "還沒有這張圖片，遊戲裡會先顯示替代畫面",
     "stage.pickPicture": "選擇圖片",
+    // Automatic direction and stage dressing (engine 923dc056).
+    "c.direction": "自動演出",
+    "c.particles": "粒子",
+    "c.mask": "遮罩",
+    "c.letterbox": "遮幅",
+    "c.curtain": "布幕",
+    "c.caption": "字幕",
+    "insert.group.direction": "演出",
+    "h.direction": "說話的人聚焦、角色依站位進退場、鏡頭輕輕推移",
+    "h.particles": "雪、雨、花瓣等在畫面上飄落",
+    "h.mask": "用暗角、望遠鏡、鑰匙孔等遮住舞台",
+    "h.letterbox": "畫面上下加上電影黑邊",
+    "h.curtain": "舞台蓋上一種顏色；字幕和對話框仍在上面",
+    "h.caption": "地點時間卡或字幕",
+    "p.direction.mode": "整體",
+    "p.focus": "聚焦",
+    "p.camera": "運鏡",
+    "p.motion": "進退場",
+    "p.tone.amount": "強度",
+    "p.tone.mode": "色調",
+    "p.mask.amount": "強度",
+    "p.particles.amount": "數量",
+    "p.wind": "風",
+    "p.layer": "層",
+    "p.mask.image": "圖片",
+    "p.letterbox.size": "高度",
+    "p.caption.style": "樣式",
+    "p.at": "位置",
+    "v.evening": "黃昏",
+    "v.night": "夜晚",
+    "v.memory": "回憶",
+    "v.snow": "雪",
+    "v.rain": "雨",
+    "v.petals": "花瓣",
+    "v.dust": "塵埃",
+    "v.embers": "火星",
+    "v.light": "稀疏",
+    "v.normal": "適中",
+    "v.heavy": "濃密",
+    "v.particles.layer.front": "角色前",
+    "v.particles.layer.back": "角色後",
+    "v.vignette": "暗角",
+    "v.scope": "望遠鏡",
+    "v.keyhole": "鑰匙孔",
+    "v.place": "地點時間",
+    "v.subtitle": "字幕",
+    "v.top-left": "左上",
+    "v.top": "上",
+    "v.top-right": "右上",
+    "v.bottom-left": "左下",
+    "v.bottom": "下",
+    "v.bottom-right": "右下",
   },
   en: {
     "nav.title": "Story",
@@ -1639,7 +1692,7 @@ export const story = defineMessages({
     "h.transition": "Reveal every Stage change at once",
     "h.shake": "Shake the Stage or the message window",
     "h.flash": "Flash the screen with a colour",
-    "h.tone": "Turn the screen grey or sepia",
+    "h.tone": "Give the whole stage an evening, night or memory look",
     "h.effect": "Apply an extension effect",
     "h.motion": "Play a .pxmotion composition",
     "h.motion.stop": "Stop the current motion",
@@ -1928,6 +1981,58 @@ export const story = defineMessages({
     "for.defaultItem": "item",
     "stage.missingPicture": "No such picture yet: the game shows a stand-in",
     "stage.pickPicture": "Choose a picture",
+    // Automatic direction and stage dressing (engine 923dc056).
+    "c.direction": "Auto direction",
+    "c.particles": "Particles",
+    "c.mask": "Mask",
+    "c.letterbox": "Letterbox",
+    "c.curtain": "Curtain",
+    "c.caption": "Caption",
+    "insert.group.direction": "Direction",
+    "h.direction": "The speaker in focus, entrances by side, a gentle camera",
+    "h.particles": "Snow, rain, petals and more over the scene",
+    "h.mask": "Cover the stage with a vignette, scope or keyhole",
+    "h.letterbox": "Cinema bars at the top and bottom",
+    "h.curtain": "Cover the stage in a colour; captions and the message window stay on top",
+    "h.caption": "A place card or a subtitle",
+    "p.direction.mode": "All of it",
+    "p.focus": "Focus",
+    "p.camera": "Camera",
+    "p.motion": "Entrances",
+    "p.tone.amount": "Strength",
+    "p.tone.mode": "Look",
+    "p.mask.amount": "Strength",
+    "p.particles.amount": "Amount",
+    "p.wind": "Wind",
+    "p.layer": "Layer",
+    "p.mask.image": "Image",
+    "p.letterbox.size": "Height",
+    "p.caption.style": "Style",
+    "p.at": "Place",
+    "v.evening": "Evening",
+    "v.night": "Night",
+    "v.memory": "Memory",
+    "v.snow": "Snow",
+    "v.rain": "Rain",
+    "v.petals": "Petals",
+    "v.dust": "Dust",
+    "v.embers": "Embers",
+    "v.light": "Light",
+    "v.normal": "Normal",
+    "v.heavy": "Heavy",
+    "v.particles.layer.front": "In front",
+    "v.particles.layer.back": "Behind",
+    "v.vignette": "Vignette",
+    "v.scope": "Scope",
+    "v.keyhole": "Keyhole",
+    "v.place": "Place card",
+    "v.subtitle": "Subtitle",
+    "v.top-left": "Top left",
+    "v.top": "Top",
+    "v.top-right": "Top right",
+    "v.bottom-left": "Bottom left",
+    "v.bottom": "Bottom",
+    "v.bottom-right": "Bottom right",
   },
   ja: {
     "nav.title": "シナリオ",
@@ -2572,7 +2677,7 @@ export const story = defineMessages({
     "h.transition": "ステージの変化をまとめて表示します",
     "h.shake": "ステージやメッセージウィンドウを揺らします",
     "h.flash": "画面を色でフラッシュさせます",
-    "h.tone": "画面全体をグレースケールやセピアにします",
+    "h.tone": "ステージ全体を夕暮れ・夜・回想などの色調にします",
     "h.effect": "拡張機能のエフェクトを適用します",
     "h.motion": ".pxmotionの演出を再生します",
     "h.motion.stop": "再生中の演出を停止します",
@@ -2857,6 +2962,58 @@ export const story = defineMessages({
     "for.defaultItem": "項目",
     "stage.missingPicture": "この画像はまだありません。ゲームでは代わりの画像が表示されます",
     "stage.pickPicture": "画像を選択",
+    // Automatic direction and stage dressing (engine 923dc056).
+    "c.direction": "オート演出",
+    "c.particles": "パーティクル",
+    "c.mask": "マスク",
+    "c.letterbox": "レターボックス",
+    "c.curtain": "幕",
+    "c.caption": "テロップ",
+    "insert.group.direction": "演出",
+    "h.direction": "話している人にフォーカス、立ち位置からの入退場、ゆるやかなカメラ",
+    "h.particles": "雪・雨・花びらなどを画面に降らせます",
+    "h.mask": "ビネット・スコープ・鍵穴などでステージを覆います",
+    "h.letterbox": "画面の上下に映画のような帯を入れます",
+    "h.curtain": "ステージを一色で覆います。テロップとメッセージウィンドウはその上に残ります",
+    "h.caption": "場所・時間のカードや字幕",
+    "p.direction.mode": "全体",
+    "p.focus": "フォーカス",
+    "p.camera": "カメラワーク",
+    "p.motion": "入退場",
+    "p.tone.amount": "強さ",
+    "p.tone.mode": "色調",
+    "p.mask.amount": "強さ",
+    "p.particles.amount": "量",
+    "p.wind": "風",
+    "p.layer": "レイヤー",
+    "p.mask.image": "画像",
+    "p.letterbox.size": "高さ",
+    "p.caption.style": "スタイル",
+    "p.at": "位置",
+    "v.evening": "夕暮れ",
+    "v.night": "夜",
+    "v.memory": "回想",
+    "v.snow": "雪",
+    "v.rain": "雨",
+    "v.petals": "花びら",
+    "v.dust": "塵",
+    "v.embers": "火の粉",
+    "v.light": "少なめ",
+    "v.normal": "ふつう",
+    "v.heavy": "多め",
+    "v.particles.layer.front": "キャラの前",
+    "v.particles.layer.back": "キャラの後ろ",
+    "v.vignette": "ビネット",
+    "v.scope": "スコープ",
+    "v.keyhole": "鍵穴",
+    "v.place": "場所・時間",
+    "v.subtitle": "字幕",
+    "v.top-left": "左上",
+    "v.top": "上",
+    "v.top-right": "右上",
+    "v.bottom-left": "左下",
+    "v.bottom": "下",
+    "v.bottom-right": "右下",
   },
   zhCN: {
     "nav.title": "剧本",
@@ -3501,7 +3658,7 @@ export const story = defineMessages({
     "h.transition": "一次性呈现所有舞台变化",
     "h.shake": "震动舞台或对话框",
     "h.flash": "用颜色闪一下画面",
-    "h.tone": "整个画面变成灰度或怀旧色",
+    "h.tone": "整个舞台换上黄昏、夜晚、回忆等色调",
     "h.effect": "应用扩展特效",
     "h.motion": "播放 .pxmotion 演出",
     "h.motion.stop": "停止当前的演出",
@@ -3786,6 +3943,58 @@ export const story = defineMessages({
     "for.defaultItem": "条目",
     "stage.missingPicture": "还没有这张图片，游戏里会先显示替代画面",
     "stage.pickPicture": "选择图片",
+    // Automatic direction and stage dressing (engine 923dc056).
+    "c.direction": "自动演出",
+    "c.particles": "粒子",
+    "c.mask": "遮罩",
+    "c.letterbox": "遮幅",
+    "c.curtain": "幕布",
+    "c.caption": "字幕",
+    "insert.group.direction": "演出",
+    "h.direction": "说话的人聚焦、角色按站位进退场、镜头轻轻推移",
+    "h.particles": "雪、雨、花瓣等在画面上飘落",
+    "h.mask": "用暗角、望远镜、钥匙孔等遮住舞台",
+    "h.letterbox": "画面上下加上电影黑边",
+    "h.curtain": "舞台盖上一种颜色；字幕和对话框仍在上面",
+    "h.caption": "地点时间卡或字幕",
+    "p.direction.mode": "整体",
+    "p.focus": "聚焦",
+    "p.camera": "运镜",
+    "p.motion": "进退场",
+    "p.tone.amount": "强度",
+    "p.tone.mode": "色调",
+    "p.mask.amount": "强度",
+    "p.particles.amount": "数量",
+    "p.wind": "风",
+    "p.layer": "层",
+    "p.mask.image": "图片",
+    "p.letterbox.size": "高度",
+    "p.caption.style": "样式",
+    "p.at": "位置",
+    "v.evening": "黄昏",
+    "v.night": "夜晚",
+    "v.memory": "回忆",
+    "v.snow": "雪",
+    "v.rain": "雨",
+    "v.petals": "花瓣",
+    "v.dust": "尘埃",
+    "v.embers": "火星",
+    "v.light": "稀疏",
+    "v.normal": "适中",
+    "v.heavy": "浓密",
+    "v.particles.layer.front": "角色前",
+    "v.particles.layer.back": "角色后",
+    "v.vignette": "暗角",
+    "v.scope": "望远镜",
+    "v.keyhole": "钥匙孔",
+    "v.place": "地点时间",
+    "v.subtitle": "字幕",
+    "v.top-left": "左上",
+    "v.top": "上",
+    "v.top-right": "右上",
+    "v.bottom-left": "左下",
+    "v.bottom": "下",
+    "v.bottom-right": "右下",
   },
 });
 
@@ -3795,10 +4004,24 @@ function has(key: string): key is StoryKey {
   return key in story.zh;
 }
 
-/** Localized command name, or the command itself for unknown/extension commands. */
+/** The engine's word for a command, an argument or a value in the interface language (its catalog's `labels`), if it has one. */
+function engineLabel(labels: StoryLabels | undefined): string | undefined {
+  const word = labels?.[useLocale.getState().locale];
+  return typeof word === "string" && word.trim() !== "" ? word : undefined;
+}
+
+/** An argument's labels in the engine's catalog; `command` "@" is a dialogue line's option (`@kei[direction=off]`). */
+function engineParam(command: string | undefined, name: string) {
+  return command === undefined ? undefined : command === "@" ? storyLineOptionLabels[name] : storyCommandLabels[command]?.params?.[name];
+}
+
+/**
+ * Localized command name: the Studio's own word, else the engine catalog's
+ * (`labels`) in this language, else an extension's label, else the command itself.
+ */
 export function commandLabel(t: Translate<StoryKey>, name: string): string {
   const key = `c.${name}`;
-  return has(key) ? t(key) : commandSpec(name)?.label ?? name;
+  return has(key) ? t(key) : engineLabel(storyCommandLabels[name]?.label) ?? commandSpec(name)?.label ?? name;
 }
 
 export function commandHint(t: Translate<StoryKey>, name: string): string | undefined {
@@ -3806,14 +4029,28 @@ export function commandHint(t: Translate<StoryKey>, name: string): string | unde
   return has(key) ? t(key) : commandSpec(name)?.description;
 }
 
-export function paramLabel(t: Translate<StoryKey>, name: string): string {
+/**
+ * An argument's name: the Studio's word for it on this command (`p.tone.amount`
+ * 強度, where `[add]`'s amount is 增加量), the engine's for it on this
+ * command, the Studio's general word, else the name. `command` "@" is a
+ * dialogue line's option.
+ */
+export function paramLabel(t: Translate<StoryKey>, name: string, command?: string): string {
+  const own = command === undefined ? undefined : `p.${command}.${name}`;
+  if (own !== undefined && has(own)) return t(own);
+  const engine = engineLabel(engineParam(command, name)?.label);
+  if (engine !== undefined) return engine;
   const key = `p.${name}`;
   return has(key) ? t(key) : name;
 }
 
-export function valueLabel(t: Translate<StoryKey>, value: string): string {
+/** A value's words, the same way: on this command's argument first (`[particles layer=back]` 角色後), then in general. */
+export function valueLabel(t: Translate<StoryKey>, value: string, command?: string, param?: string): string {
+  const own = command === undefined || param === undefined ? undefined : `v.${command}.${param}.${value}`;
+  if (own !== undefined && has(own)) return t(own);
   const key = `v.${value}`;
-  return has(key) ? t(key) : value;
+  if (has(key)) return t(key);
+  return (param === undefined ? undefined : engineLabel(engineParam(command, param)?.values?.[value])) ?? value;
 }
 
 /** An expression's name as the author reads it: the common English names in the UI language, any other as written. */

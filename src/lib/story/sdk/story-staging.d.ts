@@ -63,3 +63,15 @@ export declare function isStoryTransitionProblem(value: StoryTransitionSpec | St
  * the resolved project rule, or the built-in one as `pattern`.
  */
 export declare function storyTransitionIr(spec: StoryTransitionSpec, resolvedRule?: string): Record<string, string>;
+/** [tone] looks; `none` clears, `color=` makes a tone of the author's own. */
+export declare const storyToneLooks: readonly string[];
+/** [particles] kinds (the Player's built-in weather); `none` clears. */
+export declare const storyParticleKinds: readonly string[];
+/** Words from elsewhere for a kind, as the hint suggests them. */
+export declare const storyParticleSynonyms: Readonly<Record<string, string>>;
+/** [particles] amount= words and what each multiplies the field by. */
+export declare const storyParticleAmounts: Readonly<Record<string, number>>;
+/** [mask] shapes; an image= mask is a picture of the author's own. */
+export declare const storyMaskKinds: readonly string[];
+/** Where a [caption] stands. */
+export declare const storyCaptionPlaces: readonly string[];

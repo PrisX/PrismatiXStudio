@@ -70,15 +70,61 @@ export interface StageState {
   /** Lines collected on the current NVL page. */
   nvl: {speaker: string | null; text: string}[] | null;
   hudVisible: boolean;
-  tone?: "gray" | "sepia";
+  /** Automatic direction as [direction] lines set it (effectiveDirection adds the project's). */
+  direction: StageDirection;
+  /** Who spoke last, whom automatic direction focuses (as written: an alias or a name); null after narration. */
+  focus: string | null;
+  /** What [particles], [tone], [mask], [letterbox], [curtain] and [caption] put on the stage. */
+  dressing: StageDressing;
   camera: {x: number; y: number; zoom: number};
   chapter?: string;
   /** Timed things that happened in the last block, for the timeline. */
   events: string[];
 }
 
+/**
+ * [direction]'s parts as the Story set them: left out, the project's
+ * (`player.direction`, effectiveDirection); [direction off] turns all three off,
+ * [direction on] returns to the project's, a part on its own sets that part.
+ */
+export interface StageDirection {
+  focus?: boolean;
+  camera?: boolean;
+  motion?: boolean;
+}
+
+/** What automatic direction does at a line: the Story's parts over the project's (player.direction: true, false or {part: false}). */
+export function effectiveDirection(direction: StageDirection, project: unknown): Required<StageDirection> {
+  const base = project === false ? {focus: false, camera: false, motion: false}
+    : project !== null && typeof project === "object"
+      ? {focus: (project as Record<string, unknown>).focus !== false, camera: (project as Record<string, unknown>).camera !== false, motion: (project as Record<string, unknown>).motion !== false}
+      : {focus: true, camera: true, motion: true};
+  return {focus: direction.focus ?? base.focus, camera: direction.camera ?? base.camera, motion: direction.motion ?? base.motion};
+}
+
+export interface StageParticles {
+  kind: string;
+  /** The field's density: 0.5 light, 1 normal, 1.8 heavy (SDK storyParticleAmounts). */
+  amount: number;
+  /** -3 (to the left) to 3. */
+  wind: number;
+}
+
+export interface StageDressing {
+  tone?: {look?: string; color?: string; amount: number};
+  particles: {front?: StageParticles; back?: StageParticles};
+  mask?: {kind?: string; image?: string; amount: number};
+  letterbox?: {size: number; color: string};
+  curtain?: {color: string};
+  /** A place card leaves by itself after its time; it is shown on the line that writes it and the lines after it until then. */
+  caption?: {text: string; style: "place" | "subtitle"; at?: string; lines: number};
+}
+
 export function emptyStage(): StageState {
-  return {characters: [], images: [], nvl: null, hudVisible: true, camera: {x: 0, y: 0, zoom: 1}, events: [], arrange: true, nextOrder: 1};
+  return {
+    characters: [], images: [], nvl: null, hudVisible: true, camera: {x: 0, y: 0, zoom: 1}, events: [], arrange: true, nextOrder: 1,
+    direction: {}, focus: null, dressing: {particles: {}},
+  };
 }
 
 /** Places a character at a named position (the anchor's fraction, or offstage). */
@@ -112,6 +158,17 @@ export function arrangedWithout(state: StageState, alias: string): Map<string, n
   arrange(copy);
   return new Map(copy.characters.filter((item) => item.alias !== alias).map((item) => [item.alias, item.at]));
 }
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+/** A 0–1 amount, or undefined when it is not one. */
+function unit(value: string | undefined): number | undefined {
+  const parsed = number(value);
+  return parsed === undefined ? undefined : clamp(parsed, 0, 1);
+}
+
+/** [particles amount=] as the Player multiplies the field (SDK storyParticleAmounts). */
+const particleAmounts: Record<string, number> = {light: 0.5, normal: 1, heavy: 1.8};
 
 function number(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -147,7 +204,10 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       return;
     case "speaker":
       activeSpeaker.current = block.speaker;
-      if (block.texts.length > 0) say(state, block.speaker, block.texts[block.texts.length - 1]!);
+      if (block.texts.length > 0) {
+        state.focus = block.speaker;
+        say(state, block.speaker, block.texts[block.texts.length - 1]!);
+      }
       return;
     case "dialogue": {
       activeSpeaker.current = null;
@@ -165,11 +225,15 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       }
       const voice = options.find((arg) => arg.name === "voice")?.raw;
       const face = options.find((arg) => arg.name === "face")?.raw;
+      // `@name[direction=off]`: this line leaves the focus where it is.
+      if (options.find((arg) => arg.name === "direction")?.raw !== "off") state.focus = block.speaker;
       say(state, block.speaker, block.text, voice ? decodeValue(voice) : undefined);
       if (face && state.dialogue) state.dialogue.face = decodeValue(face);
       return;
     }
     case "narration":
+      // Narration lights everyone; a line in a speaker's block is theirs.
+      state.focus = activeSpeaker.current;
       say(state, activeSpeaker.current, block.text);
       return;
     case "choiceHead":
@@ -314,9 +378,62 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
     case "hud":
       state.hudVisible = read("visible") !== "false";
       break;
+    case "direction": {
+      // As the VM: off is none of it, on the project's; a part written sets that part.
+      const mode = read("mode");
+      const next: StageDirection = mode === "off" ? {focus: false, camera: false, motion: false} : mode === "on" ? {} : {...state.direction};
+      for (const part of ["focus", "camera", "motion"] as const) {
+        const value = read(part);
+        if (value === "on" || value === "off") next[part] = value === "on";
+      }
+      state.direction = next;
+      break;
+    }
     case "tone": {
       const mode = read("mode");
-      state.tone = mode === "gray" || mode === "sepia" ? mode : undefined;
+      const color = read("color");
+      const amount = unit(read("amount")) ?? 1;
+      state.dressing.tone = mode === "none" || (mode === undefined && color === undefined) ? undefined
+        : {...(mode !== undefined ? {look: mode} : {color: color!.replace(/^#/u, "")}), amount};
+      state.events.push(name);
+      break;
+    }
+    case "particles": {
+      const kind = read("kind");
+      const layer = read("layer") === "back" ? "back" : "front";
+      if (!kind) break;
+      state.dressing.particles = {...state.dressing.particles};
+      // [particles none] without a layer clears both (Stage::ClearWeather).
+      if (kind === "none" && read("layer") === undefined) state.dressing.particles = {};
+      else if (kind === "none") delete state.dressing.particles[layer];
+      else state.dressing.particles[layer] = {kind, amount: particleAmounts[read("amount") ?? "normal"] ?? 1, wind: clamp(number(read("wind")) ?? 0, -3, 3)};
+      state.events.push(name);
+      break;
+    }
+    case "mask": {
+      const kind = read("kind");
+      const image = read("image");
+      const amount = unit(read("amount")) ?? 1;
+      state.dressing.mask = kind === "none" || (kind === undefined && image === undefined) ? undefined
+        : kind !== undefined ? {kind, amount} : {image: image!, amount};
+      state.events.push(name);
+      break;
+    }
+    case "letterbox":
+      state.dressing.letterbox = read("mode") === "on"
+        ? {size: clamp(number(read("size")) ?? 0.12, 0, 0.4), color: (read("color") ?? "000000").replace(/^#/u, "")} : undefined;
+      state.events.push(name);
+      break;
+    case "curtain":
+      state.dressing.curtain = read("mode") === "on" ? {color: (read("color") ?? "000000").replace(/^#/u, "")} : undefined;
+      state.events.push(name);
+      break;
+    case "caption": {
+      const text = read("text");
+      if (text === undefined) break;
+      state.dressing.caption = text === "none" ? undefined
+        : {text, style: read("style") === "subtitle" ? "subtitle" : "place", ...(read("at") ? {at: read("at")} : {}), lines: 0};
+      state.events.push(name);
       break;
     }
     case "camera":
@@ -363,6 +480,9 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
 }
 
 function say(state: StageState, speaker: string | null, text: string, voice?: string) {
+  // A place card leaves by itself (4 s): it is drawn on its line and the next one, a subtitle until the next caption.
+  const caption = state.dressing.caption;
+  if (caption?.style === "place" && (caption.lines += 1) > 1) state.dressing.caption = undefined;
   // `[extend]`: the line goes on in the message on screen, with its speaker (an ordinary line when none is shown).
   const extend = /^\[extend\]/u.test(text);
   if (extend) text = text.slice("[extend]".length);

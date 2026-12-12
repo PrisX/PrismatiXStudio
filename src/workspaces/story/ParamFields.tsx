@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
-import {Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
+import {ArrowLeft, ArrowRight, Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {expressionLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
@@ -27,6 +27,7 @@ import {useProjectScan} from "./scan";
 import {labelChoices, rowOf, variablesAt} from "./reach";
 import {CreateSubroutineButton, CreateVariableButton} from "./CreateInPicker";
 import {PositionStrip, RulePicker, TransitionField} from "./staging-ui";
+import {LookPicker, PlacePicker, SliderInput} from "./dressing-ui";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -38,22 +39,24 @@ export interface ParamFieldProps {
   onChange(value: string | undefined): void;
   /** Other arguments of the same command (expression needs the character). */
   read(name: string): string | undefined;
+  /** The command it belongs to: some arguments and values have words of their own there ([tone amount=] 強度). */
+  command?: string;
 }
 
-export function ParamField({spec, value, onChange, read}: ParamFieldProps) {
+export function ParamField({spec, value, onChange, read, command}: ParamFieldProps) {
   const t = useT(story);
-  const label = paramLabel(t, spec.name);
+  const label = paramLabel(t, spec.name, command);
   const reset = value !== undefined ? () => onChange(undefined) : undefined;
   const stacked = spec.kind.type === "expression" || spec.kind.type === "asset" || (spec.kind.type === "text" && spec.kind.multiline) || spec.kind.type === "condition" || spec.kind.type === "duration" ||
-    spec.kind.type === "position" || spec.kind.type === "transition";
+    spec.kind.type === "position" || spec.kind.type === "transition" || (spec.kind.type === "enum" && spec.kind.look !== undefined && spec.kind.look !== "place");
   return (
     <Field label={label} onReset={reset} stacked={stacked} hint={spec.required && value === undefined ? <span className="text-warning">{label} *</span> : undefined}>
-      <ParamControl spec={spec} value={value} onChange={onChange} read={read} />
+      <ParamControl spec={spec} value={value} onChange={onChange} read={read} command={command} />
     </Field>
   );
 }
 
-function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
+function ParamControl({spec, value, onChange, read, command}: ParamFieldProps) {
   const t = useT(story);
   const kind = spec.kind;
   const placeholder = spec.defaultValue;
@@ -92,6 +95,14 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
     case "duration":
       return <DurationInput value={value} onCommit={onChange} presets={kind.presets ?? [250, 500, 1000, 2000]} placeholder={placeholder} maxMs={kind.maxMs} />;
     case "number":
+      if (kind.slider && kind.min !== undefined && kind.max !== undefined) {
+        const wind = spec.name === "wind";
+        return (
+          <SliderInput value={numberOf(value)} placeholder={placeholder} min={kind.min} max={kind.max} step={kind.step ?? 0.05} label={paramLabel(t, spec.name, command)}
+            start={wind ? <ArrowLeft className="size-3" strokeWidth={2} /> : undefined} end={wind ? <ArrowRight className="size-3" strokeWidth={2} /> : undefined}
+            onChange={(next) => onChange(placeholder !== undefined && Number(placeholder) === next ? undefined : String(next))} />
+        );
+      }
       return <NumberInput value={numberOf(value)} onCommit={(next) => onChange(next === undefined ? undefined : String(next))} min={kind.min} max={kind.max} step={kind.step ?? 1} unit={kind.unit} placeholder={placeholder} />;
     case "integer":
       return <NumberInput value={numberOf(value)} onCommit={(next) => onChange(next === undefined ? undefined : String(Math.round(next)))} min={kind.min} max={kind.max} step={1} placeholder={placeholder} />;
@@ -103,7 +114,9 @@ function ParamControl({spec, value, onChange, read}: ParamFieldProps) {
         </span>
       );
     case "enum":
-      return <EnumField values={kind.values} value={value} placeholder={placeholder} onChange={onChange} />;
+      if (kind.look === "place") return <PlacePicker value={value} placeholder={placeholder} onChange={onChange} label={paramLabel(t, spec.name, command)} />;
+      if (kind.look) return <LookPicker look={kind.look} values={kind.values} value={value} placeholder={placeholder} onChange={onChange} command={command} param={spec.name} label={paramLabel(t, spec.name, command)} />;
+      return <EnumField values={kind.values} value={value} placeholder={placeholder} onChange={onChange} command={command} param={spec.name} />;
     case "color":
       // An extension's colour is [r,g,b,a]; the field edits it as hex.
       return kind.format === "rgba"
@@ -690,19 +703,28 @@ function EffectField({value, onChange, allowNone, placeholder}: {value: string |
   return <Picker value={value} allowCustom onCommit={onChange} placeholder={placeholder} options={options} />;
 }
 
-export function EnumField({values, value, placeholder, onChange}: {values: string[]; value: string | undefined; placeholder?: string; onChange(value: string | undefined): void}) {
+export function EnumField({values, value, placeholder, onChange, command, param}: {
+  values: readonly string[];
+  value: string | undefined;
+  placeholder?: string;
+  onChange(value: string | undefined): void;
+  /** Where the values are words of their own ([particles layer=back] 角色後). */
+  command?: string;
+  param?: string;
+}) {
   const t = useT(story);
+  const word = (item: string) => valueLabel(t, item, command, param);
   if (values.length <= 4) {
     return (
       <Segmented
         value={value ?? placeholder}
         onChange={(next) => onChange(next)}
         className="w-full"
-        options={values.map((item) => ({value: item, label: valueLabel(t, item), title: item}))}
+        options={values.map((item) => ({value: item, label: word(item), title: item}))}
       />
     );
   }
-  return <Picker value={value} placeholder={placeholder} onCommit={onChange} allowCustom options={values.map((item) => ({value: item, label: valueLabel(t, item), detail: valueLabel(t, item) !== item ? item : undefined}))} />;
+  return <Picker value={value} placeholder={placeholder} onCommit={onChange} allowCustom options={values.map((item) => ({value: item, label: word(item), detail: word(item) !== item ? item : undefined}))} />;
 }
 
 // Easing ----------------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {PositionGlyph9, transitionLabel} from "./staging-ui";
+import {DressingSwatch, particleIcons} from "./dressing-ui";
 import {builtinRuleNames, trackWords} from "@/lib/story/staging";
 import {revealLabel} from "./controller";
 import {Flagged} from "./problems";
@@ -367,10 +368,82 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       break;
     case "tone": {
       const mode = read("mode");
+      const color = read("color");
       body = (
         <>
-          <span className="inline-block size-3 rounded-[3px] ring-1 ring-white/20" style={{background: mode === "sepia" ? "#9C7A52" : mode === "gray" ? "#8A8A8A" : "transparent"}} />
-          <span className="text-sm text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span>
+          <DressingSwatch kind="tone" value={mode} color={color} className="h-4 w-7 shrink-0" />
+          {mode !== undefined || color === undefined
+            ? <Flagged value={mode}><span className="text-sm text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span></Flagged>
+            : <Name>{color}</Name>}
+          {read("amount") && <Chip mono>{read("amount")}</Chip>}
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-effect" />}
+        </>
+      );
+      break;
+    }
+    case "particles": {
+      const kind = read("kind");
+      const Icon = kind ? particleIcons[kind] : undefined;
+      body = (
+        <>
+          {Icon && <Icon className="size-3.5 shrink-0 text-cat-effect" strokeWidth={1.75} />}
+          <Flagged value={kind}><span className="text-sm text-foreground/90">{kind ? valueLabel(t, kind) : "—"}</span></Flagged>
+          {read("amount") && <Chip>{valueLabel(t, read("amount")!, "particles", "amount")}</Chip>}
+          {read("wind") && read("wind") !== "0" && <Chip mono>{Number(read("wind")) < 0 ? "←" : "→"} {Math.abs(Number(read("wind")))}</Chip>}
+          {read("layer") && <Chip>{valueLabel(t, read("layer")!, "particles", "layer")}</Chip>}
+        </>
+      );
+      break;
+    }
+    case "mask": {
+      const kind = read("kind");
+      const image = read("image");
+      body = image !== undefined && kind === undefined ? (
+        <>
+          <AssetThumb category="bg" name={image} className="h-5 w-8" />
+          <Flagged value={image}><Name>{image}</Name></Flagged>
+          {read("amount") && <Chip mono>{read("amount")}</Chip>}
+        </>
+      ) : (
+        <>
+          <DressingSwatch kind="mask" value={kind} className="h-4 w-7 shrink-0" />
+          <Flagged value={kind}><span className="text-sm text-foreground/90">{kind ? valueLabel(t, kind) : "—"}</span></Flagged>
+          {read("amount") && <Chip mono>{read("amount")}</Chip>}
+        </>
+      );
+      break;
+    }
+    case "letterbox":
+    case "curtain": {
+      const mode = read("mode");
+      body = (
+        <>
+          <Flagged value={mode}><span className="text-sm text-foreground/90">{mode ? valueLabel(t, mode) : "—"}</span></Flagged>
+          {read("color") && <><Swatch color={`#${read("color")!.replace(/^#/u, "")}`} /><Name>{read("color")}</Name></>}
+          {read("size") && <Chip mono>{read("size")}</Chip>}
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-effect" />}
+        </>
+      );
+      break;
+    }
+    case "caption": {
+      const text = read("text");
+      body = text === "none" ? <span className="text-sm text-foreground/90">{valueLabel(t, "none")}</span> : (
+        <>
+          <span className="min-w-0 truncate text-sm text-foreground/90">「{text ?? "—"}」</span>
+          {read("style") && <Chip>{valueLabel(t, read("style")!)}</Chip>}
+          {read("at") && <Chip>{valueLabel(t, read("at")!)}</Chip>}
+        </>
+      );
+      break;
+    }
+    case "direction": {
+      const mode = read("mode");
+      const parts = (["focus", "camera", "motion"] as const).filter((part) => read(part) !== undefined);
+      body = (
+        <>
+          {mode && <Flagged value={mode}><span className="text-sm text-foreground/90">{valueLabel(t, mode)}</span></Flagged>}
+          {parts.map((part) => <Chip key={part}>{t(`p.${part}` as StoryKey)} {valueLabel(t, read(part)!)}</Chip>)}
         </>
       );
       break;

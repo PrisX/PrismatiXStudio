@@ -122,8 +122,8 @@ function showSlot(args: readonly StoryArg[], which: "expression" | "position"): 
   return -1;
 }
 
-/** Where `[transition]`'s style or duration is written, or -1. */
-function transitionSlot(args: readonly StoryArg[], which: "style" | "duration"): number {
+/** Where `[transition]`'s style (or `[tone]`'s look, `[mask]`'s shape) or duration is written, or -1. */
+function transitionSlot(args: readonly StoryArg[], which: string): number {
   const named = args.findIndex((arg) => arg.name === which);
   if (named >= 0) return named;
   for (const slot of positionalIndexes(args)) {
@@ -137,6 +137,9 @@ const anyOrderSlot: Record<string, (args: readonly StoryArg[], which: string) =>
   show: (args, which) => (which === "expression" || which === "position" ? showSlot(args, which) : -2),
   transition: (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
   "transition.default": (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
+  // [tone color=#FFB070 2s], [mask scope 1s] (engine 923dc056): an unnamed time is the duration, another word the look.
+  tone: (args, which) => (which === "mode" || which === "duration" ? transitionSlot(args, which) : -2),
+  mask: (args, which) => (which === "kind" || which === "duration" ? transitionSlot(args, which) : -2),
 };
 
 function readAnyOrder(block: CommandBlock, paramName: string): string | undefined | null {
@@ -167,8 +170,10 @@ function writeAnyOrder(block: CommandBlock, paramName: string, value: string | u
     args.splice(slots[slots.length - 1]! + 1, 0, {raw});
     return args;
   }
+  // [tone] and [mask] write a new time by name, as the SDK lists it.
+  if ((block.name === "tone" || block.name === "mask") && paramName === "duration") return [...args, {name: "duration", raw}];
   // [transition]: the style first, the time after it.
-  if (paramName === "style") args.splice(slots.length > 0 ? slots[0]! : 0, 0, {raw});
+  if (paramName !== "duration") args.splice(slots.length > 0 ? slots[0]! : 0, 0, {raw});
   else args.splice(slots.length > 0 ? slots[slots.length - 1]! + 1 : 0, 0, {raw});
   return args;
 }
@@ -189,7 +194,34 @@ function writeMovePosition(block: CommandBlock, value: string | undefined): Stor
   return args;
 }
 
+/**
+ * `[caption 三年前 · 東京 style=subtitle]` (engine 923dc056): the unnamed words
+ * are the caption, joined by a space; the named arguments keep their places.
+ * Words a bare value cannot hold (`=`, `]`, a quote) are written by name, quoted
+ * (`text="a = b"`: the Story syntax splits a quoted word at its `=`).
+ */
+const restText: Record<string, string> = {caption: "text"};
+
+function readRestText(block: CommandBlock, paramName: string): string | undefined | null {
+  if (restText[block.name] !== paramName) return null;
+  const named = block.args.find((arg) => arg.name === paramName);
+  if (named) return decodeStoryArgValue(named.raw);
+  const words = block.args.filter((arg) => arg.name === undefined).map((arg) => decodeStoryArgValue(arg.raw));
+  return words.length > 0 ? words.join(" ") : undefined;
+}
+
+function writeRestText(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] | null {
+  if (restText[block.name] !== paramName) return null;
+  const rest = block.args.filter((arg) => arg.name !== undefined && arg.name !== paramName).map((arg) => ({...arg}));
+  const text = value?.trim() ?? "";
+  if (text === "") return rest;
+  const plain = !/[\]="'\\[]/u.test(text) && text.split(/\s+/u).every((word) => word !== "");
+  return [...(plain ? text.split(/\s+/u).map((word) => ({raw: word})) : [{name: paramName, raw: encodeStoryArgValue(text)}]), ...rest];
+}
+
 export function readParam(block: CommandBlock, paramName: string): string | undefined {
+  const rest = readRestText(block, paramName);
+  if (rest !== null) return rest;
   const anyOrder = readAnyOrder(block, paramName);
   if (anyOrder !== null) return anyOrder;
   const collection = readCollectionParam(block, paramName);
@@ -206,6 +238,8 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
 export function writeParam(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] {
   // A value written back as it reads keeps the line as the author wrote it (quotes, spacing).
   if (readParam(block, paramName) === value) return block.args.map((arg) => ({...arg}));
+  const rest = writeRestText(block, paramName, value);
+  if (rest !== null) return rest;
   const anyOrder = writeAnyOrder(block, paramName, value);
   if (anyOrder !== null) return anyOrder;
   const move = paramName === "position" ? writeMovePosition(block, value) : null;
@@ -219,6 +253,11 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
 /** Arguments the catalog does not describe (kept and shown as raw). */
 export function unknownArgs(block: CommandBlock): StoryArg[] {
   if (wholeLine[block.name] !== undefined) return [];
+  // The caption's words are its text; a named argument it does not take is still unknown.
+  if (restText[block.name] !== undefined) {
+    const spec = commandSpec(block.name);
+    return block.args.filter((arg) => arg.name !== undefined && arg.name !== restText[block.name] && !spec?.params.some((param) => param.name === arg.name));
+  }
   // `[bgm opening then theme]`: every track (and each `then`) is the music.
   if ((block.name === "bgm" || block.name === "bgm.queue") && trackWords(block.args).length > 1) {
     const first = positionalIndexes(block.args)[0];
@@ -243,3 +282,17 @@ export function unknownArgs(block: CommandBlock): StoryArg[] {
 export const assignment = storyAssignment;
 
 export const writeAssignment = writeStoryAssignment;
+
+/**
+ * The one argument a corrected line changes (a problem's fix: `[tone sunset]`
+ * → `[tone evening]` changes mode to evening), or null when it is not one
+ * argument of the same command. `removed` when the fix takes it out.
+ */
+export function changedParam(before: CommandBlock, after: CommandBlock): {param: string; value: string | undefined} | null {
+  if (before.name !== after.name) return null;
+  const spec = commandSpec(before.name);
+  if (!spec) return null;
+  const changed = spec.params.filter((param) => readParam(before, param.name) !== readParam(after, param.name));
+  if (changed.length !== 1 || unknownArgs(before).length !== unknownArgs(after).length) return null;
+  return {param: changed[0]!.name, value: readParam(after, changed[0]!.name)};
+}

@@ -22,6 +22,34 @@ import {blockAtLine} from "@/lib/story/editor-ops";
 import {doc, registerFlush, rememberSourcePlace, storedLine, useEditor, writeText} from "./controller";
 import {setSourceSearch} from "./find-state";
 import {pxstoryHighlight, pxstoryLanguage, studioTheme} from "./pxstory-language";
+import {autocompletion, type CompletionContext, type CompletionResult} from "@codemirror/autocomplete";
+import {t as translate, type Translate} from "@/lib/i18n";
+import {commandLabel, paramLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {storyCompletionsAt} from "@/lib/story/source-complete";
+
+const storyWords: Translate<StoryKey> = (key, values) => translate(story, key, values);
+
+/** Commands, their arguments and values while typing, each with its words in the interface language. */
+function storyCompletions(context: CompletionContext): CompletionResult | null {
+  const line = context.state.doc.lineAt(context.pos);
+  const before = line.text.slice(0, context.pos - line.from);
+  const found = storyCompletionsAt(before, {
+    command: (name) => commandLabel(storyWords, name),
+    param: (name, command) => paramLabel(storyWords, name, command),
+    value: (value, command, param) => valueLabel(storyWords, value, command, param),
+  });
+  if (!found) return null;
+  // Only while typing a word, or right after "[" / "=" / a space in a command; never in prose.
+  if (!context.explicit && found.from === before.length && !/[[=\s]$/u.test(before)) return null;
+  return {
+    from: line.from + found.from,
+    options: found.options.map((option, rank) => ({
+      label: option.label, apply: option.apply, detail: option.detail !== option.label ? option.detail : undefined,
+      type: option.type === "command" ? "keyword" : option.type === "argument" ? "property" : "enum", boost: -rank / 1000,
+    })),
+    validFor: /^[\w.-]*$/u,
+  };
+}
 
 // Source mode: the same document as plain text in CodeMirror, highlighted as
 // .pxstory, with the project's diagnostics for this file as lint marks.
@@ -157,6 +185,7 @@ export function SourceEditor({path, text, sceneId}: {path: string; text: string;
           storyFolding,
           pxstoryLanguage,
           pxstoryHighlight,
+          autocompletion({override: [storyCompletions], icons: false}),
           studioTheme,
           EditorView.lineWrapping,
           keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap]),

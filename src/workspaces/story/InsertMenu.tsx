@@ -4,7 +4,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
 import type {Translate} from "@/lib/i18n";
-import {allCommandSpecs, categoryOrder, categoryTone, useCommandCatalogVersion, type CommandCategory} from "@/lib/story/catalog";
+import {allCommandSpecs, categoryOrder, categoryTone, directionCommands, useCommandCatalogVersion, type CommandCategory} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {insertEntry, useEditor, type InsertEntry} from "./controller";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
@@ -19,7 +19,7 @@ interface MenuItem {
   label: string;
   hint?: string;
   icon: LucideIcon;
-  group: "write" | "structure" | "custom" | CommandCategory;
+  group: "write" | "structure" | "custom" | "direction" | CommandCategory;
   name: string;
   keywords: string;
 }
@@ -48,9 +48,18 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
       hint: spec.label ? spec.name : t("macro.kind"), icon: spec.icon, group: "custom", name: spec.name, keywords: `${spec.name} ${spec.label ?? ""} macro 自訂指令`,
     });
   }
+  // 演出: automatic direction and the stage dressing, together, before the families.
+  for (const name of directionCommands) {
+    const spec = allCommandSpecs().find((item) => item.name === name);
+    if (!spec) continue;
+    items.push({
+      id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
+      hint: commandHint(t, spec.name), icon: spec.icon, group: "direction", name: spec.name, keywords: `${spec.name} ${t("insert.group.direction")} direction`,
+    });
+  }
   for (const category of categoryOrder) {
     for (const spec of allCommandSpecs()) {
-      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro) continue;
+      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro || directionCommands.includes(spec.name)) continue;
       items.push({
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
         hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,
@@ -60,17 +69,19 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
   return items;
 }
 
-const groupOrder: MenuItem["group"][] = ["write", "structure", "custom", ...categoryOrder];
+const groupOrder: MenuItem["group"][] = ["write", "structure", "custom", "direction", ...categoryOrder];
 
 function groupTitle(t: Translate<StoryKey>, group: MenuItem["group"]): string {
   if (group === "write") return t("insert.group.write");
   if (group === "structure") return t("insert.group.structure");
   if (group === "custom") return t("macro.group");
+  if (group === "direction") return t("insert.group.direction");
   return t(`family.${group}`);
 }
 
 function toneOf(group: MenuItem["group"]) {
   if (group === "custom") return categoryTone.system;
+  if (group === "direction") return categoryTone.effect;
   return group === "write" || group === "structure" ? (group === "write" ? categoryTone.text : categoryTone.flow) : categoryTone[group];
 }
 

@@ -3,8 +3,8 @@
   "sdkVersion": "0.1.0-rc.2",
   "engine": {
     "version": "0.1.0-rc.2",
-    "commit": "1864b144a0b703a6958ac58a68fa116990183273",
-    "fingerprint": "e8b36e6c07e41c87385311e241d4ab76c1f4751eb4a55ce6cfe043a178aaded2",
+    "commit": "923dc056832684e8b76ba4c6a62ba31d4c2e939d",
+    "fingerprint": "fd0a32fb782c0b67f51bb340f91b066ca9899a09c1456dc7dc3c4d50c4910b31",
     "contentFormat": 2
   },
   "families": [
@@ -1075,6 +1075,109 @@
         }
       ],
       "positionals": "fixed"
+    },
+    {
+      "name": "direction",
+      "family": "stage",
+      "description": "Automatic direction from here on: the speaker in focus, entrances and exits by side, a gentle camera. [direction off] turns it off, [direction camera=off] one part; on returns to the project's settings.",
+      "parameters": [
+        {
+          "name": "mode",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "positional": 0,
+          "description": "on: the project's automatic direction; off: none of it."
+        },
+        {
+          "name": "focus",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "labels": {
+            "zh-TW": "聚焦"
+          },
+          "description": "The speaking character in focus, the others a little dimmer and smaller."
+        },
+        {
+          "name": "camera",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "labels": {
+            "zh-TW": "運鏡"
+          },
+          "description": "A new background settles in; the camera leans gently towards someone joining the scene."
+        },
+        {
+          "name": "motion",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "labels": {
+            "zh-TW": "進退場"
+          },
+          "description": "Characters slide in and out by the side they stand on; the others make room unhurried."
+        }
+      ],
+      "positionals": "fixed",
+      "requiresAnyOf": [
+        "mode",
+        "focus",
+        "camera",
+        "motion"
+      ],
+      "labels": {
+        "zh-TW": "自動演出"
+      }
     },
     {
       "name": "move",
@@ -2942,23 +3045,505 @@
     {
       "name": "tone",
       "family": "effect",
-      "description": "Tints the whole screen.",
+      "description": "Gives the whole Stage a look: [tone evening], [tone night], [tone memory], or [tone color=#FFB070]; [tone none] returns to the picture as drawn.",
       "parameters": [
         {
           "name": "mode",
           "kind": {
             "type": "enum",
             "values": [
-              "gray",
+              "evening",
+              "night",
               "sepia",
+              "memory",
+              "gray",
               "none"
-            ]
+            ],
+            "labels": {
+              "evening": {
+                "zh-TW": "黃昏"
+              },
+              "night": {
+                "zh-TW": "夜晚"
+              },
+              "sepia": {
+                "zh-TW": "懷舊"
+              },
+              "memory": {
+                "zh-TW": "回憶"
+              },
+              "gray": {
+                "zh-TW": "灰階"
+              },
+              "none": {
+                "zh-TW": "無"
+              }
+            }
+          },
+          "positional": 0,
+          "conflicts": [
+            "color"
+          ],
+          "description": "gray needs graphicsTier gpu-effects; sepia and memory also desaturate there, elsewhere they tint."
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "conflicts": [
+            "mode"
+          ],
+          "labels": {
+            "zh-TW": "顏色"
+          },
+          "description": "A tone of your own: the picture multiplied halfway towards this colour."
+        },
+        {
+          "name": "amount",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "1",
+          "labels": {
+            "zh-TW": "強度"
+          },
+          "description": "How strong the tone is."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "default": "800ms",
+          "description": "How long it takes to change."
+        }
+      ],
+      "positionals": "fixed",
+      "requiresAnyOf": [
+        "mode",
+        "color"
+      ]
+    },
+    {
+      "name": "particles",
+      "family": "effect",
+      "description": "Weather in front of the characters (or behind with layer=back): [particles snow]; [particles none] clears it.",
+      "parameters": [
+        {
+          "name": "kind",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "snow",
+              "rain",
+              "petals",
+              "dust",
+              "embers",
+              "none"
+            ],
+            "labels": {
+              "snow": {
+                "zh-TW": "雪"
+              },
+              "rain": {
+                "zh-TW": "雨"
+              },
+              "petals": {
+                "zh-TW": "花瓣"
+              },
+              "dust": {
+                "zh-TW": "塵埃"
+              },
+              "embers": {
+                "zh-TW": "火星"
+              },
+              "none": {
+                "zh-TW": "無"
+              }
+            }
           },
           "positional": 0,
           "required": true
+        },
+        {
+          "name": "amount",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "light",
+              "normal",
+              "heavy"
+            ],
+            "labels": {
+              "light": {
+                "zh-TW": "稀疏"
+              },
+              "normal": {
+                "zh-TW": "適中"
+              },
+              "heavy": {
+                "zh-TW": "濃密"
+              }
+            }
+          },
+          "default": "normal",
+          "labels": {
+            "zh-TW": "數量"
+          }
+        },
+        {
+          "name": "wind",
+          "kind": {
+            "type": "number",
+            "min": -3,
+            "max": 3
+          },
+          "default": "0",
+          "labels": {
+            "zh-TW": "風"
+          },
+          "description": "-3 blows to the left, 3 to the right."
+        },
+        {
+          "name": "layer",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "front",
+              "back"
+            ],
+            "labels": {
+              "front": {
+                "zh-TW": "角色前"
+              },
+              "back": {
+                "zh-TW": "角色後"
+              }
+            }
+          },
+          "default": "front",
+          "labels": {
+            "zh-TW": "層"
+          },
+          "description": "front: before the characters; back: behind them, before the background. One field each."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "positional": 1,
+          "default": "1s",
+          "description": "How long it takes to fade in (or out, for none; 1.5s then)."
         }
       ],
-      "positionals": "fixed"
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "粒子"
+      }
+    },
+    {
+      "name": "mask",
+      "family": "effect",
+      "description": "Covers the Stage's edges or all but a shape: [mask vignette], [mask scope], [mask image=heart]; [mask none] takes it away.",
+      "parameters": [
+        {
+          "name": "kind",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "vignette",
+              "memory",
+              "scope",
+              "keyhole",
+              "none"
+            ],
+            "labels": {
+              "vignette": {
+                "zh-TW": "暗角"
+              },
+              "memory": {
+                "zh-TW": "回憶"
+              },
+              "scope": {
+                "zh-TW": "望遠鏡"
+              },
+              "keyhole": {
+                "zh-TW": "鑰匙孔"
+              },
+              "none": {
+                "zh-TW": "無"
+              }
+            }
+          },
+          "positional": 0,
+          "conflicts": [
+            "image"
+          ]
+        },
+        {
+          "name": "image",
+          "kind": {
+            "type": "asset",
+            "category": "bg"
+          },
+          "conflicts": [
+            "kind"
+          ],
+          "labels": {
+            "zh-TW": "圖片"
+          },
+          "description": "A picture of your own over the Stage: its dark parts cover, its white parts show."
+        },
+        {
+          "name": "amount",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "1",
+          "labels": {
+            "zh-TW": "強度"
+          }
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "default": "800ms",
+          "description": "How long it takes to come in or go."
+        }
+      ],
+      "positionals": "fixed",
+      "requiresAnyOf": [
+        "kind",
+        "image"
+      ],
+      "labels": {
+        "zh-TW": "遮罩"
+      }
+    },
+    {
+      "name": "letterbox",
+      "family": "effect",
+      "description": "Cinema bars at the top and bottom: [letterbox on], [letterbox off].",
+      "parameters": [
+        {
+          "name": "mode",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "positional": 0,
+          "required": true
+        },
+        {
+          "name": "size",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 0.4
+          },
+          "default": "0.12",
+          "labels": {
+            "zh-TW": "高度"
+          },
+          "description": "Each bar's height, a fraction of the screen's."
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "labels": {
+            "zh-TW": "顏色"
+          }
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "positional": 1,
+          "default": "800ms"
+        }
+      ],
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "遮幅"
+      }
+    },
+    {
+      "name": "curtain",
+      "family": "effect",
+      "description": "Fades the Stage to a colour and holds it: [curtain on], [curtain off]. Captions and the message window stay above it.",
+      "parameters": [
+        {
+          "name": "mode",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "on",
+              "off"
+            ],
+            "labels": {
+              "on": {
+                "zh-TW": "開"
+              },
+              "off": {
+                "zh-TW": "關"
+              }
+            }
+          },
+          "positional": 0,
+          "required": true
+        },
+        {
+          "name": "color",
+          "kind": {
+            "type": "color",
+            "alpha": false
+          },
+          "default": "000000",
+          "labels": {
+            "zh-TW": "顏色"
+          }
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "positional": 1,
+          "default": "1s"
+        }
+      ],
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "布幕"
+      }
+    },
+    {
+      "name": "caption",
+      "family": "effect",
+      "description": "Words on screen: a place or time card ([caption 三年前 · 東京]) or a subtitle (style=subtitle); [caption none] clears it.",
+      "parameters": [
+        {
+          "name": "text",
+          "kind": {
+            "type": "text"
+          },
+          "positional": 0,
+          "rest": true,
+          "required": true
+        },
+        {
+          "name": "style",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "place",
+              "subtitle"
+            ],
+            "labels": {
+              "place": {
+                "zh-TW": "地點時間"
+              },
+              "subtitle": {
+                "zh-TW": "字幕"
+              }
+            }
+          },
+          "default": "place",
+          "labels": {
+            "zh-TW": "樣式"
+          }
+        },
+        {
+          "name": "at",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "top-left",
+              "top",
+              "top-right",
+              "center",
+              "bottom-left",
+              "bottom",
+              "bottom-right"
+            ],
+            "labels": {
+              "top-left": {
+                "zh-TW": "左上"
+              },
+              "top": {
+                "zh-TW": "上"
+              },
+              "top-right": {
+                "zh-TW": "右上"
+              },
+              "center": {
+                "zh-TW": "中"
+              },
+              "bottom-left": {
+                "zh-TW": "左下"
+              },
+              "bottom": {
+                "zh-TW": "下"
+              },
+              "bottom-right": {
+                "zh-TW": "右下"
+              }
+            }
+          },
+          "labels": {
+            "zh-TW": "位置"
+          },
+          "description": "top-left for a place card, top for a subtitle when left out (captions stand under the message window; use bottom while it is hidden)."
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "description": "How long it stays: 4s for a place card; a subtitle stays until the next caption or [caption none]."
+        }
+      ],
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "字幕"
+      }
     },
     {
       "name": "effect",

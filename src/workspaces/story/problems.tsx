@@ -5,12 +5,15 @@ import {Wrench} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {t as translate, useT, type Translate} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
-import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {paramLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {commandSpec} from "@/lib/story/catalog";
+import {changedParam} from "@/lib/story/edit";
+import {parseStoryText} from "@/lib/story/parse";
 import {transitionLabel} from "./staging-ui";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {decodeValue} from "@/lib/story/args";
 import {blockAtLine} from "@/lib/story/editor-ops";
-import type {StoryBlock} from "@/lib/story/model";
+import type {CommandBlock, StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, isIdLineProblem, moveIdLines, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {hintLine, missingAssetCategory, missingMacroValue, stagingFix, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
@@ -248,6 +251,9 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
   }
   // The hint spells out the corrected line: write it in one click (undoable).
   const fixed = block.lines.length === 1 ? hintLine(diagnostic, block.lines[0]!) : null;
+  // A line that changes one argument is named by that change, in the author's words ("改成「黃昏」", "把數量改成「濃密」").
+  const change = fixed !== null && block.kind === "command" && !fixed.includes("\n") ? oneChange(block, fixed) : null;
+  if (fixed !== null && change) return [{label: change, run: () => void commitLines(index, fixed.split("\n"))}];
   if (fixed !== null) {
     return [{
       label: translate(common, "diag.applyHint", {line: fixed.split("\n").map((item) => item.trim()).join(" ↵ ")}),
@@ -277,6 +283,19 @@ export function quickFixes(diagnostic: Diagnostic, block: StoryBlock, index: num
     return [{label: translate(story, "problem.removeLine"), run: () => void removeBlock(index)}];
   }
   return [];
+}
+
+/** A corrected command line that changes one argument, named in the author's words; null otherwise. */
+function oneChange(block: CommandBlock, line: string): string | null {
+  const after = parseStoryText(`${line.trim()}\n`).blocks.find((item) => item.kind === "command");
+  if (after?.kind !== "command") return null;
+  const change = changedParam(block, after);
+  if (!change || change.value === undefined) return null;
+  const spec = commandSpec(block.name)?.params.find((param) => param.name === change.param);
+  const value = spec?.kind.type === "enum" || spec?.kind.type === "boolean" ? valueLabel(storyT, change.value, block.name, change.param) : change.value;
+  // The command's main word (its look, its kind, on or off): "改成「…」".
+  if (spec?.positional === 0) return translate(common, "diag.replaceWith", {name: value});
+  return translate(common, "diag.setParam", {param: paramLabel(storyT, change.param, block.name), value});
 }
 
 /** The focused row's first quick fix (Ctrl+.). */

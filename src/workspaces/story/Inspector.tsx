@@ -22,7 +22,8 @@ import {withChanges} from "@/lib/story/parse";
 import {simulateStage} from "@/lib/story/stage";
 import {StageView} from "@/components/stage/StageView";
 import {PreviewSurface} from "@/components/preview/PreviewSurface";
-import {EmptyState, IconButton, PanelHeader, Section} from "@/components/studio/primitives";
+import {EmptyState, IconButton, PanelHeader, Section, Segmented} from "@/components/studio/primitives";
+import {direction} from "@/lib/i18n/messages/direction";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
 import {Checkbox} from "@/components/ui/checkbox";
 import {
@@ -331,11 +332,12 @@ function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
 
 // Text -----------------------------------------------------------------------------------------
 
-const optionKinds = ["expression", "position", "voice", "face", "act"] as const;
+const optionKinds = ["expression", "position", "voice", "face", "act", "direction"] as const;
 type OptionKind = (typeof optionKinds)[number];
 
 function DialogueInspector({block, index, where}: {block: DialogueBlock; index: number; where: string}) {
   const t = useT(story);
+  const td = useT(direction);
   const look = useSpeakerLook(block.speaker);
   const options = block.options ?? [];
   const read = (kind: OptionKind) => readOption(block.options, kind);
@@ -377,6 +379,15 @@ function DialogueInspector({block, index, where}: {block: DialogueBlock; index: 
         </Field>
         <Field label={t("inspector.act")} onReset={read("act") ? () => write("act", undefined) : undefined}>
           <EnumField values={actorActions} value={read("act")} onChange={(value) => write("act", value)} />
+        </Field>
+        {/* @kei[direction=off]: the line leaves automatic direction's focus where it is. */}
+        <Field label={td("line.direction")} hint={td("line.direction.hint")}>
+          <Segmented
+            value={read("direction") === "off" ? "off" : "follow"}
+            onChange={(value) => write("direction", value === "off" ? "off" : undefined)}
+            className="w-full"
+            options={[{value: "follow", label: td("line.direction.follow")}, {value: "off", label: td("line.direction.hold")}]}
+          />
         </Field>
         {extra.length > 0 && (
           <RawArgs
@@ -598,7 +609,7 @@ function sceneDefaultTransition(index: number): string | undefined {
 }
 
 function ParamRow({block, param, onChange}: {block: CommandBlock; param: ParamSpec; onChange(value: string | undefined): void}) {
-  return <ParamField spec={param} value={readParam(block, param.name)} onChange={onChange} read={(name) => readParam(block, name)} />;
+  return <ParamField spec={param} value={readParam(block, param.name)} onChange={onChange} read={(name) => readParam(block, name)} command={block.name} />;
 }
 
 function AssignmentInspector({block, index}: {block: CommandBlock; index: number}) {

@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
+import {Aperture, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -26,10 +27,15 @@ export type ParamKind =
   | {type: "label"}
   | {type: "scene"}
   | {type: "duration"; minMs?: number; maxMs?: number; presets?: number[]}
-  | {type: "number"; min?: number; max?: number; step?: number; unit?: string}
+  /** `slider`: a bounded amount the inspector shows as a slider ([tone amount=], [particles wind=]). */
+  | {type: "number"; min?: number; max?: number; step?: number; unit?: string; slider?: boolean}
   | {type: "integer"; min?: number; max?: number}
   | {type: "boolean"}
-  | {type: "enum"; values: string[]}
+  /**
+   * `look`: how the picker shows the values: tones and masks as small
+   * swatches, particles as icons, a caption's place as a 3×3 grid.
+   */
+  | {type: "enum"; values: string[]; look?: "tone" | "particles" | "mask" | "place"}
   /** `rgba`: an extension's colour, written `[r,g,b,a]` (the built-in commands take `#RRGGBB`). */
   | {type: "color"; alpha?: boolean; format?: "rgba"}
   | {type: "condition"}
@@ -60,6 +66,8 @@ export interface ParamSpec {
   advanced?: boolean;
   /** Several values joined by this word: `[bgm opening then theme]`. */
   separator?: "then";
+  /** Parameters that cannot stand with this one (`[tone]`'s look and its `color=`): writing it removes them, in the same step. */
+  conflicts?: string[];
 }
 
 export interface CommandSpec {
@@ -134,6 +142,15 @@ const transitionParams = (options: {styleName?: string; allowAuto?: boolean; pos
   {name: "reverse", kind: bool, defaultValue: "false", advanced: true},
 ];
 
+/** The dressing's names (SDK story-staging.ts storyToneLooks, storyParticleKinds, storyMaskKinds, storyCaptionPlaces). */
+export const toneLooks = ["evening", "night", "sepia", "memory", "gray", "none"] as const;
+export const particleKinds = ["snow", "rain", "petals", "dust", "embers"] as const;
+export const maskKinds = ["vignette", "memory", "scope", "keyhole"] as const;
+export const captionPlaces = ["top-left", "top", "top-right", "center", "bottom-left", "bottom", "bottom-right"] as const;
+
+/** The commands the insert menu groups under 演出 (automatic direction and stage dressing). */
+export const directionCommands: readonly string[] = ["direction", "particles", "tone", "mask", "letterbox", "curtain", "caption"];
+
 /** Stage positions, left to right, then the two just outside the screen (SDK storyCharacterPositions). */
 export const stagePositions = [
   "far-left", "left", "center-left", "center", "center-right", "right", "far-right", "offstage-left", "offstage-right",
@@ -200,6 +217,13 @@ export const commandSpecs: CommandSpec[] = [
   ]},
   {name: "arrange", category: "stage", icon: Columns3, template: "arrange off", params: [
     {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
+  ]},
+  // Automatic direction (engine 923dc056): on unless a project says otherwise; off, or one of its parts off, from this line on.
+  {name: "direction", category: "stage", icon: Focus, template: "direction off", params: [
+    {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0},
+    {name: "focus", kind: {type: "enum", values: ["on", "off"]}},
+    {name: "camera", kind: {type: "enum", values: ["on", "off"]}},
+    {name: "motion", kind: {type: "enum", values: ["on", "off"]}},
   ]},
   {name: "move", category: "stage", icon: Move, template: "move ", params: [
     {name: "character", kind: {type: "character"}, positional: 0, required: true},
@@ -361,8 +385,43 @@ export const commandSpecs: CommandSpec[] = [
     {name: "duration", kind: duration({presets: [100, 200, 300, 600]}), positional: 0, defaultValue: "200ms"},
     {name: "loop", kind: {type: "integer", min: 1, max: 99}, defaultValue: "1"},
   ]},
+  // Stage dressing (engine 923dc056): one line each, saved, finished at once while skipping.
   {name: "tone", category: "effect", icon: Palette, template: "tone ", params: [
-    {name: "mode", kind: {type: "enum", values: ["gray", "sepia", "none"]}, positional: 0, required: true},
+    {name: "mode", kind: {type: "enum", values: [...toneLooks], look: "tone"}, positional: 0, conflicts: ["color"]},
+    {name: "color", kind: {type: "color", alpha: false}, conflicts: ["mode"]},
+    {name: "amount", kind: num({min: 0, max: 1, step: 0.05, slider: true}), defaultValue: "1"},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [0, 400, 800, 2000]}), defaultValue: "800ms"},
+  ]},
+  {name: "particles", category: "effect", icon: Snowflake, template: "particles ", params: [
+    {name: "kind", kind: {type: "enum", values: [...particleKinds, "none"], look: "particles"}, positional: 0, required: true},
+    {name: "amount", kind: {type: "enum", values: ["light", "normal", "heavy"]}, defaultValue: "normal"},
+    {name: "wind", kind: num({min: -3, max: 3, step: 0.5, slider: true}), defaultValue: "0"},
+    {name: "layer", kind: {type: "enum", values: ["front", "back"]}, defaultValue: "front"},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [0, 500, 1000, 2000]}), positional: 1, defaultValue: "1s"},
+  ]},
+  {name: "mask", category: "effect", icon: Aperture, template: "mask ", params: [
+    {name: "kind", kind: {type: "enum", values: [...maskKinds, "none"], look: "mask"}, positional: 0, conflicts: ["image"]},
+    {name: "image", kind: {type: "asset", category: "bg"}, conflicts: ["kind"]},
+    {name: "amount", kind: num({min: 0, max: 1, step: 0.05, slider: true}), defaultValue: "1"},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [0, 400, 800, 2000]}), defaultValue: "800ms"},
+  ]},
+  {name: "letterbox", category: "effect", icon: RectangleHorizontal, template: "letterbox on", params: [
+    {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
+    {name: "size", kind: num({min: 0, max: 0.4, step: 0.01, slider: true}), defaultValue: "0.12"},
+    {name: "color", kind: {type: "color", alpha: false}, defaultValue: "000000"},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [0, 400, 800, 2000]}), positional: 1, defaultValue: "800ms"},
+  ]},
+  {name: "curtain", category: "effect", icon: Theater, template: "curtain on", params: [
+    {name: "mode", kind: {type: "enum", values: ["on", "off"]}, positional: 0, required: true},
+    {name: "color", kind: {type: "color", alpha: false}, defaultValue: "000000"},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [0, 500, 1000, 2000]}), positional: 1, defaultValue: "1s"},
+  ]},
+  // [caption 三年前 · 東京]: the words are the rest of the line (lib/story/edit.ts), Story text a translation translates.
+  {name: "caption", category: "effect", icon: Captions, template: "caption ", params: [
+    {name: "text", kind: {type: "text"}, positional: 0, required: true},
+    {name: "style", kind: {type: "enum", values: ["place", "subtitle"]}, defaultValue: "place"},
+    {name: "at", kind: {type: "enum", values: [...captionPlaces], look: "place"}},
+    {name: "duration", kind: duration({maxMs: 60000, presets: [2000, 4000, 8000]})},
   ]},
   {name: "effect", category: "effect", icon: WandSparkles, template: "effect ", params: [
     {name: "value", kind: {type: "effect", allowNone: true}, positional: 0, required: true},

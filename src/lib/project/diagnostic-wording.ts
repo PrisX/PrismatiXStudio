@@ -93,6 +93,11 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1419: "ids.inStoryHint", PXBUILD1112: "titleBgm.notListHint",
   PXSTORY1422: "ids.takenHintAny", PXSTORY1423: "ids.nameTakenHint", PXSTORY1424: "ids.unplacedHintAny", PXSTORY1245: "hide.imageOnlyHint",
   PXSTORY1195: "macro.callHint", PXSTORY1198: "macro.wrongTypeHint", PXSTORY1192: "macro.paramTypeHint",
+  // Automatic direction and the stage dressing (923dc056).
+  PXSTORY1430: "direction.needsHint", PXSTORY1431: "direction.needsHint", PXSTORY1432: "direction.needsHint", PXSTORY1433: "direction.lineHint",
+  PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
+  PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
+  PXSTORY1142: "tone.lookHint",
 };
 
 /** Own hints (written for the line) whose shape is the same on every line of a code. */
@@ -233,6 +238,93 @@ rule(["PXSTORY1143"],
   shape(/^loop(?:-start|-end| points).*$/u, () => ["music.loopPoints"], [[/.*/u, () => ["music.loopPointsHint"]]]));
 rule(["PXSTORY1263"], shape(/^arrange must be on or off$/u, () => ["arrange.mode"], [[/.*/u, () => ["arrange.modeHint"]]]));
 rule(["PXSTORY1235"], shape(/^show z must be .*$/u, () => ["show.zRange"], [[/.*/u, () => ["show.zRangeHint"]]]));
+
+// Automatic direction and the stage dressing (engine 923dc056) -------------------------------------
+
+/** A Story editor word if it has one ("" or the fallback otherwise). */
+const storyWord = (key: string, fallback: string) => (key in storyMessages.zh ? translate(storyMessages, locale(), key as never) : fallback);
+/** A value as the editor names it, on its command's argument first ([particles layer=back] 角色後). */
+const dressingValue = (value: string, command: string, param?: string) =>
+  (param ? storyWord(`v.${command}.${param}.${value}`, "") : "") || storyWord(`v.${value}`, value);
+const dressingParam = (name: string, command: string) => storyWord(`p.${command}.${name}`, "") || storyWord(`p.${name}`, name);
+
+/** What a corrected line (`[tone evening]`, `[particles snow amount=heavy]`) puts in: its first bare word, or `param`'s value. */
+export function hintValue(hint: string, param?: string): string | undefined {
+  const line = /^\[\S+((?:\s+[^\]]*)?)\]$/u.exec(hint.trim());
+  if (!line) return undefined;
+  const tokens = line[1]!.trim().match(/"(?:[^"\\]|\\.)*"|\S+/gu) ?? [];
+  const unquote = (text: string) => text.replace(/^"(.*)"$/u, "$1");
+  if (param) {
+    const found = tokens.find((token) => token.startsWith(`${param}=`));
+    return found === undefined ? undefined : unquote(found.slice(param.length + 1));
+  }
+  const bare = tokens.find((token) => !/^[A-Za-z_][\w.-]*=/u.test(token));
+  return bare === undefined ? undefined : unquote(bare);
+}
+
+/**
+ * A dressing problem: the message in the editor's words, and its hint: the
+ * catalogue's in words (`absent`), or a corrected line as the value it puts
+ * in ("改成「黃昏」", "把數量改成「濃密」"); the fix button writes the line.
+ */
+function dressing(pattern: RegExp, word: (match: RegExpExecArray) => Part, command: string | ((match: RegExpExecArray) => string),
+  options: {param?: (match: RegExpExecArray) => string | undefined; valueParam?: string; absent?: Key} = {}): Rule {
+  return (record, message) => {
+    const match = pattern.exec(message);
+    if (!match) return null;
+    const name = typeof command === "string" ? command : command(match);
+    const hint = typeof record.hint === "string" ? record.hint.trim() : "";
+    const absent: Part | undefined = options.absent ? [options.absent] : undefined;
+    if (hint === "" || isCatalogueHint(record)) return {message: word(match), ...(absent ? {hint: absent} : {})};
+    const param = options.param?.(match);
+    const value = /^\[[^\]]*\]$/u.test(hint) ? hintValue(hint, param) : undefined;
+    if (value === undefined) return absent ? {message: word(match), hint: absent} : {message: word(match), engineHint: true};
+    return {
+      message: word(match),
+      hint: param ? ["dressing.setHint", {param: dressingParam(param, name), value: param === "duration" || param === "color" ? value : dressingValue(value, name, param)}]
+        : ["dressing.didYouMean", {value: dressingValue(value, name, options.valueParam)}],
+    };
+  };
+}
+
+rule(["PXSTORY1430"], dressing(/^\[direction\] needs on or off/u, () => ["direction.needs"], "direction", {absent: "direction.needsHint"}));
+rule(["PXSTORY1431"], dressing(/^direction must be on or off, not (.*)$/u, (m) => ["direction.mode", {value: m[1]!}], "direction", {valueParam: "mode"}));
+rule(["PXSTORY1432"], dressing(/^direction (focus|camera|motion)= is on or off, not (.*)$/u,
+  (m) => ["direction.part", {part: dressingParam(m[1]!, "direction"), value: m[2]!}], "direction", {param: (m) => m[1]}));
+rule(["PXSTORY1433"], dressing(/^A line's direction= is off .*, not (.*)$/u, (m) => ["direction.line", {value: m[1]!}], "@", {absent: "direction.lineHint"}));
+rule(["PXSTORY1434"],
+  dressing(/^\[particles\] needs what falls or floats$/u, () => ["particles.needs"], "particles", {absent: "particles.kindHint"}),
+  dressing(/^particles are .+, not (.+)$/u, (m) => ["particles.kind", {value: m[1]!}], "particles", {absent: "particles.kindHint"}));
+rule(["PXSTORY1435"],
+  dressing(/^particles amount is light, normal or heavy, not .+$/u, () => ["particles.amount"], "particles", {param: () => "amount", absent: "particles.hint"}),
+  dressing(/^particles wind is a number from -3/u, () => ["particles.wind"], "particles", {param: () => "wind", absent: "particles.hint"}),
+  dressing(/^particles layer is front .+, not .+$/u, () => ["particles.layer"], "particles", {param: () => "layer", absent: "particles.hint"}),
+  dressing(/^\[particles none\] takes only layer= and duration=$/u, () => ["particles.none"], "particles", {absent: "particles.hint"}));
+rule(["PXSTORY1142"],
+  dressing(/^\[tone\] needs a look or a colour$/u, () => ["tone.needs"], "tone", {absent: "tone.lookHint"}),
+  dressing(/^tone is .+, not (.+)$/u, (m) => ["tone.look", {value: m[1]!}], "tone", {absent: "tone.lookHint"}));
+rule(["PXSTORY1436"],
+  dressing(/^tone (\S+) has its own colour; color= is for a tone of your own$/u, (m) => ["tone.colorWithLook", {look: dressingValue(m[1]!, "tone", "mode")}], "tone", {absent: "tone.hint"}),
+  dressing(/^tone color must be #RRGGBB$/u, () => ["tone.color"], "tone", {absent: "tone.hint"}),
+  dressing(/^tone amount is from 0 to 1$/u, () => ["tone.amount"], "tone", {param: () => "amount", absent: "tone.hint"}));
+rule(["PXSTORY1437"],
+  dressing(/^\[mask\] needs a shape or an image$/u, () => ["mask.needs"], "mask", {absent: "mask.hint"}),
+  dressing(/^a mask is a shape .+ or an image=, not both$/u, () => ["mask.both"], "mask", {absent: "mask.hint"}),
+  dressing(/^mask is .+ or image=, not (.+)$/u, (m) => ["mask.kind", {value: m[1]!}], "mask", {absent: "mask.hint"}),
+  dressing(/^mask amount is from 0 to 1$/u, () => ["mask.amount"], "mask", {param: () => "amount", absent: "mask.hint"}));
+rule(["PXSTORY1438"],
+  dressing(/^(letterbox|curtain) is on or off, not (.+)$/u, (m) => ["cover.mode", {command: commandLabel(m[1]!), value: m[2]!}], (m) => m[1]!, {valueParam: "mode", absent: "cover.hint"}),
+  dressing(/^(letterbox|curtain) is on or off$/u, (m) => ["cover.modeMissing", {command: commandLabel(m[1]!)}], (m) => m[1]!, {absent: "cover.hint"}),
+  dressing(/^letterbox size is each bar's height/u, () => ["cover.size"], "letterbox", {param: () => "size", absent: "cover.hint"}));
+rule(["PXSTORY1439"],
+  dressing(/^\[caption\] needs its words$/u, () => ["caption.needs"], "caption", {absent: "caption.hint"}),
+  dressing(/^caption style is place or subtitle, not (.+)$/u, (m) => ["caption.style", {value: m[1]!}], "caption", {param: () => "style", absent: "caption.hint"}),
+  dressing(/^caption at= is .+, not (.+)$/u, (m) => ["caption.at", {value: m[1]!}], "caption", {param: () => "at", absent: "caption.hint"}),
+  dressing(/^\[caption none\] takes nothing else$/u, () => ["caption.none"], "caption", {absent: "caption.hint"}));
+rule(["PXSTORY1440"], dressing(/^\[(\S+)\] duration must be a time of at most 60s, not (.+)$/u,
+  (m) => ["dressing.duration", {command: commandLabel(m[1]!), value: m[2]!}], (m) => m[1]!, {param: () => "duration", absent: "dressing.durationHint"}));
+rule(["PXSTORY1441"], dressing(/^(\S+) color must be #RRGGBB$/u, (m) => ["dressing.color", {command: commandLabel(m[1]!)}], (m) => m[1]!,
+  {param: () => "color", absent: "dressing.colorHint"}));
 // Author-defined commands: the call is checked against the [macro] line.
 const callHint: HintShape = [/^Write the call as \[.+\]$/u, () => ["macro.callHint"]];
 rule(["PXSTORY1195"],

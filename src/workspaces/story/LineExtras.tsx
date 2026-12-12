@@ -1,8 +1,9 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
-import {Check, Columns3, Mic, PersonStanding, Smile, Split, X, type LucideIcon} from "lucide-react";
+import {Check, Columns3, Focus, Mic, PersonStanding, Smile, Split, X, type LucideIcon} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
 import {motion} from "@/lib/i18n/messages/motion";
+import {direction} from "@/lib/i18n/messages/direction";
 import {story, expressionLabel, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {useStoryAssetNames} from "@/lib/project/assets";
 import {actorActions} from "@/lib/story/catalog";
@@ -60,6 +61,7 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
 }) {
   const t = useT(story);
   const tm = useT(motion);
+  const td = useT(direction);
   const look = useSpeakerLook(speaker);
   const anchors = useRef(new Map<ExtraKind, HTMLElement>());
   const open = useEditor((state) => (state.extras && state.extras.index === index && (state.extras.sub ?? 0) === (sub ?? 0) ? state.extras : null));
@@ -151,6 +153,8 @@ export function LineExtras({index, sub, speaker, options, form, active, lineHove
     if (shown.has(at)) return null;
     const value = decodeValue(option.raw);
     if (option.name === "face") return <Chip key={`o${at}`}>{t("inspector.face")} {value}</Chip>;
+    // @kei[direction=off]: the line keeps automatic direction's focus where it is.
+    if (option.name === "direction" && value === "off") return <Chip key={`o${at}`}><Focus className="size-3" strokeWidth={1.75} />{td("line.direction.hold")}</Chip>;
     return <Chip key={`o${at}`} mono>{option.name ? `${option.name}=${option.raw}` : option.raw}</Chip>;
   });
 
