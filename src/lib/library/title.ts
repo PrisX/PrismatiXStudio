@@ -172,7 +172,8 @@ export function titleNocturneCrest(ctx: Ctx, options: TitleOptions = {}): Studio
     backdrop(ctx, style),
     ornament(ctx, style, "Crest", {file: "crest.png", w: 440, h: 150, scale: 2}, Math.round((ctx.w - crestW) / 2), px(ctx, 70), {showTransition: show(ctx, 1.4, {delay: 0.3})}),
     text(ctx, "GameTitle", {x: px(ctx, 160), y: px(ctx, 220), w: ctx.w - px(ctx, 320), h: px(ctx, 140)}, ctx.game, {
-      size: 96, color: style.ink, font: style.font, align: "Center", valign: "Center", spacing: 26, outline: [2, "#05070F99"],
+      // A long name reaches the moon in the backdrop: the night's halo keeps its letters readable there.
+      size: 96, color: style.ink, font: style.font, align: "Center", valign: "Center", spacing: 26, outline: [3, style.halo],
       extra: {accessibilityRole: "heading", showTransition: show(ctx, 1.6, {delay: 0.6})},
     }),
     ornament(ctx, style, "TitleDivider", {file: "divider.png", w: 560, h: 36, scale: 2}, Math.round((ctx.w - dividerW) / 2), px(ctx, 370), {showTransition: show(ctx, 1, {scale: 0.4, delay: 1.1, ease: "cubic"})}),

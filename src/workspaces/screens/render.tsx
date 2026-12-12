@@ -16,7 +16,8 @@ import {controlTypes, stateLook, type ControlState} from "@/lib/screens/control-
 // draws (appearance, text, images, sliders, item templates), not the Player.
 
 const fontFamilies = new Map<string, string>();
-const fontLoads = new Map<string, Promise<void>>();
+/** Each font file's load: true once its face is in the document, false when it failed. */
+const fontLoads = new Map<string, Promise<boolean>>();
 /** Family names are never reused, also after a failed load is forgotten. */
 let fontCount = 0;
 
@@ -27,24 +28,43 @@ let fontCount = 0;
 export function useProjectFont(path: string | undefined, url?: string): string | undefined {
   const root = useProject((state) => state.root);
   const absolute = url ?? (path ? (/^[A-Za-z]:|^\//u.test(path) ? path : `${root}/${path}`) : undefined);
-  const [, setLoaded] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [absolute]);
   useEffect(() => {
-    if (!absolute || fontLoads.has(absolute)) return;
-    fontCount += 1;
-    const family = `pxfont-${fontCount}`;
-    fontFamilies.set(absolute, family);
-    const face = new FontFace(family, `url("${url ?? fileUrl(absolute)}")`);
-    const load = face.load().then((loaded) => {
-      document.fonts.add(loaded);
-      setLoaded((value) => value + 1);
-      fontsChanged();
-    }).catch(() => {
-      // Not kept: the next use tries again (the bridge may have moved meanwhile).
-      fontLoads.delete(absolute);
-      fontFamilies.delete(absolute);
+    if (!absolute) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A load that failed is asked for again; one that worked draws again through fontsChanged (useSyncExternalStore below).
+    const settle = (load: Promise<boolean>) => void load.then((ok) => {
+      if (alive && !ok && attempt < retryDelays.length) timer = setTimeout(() => alive && setAttempt(attempt + 1), retryDelays[attempt]);
     });
-    fontLoads.set(absolute, load);
-  }, [absolute]);
+    const pending = fontLoads.get(absolute);
+    if (pending) {
+      settle(pending);
+    } else {
+      fontCount += 1;
+      const family = `pxfont-${fontCount}`;
+      fontFamilies.set(absolute, family);
+      const face = new FontFace(family, `url("${retryUrl(url ?? fileUrl(absolute), attempt)}")`);
+      const load = face.load().then((loaded) => {
+        document.fonts.add(loaded);
+        fontsChanged();
+        return true;
+      }).catch(() => {
+        // Not kept: asked for again a few times (the bridge was busy, or the file was written after its screen), then on the next use.
+        fontLoads.delete(absolute);
+        fontFamilies.delete(absolute);
+        return false;
+      });
+      fontLoads.set(absolute, load);
+      settle(load);
+    }
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [absolute, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useSyncExternalStore(subscribeFonts, () => fontVersion);
   return absolute ? fontFamilies.get(absolute) : undefined;
 }
 
@@ -243,6 +263,12 @@ function boxStyle(box: Box, context: RenderContext, state: "normal" | ControlSta
   if (color) css.color = color;
   void context;
   return css;
+}
+
+/** Whether a layer's look draws a gradient (boxStyle), which a colour rectangle shows instead of its flat colour. */
+function gradientFill(props: Record<string, JsonValue | undefined>): boolean {
+  const style = record(props.style);
+  return !!style && cssColor(style.backgroundColor) !== undefined && cssColor(style.gradientColor) !== undefined;
 }
 
 function alignment(value: JsonValue | undefined, fallback: "start" | "center" | "end"): "start" | "center" | "end" {
@@ -504,7 +530,8 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       return url ? <ImageFill url={url} scaleMode={str(props.scaleMode) ?? "Fit"} region={region} opacity={opacity} rect={box.rect} /> : <Placeholder icon={ImageIcon} label={str(props.name)} />;
     }
     case "ColorRect":
-      return <div className="absolute inset-0" style={{background: cssColor(props.color), borderRadius: "inherit"}} />;
+      // A gradient in its look replaces the flat colour, as the Player draws it (a scrim that fades out).
+      return gradientFill(props) ? null : <div className="absolute inset-0" style={{background: cssColor(props.color), borderRadius: "inherit"}} />;
     case "Motion":
       return <Placeholder icon={Clapperboard} label={str(props.path)?.split("/").pop() || "Motion"} />;
     case "SpriteText": {
@@ -557,14 +584,16 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       const panel = modalPanel(box);
       return (
         <>
-          {backdrop ? <ImageFill url={backdrop} scaleMode="Stretch" rect={box.rect} /> : <div className="absolute inset-0" style={{background: cssColor(props.backdropColor) ?? "#00000099"}} />}
+          {/* A dialog not open when the screen opens is designed faintly without its backdrop, which would dim the whole screen. */}
+          {context.design && box.startsHidden ? null
+            : backdrop ? <ImageFill url={backdrop} scaleMode="Stretch" rect={box.rect} /> : <div className="absolute inset-0" style={{background: cssColor(props.backdropColor) ?? "#00000099"}} />}
           <div className="absolute" style={{left: panel.x - box.rect.x, top: panel.y - box.rect.y, width: panel.w, height: panel.h, outline: context.design ? "1px dashed #ffffff30" : undefined}} />
         </>
       );
     }
     case "Control": {
       const color = record(runtime?.color);
-      if (str(props.runtimeType) === "ColorRect" && typeof color?.value === "string") return <div className="absolute inset-0" style={{background: cssColor(color.value)}} />;
+      if (str(props.runtimeType) === "ColorRect" && typeof color?.value === "string") return gradientFill(props) ? null : <div className="absolute inset-0" style={{background: cssColor(color.value)}} />;
       if (str(props.runtimeType) === "TextureRect" && typeof runtime?.path === "string") {
         const url = assetUrl(context, runtime.path);
         return url ? <ImageFill url={url} scaleMode={str(runtime.scaleMode) ?? "Fit"} rect={box.rect} /> : null;

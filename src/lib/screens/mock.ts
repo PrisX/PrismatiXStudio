@@ -125,11 +125,13 @@ export const mockText: Record<MockLanguage, MockLocale> = {
 };
 
 /** Paths the Player publishes that hide things by default while previewing. */
-const falseByDefault = [
+export const falseByDefault: readonly string[] = [
   "input.visible", "dialog.visible", "dialog.skipNext", "saveLoad.pending.visible", "saveLoad.pending.copy", "saveLoad.pending.move",
   "saveLoad.comment.visible", "saveLoad.error.visible", "saveLoad.confirm.visible", "title.confirm.visible", "system.confirm.visible",
   "hud.auto", "hud.skip", "dialogue.nvl", "settings.muted.master", "settings.muted.bgm", "settings.muted.se", "settings.muted.voice",
   "platform.touch", "platform.mobile", "settings.previewWaiting", "item.pending",
+  // A timed choice's timer: the sample's choices are not timed (engine-sample.ts), as in the engine's frame.
+  "dialogue.choiceTimed",
 ];
 
 /**

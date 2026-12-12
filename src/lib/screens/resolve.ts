@@ -4,7 +4,7 @@
 // tests against them.
 
 import {canonicalLayout, freeRect, separation, type CanonicalLayout, type Rect} from "./layout.ts";
-import {condition, lookup, namedLists, namedTextPaths, namedVisibility, type MockState} from "./mock.ts";
+import {condition, falseByDefault, lookup, namedLists, namedTextPaths, namedVisibility, type MockState} from "./mock.ts";
 import {nodeSpecs, num, pair, record, str, type JsonValue, type StudioDocument, type StudioNode} from "./model.ts";
 
 export interface Box {
@@ -26,7 +26,7 @@ export interface Box {
   placement: "free" | "flow" | "root";
   /** Shown in the current preview (authored `visible` and, with data, its conditions). */
   shown: boolean;
-  /** Not shown at game start (visible={false}); drawn faintly while designing. */
+  /** Not shown when the screen opens (visible={false}, a condition the Player turns on later, or inside such a layer); drawn faintly while designing. */
   startsHidden: boolean;
   /** Hidden in the Studio only. */
   editorHidden: boolean;
@@ -119,6 +119,8 @@ const advFallback: Record<string, string> = {MessageWindow: "!dialogue.nvl", Dia
 function shownUnder(node: StudioNode, mock: MockState | null, item: Record<string, JsonValue> | undefined, noAdvPanel: boolean): boolean {
   if (node.props.visible === false && !mock) return true;
   if (!mock) return true;
+  // The sample is the screen as it opens: a notice the Player reveals later is not on it.
+  if (revealedLater(node)) return false;
   const props = node.props;
   const bind = record(props.bind);
   const visibleBinding = bind?.visible;
@@ -128,6 +130,33 @@ function shownUnder(node: StudioNode, mock: MockState | null, item: Record<strin
   const named = namedVisibility[name] ?? (noAdvPanel ? advFallback[name] : undefined);
   if (named) return condition(mock, named, item);
   return props.visible !== false;
+}
+
+/** An edge reveal (a chapter or save notice) that fades in when the Player reveals it: out of sight until then, unless pinned. */
+function revealedLater(node: StudioNode): boolean {
+  const props = node.props;
+  const runtime = record(props.runtimeProperties);
+  return str(props.runtimeType) === "EdgeRevealContainer" &&
+    (runtime?.pinned ?? props.pinned) !== true && (runtime?.fadeWithReveal ?? props.fadeWithReveal) === true;
+}
+
+/**
+ * Whether a layer is not on screen when the screen opens: `visible={false}`,
+ * or shown only while something the Player turns on later holds (a
+ * confirmation's `dialog.visible`, the name input's `input.visible`, the NVL
+ * panel's `dialogue.nvl`), or an edge reveal that fades in when the Player
+ * reveals it. Designing draws such layers faintly instead of over
+ * the rest: drawn in full, a dialog's backdrop darkens the whole sketch,
+ * which the engine's frame of the same screen never shows.
+ */
+function hiddenAtStart(node: StudioNode, noAdvPanel: boolean): boolean {
+  const props = node.props;
+  if (props.visible === false) return true;
+  if (revealedLater(node)) return true;
+  const visibleBinding = record(props.bind)?.visible;
+  const expression = str(props.visibleWhen) ?? (typeof visibleBinding === "string" ? visibleBinding : undefined)
+    ?? namedVisibility[str(props.name) ?? ""] ?? (noAdvPanel ? advFallback[str(props.name) ?? ""] : undefined);
+  return expression !== undefined && falseByDefault.includes(expression.trim());
 }
 
 function hasNamed(nodes: readonly StudioNode[], name: string): boolean {
@@ -199,7 +228,8 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
       const size = measure(textInfo.text, fontSize);
       rect = {...rect, w: Math.max(rect.w, size.w), h: Math.max(rect.h, size.h)};
     }
-    const startsHidden = node.props.visible === false;
+    // Inside a layer hidden at start, everything is too.
+    const startsHidden = (parent?.startsHidden ?? false) || hiddenAtStart(node, noAdvPanel);
     const shown = inherited.shown && shownUnder(node, options.mock, item, noAdvPanel);
     const box: Box = {
       id: node.id, node, parentId: parent?.id ?? null, parent, depth, rect, layout, parentRect, parentSize, placement,
