@@ -177,19 +177,86 @@ export function isWithin(blocks: readonly StoryBlock[], row: number, option: num
   return false;
 }
 
+// Custom command definitions as rows ---------------------------------------------------------
+//
+// The Story editor lays a `[macro …] … [endmacro]` definition out as rows too
+// (lib/story/macro-rows.ts): its `[macro]` line and its `[endmacro]` line as
+// command rows named "macro" and "endmacro", its body as ordinary rows between
+// them. Every other view keeps the definition as one block, where no row is a
+// command named "macro" (the parser always opens a body there), so the
+// functions below read the same either way.
+
+export interface MacroStructure {
+  /** For each row: the `[macro]` row of the definition that holds it (its own `[macro]` and `[endmacro]` rows included), or -1. */
+  head: number[];
+  /** For a `[macro]` row: its `[endmacro]` row, or the last row when it is not closed. */
+  end: Map<number, number>;
+}
+
+const macroCache = new WeakMap<readonly StoryBlock[], MacroStructure>();
+
+/** Whether a row is a definition's `[macro …]` line laid out as a row. */
+export function isMacroHeadRow(block: StoryBlock | undefined): boolean {
+  return block?.kind === "command" && block.name === "macro";
+}
+
+/** Whether a row is a definition's `[endmacro]` line. */
+export function isMacroEndRow(block: StoryBlock | undefined): boolean {
+  return block?.kind === "command" && block.name === "endmacro";
+}
+
+/** Which definition each row belongs to. Definitions do not nest: a `[macro]` row inside one is the body's problem, not a new one. */
+export function macroStructure(blocks: readonly StoryBlock[]): MacroStructure {
+  const cached = macroCache.get(blocks);
+  if (cached) return cached;
+  const head = new Array<number>(blocks.length).fill(-1);
+  const end = new Map<number, number>();
+  let open = -1;
+  for (let row = 0; row < blocks.length; row += 1) {
+    const block = blocks[row]!;
+    if (open < 0 && isMacroHeadRow(block)) open = row;
+    head[row] = open;
+    if (open >= 0 && isMacroEndRow(block)) {
+      end.set(open, row);
+      open = -1;
+    }
+  }
+  if (open >= 0) end.set(open, blocks.length - 1);
+  const structure = {head, end};
+  macroCache.set(blocks, structure);
+  return structure;
+}
+
+/** Whether row `row` is a line of a definition's body (not its `[macro]` or `[endmacro]` row). */
+export function inMacroBody(blocks: readonly StoryBlock[], row: number): boolean {
+  const head = macroStructure(blocks).head[row] ?? -1;
+  return head >= 0 && head !== row && !(isMacroEndRow(blocks[row]) && macroStructure(blocks).end.get(head) === row);
+}
+
 /**
  * The rows the story runs through to reach `row` from the scene's top, for
  * what is on stage there: every row before it except the branches of other
  * options (a line in one branch never sees what another branch did; a line
- * after a choice sees what came before the choice).
+ * after a choice sees what came before the choice) and the custom commands
+ * defined on the way (a definition runs only where it is used). A row inside
+ * a definition sees the rows of that definition before it.
  */
 export function rowsLeadingTo(blocks: readonly StoryBlock[], row: number): number[] {
   const structure = choiceStructure(blocks);
+  const macros = macroStructure(blocks);
+  const ownMacro = macros.head[row] ?? -1;
   const result: number[] = [];
   // Options whose branch holds `row`: their own rows and branch rows are on the way.
   const path = new Set<number>();
   for (let at = structure.owner[row] ?? -1; at >= 0; at = structure.owner[at] ?? -1) path.add(at);
-  for (let index = 0; index < Math.min(row, blocks.length); index += 1) {
+  // Inside a definition only its own rows lead there: it runs wherever it is used.
+  for (let index = ownMacro >= 0 ? ownMacro + 1 : 0; index < Math.min(row, blocks.length); index += 1) {
+    const macro = macros.head[index] ?? -1;
+    if (macro >= 0 && macro !== ownMacro) {
+      index = macros.end.get(macro) ?? index;
+      continue;
+    }
+    if (macro >= 0 && macro === index) continue;
     const owner = structure.owner[index] ?? -1;
     if (owner >= 0 && !path.has(owner)) {
       // Skip the branch of an option not taken (and everything nested in it).
@@ -212,7 +279,8 @@ export function speakerScopes(blocks: readonly StoryBlock[]): (string | null)[] 
   for (let index = 0; index < blocks.length; index += 1) {
     scopes[index] = active;
     const block = blocks[index]!;
-    active = block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd"
+    // A choice, each option and its end close a speaker's lines; so do a custom command definition's first and last lines.
+    active = block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd" || isMacroHeadRow(block) || isMacroEndRow(block)
       ? null
       : storySpeakerAfter(block as SdkStoryBlock, active);
   }

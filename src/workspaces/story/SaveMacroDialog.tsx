@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {create} from "zustand";
 import {toast} from "sonner";
-import {Braces, CircleAlert, Loader2, MessageSquareText} from "lucide-react";
+import {Braces, CircleAlert, Loader2, Merge} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
@@ -9,20 +9,19 @@ import {common} from "@/lib/i18n/messages/common";
 import {fs, story as storyBridge, type StoryCommandExtraction} from "@/lib/host/bridge";
 import {join, useProject} from "@/lib/project/store";
 import {allCommandSpecs} from "@/lib/story/catalog";
-import {fieldProblem, finishExtraction, withCommandInFile, type ExtractedField} from "@/lib/story/macros";
+import {fieldProblem, finishExtraction, proposedFieldName, sameCharacterFields, withCommandInFile, type ExtractedField} from "@/lib/story/macros";
 import {storyMacroParameterTypes} from "@/lib/story/sdk/story-macro-types.js";
 import {normalizeStoryName} from "@/lib/story/sdk/story-syntax.js";
 import {reservedStoryNames} from "@/lib/extensions/stories";
 import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
-import {Checkbox} from "@/components/ui/checkbox";
-import {Field, Picker, TextInput} from "@/components/studio/fields";
-import {IconButton} from "@/components/studio/primitives";
+import {Field, TextInput} from "@/components/studio/fields";
 import {InfoTip} from "@/components/studio/info-tip";
 import {doc, revealLine, selectionRange, useEditor, writeText} from "./controller";
 import {sourceSelectionLines} from "./source-selection";
 import {transitionLabel} from "./staging-ui";
+import {FieldRow} from "./CommandFields";
 
 // "存成自訂指令…": the selected lines (block or source view) become a command
 // of the project's own. The engine's Authoring SDK proposes it
@@ -117,9 +116,13 @@ export function SaveMacroDialog() {
       .then((result) => {
         if (!live) return;
         setProposal(result);
-        setFields((result.extraction?.parameters ?? []).map((parameter) => ({
-          from: parameter.name, name: parameter.name, type: parameter.type, value: parameter.value, required: parameter.required,
-        })));
+        // Each field named in the interface language from its kind (角色, 背景, 位置 2 …), whatever the engine called it.
+        const taken = new Set<string>();
+        setFields((result.extraction?.parameters ?? []).map((parameter) => {
+          const name = proposedFieldName(typeLabel(t, parameter.type), taken);
+          taken.add(name);
+          return {from: parameter.name, name, type: parameter.type, value: parameter.value, required: parameter.required};
+        }));
       })
       .catch((error: unknown) => live && setProposal({status: "refused", diagnostics: [{severity: "error", code: "", message: error instanceof Error ? error.message : String(error), line: range.startLine, column: 1, endLine: range.startLine, endColumn: 1}]}));
     return () => {
@@ -141,6 +144,19 @@ export function SaveMacroDialog() {
     return field.value;
   };
   const update = (at: number, change: Partial<ExtractedField>) => setFields((current) => current.map((field, index) => (index === at ? {...field, ...change} : field)));
+  // The same character proposed twice (by its name and by its alias): one field can do.
+  const characterOf = (value: string) => useProject.getState().characters.find((item) => item.alias === value || item.displayName === value)?.alias;
+  const doubles = sameCharacterFields(fields, characterOf);
+  const merge = (from: string, into: string) => setFields((current) => {
+    const target = current.find((field) => field.from === into);
+    return current.map((field) => (field.from === from ? {...field, into} : field.from === into && target ? {...field, required: field.required || current.find((item) => item.from === from)!.required} : field));
+  });
+  const unmerge = (from: string) => setFields((current) => current.map((field) => {
+    if (field.from !== from) return field;
+    const {into: _into, ...rest} = field;
+    return rest;
+  }));
+  const nameOf = (from: string) => fields.find((field) => field.from === from)?.name ?? from;
 
   const create = async () => {
     const root = useProject.getState().root;
@@ -219,35 +235,35 @@ export function SaveMacroDialog() {
               <p className="flex items-center gap-1 text-sm font-medium text-foreground">{t("macro.fields")}<InfoTip>{t("macro.fieldsHint")}</InfoTip></p>
               {fields.length === 0 && <p className="text-sm text-muted-foreground">{t("macro.noValues")}</p>}
               <div className="max-h-64 space-y-1 overflow-y-auto">
-                {fields.map((field, at) => (
-                  <div key={field.from} className="rounded-md px-1 py-0.5 hover:bg-white/[0.03]">
-                    <div className="flex items-center gap-2">
-                      <span className="w-28 shrink-0"><TextInput value={field.name} onCommit={(value) => update(at, {name: value})} placeholder={t("macro.field")} /></span>
-                      <span className="w-24 shrink-0">
-                        <Picker
-                          value={field.type}
-                          options={typeChoices.map((type) => ({value: type, label: typeLabel(t, type)}))}
-                          onCommit={(value) => value && update(at, {type: value})}
-                        />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={field.value}>{shown(field)}</span>
-                      <label className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground" title={t("macro.eachHint")}>
-                        <Checkbox checked={field.required} onCheckedChange={(value) => update(at, {required: value === true})} />
-                        {t("macro.each")}
-                      </label>
-                      <IconButton
-                        icon={MessageSquareText}
-                        label={t("macro.describeField")}
-                        className={cn(field.description && "text-blue")}
-                        onClick={() => setDescribing((current) => (current === field.from ? null : field.from))}
-                      />
-                    </div>
-                    {problems[at] && <p className="pt-0.5 pl-1 text-sm text-warning">{problemText(problems[at])}</p>}
-                    {describing === field.from && (
-                      <div className="pt-1 pl-1">
-                        <TextInput value={field.description ?? ""} onCommit={(value) => update(at, {description: value})} placeholder={t("macro.fieldDescriptionPlaceholder")} />
-                      </div>
-                    )}
+                {fields.map((field, at) => field.into ? (
+                  <p key={field.from} className="flex items-center gap-1.5 px-1 py-0.5 text-sm text-muted-foreground">
+                    <Merge className="size-3.5 shrink-0 text-cat-system" strokeWidth={1.75} />
+                    <span className="min-w-0 truncate">{t("macro.mergedInto", {name: field.name, into: nameOf(field.into)})}</span>
+                    <button type="button" onClick={() => unmerge(field.from)} className="shrink-0 rounded px-1 text-sm text-blue hover:underline">{t("macro.unmerge")}</button>
+                  </p>
+                ) : (
+                  <div key={field.from}>
+                    <FieldRow
+                      name={field.name}
+                      onName={(value) => update(at, {name: value})}
+                      type={field.type}
+                      onType={(value) => update(at, {type: value})}
+                      required={field.required}
+                      onRequired={(value) => update(at, {required: value})}
+                      value={<span title={field.value}>{shown(field)}</span>}
+                      problem={problemText(problems[at] ?? null)}
+                      open={describing === field.from}
+                      onToggle={() => setDescribing((current) => (current === field.from ? null : field.from))}
+                      details={<TextInput value={field.description ?? ""} onCommit={(value) => update(at, {description: value})} placeholder={t("macro.fieldDescriptionPlaceholder")} aria-label={t("macro.describeField")} />}
+                    />
+                    {doubles.filter(([later]) => later === field.from).map(([later, earlier]) => (
+                      <p key={later} className="flex items-center gap-1.5 pb-1 pl-6.5 text-sm text-muted-foreground">
+                        <span className="min-w-0 truncate">{t("macro.sameCharacter", {name: field.name, other: nameOf(earlier), who: shown(field)})}</span>
+                        <button type="button" onClick={() => merge(later, earlier)} className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md bg-white/[0.06] px-1.5 text-sm text-foreground hover:bg-white/[0.11]">
+                          <Merge className="size-3.5" strokeWidth={1.75} />{t("macro.merge")}
+                        </button>
+                      </p>
+                    ))}
                   </div>
                 ))}
               </div>

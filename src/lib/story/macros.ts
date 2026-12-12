@@ -299,6 +299,36 @@ export interface ExtractedField {
   required: boolean;
   /** What the field is, for the editor (`; name: words`). */
   description?: string;
+  /** Merged into another field (its `from`): the body uses that one instead, and this one is not declared. */
+  into?: string;
+}
+
+/**
+ * A name for a proposed field in the interface language, from the word for its
+ * kind (`角色`, `背景`, `character`): letters and digits kept (`開／關` is
+ * `開關`, `Rule image` is `rule_image`), numbered from 2 when taken.
+ */
+export function proposedFieldName(kindWord: string, taken: ReadonlySet<string>): string {
+  const ascii = /^[\x00-\x7f]*$/u.test(kindWord);
+  let base = (ascii ? kindWord.toLowerCase() : kindWord).replace(/[^\p{L}\p{N}_]+/gu, ascii ? "_" : "").replace(/^_+|_+$/gu, "");
+  if (!/^[\p{L}_]/u.test(base)) base = `_${base}`;
+  base = normalizeStoryName(base);
+  if (!taken.has(base)) return base;
+  for (let number = 2; ; number += 1) if (!taken.has(`${base}${number}`)) return `${base}${number}`;
+}
+
+/** Pairs of character fields that name the same character (by alias or by name): `[later, earlier]` by their `from`. */
+export function sameCharacterFields(fields: readonly ExtractedField[], characterOf: (value: string) => string | undefined): [string, string][] {
+  const pairs: [string, string][] = [];
+  const seen = new Map<string, string>();
+  for (const field of fields) {
+    if (field.type !== "character" || field.into) continue;
+    const who = characterOf(field.value) ?? field.value;
+    const earlier = seen.get(who);
+    if (earlier) pairs.push([field.from, earlier]);
+    else seen.set(who, field.from);
+  }
+  return pairs;
 }
 
 /** The body lines of a definition the SDK wrote (`[macro …]` … `[endmacro]`). */
@@ -334,9 +364,10 @@ export function writtenValue(value: string): string {
 
 /** Why a field cannot be written as the author left it: a bad or repeated name, or a default its type refuses. */
 export function fieldProblem(field: ExtractedField, fields: readonly ExtractedField[]): "name" | "duplicate" | "type" | "value" | null {
+  if (field.into) return null;
   const name = normalizeStoryName(field.name.trim());
   if (!/^[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) return "name";
-  if (fields.filter((other) => normalizeStoryName(other.name.trim()) === name).length > 1) return "duplicate";
+  if (fields.filter((other) => !other.into && normalizeStoryName(other.name.trim()) === name).length > 1) return "duplicate";
   const type = parseStoryMacroType(field.type);
   if (!type) return "type";
   if (!field.required && checkStoryMacroArgument(type, field.value) !== undefined) return "value";
@@ -355,14 +386,20 @@ export function finishExtraction(options: {
   definition: string;
   fields: readonly ExtractedField[];
 }): {definition: string; call: string} {
-  const renames = new Map(options.fields.map((field) => [field.from, normalizeStoryName(field.name.trim())]));
+  const kept = options.fields.filter((field) => !field.into);
+  const finalName = (field: ExtractedField) => normalizeStoryName(field.name.trim());
+  // A merged field reads as the one it joined.
+  const renames = new Map(options.fields.map((field) => {
+    const target = field.into ? kept.find((other) => other.from === field.into) : undefined;
+    return [field.from, finalName(target ?? field)];
+  }));
   const body = renameParams(definitionBody(options.definition), renames);
-  const declared = options.fields.map((field) => {
+  const declared = kept.map((field) => {
     const name = normalizeStoryName(field.name.trim());
     return field.required ? `${name}:${field.type}` : `${name}:${field.type}=${writtenValue(field.value)}`;
   });
   const comment = options.description?.trim().replaceAll(/\s*\r?\n\s*/gu, " ");
-  const documented = options.fields.flatMap((field) => {
+  const documented = kept.flatMap((field) => {
     const words = field.description?.trim().replaceAll(/\s*\r?\n\s*/gu, " ");
     return words ? [`; ${normalizeStoryName(field.name.trim())}: ${words}`] : [];
   });
@@ -373,7 +410,7 @@ export function finishExtraction(options: {
     ...body,
     "[endmacro]",
   ].join("\n") + "\n";
-  const call = `[${[options.name, ...options.fields.filter((field) => field.required)
+  const call = `[${[options.name, ...kept.filter((field) => field.required)
     .map((field) => `${normalizeStoryName(field.name.trim())}=${writtenValue(field.value)}`)].join(" ")}]`;
   return {definition, call};
 }

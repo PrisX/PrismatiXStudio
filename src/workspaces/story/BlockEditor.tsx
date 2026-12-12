@@ -38,7 +38,9 @@ import {problemsByBlock} from "@/lib/story/block-problems";
 import {canRedo, canUndo, subscribeHistory} from "@/lib/story/history";
 import {checkMerge, type MergeCheck} from "@/lib/story/line-options";
 import type {StoryBlock} from "@/lib/story/model";
-import {choiceStructure} from "@/lib/story/flat";
+import {choiceStructure, inMacroBody, isMacroEndRow, isMacroHeadRow, macroStructure} from "@/lib/story/flat";
+import {macroShapeAt} from "@/lib/story/macro-rows";
+import {MacroFieldsContext, type MacroFieldsInfo} from "./macro-fields";
 import {storySpeakerScopes} from "@/lib/story/parse";
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger,
@@ -204,6 +206,24 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
 
   // Rows inside folded options are not drawn (and the arrow keys skip them).
   const hidden = useMemo(() => hiddenRows(blocks), [blocks, collapsed]);
+  // Custom command definitions: each one's fields for its rows (the same object while the definition reads the same).
+  const macroCache = useRef(new Map<string, MacroFieldsInfo>());
+  const macros = useMemo(() => {
+    const structure = macroStructure(blocks);
+    const byHead = new Map<number, MacroFieldsInfo>();
+    const cache = new Map<string, MacroFieldsInfo>();
+    for (const [head, end] of structure.end) {
+      const shape = macroShapeAt(blocks, head);
+      if (!shape) continue;
+      const closed = isMacroEndRow(blocks[end]);
+      const key = JSON.stringify([shape, closed]);
+      const info = macroCache.current.get(key) ?? {command: shape.name, fields: shape.fields, shape, closed};
+      cache.set(key, info);
+      byHead.set(head, info);
+    }
+    macroCache.current = cache;
+    return {structure, byHead};
+  }, [blocks]);
   // How deep the line being written sits (choice branches and [if]s), for its guide lines.
   const draftDepth = useMemo(() => {
     if (!draft || !facts) return 0;
@@ -214,7 +234,9 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
     }
     const previous = blocks[at - 1];
     if (!previous) return 0;
-    const base = facts.depthOf.get(previous.id) ?? 0;
+    // In a custom command's definition: one deeper than its [macro] line.
+    if (isMacroHeadRow(previous)) return 1;
+    const base = facts.depthOf.get(previous.id) ?? (inMacroBody(blocks, at - 1) ? 1 + (choiceStructure(blocks).depth[at - 1] ?? 0) : 0);
     return previous.kind === "option" || previous.kind === "choiceHead" ? base + 1 : base;
   }, [draft, facts, blocks]);
 
@@ -453,13 +475,16 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
                 if (!block) return null;
                 const editingHere = editing && editing.index === index ? editing : null;
                 if (hidden.has(index)) return <div key={row} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 h-0" style={{transform: `translateY(${item.start}px)`}} />;
+                const macroHead = macros.structure.head[index] ?? -1;
+                const macro = macroHead >= 0 ? macros.byHead.get(macroHead) ?? null : null;
                 return (
                   <div key={row} data-index={row} ref={virtualizer.measureElement} className="absolute inset-x-0 top-0 px-2" style={{transform: `translateY(${item.start}px)`}}>
+                    <MacroFieldsContext.Provider value={macro}>
                     <BlockRow
                       index={index}
                       block={block}
                       line={(starts[index] ?? 0) + 1}
-                      depth={facts?.depthOf.get(block.id) ?? 0}
+                      depth={facts?.depthOf.get(block.id) ?? (macro && inMacroBody(blocks, index) ? 1 + (choiceStructure(blocks).depth[index] ?? 0) : 0)}
                       selected={index >= first && index <= last && !draft}
                       focused={index === focus}
                       editing={editingHere}
@@ -470,6 +495,7 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
                       activeMatch={matchLines?.active === index}
                       merge={merges.get(index) ?? null}
                     />
+                    </MacroFieldsContext.Provider>
                   </div>
                 );
               })}

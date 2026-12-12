@@ -6,12 +6,12 @@ import {
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
-import {useT} from "@/lib/i18n";
-import {commandLabel, story} from "@/lib/i18n/messages/story";
+import {useLocale, useT} from "@/lib/i18n";
+import {commandLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import type {Diagnostic} from "@/lib/project/store";
 import {categoryTone, commandSpec, labelIcon, useCommandCatalogVersion} from "@/lib/story/catalog";
 import {parseFlowTarget} from "@/lib/story/analyze";
-import {formatArgs} from "@/lib/story/args";
+import {decodeValue, formatArgs} from "@/lib/story/args";
 import type {MergeCheck} from "@/lib/story/line-options";
 import type {
   BodyBlock, ChoiceEndBlock, ChoiceHeadBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, OptionBlock, SpeakerBlock, StoryBlock,
@@ -26,7 +26,7 @@ import {ShortcutKeys} from "@/components/studio/primitives";
 import {BreakpointDot, useStoppedOn} from "@/components/debug/breakpoints";
 import {
   addLineToBranch, addOption, branchToLabelUnavailable, convertBranchToLabel, convertLabelToBranch, doc, isCollapsed, isMalformed,
-  closeChoiceAt, labelToBranchUnavailable, moveOption, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
+  closeChoiceAt, labelToBranchUnavailable, moveOption, newDraftAt, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
   type Draft, type Editing,
 } from "./controller";
 import {BodyInline, CommentInline, LabelInline, OptionInline, ParamInline, RawInline} from "./InlineEditors";
@@ -41,6 +41,11 @@ import {DraftExtras, LineExtras} from "./LineExtras";
 import {isIdsMarker, isStrayIdsMarker, isTemplateComment} from "@/lib/story/layout";
 import {labelHead} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
+import {macroWords} from "@/lib/story/macros";
+import {fieldReference, isMacroDocRow, isMacroEndRow, isMacroHeadRow, splitFieldReferences} from "@/lib/story/macro-rows";
+import type {StoryLabels} from "@/lib/story/sdk/story-labels.js";
+import {InfoTip} from "@/components/studio/info-tip";
+import {FieldChip, FieldReference, useMacroFields} from "./macro-fields";
 
 // Every block kind drawn as one writing column: dialogue shows only its
 // speaker in a narrow gutter; stage commands, sections and choices show as
@@ -164,6 +169,27 @@ function SpeakerChip({speaker, index, faint}: {speaker: string; index: number; f
   const look = useSpeakerLook(speaker);
   const anchor = useRef<HTMLButtonElement>(null);
   const picker = useEditor((state) => (state.picker?.purpose === "block" && state.picker.index === index ? state.picker : null));
+  // A custom command's line said by one of its fields (`@%誰`): the field's chip.
+  const field = useMacroFields() ? fieldReference(speaker) : null;
+  if (field) {
+    return (
+      <>
+        <button
+          ref={anchor}
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            select(index, {scroll: false});
+            openSpeakerPicker("block", index);
+          }}
+          className="flex max-w-full min-w-0 items-center rounded-md py-0.5 pr-1 text-left transition-colors hover:bg-white/[0.06]"
+        >
+          <FieldReference name={field} />
+        </button>
+        {picker && <SpeakerPicker anchor={anchor.current} purpose="block" index={index} current={speaker} />}
+      </>
+    );
+  }
   return (
     <>
       <button
@@ -197,9 +223,15 @@ function ScopeHint({speaker}: {speaker: string}) {
 
 function DisplayText({text, sub, highlight}: {text: string; sub?: number; highlight: RegExp | null}) {
   const t = useT(story);
+  const macro = useMacroFields();
+  // In a custom command's definition, `%台詞` is the field's chip.
+  const parts = macro && text.includes("%") ? splitFieldReferences(text, macro.fields.map((field) => field.name)) : null;
   return (
     <div data-text-sub={sub ?? ""} lang={useStoryLang()} className={cn(proseClass, "selectable min-h-[calc(var(--story-leading,1.75)*1em)] cursor-text text-foreground/95")}>
-      <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />
+      {parts && parts.some((part) => "field" in part) ? parts.map((part, at) => ("field" in part
+        ? <FieldReference key={at} name={part.field} className="mx-0.5 align-[2px]" />
+        : <MarkupText key={at} text={part.text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />))
+        : <MarkupText text={text} highlight={highlight} varTitle={(name) => t("markup.var", {name})} unknownTitle={t("markup.unknownTag")} />}
     </div>
   );
 }
@@ -329,8 +361,16 @@ function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
 }
 
 const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlock}) {
-  const {block, index, editing} = props;
+  const {block} = props;
   const t = useT(story);
+  const macro = useMacroFields();
+  if (macro && isMacroHeadRow(block)) return <MacroHeadRow {...props} />;
+  if (macro && isMacroEndRow(block)) return <MacroEndRow {...props} />;
+  return <PlainCommandRow {...props} t={t} />;
+});
+
+function PlainCommandRow(props: RowProps & {block: CommandBlock; t: ReturnType<typeof useT<StoryKey>>}) {
+  const {block, index, editing, t} = props;
   // A command of the project's own made or renamed a moment ago: the row learns it as the catalog does.
   useCommandCatalogVersion();
   const spec = commandSpec(block.name);
@@ -367,7 +407,82 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
       {chapter && <span aria-hidden className="mr-3 mb-1 ml-[8.25rem] h-px bg-cat-flow/20" />}
     </RowFrame>
   );
-});
+}
+
+// Custom command definitions: the [macro] line as the command's label and fields, its body as ordinary rows, and [endmacro].
+
+/** A definition's first row: what the command is called and the fields it takes (the inspector edits them). */
+function MacroHeadRow(props: RowProps & {block: CommandBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  const locale = useLocale((state) => state.locale);
+  const macro = useMacroFields()!;
+  const words = macroWords({name: macro.shape.name, description: macro.shape.description, labels: macro.shape.labels as StoryLabels}, locale);
+  const label = words.label ?? macro.shape.name;
+  return (
+    <RowFrame props={props} className="mt-2">
+      <div className="flex min-w-0 items-center gap-2 py-1 pr-3">
+        <div className={cn(leftColumn, "flex justify-end")}><CommandTitle name="macro" /></div>
+        {editing?.target.kind === "raw" ? (
+          <RawInline block={block} index={index} editing={editing} />
+        ) : (
+          <>
+            <span className="min-w-0 shrink truncate text-base font-medium text-foreground" title={label !== macro.shape.name ? `[${macro.shape.name}]` : undefined}>{label}</span>
+            {words.hint && <InfoTip side="bottom">{words.hint}</InfoTip>}
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+              {macro.fields.map((field) => (
+                <FieldChip
+                  key={field.name}
+                  field={field}
+                  suffix={field.defaultRaw !== undefined ? <span className="shrink-0 text-faint-foreground">= {shownDefault(t, field.defaultRaw)}</span> : undefined}
+                />
+              ))}
+              {macro.fields.length === 0 && <span className="text-sm text-faint-foreground">{t("macro.noFields")}</span>}
+            </span>
+            {!macro.closed && <Chip className="shrink-0 text-warning">{t("block.unclosed", {close: "[endmacro]"})}</Chip>}
+          </>
+        )}
+      </div>
+    </RowFrame>
+  );
+}
+
+/** A default as the author reads it: a position's or a value's word, quotes taken off. */
+function shownDefault(t: ReturnType<typeof useT<StoryKey>>, raw: string): string {
+  const value = decodeValue(raw);
+  return value === "" ? "“”" : valueLabel(t, value);
+}
+
+/** A definition's `[endmacro]`: where its lines end, and a line added there. */
+function MacroEndRow(props: RowProps & {block: CommandBlock}) {
+  const {block, index, editing} = props;
+  const t = useT(story);
+  return (
+    <RowFrame props={props}>
+      <div className="flex min-w-0 items-center gap-3 py-[var(--story-row-py,3px)] pr-3">
+        <div className={cn(leftColumn, "flex justify-end")}>
+          <span aria-hidden className="mr-[3px] h-2.5 w-2.5 rounded-bl-[3px] border-b border-l border-cat-system/40" />
+        </div>
+        {editing?.target.kind === "raw" ? <RawInline block={block} index={index} editing={editing} /> : (
+          <>
+            <span className="truncate text-sm text-faint-foreground">{t("macro.end")}</span>
+            <button
+              type="button"
+              data-no-select=""
+              onClick={(event) => {
+                event.stopPropagation();
+                newDraftAt(index, {speaker: null});
+              }}
+              className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-white/[0.06] hover:text-foreground focus-visible:opacity-100"
+            >
+              <Plus className="size-3.5" strokeWidth={2} />{t("macro.addLine")}
+            </button>
+          </>
+        )}
+      </div>
+    </RowFrame>
+  );
+}
 
 // Structure ------------------------------------------------------------------------------
 
@@ -407,6 +522,8 @@ const CommentRow = memo(function CommentRow(props: RowProps & {block: CommentBlo
   // The ids marker (the one the engine reads): a small mark in the line-number gutter, never selected.
   const blocks = doc?.model.blocks;
   if (isIdsMarker(block, blocks) && editing?.target.kind !== "raw") return <IdsMarker />;
+  // A custom command's documentation: its header row and the inspector show it.
+  if (blocks && isMacroDocRow(block, blocks) && editing?.target.kind !== "raw") return <div aria-hidden className="h-0" />;
   // A second copy, or one with more on the line: an ordinary comment with a gentle note and a remove button.
   const stray = !!blocks && isStrayIdsMarker(block, blocks);
   return (

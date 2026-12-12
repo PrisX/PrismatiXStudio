@@ -18,6 +18,8 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, isIdLineProblem, moveIdLines, syncIdsFor} from "@/components/studio/diagnostic-text";
 import {hintLine, missingAssetCategory, missingMacroValue, stagingFix, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
 import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
+import {fieldReference} from "@/lib/story/macro-rows";
+import {FieldReference, useMacroFields} from "./macro-fields";
 
 /** The Story editor's words outside a component (a fix's label). */
 const storyT: Translate<StoryKey> = (key, values) => translate(story, key, values);
@@ -138,6 +140,9 @@ function Wave({severity, className}: {severity: Diagnostic["severity"]; classNam
 /** Marks `children` with a wave when a problem points at `value` (or `also`), with its message on hover. */
 export function Flagged({value, also, children, className}: {value: string | undefined; also?: string; children: ReactNode; className?: string}) {
   const mark = useProblemAt(value, also);
+  // Inside a custom command's definition, `%誰` is its field: the field's chip stands for the value.
+  const field = useMacroFields() ? fieldReference(value) : null;
+  if (field) return <FieldReference name={field} />;
   if (!mark) return <>{children}</>;
   return (
     <Tooltip>

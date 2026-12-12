@@ -5,6 +5,7 @@
 // settings worth a Details panel.
 
 import type {StoryBlock} from "./model.ts";
+import {isMacroDocRow} from "./macro-rows.ts";
 
 /** compact: one column, everything else an overlay; regular: stage column on the right; wide: the scene list pinned too. */
 export type SizeClass = "compact" | "regular" | "wide";
@@ -153,9 +154,9 @@ export function isTemplateComment(block: StoryBlock | undefined): boolean {
   return block?.kind === "comment" && templateComments.some((pattern) => pattern.test(block.text.trim()));
 }
 
-/** A row drawn without being a row: the marker (a gutter mark) and template comments (hidden). */
+/** A row drawn without being a row: the marker (a gutter mark), template comments and a custom command's documentation (hidden: its header shows it). */
 export function isPassiveRow(block: StoryBlock | undefined, blocks?: readonly StoryBlock[]): boolean {
-  return isIdsMarker(block, blocks) || isTemplateComment(block);
+  return isIdsMarker(block, blocks) || isTemplateComment(block) || (!!blocks && isMacroDocRow(block, blocks));
 }
 
 /** The nearest selectable block from `index` in `direction` (then the other way); -1 when none. */

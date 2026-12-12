@@ -23,9 +23,10 @@
 //   takes the file's prevailing ending.
 // No React: node tests (and the fuzz test) run it.
 
-import {choiceShapeProblems, choiceStructure, speakerScopes} from "./flat.ts";
+import {choiceShapeProblems, choiceStructure, macroStructure, speakerScopes} from "./flat.ts";
 import type {StoryBlock, StoryDocumentModel, StoryLineEnding} from "./model.ts";
 import {parseStoryText, unescapeOptionText} from "./parse.ts";
+import {hasMacroRows, withMacroRows} from "./macro-rows.ts";
 import {isGeneratedLabel, parseFlowTarget} from "./analyze.ts";
 import {callTarget, labelHead} from "./scope.ts";
 
@@ -42,10 +43,13 @@ export interface LineFact {
   blocks: number[];
   /** The label line of the subroutine it belongs to, or -1. */
   owner: number;
+  /** The `[macro]` line of the custom command definition laid out as rows that holds it, or -1. */
+  macro: number;
 }
 
-const openers = new Set(["if", "for", "while"]);
-const closers: Record<string, string> = {endif: "if", endfor: "for", endwhile: "while"};
+// A custom command's definition laid out as rows (lib/story/macro-rows.ts) is a block too: its lines stay in it.
+const openers = new Set(["if", "for", "while", "macro"]);
+const closers: Record<string, string> = {endif: "if", endfor: "for", endwhile: "while", endmacro: "macro"};
 
 export function commandName(block: StoryBlock | undefined): string | undefined {
   return block?.kind === "command" ? block.name : undefined;
@@ -167,6 +171,7 @@ export function storyShape(blocks: readonly StoryBlock[]): StoryShape {
   const structure = choiceStructure(blocks);
   const scopes = speakerScopes(blocks);
   const owners = subroutineOwners(blocks);
+  const macros = macroStructure(blocks);
   const starts = rowStarts(blocks);
   const problems: StoryShape["problems"] = [];
   const lines: LineFact[] = [];
@@ -251,7 +256,8 @@ export function storyShape(blocks: readonly StoryBlock[]): StoryShape {
       if (block.kind === "speaker") speaker = at === 0 ? undefined : block.speaker;
       else if (block.kind === "dialogue") speaker = block.text === "" ? undefined : block.speaker;
       else if (block.kind === "narration") speaker = (block.lines[0] ?? "").trim().startsWith("@") ? undefined : scope;
-      lines.push({row, speaker, branch: path, blocks: blockPath, owner: owners[row]! >= 0 ? starts[owners[row]!]! : -1});
+      const macro = macros.head[row] ?? -1;
+      lines.push({row, speaker, branch: path, blocks: blockPath, owner: owners[row]! >= 0 ? starts[owners[row]!]! : -1, macro: macro >= 0 ? starts[macro]! : -1});
     });
   }
   if (open.length > 0) unclosed = true;
@@ -317,7 +323,7 @@ export type EditKind = "move" | "duplicate" | "delete" | "paste";
 /** Why a block-mode edit cannot be done (each has a one-line explanation in the interface). */
 const brokenKinds = new Set<GuardProblem>(["unbalanced", "blockAcrossOption", "elseInLoop", "choiceShape"]);
 
-export type RowsRefusal = GuardProblem | "brokenBlocks" | "speakerOthers" | "subroutineMove" | "contextOthers" | "nothing" | "duplicateLabel";
+export type RowsRefusal = GuardProblem | "brokenBlocks" | "speakerOthers" | "subroutineMove" | "macroMove" | "contextOthers" | "nothing" | "duplicateLabel";
 
 export interface RowsEditInput {
   /** The rows after the operation (rows of the scene kept as the same objects, new ones built from lines). */
@@ -392,6 +398,9 @@ export function settleRowsEdit(
   options: {pastedSpeakers?: readonly (string | null | undefined)[]} = {},
 ): SettledEdit | {refused: RowsRefusal} {
   const before = model.blocks;
+  // The text after the edit is read as the rows before it were: with custom command definitions as rows when they were.
+  const macroRows = hasMacroRows(before);
+  const reread = (text: string): StoryDocumentModel => (macroRows ? withMacroRows(parseStoryText(text)) : parseStoryText(text));
   const beforeShape = storyShape(before);
   // Block-mode structural edits need the scene's blocks to match up: an edit could not say what it keeps otherwise.
   if (beforeShape.unclosed) return {refused: "unclosed"};
@@ -445,7 +454,7 @@ export function settleRowsEdit(
   }))));
   let firstFix: RowsRefusal | null = null;
   let joined: {speaker: string; count: number} | undefined;
-  let after: StoryDocumentModel = parseStoryText(textOf(layout, recs));
+  let after: StoryDocumentModel = reread(textOf(layout, recs));
   let shape = storyShape(after.blocks);
 
   for (let round = 0; ; round += 1) {
@@ -494,7 +503,7 @@ export function settleRowsEdit(
       break;
     }
     if (!fixed) break;
-    after = parseStoryText(textOf(layout, recs));
+    after = reread(textOf(layout, recs));
     shape = storyShape(after.blocks);
   }
   // A timed choice's default= follows its option.
@@ -531,7 +540,7 @@ export function settleRowsEdit(
     }
   });
   if (defaultsChanged) {
-    after = parseStoryText(textOf(layout, recs));
+    after = reread(textOf(layout, recs));
     shape = storyShape(after.blocks);
   }
   // No new structural problem.
@@ -551,6 +560,9 @@ export function settleRowsEdit(
     const now = shape.lines[j]!;
     const owner = was.owner < 0 ? -1 : newOf.get(was.owner) ?? -2;
     if (owner !== now.owner) return {refused: rec.op ? "subroutineMove" : "contextOthers"};
+    // A custom command's lines stay in it, and no line of the scene moves into one (cut and paste can).
+    const macro = was.macro < 0 ? -1 : newOf.get(was.macro) ?? -2;
+    if (kind === "move" && rec.op && macro !== now.macro) return {refused: "macroMove"};
     if (rec.op) continue;
     if (mapPath(was.branch).join() !== now.branch.join() || mapPath(was.blocks).join() !== now.blocks.join()) return {refused: "contextOthers"};
   }

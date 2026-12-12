@@ -16,7 +16,7 @@ import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {
   BodyBlock, CommandBlock, CommentBlock, DialogueBlock, LabelBlock, NarrationBlock, OptionBlock, SpeakerBlock, StoryArg, StoryBlock,
 } from "@/lib/story/model";
-import {choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
 import {branchSummary} from "@/lib/story/choice-edit";
 import {withChanges} from "@/lib/story/parse";
 import {simulateStage} from "@/lib/story/stage";
@@ -46,12 +46,15 @@ import {TransitionField} from "./staging-ui";
 import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
 import {openSaveCommand} from "./SaveMacroDialog";
+import {MacroInspector} from "./MacroInspector";
+import {MacroFieldsContext, type MacroFieldsInfo} from "./macro-fields";
+import {macroShapeAt} from "@/lib/story/macro-rows";
 import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
 
 // The right panel: every setting of the selected block as a control, its
 // source, its problems and the Stage as it looks at this line.
 
-function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon; tone: string; title: ReactNode; subtitle?: ReactNode; children?: ReactNode}) {
+export function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon; tone: string; title: ReactNode; subtitle?: ReactNode; children?: ReactNode}) {
   return (
     <div className="hairline-b flex items-start gap-2.5 px-3 py-3">
       <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md border border-current/20", tone)}>
@@ -66,7 +69,7 @@ function Header({icon: Icon, tone, title, subtitle, children}: {icon: LucideIcon
   );
 }
 
-function BlockActions() {
+export function BlockActions() {
   const t = useT(story);
   return (
     <>
@@ -115,7 +118,9 @@ export function Inspector({path}: {path: string | null}) {
           <MultiInspector />
         ) : (
           <div key={`${path}:${index}:${block.kind}:${isMalformed(block) ? "!" : ""}`}>
-            <BlockInspector block={block} index={index} />
+            <MacroFieldsContext.Provider value={macroFieldsAt(blocks, index)}>
+              <BlockInspector block={block} index={index} />
+            </MacroFieldsContext.Provider>
             {problems.length > 0 && (
               <Section title={t("inspector.problems")}>
                 {problems.map((problem, at) => (
@@ -137,14 +142,14 @@ export function Inspector({path}: {path: string | null}) {
                 ))}
               </Section>
             )}
-            <Section title={t("inspector.raw")} defaultOpen={block.kind === "command" && !commandSpec(block.name) || isMalformed(block)}>
+            {!(isMacroHeadRow(block) || isMacroEndRow(block)) && <Section title={t("inspector.raw")} defaultOpen={block.kind === "command" && !commandSpec(block.name) || isMalformed(block)}>
               <pre className="well max-h-48 overflow-auto rounded-md px-2 py-1.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground selectable">
                 {block.lines.map((line, at) => (
                   <span key={at} className="block"><span className="mr-2 inline-block w-6 text-right text-faint-foreground select-none">{lineStart + at + 1}</span>{line || " "}</span>
                 ))}
               </pre>
               <p className="text-xs text-faint-foreground">{t("inspector.rawHint")}</p>
-            </Section>
+            </Section>}
           </div>
         )}
       </div>
@@ -154,6 +159,15 @@ export function Inspector({path}: {path: string | null}) {
 }
 
 /** The stage as it looks at the selected line: the top of the right column, or (compact) a floating thumbnail. */
+/** The fields of the definition a row is in (a line of a custom command's body shows `%誰` as its field), or null. */
+function macroFieldsAt(blocks: readonly StoryBlock[], index: number): MacroFieldsInfo | null {
+  const head = macroStructure(blocks).head[index] ?? -1;
+  const shape = head >= 0 ? macroShapeAt(blocks, head) : null;
+  if (!shape) return null;
+  const end = macroStructure(blocks).end.get(head) ?? head;
+  return {command: shape.name, fields: shape.fields, shape, closed: isMacroEndRow(blocks[end]) && end > head};
+}
+
 export function StagePreview({path, floating = false, strip = false}: {path: string; floating?: boolean; strip?: boolean}) {
   const t = useT(story);
   const text = useProject((state) => state.documents[path]?.text ?? null);
@@ -305,8 +319,12 @@ function BlockInspector({block, index}: {block: StoryBlock; index: number}) {
       return <NarrationInspector block={block} index={index} where={where} />;
     case "speaker":
       return <SpeakerInspector block={block} index={index} where={where} />;
-    case "command":
+    case "command": {
+      // A custom command's definition: its [macro] or [endmacro] row edits the whole definition.
+      const head = isMacroHeadRow(block) || isMacroEndRow(block) ? macroStructure(doc?.model.blocks ?? []).head[index] ?? -1 : -1;
+      if (head >= 0) return <MacroInspector head={head} where={where} />;
       return <CommandInspector block={block} index={index} where={where} />;
+    }
     case "choiceHead":
     case "choiceEnd":
       return <ChoiceInspector block={block} index={index} where={where} />;

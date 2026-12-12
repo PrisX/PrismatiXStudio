@@ -20,6 +20,7 @@ import {revealLabel} from "./controller";
 import {Flagged} from "./problems";
 import {readCall} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
+import {fieldReference} from "@/lib/story/macro-rows";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -77,13 +78,13 @@ function CharacterRef({alias, expression, position}: {alias: string | undefined;
       <Flagged value={alias}><span className="truncate text-sm text-foreground/90" style={{color: nameColorOf(character?.doc)}}>{character?.displayName ?? unquote(alias)}</span></Flagged>
       {expression && (
         <span className="inline-flex items-center gap-1">
-          <ExpressionThumb character={character} expression={expression} size={20} />
+          {!fieldReference(expression) && <ExpressionThumb character={character} expression={expression} size={20} />}
           <Flagged value={expression}><span className="text-sm text-muted-foreground" title={expression}>{expressionLabel(t, expression)}</span></Flagged>
         </span>
       )}
       {position && (
         <span className="inline-flex items-center gap-1 text-muted-foreground">
-          <PositionGlyph9 value={position} />
+          {!fieldReference(position) && <PositionGlyph9 value={position} />}
           <Flagged value={position}><span className="text-sm">{valueLabel(t, position.toLowerCase() === "centre" ? "center" : position.toLowerCase())}</span></Flagged>
         </span>
       )}
@@ -218,7 +219,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
         <>
           <CharacterRef alias={read("character")} expression={read("expression")} position={read("position")} />
           {/* No position: the character shares the stage with the others (自動排列). */}
-          {!read("position") && <Chip className="text-faint-foreground"><Columns3 className="size-3" strokeWidth={1.75} />{t("stage.auto")}</Chip>}
+          {!read("position") && !block.args.some((arg) => fieldReference(arg.raw)) && <Chip className="text-faint-foreground"><Columns3 className="size-3" strokeWidth={1.75} />{t("stage.auto")}</Chip>}
           <TransitionChip style={read("transition")} block={block} />
         </>
       );

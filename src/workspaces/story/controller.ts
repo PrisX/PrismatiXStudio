@@ -1,7 +1,7 @@
 import {speakerQuery} from "@/lib/story/line-triggers";
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
 import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
-import {bodyRange, choiceRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
+import {bodyRange, choiceRange, choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
 import {
   branchEnd, branchToLabel, branchToLabelBlock as branchToLabelCheck, deleteUnits, labelToBranchBlock as labelToBranchCheck, depthBefore, duplicateUnits, indentAtDepth, insertionPoint, labelToBranch, moveUnits, moveUnitsToOption, neighbourOption,
   newOptionRow, pasteRows, placeRow, widenToUnits, type RowsEdit,
@@ -19,6 +19,7 @@ import {story} from "@/lib/i18n/messages/story";
 import {registerPendingEdits, useProject} from "@/lib/project/store";
 import {loadTexts} from "@/lib/project/load-texts";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
+import {withMacroRows} from "@/lib/story/macro-rows";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
 import {withTracks} from "@/lib/story/staging";
@@ -224,7 +225,9 @@ export function bindDoc(path: string | null, text: string | null) {
   }
   if (doc && doc.path === path && doc.text === text) return;
   const parsed = storyFacts(path, text);
-  doc = {path, text, model: parsed.model, facts: parsed.facts, starts: lineStarts(parsed.model.blocks)};
+  // Custom command definitions are rows here, their body edited like a scene's lines (lib/story/macro-rows.ts).
+  const model = withMacroRows(parsed.model);
+  doc = {path, text, model, facts: parsed.facts, starts: lineStarts(model.blocks)};
 }
 
 export function blocks(): StoryBlock[] {
@@ -353,6 +356,8 @@ export function defaultTarget(block: StoryBlock): EditTarget | null {
     case "credits":
       return {kind: "body"};
     case "command": {
+      // A custom command's `[macro]` and `[endmacro]` rows: the inspector edits the definition.
+      if (isMacroHeadRow(block) || isMacroEndRow(block)) return null;
       if (!commandSpec(block.name)) return {kind: "raw"};
       return stopTarget(firstStop(commandStops(block)));
     }
@@ -453,6 +458,8 @@ export function startEdit(at: number, target?: EditTarget | null, caret?: Editin
       if (first !== undefined) startEdit(first, undefined, caret);
       else useEditor.setState({anchor: index, focus: index, editing: null});
     } else if (block.kind === "choiceEnd") newDraftAt(index + 1, {speaker: null});
+    // A custom command's end: a new line at the end of its body.
+    else if (isMacroEndRow(block)) newDraftAt(index, {speaker: null});
     else useEditor.setState({anchor: index, focus: index, editing: null});
     return;
   }
@@ -733,7 +740,7 @@ export function scopeSpeakerAt(at: number): string | null {
   for (let index = at - 1; index >= 0; index -= 1) {
     const block = list[index]!;
     if (block.kind === "blank" || block.kind === "dialogue" || block.kind === "choiceHead" || block.kind === "option" || block.kind === "choiceEnd" ||
-      block.kind === "macro" || block.kind === "credits") return null;
+      block.kind === "macro" || block.kind === "credits" || isMacroHeadRow(block) || isMacroEndRow(block)) return null;
     if (block.kind === "speaker") return block.speaker;
     if (block.kind === "narration") return doc?.facts.speakerOf.get(block.id) ?? null;
   }
@@ -1059,7 +1066,11 @@ export function splitLine(index: number, sub: number | undefined, before: string
 export function speakersNear(): string[] {
   const {draft, focus} = useEditor.getState();
   const at = draft ? Math.max(0, (draft.within?.index ?? draft.at) - (draft.within ? 0 : 1)) : focus;
-  return recentSpeakers(blocks(), at, 9);
+  // A custom command's field (`@%誰`) speaks only inside its definition; a scene's line offers the characters.
+  const list = blocks();
+  const head = macroStructure(list).head[at] ?? -1;
+  if (head >= 0) return recentSpeakers(list, at, 9);
+  return recentSpeakers(list, at, 18).filter((speaker) => !speaker.startsWith("%")).slice(0, 9);
 }
 
 /** Sets who speaks the draft or the focused line (null: narration). */
@@ -1415,11 +1426,15 @@ export function insertEntry(entry: InsertEntry) {
       caret = "all";
       break;
     }
-    case "macro":
-      lines = ["[macro name]", "[endmacro]"];
-      edit = {kind: "raw"};
-      caret = 7;
+    case "macro": {
+      // A new custom command, named in the interface language; the inspector renames it and adds its fields, and its first line is being written.
+      const base = translate(story, "macro.newName");
+      let name = base;
+      for (let number = 2; commandSpec(name); number += 1) name = `${base}${number}`;
+      lines = [`[macro ${name}]`, "[endmacro]"];
+      edit = null;
       break;
+    }
     case "credits":
       lines = ["[credits]", "# Staff", "[endcredits]"];
       edit = {kind: "body"};

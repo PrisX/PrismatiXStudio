@@ -3,7 +3,9 @@ import {Check, Plus} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {paramLabel, story} from "@/lib/i18n/messages/story";
-import {commandSpec} from "@/lib/story/catalog";
+import {commandSpec, type ParamSpec} from "@/lib/story/catalog";
+import {macroParamKind} from "@/lib/story/macros";
+import type {MacroField} from "@/lib/story/macro-rows";
 import {readParam} from "@/lib/story/edit";
 import {fuzzyScore} from "@/lib/story/editor-ops";
 import {newLabelUnavailable} from "@/lib/story/new-label";
@@ -46,6 +48,7 @@ const newLabelPrefix = "+new-label:";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel, keepsFocus} from "./floating";
 import {Hint, playSuggestion, useOptionPicker, useParamPicker, type PickerBehavior, type Suggestion} from "./ParamPicker";
+import {FieldChip, useMacroFields, type MacroFieldsInfo} from "./macro-fields";
 
 export type {Suggestion} from "./ParamPicker";
 
@@ -356,6 +359,24 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
 
 // Command parameters --------------------------------------------------------------------
 
+/** A picker's list with a definition's fields first (those of the parameter's kind, then the rest). */
+function withFieldSuggestions(own: {suggestions: Suggestion[]; picker: PickerBehavior}, macro: MacroFieldsInfo | null, param: ParamSpec | null): {suggestions: Suggestion[]; picker: PickerBehavior} {
+  if (!macro || !param || macro.fields.length === 0) return own;
+  const fits = (field: MacroField) => macroParamKind(field.type).type === param.kind.type;
+  const ordered = [...macro.fields.filter(fits), ...macro.fields.filter((field) => !fits(field))];
+  const fields: Suggestion[] = ordered.map((field) => ({
+    value: `%${field.name}`,
+    label: <FieldChip field={field} />,
+    keywords: `%${field.name} ${field.name} ${field.description ?? ""} ${Object.values(field.labels).join(" ")}`,
+  }));
+  const matching = (typed: string) => fields.filter((item) => typed === "" || item.keywords!.toLowerCase().includes(typed.toLowerCase().replace(/^%/u, "")));
+  const choices = own.picker.choices;
+  return {
+    suggestions: [...fields, ...own.suggestions],
+    picker: {...own.picker, openOnFocus: true, ...(choices ? {choices: (typed: string) => [...matching(typed), ...choices(typed)]} : {})},
+  };
+}
+
 /** Edits a command's parameters one stop after another, inline (see tab-stops.ts). */
 export function ParamInline({block, index, editing}: {block: CommandBlock; index: number; editing: Editing & {target: {kind: "param"} | {kind: "more"}}}) {
   const t = useT(story);
@@ -364,7 +385,10 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
   const stops = commandStops(block, added);
   const name = editing.target.kind === "param" ? editing.target.param : null;
   const param = name ? spec?.params.find((item) => item.name === name) ?? null : null;
-  const {suggestions, picker} = useParamPicker(block, param);
+  const own = useParamPicker(block, param);
+  // In a custom command's definition its fields come first: a value can be `%誰`, what each use passes.
+  const macro = useMacroFields();
+  const {suggestions, picker} = useMemo(() => withFieldSuggestions(own, macro, param), [own, macro, param]);
   const current = name ? readParam(block, name) ?? "" : "";
   const here: ParamStop = name ? {kind: "param", name} : {kind: "more"};
 

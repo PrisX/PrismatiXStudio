@@ -12,8 +12,9 @@
 
 import {storyIndentUnit} from "./sdk/story-syntax.js";
 import type {OptionBlock, StoryBlock, StoryDocumentModel} from "./model.ts";
-import {bodyRange, choiceRange, choiceShapeProblems, choiceStructure, optionRowsOf, speakerScopes} from "./flat.ts";
+import {bodyRange, choiceRange, choiceShapeProblems, choiceStructure, isMacroHeadRow, optionRowsOf, speakerScopes} from "./flat.ts";
 import {escapeOptionText, optionLine, parseStoryText, readsAsOption, serializeStory} from "./parse.ts";
+import {hasMacroRows, macroDocRows, withMacroRows} from "./macro-rows.ts";
 import {conditionDepths, labelIdFor, newLabelUnavailable, planNewLabel} from "./new-label.ts";
 import {parseFlowTarget, type StoryFacts} from "./analyze.ts";
 import {blockId} from "./model.ts";
@@ -82,8 +83,9 @@ export function insertionPoint(blocks: readonly StoryBlock[], at: number): numbe
 
 // Units ------------------------------------------------------------------------------------
 
-const blockOpeners = new Set(["if", "for", "while"]);
-const blockClosers: Record<string, string> = {endif: "if", endfor: "for", endwhile: "while"};
+// A custom command's definition laid out as rows (lib/story/macro-rows.ts) is a unit like an [if]: it moves and goes whole.
+const blockOpeners = new Set(["if", "for", "while", "macro"]);
+const blockClosers: Record<string, string> = {endif: "if", endfor: "for", endwhile: "while", endmacro: "macro"};
 const commandOf = (block: StoryBlock | undefined) => (block?.kind === "command" ? block.name : undefined);
 
 interface UnitTree {
@@ -231,6 +233,8 @@ export function widenToUnits(blocks: readonly StoryBlock[], first: number, last:
     // Rows of the top level and an end line of a block that opens above them: nothing holds them both.
     else return null;
   }
+  // A custom command's definition takes its documentation (the comment lines right above it) along.
+  if (isMacroHeadRow(blocks[start])) start = macroDocRows(blocks, start)[0] ?? start;
   const options = blocks[start]!.kind === "option";
   if (options) {
     // Every option of the choice: the whole choice.
@@ -257,7 +261,8 @@ export interface RowsEdit {
 
 /** Re-reads rows (as text) so their structure is current, keeping the document's settings. */
 export function reread(model: Omit<StoryDocumentModel, "blocks">, blocks: readonly StoryBlock[]): StoryDocumentModel {
-  return parseStoryText(serializeStory({...model, blocks: blocks as StoryBlock[]}));
+  const parsed = parseStoryText(serializeStory({...model, blocks: blocks as StoryBlock[]}));
+  return hasMacroRows(blocks) ? withMacroRows(parsed) : parsed;
 }
 
 function placed(rows: readonly StoryBlock[], depthOf: (row: StoryBlock, at: number) => number): StoryBlock[] {

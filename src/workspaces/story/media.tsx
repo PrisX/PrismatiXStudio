@@ -10,6 +10,7 @@ import {nameColorOf} from "@/lib/cast/name-style";
 import type {AssetCategory} from "@/lib/story/catalog";
 import {expressionPath, findCharacter} from "@/components/stage/StageView";
 import {parseDuration, formatDuration} from "@/components/studio/fields";
+import {fieldReference} from "@/lib/story/macro-rows";
 
 // Small pictures of what a Story line refers to: avatars, expression and
 // asset thumbnails, an audio preview button, timing bars and a position glyph.
@@ -45,6 +46,8 @@ export function Avatar({name, character, expression, size = 20, className}: {
   const src = resolved ? expressionPath(root, resolved, expression) : undefined;
   const label = resolved?.displayName ?? (name ? unquote(name) : "?");
   const color = nameColorOf(resolved?.doc);
+  // A custom command's field (`%誰`) is no character: its chip says what it is.
+  if (!character && fieldReference(name)) return null;
   return (
     <span
       className={cn("relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] ring-1 ring-white/10", className)}
@@ -89,6 +92,7 @@ export function AssetThumb({category, name, className, fit = "cover"}: {
 }) {
   const resolve = useResolveStoryAsset();
   const path = name ? resolve(category, name) : undefined;
+  if (fieldReference(name)) return null;
   return (
     <span className={cn("checker relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] ring-1 ring-white/10", className)}>
       {path ? (
@@ -134,6 +138,7 @@ export function AudioButton({category, name, path: given, className}: {
   const resolve = useResolveStoryAsset();
   const path = given ?? (category && name ? resolve(category, name) : undefined);
   const playing = usePreview((state) => state.playing === path && path !== undefined);
+  if (!given && fieldReference(name)) return null;
   return (
     <button
       type="button"

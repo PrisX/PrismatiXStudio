@@ -28,6 +28,8 @@ import {labelChoices, rowOf, variablesAt} from "./reach";
 import {CreateSubroutineButton, CreateVariableButton} from "./CreateInPicker";
 import {PositionStrip, RulePicker, TransitionField} from "./staging-ui";
 import {LookPicker, PlacePicker, SliderInput} from "./dressing-ui";
+import {FieldChip, FieldReference, useMacroFields} from "./macro-fields";
+import {fieldReference} from "@/lib/story/macro-rows";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -56,7 +58,7 @@ export function ParamField({spec, value, onChange, read, command}: ParamFieldPro
   );
 }
 
-function ParamControl({spec, value, onChange, read, command}: ParamFieldProps) {
+export function ParamControl({spec, value, onChange, read, command}: ParamFieldProps) {
   const t = useT(story);
   const kind = spec.kind;
   const placeholder = spec.defaultValue;
@@ -432,8 +434,13 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
   const t = useT(story);
   const characters = useProject((state) => state.characters);
   const speakers = doc?.facts.speakers ?? [];
+  // In a custom command's definition: its character fields first (`%誰`).
+  const macro = useMacroFields();
   const options = useMemo<PickerOption[]>(() => {
     const list: PickerOption[] = [];
+    for (const field of macro?.fields ?? []) {
+      if (field.type?.kind === "character" || !field.type || field.type.kind === "text") list.push({value: `%${field.name}`, label: <FieldChip field={field} />, keywords: `%${field.name} ${field.name} ${field.description ?? ""}`});
+    }
     if (allowAll) list.push({value: "all", label: t("inspector.allCharacters")});
     const seen = new Set<string>();
     for (const character of characters) {
@@ -453,8 +460,9 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
       list.push({value: speaker, label: unquote(speaker), icon: <Avatar name={speaker} size={18} />});
     }
     return list;
-  }, [characters, speakers, allowAll, t]);
+  }, [characters, speakers, allowAll, t, macro]);
   const current = value ? findCharacter(characters, unquote(value)) : undefined;
+  const field = macro ? fieldReference(value) : null;
   return (
     <Picker
       value={value}
@@ -462,7 +470,7 @@ export function CharacterField({value, onChange, allowAll, allowNone}: {value: s
       allowCustom
       emptyLabel={allowNone}
       onCommit={onChange}
-      renderValue={() => (
+      renderValue={() => field ? <FieldReference name={field} /> : (
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {value && <Avatar name={value} size={18} />}
           <span className={cn("truncate", !value && "text-faint-foreground")} style={{color: nameColorOf(current?.doc)}}>
