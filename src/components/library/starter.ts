@@ -1,5 +1,6 @@
 import {cli, fs} from "@/lib/host/bridge";
 import {addStarterContent as addStarter, type StarterIo} from "@/lib/library/starter-content";
+import {applyTemplate, type StoryTemplate} from "@/lib/library/templates";
 import {library} from "./assets";
 
 // The starter background and characters for a project `prismatix create
@@ -26,4 +27,9 @@ const bridgeIo: StarterIo = {
 /** `titleBackdrop`: also show the background behind the stock title screen (no library look). */
 export function addStarterContent(root: string, options: {titleBackdrop: boolean}): Promise<void> {
   return addStarter(root, options, bridgeIo);
+}
+
+/** A starting point's story (lib/library/templates.ts), after the starter content. */
+export function applyStoryTemplate(root: string, template: StoryTemplate, locale: string): Promise<void> {
+  return applyTemplate(root, template, locale, bridgeIo);
 }

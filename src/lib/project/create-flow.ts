@@ -134,13 +134,18 @@ export function createPhaseOf(task: {phase?: {name: string}} | undefined): Creat
  * story: the sample story and the placeholder art bring their own), drawn
  * behind the stock title only when no library look replaces it; then the look.
  */
-export function newProjectPlan(options: {sample: boolean; cast: "sample" | "placeholder"; look: string}): {
+export function newProjectPlan(options: {sample: boolean; cast: "sample" | "placeholder"; look: string; template?: string | null}): {
   starter: {titleBackdrop: boolean} | null;
   look: string | null;
+  /** A starting point from lib/library/templates.ts, written after the starter content; null for the Starter. */
+  template: string | null;
 } {
+  // A template is the story: no sample story, the sample cast and background it is written for.
+  if (options.template) return {starter: {titleBackdrop: options.look === "builtin"}, look: options.look === "builtin" ? null : options.look, template: options.template};
   return {
     starter: options.sample || options.cast === "placeholder" ? null : {titleBackdrop: options.look === "builtin"},
     look: options.look === "builtin" ? null : options.look,
+    template: null,
   };
 }
 

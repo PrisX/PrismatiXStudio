@@ -52,9 +52,12 @@ test("from engine 0.1.0 on, create --json's progress records are the steps; othe
 
 test("what New project adds after create, for each choice in the dialog", () => {
   // The defaults: the built-in look, no sample story, the sample characters.
-  assert.deepEqual(newProjectPlan({sample: false, cast: "sample", look: "builtin"}), {starter: {titleBackdrop: true}, look: null});
-  assert.deepEqual(newProjectPlan({sample: false, cast: "sample", look: "washi"}), {starter: {titleBackdrop: false}, look: "washi"});
+  assert.deepEqual(newProjectPlan({sample: false, cast: "sample", look: "builtin"}), {starter: {titleBackdrop: true}, look: null, template: null});
+  assert.deepEqual(newProjectPlan({sample: false, cast: "sample", look: "washi"}), {starter: {titleBackdrop: false}, look: "washi", template: null});
   // The sample story and the placeholder art bring their own background and characters.
-  assert.deepEqual(newProjectPlan({sample: true, cast: "sample", look: "builtin"}), {starter: null, look: null});
-  assert.deepEqual(newProjectPlan({sample: false, cast: "placeholder", look: "builtin"}), {starter: null, look: null});
+  assert.deepEqual(newProjectPlan({sample: true, cast: "sample", look: "builtin"}), {starter: null, look: null, template: null});
+  assert.deepEqual(newProjectPlan({sample: false, cast: "placeholder", look: "builtin"}), {starter: null, look: null, template: null});
+  // A template is the story: the starter's background and characters, whatever the sample switches say.
+  assert.deepEqual(newProjectPlan({sample: true, cast: "placeholder", look: "builtin", template: "romance"}), {starter: {titleBackdrop: true}, look: null, template: "romance"});
+  assert.deepEqual(newProjectPlan({sample: false, cast: "sample", look: "pastel", template: "nvl"}), {starter: {titleBackdrop: false}, look: "pastel", template: "nvl"});
 });

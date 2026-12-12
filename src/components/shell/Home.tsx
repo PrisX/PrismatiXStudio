@@ -32,6 +32,7 @@ import {EngineDialog} from "./EngineSetup";
 import {ImportDialog} from "./ImportDialog";
 import {styleIds, styleInfo, styles, type StyleId} from "@/lib/library/styles";
 import {libraryAssetUrl} from "@/components/library/assets";
+import {storyTemplates, templateById, templateColumn, type TemplateId} from "@/lib/library/templates";
 
 /** One recent project: opens on click; its menu pins it, shows its folder or takes it off the list. */
 function RecentRow({item, missing, opening, locale, onOpen, onChange}: {
@@ -206,6 +207,37 @@ function LookThumbnail({look}: {look: StyleId | "builtin"}) {
   );
 }
 
+/**
+ * A starting point as a small picture, drawn from the starter's own CC0 art
+ * (the street, Shirone and Koharu) with what sets it apart: a caption over
+ * the scene, two choices, a choice still locked, a page of text.
+ */
+function TemplateThumbnail({id}: {id: TemplateId | "starter"}) {
+  const street = libraryAssetUrl("backgrounds/street.jpg");
+  const shirone = libraryAssetUrl("characters/shirone.png");
+  const koharu = libraryAssetUrl("characters/koharu.png");
+  const figure = (src: string | undefined, left: string, height = "92%") =>
+    src && <img src={src} alt="" className="absolute bottom-0 object-contain" style={{left, height}} />;
+  const line = (bottom: string, width: string, opacity = 0.7) =>
+    <span className="absolute left-[12%] h-[5%] rounded-full bg-white" style={{bottom, width, opacity}} />;
+  return (
+    <span aria-hidden className="relative block aspect-video w-full overflow-hidden rounded-[5px] bg-[#1a1f2a]">
+      {street && <img src={street} alt="" className={cn("absolute inset-0 size-full object-cover", id === "kinetic" && "scale-[1.35] origin-[72%_50%]", id === "mystery" && "brightness-[0.55] saturate-[0.6]")} />}
+      {id === "starter" && <>{figure(shirone, "14%")}{figure(koharu, "54%")}<span className="absolute inset-x-[6%] bottom-[6%] h-[26%] rounded-[3px] border border-white/20 bg-black/55" />{line("20%", "42%")}</>}
+      {id === "kinetic" && <>{figure(shirone, "36%", "98%")}<span className="absolute inset-x-0 bottom-0 h-[34%] bg-gradient-to-t from-black/80 to-transparent" />{line("12%", "60%", 0.85)}</>}
+      {id === "romance" && <>{figure(shirone, "6%")}{figure(koharu, "60%")}
+        <span className="absolute top-[24%] left-1/2 h-[14%] w-[52%] -translate-x-1/2 rounded-[3px] border border-white/40 bg-black/45" />
+        <span className="absolute top-[44%] left-1/2 h-[14%] w-[52%] -translate-x-1/2 rounded-[3px] border border-[#ff8fb5]/80 bg-[#ff8fb5]/30" /></>}
+      {id === "mystery" && <>{figure(koharu, "58%")}
+        <span className="absolute top-[22%] left-[10%] h-[14%] w-[50%] rounded-[3px] border border-white/40 bg-black/50" />
+        <span className="absolute top-[42%] left-[10%] h-[14%] w-[50%] rounded-[3px] border border-white/15 bg-black/40" />
+        <span className="absolute top-[47%] left-[14%] h-[4%] w-[30%] rounded-full bg-white/20" /></>}
+      {id === "nvl" && <><span className="absolute inset-[7%] rounded-[3px] bg-black/70" />
+        {["78%", "70%", "62%", "48%", "40%"].map((bottom, index) => <span key={bottom} className="absolute left-[14%] h-[4%] rounded-full bg-white/70" style={{bottom, width: ["68%", "60%", "64%", "56%", "40%"][index]}} />)}</>}
+    </span>
+  );
+}
+
 /** One line under the location when a cloud drive syncs it (or synced Documents moved it), with why behind the mark. */
 function SyncNotice({notice}: {notice: {moved: boolean; provider: SyncProvider} | null}) {
   const t = useT(common);
@@ -261,6 +293,9 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const [locale, setLocale] = useState(() => gameLocaleFor(useLocale.getState().locale));
   // A complete screen set from the preset library, applied once the project opens.
   const [look, setLook] = useState<StyleId | "builtin">("builtin");
+  // A playable starting point (lib/library/templates.ts), or the Starter.
+  const [start, setStart] = useState<TemplateId | "starter">("starter");
+  const template = start === "starter" ? null : start;
   const uiLocale = useLocale((state) => state.locale);
   // A first project needs a name and nothing else: the rest has defaults.
   const [more, setMore] = useState(false);
@@ -323,7 +358,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       try {
         // Run as a task (not cli.exec) so Cancel can stop the process.
         task = await useTasks.getState().run(createTask,
-          createArgs({id, folder: target, name, locale, width: width!, height: height!, sample, cast}),
+          createArgs({id, folder: target, name, locale, width: width!, height: height!, sample: template ? false : sample, cast: template ? "sample" : cast}),
           {cwd: location},
         );
       } finally {
@@ -340,13 +375,16 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         return;
       }
       // Trusted at once (a folder this run made), then the starter content, then it opens (lib/project/create-flow.ts).
-      const plan = newProjectPlan({sample, cast, look});
+      const plan = newProjectPlan({sample, cast, look, template});
       const starter = plan.starter;
+      const chosen = templateById(plan.template);
       await finishCreated({
         processId, folder,
         starter: starter && (async () => {
-          const {addStarterContent} = await import("@/components/library/starter");
+          const {addStarterContent, applyStoryTemplate} = await import("@/components/library/starter");
           await addStarterContent(folder, starter);
+          // The template's story replaces the starter's opening (its art stays).
+          if (chosen) await applyStoryTemplate(folder, chosen, locale);
         }),
         onStarterFailed: (failure) => showError(t("create.starterFailed", {message: errorText(failure)}), failure),
         step: (next) => {
@@ -390,7 +428,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       {/* On a small window the fields scroll and the buttons stay in view. */}
-      <DialogContent className="glass-strong flex max-w-lg flex-col gap-3 overflow-hidden border-white/10 bg-popover p-5">
+      <DialogContent className="glass-strong flex max-w-2xl flex-col sm:max-w-2xl gap-3 overflow-hidden border-white/10 bg-popover p-5">
         <DialogHeader>
           <DialogTitle>{t("create.title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("home.newHint")}</DialogDescription>
@@ -413,6 +451,36 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           <Field label={t("create.name")} className="grid-cols-[7.5rem_minmax(0,1fr)]">
             <TextInput value={name} live autoFocus placeholder={t("create.namePlaceholder")} onCommit={setName} />
           </Field>
+          <Field label={t("create.start")} hint={t("create.start.hint")} className="grid-cols-[7.5rem_minmax(0,1fr)] items-start">
+            <div className="space-y-1.5">
+              <div role="radiogroup" aria-label={t("create.start")} className="grid grid-cols-5 gap-1.5">
+                {(["starter", ...storyTemplates.map((entry) => entry.id)] as const).map((value) => {
+                  const entry = templateById(value);
+                  const label = entry ? entry.name[templateColumn(uiLocale)] : t("create.start.starter");
+                  const about = entry ? entry.about[templateColumn(uiLocale)] : t("create.start.starterAbout");
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={start === value}
+                      title={about}
+                      onClick={() => setStart(value)}
+                      className={cn(
+                        "min-w-0 rounded-lg border p-1 text-left transition-colors",
+                        start === value ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong bg-surface hover:border-edge-hover hover:bg-surface-3",
+                      )}
+                    >
+                      <TemplateThumbnail id={value} />
+                      <span className={cn("mt-1 line-clamp-2 block px-0.5 text-center text-sm leading-tight", start === value ? "text-foreground" : "text-muted-foreground")}>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {/* What the chosen one is, in one line. */}
+              <p className="text-sm text-muted-foreground">{template ? templateById(template)!.about[templateColumn(uiLocale)] : t("create.start.starterAbout")}</p>
+            </div>
+          </Field>
           <Field label={t("create.look")} hint={t("create.look.hint")} className="grid-cols-[7.5rem_minmax(0,1fr)] items-start">
             <div role="radiogroup" aria-label={t("create.look")} className="grid grid-cols-4 gap-2">
               {looks.map((value) => (
@@ -433,17 +501,17 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
               ))}
             </div>
           </Field>
-          <Field label={t("create.sample")} hint={t("create.sampleHint")} className="grid-cols-[minmax(0,1fr)_auto]">
+          {!template && <Field label={t("create.sample")} hint={t("create.sampleHint")} className="grid-cols-[minmax(0,1fr)_auto]">
             <SwitchInput value={sample} onCommit={setSample} />
-          </Field>
-          <Field label={t("create.cast")} hint={t("create.castHint")} className="grid-cols-[minmax(0,1fr)_auto]">
+          </Field>}
+          {!template && <Field label={t("create.cast")} hint={t("create.castHint")} className="grid-cols-[minmax(0,1fr)_auto]">
             <Segmented
               size="xs"
               value={cast}
               onChange={(value) => setCast(value === "placeholder" ? "placeholder" : "sample")}
               options={[{value: "sample", label: t("create.cast.sample")}, {value: "placeholder", label: t("create.cast.placeholder")}]}
             />
-          </Field>
+          </Field>}
           {/* Where it goes: one short line, the full path on hover, and a way to change it. */}
           <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
             <span className="min-w-0 truncate" title={folder}>{t("create.savedAt", {folder: middleTruncate(folder, 44)})}</span>
@@ -512,7 +580,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
               <Loader2 className="size-3.5 shrink-0 animate-spin" />
               {/* Which step of the few it takes, and what it is doing now (copying the starter, installing the engine packages…). */}
               <span className="shrink-0 tabular-nums text-faint-foreground">
-                {stepNumber(step, phase, newProjectPlan({sample, cast, look}).starter !== null)}
+                {stepNumber(step, phase, newProjectPlan({sample, cast, look, template}).starter !== null)}
               </span>
               <span className="truncate">{t(step === "files" ? `create.step.${phase}` : `create.step.${step}`)}</span>
               {/* The install is the long part (half a minute or more on a hard disk): how long it has run. */}
