@@ -53,25 +53,48 @@ export function submitAfterCommit(field: {blur(): void}, form: {requestSubmit():
 // it is trusted first (a folder this Studio's own run made), because the
 // starter content already runs the CLI on it (`ids --sync`), and the bridge
 // runs nothing for a project that is not trusted. Then the starter content
-// (newProjectPlan), then the project opens.
+// (newProjectPlan), then the project opens. A starter that fails (after the
+// retries its bridge calls make, lib/library/starter-io.ts) leaves the project
+// closed and says so: New project shows what failed with Retry, which runs
+// the starter again (continueCreated), and a way to open it as it is. It
+// never opens a project that silently lacks its starting story.
+
+export type CreatedOutcome = "opened" | "starterFailed";
 
 export async function finishCreated(options: {
   processId: string | null;
   folder: string;
   /** Adds the starter content (newProjectPlan); null when the project brings its own. */
   starter: (() => Promise<void>) | null;
+  /** The starter failed: the project stays closed until Retry or Open as it is (continueCreated). */
   onStarterFailed: (error: unknown) => void;
   open: () => Promise<unknown>;
   /** Called between the steps (Home shows which one runs). */
   step?: (step: "starter" | "opening") => void;
-}): Promise<void> {
+}): Promise<CreatedOutcome> {
   await trustCreated(options.processId, options.folder);
+  return continueCreated(options);
+}
+
+/** The steps after the trust: the starter (again, for Retry; or none, to open as it is), then the project opens. */
+export async function continueCreated(options: {
+  starter: (() => Promise<void>) | null;
+  onStarterFailed: (error: unknown) => void;
+  open: () => Promise<unknown>;
+  step?: (step: "starter" | "opening") => void;
+}): Promise<CreatedOutcome> {
   if (options.starter) {
     options.step?.("starter");
-    await options.starter().catch(options.onStarterFailed);
+    try {
+      await options.starter();
+    } catch (error) {
+      options.onStarterFailed(error);
+      return "starterFailed";
+    }
   }
   options.step?.("opening");
   await options.open();
+  return "opened";
 }
 
 // Names -----------------------------------------------------------------------------------

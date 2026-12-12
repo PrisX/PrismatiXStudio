@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
-import {ArrowRight, ChevronRight, Clock, FileInput, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, Settings2, X} from "lucide-react";
+import {ArrowRight, ChevronRight, Clock, FileInput, FolderOpen, FolderX, Languages, Loader2, MoreHorizontal, Pin, PinOff, Plus, RotateCw, Settings2, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
 import {pick, useLocale, useT, type Locale, type Translate} from "@/lib/i18n";
@@ -19,7 +19,9 @@ import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {join} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
-import {createArgs, createPhaseOf, createSteps, finishCreated, folderNameFor, newProjectPlan, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
+import {continueCreated, createArgs, createPhaseOf, createSteps, finishCreated, folderNameFor, newProjectPlan, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
+
+type CreatedSteps = Parameters<typeof continueCreated>[0];
 import {useNow} from "@/lib/use-now";
 import {middleTruncate} from "@/lib/project/recent";
 import {useTasks, type Task} from "@/lib/ship/tasks";
@@ -301,6 +303,11 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
   const [more, setMore] = useState(false);
   const [step, setStep] = useState<CreateStep | null>(null);
   const [failure, setFailure] = useState<CreateFailure | null>(null);
+  // A project made, whose starter step failed: what Retry and Open as it is continue with.
+  const [pending, setPending] = useState<{steps: CreatedSteps; finish: () => Promise<void>} | null>(null);
+  useEffect(() => {
+    if (!open) setPending(null);
+  }, [open]);
   const progress = useTasks((state) => state.tasks[createTask]?.progress ?? null);
   // The step `prismatix create` is on, as the bridge reports it, and since when (the install takes a while).
   // Kept once the run is over and its task cleared, until the dialog moves on to the next step.
@@ -332,6 +339,7 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
     setPhase("template");
     setStep("files");
     setFailure(null);
+    setPending(null);
     stopped.current = false;
     void setPref("createWithSample", sample);
     try {
@@ -378,15 +386,15 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
       const plan = newProjectPlan({sample, cast, look, template});
       const starter = plan.starter;
       const chosen = templateById(plan.template);
-      await finishCreated({
-        processId, folder,
+      const steps: CreatedSteps = {
         starter: starter && (async () => {
           const {addStarterContent, applyStoryTemplate} = await import("@/components/library/starter");
           await addStarterContent(folder, starter);
           // The template's story replaces the starter's opening (its art stays).
           if (chosen) await applyStoryTemplate(folder, chosen, locale);
         }),
-        onStarterFailed: (failure) => showError(t("create.starterFailed", {message: errorText(failure)}), failure),
+        // The project stays closed: the dialog says what failed, with Retry and Open as it is.
+        onStarterFailed: (failure) => setFailure({message: t(chosen ? "create.templateFailed" : "create.starterFailed"), details: errorText(failure)}),
         step: (next) => {
           setStep(next);
           if (next === "opening") {
@@ -396,18 +404,44 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
           }
         },
         open: () => openProject(folder),
-      });
-      // The library's catalog is large and only needed here: loaded on demand.
-      const set = plan.look ? (await import("@/lib/library/catalog")).findItem(`set-${plan.look}`) : undefined;
-      if (set) {
-        const {addLibraryItem} = await import("@/components/library/apply");
-        await addLibraryItem(set, {starter: true});
+      };
+      const finish = async () => {
+        // The library's catalog is large and only needed here: loaded on demand.
+        const set = plan.look ? (await import("@/lib/library/catalog")).findItem(`set-${plan.look}`) : undefined;
+        if (set) {
+          const {addLibraryItem} = await import("@/components/library/apply");
+          await addLibraryItem(set, {starter: true});
+        }
+        // Asked for from the Help menu: the Story tutorial starts in the new project.
+        if (useHomeRequests.getState().tutorialAfterCreate) {
+          useHomeRequests.setState({tutorialAfterCreate: false});
+          const {useTutorial} = await import("@/lib/story/tutorial/store");
+          useTutorial.getState().show();
+        }
+      };
+      const outcome = await finishCreated({processId, folder, ...steps});
+      if (outcome === "starterFailed") {
+        setPending({steps, finish});
+        return;
       }
-      // Asked for from the Help menu: the Story tutorial starts in the new project.
-      if (useHomeRequests.getState().tutorialAfterCreate) {
-        useHomeRequests.setState({tutorialAfterCreate: false});
-        const {useTutorial} = await import("@/lib/story/tutorial/store");
-        useTutorial.getState().show();
+      await finish();
+    } catch (error) {
+      setFailure({message: t("create.failed"), details: (error as Error).message});
+    } finally {
+      setStep(null);
+    }
+  };
+
+  // After a starter that failed: run it again, or open the project as it is.
+  const resume = async (withStarter: boolean) => {
+    if (!pending) return;
+    setFailure(null);
+    setStep("starter");
+    try {
+      const outcome = await continueCreated({...pending.steps, starter: withStarter ? pending.steps.starter : null});
+      if (outcome === "opened") {
+        setPending(null);
+        await pending.finish();
       }
     } catch (error) {
       setFailure({message: t("create.failed"), details: (error as Error).message});
@@ -594,9 +628,16 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
             </p>
           )}
           <Button variant="ghost" onClick={cancel} disabled={busy && step !== "files"}>{t("action.cancel")}</Button>
-          <Button type="submit" form="create-project" disabled={busy || !effectiveId}>
-            <Plus /> {t("action.create")}
-          </Button>
+          {pending && !busy ? (
+            <>
+              <Button variant="secondary" onClick={() => void resume(false)}>{t("create.openAsIs")}</Button>
+              <Button onClick={() => void resume(true)}><RotateCw /> {t("create.retry")}</Button>
+            </>
+          ) : (
+            <Button type="submit" form="create-project" disabled={busy || !effectiveId}>
+              <Plus /> {t("action.create")}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

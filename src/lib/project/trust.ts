@@ -1,4 +1,5 @@
 import {toast} from "sonner";
+import {withRetry} from "@/lib/host/retry";
 import {create} from "zustand";
 import {app, BridgeError, cli, project as bridgeProject, setCliGuard, type ProjectIdentity} from "@/lib/host/bridge";
 import {platform} from "@/lib/host/native";
@@ -241,10 +242,11 @@ export function askTrust() {
  */
 export async function trustCreated(processId: string | null, folder: string): Promise<boolean> {
   if (!processId) return false;
-  const identity = await bridgeProject.createdIdentity(processId).catch(() => null);
+  // Right after the engine packages installed the bridge can be slow to answer: a call that did not reach it is tried again.
+  const identity = await withRetry(() => bridgeProject.createdIdentity(processId)).catch(() => null);
   if (!identity) return false;
   // Its engine came from this Studio's own packages.
-  return updateSettings((settings) => withTrusted(settings, entryFor(folder, identity, "project"))).then(() => true, () => false);
+  return withRetry(() => updateSettings((settings) => withTrusted(settings, entryFor(folder, identity, "project")))).then(() => true, () => false);
 }
 
 /**
