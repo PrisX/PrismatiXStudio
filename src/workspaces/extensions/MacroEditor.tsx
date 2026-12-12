@@ -24,7 +24,9 @@ import {CellInput, IssueLine, MiniButton, Snippet, TextButton} from "@/component
 import {Block, UsageList} from "./DeclarationEditor";
 import {extensionsHistory} from "./history";
 
-const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+// The names the SDK accepts (the Story editor's check): letters of any script, a command's may hold `-`.
+const identifier = /^[\p{ID_Start}][\p{ID_Continue}-]*$/u;
+const fieldIdentifier = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const forbiddenInBody = /^\s*(?:\*|\[(?:macro|endmacro|id|var)(?:\s|\]))/u;
 
 /** Rewrites one macro block of a Story file; returns false when the macro is gone. */
@@ -79,7 +81,7 @@ export function MacroEditor({macro, macros, stories, extensionCommands, sharedFi
   const paramNames = new Set<string>();
   const paramProblems = new Map<number, string>();
   macro.params.forEach((param, index) => {
-    if (!identifier.test(param.name)) paramProblems.set(index, t("macro.issue.paramIdentifier"));
+    if (!fieldIdentifier.test(param.name)) paramProblems.set(index, t("macro.issue.paramIdentifier"));
     else if (paramNames.has(param.name)) paramProblems.set(index, t("macro.issue.paramDuplicate"));
     paramNames.add(param.name);
   });
