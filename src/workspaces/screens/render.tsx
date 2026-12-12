@@ -364,7 +364,46 @@ function nineSlice(props: Record<string, JsonValue | undefined>): {margins: numb
   return {margins, scale: num(props.sliceScale, 1), center: props.sliceCenter !== false};
 }
 
-function SlicedFill({url, slice, opacity}: {url: string; slice: {margins: number[]; scale: number; center: boolean}; opacity?: number}) {
+/**
+ * A picture's URL that loads: when it fails (asked for before its file was
+ * written, as a Library set writes its screens before their art, or while
+ * the bridge was busy) it is asked for again a few times, then kept as it
+ * is. Without this a picture that failed once stays missing and the sketch
+ * is darker than the engine's frame of the same screen (a backdrop is
+ * usually the screen's largest, brightest layer).
+ */
+export function retryUrl(url: string, attempt: number): string {
+  return attempt === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+}
+
+const retryDelays = [300, 1000, 3000, 8000];
+
+function useLoadingUrl(url: string): string {
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [url]);
+  const current = retryUrl(url, attempt);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const probe = new Image();
+    probe.onerror = () => {
+      if (!alive || attempt >= retryDelays.length) return;
+      timer = setTimeout(() => {
+        if (alive) setAttempt(attempt + 1);
+      }, retryDelays[attempt]);
+    };
+    probe.src = current;
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      probe.onerror = null;
+    };
+  }, [current, attempt]);
+  return current;
+}
+
+function SlicedFill({url: asked, slice, opacity}: {url: string; slice: {margins: number[]; scale: number; center: boolean}; opacity?: number}) {
+  const url = useLoadingUrl(asked);
   const [left, top, right, bottom] = slice.margins as [number, number, number, number];
   return (
     <div
@@ -378,7 +417,8 @@ function SlicedFill({url, slice, opacity}: {url: string; slice: {margins: number
   );
 }
 
-function ImageFill({url, scaleMode, region, opacity, rect}: {url: string; scaleMode?: string; region?: number[]; opacity?: number; rect: {w: number; h: number}}) {
+function ImageFill({url: asked, scaleMode, region, opacity, rect}: {url: string; scaleMode?: string; region?: number[]; opacity?: number; rect: {w: number; h: number}}) {
+  const url = useLoadingUrl(asked);
   const natural = useImageSize(region ? url : undefined);
   if (region && natural && region[2]! > 0 && region[3]! > 0) {
     const sx = rect.w / region[2]!;
