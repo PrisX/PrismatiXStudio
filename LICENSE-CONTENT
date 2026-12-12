@@ -22,5 +22,7 @@ Covered paths (as in this repository):
 
 Not covered: src/lib/library/assets/fonts/ (Noto Serif TC, under the SIL Open
 Font License 1.1, see OFL-1.1.txt beside it) and
-src/lib/library/assets/PrismatiXEngine_Logo.png (the PrismatiX mark). The rest
-of the Studio is under the MIT License (LICENSE).
+src/lib/library/assets/PrismatiXEngine_Logo.png (the PrismatiX mark). The mark
+and the PrismatiX names follow TRADEMARKS.md: a game made with PrismatiX may
+ship the unmodified logo (with "Made with PrismatiX"), commercially or not, or
+leave it out. The rest of the Studio is under the MIT License (LICENSE).

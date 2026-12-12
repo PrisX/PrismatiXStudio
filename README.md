@@ -148,3 +148,6 @@ preset looks and Story text the Studio writes into your game are CC0
 ([LICENSE-CONTENT](LICENSE-CONTENT)): ship them freely. Third-party software and
 fonts are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the full
 list with licence texts is built into the app (About > Third-party licenses).
+The PrismatiX names, logo and app icons are not under MIT or CC0: see
+[TRADEMARKS.md](TRADEMARKS.md) (your game may show the logo; a fork needs its
+own name and icon).
