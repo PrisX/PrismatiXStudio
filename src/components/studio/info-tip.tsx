@@ -6,7 +6,7 @@ import {cn} from "@/lib/utils";
 import {Popover, PopoverAnchor, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 
 // The one way the Studio keeps an explanation out of the default view yet one
-// step away (.claude/ux-rules.md): a small info mark beside a label. It opens
+// step away: a small info mark beside a label. It opens
 // on hover (mouse), on keyboard focus, and on click or tap, and screen readers
 // get the same text through aria-describedby on the control (see
 // FieldA11yContext): the text is always in the page, hidden.

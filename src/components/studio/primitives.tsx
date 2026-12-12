@@ -229,7 +229,7 @@ export function EmptyState({icon: Icon, title, description, children, className}
   return (
     <div className={cn("flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center", className)}>
       {Icon && <Icon className="size-5 text-faint-foreground" strokeWidth={1.5} />}
-      {/* One line and the action; the longer explanation is one step away (.claude/ux-rules.md). */}
+      {/* One line and the action; the longer explanation is one step away. */}
       <div className="flex max-w-sm items-center justify-center gap-1">
         <p className="text-sm font-semibold tracking-[-0.01em] text-foreground">{title}</p>
         {description && <InfoTip label={typeof title === "string" ? title : undefined} side="bottom">{description}</InfoTip>}
