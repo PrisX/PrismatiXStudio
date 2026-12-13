@@ -14,7 +14,7 @@ import {IssueLine, TextButton} from "@/components/studio/form-bits";
 import {InfoTip} from "@/components/studio/info-tip";
 import {Pill} from "@/components/studio/primitives";
 import {Markdown} from "@/workspaces/project/ui/Markdown";
-import type {useInstallFlow} from "./PackageDialogs";
+import {RemovePackageDialog, type useInstallFlow} from "./PackageDialogs";
 import {usePackEditors} from "@/workspaces/packs/state";
 import {packMessages} from "@/lib/i18n/messages/packs";
 
@@ -89,8 +89,10 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
       setBusy(null);
     }
   };
+  const [asking, setAsking] = React.useState(false);
   const remove = async () => {
-    if (!have || !window.confirm(t("removeConfirm", {id: have.id}))) return;
+    setAsking(false);
+    if (!have) return;
     setBusy("remove");
     try {
       await useProject.getState().saveAll();
@@ -107,6 +109,7 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
 
   return (
     <div className="card flex flex-col overflow-hidden rounded-lg" data-testid={`official-pack-${pack.name}`}>
+      <RemovePackageDialog id={asking && have ? have.id : null} onCancel={() => setAsking(false)} onConfirm={() => void remove()} />
       <div className="relative aspect-video w-full overflow-hidden border-b border-edge bg-black">
         {pack.preview
           ? <img src={fileUrl(pack.preview)} alt="" draggable={false} className="size-full object-cover" />
@@ -131,7 +134,7 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
               {/* A pack with an editor in the Studio (lib/packs/declarations.ts): its content, edited as forms. */}
               {editors[pack.id] && <TextButton icon={PencilLine} onClick={editors[pack.id]}>{tp("data.edit")}</TextButton>}
               {newer && <Button size="sm" variant="secondary" disabled={busy !== null || paused} onClick={() => void install()}><Download />{t("official.newer", {version: newer})}</Button>}
-              <TextButton icon={Trash2} tone="danger" disabled={busy !== null || paused} onClick={() => void remove()} aria-label={t("remove")} title={t("remove")} />
+              <TextButton icon={Trash2} tone="danger" disabled={busy !== null || paused} onClick={() => setAsking(true)} aria-label={t("remove")} title={t("remove")} />
             </>
           ) : (
             <Button size="sm" disabled={busy !== null || paused} title={paused ? t("official.untrusted") : undefined} onClick={() => void install()}>

@@ -16,7 +16,7 @@ import {Picker, TextInput} from "@/components/studio/fields";
 import {Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
 import {InfoTip} from "@/components/studio/info-tip";
-import {LockPill, useSourceLabel, type useInstallFlow} from "./PackageDialogs";
+import {LockPill, RemovePackageDialog, useSourceLabel, type useInstallFlow} from "./PackageDialogs";
 import {PackageDetails} from "./PackageDetails";
 import {ExtensionBadges, platformLabel} from "./PackageBadges";
 import {useMissingHere} from "./UserFiles";
@@ -183,8 +183,9 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
       refresh();
     });
   };
+  const [removing, setRemoving] = React.useState<InstalledPackage | null>(null);
   const remove = (item: InstalledPackage) => {
-    if (!window.confirm(t("removeConfirm", {id: item.id}))) return;
+    setRemoving(null);
     void guard(item.id, async () => {
       await useProject.getState().saveAll();
       await packages.remove(root, item.id);
@@ -196,6 +197,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 px-6 py-5">
+      <RemovePackageDialog id={removing?.id ?? null} onCancel={() => setRemoving(null)} onConfirm={() => removing && remove(removing)} />
       <OfficialPacksSection installed={installed} flow={flow} paused={false} onRemoved={refresh} />
       <div className="flex items-center gap-1 pt-2">
         <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("tab.installed")}</h3>
@@ -267,7 +269,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                   ) : (
                     <TextButton icon={RefreshCw} disabled={busy !== null} onClick={() => update(item)}>{t("update")}</TextButton>
                   )}
-                  <TextButton icon={Trash2} tone="danger" disabled={busy !== null} onClick={() => remove(item)} aria-label={t("remove")} title={t("remove")} />
+                  <TextButton icon={Trash2} tone="danger" disabled={busy !== null} onClick={() => setRemoving(item)} aria-label={t("remove")} title={t("remove")} />
                 </span>
               </div>
             );

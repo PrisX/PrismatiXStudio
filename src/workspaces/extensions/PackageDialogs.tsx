@@ -11,6 +11,9 @@ import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-ext
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {Field, TextInput} from "@/components/studio/fields";
 import {Callout, IssueLine} from "@/components/studio/form-bits";
 import {Pill} from "@/components/studio/primitives";
@@ -467,4 +470,23 @@ export function LockPill({status}: {status: string}) {
   if (status === "ok") return <Pill tone="success"><Check className="size-3" />{t("lock.ok")}</Pill>;
   const key = (["modified", "missing", "unregistered", "unlocked"] as const).find((item) => item === status) ?? "modified";
   return <Pill tone={key === "unregistered" || key === "unlocked" ? "warning" : "danger"}><AlertTriangle className="size-3" />{t(`lock.${key}`)}</Pill>;
+}
+
+/** The question before removing an installed package (its card or its row): the Studio's own dialog, never the browser's. */
+export function RemovePackageDialog({id, onCancel, onConfirm}: {id: string | null; onCancel(): void; onConfirm(id: string): void}) {
+  const t = useT(messages);
+  return (
+    <AlertDialog open={id !== null} onOpenChange={(open) => !open && onCancel()}>
+      <AlertDialogContent className="glass-strong max-w-md border-white/10 bg-popover" data-testid="remove-package-dialog">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("removeTitle", {id: id ?? ""})}</AlertDialogTitle>
+          <AlertDialogDescription>{t("removeBody")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("install.cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => id && onConfirm(id)}>{t("remove")}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
