@@ -121,7 +121,11 @@ export async function createScreen(route: string, starter: Starter, locale: Loca
   const studioPath = studioPathFor(tsxPath);
   writeStudioScreen(studioPath, doc, {immediate: true});
   await flush();
-  await store.updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: rel}}));
+  await store.updateManifest((manifest) => ({
+    ...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: rel},
+    // The name the author gave it, shown instead of its route (files.ts listScreens).
+    ...(options.title && options.title !== route ? {settings: {...manifest.settings, "studio.screenNames": {...(manifest.settings?.["studio.screenNames"] as Record<string, string> | undefined), [route]: options.title}}} : {}),
+  }));
   return tsxPath;
 }
 

@@ -57,7 +57,8 @@ export function menuRowOf(doc: StudioDocument, id: string): MenuRow | null {
   const self = siblings.find((node) => node.id === id);
   if (!self || !buttonTypes.has(self.type)) return null;
   const flowType = parent?.type === "HBox" ? "across" : parent?.type === "VBox" ? "down" : null;
-  const buttons = siblings.filter((node) => node.type === self.type);
+  // A picture button and a captioned one added beside it are one row.
+  const buttons = siblings.filter((node) => buttonTypes.has(node.type));
   if (flowType) return buttons.length >= 2 ? {parentId: parent!.id, ids: buttons.map((node) => node.id), direction: flowType, flow: true} : null;
   const [x, y] = position(self);
   const [, h] = size(self);
@@ -115,12 +116,23 @@ export function layoutRow(doc: StudioDocument, row: MenuRow, order: readonly str
     const along = Math.round(start + index * (extent + spacing!));
     placed.set(node.id, row.direction === "across" ? [along, cross] : [cross, along]);
   });
-  return withChildren(doc, row.parentId, (nodes) => nodes.map((node) => {
+  const laid = withChildren(doc, row.parentId, (nodes) => nodes.map((node) => {
     const at = placed.get(node.id);
     if (!at) return node;
     const [w, h] = size(node);
     return {...node, props: {...node.props, position: at, size: row.direction === "across" ? [extent, h] : [w, extent]}};
   }));
+  // A group holding the row grows to hold every button, so the last one is not outside it (and clipped or unclickable).
+  if (row.parentId === null) return laid;
+  const end = Math.round(start + buttons.length * (extent + spacing) - spacing);
+  return {...laid, nodes: mapNode(laid.nodes, row.parentId, (parent) => {
+    const box = pair(parent.props.size);
+    if (!box || parent.props.fill === true) return parent;
+    const axis = row.direction === "across" ? 0 : 1;
+    if (box[axis] >= end) return parent;
+    const grown: [number, number] = axis === 0 ? [end, box[1]] : [box[0], end];
+    return {...parent, props: {...parent.props, size: grown}};
+  })};
 }
 
 /** The row with a new button (a copy of the last one's look) running `action`, laid out again. */
@@ -128,13 +140,27 @@ export function addRowButton(doc: StudioDocument, row: MenuRow, text: string, ac
   const siblings = children(doc, row.parentId);
   const last = siblings.find((node) => node.id === row.ids.at(-1));
   if (!last) return {document: doc, id: ""};
-  const base = nodeName(last).replace(/\d+$/u, "") || "MenuButton";
-  const copy: StudioNode = {
-    ...structuredClone(last), id: newId(), children: [],
-    props: {...structuredClone(last.props), name: uniqueName(base, allNames(doc.nodes)), text, action: {id: action.id, arguments: action.arguments ?? {}}},
-  };
+  // Named for what it is, not after the button it copies (a copy of QuickHide that opens a screen is no QuickHide).
+  const base = action.id === "screen.open" && typeof action.arguments?.argument === "string" && /^[A-Za-z][A-Za-z0-9_-]*$/u.test(action.arguments.argument)
+    ? `Open${action.arguments.argument[0]!.toUpperCase()}${action.arguments.argument.slice(1).replace(/[-_]+(\w)/gu, (_m, char: string) => char.toUpperCase())}`
+    : "MenuButton";
+  const name = uniqueName(base, allNames(doc.nodes));
+  const actionValue = {id: action.id, arguments: action.arguments ?? {}};
+  // A row of picture-only buttons (a quick menu of icons) cannot show a caption on a copy of another button's
+  // icon: the new one is a round button with its words in the row's size, so it reads as what it opens.
+  const iconOnly = last.type === "TextureButton" && !(typeof last.props.text === "string" && last.props.text.trim());
+  const [w, h] = size(last);
+  const copy: StudioNode = iconOnly
+    ? {id: newId(), type: "Button", children: [], props: {
+      name, position: last.props.position, size: [w, h], text, action: actionValue, focusMode: "All",
+      fontSize: Math.max(12, Math.round(Math.min(h * 0.34, (w * 0.8) / Math.max(1, [...text].length)))),
+      ...(typeof last.props.hoverScale === "number" ? {hoverScale: last.props.hoverScale} : {}),
+      style: {backgroundColor: "#FFFFFFE6", hoverBackgroundColor: "#FFFFFFFF", cornerRadius: Math.round(Math.min(w, h) / 2), textColor: "#4A3A44FF", hoverTextColor: "#000000FF", borderWidth: 1, borderColor: "#0000001A"},
+    }}
+    : {...structuredClone(last), id: newId(), children: [], props: {...structuredClone(last.props), name, text, action: actionValue}};
   delete copy.props.textKey;
   delete copy.props.accessibilityLabel;
+  copy.props.accessibilityLabel = text;
   const inserted = withChildren(doc, row.parentId, (nodes) => {
     const at = nodes.findIndex((node) => node.id === last.id);
     return [...nodes.slice(0, at + 1), copy, ...nodes.slice(at + 1)];

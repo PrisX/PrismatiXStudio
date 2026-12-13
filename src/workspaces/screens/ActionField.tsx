@@ -220,7 +220,8 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
                 {current.icon}
                 <span className="truncate">{current.label}</span>
               </span>
-              {current.label !== value && <span className="block truncate font-mono text-xs text-faint-foreground">{value}</span>}
+              {/* The Player's own actions read by name only; an extension's shows its id (C4). */}
+              {current.label !== value && status?.kind !== "player" && <span className="block truncate font-mono text-xs text-faint-foreground">{value}</span>}
             </span>
           ) : <span className="min-w-0 flex-1 truncate text-faint-foreground">{t("action.choose")}</span>}
           <ChevronDown className="ml-auto size-3 shrink-0 text-faint-foreground" />
@@ -264,7 +265,7 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
                 const at = index++;
                 return (
                   <PickerRow key={`${group.key}:${row.id}`} active={active === at} selected={row.id === value} onHover={() => setActive(at)} onClick={() => choose(row.id)}
-                    label={row.label} id={row.label !== row.id ? row.id : undefined} description={row.description} />
+                    label={row.label} id={row.label !== row.id && group.key !== "quick" ? row.id : undefined} description={row.description} />
                 );
               })}
             </div>

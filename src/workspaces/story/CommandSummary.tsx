@@ -26,7 +26,8 @@ import {mapOpenCommand} from "@/lib/story/map-choice";
 import type {PackDataSource} from "@/lib/packs/declarations";
 import {useParameterOptions} from "@/lib/extensions/options";
 import {MapOpenSummary} from "./MapPlaces";
-import {ChangeSummary, DeclarationSummary} from "./VariableFields";
+import {ChangeSummary, ConditionWords, DeclarationSummary} from "./VariableFields";
+import {readCondition} from "@/lib/variables/conditions";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -134,6 +135,9 @@ export function TargetChip({label, scene}: {label?: string; scene?: string}) {
 /** Colours the parts of a condition so it reads at a glance. */
 export function ConditionText({value}: {value: string | undefined}) {
   if (!value) return <span className="text-xs text-faint-foreground">—</span>;
+  // A condition the menus can show reads in words: 背包 包含 筆記本 而且 學力 至少 3.
+  const words = <ConditionWords value={value} />;
+  if (readCondition(value)?.clauses.length) return words;
   const parts = value.split(/(\s*(?:==|!=|>=|<=|&&|\|\||>|<|!)\s*|\s+(?:and|or|not)\s+)/u);
   return (
     <span className="min-w-0 truncate font-mono text-xs">

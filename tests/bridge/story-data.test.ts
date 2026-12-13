@@ -41,6 +41,18 @@ test("a variable name the build would refuse is refused when it is made", () => 
   assert.equal(variableNameProblem("_好感度2"), null);
 });
 
+test("the engine's own paths for an ASCII name's value, text and count; the runtime's for the rest", () => {
+  assert.equal(variablePath("gold", "value"), "vars.gold");
+  assert.equal(variablePath("gold", "text"), "vars.gold.text");
+  assert.equal(variablePath("bag", "count"), "vars.bag.count");
+  assert.equal(variablePath("gold", "percent"), "ext.vars.gold.percent", "a meter's share of its range");
+  assert.equal(variablePath("bag", "items"), "ext.vars.bag.items", "items with the catalogue's name, picture and description");
+  assert.equal(variablePath("學力", "value"), "ext.vars.v_5b78_529b.value", "a binding path is ASCII only");
+  assert.deepEqual(parseVariablePath("vars.gold"), {name: "gold", field: "value"});
+  assert.deepEqual(parseVariablePath("!vars.found"), {name: "found", field: "value"});
+  assert.deepEqual(parseVariablePath("vars.gold.text"), {name: "gold", field: "text"});
+});
+
 test("binding paths read back to the variable and field, the engine's own list paths too", () => {
   assert.deepEqual(parseVariablePath(variablePath("學力", "percent")), {name: "學力", field: "percent"});
   assert.deepEqual(parseVariablePath(`!${variablePath("背包", "empty")}`), {name: "背包", field: "empty"});
@@ -56,26 +68,29 @@ test("binding paths read back to the variable and field, the engine's own list p
 
 test("meta and the item catalogue round-trip through the project's settings", () => {
   let settings: Record<string, unknown> = {"player.options": {}};
-  settings = withVariableMeta(settings, "學力", {min: 0, max: 100, notify: "{name} {delta}"});
-  assert.deepEqual(readVariableMeta(settings), {學力: {min: 0, max: 100, notify: "{name} {delta}"}});
+  settings = withVariableMeta(settings, "學力", {min: 0, max: 100, notify: "學力 {change}"});
+  assert.deepEqual(readVariableMeta(settings), {學力: {min: 0, max: 100, notify: "學力 {change}"}});
+  assert.deepEqual(settings["studio.variables"], {學力: {min: 0, max: 100}}, "the range is the Studio's");
+  assert.deepEqual(settings["player.variableNotices"], {學力: "學力 {change}"}, "the notice is the engine's");
   settings = withRenamedMeta(settings, "學力", "知識");
   assert.deepEqual(Object.keys(readVariableMeta(settings)), ["知識"]);
   settings = withVariableMeta(settings, "知識", {});
   assert.equal(settings["studio.variables"], undefined, "empty meta leaves nothing behind");
+  assert.equal(settings["player.variableNotices"], undefined);
   assert.ok("player.options" in settings);
   settings = withCatalogue(settings, [{id: "麵包屑", name: {"zh-TW": "麵包屑", "en-US": "Crumbs"}, picture: "Assets/Items/crumbs.png"}, {id: "麵包屑"}]);
   assert.equal(readCatalogue(settings).length, 1, "one id once");
   assert.equal(pickText({"zh-TW": "麵包屑", "en-US": "Crumbs"}, "en-GB"), "Crumbs");
-  assert.equal(noticeText("{name} {delta}", "學力", 3, 4), "學力 +1");
-  assert.equal(noticeText("{name} {delta}", "體力", 4, 2), "體力 -2");
-  assert.equal(noticeText("{name}：{value}", "日期", "a", "4月13日"), "日期：4月13日");
+  assert.equal(noticeText("學力 {change}", 3, 4), "學力 +1");
+  assert.equal(noticeText("體力 {change}（{old} → {value}）", 4, 2), "體力 -2（4 → 2）");
+  assert.equal(noticeText("日期：{value}", "a", "4月13日"), "日期：4月13日");
 });
 
 test("declarations are read as the Player holds them; the runtime carries ranges, notices and templates", () => {
   const vars = declaredVariables(["[var 學力=0]\n[var date=\"4月12日 放學後\" type=string]\n[var 背包=[]]\n[var ok=false scope=profile]\n[var 學力=3]"]);
   assert.deepEqual(vars.map((item) => [item.name, item.type, item.initial]), [["學力", "integer", 0], ["date", "string", "4月12日 放學後"], ["背包", "list", []], ["ok", "boolean", false]]);
-  const payload = storyDataPayload({variables: vars, meta: {學力: {min: 0, max: 10, notify: "{name} {delta}"}, date: {min: 1}}, items: [], templates: ["日期：{date}", "日期：{date}"]});
-  assert.deepEqual(payload.vars[0], {name: "學力", alias: "v_5b78_529b", type: "integer", initial: 0, min: 0, max: 10, notify: "{name} {delta}"});
+  const payload = storyDataPayload({variables: vars, meta: {學力: {min: 0, max: 10, notify: "學力 {change}"}, date: {min: 1}}, items: [], templates: ["日期：{date}", "日期：{date}"]});
+  assert.deepEqual(payload.vars[0], {name: "學力", alias: "v_5b78_529b", type: "integer", initial: 0, min: 0, max: 10}, "the notice is the engine's, not the runtime's");
   assert.equal(payload.vars[1]!.min, undefined, "a range only for numbers");
   assert.equal(payload.templates.length, 1);
   const script = storyDataScript({variables: vars, meta: {}, items: [], templates: []});

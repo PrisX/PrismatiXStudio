@@ -125,8 +125,38 @@ export const runtimeApi = {
     {
       "path": "ctx.ui.closeModal",
       "kind": "method",
-      "doc": "",
+      "doc": "Closes the top modal, or with a route the modal `route` wherever it is in the modal stack; false when it is not open.",
       "signature": "closeModal(transition?: RouteTransitionOptions): boolean"
+    },
+    {
+      "path": "ctx.ui.closeModal",
+      "kind": "method",
+      "doc": "",
+      "signature": "closeModal(route: string, transition?: RouteTransitionOptions): boolean"
+    },
+    {
+      "path": "ctx.ui.isOpen",
+      "kind": "method",
+      "doc": "Is `route` shown: on the route stack or among the open modals? @experimental",
+      "signature": "isOpen(route: string): boolean"
+    },
+    {
+      "path": "ctx.ui.prompt",
+      "kind": "method",
+      "doc": "Shows `route` (a screen the extension or the game brings) as a modal and waits, holding the command or Action, until an Action resolves it with `ctx.ui.resolve(value)`; resolves with that value, or null when the screen is closed some other way (Back, a stock control). The wait is saved: a load or rollback mid-prompt comes back to the open screen and the same wait, and a resolved value is replayed, never asked again. Skip stops at a prompt, as at a choice. Await it only in a command or Action handler. Needs \"ui\". @experimental",
+      "signature": "prompt<T extends RuntimeValue = RuntimeValue>(route: string, transition?: RouteTransitionOptions): Promise<T | null>"
+    },
+    {
+      "path": "ctx.ui.promptToken",
+      "kind": "method",
+      "doc": "The generator form of `prompt`: `const value = yield ctx.ui.promptToken(route)`. @experimental",
+      "signature": "promptToken(route: string, transition?: RouteTransitionOptions): PromptAwaitToken"
+    },
+    {
+      "path": "ctx.ui.resolve",
+      "kind": "method",
+      "doc": "Ends the prompt on `route` (default: the top modal) with `value` (JSON, default null) and closes its screen. Call it from the Action a control of the prompt's screen runs. False when no handler waits on that route. Needs \"ui\". @experimental",
+      "signature": "resolve(value?: RuntimeValue, route?: string): boolean"
     },
     {
       "path": "ctx.ui.setTransition",
@@ -229,6 +259,24 @@ export const runtimeApi = {
       "kind": "method",
       "doc": "",
       "signature": "selectChoice(index: number): boolean"
+    },
+    {
+      "path": "ctx.session.jump",
+      "kind": "method",
+      "doc": "From a Story command handler: when the command ends, the Story jumps to `label` (as `[jump label]`) instead of going on to the next line. The command's manifest must say `\"rollback\": \"boundary\"`; the label must be in the Story (a `label` parameter is checked when the Story is built). Once per command run; a load or rollback replays it. A command skip passes still takes a jump it already asked for. @experimental",
+      "signature": "jump(label: string): void"
+    },
+    {
+      "path": "ctx.session.call",
+      "kind": "method",
+      "doc": "As `jump`, but `[call label]`: the Story comes back after the command at `[return]`. @experimental",
+      "signature": "call(label: string): void"
+    },
+    {
+      "path": "ctx.session.onLine",
+      "kind": "method",
+      "doc": "Calls `handler` once for every line the backlog gains, in order, even several in one frame (the \"dialogue.line\" event); `sequence` is the backlog's stable identity. Not called again for lines a load or rollback restores. Presentation only: subscribe while the entry runs. @experimental",
+      "signature": "onLine(handler: (line: BacklogEntryModel) => void): Unsubscribe"
     },
     {
       "path": "ctx.backlog",
@@ -999,6 +1047,18 @@ export const runtimeApi = {
       "signature": "namedActionDown(action: string): boolean"
     },
     {
+      "path": "ctx.input.waitFor",
+      "kind": "method",
+      "doc": "Waits for the next press of one of `actions` (logical actions such as \"advance\" or \"accept\", or named ones) and resolves with the action pressed. Checked every frame by the Player, so a press that lasts one frame is never missed; only presses after the wait starts count. \"advance\" also counts a left click. The press keeps its usual effect. Await it only in a command or Action handler; saved like other waits. Needs \"input\". @experimental",
+      "signature": "waitFor(actions: InputActionId | readonly InputActionId[]): Promise<string>"
+    },
+    {
+      "path": "ctx.input.waitToken",
+      "kind": "method",
+      "doc": "The generator form: `const action = yield ctx.input.waitToken(\"advance\")`. @experimental",
+      "signature": "waitToken(actions: InputActionId | readonly InputActionId[]): InputAwaitToken"
+    },
+    {
       "path": "ctx.state",
       "kind": "group",
       "signature": "",
@@ -1099,6 +1159,24 @@ export const runtimeApi = {
       "kind": "method",
       "doc": "",
       "signature": "point(source: string, line: number, locals?: Record<string, RuntimeValue>, functionName?: string): Promise<void>"
+    },
+    {
+      "path": "ctx.extensions",
+      "kind": "group",
+      "signature": "",
+      "doc": "The other extensions of the game, for packs that work together: check `has(\"inv\")` before emitting an event only that pack hears, and declare such events in the manifest's `events` (`provides`, `consumes`), which `validate` checks across the project's extensions. @experimental"
+    },
+    {
+      "path": "ctx.extensions.has",
+      "kind": "method",
+      "doc": "",
+      "signature": "has(id: string): boolean"
+    },
+    {
+      "path": "ctx.extensions.list",
+      "kind": "method",
+      "doc": "",
+      "signature": "list(): readonly string[]"
     }
   ],
   "events": [
@@ -1146,6 +1224,11 @@ export const runtimeApi = {
       "name": "text.link",
       "payload": "{readonly target: string; readonly kind: string; readonly value: string}",
       "doc": "The player clicked a Story `[link=target]` in the message. `kind` is `tips`, `action`, `web` (an http(s) address) or `name` (anything else, for an extension to handle); `value` is the target without its `kind:`."
+    },
+    {
+      "name": "dialogue.line",
+      "payload": "BacklogEntryModel",
+      "doc": "One event per line the backlog gains (a Story line, a choice taken, an extension's `say`), oldest first, delivered before the next `frame.update`: every line, even several in one frame (skip). A load, rollback or new game starts again from the restored backlog without repeating its lines. `ctx.session.onLine` wraps it. @experimental"
     }
   ]
 };

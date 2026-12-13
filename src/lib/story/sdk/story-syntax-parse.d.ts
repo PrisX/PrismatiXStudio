@@ -170,7 +170,7 @@ export declare function storyBracketLength(value: string, start: number): number
 /** Prose ending in one unescaped backslash (an odd run) continues on the next line. */
 export declare function storyLineContinues(trimmed: string): boolean;
 /** Inline dialogue text tags; no command or macro may take these names. */
-export declare const storyInlineTextTagNames: readonly ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link", "w", "speed", "nowait", "nw", "extend"];
+export declare const storyInlineTextTagNames: readonly ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link", "w", "speed", "nowait", "nw", "extend", "wave"];
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */
 export declare function isStoryProseLine(trimmed: string): boolean;
 /** A trimmed line that is displayed text: prose that does not start with `@`. */

@@ -9,7 +9,7 @@ import {cn} from "@/lib/utils";
 import {newNameProblem, typeForValue, type NewVariableType} from "@/lib/story/create-in-picker";
 import {variables, type VariablesKey} from "@/lib/i18n/messages/variables";
 import {variableNameProblem} from "@/lib/variables/names";
-import {defaultNotify, defaultTextNotify} from "@/lib/variables/meta";
+import {defaultNotice} from "@/lib/variables/meta";
 import {saveVariableMeta} from "@/lib/variables/store";
 import {NumberInput} from "@/components/studio/fields";
 import {InfoTip} from "@/components/studio/info-tip";
@@ -96,7 +96,7 @@ export function CreateVariableButton({onUse, onCreate, allowed, label}: {
     const spec: NewVariableSpec = {name: chosen, type, value, local: asLocal, profile: !asLocal && profile};
     if (numeric && min !== undefined) spec.min = min;
     if (numeric && max !== undefined) spec.max = max;
-    if (notify && type !== "list" && type !== "table") spec.notify = numeric ? defaultNotify : defaultTextNotify;
+    if (notify && type !== "list" && type !== "table") spec.notify = defaultNotice(chosen, numeric);
     if (onCreate) onCreate(spec);
     else {
       // Typing still waiting to be written is its own step, not part of this one.

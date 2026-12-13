@@ -72,7 +72,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1114: "catalogue.expression", PXSTORY1117: "catalogue.choiceTarget", PXSTORY1118: "catalogue.jumpTarget",
   PXSTORY1119: "catalogue.callTarget", PXSTORY1101: "label.duplicateHint", PXSTORY1304: "catalogue.scene",
   PXSTORY1305: "catalogue.sceneLabel", PXSTORY1199: "catalogue.command", PXSTORY1017: "catalogue.argument",
-  PXSTORY1016: "catalogue.argumentTwice", PXSTORY1122: "catalogue.declare", PXSTORY1133: "catalogue.condition",
+  PXSTORY1016: "catalogue.argumentTwice", PXSTORY1122: "catalogue.declare", PXSTORY1133: "catalogue.condition", PXSTORY1254: "expression.incompleteHint",
   PXBUILD1044: "catalogue.missingPicture", PXSTORY1160: "catalogue.picture", PXSTORY1161: "asset.ambiguousHint",
   PXSTORY1405: "ids.reviewHint", PXSTORY1408: "ids.reviewHint", PXSTORY1409: "ids.reviewHint", PXSTORY1413: "ids.reviewHint",
   PXSTORY1415: "ids.reviewHint", PXSTORY1414: "ids.rewriteFirstHint", PXSTORY1416: "catalogue.insertedTwin",

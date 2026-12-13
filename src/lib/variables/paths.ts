@@ -1,14 +1,20 @@
 // The screen data a Story variable is shown through: the one place the
 // Studio decides what a binding to a variable is called.
 //
-// The pinned engine (d61b4c56) publishes only a list's or table's
-// `vars.<name>.items` / `.count`, and only for ASCII names a binding can
-// spell. Until it publishes every variable, the Studio's story-data runtime
-// (runtime.ts, an extension the Studio writes into the project) publishes
-// them under `ext.vars.<alias>.<field>` (extensions may only publish under
-// `ext.`). When the engine publishes them itself, `variableRoot` and the
-// fields change here, and `parseVariablePath` keeps reading the old paths so
-// existing screens are rewritten (rewriteVariablePath).
+// The engine (since 280d9258) publishes every Story variable: `vars.<name>`
+// (a number, text or flag), `vars.<name>.text`, and for a list or table
+// `vars.<name>.items` ({key, text, value}) and `.count`. A screen binds those
+// directly. What the engine does not publish comes from the Studio's
+// story-data runtime (runtime.ts, an extension the Studio writes into the
+// project) under `ext.vars.<alias>.<field>` (extensions may only publish
+// under `ext.`):
+//   - every field of a variable named outside ASCII (學力): a binding path is
+//     ASCII only (Contracts/ui.schema.json), so `vars.學力` cannot be bound
+//   - percent (a meter's share of the variable's range; a ProgressBar shows 0 to 100)
+//   - empty (a list with no items, true or false)
+//   - items joined with the item catalogue (name, picture, description)
+//   - a text with variables in it (templatePath)
+// When the engine publishes these too, the choice changes here only.
 //
 // No React or app imports.
 
@@ -42,7 +48,17 @@ export const conditionFields = (type: StoryValueType): VariableField[] => (type 
 /** Fields of a list's items (`item.<field>` in its item design). */
 export const itemFields = ["name", "description", "picture", "hasPicture", "text", "id", "key"] as const;
 
+/** The engine's own root for Story variables. */
+export const engineVariableRoot = "vars";
+const asciiName = /^[A-Za-z_][A-Za-z0-9_]*$/u;
+
+/** Whether the engine's own data can show this field of this variable (else the story-data runtime does). */
+export function engineShows(name: string, field: VariableField): boolean {
+  return asciiName.test(name) && (field === "value" || field === "text" || field === "count");
+}
+
 export function variablePath(name: string, field: VariableField): string {
+  if (engineShows(name, field)) return field === "value" ? `${engineVariableRoot}.${name}` : `${engineVariableRoot}.${name}.${field}`;
   return `${variableRoot}.${variableAlias(name)}.${field}`;
 }
 
@@ -61,8 +77,8 @@ export function parseVariablePath(path: string | undefined): {name: string; fiel
     const name = aliasName(rest.slice(0, dot));
     return name !== null && fields.has(field) ? {name, field} : null;
   }
-  const engine = /^vars\.([^.]+)\.(items|count)$/u.exec(bare);
-  return engine ? {name: engine[1]!, field: engine[2] as VariableField} : null;
+  const engine = /^vars\.([^.]+)(?:\.(text|items|count))?$/u.exec(bare);
+  return engine ? {name: engine[1]!, field: (engine[2] ?? "value") as VariableField} : null;
 }
 
 /** A template's text on screens ("日期：{日期}"): its own path, which the runtime fills in. */

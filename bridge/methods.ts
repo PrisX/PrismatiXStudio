@@ -1046,7 +1046,8 @@ export const methods: Record<string, Handler> = {
   // Writes the story-data runtime now (a notice or a variable on a screen was just added); `force`: even if nothing uses it yet.
   "storyData.sync": async (params: {projectRoot: string; force?: boolean}) => {
     const root = requireAbsolute(params.projectRoot, "projectRoot");
-    return syncStoryData(root, {force: params.force === true});
+    // The Studio adds the extension to prismatix.json itself (it may have edits of its own to that file under way).
+    return syncStoryData(root, {force: params.force === true, list: false});
   },
   "proc.kill": async (params: {id: string}) => {
     const running = processes.get(params.id);

@@ -10,11 +10,12 @@ import {cn} from "@/lib/utils";
 import type {CommandBlock} from "@/lib/story/model";
 import {assignment, readParam} from "@/lib/story/edit";
 import {decodeValue, positionals} from "@/lib/story/args";
-import {defaultNotify, defaultTextNotify, pickText, type StoryValueType, type VariableMeta} from "@/lib/variables/meta";
+import {defaultNotice, pickText, type StoryValueType, type VariableMeta} from "@/lib/variables/meta";
 import {literalValue, operationsFor, readSetOperation, writeListLine, writeSetOperation, writeValue, type ListOperation, type SetOperation} from "@/lib/variables/operations";
 import {comparisonsFor, readCondition, writeCondition, type BuiltCondition, type Clause, type Comparison} from "@/lib/variables/conditions";
 import {variableNameProblem} from "@/lib/variables/names";
-import {saveVariableMeta, useStoryData} from "@/lib/variables/store";
+import {saveCatalogue, saveVariableMeta, useStoryData} from "@/lib/variables/store";
+import {CatalogueButton} from "./CatalogueDialog";
 import {CollectionDefault} from "./CollectionFields";
 import {CreateVariableButton} from "./CreateInPicker";
 import {ConditionField} from "./ParamFields";
@@ -133,7 +134,8 @@ function writeChange(name: string, type: StoryValueType, op: Op, value: string, 
 export function ChangeFields({block, index}: {block: CommandBlock; index: number}) {
   const t = useT(variables);
   const scan = useProjectScan(true);
-  const {meta} = useStoryData();
+  const {meta, items} = useStoryData();
+  const gameLocale = useGameLocale();
   const row = rowOf(block.id);
   const reach = useMemo(() => variablesAt(scan, row).filter((variable) => variable.type !== "table"), [scan, row]);
   const current = readChange(block);
@@ -180,7 +182,11 @@ export function ChangeFields({block, index}: {block: CommandBlock; index: number
       {shown.name && shown.op !== "toggle" && shown.op !== "list.clear" && shown.op !== "expression" && (
         <Field label={t(shown.op.startsWith("list.") ? "field.item" : shown.op === "set" ? "field.value" : "field.amount")} hint={range}>
           {shown.op.startsWith("list.")
-            ? <ItemPicker value={shown.value || undefined} onPick={(item) => write({...shown, value: item})} />
+            ? <ItemPicker value={shown.value || undefined} onPick={(item) => {
+              // A new item joins the item catalogue, so an inventory screen can give it a picture and a description.
+              if (shown.op === "list.add" && item.trim() && !items.some((entry) => entry.id === item.trim())) void saveCatalogue((all) => (all.some((entry) => entry.id === item.trim()) ? all : [...all, {id: item.trim(), name: {[gameLocale]: item.trim()}}]));
+              write({...shown, value: item});
+            }} />
             : <ValueInput type={shown.op === "set" ? type : type === "integer" && shown.op !== "multiply" ? "integer" : "number"} value={shown.value} onCommit={(value) => write({...shown, value})} />}
         </Field>
       )}
@@ -222,7 +228,7 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
     if (next !== "integer" && next !== "number" && (variableMeta.min !== undefined || variableMeta.max !== undefined)) void saveVariableMeta(name, {notify: variableMeta.notify});
   };
   const numeric = type === "integer" || type === "number";
-  const notifyDefault = numeric ? defaultNotify : defaultTextNotify;
+  const notifyDefault = defaultNotice(name, numeric);
   return (
     <div data-variable-fields="" className="space-y-2.5 px-3 py-3">
       <Field label={t("declare.name")} hint={problem && typedName?.trim() ? <span className="text-danger">{t(`problem.${problem}` as VariablesKey)}</span> : undefined}>
@@ -239,7 +245,10 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
         <TypeChooser value={type} onChange={changeType} />
       </Field>
       {type === "list" || type === "table" ? (
-        <CollectionDefault raw={raw} onChange={(next) => write({raw: next})} />
+        <>
+          <CollectionDefault raw={raw} onChange={(next) => write({raw: next})} />
+          {type === "list" && <CatalogueButton />}
+        </>
       ) : (
         <Field label={t("declare.start")}>
           <ValueInput type={type} value={literalValue(raw) ?? raw} onCommit={(value) => write({raw: writeValue(type, value)})} />
@@ -258,7 +267,7 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
         </Field>
       )}
       {type !== "list" && type !== "table" && (
-        <Field label={t("declare.notify")}>
+        <Field label={t("declare.notify")} hint={variableMeta.notify !== undefined ? t("declare.notifyWhere") : undefined}>
           <SwitchInput value={variableMeta.notify !== undefined} onCommit={(on) => void saveVariableMeta(name, {...variableMeta, notify: on ? notifyDefault : undefined})} />
         </Field>
       )}
@@ -345,8 +354,9 @@ export function ConditionBuilder({value, onChange, row, extra}: {value: string |
   const reach = useMemo(() => variablesAt(scan, row ?? rowOf()), [scan, row]);
   const built = readCondition(value);
   const [expert, setExpert] = useState(false);
-  // A clause being filled in before it can be written.
+  // A clause being filled in before it can be written: a new one, or one of the written ones being changed.
   const [draft, setDraft] = useState<Clause | null>(null);
+  const [changing, setChanging] = useState<{at: number; clause: Clause} | null>(null);
   const typeOf = (name: string) => {
     const found = reach.find((item) => item.name === name);
     return found && found.type !== "unknown" ? found.type : undefined;
@@ -380,9 +390,17 @@ export function ConditionBuilder({value, onChange, row, extra}: {value: string |
             <Segmented size="xs" value={built.join} onChange={(join) => write({...built, join})}
               options={[{value: "and", label: t("join.and")}, {value: "or", label: t("join.or")}]} />
           )}
-          <ClauseRow clause={clause} reach={reach}
-            onChange={(next) => (complete(next) ? write({...built, clauses: clauses.map((item, index) => (index === at ? next : item))}) : undefined)}
-            onRemove={() => write({...built, clauses: clauses.filter((_, index) => index !== at)})} />
+          <ClauseRow clause={changing?.at === at ? changing.clause : clause} reach={reach}
+            onChange={(next) => {
+              if (complete(next)) {
+                setChanging(null);
+                write({...built, clauses: clauses.map((item, index) => (index === at ? next : item))});
+              } else setChanging({at, clause: next});
+            }}
+            onRemove={() => {
+              setChanging(null);
+              write({...built, clauses: clauses.filter((_, index) => index !== at)});
+            }} />
         </div>
       ))}
       {draft && (
@@ -492,5 +510,24 @@ export function DeclarationSummary({block}: {block: CommandBlock}) {
       {block.args.some((arg) => arg.name === "scope" && arg.raw === "profile") && <span className="rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs text-muted-foreground">{t("keep.profile")}</span>}
       {variableMeta.notify && <span className="rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs text-muted-foreground">{t("declare.notify")}</span>}
     </>
+  );
+}
+
+/** A condition in words for a row: 背包 包含 筆記本 而且 學力 至少 3. */
+export function ConditionWords({value}: {value: string}) {
+  const t = useT(variables);
+  const built = readCondition(value);
+  if (!built) return null;
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-1 truncate text-sm">
+      {built.clauses.map((clause, index) => (
+        <span key={index} className="inline-flex items-baseline gap-1">
+          {index > 0 && <span className="text-cat-flow">{t(built.join === "and" ? "join.and" : "join.or")}</span>}
+          <span className="font-mono text-xs text-cat-system">{clause.variable}</span>
+          <span className="text-muted-foreground">{t(`cmp.${clause.comparison}` as VariablesKey)}</span>
+          {clause.comparison !== "isTrue" && clause.comparison !== "isFalse" && <span className="text-foreground/90">{clause.value}</span>}
+        </span>
+      ))}
+    </span>
   );
 }

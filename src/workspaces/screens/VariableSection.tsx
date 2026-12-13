@@ -11,6 +11,7 @@ import {templatePath, variablePath} from "@/lib/variables/paths";
 import {saveVariableMeta, useStoryData} from "@/lib/variables/store";
 import {ColorField} from "./fields";
 import {useScannedVariables} from "./variable-data";
+import {CatalogueButton} from "@/workspaces/story/CatalogueDialog";
 
 // The 變數 section of a ready-made variable piece (lib/screens/variable-pieces.ts):
 // which variable a meter shows and its range, the words of a text with
@@ -87,6 +88,7 @@ export function VariableSection({node}: {node: StudioNode}) {
   return (
     <Section title={t("screen.variables")}>
       <div className="space-y-2 px-3 pb-3">
+        <CatalogueButton className="w-full" />
         <Field label={t("screen.list")}>
           <Picker value={editor.list || undefined} options={options(["list"])} placeholder={options(["list"]).length ? t("screen.pickList") : t("screen.noLists")}
             onCommit={(next) => next && update((doc) => {

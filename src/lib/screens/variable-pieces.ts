@@ -58,12 +58,13 @@ export function variableTextNode(template: string, scale = 1, at: [number, numbe
 }
 
 /** A labelled meter: the variable's name, its value and the bar under them. */
-function statRow(variable: string, scale: number, at: [number, number], width: number): StudioNode {
+function statRow(variable: string, scale: number, at: [number, number], width: number, number: number): StudioNode {
   const s = (value: number) => Math.round(value * scale);
-  return node("Group", {name: "Stat", position: [s(at[0]), s(at[1])], size: [s(width), s(64)], mouseFilter: "Ignore"}, [
-    variableTextNode(`${variable}　{${variable}}`, scale, [0, 0], width),
-    meterNode(variable, scale, [0, 48]),
-  ]);
+  const label = variableTextNode(`${variable}　{${variable}}`, scale, [0, 0], width);
+  label.props.name = `StatText${number}`;
+  const meter = meterNode(variable, scale, [0, 48]);
+  meter.props.name = `StatMeter${number}`;
+  return node("Group", {name: `Stat${number}`, position: [s(at[0]), s(at[1])], size: [s(width), s(64)], mouseFilter: "Ignore"}, [label, meter]);
 }
 
 /** An inventory: one row per item of a list variable, its picture, name and description, and a line when it is empty. */
@@ -99,14 +100,16 @@ export function statusPanelNode(variables: PieceVariables, locale: Locale, scale
     node("Text", {name: "Heading", position: [s(760), s(120)], size: [s(900), s(80)], text: w.status, fontSize: s(56), style: {textColor: "#FFFFFFFF"}}),
   ];
   let y = 260;
-  for (const name of variables.numbers.slice(0, 4)) {
-    children.push(statRow(name, scale, [760, y], 720));
+  variables.numbers.slice(0, 4).forEach((name, index) => {
+    children.push(statRow(name, scale, [760, y], 720, index + 1));
     y += 104;
-  }
-  for (const name of variables.texts.slice(0, 3)) {
-    children.push(variableTextNode(`${name}：{${name}}`, scale, [760, y], 900));
+  });
+  variables.texts.slice(0, 3).forEach((name, index) => {
+    const line = variableTextNode(`${name}：{${name}}`, scale, [760, y], 900);
+    line.props.name = `InfoText${index + 1}`;
+    children.push(line);
     y += 64;
-  }
+  });
   children.push(node("Button", {
     name: "Back", position: [s(1560), s(960)], size: [s(240), s(64)], text: w.back, fontSize: s(26), focusMode: "All",
     style: {backgroundColor: "#FFFFFF14", hoverBackgroundColor: "#FFFFFF29", cornerRadius: s(10), borderWidth: 1, borderColor: "#FFFFFF33", textColor: "#FFFFFFE6"},

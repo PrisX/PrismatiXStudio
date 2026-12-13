@@ -6,19 +6,18 @@
 // templates the screens show are written into its main.ts, and the bridge
 // writes it again before every check, build and Play (bridge/story-data.ts).
 //
-// What it does in the game:
+// What it does in the game (only what the engine does not do itself, paths.ts;
+// a notice when a variable changes is the engine's player.variableNotices):
 //   - publishes ext.vars.<alias>.{value,text,percent,items,count,empty} for
-//     every declared variable, at start, after a load or rollback (silently)
-//     and on the frame a variable changes
-//   - shows "學力 +1" when a variable with a notice changes (not on load,
-//     rollback or a new game)
+//     every declared variable, at start, after a load or rollback and on the
+//     frame a variable changes
 //   - publishes ext.vars.tpl.t<hash> for each screen template
 //   - [notice.show text="…"] shows a notice in the HUD
 //
 // No React or app imports: the bridge and node tests run it.
 
 import {decodeValue, parseArgs, tokenize} from "../story/args.ts";
-import {defaultNotify, defaultTextNotify, type CatalogueItem, type StoryValueType, type VariableMeta} from "./meta.ts";
+import type {CatalogueItem, StoryValueType, VariableMeta} from "./meta.ts";
 import {canonicalName, variableAlias} from "./names.ts";
 import {templatePath} from "./paths.ts";
 
@@ -144,7 +143,6 @@ export function storyDataPayload(spec: StoryDataSpec) {
         initial: variable.initial,
         ...(numeric && meta.min !== undefined ? {min: meta.min} : {}),
         ...(numeric && meta.max !== undefined ? {max: meta.max} : {}),
-        ...(meta.notify ? {notify: meta.notify} : {}),
       };
     }),
     items: spec.items,
@@ -162,12 +160,10 @@ import {createPrismatiXContext, defineCommand} from "@prisx/prismatix-runtime";
 const ctx = createPrismatiXContext();
 
 type Text = Readonly<Record<string, string>>;
-interface Variable {name: string; alias: string; type: string; initial: unknown; min?: number; max?: number; notify?: string}
+interface Variable {name: string; alias: string; type: string; initial: unknown; min?: number; max?: number}
 interface Item {id: string; name?: Text; picture?: string; description?: Text}
 const data: {vars: Variable[]; items: Item[]; templates: {path: string; text: string}[]} = ${payload};
 
-const defaultNotify = ${JSON.stringify(defaultNotify)};
-const defaultTextNotify = ${JSON.stringify(defaultTextNotify)};
 let language = ctx.settings.get().language;
 const items = new Map(data.items.map((item) => [item.id, item]));
 const last = new Map<string, string>();
@@ -225,15 +221,6 @@ function publishTemplates(): void {
   }
 }
 
-function notice(variable: Variable, before: unknown, value: unknown): void {
-  const numeric = typeof value === "number" && typeof before === "number";
-  const delta = numeric ? (value as number) - (before as number) : 0;
-  const format = variable.notify ?? (numeric ? defaultNotify : defaultTextNotify);
-  const text = format.split("{name}").join(variable.name).split("{value}").join(textOf(value))
-    .split("{delta}").join(numeric ? (delta > 0 ? "+" : "") + textOf(delta) : "");
-  ctx.ui.notify(text, {seconds: 2.5});
-}
-
 function update(silent: boolean): void {
   let changed = false;
   for (const variable of data.vars) {
@@ -241,8 +228,6 @@ function update(silent: boolean): void {
     const value = read === undefined ? variable.initial : read;
     const key = JSON.stringify(value) ?? "";
     if (!silent && last.get(variable.name) === key) continue;
-    const before = current.get(variable.name);
-    if (!silent && variable.notify && last.has(variable.name)) notice(variable, before, value);
     last.set(variable.name, key);
     current.set(variable.name, value);
     publish(variable, value);

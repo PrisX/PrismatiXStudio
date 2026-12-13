@@ -1,10 +1,12 @@
 // What the Studio keeps about Story variables beyond their `[var]` line, in
 // prismatix.json (settings are free-form JSON the engine passes through):
 //
-//   settings["studio.variables"]  {<name>: {min, max, notify}}: a number's
-//                                 range (a meter's ends by default, and the
-//                                 Studio keeps [set] inside it) and the notice
-//                                 shown when it changes ("學力 +1")
+//   settings["studio.variables"]  {<name>: {min, max}}: a number's range (a
+//                                 meter's ends, and the Studio keeps [set]
+//                                 inside it)
+//   settings["player.variableNotices"]  {<name>: text}: the engine's own notice
+//                                 when the Story changes the variable ("學力 {change}";
+//                                 {value}, {old}, {change} filled in)
 //   settings["studio.items"]      the item catalogue: [{id, name, picture,
 //                                 description}], names and descriptions per
 //                                 game language; a list holds item ids, and
@@ -18,7 +20,7 @@ export type StoryValueType = "boolean" | "integer" | "number" | "string" | "list
 export interface VariableMeta {
   min?: number;
   max?: number;
-  /** A notice when the value changes: its format, with {name}, {value} and {delta} (numbers). */
+  /** A notice when the value changes (player.variableNotices): its text, with {value}, {old} and {change} (numbers). */
   notify?: string;
 }
 
@@ -36,8 +38,12 @@ export interface CatalogueItem {
 
 export const variablesKey = "studio.variables";
 export const itemsKey = "studio.items";
-export const defaultNotify = "{name} {delta}";
-export const defaultTextNotify = "{name}：{value}";
+export const noticesKey = "player.variableNotices";
+
+/** The notice a new variable gets: "學力 {change}" for a number, "日期：{value}" for the rest. */
+export function defaultNotice(name: string, numeric: boolean): string {
+  return numeric ? `${name} {change}` : `${name}：{value}`;
+}
 
 type Settings = Record<string, unknown> | undefined;
 
@@ -62,8 +68,12 @@ export function readVariableMeta(settings: Settings): Record<string, VariableMet
     const max = finite(entry.max);
     if (min !== undefined) meta.min = min;
     if (max !== undefined) meta.max = max;
-    if (typeof entry.notify === "string" && entry.notify.trim()) meta.notify = entry.notify;
     result[name] = meta;
+  }
+  for (const [name, value] of Object.entries(record(settings?.[noticesKey]) ?? {})) {
+    const text = typeof value === "string" ? value : record(value)?.text;
+    const shown = typeof text === "string" ? text : Object.values(record(text) ?? {}).find((item): item is string => typeof item === "string");
+    if (shown) result[name] = {...(result[name] ?? {}), notify: shown};
   }
   return result;
 }
@@ -93,19 +103,30 @@ function cleanMeta(meta: VariableMeta): VariableMeta | null {
   const result: VariableMeta = {};
   if (meta.min !== undefined && Number.isFinite(meta.min)) result.min = meta.min;
   if (meta.max !== undefined && Number.isFinite(meta.max)) result.max = meta.max;
-  if (meta.notify?.trim()) result.notify = meta.notify;
   return Object.keys(result).length > 0 ? result : null;
 }
 
-/** Settings with one variable's meta replaced (null or empty: removed). */
+/** Settings with one variable's meta replaced (null or empty: removed); its notice goes to player.variableNotices. */
 export function withVariableMeta(settings: Settings, name: string, meta: VariableMeta | null): Record<string, unknown> {
-  const all = {...readVariableMeta(settings)};
+  const ranges: Record<string, VariableMeta> = {};
+  for (const [key, value] of Object.entries(readVariableMeta(settings))) {
+    const cleaned = cleanMeta(value);
+    if (cleaned) ranges[key] = cleaned;
+  }
   const cleaned = meta ? cleanMeta(meta) : null;
-  if (cleaned) all[name] = cleaned;
-  else delete all[name];
+  if (cleaned) ranges[name] = cleaned;
+  else delete ranges[name];
   const next: Record<string, unknown> = {...(settings ?? {})};
-  if (Object.keys(all).length > 0) next[variablesKey] = all;
+  if (Object.keys(ranges).length > 0) next[variablesKey] = ranges;
   else delete next[variablesKey];
+  // The notice keeps whatever form the author gave it (per language, `when`) unless its text changes.
+  const notices: Record<string, unknown> = {...(record(settings?.[noticesKey]) ?? {})};
+  const before = readVariableMeta(settings)[name]?.notify;
+  if (meta?.notify?.trim()) {
+    if (meta.notify !== before) notices[name] = meta.notify;
+  } else delete notices[name];
+  if (Object.keys(notices).length > 0) next[noticesKey] = notices;
+  else delete next[noticesKey];
   return next;
 }
 
@@ -134,11 +155,11 @@ export function pickText(text: GameText | undefined, locale: string, fallback = 
   return sameLanguage ?? Object.values(text)[0] ?? fallback;
 }
 
-/** A notice's text for a change from `before` to `value`. */
-export function noticeText(format: string, name: string, before: unknown, value: unknown): string {
-  const delta = typeof value === "number" && typeof before === "number" ? value - before : undefined;
-  const deltaText = delta === undefined ? "" : `${delta > 0 ? "+" : ""}${Number.isInteger(delta) ? delta : Number(delta.toFixed(2))}`;
-  return format.replaceAll("{name}", name).replaceAll("{value}", valueText(value)).replaceAll("{delta}", deltaText);
+/** A notice's text as the engine fills it in for a change from `before` to `value` ({value}, {old}, {change}). */
+export function noticeText(format: string, before: unknown, value: unknown): string {
+  const change = typeof value === "number" && typeof before === "number" ? value - before : undefined;
+  const changeText = change === undefined ? "" : `${change > 0 ? "+" : ""}${Number.isInteger(change) ? change : Number(change.toFixed(2))}`;
+  return format.replaceAll("{value}", valueText(value)).replaceAll("{old}", valueText(before)).replaceAll("{change}", changeText);
 }
 
 export function valueText(value: unknown): string {

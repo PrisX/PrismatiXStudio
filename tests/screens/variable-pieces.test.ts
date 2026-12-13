@@ -35,7 +35,8 @@ test("pieces come wired to the first variable of their kind, keeping the author'
   const status = statusPanelNode(vars, "en");
   const names: string[] = [];
   walk([status], (node) => void names.push(String(node.props.name)));
-  assert.ok(names.includes("Portrait") && names.includes("Back") && names.filter((name) => name === "Meter").length === 2);
+  assert.ok(names.includes("Portrait") && names.includes("Back") && names.includes("StatMeter1") && names.includes("StatMeter2"));
+  assert.equal(new Set(names).size, names.length, "every control has its own name (PXBUILD1107)");
 });
 
 test("a binding the game would not find is reported with the control's name, a bare variable name with its fix", () => {

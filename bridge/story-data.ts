@@ -1,9 +1,9 @@
 // Keeps a project's story-data runtime (src/lib/variables/runtime.ts) in
 // step with its Story: before a check, build or Play the bridge writes the
-// extension again from the variables the Story declares, their meta and the
+// extension again from the variables the Story declares, their ranges and the
 // item catalogue in prismatix.json, and the templates its screens show. A
-// project that uses none of it (no variable on a screen, no notice, no meta,
-// no catalogue) is left alone; one that does gets the extension written and
+// project whose screens use none of it (only the engine's own vars.<name>
+// paths, or no variable at all) and whose Story shows no notice is left alone; one that does gets the extension written and
 // listed in prismatix.json's "extensions". Files are rewritten only when
 // their text changes.
 
@@ -56,10 +56,12 @@ export interface StoryDataSync {
   used: boolean;
   /** Project-relative files written. */
   written: string[];
+  /** Used but not in prismatix.json's extensions yet, and left for the caller to add (`list: false`). */
+  unlisted?: boolean;
 }
 
 /** Writes the runtime when the project uses it (or `force`); see the top of the file. */
-export async function syncStoryData(root: string, options: {force?: boolean} = {}): Promise<StoryDataSync> {
+export async function syncStoryData(root: string, options: {force?: boolean; list?: boolean} = {}): Promise<StoryDataSync> {
   const projectFile = path.join(root, "prismatix.json");
   const projectText = await readText(projectFile);
   if (projectText === null) return {used: false, written: []};
@@ -91,7 +93,8 @@ export async function syncStoryData(root: string, options: {force?: boolean} = {
   }
   const extensions = Array.isArray(project.extensions) ? project.extensions.filter((item): item is string => typeof item === "string") : [];
   const listed = extensions.includes(storyDataManifest);
-  const used = options.force === true || listed || screensUse || Object.keys(meta).length > 0 || items.length > 0 ||
+  // Ranges and the catalogue matter only to screens that show them; notices are the engine's (player.variableNotices).
+  const used = options.force === true || listed || screensUse ||
     storyTexts.some((text) => text.includes(`[${noticeCommand} `) || text.includes(`[${noticeCommand}]`));
   if (!used) return {used: false, written: []};
   const written: string[] = [];
@@ -104,6 +107,7 @@ export async function syncStoryData(root: string, options: {force?: boolean} = {
   await mkdir(path.join(root, storyDataDir), {recursive: true});
   await write(storyDataManifest, storyDataManifestText());
   await write(storyDataScriptPath, storyDataScript({variables: declaredVariables(storyTexts), meta, items, templates}));
+  if (!listed && options.list === false) return {used: true, written, unlisted: true};
   if (!listed) {
     const next = {...project, extensions: [...extensions, storyDataManifest]};
     await writeAtomic(projectFile, `${JSON.stringify(next, null, 2)}\n`);

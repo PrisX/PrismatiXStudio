@@ -29,17 +29,40 @@ const starter = engine ? path.join(engine, "Samples", "Starter") : null;
 const splashPath = starter ? path.join(starter, "Content", "UI", "Splash.tsx") : null;
 const skip = !splashPath || !existsSync(splashPath) ? "no built engine checkout with the Starter sample" : false;
 
-// The engine's Starter splash, as `prismatix create` writes it.
-const authored = `import {ColorRect, Group, Image, Scene, fadeIn, fadeOut} from "@prisx/prismatix-authoring-sdk";
+// The engine's Starter splash, as `prismatix create` writes it (since 280d9258 the logo is revealed in time with a chime).
+const authored = `import {ColorRect, Group, Image, Scene, fade, fadeOut, tween} from "@prisx/prismatix-authoring-sdk";
 
-// The engine logo on black. player.splashes plays animate, holds, then plays exit.
+// The engine logo on black, timed to the chime player.splashes plays
+// 0.5 s in (its strikes sound at 500 ms and 620 ms).
+// player.splashes plays animate, holds, then plays exit. With reduced motion
+// it shows the screen as written, so what only animates is written unseen
+// (opacity={0}) and the logo still. See docs/ui-reference.md.
 export default (
   <Scene name="Splash" width={1920} height={1080}>
     <Group name="SplashRoot" fill>
       <ColorRect name="Backdrop" fill color="#000000FF" />
-      <Group name="Logo" fill animate={fadeIn(600, {ease: "linear"})} exit={fadeOut(700, {ease: "linear"})}>
-        <Image name="LogoImage" position={[448, 380]} size={[1024, 320]}
-          path="Content/UI/PrismatiX/PrismatiXEngine_Logo.png" scaleMode="Fit" />
+      <Group name="Mark" fill exit={fadeOut(600, {ease: "easeIn"})}>
+        {/* A line of light draws out from the centre and, on the first strike, spreads and fades. */}
+        <Group name="LineOpen" fill animate={tween({opacity: 1, scale: [1, 1]}, {opacity: 0, scale: [1.3, 1]},
+          {delay: 500, duration: 450, ease: "easeOut"})}>
+          <ColorRect name="Line" position={[448, 712]} size={[1024, 2]} color="#FFFFFFE6" style={{opacity: 0}}
+            animate={tween({opacity: 0, scale: [0.02, 1]}, {opacity: 1, scale: [1, 1]},
+              {duration: 500, ease: "easeInOut"})} />
+        </Group>
+        {/* On the first strike the logo rises from the line; it drifts closer until the end. */}
+        <Group name="Drift" fill animate={tween({scale: 1}, {scale: 1.025}, {duration: 3000, ease: "linear"})}>
+          <Image name="Logo" position={[448, 380]} size={[1024, 320]}
+            path="Content/UI/PrismatiX/PrismatiXEngine_Logo.png" scaleMode="Fit"
+            animate={tween({opacity: 0, offset: [0, 18]}, {opacity: 1, offset: [0, 0]},
+              {delay: 500, duration: 700, ease: "easeOut"})} />
+          {/* On the second strike a faint copy swells away from the logo. */}
+          <Group name="EchoGate" fill animate={fade({from: 0, to: 1, delay: 620, duration: 16, ease: "step"})}>
+            <Image name="Echo" position={[448, 380]} size={[1024, 320]}
+              path="Content/UI/PrismatiX/PrismatiXEngine_Logo.png" scaleMode="Fit" opacity={0}
+              animate={tween({opacity: 0.35, scale: 1}, {opacity: 0, scale: 1.05},
+                {delay: 620, duration: 600, ease: "easeOut"})} />
+          </Group>
+        </Group>
       </Group>
     </Group>
   </Scene>
@@ -105,23 +128,19 @@ test("the Starter's TSX splash previews the enter and exit the Player plays", {s
 
     const clips = screenClips(readAnimations(doc), {splash: splashNames(found.entry)});
     assert.ok(clips.enter && clips.exit, "enter and exit clips");
-    assert.ok(Math.abs(clips.enter.clip.duration - 0.6) < 1e-9);
-    assert.ok(Math.abs(clips.exit.clip.duration - 0.7) < 1e-9);
-    // Both fade the Logo group, linearly.
-    let logo: string | undefined;
+    // The exit fades the whole mark out in 0.6 s; the enter reveals the logo from its line of light.
+    assert.ok(Math.abs(clips.exit.clip.duration - 0.6) < 1e-9);
+    let mark: string | undefined;
     const visit = (nodes: typeof doc.nodes) => nodes.forEach((node) => {
-      if (node.props.name === "Logo") logo = (node.props.id as string | undefined) ?? node.id;
+      if (node.props.name === "Mark") mark = (node.props.id as string | undefined) ?? node.id;
       visit(node.children);
     });
     visit(doc.nodes);
-    assert.ok(logo);
-    const opacity = (clip: typeof clips.enter.clip, at: number) => [...sampleClip(clip, at).values()][0]?.opacity;
-    assert.ok(clips.enter.clip.tracks.every((track) => track.nodeId === logo), "enter targets Logo");
-    assert.ok(clips.exit.clip.tracks.every((track) => track.nodeId === logo), "exit targets Logo");
-    assert.equal(opacity(clips.enter.clip, 0), 0);
-    assert.ok(Math.abs(opacity(clips.enter.clip, 0.3)! - 0.5) < 1e-6);
-    assert.equal(opacity(clips.enter.clip, 0.6), 1);
-    assert.equal(opacity(clips.exit.clip, 0.7), 0);
+    assert.ok(mark);
+    assert.ok(clips.exit.clip.tracks.every((track) => track.nodeId === mark), "exit targets Mark");
+    const opacity = (clip: typeof clips.exit.clip, at: number) => [...sampleClip(clip, at).values()][0]?.opacity;
+    assert.equal(opacity(clips.exit.clip, 0.6), 0);
+    assert.ok(clips.enter.clip.duration >= 1.2, "the reveal lasts past the second strike");
   } finally {
     if (previous === undefined) delete process.env.PRISMATIX_ENGINE_ROOT;
     else process.env.PRISMATIX_ENGINE_ROOT = previous;

@@ -49,14 +49,12 @@ export const stockTexts: [string, [string, string, string, string]][] = [
   ["hud.load", ["Load", "讀檔", "读档", "ロード"]],
   ["hud.config", ["Config", "設定", "设置", "設定"]],
   ["hud.hide", ["Hide", "隱藏", "隐藏", "非表示"]],
-  // What a quick save or load says once it is done (engine GalgameUI::ShowSaveNotice).
   ["hud.quickSaved", ["Quick saved", "已快速存檔", "已快速存档", "クイックセーブしました"]],
   ["hud.quickLoaded", ["Quick loaded", "已讀取快速存檔", "已读取快速存档", "クイックロードしました"]],
   ["hud.noQuickSave", ["No quick save yet", "還沒有快速存檔", "还没有快速存档", "クイックセーブがありません"]],
   ["hud.saveFailed", ["Could not save", "無法存檔", "无法存档", "セーブできませんでした"]],
   ["hud.loadFailed", ["Could not load", "無法讀取存檔", "无法读取存档", "ロードできませんでした"]],
   ["save.empty", ["Empty", "空白", "空白", "NO DATA"]],
-  // The stock Save and Load screens' slot tags, delete mode and questions.
   ["save.quick", ["QUICK", "快速", "快速", "QUICK"]],
   ["save.auto", ["AUTO", "自動", "自动", "AUTO"]],
   ["save.delete", ["Delete", "刪除", "删除", "削除"]],
@@ -65,6 +63,12 @@ export const stockTexts: [string, [string, string, string, string]][] = [
   ["save.overwrite", ["Save over", "覆蓋", "覆盖", "上書き"]],
   ["save.deleteAsk", ["Delete this save? This cannot be undone.", "要刪除這個存檔嗎？刪除後無法復原。", "要删除这个存档吗？删除后无法恢复。", "このデータを削除しますか？元には戻せません。"]],
   ["licenses.title", ["Licenses", "授權資訊", "授权信息", "ライセンス"]],
+  ["logs.export", ["Export logs", "匯出記錄檔", "导出日志", "ログを書き出す"]],
+  ["logs.saved", ["Saved a report you can send to the developer:", "已儲存可寄給開發者的報告：", "已保存可发送给开发者的报告：", "開発者に送れるレポートを保存しました："]],
+  ["logs.failed", ["The report could not be saved.", "無法儲存報告。", "无法保存报告。", "レポートを保存できませんでした。"]],
+  ["crash.message", ["The game closed unexpectedly last time. You can save a report to send to the developer.", "上次遊戲意外關閉。可以儲存一份報告寄給開發者。", "上次游戏意外关闭。可以保存一份报告发送给开发者。", "前回、ゲームが予期せず終了しました。開発者に送るレポートを保存できます。"]],
+  ["crash.save", ["Save report", "儲存報告", "保存报告", "レポートを保存"]],
+  ["crash.dismiss", ["Not now", "略過", "忽略", "閉じる"]],
 ];
 
 /** The language the Player picks for a locale tag (the script wins over the region, as CLDR reads Chinese). */

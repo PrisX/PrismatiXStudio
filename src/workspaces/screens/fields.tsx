@@ -140,7 +140,8 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
       value: variablePath(variable.name, field), label: `${variable.name} · ${tv(`screen.field.${field}` as VariablesKey)}`,
       group: tv("screen.variables"), keywords: variable.name, detail: tv(`type.${variable.type}` as VariablesKey),
     }))).filter((item) => !filter || filter(item.value));
-    const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths].filter((item) => !filter || filter(item));
+    // The engine lists the variables' own paths too (vars.<name>): they are offered above, by name.
+    const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths.filter((item) => !item.startsWith("vars."))].filter((item) => !filter || filter(item));
     return [...story, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
   }, [contract, itemFields, filter, t, tv, scanned]);
   const shown = (current: string | undefined) => {

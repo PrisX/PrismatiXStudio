@@ -70,9 +70,12 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
     seen.add(path);
     entries.push({...entry, path, studioPath, hasStudio: present.has(studioPath), exists: present.has(path)});
   };
+  // A screen made in the Studio is listed by the name the author gave it (settings["studio.screenNames"]), its route behind it.
+  const named = manifest?.settings?.["studio.screenNames"];
+  const names = named && typeof named === "object" && !Array.isArray(named) ? named as Record<string, unknown> : {};
   for (const [route, source] of Object.entries(manifest?.uiEntryPoints ?? {})) {
     if (typeof source !== "string") continue;
-    add({key: route, route, source, registered: true, kind: "scene", label: route});
+    add({key: route, route, source, registered: true, kind: "scene", label: typeof names[route] === "string" && names[route] ? names[route] as string : route});
   }
   for (const component of manifest?.uiComponents ?? []) {
     if (!component?.source) continue;

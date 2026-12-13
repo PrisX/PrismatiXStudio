@@ -151,6 +151,8 @@ export const nodeSpecs: Record<NodeType, NodeSpec> = {
 };
 
 export function acceptsChildren(node: StudioNode): boolean {
+  // A meter (a ProgressBar) or another ready-made variable piece is one control: what is added goes beside it.
+  if (node.props.runtimeType === "ProgressBar" || node.editor?.meter !== undefined || node.editor?.template !== undefined) return false;
   const spec = nodeSpecs[node.type];
   if (!spec.container) return false;
   if (spec.template) return node.children.length === 0;

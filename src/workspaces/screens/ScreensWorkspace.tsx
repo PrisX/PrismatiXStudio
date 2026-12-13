@@ -598,7 +598,7 @@ function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEn
             className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", entry.key === active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
             <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate">{entry.route ?? entry.label}</span>
+            <span className="min-w-0 flex-1 truncate">{entry.route && entry.label === entry.route ? entry.route : entry.label}</span>
             <span className={cn("size-1.5 shrink-0 rounded-full", {studio: "bg-success", detached: "bg-warning", code: "bg-white/30", canonical: "bg-white/30", missing: "bg-danger"}[status(entry)])} title={t(`status.${status(entry)}`)} />
           </button>
         ))}
@@ -1595,7 +1595,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         <header ref={headerRef} className="hairline-b flex h-11 shrink-0 items-center gap-1 overflow-x-auto px-2 [scrollbar-width:none] [&>*]:shrink-0">
           {!docked.left && <IconButton icon={Layers} label={t("tab.layers")} active={leftOpen} onClick={() => setLeftOpen(!leftOpen)} />}
           <div className={cn("flex items-center gap-2 pr-1", fits ? "min-w-0" : "min-w-[3rem] max-w-[10rem] !shrink")}>
-            <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={entry.route ?? entry.label}>{entry.route ?? entry.label}</span>
+            <span className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={entry.route ?? entry.label}>{entry.route && entry.label === entry.route ? entry.route : entry.label}</span>
             {/* Narrow: the banner under the toolbar already says what kind of screen it is. */}
             {(fits || owned) && <StatusPill status={status} />}
           </div>

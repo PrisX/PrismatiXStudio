@@ -45,6 +45,7 @@ import {SaveGuard} from "@/components/shell/SaveGuard";
 import {ConnectionBanner} from "@/components/shell/ConnectionBanner";
 import {EngineMismatchDialog, EngineMissingDialog, ProjectEngineDialog} from "@/components/shell/EngineSetup";
 import {IdMovesDialog} from "@/components/studio/IdMovesDialog";
+import {CatalogueHost} from "@/workspaces/story/CatalogueDialog";
 import {checkEngineMatch} from "@/lib/engine-match";
 import {TrustPrompt} from "@/components/shell/TrustPrompt";
 import {RecoveryDialog} from "@/components/shell/RecoveryDialog";
@@ -403,6 +404,7 @@ export default function App() {
       {root && <RecoveryDialog />}
       {root && <EngineMissingDialog />}
       {root && <IdMovesDialog />}
+      <CatalogueHost />
       <EngineMismatchDialog />
       <ProjectEngineDialog />
       {root && <ExtensionCatalogSync key={root} />}

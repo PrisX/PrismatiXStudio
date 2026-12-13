@@ -115,11 +115,15 @@ export const diagnosticHints = {
     PXSTORY1204: "Use a larger value; the command sets a minimum",
     PXSTORY1205: "Use a smaller value; the command sets a maximum",
     PXSTORY1206: "Check the argument's spelling, or remove it",
+    PXSTORY1207: "Name the variable the result goes to: [inv.present -> presented]",
+    PXSTORY1208: "Leave out -> name; a command gives a result when its manifest declares \"result\"",
+    PXSTORY1209: "Write a label of this Story (*name); the editor's completion lists them",
     // Saved identities.
     PXSTORY1210: "[id intro_1]: letters, digits, _ and - only",
     PXSTORY1211: "Put each [id] directly above one line it names; delete an extra [id]",
     PXSTORY1212: "Give each [id] its own name, such as intro_2",
     PXSTORY1213: "Put a line the player sees (text, [bg], a choice ...) directly under the [id]",
+    PXSTORY1214: "Write the tag's parameters as name=number: [wave amp=6]...[/wave]",
     PXSTORY1215: "Build the whole project (prismatix build); scene= is resolved there",
     PXSTORY1219: "Give the lines different [id]s",
     PXSTORY1220: "Name the motion file: [motion Assets/motion/wave.pxmotion]",
@@ -329,6 +333,8 @@ export const diagnosticHints = {
     PXBUILD1141: "Set it somewhere with [set name=...], or list PXBUILD1141 in ignoreWarnings in prismatix.json",
     PXBUILD1142: "List warning codes such as PXBUILD1140 in ignoreWarnings",
     PXBUILD1143: "Name your own screen for the route in uiEntryPoints, or remove one of the extensions",
+    PXBUILD1145: "Run prismatix extension data --init to write the file's default, then fill it in",
+    PXBUILD1144: "Install the extension that emits the event, or mark it \"optional\": true in events.consumes",
 };
 /**
  * The prefixes of names the compiler makes up (an option's body, a loop, a

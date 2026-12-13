@@ -81,7 +81,8 @@ export const variables = defineMessages({
     "declare.create": "建立",
     "declare.notify": "變化時自動提示",
     "declare.notifyFormat": "提示文字",
-    "declare.notifyHint": "{name} 是變數名稱，{delta} 是增減（例如 +1），{value} 是新的值",
+    "declare.notifyHint": "{value} 是新的值，{old} 是原本的值，{change} 是增減（例如 +1）",
+    "declare.notifyWhere": "提示顯示在遊戲中 HUD 的「提示訊息」裡（介面 → 插入 → 提示訊息）",
     "declare.onScreens": "畫面上顯示的變數",
     "declare.rename": "重新命名",
 
@@ -233,7 +234,8 @@ export const variables = defineMessages({
     "declare.create": "Create",
     "declare.notify": "Show a notice when it changes",
     "declare.notifyFormat": "Notice text",
-    "declare.notifyHint": "{name} is the variable's name, {delta} the change (like +1), {value} the new value",
+    "declare.notifyHint": "{value} is the new value, {old} the one before, {change} the change (like +1)",
+    "declare.notifyWhere": "It shows in the HUD’s notice layer (Screens → Insert → Notice)",
     "declare.onScreens": "Variables shown on screens",
     "declare.rename": "Rename",
 
@@ -385,7 +387,8 @@ export const variables = defineMessages({
     "declare.create": "作成",
     "declare.notify": "変わったら通知する",
     "declare.notifyFormat": "通知の文",
-    "declare.notifyHint": "{name} は変数名、{delta} は増減（+1 など）、{value} は新しい値",
+    "declare.notifyHint": "{value} は新しい値、{old} は前の値、{change} は増減（+1 など）",
+    "declare.notifyWhere": "HUD の「通知」レイヤーに表示されます（画面 → 挿入 → 通知）",
     "declare.onScreens": "画面に表示する変数",
     "declare.rename": "名前を変更",
 
@@ -537,7 +540,8 @@ export const variables = defineMessages({
     "declare.create": "创建",
     "declare.notify": "变化时自动提示",
     "declare.notifyFormat": "提示文字",
-    "declare.notifyHint": "{name} 是变量名称，{delta} 是增减（例如 +1），{value} 是新的值",
+    "declare.notifyHint": "{value} 是新的值，{old} 是原来的值，{change} 是增减（例如 +1）",
+    "declare.notifyWhere": "提示显示在游戏中 HUD 的“提示信息”里（界面 → 插入 → 提示信息）",
     "declare.onScreens": "画面上显示的变量",
     "declare.rename": "重命名",
 
