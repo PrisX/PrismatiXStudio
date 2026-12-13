@@ -408,8 +408,9 @@ const listeners = new Map<string, Set<Listener>>();
  * `fs.watchState` {root, state: "lost" | "restored" | "stopped", code?, message?}: a project watch failed,
  * came back or was given up. `bridge.fault` {kind, message}: the bridge caught an error outside any call and kept running.
  * `proc.phase` {id, phase, at}: the step a `create` run has entered ("template", then "install"; bridge/create-progress.ts).
+ * `mcp.call` {id, pageId, tool, args, client}: an AI assistant's tool call for this page to run; `mcp.status`: who is connected (lib/mcp/host.ts).
  */
-const knownEvents = ["proc.start", "proc.output", "proc.phase", "proc.exit", "fs.change", "fs.watchState", "bridge.fault"];
+const knownEvents = ["proc.start", "proc.output", "proc.phase", "proc.exit", "fs.change", "fs.watchState", "bridge.fault", "mcp.call", "mcp.status"];
 
 function dispatch(name: string, data: unknown) {
   const id = (data as {id?: unknown} | null)?.id;

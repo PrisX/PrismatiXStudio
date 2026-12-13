@@ -1,4 +1,5 @@
 import {trustCreated} from "./trust";
+import {writeAgentsGuide} from "@/lib/mcp/agents-guide";
 
 /**
  * The `prismatix create` arguments for Home's New project. Every project
@@ -73,6 +74,8 @@ export async function finishCreated(options: {
   step?: (step: "starter" | "opening") => void;
 }): Promise<CreatedOutcome> {
   await trustCreated(options.processId, options.folder);
+  // A page for AI assistants that edit the files directly (lib/mcp/agents-guide.ts); never in the way of opening.
+  await writeAgentsGuide(options.folder).catch(() => false);
   return continueCreated(options);
 }
 

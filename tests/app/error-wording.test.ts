@@ -55,7 +55,9 @@ test("every error code the bridge throws has a line of its own, or is a call the
   // A page bug, not something an author does: the generic line, details for the report.
   const pageMistakes = new Set(["bad-path", "bad-params", "bad-type", "binary-route", "bad-contract", "too-many", "bad-argument", "unknown-method",
     // project.discardCreated: Home catches these and says what happened to the folder itself.
-    "not-created", "existed-before"]);
+    "not-created", "existed-before", "bad-request",
+    // The AI assistant's endpoint answers these to an MCP client, never to the page (bridge/mcp-server.ts).
+    "origin", "token", "off", "disconnected", "timeout"]);
   const generic = errorLine("x", "zh-TW");
   const unworded = [...codes].filter((code) => !pageMistakes.has(code) && errorLine(coded(code, "English text"), "zh-TW") === generic);
   assert.deepEqual(unworded, []);

@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  Blocks, Braces, BookOpen, Gamepad2, Info, Languages, MonitorCog, ScrollText, SlidersHorizontal, Settings2, type LucideIcon,
+  Blocks, Bot, Braces, BookOpen, Gamepad2, Info, Languages, MonitorCog, ScrollText, SlidersHorizontal, Settings2, type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -22,13 +22,14 @@ import {LocalizationSection} from "./sections/LocalizationSection";
 import {isRawJsonFile, RawFilesSection} from "./sections/RawFilesSection";
 import {DocsSection} from "./sections/DocsSection";
 import {PreferencesSection} from "./sections/PreferencesSection";
+import {AssistantSection} from "./sections/AssistantSection";
 import {AboutSection} from "./sections/AboutSection";
 
 // Project: everything about the game that is not a scene or a screen, one
 // page per concern, each a structured lens on prismatix.json and the
 // project's other JSON files, plus the engine docs and Studio preferences.
 
-export type ProjectSectionId = "general" | "story" | "commands" | "player" | "game" | "localization" | "raw" | "docs" | "preferences" | "about";
+export type ProjectSectionId = "general" | "story" | "commands" | "player" | "game" | "localization" | "raw" | "docs" | "assistant" | "preferences" | "about";
 
 /**
  * In the order they are listed. Each keeps its own Alt key, so a section
@@ -43,6 +44,7 @@ const sections: {id: ProjectSectionId; icon: LucideIcon; group: "project" | "ref
   {id: "localization", icon: Languages, group: "project", key: "alt+5", full: true},
   {id: "raw", icon: Braces, group: "project", key: "alt+6", full: true},
   {id: "docs", icon: BookOpen, group: "reference", key: "alt+7", full: true},
+  {id: "assistant", icon: Bot, group: "studio", key: "alt+a"},
   {id: "preferences", icon: MonitorCog, group: "studio", key: "alt+8"},
   {id: "about", icon: Info, group: "studio", key: "alt+9"},
 ];
@@ -179,6 +181,7 @@ export default function ProjectWorkspace() {
             {active === "commands" && <CommandsSection />}
             {active === "player" && <PlayerSection />}
             {active === "game" && <GameSection />}
+            {active === "assistant" && <AssistantSection />}
             {active === "preferences" && <PreferencesSection />}
             {active === "about" && <AboutSection />}
           </PanelBody>

@@ -49,6 +49,7 @@ import {checkEngineMatch} from "@/lib/engine-match";
 import {TrustPrompt} from "@/components/shell/TrustPrompt";
 import {RecoveryDialog} from "@/components/shell/RecoveryDialog";
 import {AppDialogs, openAppDialog} from "@/components/shell/AppDialogs";
+import {AssistantAsk} from "@/components/studio/AssistantAsk";
 import {Cheatsheet} from "@/components/shell/Cheatsheet";
 import {Tour} from "@/components/shell/Tour";
 import {ExtensionCatalogSync} from "@/lib/extensions/catalog-sync";
@@ -397,6 +398,7 @@ export default function App() {
       <ConnectionBanner />
       <WhatsNew />
       <AppDialogs />
+      {root && <AssistantAsk />}
       {root && <TrustPrompt />}
       {root && <RecoveryDialog />}
       {root && <EngineMissingDialog />}

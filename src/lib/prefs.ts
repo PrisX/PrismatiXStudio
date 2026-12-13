@@ -47,6 +47,8 @@ export interface Prefs {
   formatOnSave?: boolean;
   /** Per project folder: the launcher file was written once; an engine version the author chose to keep (lib/project/upkeep.ts). */
   projectUpkeep?: Record<string, unknown>;
+  /** Per project folder: the AI assistant may connect while it is open (lib/mcp/host.ts); off unless turned on. */
+  assistantProjects?: Record<string, unknown>;
 }
 
 export type PrefKey = keyof Prefs;
@@ -83,6 +85,7 @@ function pick(settings: Settings): Prefs {
   if (typeof settings.backupFolder === "string") prefs.backupFolder = settings.backupFolder;
   if (typeof settings.backupIncludeGit === "boolean") prefs.backupIncludeGit = settings.backupIncludeGit;
   if (typeof settings.formatOnSave === "boolean") prefs.formatOnSave = settings.formatOnSave;
+  if (settings.assistantProjects && typeof settings.assistantProjects === "object") prefs.assistantProjects = settings.assistantProjects as Record<string, unknown>;
   return prefs;
 }
 
@@ -171,7 +174,7 @@ export function withEntry(object: unknown, entry: string, value: unknown, limit 
  * progress), merged into what the settings file holds now: entries written
  * elsewhere (or before the preferences were read) are kept.
  */
-export function setPrefEntry(key: "onboarding" | "tutorialProgress" | "projectUpkeep", entry: string, value: unknown, limit = Infinity): Promise<void> {
+export function setPrefEntry(key: "onboarding" | "tutorialProgress" | "projectUpkeep" | "assistantProjects", entry: string, value: unknown, limit = Infinity): Promise<void> {
   usePrefs.setState((state) => ({prefs: {...state.prefs, [key]: withEntry(state.prefs[key], entry, value, limit)}}));
   return updateSettings((current) => ({...current, [key]: withEntry(current[key], entry, value, limit)})).then(() => undefined, () => undefined);
 }

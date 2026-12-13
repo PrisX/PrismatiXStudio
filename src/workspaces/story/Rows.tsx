@@ -24,6 +24,7 @@ import {
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {BreakpointDot, useStoppedOn} from "@/components/debug/breakpoints";
+import {AiMark} from "./AiMark";
 import {
   addLineToBranch, addOption, branchToLabelUnavailable, convertBranchToLabel, convertLabelToBranch, doc, isCollapsed, isMalformed,
   closeChoiceAt, labelToBranchUnavailable, moveOption, newDraftAt, openSpeakerPicker, removeBlock, removeOption, select, shownProse, startEdit, toggleCollapsed, useEditor,
@@ -156,6 +157,7 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         <div className="relative min-w-0">
           {children}
           <RowSquiggle left={depth * 14 + 108} />
+          {path && <AiMark path={path} line={line} count={block.lines.length} />}
         </div>
         {selected && problems.length > 0 && <ProblemNotes problems={problems} block={block} index={index} />}
       </div>

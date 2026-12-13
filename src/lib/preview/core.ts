@@ -138,6 +138,7 @@ export class PreviewCore {
       case "pointer": return this.pointer(request.x, request.y);
       case "resize": return this.resize(request.width, request.height, request.dpr);
       case "render": return this.result(this.draw(), this.drain(), {frame: this.lastFrame});
+      case "capture": return this.capture();
       case "animate": this.animate(request.on); return this.result(true, []);
       case "reducedMotion": return this.reducedMotion(request.on);
       case "dispose": this.dispose(); return this.result(true, []);
@@ -489,6 +490,20 @@ export class PreviewCore {
     }
     this.lastFrame = {serial, width, height, ms: now() - started};
     return true;
+  }
+
+  /** Draws a frame and answers it as PNG bytes (an OffscreenCanvas encodes it, in a worker or on the page). */
+  private async capture(): Promise<CoreReply> {
+    this.draw();
+    const shown = this.shown;
+    const frame = this.lastFrame;
+    if (!shown || !frame || typeof OffscreenCanvas === "undefined") return this.result(false, this.drain(), {error: "No frame to capture"});
+    const canvas = new OffscreenCanvas(frame.width, frame.height);
+    const context = canvas.getContext("2d");
+    if (!context) return this.result(false, this.drain(), {error: "No canvas to encode the frame"});
+    context.putImageData(new ImageData(new Uint8ClampedArray(shown), frame.width, frame.height), 0, 0);
+    const png = await (await canvas.convertToBlob({type: "image/png"})).arrayBuffer();
+    return this.result(true, this.drain(), {frame, image: {width: frame.width, height: frame.height, png}});
   }
 
   /** Whether the pending frame waits on a timer (a still picture) rather than the display. */

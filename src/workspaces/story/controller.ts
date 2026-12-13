@@ -40,7 +40,8 @@ import {formatArgs} from "@/lib/story/args";
 import {formatChoiceOption, optionLine, shownStoryText, withChanges} from "@/lib/story/parse";
 import {findCharacter} from "@/components/stage/StageView";
 import {useActiveLine} from "./active-line";
-import {formatStory, noteStoryEdited} from "@/lib/story/format";
+import {formatStory, noteStoryEdited, storyTextFocused} from "@/lib/story/format";
+import {editorProbes} from "@/lib/mcp/probes";
 import {takeRevealOnOpen} from "@/lib/story/reveal-on-open";
 import {noteCut, notePaste, noteRowsEdit} from "@/lib/story/identity-moves";
 import {formulaValue} from "@/lib/story/value";
@@ -294,6 +295,23 @@ export function flushEdits() {
 
 // Saving everything and judging a change on disk see the typing too (store.ts).
 registerPendingEdits(flushEdits);
+
+// An AI assistant's edit waits while the author types in the scene (lib/mcp/story-tools.ts):
+// the line open for typing is written back by its row, which an edit above it would move.
+editorProbes.typing = (path) => {
+  const {path: open, editing, draft} = useEditor.getState();
+  if (storyTextFocused(path) && !editing && !draft) return 0;
+  if (open !== path || !doc || doc.path !== path) return null;
+  const row = editing?.index ?? draft?.at;
+  if (row === undefined) return null;
+  return (doc.starts[Math.max(0, Math.min(row, doc.starts.length - 1))] ?? 0) + 1;
+};
+editorProbes.selection = () => {
+  const open = useEditor.getState().path;
+  if (!open || !doc || doc.path !== open || blocks().length === 0) return null;
+  const [first, last] = selectionRange();
+  return {path: open, firstLine: (doc.starts[first] ?? 0) + 1, lastLine: (doc.starts[last] ?? 0) + (doc.model.blocks[last]?.lines.length ?? 1)};
+};
 
 // Focus --------------------------------------------------------------------------
 

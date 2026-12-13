@@ -72,12 +72,20 @@ function stack(path: string): Stack {
   return value;
 }
 
+/**
+ * A group that merges however long apart its changes come: an AI
+ * assistant's request (lib/mcp/changes.ts) is one step per file until
+ * another change comes between.
+ */
+export const lastingGroupPrefix = "ai:";
+
 /** Records `before` as the state to return to, merging with the last entry when grouped. */
 export function recordChange<S>(path: string, before: string, options: {group?: string; state?: S} = {}) {
   const value = stack(path);
   const now = Date.now();
   const last = value.undo.last();
-  if (options.group && last && last.group === options.group && now - last.at < mergeMs) {
+  const lasting = options.group?.startsWith(lastingGroupPrefix) ?? false;
+  if (options.group && last && last.group === options.group && (lasting || now - last.at < mergeMs)) {
     last.at = now;
   } else {
     value.undo.push({text: before, state: options.state, group: options.group, at: now});

@@ -26,6 +26,8 @@ export type CoreRequest =
   | {op: "resize"; width: number; height: number; dpr: number}
   | {op: "render"}
   | {op: "animate"; on: boolean}
+  // The frame last drawn as a PNG (an AI assistant's look at the game, lib/mcp/frame.ts).
+  | {op: "capture"}
   | {op: "dispose"};
 
 export interface CoreReply {
@@ -50,5 +52,7 @@ export interface CoreReply {
   restart?: boolean;
   /** apply: only Story text changed, and the story kept its place and progress. */
   inPlace?: boolean;
+  /** capture: the frame as PNG bytes. */
+  image?: {width: number; height: number; png: ArrayBuffer};
 }
 

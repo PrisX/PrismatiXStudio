@@ -357,6 +357,11 @@ export class EngineView {
     });
   }
 
+  /** The frame on screen as a PNG (null: the engine is not drawing). */
+  capture(): Promise<CoreReply | null> {
+    return this.serial(async () => (this.client && this.status.kind === "ready" ? this.request({op: "capture"}) : null));
+  }
+
   pointer(x: number, y: number): Promise<CoreReply | null> {
     return this.serial(async () => (this.client && this.status.kind === "ready" ? this.request({op: "pointer", x, y}) : null));
   }

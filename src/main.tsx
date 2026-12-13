@@ -51,6 +51,8 @@ const prefsReady = ready.then(() => loadPrefs()).then(() => {
   applyStoredWorkspaceMode();
   return true;
 }, () => true);
+// The AI assistant's side in this page: off unless the author turned it on for the open project (lib/mcp/host.ts).
+void prefsReady.then(() => import("@/lib/mcp/host")).then((module) => module.startAssistantHost()).catch(() => undefined);
 const waited = isTauri() ? await Promise.race([prefsReady, new Promise<false>((resolve) => setTimeout(() => resolve(false), 3000))]) : await prefsReady;
 render(0);
 if (!waited) void ready.then(() => earlyFileUrls() > 0 && render(1));

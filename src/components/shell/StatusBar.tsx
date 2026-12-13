@@ -12,6 +12,7 @@ import {useStoryCursor} from "@/lib/story/cursor";
 import {useNav} from "@/lib/nav";
 import {useStatusSlot} from "./status-slot";
 import {ActivityPopover} from "./ActivityPopover";
+import {AssistantStrip} from "./AssistantStrip";
 import {InfoTip} from "@/components/studio/info-tip";
 
 
@@ -104,6 +105,7 @@ export function StatusBar() {
           <span className="font-medium text-foreground underline underline-offset-2">{ta("restricted.chipAction")}</span>
         </button>
       )}
+      <AssistantStrip />
       <ActivityPopover />
       {cliSource === null && (
         // Only a missing engine is worth a word here; which engine runs is in the details.
