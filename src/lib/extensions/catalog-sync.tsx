@@ -2,6 +2,7 @@ import {useEffect, useMemo} from "react";
 import {extensionCommandSpec, setExtensionCommands, setMacroCommands} from "@/lib/story/catalog";
 import {macroCommandSpecOf, macrosOfText} from "@/lib/story/macros";
 import {useExtensions} from "./discover";
+import {packDeclaration, packageIdOf} from "@/lib/packs/declarations";
 import {reservedStoryNames, useProjectStories} from "./stories";
 
 // Keeps the Story command catalog in step with the project's registered
@@ -22,7 +23,7 @@ export function ExtensionCatalogSync() {
           // The words per editor language the manifest gives (engine 502af7c0): names, hints, fields.
           ...(command.labels ? {labels: command.labels} : {}),
           ...(command.descriptions ? {descriptions: command.descriptions} : {}),
-        })));
+        }, packDeclaration(packageIdOf(entry.rel))?.parameters)));
     setExtensionCommands(specs);
   }, [extensions]);
   useEffect(() => () => setExtensionCommands([]), []);

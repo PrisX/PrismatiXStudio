@@ -6,6 +6,7 @@ import {optionsAt} from "./patterns";
 import {resolveProjectPath} from "./studio/calls";
 import {provideOptions, providerSide, splitQualified, useStudioHost} from "./studio/host";
 import type {OptionItem} from "./studio/sandbox";
+import {packOptions, type PackDataSource} from "@/lib/packs/declarations";
 
 // The dropdown of a string/token parameter with `optionsFrom`: read from the
 // JSON resource a sibling parameter names (at a JSON pointer), or asked of a
@@ -23,11 +24,32 @@ export type OptionsState =
 const idle: OptionsState = {state: "idle", options: []};
 
 /** `parameters`: the other arguments by name, as plain values (a resource is its project-relative path). */
-export function useParameterOptions(source: OptionsFrom | null | undefined, parameters: Record<string, unknown>): OptionsState {
+export function useParameterOptions(source: OptionsFrom | PackDataSource | null | undefined, parameters: Record<string, unknown>): OptionsState {
   const root = useProject((state) => state.root);
   const locale = useLocale((state) => state.locale);
   const pointer = source && "pointer" in source ? source : null;
   const provider = source && "provider" in source ? source.provider : null;
+  // An official pack's data file (lib/packs/declarations.ts): its items, named in the interface language.
+  const data = source && "data" in source ? source : null;
+  const dataPath = data && root ? `${root}/${data.data.file}` : null;
+  const dataText = useProject((state) => (dataPath ? state.documents[dataPath]?.text : undefined));
+  const [dataMissing, setDataMissing] = React.useState(false);
+  React.useEffect(() => {
+    setDataMissing(false);
+    if (!dataPath) return;
+    void useProject.getState().loadText(dataPath).catch(() => setDataMissing(true));
+  }, [dataPath]);
+  const parametersText = JSON.stringify(parameters);
+  const fromData = React.useMemo<OptionsState>(() => {
+    if (!data) return idle;
+    if (dataMissing) return {state: "ready", options: []};
+    if (dataText === undefined) return {state: "loading", options: []};
+    try {
+      return {state: "ready", options: packOptions(data, JSON.parse(dataText), JSON.parse(parametersText) as Record<string, unknown>, locale)};
+    } catch (error) {
+      return {state: "failed", options: [], message: (error as Error).message};
+    }
+  }, [data, dataMissing, dataText, parametersText, locale]);
 
   // Pointer: the sibling's file, through the project store (it follows edits on disk).
   const resource = pointer ? parameters[pointer.parameter] : undefined;
@@ -79,6 +101,7 @@ export function useParameterOptions(source: OptionsFrom | null | undefined, para
     };
   }, [provider, parametersKey, status, locale]);
 
+  if (data) return fromData;
   if (pointer) return fromPointer;
   if (provider) return fromProvider;
   return idle;

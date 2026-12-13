@@ -410,7 +410,7 @@ function OptionsField({kind, value, onChange, read, placeholder}: {
   const parameters = siblingValues(kind.siblings, read);
   const loaded = useParameterOptions(kind.source, parameters);
   const shown = value === undefined ? undefined : unquote(value);
-  const sourceName = "pointer" in kind.source ? kind.source.parameter : kind.source.provider;
+  const sourceName = "pointer" in kind.source ? kind.source.parameter : "provider" in kind.source ? kind.source.provider : kind.source.data.file;
   const note = loaded.state === "failed" ? t("options.unavailable", {message: loaded.message})
     : loaded.state === "idle" && loaded.waitingFor ? t("options.needResource", {name: loaded.waitingFor})
     : loaded.state === "ready" && loaded.options.length === 0 ? t("options.empty", {name: sourceName}) : null;

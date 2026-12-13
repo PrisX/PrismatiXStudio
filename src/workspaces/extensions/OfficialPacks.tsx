@@ -1,5 +1,5 @@
 import * as React from "react";
-import {BookOpen, Download, ExternalLink, Loader2, PackageCheck, PackageOpen, Trash2} from "lucide-react";
+import {BookOpen, Download, ExternalLink, Loader2, PackageCheck, PackageOpen, PencilLine, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {useLocale, useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
@@ -15,6 +15,14 @@ import {InfoTip} from "@/components/studio/info-tip";
 import {Pill} from "@/components/studio/primitives";
 import {Markdown} from "@/workspaces/project/ui/Markdown";
 import type {useInstallFlow} from "./PackageDialogs";
+import {usePackEditors} from "@/workspaces/packs/state";
+import {packMessages} from "@/lib/i18n/messages/packs";
+
+/** The official packs whose content has an editor in the Studio. */
+const editors: Record<string, () => void> = {
+  "prisx/tips": () => usePackEditors.getState().openTips(),
+  "prisx/phone": () => usePackEditors.getState().openPhone(),
+};
 
 /**
  * 官方擴充包: the packs the Studio's engine comes with, as cards with a
@@ -64,6 +72,7 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
   const t = useT(messages);
   const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root) ?? "";
+  const tp = useT(packMessages);
   const [busy, setBusy] = React.useState<"prepare" | "remove" | null>(null);
   const title = packTitle(pack, locale);
   const summary = packSummary(pack, locale);
@@ -119,6 +128,8 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
           {busy && <Loader2 className="size-3.5 animate-spin text-faint-foreground" />}
           {have ? (
             <>
+              {/* A pack with an editor in the Studio (lib/packs/declarations.ts): its content, edited as forms. */}
+              {editors[pack.id] && <TextButton icon={PencilLine} onClick={editors[pack.id]}>{tp("data.edit")}</TextButton>}
               {newer && <Button size="sm" variant="secondary" disabled={busy !== null || paused} onClick={() => void install()}><Download />{t("official.newer", {version: newer})}</Button>}
               <TextButton icon={Trash2} tone="danger" disabled={busy !== null || paused} onClick={() => void remove()} aria-label={t("remove")} title={t("remove")} />
             </>

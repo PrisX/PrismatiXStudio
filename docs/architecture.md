@@ -287,6 +287,23 @@ Map select (`[map.open]`) also has its own editing in the Story editor:
 A pack's name and line come from `pxext.json`'s `displayNames` /
 `descriptions` (engine 6295f158), also in the install prompt.
 
+Packs whose data is a JSON file get an editor (`src/workspaces/packs/`):
+TIPS and character profiles (`Content/Tips/tips.json`: categories, entries,
+profiles and their facts, where the Story unlocks each, and the TIPS screen
+drawn with the project's entries, `components/preview/TipsScreen.tsx`) and
+Phone messages (`Content/Phone/phone.json`'s contacts and groups; the
+conversation itself is Story lines, shown and written as a chat in the
+`[phone.open]` inspector, `story/PhoneChat.tsx`). The packs describe their
+data only in their TypeScript, so `src/lib/packs/declarations.ts` stands in
+for a declaration: the data file, the folder `resourceIncludes` must ship,
+and which command parameter names which items (`tips.unlock.entry` → the
+entries). From that alone the Story editor's pickers, the rows' item names
+and the unknown-name checks work; a future pack listed there gets them with
+no other code, and the same shape read from its manifest would need none.
+Import from PSD (Cast) reads a layered PSD with the engine's own reader
+(`bridge/methods-psd.ts`: `readPsd`, `psdToPortraits`, as `prismatix import
+psd` writes it) after the author renames or leaves out options.
+
 ## Engine view
 
 The Story stage, Play's Live preview and the Screens editor's engine view show

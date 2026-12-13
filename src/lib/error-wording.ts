@@ -18,7 +18,7 @@ const engineCode = /\b(PX[A-Z]+\d{3,5})\b:?\s*(.*)$/su;
 const bridgeCodes = [
   "not-exported", "not-a-game", "not-a-project", "outside-project", "exists", "conflict", "too-large", "trash-failed", "no-cli", "no-sdk",
   "no-npm", "install-failed", "package-settings", "still-running", "no-editor", "not-allowed", "bad-url", "stopping", "incomplete",
-  "official-unavailable", "official-pack-failed",
+  "official-unavailable", "official-pack-failed", "no-psd", "psd-unreadable", "psd-unusable", "bad-alias", "name-taken",
 ] as const;
 type BridgeCode = (typeof bridgeCodes)[number];
 const isBridgeCode = (code: string | null): code is BridgeCode => (bridgeCodes as readonly string[]).includes(code ?? "");

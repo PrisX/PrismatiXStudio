@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from "react";
 import type {OptionsFrom} from "../extensions/manifest.ts";
+import type {PackDataSource, PackParameter} from "../packs/declarations.ts";
 import type {StoryLabels} from "./sdk/story-labels.js";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
 import {Aperture, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
@@ -51,8 +52,8 @@ export type ParamKind =
   | {type: "imageLayer"; allowAll?: boolean}
   | {type: "route"}
   | {type: "identifier"}
-  /** An extension parameter with `optionsFrom`: a dropdown Studio fills, any text allowed. */
-  | {type: "options"; source: OptionsFrom; siblings: string[]};
+  /** An extension parameter with `optionsFrom`, or an official pack's item (lib/packs/declarations.ts): a dropdown Studio fills, any text allowed. */
+  | {type: "options"; source: OptionsFrom | PackDataSource; siblings: string[]};
 
 export interface ParamSpec {
   name: string;
@@ -638,8 +639,15 @@ function optionsSource(value: unknown): OptionsFrom | undefined {
 
 /** A `.pxextension` command as the Studio shows it. Extension arguments are always written by name. */
 export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[],
-  details: {label?: string; description?: string; extension?: string; labels?: StoryLabels; descriptions?: StoryLabels} = {}): CommandSpec {
+  details: {label?: string; description?: string; extension?: string; labels?: StoryLabels; descriptions?: StoryLabels} = {},
+  /** What an official pack's parameters name in its data (`tips.unlock.entry` → its entries), lib/packs/declarations.ts. */
+  pack: Record<string, PackParameter> = {}): CommandSpec {
   const siblings = parameters.map((parameter) => parameter.name);
+  const packKind = (name: string): ParamKind | undefined => {
+    const known = pack[`${id}.${name}`];
+    if (!known) return undefined;
+    return known.kind === "variable" ? {type: "variable"} : {type: "options", source: known.source, siblings: siblings.filter((other) => other !== name)};
+  };
   return {
     name: id,
     category: "system",
@@ -652,7 +660,7 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
       ...(parameter.descriptions ? {descriptions: parameter.descriptions as StoryLabels} : {}),
       required: parameter.required === true,
       defaultValue: parameter.default === undefined || typeof parameter.default === "object" ? undefined : String(parameter.default),
-      kind: parameter.enum
+      kind: packKind(parameter.name) ?? (parameter.enum
         ? {type: "enum", values: parameter.enum.map(String)}
         : (parameter.type === "string" || parameter.type === "token") && optionsSource(parameter.optionsFrom)
           ? {type: "options", source: optionsSource(parameter.optionsFrom)!, siblings: siblings.filter((name) => name !== parameter.name)}
@@ -661,7 +669,7 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
         : parameter.type === "number" ? {type: "number", min: parameter.range?.minimum, max: parameter.range?.maximum, step: parameter.range?.step}
         : parameter.type === "color" ? {type: "color", alpha: true, format: "rgba"}
         : parameter.type === "resource" ? {type: "resource", extensions: [], ...(parameter.resourceFilter ? {filter: parameter.resourceFilter} : {})}
-        : {type: "text"},
+        : {type: "text"}),
     })),
   };
 }

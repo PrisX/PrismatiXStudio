@@ -23,6 +23,8 @@ import {shownValue} from "@/lib/story/value";
 import {fieldReference} from "@/lib/story/macro-rows";
 import {FieldReference} from "./macro-fields";
 import {mapOpenCommand} from "@/lib/story/map-choice";
+import type {PackDataSource} from "@/lib/packs/declarations";
+import {useParameterOptions} from "@/lib/extensions/options";
 import {MapOpenSummary} from "./MapPlaces";
 
 // One line that says what a command does, with pictures: thumbnails for
@@ -563,7 +565,11 @@ export function CommandSummary({block}: {block: CommandBlock}) {
             {spec.params.map((param) => {
               const value = read(param.name);
               if (value === undefined) return null;
-              return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{value}</Chip></Flagged>;
+              // An official pack's item (a TIPS entry, a phone thread): its name in the interface language, the id beside it.
+              const shown = param.kind.type === "options" && "data" in param.kind.source
+                ? <PackItemName source={param.kind.source} value={value} siblings={Object.fromEntries(param.kind.siblings.map((name) => [name, read(name)]))} />
+                : value;
+              return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{shown}</Chip></Flagged>;
             })}
           </>
         );
@@ -588,4 +594,13 @@ export function CommandSummary({block}: {block: CommandBlock}) {
       {spec && <ExtraArgs block={block} />}
     </span>
   );
+}
+
+/** An official pack's item named in the row: its label from the pack's data file (lib/packs/declarations.ts), or its id when the file has no such item. */
+function PackItemName({source, value, siblings}: {source: PackDataSource; value: string; siblings: Record<string, string | undefined>}) {
+  const id = value.replace(/^"|"$/gu, "");
+  const options = useParameterOptions(source, Object.fromEntries(Object.entries(siblings).map(([name, item]) => [name, item?.replace(/^"|"$/gu, "")])));
+  const found = options.options.find((option) => option.value === id);
+  if (options.state === "ready" && !found) return <span className="text-danger" title={id}>{id}</span>;
+  return found?.label ? <span title={id}>{found.label}</span> : <>{id}</>;
 }

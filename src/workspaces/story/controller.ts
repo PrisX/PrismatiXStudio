@@ -1667,6 +1667,23 @@ export function createSubroutine(subroutine: {name: string; params: {name: strin
 }
 
 /** Removes one block (a quick fix for a line that cannot be repaired). */
+/**
+ * Inserts whole lines before row `at` (at the end when `at` is the row count)
+ * as one undo step, and selects the first of them; what a pack's editor
+ * writes into the Story (a phone message, a reply choice, an unlock).
+ */
+export function insertLinesAt(at: number, lines: readonly string[], options: {select?: boolean} = {}): boolean {
+  settle();
+  const list = blocks();
+  if (!doc || lines.length === 0 || at < 0 || at > list.length) return false;
+  if (!write(spliceLines(list, at, 0, [...lines]))) return false;
+  if (options.select !== false) {
+    useEditor.setState({anchor: at, focus: at, editing: null});
+    requestScroll(at);
+  }
+  return true;
+}
+
 export function removeBlock(index: number): boolean {
   settle();
   const list = blocks();

@@ -336,7 +336,9 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
   const filtered = lowered
     ? options.filter((option) => `${option.value} ${typeof option.label === "string" ? option.label : ""} ${option.keywords ?? ""}`.toLowerCase().includes(lowered))
     : options;
-  const custom = allowCustom && query.trim() && !options.some((option) => option.value === query.trim());
+  // Typing an option's name (its label, as a pack's entry 秘密 for the id secret) picks that option, not the words as a value of their own.
+  const custom = allowCustom && query.trim() && !options.some((option) => option.value === query.trim() ||
+    (typeof option.label === "string" && option.label.trim().toLowerCase() === lowered));
   const rows = [...(custom ? [{value: query.trim(), label: query.trim(), detail: "↵"} as PickerOption] : []), ...filtered].slice(0, 200);
   React.useEffect(() => setActive(0), [query, open]);
 

@@ -1,5 +1,5 @@
 import * as React from "react";
-import {ArrowLeft, LayoutGrid, List, TriangleAlert, UserRoundPlus, UsersRound} from "lucide-react";
+import {ArrowLeft, Layers, LayoutGrid, List, TriangleAlert, UserRoundPlus, UsersRound} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {dockedSides, useViewportWidth} from "@/lib/use-width";
 import {useUiScale} from "@/lib/ui-scale";
@@ -17,6 +17,8 @@ import type {IncomingFile} from "@/lib/cast/host";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {ColorDot, DropHint, ExpressionPicture, useFileDrop, usePortraitDocs} from "./shared";
 import {useCastUi, type CastSort} from "./state";
+import {usePackEditors} from "@/workspaces/packs/state";
+import {packMessages} from "@/lib/i18n/messages/packs";
 
 // Every character at a glance (default portrait, name in its colour, alias,
 // expressions, lines spoken), and the compact list beside an open character.
@@ -61,6 +63,7 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
   searchRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const t = useT(cast);
+  const tp = useT(packMessages);
   const ui = useCastUi();
   // A small window or a large interface size: a narrower search and sort, so New character stays in sight (lib/use-width.ts dockedSides).
   const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
@@ -87,6 +90,8 @@ export function CastOverview({characters, usage, onNew, onDropFiles, searchRef}:
           onChange={(value) => ui.set({overviewView: value})}
           options={[{value: "grid", label: "", icon: LayoutGrid, title: t("view.grid")}, {value: "list", label: "", icon: List, title: t("view.list")}]}
         />
+        {/* An artist's layered PSD as a character's expressions and outfits (engine 524d914e). */}
+        <Button size="sm" variant="secondary" className="ml-1.5 h-7" data-testid="cast-import-psd" title={tp("psd.title")} onClick={() => usePackEditors.getState().openPsd()}><Layers strokeWidth={1.75} />{tp("psd.button")}</Button>
         <NewButton icon={UserRoundPlus} data-help="cast-new" className="ml-2" onClick={onNew}>{t("action.newCharacter")}</NewButton>
       </PanelHeader>
       <div ref={drop.ref} {...drop.props} className="relative min-h-0 flex-1 overflow-y-auto">

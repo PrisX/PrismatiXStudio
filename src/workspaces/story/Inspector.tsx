@@ -48,6 +48,7 @@ import {MusicFields} from "./MusicFields";
 import {openSaveCommand} from "./SaveMacroDialog";
 import {MacroInspector} from "./MacroInspector";
 import {MapOpenFields} from "./MapPlaces";
+import {PackCommandFields} from "./PackFields";
 import {mapOpenCommand} from "@/lib/story/map-choice";
 import {MacroFieldsContext, type MacroFieldsInfo} from "./macro-fields";
 import {macroShapeAt} from "@/lib/story/macro-rows";
@@ -567,6 +568,8 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         )}
         {/* Map select (prisx/map-select): the map with its places, placed by dragging. */}
         {spec.extension && block.name === mapOpenCommand && <MapOpenFields block={block} index={index} />}
+        {/* TIPS (prisx/tips) and Phone messages (prisx/phone): their editors, the phone's conversation as a chat. */}
+        {spec.extension && <PackCommandFields block={block} index={index} />}
         {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
