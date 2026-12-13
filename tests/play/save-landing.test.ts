@@ -70,6 +70,10 @@ test("the bridge finds each identity's line in today's Story", {skip}, async () 
   assert.equal(Object.keys(found).length, ids.length, "every identity of the sidecar, nothing else");
   assert.equal(lines[found[ids[0]!]!.line - 1], "開場。");
   assert.equal(lines[found[ids.at(-1)!]!.line - 1], "結尾。");
+  // Every dialogue and narration line by its ID (the voice a line plays is named by it): commands and the choice are not.
+  const all = await methods["story.lineIds"]({projectRoot: root, path: story}, {emit: () => {}}) as Record<string, {line: number}>;
+  assert.deepEqual(Object.values(all).map((where) => lines[where.line - 1]!.trim()).sort(), ["開場。", "第一句。", "第二句。", "結尾。"].sort());
+  assert.ok(Object.keys(all).every((id) => !id.startsWith("source:")), "bare line IDs, as voice files are named");
 });
 
 test("a save's rollback steps are counted from its state; a save that keeps none has none; no state, nothing to tell", async () => {

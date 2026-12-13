@@ -112,6 +112,13 @@ export const methods = {
     return locateIdsInWorker({projectRoot: params.projectRoot, paths: params.paths.filter((item) => typeof item === "string"),
       ids: params.ids.filter((item) => typeof item === "string").slice(0, 512)}, sdk);
   },
+  /** Every dialogue and narration line's ID in one Story on disk (`{id: {path, line}}`): the Story editor plays a line's voice by it. */
+  "story.lineIds": async (params: {projectRoot: string; path: string}, context: BridgeContext) => {
+    if (typeof params.path !== "string") throw Object.assign(new Error("path must be a Story file"), {code: "bad-params"});
+    const sdk = await sdkFor(params.projectRoot, context);
+    if (!sdk) return {};
+    return locateIdsInWorker({projectRoot: params.projectRoot, paths: [params.path], ids: [], allLines: true}, sdk);
+  },
   "story.syncIds": async (params: {projectRoot: string; path: string; moves?: unknown; previousSource?: unknown}, context: BridgeContext) =>
     syncIds(params.projectRoot, params.path, await sdkFor(params.projectRoot, context), carriedOf(params)),
   /**

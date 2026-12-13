@@ -411,8 +411,8 @@ sketch at once and the engine's frame over it once drawn; the badge says which.
   bar's project menu and Preferences change it at once.
 - **Commands and shortcuts**: register with `useRegisterCommands` so they appear
   in the palette (Ctrl/⌘+K) with their key. `mod` = Ctrl, or ⌘ on macOS.
-  Global keys already taken: mod+1…9, mod+shift+7, mod+shift+9, mod+, (workspaces: Story, Cast,
-  Assets, Play, Ship, Story map, Screens, Screen flow, Motion, Languages, Extensions, Project;
+  Global keys already taken: mod+1…9, mod+shift+7, mod+shift+8, mod+shift+9, mod+, (workspaces: Story, Cast,
+  Assets, Play, Ship, Story map, Screens, Screen flow, Motion, Languages, Voice, Extensions, Project;
   `lib/workspace-tiers.ts` is the table), mod+k, mod+shift+p,
   mod+s, mod+shift+b (validate), F5 / shift+F5 (play). A workspace may reuse a
   global key only while focus is inside its own canvas (Screens uses mod+1 for

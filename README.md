@@ -64,7 +64,7 @@ shortcut.
 
 | Simple | More |
 | --- | --- |
-| Ctrl+1 劇本 Story · Ctrl+2 角色 Cast · Ctrl+3 素材 Assets · Ctrl+4 試玩 Play · Ctrl+5 發佈 Ship | Ctrl+6 劇情地圖 Story map · Ctrl+7 介面 Screens · Ctrl+8 畫面流程 Screen flow · Ctrl+9 演出 Motion · Ctrl+Shift+7 語言 Languages · Ctrl+Shift+9 擴充 Extensions · Ctrl+, 專案 Project |
+| Ctrl+1 劇本 Story · Ctrl+2 角色 Cast · Ctrl+3 素材 Assets · Ctrl+4 試玩 Play · Ctrl+5 發佈 Ship | Ctrl+6 劇情地圖 Story map · Ctrl+7 介面 Screens · Ctrl+8 畫面流程 Screen flow · Ctrl+9 演出 Motion · Ctrl+Shift+7 語言 Languages · Ctrl+Shift+8 配音 Voice · Ctrl+Shift+9 擴充 Extensions · Ctrl+, 專案 Project |
 
 ## Building from source
 

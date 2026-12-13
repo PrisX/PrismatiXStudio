@@ -39,6 +39,7 @@ import {SpeakerPicker} from "./SpeakerPicker";
 import {Flagged, ProblemNotes, ProblemProvider, RowSquiggle, problemMarks, quickFixes} from "./problems";
 import {Avatar, Chip, useSpeakerLook} from "./media";
 import {DraftExtras, LineExtras} from "./LineExtras";
+import {LineVoice, subLine} from "./LineVoice";
 import {isIdsMarker, isStrayIdsMarker, isTemplateComment} from "@/lib/story/layout";
 import {labelHead} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
@@ -260,6 +261,7 @@ const DialogueRow = memo(function DialogueRow(props: RowProps & {block: Dialogue
           <div className="min-w-0 flex-1"><DisplayText text={block.text} highlight={highlight} /></div>
         )}
         <LineExtras index={index} speaker={block.speaker} options={block.options} form="dialogue" active={selected || editingText} />
+        {!block.options?.some((option) => option.name === "voice") && <LineVoice path={doc?.path} line={props.line} />}
       </div>
     </RowFrame>
   );
@@ -325,6 +327,7 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
           <div className="min-w-0 flex-1"><DisplayText text={shownProse(text)} sub={sub} highlight={highlight} /></div>
         )}
         <LineExtras index={index} sub={sub} speaker={block.speaker} options={null} form="block" active={editingThis} lineHover />
+        <LineVoice path={doc?.path} line={subLine(props.line, block.lines, sub)} />
       </div>,
     );
     if (draftWithin && draftWithin.within?.sub === sub) lines.push(draftRow(`draft-${sub}`));

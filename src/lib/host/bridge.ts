@@ -592,6 +592,9 @@ export const story = {
   /** Where save identities are in the Stories on disk: {id: {path, line}} for each one found. */
   locateIds: (projectRoot: string, paths: string[], ids: string[]) =>
     call<Record<string, {path: string; line: number}>>("story.locateIds", {projectRoot, paths, ids}),
+  /** Every dialogue and narration line's ID in one Story as saved, by ID. */
+  lineIds: (projectRoot: string, path: string) =>
+    call<Record<string, {path: string; line: number}>>("story.lineIds", {projectRoot, path}),
   syncIdsMany: (projectRoot: string, paths: string[]) =>
     call<Record<string, StoryIdsSync | {status: "error"; code: string; message: string}>>("story.syncIdsMany", {projectRoot, paths}),
   /** Compile one scene's unsaved text with the project's SDK (live diagnostics); "superseded": a newer check of the scene replaced it. */

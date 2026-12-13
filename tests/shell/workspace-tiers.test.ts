@@ -17,7 +17,7 @@ test("every workspace has its own shortcut, and Simple's five are Ctrl+1 to 5 in
   assert.equal(new Set(keys).size, keys.length, keys.join());
   assert.deepEqual(simpleWorkspaces.map((id) => workspaceShortcuts[id]), ["mod+1", "mod+2", "mod+3", "mod+4", "mod+5"]);
   // Plain digits for all but the least used.
-  assert.deepEqual(workspaceIds.filter((id) => !/^mod\+\d$/u.test(workspaceShortcuts[id])), ["translate", "extensions", "project"]);
+  assert.deepEqual(workspaceIds.filter((id) => !/^mod\+\d$/u.test(workspaceShortcuts[id])), ["translate", "voice", "extensions", "project"]);
   assert.equal(workspaceShortcuts.gameflow, "mod+8", "the Screen flow has a plain digit");
 });
 

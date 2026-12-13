@@ -7,7 +7,7 @@
 // palette, and opening one offers to show it for good.
 
 /** In shortcut order: the Simple five first, then the rest of Full. */
-export const workspaceIds = ["story", "cast", "assets", "play", "ship", "flow", "screens", "gameflow", "motion", "translate", "extensions", "project"] as const;
+export const workspaceIds = ["story", "cast", "assets", "play", "ship", "flow", "screens", "gameflow", "motion", "translate", "voice", "extensions", "project"] as const;
 export type WorkspaceId = (typeof workspaceIds)[number];
 export type WorkspaceMode = "simple" | "full";
 
@@ -22,6 +22,7 @@ export const workspaceShortcuts: Record<WorkspaceId, string> = {
   gameflow: "mod+8",
   motion: "mod+9",
   translate: "mod+shift+7",
+  voice: "mod+shift+8",
   extensions: "mod+shift+9",
   project: "mod+,",
 };

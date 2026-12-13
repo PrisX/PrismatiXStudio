@@ -144,6 +144,8 @@ export interface LocateParams {
   paths: string[];
   /** Identities as a save writes them (with or without "source:" / "id:"). */
   ids: string[];
+  /** Every dialogue and narration line instead (the voice recorded for a line is named by its ID). */
+  allLines?: boolean;
 }
 
 /** Where each identity found is now: its Story and 1-based line, by the identity as asked. */
@@ -163,11 +165,12 @@ export async function locateIds(params: LocateParams, sdkPath: string): Promise<
   const wanted = new Map(params.ids.map((id) => [bare(id), id] as const));
   const found: Located = {};
   for (const story of params.paths) {
-    if (wanted.size === Object.keys(found).length) break;
+    if (!params.allLines && wanted.size === Object.keys(found).length) break;
     const mapText = await readFile(`${story}.pxids.json`, "utf8").catch(() => null);
-    let entries: {sourceId?: string; id?: string}[] = [];
+    let entries: {sourceId?: string; id?: string; kind?: string}[] = [];
     try { entries = (JSON.parse(mapText ?? "null") as {entries?: typeof entries} | null)?.entries ?? []; } catch { continue; }
     const hits = entries.flatMap((entry, index) => {
+      if (params.allLines) return (entry.kind === "dialogue" || entry.kind === "narration") && (entry.sourceId ?? entry.id) ? [[index, bare(entry.sourceId ?? entry.id!)] as const] : [];
       const asked = wanted.get(entry.sourceId ?? "") ?? wanted.get(entry.id ?? "");
       return asked === undefined ? [] : [[index, asked] as const];
     });

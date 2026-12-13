@@ -1,6 +1,6 @@
 import {lazy, type ComponentType, type LazyExoticComponent} from "react";
 import {
-  Clapperboard, FolderTree, Languages, LayoutTemplate, PenLine, Play, Puzzle, Rocket, Settings2, UsersRound, Waypoints, Workflow,
+  Clapperboard, FolderTree, Languages, Mic, LayoutTemplate, PenLine, Play, Puzzle, Rocket, Settings2, UsersRound, Waypoints, Workflow,
   type LucideIcon,
 } from "lucide-react";
 import type {WorkspaceId} from "@/lib/nav";
@@ -33,8 +33,9 @@ export const workspaces: WorkspaceEntry[] = [
   // How the screens connect: beside Screens.
   entry("gameflow", Waypoints, lazy(() => import("./gameflow/GameFlowWorkspace"))),
   entry("motion", Clapperboard, lazy(() => import("./motion/MotionWorkspace"))),
-  // A game in more than one language, by line ID.
+  // A game in more than one language, and its recorded voices: both by line ID.
   entry("translate", Languages, lazy(() => import("./translate/TranslateWorkspace"))),
+  entry("voice", Mic, lazy(() => import("./voice/VoiceWorkspace"))),
   entry("extensions", Puzzle, lazy(() => import("./extensions/ExtensionsWorkspace")), true),
   entry("project", Settings2, lazy(() => import("./project/ProjectWorkspace")), true),
 ];
