@@ -1,4 +1,5 @@
-import {speakerQuery} from "@/lib/story/line-triggers";
+import {bareTrigger, speakerQuery} from "@/lib/story/line-triggers";
+import {expressionChangeStops} from "@/lib/story/expression-change";
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
 import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
 import {bodyRange, choiceRange, choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
@@ -24,7 +25,7 @@ import {withMacroRows} from "@/lib/story/macro-rows";
 import {commandSpec} from "@/lib/story/catalog";
 import {readParam, writeParam} from "@/lib/story/edit";
 import {withTracks} from "@/lib/story/staging";
-import {firstStop, paramStops, type ParamStop} from "@/lib/story/tab-stops";
+import {firstStop, missingParams, onlyStops, paramStops, type ParamStop} from "@/lib/story/tab-stops";
 import {
   blockAtLine, blockLines, dialogueLines, indentOfLine, lineStarts, proseToLines, recentSpeakers,
   replaceInnerLines, serializeBlocks, speakerTextRanges, spliceLines, staysProse, textToLines, toggleCommentLines,
@@ -77,6 +78,8 @@ export interface Editing {
   fresh?: boolean;
   /** Advanced parameters picked from the "more" stop while editing this command: stops even while empty. */
   added?: string[];
+  /** Only these parameters are stops (換表情: the character, then the expression). */
+  only?: readonly string[];
   nonce: number;
 }
 
@@ -94,6 +97,8 @@ export interface Draft {
   blankBefore: boolean;
   /** A new option of the choice it is in (written as `- text`), not a line. */
   option?: boolean;
+  /** Opened with its "/" or "@" already typed (the + button, Ctrl+Space): Backspace on it takes the whole line. */
+  pretyped?: boolean;
   caret?: number;
   nonce: number;
 }
@@ -344,10 +349,10 @@ export function isTextBlock(block: StoryBlock | undefined): boolean {
 }
 
 /** The Tab stops of a command as it is written now (see tab-stops.ts). */
-export function commandStops(block: CommandBlock, added: readonly string[] = []): ParamStop[] {
+export function commandStops(block: CommandBlock, added: readonly string[] = [], only?: readonly string[]): ParamStop[] {
   const spec = commandSpec(block.name);
   if (!spec) return [];
-  return paramStops(spec, (name) => readParam(block, name) !== undefined, added);
+  return onlyStops(paramStops(spec, (name) => readParam(block, name) !== undefined, added), only);
 }
 
 function stopTarget(stop: ParamStop | null): EditTarget | null {
@@ -463,7 +468,7 @@ function selectLines(from: number, to: number) {
 
 // Editing ---------------------------------------------------------------------------
 
-export function startEdit(at: number, target?: EditTarget | null, caret?: Editing["caret"], fresh = false, added?: string[]) {
+export function startEdit(at: number, target?: EditTarget | null, caret?: Editing["caret"], fresh = false, added?: string[], only?: readonly string[]) {
   flushEdits();
   const index = settle(at) ?? at;
   const block = blocks()[index];
@@ -488,7 +493,7 @@ export function startEdit(at: number, target?: EditTarget | null, caret?: Editin
     newDraftWithin(index, -1);
     return;
   }
-  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, added, nonce: next()}, picker: null, extras: null});
+  useEditor.setState({anchor: index, focus: index, editing: {index, target: resolved, caret: caret ?? "end", fresh, added, ...(only ? {only} : {}), nonce: next()}, picker: null, extras: null});
   requestScroll(index);
 }
 
@@ -678,8 +683,9 @@ export function newDraftAt(at: number, options: {speaker?: string | null; text?:
   useEditor.setState({
     editing: null,
     draft: {
-      at: clamped, speaker: options.option ? null : options.speaker ?? null, text, blankBefore: options.blankBefore ?? false,
-      caret: options.caret, nonce: next(), ...(options.option ? {option: true} : {}),
+      // A line opened as a command ("/") is no one's line: no speaker beside the list.
+      at: clamped, speaker: options.option || text.startsWith("/") ? null : options.speaker ?? null, text, blankBefore: options.blankBefore ?? false,
+      caret: options.caret, nonce: next(), ...(options.option ? {option: true} : {}), ...(bareTrigger(text) ? {pretyped: true} : {}),
     },
     menuOpen: text.startsWith("/"),
     menuActive: 0,
@@ -697,7 +703,7 @@ export function newDraftWithin(index: number, sub: number, options: {text?: stri
   const text = options.text ?? "";
   useEditor.setState({
     editing: null,
-    draft: {at: index + 1, within: {index, sub}, speaker: null, text, blankBefore: false, caret: options.caret, nonce: next()},
+    draft: {at: index + 1, within: {index, sub}, speaker: null, text, blankBefore: false, caret: options.caret, nonce: next(), ...(bareTrigger(text) ? {pretyped: true} : {})},
     menuOpen: text.startsWith("/"),
     menuActive: 0,
     speakerMenu: text === "@" ? "draft" : null,
@@ -949,10 +955,12 @@ export function emptyDraftBackspace() {
   if (previous >= 0 && isTextBlock(list[previous])) {
     const block = list[previous]!;
     startEdit(previous, block.kind === "speaker" ? {kind: "text", sub: Math.max(0, block.texts.length - 1)} : {kind: "text"}, "end");
-  } else if (previous >= 0) {
-    select(previous);
+  } else {
+    if (previous >= 0) select(previous);
     focusSurface();
-  } else focusSurface();
+    // The next Backspace of the same run must not delete the line now selected.
+    holdBackspace();
+  }
 }
 
 /** Leaves the draft: writes it when it has text, otherwise drops it. */
@@ -968,9 +976,46 @@ export function leaveDraft(focus = true) {
   const unfinished = draft.text.startsWith("/") || unfinishedSpeaker(draft.text);
   if (draft.text.trim().length > 0 && !unfinished) commitDraft(focus ? "select" : "none");
   else {
-    useEditor.setState({draft: null, menuOpen: false, picker: null});
+    useEditor.setState({draft: null, menuOpen: false, speakerMenu: null, picker: null});
     if (focus) focusSurface();
   }
+}
+
+/**
+ * Backspace on a line opened with its "/" or "@" and nothing typed after it:
+ * the whole line goes in one press, as Escape takes it, and the Backspaces
+ * that follow do not delete the line selected above it.
+ */
+export function dropPretypedDraft() {
+  leaveDraft(true);
+  holdBackspace();
+}
+
+// After Backspace took a new empty line away, the same run of Backspaces
+// (a held key, or a few more presses) must not go on to delete the block
+// now selected above it. Any other key or a click ends the hold.
+let backspaceHeld = false;
+let holdListening = false;
+
+export function holdBackspace() {
+  backspaceHeld = true;
+  if (holdListening || typeof window === "undefined") return;
+  holdListening = true;
+  const release = (event: Event) => {
+    if (event instanceof KeyboardEvent && event.key === "Backspace") return;
+    backspaceHeld = false;
+    holdListening = false;
+    window.removeEventListener("keydown", release, true);
+    window.removeEventListener("pointerdown", release, true);
+  };
+  window.addEventListener("keydown", release, true);
+  window.addEventListener("pointerdown", release, true);
+}
+
+/** Backspace on the block list: deletes the selection, unless it is still the run of Backspaces that took a new line away. */
+export function backspaceOnBlocks() {
+  if (backspaceHeld) return;
+  deleteSelection();
 }
 
 /**
@@ -1393,6 +1438,8 @@ export type InsertEntry =
   | {type: "command"; name: string}
   /** A bare [wait]: the story waits for a click, what is on screen stays. */
   | {type: "waitClick"}
+  /** 換表情: `[show 角色 表情]` for a character on stage, asking for the character and then the expression only. */
+  | {type: "expression"}
   /** A new list or table variable (`[var 名稱=[]]`), named by the author next. */
   | {type: "collection"; kind: "list" | "table"; name: string};
 
@@ -1419,6 +1466,7 @@ export function insertEntry(entry: InsertEntry) {
   let lines: string[];
   let edit: EditTarget | null = null;
   let caret: Editing["caret"] | undefined;
+  let only: readonly string[] | undefined;
   switch (entry.type) {
     case "label":
       lines = [`*${entry.name}`];
@@ -1461,6 +1509,11 @@ export function insertEntry(entry: InsertEntry) {
     case "waitClick":
       lines = ["[wait]"];
       break;
+    case "expression":
+      lines = ["[show]"];
+      edit = {kind: "param", param: "character"};
+      only = expressionChangeStops;
+      break;
     case "collection":
       lines = [`[var ${entry.name}=${entry.kind === "list" ? "[]" : "{}"}]`];
       edit = {kind: "param", param: "name"};
@@ -1486,9 +1539,9 @@ export function insertEntry(entry: InsertEntry) {
   const index = entry.type === "choice" ? head + 1 : head;
   // A command that cannot run without its parameters is taken back out if
   // the author leaves it untouched (see dropUnfinished).
-  const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : entry.type === "choice" ? "choice" : null;
+  const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : entry.type === "choice" ? "choice" : entry.type === "expression" ? "show" : null;
   unfinished = name !== null && edit !== null && (name === "choice" || needsParams(name)) ? {index: head, edit: index, lines} : null;
-  if (edit) startEdit(index, edit, caret, true);
+  if (edit) startEdit(index, edit, caret, true, undefined, only);
   else {
     useEditor.setState({anchor: index, focus: index, editing: null});
     requestScroll(index);
@@ -1560,6 +1613,31 @@ function dropUnfinished() {
       nonce: next(),
     } : null,
   }));
+}
+
+/**
+ * Escape on a command just inserted from the menu while it still lacks what
+ * it needs (a [show] with no one to show, 換表情 with no expression yet): the
+ * author gave up on it, so it is taken out again rather than left as a stub
+ * (Ctrl+Z brings it back). A click elsewhere keeps it, to finish in the
+ * Inspector. True when it was taken out.
+ */
+export function abandonUnfinished(index: number): boolean {
+  const pending = unfinished;
+  if (!pending || pending.edit !== index || pending.lines.length !== 1 || !doc) return false;
+  flushEdits();
+  const list = blocks();
+  const block = list[pending.index];
+  if (block?.kind !== "command") return false;
+  const spec = commandSpec(block.name);
+  if (!spec) return false;
+  const only = useEditor.getState().editing?.only;
+  if (missingParams(spec, (name) => readParam(block, name) !== undefined, only).length === 0) return false;
+  unfinished = null;
+  if (!write(spliceLines(list, pending.index, 1, null))) return false;
+  const above = Math.max(0, Math.min(pending.index - 1, blocks().length - 1));
+  useEditor.setState({anchor: above, focus: above, editing: null, picker: null});
+  return true;
 }
 
 // Editing moved off the inserted command (Enter, Escape, a click elsewhere):

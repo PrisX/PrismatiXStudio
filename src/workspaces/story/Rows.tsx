@@ -2,8 +2,10 @@ import {memo, useMemo, useRef, useState, type ReactNode} from "react";
 import {useStoryLang} from "./story-lang";
 import {
   AlertTriangle, ArrowDown, ArrowUp, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleAlert, CornerDownRight, CornerLeftUp, Fingerprint, Hash,
-  ListPlus, MoreHorizontal, Plus, Trash2, TriangleAlert, Wrench,
+  ListPlus, MoreHorizontal, Plus, Smile, Trash2, TriangleAlert, Wrench, type LucideIcon,
 } from "lucide-react";
+import {storyEditing} from "@/lib/i18n/messages/story-editing";
+import {isExpressionChange} from "@/lib/story/expression-change";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useLocale, useT} from "@/lib/i18n";
@@ -119,7 +121,11 @@ function RowFrame({props, children, className, onTextMouseDown, hideLine}: {
         }
         event.preventDefault();
         select(index, {extend: event.shiftKey, scroll: false});
-        requestAnimationFrame(() => (document.querySelector("[data-story-surface]") as HTMLElement | null)?.focus({preventScroll: true}));
+        requestAnimationFrame(() => {
+          // The second press of a double click lands here too: the editor it opened keeps the focus.
+          if (useEditor.getState().editing) return;
+          (document.querySelector("[data-story-surface]") as HTMLElement | null)?.focus({preventScroll: true});
+        });
       }}
       onDoubleClick={(event) => {
         if (interactive(event.target)) return;
@@ -350,18 +356,18 @@ const SpeakerRow = memo(function SpeakerRow(props: RowProps & {block: SpeakerBlo
 // Commands -------------------------------------------------------------------------------
 
 /** A command's kind as a compact chip: its icon and a short name (the source form on hover). */
-function CommandTitle({name, known = true}: {name: string; known?: boolean}) {
+function CommandTitle({name, known = true, as}: {name: string; known?: boolean; as?: {label: string; icon: LucideIcon}}) {
   const t = useT(story);
   const spec = commandSpec(name);
   const tone = categoryTone[spec?.category ?? "system"];
-  const Icon = spec?.icon;
+  const Icon = as?.icon ?? spec?.icon;
   return (
     <span
       className={cn("inline-flex max-w-[11rem] shrink-0 items-center gap-1 rounded-[5px] py-px pr-1.5 pl-1", known ? cn(tone.soft, tone.text) : "bg-white/[0.06] text-muted-foreground")}
       title={`[${name}]`}
     >
       {Icon ? <Icon className="size-3.5 shrink-0" strokeWidth={1.75} /> : <span className="font-mono text-xs">[ ]</span>}
-      <span className={cn("truncate text-sm", !known && "font-mono")}>{known ? commandLabel(t, name) : name}</span>
+      <span className={cn("truncate text-sm", !known && "font-mono")}>{as?.label ?? (known ? commandLabel(t, name) : name)}</span>
     </span>
   );
 }
@@ -377,6 +383,7 @@ const CommandRow = memo(function CommandRow(props: RowProps & {block: CommandBlo
 
 function PlainCommandRow(props: RowProps & {block: CommandBlock; t: ReturnType<typeof useT<StoryKey>>}) {
   const {block, index, editing, t} = props;
+  const te = useT(storyEditing);
   // A command of the project's own made or renamed a moment ago: the row learns it as the catalog does.
   useCommandCatalogVersion();
   const spec = commandSpec(block.name);
@@ -394,18 +401,20 @@ function PlainCommandRow(props: RowProps & {block: CommandBlock; t: ReturnType<t
   }
   const chapter = block.name === "chapter";
   const flowEdge = block.name === "else" || block.name === "endif";
+  // `[show 角色 表情]` for a character already on stage reads as what it does: 換表情.
+  const expressionChange = block.name === "show" && !!doc && isExpressionChange(doc.model.blocks, index) ? {label: te("expression.title"), icon: Smile} : undefined;
   return (
     <RowFrame props={props} className={cn(chapter && "mt-3")}>
       <div className={cn("flex min-w-0 items-center gap-3 pr-3", chapter ? "py-1.5" : "py-[var(--story-row-py,3px)]", flowEdge && "opacity-80")}>
         <div className={leftColumn} />
-        <CommandTitle name={block.name} known={!!spec} />
+        <CommandTitle name={block.name} known={!!spec} as={expressionChange} />
         {editing?.target.kind === "param" || editing?.target.kind === "more" ? (
           <ParamInline block={block} index={index} editing={editing as Editing & {target: {kind: "param"; param: string} | {kind: "more"}}} />
         ) : editing?.target.kind === "raw" ? (
           <RawInline block={block} index={index} editing={editing} />
         ) : (
           <>
-            <CommandSummary block={block} />
+            <CommandSummary block={block} expressionChange={!!expressionChange} />
             {!spec && <Chip className="shrink-0 text-faint-foreground">{t("block.unknownCommand")}</Chip>}
           </>
         )}
@@ -661,6 +670,7 @@ const OptionRow = memo(function OptionRow(props: RowProps & {block: OptionBlock}
   const folded = useMemo(() => isCollapsed(index), [index, collapsedState, list]);
   // A choice drawn on a map (Map select's [map.open] before it): a pin for a place on the map, a list mark for one beside it.
   const mapPlace = useMapPlace(list, index);
+  const conditionColumn = useMemo(() => optionRowsOf(list, index).some((row) => list[row]?.kind === "option" && !!(list[row] as OptionBlock).option?.condition), [list, index]);
   if (!block.option || editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
@@ -729,22 +739,23 @@ const OptionRow = memo(function OptionRow(props: RowProps & {block: OptionBlock}
           </button>
         )}
         {!(folded && summary) && <span className="flex-1" />}
+        {/* A choice whose options have conditions keeps them in one fixed column, so the jump targets line up option under option. */}
         {field === "target" ? (
           <OptionInline block={block} index={index} editing={editing!} />
         ) : hasTarget ? (
-          <span className="flex min-w-0 shrink items-center gap-1" title={summary ? t("choice.thenTip") : undefined}>
+          <span className="flex max-w-[12rem] min-w-0 shrink items-center gap-1" title={summary ? t("choice.thenTip") : undefined}>
             {summary && <span className="shrink-0 text-sm text-muted-foreground">{t("choice.then")}</span>}
             <Flagged value={target.label} also={target.scene}><TargetChip label={target.label} scene={target.scene} /></Flagged>
           </span>
         ) : null}
         {field === "condition" ? (
           <OptionInline block={block} index={index} editing={editing!} />
-        ) : option.condition && (
-          <span className="flex max-w-[40%] min-w-0 shrink items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5">
+        ) : option.condition ? (
+          <span className={cn("flex min-w-0 items-center gap-1 rounded-[5px] bg-white/[0.05] px-1.5 py-0.5", conditionColumn ? "w-[14rem] shrink-0" : "max-w-[14rem] shrink")}>
             <span className="font-mono text-xs text-cat-flow">if</span>
             <ConditionText value={option.condition} />
           </span>
-        )}
+        ) : conditionColumn && <span aria-hidden className="w-[14rem] shrink-0" />}
         {!field && <OptionActions index={index} selected={selected} />}
       </div>
       {!summary && !hasTarget && !field && (

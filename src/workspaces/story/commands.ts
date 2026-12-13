@@ -1,13 +1,14 @@
-import {AlignLeft, ArrowDown, Braces, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
+import {AlignLeft, ArrowDown, Braces, ArrowDownToLine, ArrowUp, ArrowUpToLine, Asterisk, ClipboardPaste, Code, Copy, CopyPlus, CornerDownLeft, FileCode2, Keyboard, Merge, MessageSquareQuote, PanelLeft, PanelRight, Pencil, Play, Plus, Redo2, Replace, Rows3, Scissors, Search, Smile, SquareSlash, TextSelect, Trash2, UnfoldHorizontal, Undo2, UserRound, Wrench} from "lucide-react";
 import {useRegisterCommands, type Command} from "@/lib/commands";
 import {useHelp} from "@/lib/help";
 import {useT} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
+import {storyEditing} from "@/lib/i18n/messages/story-editing";
 import {usePlay} from "@/lib/play";
 import {useStoryCursor} from "@/lib/story/cursor";
 import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {
-  canRedoStory, canUndoStory, copySelection, formatScene, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
+  backspaceOnBlocks, insertEntry, canRedoStory, canUndoStory, copySelection, formatScene, defaultTarget, deleteSelection, doc, duplicateSelection, moveFocus, moveSelection, newDraftAt,
   newLineBelow, openLineExtras, pasteFromClipboard, redo, select, selectAll, setMode, settle, speakerByNumber,
   startEdit, surfaceFocused, tidyLineOptions, toggleCommentSelection, toggleNavigator, toggleRightColumn, undo, useEditor,
 } from "./controller";
@@ -70,6 +71,7 @@ export function togglePanel(panel: "navOpen" | "inspectorOpen") {
 /** Registers every Story editor command (palette + keys) while the workspace is open. */
 export function useStoryCommands(active: boolean) {
   const t = useT(story);
+  const te = useT(storyEditing);
   useRegisterCommands(() => {
     if (!active) return [];
     const group = t("cmd.group");
@@ -96,12 +98,17 @@ export function useStoryCommands(active: boolean) {
       // Keys that work whatever an input method types for "/" and "@" (Bopomofo's "/" is ㄥ, a Japanese IME's is ・).
       base({id: "story.insertAlt", title: t("action.insertMenu"), shortcut: triggerShortcuts["/"], hidden: true, enabled: inBlocks, run: () => newLineBelow({text: "/"})}),
       base({id: "story.speaker", title: t("action.pickSpeaker"), icon: UserRound, shortcut: triggerShortcuts["@"], enabled: inBlocks, run: () => newLineBelow({text: "@"})}),
+      // 換表情: a line below that asks for the character, then the expression (lib/story/expression-change.ts).
+      base({id: "story.changeExpression", title: te("expression.title"), icon: Smile, enabled: inBlocks, run: () => {
+        settle();
+        insertEntry({type: "expression"});
+      }}),
       base({id: "story.moveUp", title: t("action.moveUp"), icon: ArrowUp, shortcut: "alt+arrowup", allowInInput: true, enabled: inBlocks, run: () => moveSelection(-1)}),
       base({id: "story.moveDown", title: t("action.moveDown"), icon: ArrowDown, shortcut: "alt+arrowdown", allowInInput: true, enabled: inBlocks, run: () => moveSelection(1)}),
       base({id: "story.duplicate", title: t("action.duplicate"), icon: CopyPlus, shortcut: "mod+d", allowInInput: true, enabled: inBlocks, run: duplicateSelection}),
       base({id: "story.delete", title: t("action.delete"), icon: Trash2, shortcut: "mod+shift+k", allowInInput: true, enabled: inBlocks, run: deleteSelection}),
       base({id: "story.deleteKey", title: t("action.delete"), shortcut: "delete", hidden: true, enabled: onBlocks, run: deleteSelection}),
-      base({id: "story.backspaceKey", title: t("action.delete"), shortcut: "backspace", hidden: true, enabled: onBlocks, run: deleteSelection}),
+      base({id: "story.backspaceKey", title: t("action.delete"), shortcut: "backspace", hidden: true, enabled: onBlocks, run: backspaceOnBlocks}),
       base({id: "story.selectAll", title: t("action.selectAll"), icon: TextSelect, shortcut: "mod+a", enabled: onBlocks, run: selectAll}),
       base({id: "story.copy", title: t("action.copy"), icon: Copy, shortcut: "mod+c", enabled: onBlocks, run: () => copySelection()}),
       base({id: "story.cut", title: t("action.cut"), icon: Scissors, shortcut: "mod+x", enabled: onBlocks, run: () => copySelection(true)}),
@@ -167,5 +174,5 @@ export function useStoryCommands(active: boolean) {
       }));
     }
     return list;
-  }, [t, active]);
+  }, [t, te, active]);
 }

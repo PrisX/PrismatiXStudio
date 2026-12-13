@@ -1,12 +1,14 @@
 import {useEffect, useLayoutEffect, useMemo, useRef} from "react";
-import {AlignLeft, Asterisk, Braces, GitBranch, Hash, List, MessageSquare, MessagesSquare, Minus, MousePointerClick, ScrollText, Split, Table2, type LucideIcon} from "lucide-react";
+import {AlignLeft, Asterisk, Braces, GitBranch, Hash, List, MessageSquare, MessagesSquare, Minus, MousePointerClick, ScrollText, Smile, Split, Table2, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {translate, useLocale, useT, type Locale} from "@/lib/i18n";
+import {storyEditing, type StoryEditingKey} from "@/lib/i18n/messages/story-editing";
 import {commandHint, commandLabel, story, type StoryKey} from "@/lib/i18n/messages/story";
 import type {Translate} from "@/lib/i18n";
 import {allCommandSpecs, categoryOrder, categoryTone, directionCommands, useCommandCatalogVersion, type CommandCategory} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
-import {insertEntry, useEditor, type InsertEntry} from "./controller";
+import {insertEntry, leaveDraft, useEditor, type InsertEntry} from "./controller";
+import {bareTrigger} from "@/lib/story/line-triggers";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel} from "./floating";
 
@@ -24,7 +26,7 @@ interface MenuItem {
   keywords: string;
 }
 
-export function menuItems(t: Translate<StoryKey>): MenuItem[] {
+export function menuItems(t: Translate<StoryKey>, locale: Locale = useLocale.getState().locale): MenuItem[] {
   const items: MenuItem[] = [
     {id: "narration", entry: {type: "narration"}, label: t("insert.narration"), hint: t("insert.narration.hint"), icon: AlignLeft, group: "write", name: "text", keywords: "narration narrate prose 旁白 文字"},
     {id: "dialogue", entry: {type: "dialogue"}, label: t("insert.dialogue"), hint: t("insert.dialogue.hint"), icon: MessageSquare, group: "write", name: "@", keywords: "dialogue say speaker 對話 台詞 說"},
@@ -64,6 +66,14 @@ export function menuItems(t: Translate<StoryKey>): MenuItem[] {
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
         hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,
       });
+      // 換表情 right after 顯示角色: the same [show], asking only who and which face (lib/story/expression-change.ts).
+      if (spec.name === "show") {
+        const label = (key: StoryEditingKey) => translate(storyEditing, locale, key);
+        items.push({
+          id: "expression", entry: {type: "expression"}, label: label("expression.title"), hint: label("expression.hint"), icon: Smile, group: category,
+          name: "show", keywords: `expression face change ${[storyEditing.zh, storyEditing.en, storyEditing.ja, storyEditing.zhCN].map((column) => column["expression.title"]).join(" ")} 表情 換臉`,
+        });
+      }
     }
   }
   return items;
@@ -115,7 +125,10 @@ export function menuKey(key: string): boolean {
     return true;
   }
   if (key === "Escape") {
-    useEditor.setState({menuOpen: false});
+    // Nothing typed after the "/": the line was only the list, and goes with it.
+    const draft = useEditor.getState().draft;
+    if (draft && bareTrigger(draft.text)) leaveDraft(true);
+    else useEditor.setState({menuOpen: false});
     return true;
   }
   return false;
@@ -125,7 +138,8 @@ export function InsertMenu({anchor, query}: {anchor: HTMLElement | null; query: 
   const t = useT(story);
   const active = useEditor((state) => state.menuActive);
   const catalogVersion = useCommandCatalogVersion();
-  const all = useMemo(() => menuItems(t), [t, catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const locale = useLocale((state) => state.locale);
+  const all = useMemo(() => menuItems(t, locale), [t, locale, catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => filterItems(all, query), [all, query]);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {

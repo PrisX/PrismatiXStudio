@@ -15,7 +15,7 @@ import type {BodyBlock, CommandBlock, CommentBlock, LabelBlock, OptionBlock, Sto
 import {bodyRange, choiceStructure, optionRowsOf} from "@/lib/story/flat";
 import {withChanges} from "@/lib/story/parse";
 import {
-  blocks, commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, optionPlaceholders,
+  abandonUnfinished, blocks, commandStops, commitBlock, commitLines, currentCommand, doc, editAdjacent, focusSurface, newDraftAt, newLabelForOption, optionPlaceholders,
   registerFlush, removeOption, setOption, setParam, startEdit, stopEdit, toggleCollapsed, useEditor, type Editing, type OptionField,
 } from "./controller";
 import {dropsOption, focusDestination, type FocusTarget, type OptionExit} from "@/lib/story/option-exit";
@@ -82,6 +82,8 @@ function leaveField(how: Finish, index: number, fresh?: boolean) {
     editAdjacent(how === "up" ? -1 : 1, {index});
     return;
   }
+  // Escape on a command just inserted that still lacks what it needs: it goes (no stub row is left).
+  if (how === "escape" && fresh) abandonUnfinished(index);
   // A block just inserted from the "/" menu: finishing it goes on writing below
   // (the new line takes the focus; handing it to the block list would close it).
   const goOn = fresh && (how === "enter" || how === "tab");
@@ -382,7 +384,8 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
   const t = useT(story);
   const spec = commandSpec(block.name);
   const added = editing.added ?? [];
-  const stops = commandStops(block, added);
+  const only = editing.only;
+  const stops = commandStops(block, added, only);
   const name = editing.target.kind === "param" ? editing.target.param : null;
   const param = name ? spec?.params.find((item) => item.name === name) ?? null : null;
   const own = useParamPicker(block, param);
@@ -395,9 +398,9 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
   /** Moves to the stop after or before this one; false when there is none (the command is left). */
   const go = (direction: 1 | -1, extra: string[] = added): boolean => {
     const latest = currentCommand(index) ?? block;
-    const target = neighbourStop(commandStops(latest, extra), here, direction);
+    const target = neighbourStop(commandStops(latest, extra, only), here, direction);
     if (!target) return false;
-    startEdit(index, target.kind === "more" ? {kind: "more"} : {kind: "param", param: target.name}, "all", editing.fresh, extra);
+    startEdit(index, target.kind === "more" ? {kind: "more"} : {kind: "param", param: target.name}, "all", editing.fresh, extra, only);
     return true;
   };
 
@@ -427,10 +430,25 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
     leaveField(how, index, editing.fresh);
   };
 
-  // The other stops stay in view as compact chips (a click edits one), so a
-  // value written a Tab ago is still visibly there: filled ones before the
-  // field being edited, the ones still to come after it.
+  // Every stop has a slot of its own, in Tab order and of a fixed width, the
+  // same whether it is being edited (the field) or not (a chip a click
+  // edits): Tab moves the field from slot to slot and nothing else moves, at
+  // any window width. Slots that do not fit scroll, the field kept in view.
   const at = stops.findIndex((stop) => (stop.kind === "more" ? here.kind === "more" : here.kind === "param" && stop.name === here.name));
+  const lone = stops.filter((stop) => stop.kind === "param").length <= 1;
+  // A stop edited from elsewhere that is not one of the slots (the Inspector's) goes first.
+  const slots = at >= 0 ? stops : [here, ...stops];
+  const active = Math.max(0, at);
+  const slotClass = (stop: ParamStop, editingIt = false) => {
+    if (stop.kind === "more") return editingIt ? "w-[12rem]" : "w-auto";
+    if (lone) return "min-w-0 flex-1";
+    const kind = spec?.params.find((item) => item.name === stop.name)?.kind.type;
+    return kind === "text" || kind === "condition" || kind === "formula" ? "w-[16rem]" : "w-[8.5rem]";
+  };
+  const activeSlot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    activeSlot.current?.scrollIntoView({block: "nearest", inline: "nearest"});
+  }, [active, editing.nonce]);
   const chip = (stop: ParamStop, upcoming: boolean) => {
     if (stop.kind === "more") {
       const count = spec ? moreParams(spec, (item) => readParam(block, item) !== undefined, added).length : 0;
@@ -438,6 +456,7 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
         <button
           key="+more"
           type="button"
+          title={t("picker.more")}
           onMouseDown={(event) => {
             event.preventDefault();
             startEdit(index, {kind: "more"}, "all", editing.fresh, added);
@@ -456,47 +475,52 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
         title={`${paramLabel(t, stop.name, block.name)}${value ? `: ${value}` : ""}`}
         onMouseDown={(event) => {
           event.preventDefault();
-          startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added);
+          startEdit(index, {kind: "param", param: stop.name}, "all", editing.fresh, added, only);
         }}
         className={cn(
-          "flex h-5 max-w-36 min-w-0 shrink items-center gap-1 rounded-[5px] px-1.5 text-sm transition-colors hover:text-foreground",
-          upcoming ? "text-faint-foreground" : "bg-white/[0.05] text-muted-foreground",
+          "flex h-5 shrink-0 items-center gap-1 overflow-hidden rounded-[5px] px-1.5 text-sm transition-colors hover:text-foreground",
+          slotClass(stop),
+          upcoming && !value ? "text-faint-foreground ring-1 ring-white/[0.06] ring-inset" : "bg-white/[0.05] text-muted-foreground",
         )}
       >
         <span className="shrink-0">{paramLabel(t, stop.name, block.name)}</span>
-        {value && <span className="truncate font-mono text-foreground/80">{value}</span>}
+        {value && <span className="min-w-0 truncate font-mono text-foreground/80">{value}</span>}
       </button>
     );
   };
-  const before = stops.slice(0, Math.max(0, at)).filter((stop) => stop.kind === "param" && readParam(block, stop.name) !== undefined);
-  const after = stops.slice(at + 1);
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      {before.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{before.map((stop) => chip(stop, false))}</span>}
-      {name ? (
-        <>
-          <span className="shrink-0 text-sm text-blue">
-            {paramLabel(t, name, block.name)}{param?.required && <span className="text-warning">*</span>}
+    <span className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      {slots.map((stop, position) => {
+        if (position !== active) return chip(stop, position > active);
+        return (
+          <span key={stop.kind === "more" ? "+more" : stop.name} ref={activeSlot} className={cn("flex shrink-0 items-center gap-1", slotClass(stop, true))}>
+            {name ? (
+              <>
+                <span className="shrink-0 text-sm text-blue">
+                  {paramLabel(t, name, block.name)}{param?.required && <span className="text-warning">*</span>}
+                </span>
+                <InlineInput
+                  key={`${name}-${editing.nonce}`}
+                  initial={current}
+                  caret={editing.caret}
+                  nonce={editing.nonce}
+                  suggestions={suggestions}
+                  picker={picker}
+                  mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
+                  placeholder={param?.defaultValue}
+                  completeWord={param?.kind.type === "condition"}
+                  onAccept={(value) => write(value)}
+                  onFinish={onFinish}
+                  className="min-w-0"
+                />
+              </>
+            ) : (
+              <MoreInline block={block} index={index} editing={editing} onBack={() => go(-1)} />
+            )}
           </span>
-          <InlineInput
-            key={`${name}-${editing.nonce}`}
-            initial={current}
-            caret={editing.caret}
-            nonce={editing.nonce}
-            suggestions={suggestions}
-            picker={picker}
-            mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
-            placeholder={param?.defaultValue}
-            completeWord={param?.kind.type === "condition"}
-            onAccept={(value) => write(value)}
-            onFinish={onFinish}
-          />
-        </>
-      ) : (
-        <MoreInline block={block} index={index} editing={editing} onBack={() => go(-1)} />
-      )}
-      {after.length > 0 && <span className="flex min-w-0 shrink items-center gap-1 overflow-hidden">{after.map((stop) => chip(stop, true))}</span>}
+        );
+      })}
     </span>
   );
 }

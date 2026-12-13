@@ -1,9 +1,11 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Smile, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
 import {commandHint, commandLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
+import {storyEditing} from "@/lib/i18n/messages/story-editing";
+import {isExpressionChange} from "@/lib/story/expression-change";
 import {useFileDiagnostics} from "@/lib/project/diagnostics";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useResolveStoryAsset} from "@/lib/project/assets";
@@ -46,6 +48,7 @@ import {CollectionDefault, ForFields} from "./CollectionFields";
 import {TransitionField} from "./staging-ui";
 import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
+import {CameraPad} from "./CameraPad";
 import {openSaveCommand} from "./SaveMacroDialog";
 import {MacroInspector} from "./MacroInspector";
 import {MapOpenFields} from "./MapPlaces";
@@ -513,13 +516,16 @@ function RawArgs({args, onChange}: {args: StoryArg[]; onChange(args: StoryArg[])
 
 function CommandInspector({block, index, where}: {block: CommandBlock; index: number; where: string}) {
   const t = useT(story);
+  const te = useT(storyEditing);
+  // `[show 角色 表情]` for a character on stage: 換表情 (lib/story/expression-change.ts).
+  const expressionChange = block.name === "show" && !!doc && isExpressionChange(doc.model.blocks, index);
   const spec = commandSpec(block.name);
   const tone = categoryTone[spec?.category ?? "system"];
   const Icon = spec?.icon ?? Braces;
   const read = (name: string) => readParam(block, name);
   const hint = commandHint(t, block.name);
   const header = (
-    <Header icon={Icon} tone={cn(tone.soft, tone.text)} title={commandLabel(t, block.name)} subtitle={<span title={`[${block.name}]`}>{where}</span>}>
+    <Header icon={expressionChange ? Smile : Icon} tone={cn(tone.soft, tone.text)} title={expressionChange ? te("expression.title") : commandLabel(t, block.name)} subtitle={<span title={`[${block.name}]`}>{where}</span>}>
       <BlockActions />
     </Header>
   );
@@ -569,6 +575,8 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         ) : (
           main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
         )}
+        {/* [camera]: X and Y by dragging a frame over the stage, beside the number fields. */}
+        {block.name === "camera" && <CameraPad block={block} index={index} />}
         {/* Map select (prisx/map-select): the map with its places, placed by dragging. */}
         {spec.extension && block.name === mapOpenCommand && <MapOpenFields block={block} index={index} />}
         {/* TIPS (prisx/tips) and Phone messages (prisx/phone): their editors, the phone's conversation as a chat. */}

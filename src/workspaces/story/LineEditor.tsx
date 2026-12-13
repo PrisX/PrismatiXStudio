@@ -1,4 +1,4 @@
-import {composedTrigger, keyTrigger, shortcutTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
+import {bareTrigger, collapseTrigger, composedTrigger, keyTrigger, shortcutTrigger, typedTrigger, type LineTrigger} from "@/lib/story/line-triggers";
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createPortal} from "react-dom";
 import {Bold, GitBranch, Gauge, Hourglass, Italic, Link2, Palette, Strikethrough, Type, Underline, Zap} from "lucide-react";
@@ -19,7 +19,7 @@ import {nameColorOf} from "@/lib/cast/name-style";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ColorPicker} from "@/components/studio/color-picker";
 import {
-  applySpeaker, commitDraft, insertEntry, commitText, dialogueToSpeakerBlock, draftInPlaceOf, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
+  applySpeaker, commitDraft, insertEntry, commitText, dialogueToSpeakerBlock, draftInPlaceOf, dropPretypedDraft, editAdjacent, emptyDraftBackspace, emptyDraftEnter, flushEdits,
   insertSpeakerBlock, isCharacterSpeaker, joinDraftWithPrevious, joinWithPrevious, leaveDraft, lineSpeaker, newDraftAt, newDraftWithin, newLineBelow,
   openLineExtras, openSpeakerPicker,
   pasteText, registerFlush, speakerByNumber, speakerQuery, speakersNear, splitLine, startEdit, stopEdit, updateDraft,
@@ -409,10 +409,20 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
       }
       if (plain && event.key === "Escape") {
         // Closes the list; "@name" stays as typed (Enter then writes it as Story syntax).
+        // A bare "@" (no name typed yet) is no line: Escape takes it away.
         handled();
-        useEditor.setState({speakerMenu: null});
+        if (bareTrigger(text)) leaveDraft(true);
+        else useEditor.setState({speakerMenu: null});
         return;
       }
+    }
+
+    // A line opened with its "/" or "@" by the + button, nothing typed after it: one Backspace takes the line.
+    if (mode === "draft" && event.key === "Backspace" && !mod && !event.altKey && collapsed && bareTrigger(text) &&
+      element.selectionStart === 1 && state.draft?.pretyped) {
+      handled();
+      dropPretypedDraft();
+      return;
     }
 
     // "/query": the insert menu takes the list keys.
@@ -730,7 +740,16 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
         data-tour="story-line"
         onChange={(event) => {
           // An input method's "＠" or "／" (or "@", "/") on an empty line opens its list, like the key does.
-          if (openTrigger(typedTrigger(localRef.current, event.target.value, (event.nativeEvent as InputEvent).isComposing === true))) return;
+          const composing = (event.nativeEvent as InputEvent).isComposing === true;
+          if (openTrigger(typedTrigger(localRef.current, event.target.value, composing))) return;
+          // "/" typed again after the "/" the + button typed: one "/" (lib/story/line-triggers.ts).
+          const collapsed = mode === "draft" && !composing && composeFrom.current === null
+            ? collapseTrigger(localRef.current, event.target.value, event.target.selectionStart) : null;
+          if (collapsed) {
+            setText(collapsed.text, [collapsed.caret, collapsed.caret]);
+            setSelection([collapsed.caret, collapsed.caret]);
+            return;
+          }
           lastSelection.current = [event.target.selectionStart, event.target.selectionEnd];
           setText(event.target.value);
           setSelection([event.target.selectionStart, event.target.selectionEnd]);
@@ -750,7 +769,12 @@ export function LineEditor({mode, value, index = -1, sub, caret, nonce, placehol
           const before = composeFrom.current ?? (value === localRef.current ? "" : localRef.current);
           composeFrom.current = null;
           const found = composedTrigger(before, value);
-          if (!found) return;
+          if (!found) {
+            // ／ composed after the "/" the + button typed: one trigger.
+            const collapsed = mode === "draft" ? collapseTrigger(before, value, event.currentTarget.selectionStart) : null;
+            if (collapsed) setText(collapsed.text, [collapsed.caret, collapsed.caret]);
+            return;
+          }
           localRef.current = "";
           setLocal("");
           openTrigger(found.trigger, found.query);
@@ -915,6 +939,7 @@ function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapW
     onDone();
   };
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (!anchor) return;
@@ -966,9 +991,11 @@ function MarkupToolbar({anchor, current, row, onStyle, onToggle, onWrap, onWrapW
 
   return createPortal(
     <div
+      ref={bar}
       data-story-keep=""
       className="glass-strong fixed z-50 flex items-center gap-0.5 rounded-lg p-0.5"
-      style={{left: Math.max(8, rect.left), top}}
+      // At the line's start, and never past the window's right edge (a narrow window, a line far right).
+      style={{left: Math.max(8, Math.min(rect.left, window.innerWidth - (bar.current?.offsetWidth ?? 0) - 8)), top}}
       onMouseDown={(event) => {
         if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
       }}

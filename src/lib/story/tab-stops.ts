@@ -59,3 +59,19 @@ export function neighbourStop(stops: readonly ParamStop[], current: ParamStop, d
 export function firstStop(stops: readonly ParamStop[], skip: readonly string[] = []): ParamStop | null {
   return stops.find((stop) => stop.kind === "more" || !skip.includes(stop.name)) ?? null;
 }
+
+/** The stops kept when only some parameters are asked for (換表情: the character, then the expression); `only` absent keeps all. */
+export function onlyStops(stops: readonly ParamStop[], only?: readonly string[]): ParamStop[] {
+  if (!only) return stops.slice();
+  return stops.filter((stop) => stop.kind === "param" && only.includes(stop.name));
+}
+
+/**
+ * The parameters a command inserted from the menu still lacks: the required
+ * ones not written, and of `only` (the ones its entry asks for) those not
+ * written. Empty when the command can stand as it is.
+ */
+export function missingParams(spec: Pick<CommandSpec, "params">, written: (name: string) => boolean, only?: readonly string[]): string[] {
+  const wanted = spec.params.filter((param) => param.required || only?.includes(param.name)).map((param) => param.name);
+  return wanted.filter((name) => !written(name));
+}

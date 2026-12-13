@@ -42,6 +42,26 @@ export function composedTrigger(before: string, committed: string): {trigger: Li
 }
 
 /**
+ * A line that already starts with "/" or "@" (the "+" button and the insert
+ * shortcuts type it for the author) and now starts with two of them: the
+ * author typed the trigger again (or an input method's ／ or ＠, or pasted
+ * "/地圖"). One is dropped, so "/" then "/地圖" searches "地圖" rather than
+ * "/地圖". `caret` (where it was after the change) moves back with the text.
+ * Null when there is nothing to drop (a line that held two already stays).
+ */
+export function collapseTrigger(previous: string, next: string, caret = next.length): {text: string; caret: number} | null {
+  const trigger = forms[previous[0] ?? ""];
+  if (!trigger || forms[previous[1] ?? ""] === trigger) return null;
+  if (forms[next[0] ?? ""] !== trigger || forms[next[1] ?? ""] !== trigger) return null;
+  return {text: `${next[0]}${next.slice(2)}`, caret: Math.max(1, caret - 1)};
+}
+
+/** A line that holds only "/" or "@" (or ／, ＠): a list opened with nothing typed after it yet. */
+export function bareTrigger(text: string): boolean {
+  return text.length === 1 && forms[text] !== undefined;
+}
+
+/**
  * The input-method-independent keys for the two lists (event.code, so they
  * work while a Chinese or Japanese input method is on and on any layout):
  * Ctrl+Shift+Space the command list (beside Ctrl+Space, which input methods

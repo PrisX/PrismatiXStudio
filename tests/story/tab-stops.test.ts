@@ -8,7 +8,7 @@ import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {commandSpecs, extensionCommandSpec, macroCommandSpec, type CommandSpec, type ParamSpec} from "../../src/lib/story/catalog.ts";
 import {readParam, writeParam} from "../../src/lib/story/edit.ts";
-import {firstStop, moreParams, neighbourStop, paramOrder, paramStops, type ParamStop} from "../../src/lib/story/tab-stops.ts";
+import {firstStop, missingParams, moreParams, neighbourStop, onlyStops, paramOrder, paramStops, type ParamStop} from "../../src/lib/story/tab-stops.ts";
 import type {CommandBlock} from "../../src/lib/story/model.ts";
 import {parseStoryText, withChanges} from "../../src/lib/story/parse.ts";
 
@@ -239,4 +239,29 @@ test("[move]'s position is only ever written as a word", () => {
   assert.equal(withChanges(bare, {args: writeParam(bare, "position", "far-left")}).lines[0], "[move kei far-left duration=1s]");
   const moved = command("[move kei left wait=true]");
   assert.equal(withChanges(moved, {args: writeParam(moved, "position", "center")}).lines[0], "[move kei center wait=true]");
+});
+
+// 換表情 is a [show] that asks for the character and the expression only, and
+// Escape on a command inserted from the menu takes it out while it still lacks
+// what it needs (controller.ts abandonUnfinished).
+test("a command asked for some parameters only walks those", () => {
+  const show = spec("show");
+  const stops = paramStops(show, none);
+  assert.deepEqual(names(onlyStops(stops, ["character", "expression"])), ["character", "expression"]);
+  assert.deepEqual(names(onlyStops(stops)), names(stops));
+  assert.deepEqual(walk(onlyStops(stops, ["character", "expression"])), ["character", "expression"]);
+});
+
+test("what a command inserted from the menu still lacks", () => {
+  const show = spec("show");
+  const has = (...written: string[]) => (name: string) => written.includes(name);
+  assert.deepEqual(missingParams(show, has()), ["character"]);
+  assert.deepEqual(missingParams(show, has("character")), []);
+  // 換表情 needs the expression too.
+  assert.deepEqual(missingParams(show, has("character"), ["character", "expression"]), ["expression"]);
+  assert.deepEqual(missingParams(show, has("character", "expression"), ["character", "expression"]), []);
+  // [bg] with only its transition written still has no picture.
+  assert.deepEqual(missingParams(spec("bg"), has("transition")), ["asset"]);
+  // Nothing required: nothing missing.
+  assert.deepEqual(missingParams(spec("camera"), has()), []);
 });

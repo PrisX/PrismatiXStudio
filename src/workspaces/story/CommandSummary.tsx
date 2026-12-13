@@ -183,7 +183,7 @@ function AudioLine({block, category}: {block: CommandBlock; category: "bgm" | "s
   );
 }
 
-export function CommandSummary({block}: {block: CommandBlock}) {
+export function CommandSummary({block, expressionChange = false}: {block: CommandBlock; /** A [show] that only changes the face of someone on stage (換表情): it keeps its place. */ expressionChange?: boolean}) {
   const t = useT(story);
   const read = (name: string) => readParam(block, name);
   const spec = commandSpec(block.name);
@@ -224,7 +224,7 @@ export function CommandSummary({block}: {block: CommandBlock}) {
         <>
           <CharacterRef alias={read("character")} expression={read("expression")} position={read("position")} />
           {/* No position: the character shares the stage with the others (自動排列). */}
-          {!read("position") && !block.args.some((arg) => fieldReference(arg.raw)) && <Chip className="text-faint-foreground"><Columns3 className="size-3" strokeWidth={1.75} />{t("stage.auto")}</Chip>}
+          {!read("position") && !expressionChange && !block.args.some((arg) => fieldReference(arg.raw)) && <Chip className="text-faint-foreground"><Columns3 className="size-3" strokeWidth={1.75} />{t("stage.auto")}</Chip>}
           <TransitionChip style={read("transition")} block={block} />
         </>
       );

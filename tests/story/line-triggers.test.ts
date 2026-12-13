@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {composedTrigger, keyTrigger, shortcutTrigger, triggerShortcuts, typedTrigger, type LineTrigger} from "../../src/lib/story/line-triggers.ts";
+import {bareTrigger, collapseTrigger, composedTrigger, keyTrigger, shortcutTrigger, triggerShortcuts, typedTrigger, type LineTrigger} from "../../src/lib/story/line-triggers.ts";
 
 type Event =
   | {type: "keydown"; key: string; code?: string; mod?: boolean; shiftKey?: boolean}
@@ -145,4 +145,36 @@ test("the speaker list keeps searching after @ and a space (@ 湊), and closes o
   assert.equal(speakerQuery("@湊 "), null, "after the name: the line's text");
   assert.equal(speakerQuery("@ 湊 こんにちは"), null);
   assert.equal(speakerQuery("湊"), null);
+});
+
+// The + button (and Ctrl+Space, the menus' Insert) opens a line with its "/"
+// already typed; an author who then types "/地圖" must get one "/", not
+// "//地圖" that matches no command (LineEditor's onChange and compositionend).
+test("a trigger typed again after the pre-typed one is not doubled", () => {
+  assert.deepEqual(collapseTrigger("/", "//"), {text: "/", caret: 1});
+  assert.deepEqual(collapseTrigger("/", "/／"), {text: "/", caret: 1});
+  assert.deepEqual(collapseTrigger("/", "//地圖"), {text: "/地圖", caret: 3});
+  // A Bopomofo composition commits ／ and the search at once.
+  assert.deepEqual(collapseTrigger("/", "/／地圖"), {text: "/地圖", caret: 3});
+  // The caret at the start: "/" typed before the pre-typed one.
+  assert.deepEqual(collapseTrigger("/", "//", 1), {text: "/", caret: 1});
+  assert.deepEqual(collapseTrigger("@", "@@"), {text: "@", caret: 1});
+  assert.deepEqual(collapseTrigger("@", "@＠小"), {text: "@小", caret: 2});
+});
+
+test("anything else is left as typed", () => {
+  // Not a trigger line, or the search already going on.
+  assert.equal(collapseTrigger("", "//"), null);
+  assert.equal(collapseTrigger("/bg", "/bg/"), null);
+  assert.equal(collapseTrigger("/", "/b"), null);
+  // A line that held two already (pasted on purpose) is not touched again.
+  assert.equal(collapseTrigger("//", "///"), null);
+  // "/" and "@" are different lists.
+  assert.equal(collapseTrigger("/", "/@"), null);
+  assert.equal(collapseTrigger("text", "text/"), null);
+});
+
+test("a bare trigger is a line holding only the list's key", () => {
+  for (const text of ["/", "／", "@", "＠"]) assert.equal(bareTrigger(text), true);
+  for (const text of ["", "/b", "@小", "a", "//"]) assert.equal(bareTrigger(text), false);
 });
