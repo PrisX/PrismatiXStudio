@@ -238,3 +238,23 @@ export function nodeMark(path: string, id: string, state: ChangesState = useAiCh
   for (const change of pendingChanges(state)) if (change.nodes?.path === path && change.nodes.ids.includes(id)) return change.id;
   return null;
 }
+
+const nodeMarksCache = new Map<string, {version: number; marks: Map<string, string>}>();
+
+/**
+ * The nodes of the screen layout at `path` (its .studio.json) that a pending
+ * change touched, each with its change (the newest when several did). A
+ * removed node is in no layout, so it has no mark: its change is reverted
+ * from the strip or the AI assistant panel.
+ */
+export function screenMarks(path: string, state: ChangesState = useAiChanges.getState()): Map<string, string> {
+  const cached = nodeMarksCache.get(path);
+  if (cached && cached.version === state.version) return cached.marks;
+  const marks = new Map<string, string>();
+  for (const change of pendingChanges(state)) {
+    if (change.nodes?.path !== path) continue;
+    for (const id of change.nodes.ids) marks.set(id, change.id);
+  }
+  nodeMarksCache.set(path, {version: state.version, marks});
+  return marks;
+}

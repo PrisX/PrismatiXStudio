@@ -240,7 +240,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "edit_screen",
     title: "Edit a screen",
-    description: "Changes a screen's layout with the Screens editor's operations: \"set\" {node, props} sets properties (null removes one), \"add\" {type, parent?: node id (default the screen), index?, props?} adds a node and returns its id, \"remove\" {nodes: [ids]} removes nodes (locked ones stay), \"move\" {node, parent?, index?} moves a node in the tree. One undo step in Screens; the nodes are marked as changed by AI. Refused when `revision` is stale (`conflict`) or a node id is unknown (`unknown-node`).",
+    description: "Changes a screen's layout with the Screens editor's operations: \"set\" {node, props} sets properties (null removes one), \"add\" {type, parent?: node id (default the screen), index?, props?} adds a node and returns its id (without `index`, a layer goes on top of the layers of its kind, under any dialog),\"remove\" {nodes: [ids]} removes nodes (locked ones stay), \"move\" {node, parent?, index?} moves a node in the tree. One undo step in Screens; the nodes are marked as changed by AI. Refused when `revision` is stale (`conflict`) or a node id is unknown (`unknown-node`).",
     inputSchema: {
       type: "object",
       properties: {
@@ -381,8 +381,15 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "localization_status",
     title: "Translation status",
-    description: "For each game language: which scenes have a translated Story file and which do not, and how many interface text entries are missing compared with the default language (Content/Localization/<language>.json). Reads files only.",
+    description: "For each game language, as the engine counts it by line ID (prismatix l10n status): how many Story lines, choice options and UI strings are translated, outdated (the source changed since) or missing, per file. Needs the author to allow the project's code to run.",
     inputSchema: noArgs,
+    annotations: {readOnlyHint: true, idempotentHint: true, openWorldHint: false},
+  },
+  {
+    name: "voice_status",
+    title: "Voice recording status",
+    description: "For a voice set (the source language's, or `language`'s own, which falls back to the source set line by line), as the engine checks it (prismatix voice check): speaking lines and how many are recorded, what is missing per character, files that belong to no line, lines with two files, and recordings that are silent, clip, start or end with long silence or have another sample rate. Recordings are named by line ID. Needs the author to allow the project's code to run.",
+    inputSchema: {type: "object", properties: {language: {type: "string", maxLength: 20, description: "A game language's own voice set; omit for the source language's."}}, additionalProperties: false},
     annotations: {readOnlyHint: true, idempotentHint: true, openWorldHint: false},
   },
   {

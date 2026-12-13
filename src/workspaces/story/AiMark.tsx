@@ -1,5 +1,6 @@
 import {Bot, Check, Undo2} from "lucide-react";
 import {toast} from "sonner";
+import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {assistant as messages} from "@/lib/i18n/messages/assistant";
 import {keepChanges, revertChange, storyMarks, useAiChanges} from "@/lib/mcp/changes";
@@ -22,30 +23,33 @@ function useAiChangeOn(path: string, line: number, count: number): string | null
 }
 
 /**
- * "Changed by AI" on a Story row (lib/mcp/changes.ts): a small chip at the
- * row's right; its popover says what the assistant did, with Keep and Revert.
+ * The "changed by AI" chip (lib/mcp/changes.ts) of change `id`: its popover
+ * says what the assistant did, with Keep and Revert. Story rows and the
+ * Screens layer list and canvas place it.
  */
-export function AiMark({path, line, count}: {path: string; line: number; count: number}) {
+export function AiChangeChip({id, className, side = "left", testId = "ai-mark"}: {id: string; className?: string; side?: "left" | "right" | "top" | "bottom"; testId?: string}) {
   const t = useT(messages);
-  const id = useAiChangeOn(path, line, count);
-  const change = useAiChanges((state) => (id ? state.changes[id] : undefined));
-  if (!id || !change) return null;
+  const change = useAiChanges((state) => state.changes[id]);
+  if (!change || change.status !== "pending") return null;
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
           data-no-select
-          data-testid="ai-mark"
+          data-testid={testId}
           aria-label={t("mark")}
           title={t("mark.tip", {client: change.client, summary: change.summary})}
-          className="absolute top-0.5 right-1 inline-flex h-5 items-center gap-1 rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs text-muted-foreground hover:border-edge-hover hover:text-foreground"
+          // Neither the row nor the canvas takes the click: it only opens the popover.
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-edge-strong bg-surface-3 px-1.5 text-xs text-muted-foreground hover:border-edge-hover hover:text-foreground", className)}
         >
           <Bot className="size-3" strokeWidth={1.75} />
           AI
         </button>
       </PopoverTrigger>
-      <PopoverContent side="left" align="start" className="w-72 space-y-2 p-3">
+      <PopoverContent side={side} align="start" className="w-72 space-y-2 p-3" onClick={(event) => event.stopPropagation()}>
         <p className="text-sm font-semibold text-foreground">{t("mark")}</p>
         <p className="text-sm text-muted-foreground">{t("mark.tip", {client: change.client, summary: change.summary})}</p>
         <div className="flex justify-end gap-1">
@@ -59,4 +63,14 @@ export function AiMark({path, line, count}: {path: string; line: number; count: 
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * "Changed by AI" on a Story row (lib/mcp/changes.ts): a small chip at the
+ * row's right; its popover says what the assistant did, with Keep and Revert.
+ */
+export function AiMark({path, line, count}: {path: string; line: number; count: number}) {
+  const id = useAiChangeOn(path, line, count);
+  if (!id) return null;
+  return <AiChangeChip id={id} className="absolute top-0.5 right-1" />;
 }

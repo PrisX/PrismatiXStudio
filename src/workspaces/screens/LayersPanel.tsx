@@ -20,6 +20,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {nodeIcons} from "./icons";
 import {hudStateLabel} from "./HudStateBar";
 import {RoleBadge} from "./layer-ui";
+import {LayerAiMark, useScreenAiMarks} from "./ScreenAiMark";
 
 // Reordering by dragging rows. Pointer events, not HTML drag and drop: the
 // desktop window takes OS file drops, which on Windows turns HTML drag and
@@ -122,6 +123,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
   const layers = useMemo(() => (hud ? topLayers(doc) : []), [hud, doc]);
   const topIds = useMemo(() => new Set(layers.map((node) => node.id)), [layers]);
   const outOfBand = useMemo(() => new Set(hud ? bandIssues(doc).map((issue) => issue.nodeId) : []), [hud, doc]);
+  const aiMarks = useScreenAiMarks();
   const sectioned = hud && view === "sections" && !focusNode;
   const rows = useMemo(() => {
     const list: Row[] = [];
@@ -584,6 +586,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
                   {node.editor?.locked ? <Lock className="size-3" strokeWidth={1.75} /> : <LockOpen className="size-3" strokeWidth={1.75} />}
                 </button>
               </div>
+              <LayerAiMark id={node.id} marks={aiMarks} />
               {role && <RoleBadge role={role.role} explicit={role.explicit} className="ml-1" />}
             </div>
           );

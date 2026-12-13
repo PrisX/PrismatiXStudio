@@ -347,6 +347,9 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
     }
   };
 
+  // Every hook comes before the early return below: `error` arrives after the first render.
+  const malformed = useMemo(() => blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length, [blocks]);
+
   if (error) {
     return (
       <EmptyState icon={AlertTriangle} title={t("error.load")} description={t("error.loadHint", {message: error})}>
@@ -357,7 +360,6 @@ export function BlockEditor({path, text, scene, loading, error, reserveRight = 0
     );
   }
 
-  const malformed = useMemo(() => blocks.filter((block) => block.kind === "narration" && block.lines[0]!.trim().startsWith("@")).length, [blocks]);
   const emptyScene = !loading && blocks.every((block) => block.kind === "blank" || isPassiveRow(block, blocks)) && !draft;
 
   return (

@@ -17,7 +17,7 @@ import {mcpTools} from "../../bridge/mcp-tools.ts";
 import {canUndo, undo, writeWithHistory} from "../../src/lib/project/history.ts";
 import {agentsGuide, writeAgentsGuide} from "../../src/lib/mcp/agents-guide.ts";
 import {askAuthor, askSurfaceMounted, useAssistantAsk} from "../../src/lib/mcp/ask.ts";
-import {batchFor, clearChanges, keepChanges, pendingChanges, revertBatch, revertChange, storyMarks, useAiChanges} from "../../src/lib/mcp/changes.ts";
+import {batchFor, clearChanges, keepChanges, nodeMark, pendingChanges, revertBatch, revertChange, screenMarks, storyMarks, useAiChanges} from "../../src/lib/mcp/changes.ts";
 import {McpToolError} from "../../src/lib/mcp/errors.ts";
 import {runCall} from "../../src/lib/mcp/host.ts";
 import {projectPath} from "../../src/lib/mcp/paths.ts";
@@ -50,8 +50,8 @@ afterEach(() => {
   editorProbes.selection = null;
 });
 
-async function open(text = scene, files: Record<string, string> = {}) {
-  h.project({"Story/main.pxstory": text, ...files});
+async function open(text = scene, files: Record<string, string> = {}, manifest?: Record<string, unknown>) {
+  h.project({"Story/main.pxstory": text, ...files}, manifest);
   h.bridge.handle("fs.within", (params) => ({inside: String(params.path).startsWith(h.root) && !String(params.path).includes("/linked/")}));
   h.bridge.handle("story.check", () => ({status: "project", diagnostics: [], variables: [], ms: 1}));
   await h.open();
@@ -331,6 +331,61 @@ describe("other edits", () => {
     await open();
     await refused("update_project_settings", {changes: [{key: "extensions", value: []}]}, "not-allowed");
     await refused("update_project_settings", {changes: [{key: "settings.../x", value: 1}]}, "not-allowed");
+  });
+});
+
+describe("screens and characters", () => {
+  const layout = {
+    format: "PrismatiXStudioLayout", schemaRevision: 1, scene: {kind: "scene", name: "Title", width: 1920, height: 1080},
+    nodes: [{id: "root", type: "Group", props: {name: "Root", fill: true}, children: [
+      {id: "title", type: "Text", props: {name: "GameTitle", text: "Old", position: [100, 100], size: [800, 120]}, children: []},
+      {id: "dialog", type: "Modal", props: {name: "ConfirmDialog", fill: true, visibleWhen: "dialog.visible"}, children: []},
+    ]}],
+  };
+  const studio = "Content/UI/Title.studio.json";
+
+  async function openScreen() {
+    await open("*s\n", {[studio]: `${JSON.stringify(layout, null, 2)}\n`, "Content/UI/Title.tsx": "// generated\n"}, {name: "Test Game", defaultLocale: "en", uiEntryPoints: {title: "Content/UI/Title.tsx"}});
+  }
+
+  test("edit_screen: a new layer goes under the dialog; its nodes are marked until reverted, and the revert restores the layout", async () => {
+    await openScreen();
+    const read = await ok("read_screen", {screen: "title"});
+    const edited = await ok("edit_screen", {screen: "title", revision: read.revision, operations: [
+      {op: "set", node: "title", props: {text: "New"}},
+      {op: "add", type: "Text", props: {name: "Subtitle", text: "Hello"}},
+    ]});
+    const [added] = edited.added as string[];
+    const after = JSON.parse(useProject.getState().documents[h.abs(studio)]!.text) as typeof layout;
+    assert.deepEqual(after.nodes[0]!.children.map((node) => node.props.name), ["GameTitle", "Subtitle", "ConfirmDialog"], "inside the root, under the dialog");
+    const marks = screenMarks(h.abs(studio));
+    assert.deepEqual([...marks.keys()].sort(), [added, "title"].sort());
+    assert.equal(nodeMark(h.abs(studio), "dialog"), null, "an untouched node is not marked");
+    assert.notEqual(useProject.getState().documents[h.abs("Content/UI/Title.tsx")]!.text, "// generated\n", "the TSX follows the layout");
+
+    assert.deepEqual(await revertChange(marks.get("title")!), {ok: true});
+    assert.equal(useProject.getState().documents[h.abs(studio)]!.text, `${JSON.stringify(layout, null, 2)}\n`);
+    assert.equal(useProject.getState().documents[h.abs("Content/UI/Title.tsx")]!.text, "// generated\n");
+    assert.equal(screenMarks(h.abs(studio)).size, 0, "no mark is left");
+  });
+
+  test("edit_character: a new character's revert takes back its file and its entry in the project file", async () => {
+    // Written by the page itself (a project whose code does not run uses no CLI), with its entry in the project file.
+    h.bridge.handle("project.trustState", (params) => ({state: "untrusted", ownCli: false, engine: "bundled", identity: {realRoot: String(params.root), id: "1", created: 1}}));
+    await open("*s\n", {"Assets/c/smile.png": "png"});
+    const manifestBefore = h.bridge.text(`${h.root}/prismatix.json`)!;
+    let reply: Awaited<ReturnType<typeof runCall>> | null = null;
+    void runCall({id: "c1", pageId: "p", tool: "edit_character", args: {alias: "mika", create: true, displayName: "Mika", addExpressions: [{name: "smile", image: "Assets/c/smile.png"}]}, client})
+      .then((answer) => (reply = answer));
+    for (let step = 0; step < 50 && !reply; step += 1) await h.clock.advance(200);
+    assert.ok((reply as {ok: boolean} | null)?.ok, JSON.stringify(reply));
+    const [change] = pendingChanges();
+    assert.deepEqual(change!.files.map((file) => file.path).sort(), [h.abs("Characters/mika.pxcharacter"), `${h.root}/prismatix.json`].sort());
+    assert.ok(useProject.getState().characters.some((item) => item.alias === "mika"));
+    assert.deepEqual(await revertChange(change!.id), {ok: true});
+    await h.clock.advance(2000);
+    assert.equal(h.bridge.text(`${h.root}/prismatix.json`), manifestBefore);
+    assert.ok(!useProject.getState().characters.some((item) => item.alias === "mika"));
   });
 });
 

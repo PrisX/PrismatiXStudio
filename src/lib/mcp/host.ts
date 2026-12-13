@@ -2,7 +2,7 @@ import {create} from "zustand";
 import {call, on, onBridgeConnection} from "@/lib/host/bridge";
 import {getPref, setPrefEntry} from "@/lib/prefs";
 import {useProject} from "@/lib/project/store";
-import {batchFor, clearChanges, revertAll} from "./changes";
+import {batchFor, clearChanges, revertAll, useAiChanges} from "./changes";
 import {useNav} from "@/lib/nav";
 import {McpToolError} from "./errors";
 import {toolHandlers} from "./tools";
@@ -168,7 +168,14 @@ export function startAssistantHost() {
   started = true;
   on<IncomingCall>("mcp.call", receive);
   // A development page lets the end-to-end run (scripts/mcp-e2e.mjs) reach these stores as the page holds them.
-  if (import.meta.env?.DEV && typeof window !== "undefined") (window as unknown as Record<string, unknown>).__pxAssistantDev = {useNav, useProject, revertAll};
+  if (import.meta.env?.DEV && typeof window !== "undefined") {
+    (window as unknown as Record<string, unknown>).__pxAssistantDev = {
+      useNav, useProject, revertAll, useAiChanges,
+      // Loaded when asked: the Screens editor and Play are page code of their own.
+      screenEditor: () => import("@/lib/screens/editor").then((module) => module.useScreenEditor.getState()),
+      play: () => import("@/lib/play").then((module) => module.usePlay),
+    };
+  }
   on<AssistantStatus>("mcp.status", (status) => {
     // Another page took over, or the bridge restarted: this page's own answer stands.
     useAssistant.setState({status});

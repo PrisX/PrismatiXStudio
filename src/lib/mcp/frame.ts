@@ -35,6 +35,38 @@ function waitReady(engine: EngineView, timeoutMs: number): Promise<void> {
   });
 }
 
+const sameBytes = (a: ArrayBuffer | undefined, b: ArrayBuffer | undefined) => {
+  if (!a || !b || a.byteLength !== b.byteLength) return false;
+  const left = new Uint8Array(a);
+  const right = new Uint8Array(b);
+  for (let index = 0; index < left.length; index += 1) if (left[index] !== right[index]) return false;
+  return true;
+};
+
+/**
+ * A screen as the player sees it once it has come in: the engine plays its
+ * show animations (fades, slides) in real time, so a frame taken at once is
+ * their first frame. Runs the screen until two frames in a row are the same
+ * (or `limitMs` passes, for a screen that never stops moving).
+ */
+async function settledCapture(engine: EngineView, limitMs = 6000) {
+  engine.animate(true);
+  try {
+    const until = Date.now() + limitMs;
+    let last = await engine.capture();
+    while (Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const next = await engine.capture();
+      if (!next?.ok) return next;
+      if (sameBytes(last?.image?.png, next.image?.png)) return next;
+      last = next;
+    }
+    return last;
+  } finally {
+    engine.animate(false);
+  }
+}
+
 function base64(bytes: ArrayBuffer): string {
   const view = new Uint8Array(bytes);
   let binary = "";
@@ -56,7 +88,10 @@ export async function renderFrame(args: {scene?: unknown; line?: unknown; screen
     const key = args.screen.trim();
     const entry = listScreens(root!, store.manifest, store.files).find((item) => item.key === key || item.route === key);
     if (!entry || !entry.exists) toolError("unknown-screen", `No screen ${key}; read_screen lists them.`);
-    await useCompiledScreens.getState().compile(root!, entry!.path, store.revision);
+    // The screen compiles from its file: an edit just made (edit_screen) is saved first and compiled
+    // anew (the project's revision moves only when the watcher reports the save, after this).
+    await store.saveAll();
+    await useCompiledScreens.getState().compile(root!, entry!.path, useProject.getState().revision, true);
     const compiled = useCompiledScreens.getState().entries[entry!.path];
     const screenDocument = compiled?.result?.document;
     if (!screenDocument) toolError("preview-unavailable", `The screen ${key} does not compile; check_project lists why.`);
@@ -103,7 +138,7 @@ export async function renderFrame(args: {scene?: unknown; line?: unknown; screen
       const unreachable = /choice path|unreachable|not reach/iu.test(reason);
       toolError("preview-unavailable", unreachable ? `No route from the start of the game reaches that line (${reason}). Make the scene reachable (a jump to it), or pick a reachable line; walk_story lists what is reached.` : reason);
     }
-    const reply = await view!.view.capture();
+    const reply = target.screen ? await settledCapture(view!.view) : await view!.view.capture();
     if (!reply?.ok || !reply.image) toolError("preview-unavailable", reply?.error ?? "The engine drew nothing.");
     const focus = view!.view.focus;
     const at = target.story && focus ? {state: focus.vmState ?? null, ...(shown?.startedOver ? {note: "That line comes before the story's first stop: this is the story's start."} : {})} : {};

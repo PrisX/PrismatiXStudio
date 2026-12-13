@@ -69,7 +69,7 @@ interface PendingCall {
 
 const serverName = "prismatix-studio";
 /** How long a call may run in the page; asking the author and the first frame take longest. */
-const callTimeoutMs: Record<string, number> = {delete_file: 150_000, remove_pack: 150_000, render_frame: 180_000, check_project: 360_000, walk_story: 180_000};
+const callTimeoutMs: Record<string, number> = {delete_file: 150_000, remove_pack: 150_000, render_frame: 180_000, start_play: 180_000, check_project: 360_000, walk_story: 180_000};
 const defaultTimeoutMs = 120_000;
 /** Tests shorten every wait (PRISMATIX_MCP_CALL_TIMEOUT_MS). */
 const timeoutOverrideMs = Number(process.env.PRISMATIX_MCP_CALL_TIMEOUT_MS) || 0;

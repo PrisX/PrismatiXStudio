@@ -17,6 +17,7 @@ import {SceneLayer, type RenderContext} from "./render";
 import {rulerSize, useCanvasView} from "./view";
 import {useMotionPreview} from "./motion-preview";
 import {ClickLegend, ClickMapLayer, ClickReadout} from "./ClickMap";
+import {CanvasAiMarks} from "./ScreenAiMark";
 
 export type InsertPayload =
   | {kind: "node"; type: keyof typeof nodeSpecs}
@@ -677,6 +678,9 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
               return <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="rgb(82 168 255 / 0.1)" stroke="var(--blue)" strokeWidth={1} />;
             })()}
           </svg>
+
+          {/* What an AI assistant changed, waiting for Keep or Revert (not while a gesture is under way). */}
+          {!gesture.current && !clicks && <CanvasAiMarks scene={scene} screenRect={screenRect} />}
 
           {/* Selection handles and size. */}
           {bounds && selectedBoxes.length > 0 && !editing && (() => {

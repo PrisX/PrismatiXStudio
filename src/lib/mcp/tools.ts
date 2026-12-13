@@ -22,13 +22,13 @@ import {setDefault} from "@/lib/cast/character";
 import {loadInstalled, packages} from "@/lib/extensions/packages";
 import {readPhone, phoneFile} from "@/lib/packs/phone";
 import {readTips, tipsFile} from "@/lib/packs/tips";
-import {localeFilesIn, localePath} from "@/lib/project-settings/locales";
 import {setIn} from "@/lib/project-settings/manifest";
 import {listScreens} from "@/lib/screens/files";
 import {isStudioDocument, nodeName, nodeTypes, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {addNodes, remove as removeNodes, reparent, setProps} from "@/lib/screens/ops";
 import {resolveScene as resolveLayout} from "@/lib/screens/resolve";
 import {createNode} from "@/lib/screens/library";
+import {bandInsertIndex, derivedRole, layerRoot, roleBand} from "@/lib/screens/layer-roles";
 import {serializeStudio, tsxFor, writeStudioScreen} from "@/lib/screens/project";
 import {storyFacts} from "@/lib/story/analyze";
 import {allCommandSpecs, commandSpec, stagePositions, type CommandSpec, type ParamSpec} from "@/lib/story/catalog";
@@ -37,6 +37,8 @@ import type {CharacterDocument} from "@/lib/project/types";
 import {askAuthor} from "./ask";
 import {recordChange, pendingChanges, type AiBatch} from "./changes";
 import {toolError} from "./errors";
+import {l10nStatus} from "@/lib/l10n/engine";
+import {voiceCheck} from "@/lib/voice/engine";
 import {renderFrame} from "./frame";
 import {confinedPath} from "./paths";
 import {problemsOf, localeOf} from "./problems";
@@ -287,14 +289,16 @@ async function editCharacter(args: Args, context: ToolContext): Promise<ToolResu
   if (!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/u.test(alias)) toolError("bad-request", "`alias` must hold letters, digits, _ or - only.");
   let character = state.characters.find((item) => item.alias === alias || item.doc?.aliases.includes(alias));
   const files: {path: string; before: string | null; after: string}[] = [];
-  const manifestBefore = state.manifestPath ? state.documents[state.manifestPath]?.text ?? null : null;
+  // The project file lists the characters (a new one, a new display name): a revert puts it back too.
+  // Read from disk: `prismatix add character` writes it outside the page.
+  await state.saveAll();
+  const manifestBefore = state.manifestPath ? await fs.read(state.manifestPath).catch(() => null) : null;
   if (args.create === true) {
     if (character) toolError("exists", `A character ${alias} exists already.`);
     const displayName = typeof args.displayName === "string" && args.displayName.trim() ? args.displayName.trim() : alias;
     const path = await createCharacter({alias, displayName});
     character = useProject.getState().characters.find((item) => item.path === path);
     files.push({path, before: null, after: await useProject.getState().loadText(path)});
-    if (state.manifestPath && manifestBefore !== null) files.push({path: state.manifestPath, before: manifestBefore, after: await useProject.getState().loadText(state.manifestPath)});
   }
   if (!character) toolError("unknown-character", `No character ${alias}. get_project_structure lists the characters.`);
   const path = character!.path;
@@ -330,6 +334,11 @@ async function editCharacter(args: Args, context: ToolContext): Promise<ToolResu
   const after = await useProject.getState().loadText(path);
   if (args.create !== true && after !== before) files.push({path, before, after});
   else if (args.create === true && files[0]) files[0].after = after;
+  if (state.manifestPath && manifestBefore !== null) {
+    await useProject.getState().saveAll();
+    const manifestAfter = await fs.read(state.manifestPath).catch(() => manifestBefore);
+    if (manifestAfter !== manifestBefore) files.push({path: state.manifestPath, before: manifestBefore, after: manifestAfter});
+  }
   if (files.length > 0) recordChange({batch: context.batch.id, tool: context.tool, client: context.client.name, kind: "file", scope: "cast", summary: t(messages, "change.character", {alias}), files});
   return {structured: {alias, file: useProject.getState().rel(path), expressions: (updated as CharacterDocument | null)?.expressions.map((expression) => expression.name) ?? []}};
 }
@@ -403,10 +412,14 @@ async function editScreen(args: Args, context: ToolContext): Promise<ToolResult>
       }
       case "add": {
         if (typeof operation.type !== "string" || !(nodeTypes as readonly string[]).includes(operation.type)) toolError("bad-request", `Operation ${op + 1}: \`type\` must be one of ${nodeTypes.join(", ")}.`);
-        const parent = operation.parent === undefined ? null : known(operation.parent, op);
+        // "The screen" is its layer root when it has one (a node beside the root would leave the layers).
+        const root = layerRoot(next)?.id ?? null;
+        const parent = operation.parent === undefined ? root : known(operation.parent, op);
         const node = createNode(operation.type as StudioNode["type"], "en");
         if (operation.props && typeof operation.props === "object") node.props = {...node.props, ...(operation.props as Record<string, unknown>)} as typeof node.props;
-        const result = addNodes(next, layout, parent, [node], undefined, Number.isInteger(operation.index) ? operation.index as number : undefined);
+        // As the Screens editor adds a layer: at the top of its band, under any dialog, not over every layer.
+        const index = Number.isInteger(operation.index) ? operation.index as number : parent === root ? bandInsertIndex(next, roleBand(derivedRole(node, next), node, next)) : undefined;
+        const result = addNodes(next, layout, parent, [node], undefined, index);
         next = result.document;
         for (const id of result.ids) {
           touched.add(id);
@@ -562,8 +575,19 @@ async function startPlay(args: Args): Promise<ToolResult> {
   // Loaded when first needed: Play is page code that follows the project as it changes.
   const {usePlay} = await import("@/lib/play");
   await usePlay.getState().start({at, mode: "game"});
-  const status = usePlay.getState().status;
-  return {structured: {started: status === "running" || status === "starting", at, status}};
+  // The run builds the game before its Player opens, and may fail on the way: wait for one or the other.
+  const until = Date.now() + 120_000;
+  while (Date.now() < until) {
+    const state = usePlay.getState();
+    if (state.player || state.status === "exited" || state.status === "idle") break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  const state = usePlay.getState();
+  if (state.status === "exited" || state.status === "idle") {
+    const failure = [...state.log].reverse().find((line) => line.level === "error");
+    toolError("failed", `The game did not start${failure ? `: ${[failure.code, failure.message, failure.detail].filter(Boolean).join(" ")}` : "."} The author sees the log in Play.`);
+  }
+  return {structured: {started: state.player, at, status: state.status, ...(state.player ? {} : {note: "Still building after two minutes; the author sees it in Play."})}};
 }
 
 async function storyboardSource(): Promise<StoryboardSource> {
@@ -649,29 +673,54 @@ async function walkStory(args: Args): Promise<ToolResult> {
   return {structured: {start, routes, complete: !cut, endings: [...endings.values()], deadEnds: uniqueDeadEnds.slice(0, 100), unreachableScenes, unreachableLabels}};
 }
 
+// Translation and voice by line ID (engine `prismatix l10n status`, `prismatix voice check`): what the Languages and
+// Voice workspaces show, as the engine counts it.
+
 async function localizationStatus(): Promise<ToolResult> {
   const state = project();
-  const defaultLocale = state.manifest?.defaultLocale ?? state.locales[0] ?? null;
-  const locales = [...new Set([...(defaultLocale ? [defaultLocale] : []), ...state.locales, ...localeFilesIn(state.root!, state.files)])];
-  const tables = new Map<string, Record<string, string> | null>();
-  for (const locale of locales) {
-    const document = await loadJson<{strings?: Record<string, string>}>(localePath(state.root!, locale)).catch(() => null);
-    tables.set(locale, document?.strings ?? null);
-  }
-  const reference = defaultLocale ? tables.get(defaultLocale) ?? {} : {};
+  if (!codeRuns()) toolError("untrusted", "The author has not allowed this project's code to run, so its lines cannot be counted.");
+  await state.saveAll();
+  const result = await l10nStatus(state.root!);
+  if (result.status === "unsupported") toolError("unsupported", "This project's engine has no translation commands (prismatix l10n); it needs a newer engine.");
+  if (result.status === "paused") toolError("untrusted", "The author has not allowed this project's code to run.");
+  if (result.status === "failed") toolError("failed", result.problems.map((record) => record.message).filter(Boolean).join("; ") || result.message);
+  const status = result.value;
   return {structured: {
-    defaultLocale,
-    languages: locales.map((locale) => {
-      const strings = tables.get(locale);
-      const missingKeys = strings ? Object.keys(reference).filter((key) => !(key in strings) || !String(strings[key]).trim()) : Object.keys(reference);
+    sourceLanguage: status.sourceLocale,
+    units: status.units,
+    linesWithoutWrittenIds: status.provisionalIds,
+    languages: status.locales.map((entry) => ({
+      language: entry.locale, total: entry.total, translated: entry.translated, outdated: entry.stale, missing: entry.missing,
+      translationsOfDeletedLines: entry.orphaned,
+      files: entry.files.map((file) => ({file: file.file, total: file.total, translated: file.translated, outdated: file.stale, missing: file.missing})),
+    })),
+    note: "Every Story line, choice option and UI string is a unit keyed by its line ID. 'outdated': the source changed after it was translated (the game still shows the old translation); 'missing': the game shows the source language. Translations are edited in the Studio's Languages workspace or exported for translators there.",
+  }};
+}
+
+async function voiceStatus(args: Args): Promise<ToolResult> {
+  const state = project();
+  if (!codeRuns()) toolError("untrusted", "The author has not allowed this project's code to run, so its lines cannot be listed.");
+  const language = typeof args.language === "string" && args.language.trim() !== "" ? args.language.trim() : undefined;
+  await state.saveAll();
+  const result = await voiceCheck(state.root!, language);
+  if (result.status === "unsupported") toolError("unsupported", "This project's engine has no voice commands (prismatix voice); it needs a newer engine.");
+  if (result.status === "paused") toolError("untrusted", "The author has not allowed this project's code to run.");
+  if (result.status === "failed") toolError("failed", result.problems.map((record) => record.message).filter(Boolean).join("; ") || result.message);
+  const names = new Map(state.characters.map((character) => [character.doc?.id ?? character.alias, character.displayName] as const));
+  return {structured: {
+    sourceLanguage: result.value.sourceLocale,
+    sets: result.value.sets.map((set) => {
+      const missingBy = new Map<string, number>();
+      for (const line of set.missing) missingBy.set(line.character, (missingBy.get(line.character) ?? 0) + 1);
       return {
-        language: locale,
-        scenesTranslated: state.scenes.filter((scene) => scene.sources?.[locale]).map((scene) => scene.id),
-        scenesMissing: state.scenes.filter((scene) => !scene.sources?.[locale]).map((scene) => scene.id),
-        interfaceTexts: {file: strings ? `Content/Localization/${locale}.json` : null, total: Object.keys(reference).length, missing: missingKeys.length, missingKeys: missingKeys.slice(0, 50)},
+        language: set.locale, folder: set.folder, fallsBackTo: set.fallback, speakingLines: set.expected, recorded: set.recorded,
+        missingByCharacter: [...missingBy].map(([character, missing]) => ({character: names.get(character) ?? character, missing})),
+        missing: set.missing.slice(0, 50).map((line) => ({id: line.id, character: names.get(line.character) ?? line.character, file: line.file, at: line.source})),
+        orphanedFiles: set.orphaned, duplicates: set.duplicates, problems: set.problems, sampleRates: set.sampleRates,
       };
     }),
-    note: "Story lines are translated per scene file; the engine has no translation-memory status, so lines inside a translated scene are not compared.",
+    note: "A line plays the recording named by its line ID: Content/Audio/Voice/<id>.ogg (or .opus, .wav, .mp3), a language's own set in Content/Audio/Voice/<language>/ first. Every speaking line counts. The author adds recordings in the Studio's Voice workspace.",
   }};
 }
 
@@ -728,6 +777,7 @@ export const toolHandlers: Record<string, Handler> = {
   start_play: (args) => startPlay(args),
   walk_story: (args) => walkStory(args),
   localization_status: () => localizationStatus(),
+  voice_status: (args) => voiceStatus(args),
   delete_file: (args, context) => deleteFile(args, context),
   remove_pack: (args, context) => removePack(args, context),
 };
