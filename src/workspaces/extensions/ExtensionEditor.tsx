@@ -42,6 +42,7 @@ import {UserFilesSection} from "./UserFiles";
 import {ContributionsEditor} from "./ContributionsEditor";
 import {DiagnosticRow} from "../ship/parts";
 import {useEngineManifestCheck, type EngineManifestCheck} from "@/lib/extensions/engine-check";
+import {availableSnippets, runtimeCompletions, snippetDoc, type ScriptSnippet} from "@/lib/extensions/runtime-help";
 
 export type ExtensionTab = "declarations" | "script" | "manifest" | "source";
 
@@ -250,7 +251,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
         />
       )}
       {tab === "script" && (
-        <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} reveal={scriptReveal ?? null} />
+        <ScriptView entry={entry} text={scriptText} exists={scriptExists} onCreate={() => void createScript()} manifest={manifest} reveal={scriptReveal ?? null} write={write} />
       )}
       {check.errors > 0 && tab !== "manifest" && tab !== "source" && (
         <button type="button" onClick={() => onTab("manifest")}
@@ -397,7 +398,7 @@ function ListHeading({label, hint, onAdd, addLabel}: {label: string; hint: strin
   );
 }
 
-function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {entry: ExtensionEntry; text: string | null; exists: boolean; onCreate(): void; manifest: ExtensionManifest; reveal: ScriptReveal | null}) {
+function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown, write}: {entry: ExtensionEntry; text: string | null; exists: boolean; onCreate(): void; manifest: ExtensionManifest; reveal: ScriptReveal | null; write(next: ExtensionManifest): void}) {
   const t = useT(messages);
   const root = useProject((state) => state.root) ?? "";
   const files = [entry.entryPath, ...entry.modulePaths].filter((path): path is string => !!path);
@@ -427,6 +428,7 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
       severity: item.severity === "error" ? "error" as const : "warning" as const,
       message: `${item.code}: ${item.message}${item.details && item.details !== item.message ? `\n${item.details}` : ""}`})), [scriptFindings, active]);
   const [goto, setGoto] = React.useState<{line: number; column?: number; nonce: number} | null>(null);
+  const [insert, setInsert] = React.useState<{text: string; nonce: number} | null>(null);
   React.useEffect(() => {
     if (!shown || !files.includes(shown.path)) return;
     setActive(shown.path);
@@ -476,6 +478,17 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
         >
           {checking ? <Loader2 className="animate-spin" /> : <ScanSearch />} {checking ? t("script.checking") : t("script.check")}
         </Button>
+        {active && (
+          <SnippetMenu typescript={isTypeScriptSource(active)} onInsert={(snippet, code) => {
+            setInsert({text: code, nonce: Date.now()});
+            // The call needs its capability in the manifest (PXCLIEXT otherwise): it is turned on with the snippet.
+            const capabilities = manifest.capabilities ?? [];
+            if (snippet.capability && !capabilities.includes(snippet.capability)) {
+              write({...manifest, capabilities: [...capabilities, snippet.capability]});
+              toast.message(t("snippet.capabilityAdded", {capability: snippet.capability}));
+            }
+          }} />
+        )}
         {active && <OpenExternalButton path={active} />}
       </div>
       {missing.length > 0 && active === entry.entryPath && (
@@ -517,6 +530,8 @@ function ScriptView({entry, text, exists, onCreate, manifest, reveal: shown}: {e
             ariaLabel={active ?? "script"}
             diagnostics={activeFindings}
             goto={goto}
+            completions={runtimeCompletions}
+            insert={insert}
           />
         )}
       </div>
@@ -756,5 +771,38 @@ function SourceView({entry, check}: {entry: ExtensionEntry; check: EngineManifes
           onChange={(next) => useProject.getState().setText(entry.path, next)} className="h-full" />
       </div>
     </div>
+  );
+}
+
+/**
+ * The script toolbar's snippets: the runtime API's saved and player-global
+ * values, a HUD notice, a story overlay and what to do after a load or
+ * rollback, each with its documentation from the engine behind ⓘ.
+ */
+function SnippetMenu({typescript, onInsert}: {typescript: boolean; onInsert(snippet: ScriptSnippet, code: string): void}) {
+  const t = useT(messages);
+  const snippets = availableSnippets();
+  if (snippets.length === 0) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-sm" title={t("snippet.hint")}><Braces /> {t("snippet.menu")}</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        {snippets.map((snippet) => {
+          const help = snippetDoc(snippet);
+          return (
+            <DropdownMenuItem key={snippet.id} className="flex-col items-start gap-0.5"
+              onSelect={() => onInsert(snippet, typescript ? snippet.code : snippet.code.replace(/(define(?:Global)?)<[^>]*>/gu, "$1"))}>
+              <span className="flex w-full items-center gap-2 text-sm">
+                {t(`snippet.${snippet.id}`)}
+                <span className="ml-auto font-mono text-xs text-faint-foreground">{snippet.api.replace(/^ctx\./u, "")}</span>
+              </span>
+              {help.doc && <span className="line-clamp-2 text-sm text-muted-foreground" title={`${help.signature}\n\n${help.doc}`}>{help.doc}</span>}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

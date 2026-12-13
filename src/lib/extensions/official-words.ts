@@ -12,8 +12,11 @@ export interface OfficialPack {
   version: string;
   displayName: string;
   description?: string;
-  labels?: LocalizedText;
+  /** pxext.json's displayNames and descriptions, per interface language. */
+  displayNames?: LocalizedText;
   descriptions?: LocalizedText;
+  /** pxext.json's screenshots that exist, as files (the first is `preview`). */
+  screenshots?: string[];
   license?: string;
   homepage?: string;
   commands: {id: string; displayName?: string; labels?: LocalizedText; descriptions?: LocalizedText}[];
@@ -29,28 +32,12 @@ export interface OfficialPacks {
   packs: OfficialPack[];
 }
 
-/**
- * The pack's command the pack is named after: the one whose English label
- * (or display name) is the pack's display name, else its first command.
- */
-function mainCommand(pack: OfficialPack) {
-  const same = (value: string | undefined) => value?.trim().toLowerCase() === pack.displayName.trim().toLowerCase();
-  return pack.commands.find((command) => same(command.labels?.en) || same(command.displayName));
-}
-
-/**
- * The pack's name in the interface language: its pxext.json's own words when
- * it gives them, else the words of the command it is named after (Map select
- * is 地圖選擇 as its [map.open] is), else its display name.
- */
+/** The pack's name in the interface language: pxext.json's displayNames (engine 6295f158), else its displayName. */
 export function packTitle(pack: OfficialPack, locale: Locale): string {
-  return pack.labels?.[locale] ?? mainCommand(pack)?.labels?.[locale] ?? pack.displayName;
+  return pack.displayNames?.[locale] ?? pack.displayName;
 }
 
-/** Its one line: its own words, else its English description, else its main command's description in this language. */
+/** Its one line: pxext.json's descriptions in this language, else its description. */
 export function packSummary(pack: OfficialPack, locale: Locale): string | undefined {
-  const own = pack.descriptions?.[locale];
-  if (own) return own;
-  if (locale === "en" && pack.description) return pack.description;
-  return mainCommand(pack)?.descriptions?.[locale] ?? pack.description;
+  return pack.descriptions?.[locale] ?? pack.description;
 }

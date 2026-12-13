@@ -32,9 +32,11 @@ export interface OfficialPack {
   version: string;
   displayName: string;
   description?: string;
-  /** The pack's own words per editor language, when its pxext.json gives them. */
-  labels?: Localized;
+  /** pxext.json's displayNames and descriptions per editor language (engine 6295f158). */
+  displayNames?: Localized;
   descriptions?: Localized;
+  /** pxext.json's screenshots that exist. */
+  screenshots?: string[];
   license?: string;
   homepage?: string;
   commands: {id: string; displayName?: string; labels?: Localized; descriptions?: Localized}[];
@@ -139,21 +141,23 @@ async function describe(located: Located, name: string): Promise<OfficialPack | 
       ...(localized(command.descriptions) ? {descriptions: localized(command.descriptions)} : {}),
     })).filter((command) => command.id !== "");
   const ui = manifest.ui && typeof manifest.ui === "object" ? (manifest.ui as {routes?: unknown}).routes : undefined;
-  const shots = [...(Array.isArray(metadata.screenshots) ? metadata.screenshots : []), metadata.icon].filter((item): item is string => typeof item === "string");
-  const shown = shots.map((item) => path.join(folder, item)).find((file) => existsSync(file)) ?? await firstPicture(path.join(folder, "sample"));
+  const shots = [...(Array.isArray(metadata.screenshots) ? metadata.screenshots : []), metadata.icon].filter((item): item is string => typeof item === "string")
+    .map((item) => path.join(folder, item)).filter((file) => existsSync(file));
+  const shown = shots[0] ?? await firstPicture(path.join(folder, "sample"));
   const guide = [located.guide(name), path.join(folder, "README.md")].find((file) => existsSync(file)) ?? null;
   const file = await packedFile(located, name, version, folder, false);
   return {
     name, id: metadata.id, version,
     displayName: text(metadata.displayName) ?? metadata.id,
     ...(text(metadata.description) ? {description: text(metadata.description)} : {}),
-    ...(localized(metadata.labels) ? {labels: localized(metadata.labels)} : {}),
+    ...(localized(metadata.displayNames) ? {displayNames: localized(metadata.displayNames)} : {}),
     ...(localized(metadata.descriptions) ? {descriptions: localized(metadata.descriptions)} : {}),
     ...(text(metadata.license) ? {license: text(metadata.license)} : {}),
     ...(text(metadata.homepage) ? {homepage: text(metadata.homepage)} : {}),
     commands,
     routes: ui && typeof ui === "object" ? Object.keys(ui as Record<string, unknown>) : [],
     capabilities: Array.isArray(manifest.capabilities) ? manifest.capabilities.filter((item): item is string => typeof item === "string") : [],
+    ...(shots.length > 0 ? {screenshots: shots.map(toPosix)} : {}),
     preview: shown ? toPosix(shown) : null,
     guide: guide ? toPosix(guide) : null,
     file: file ? toPosix(file) : null,

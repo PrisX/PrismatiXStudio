@@ -13,22 +13,21 @@ import {extensionCommandSpec} from "../../src/lib/story/catalog.ts";
 const mapSelect: OfficialPack = {
   name: "map-select", id: "prisx/map-select", version: "1.0.0", displayName: "Map select",
   description: "A choice shown as places on a picture map.",
+  displayNames: {"zh-TW": "地圖選擇", "zh-CN": "地图选择", ja: "マップ選択", en: "Map select"},
+  descriptions: {"zh-TW": "把選項畫成圖片地圖上的地點。", ja: "選択肢を地図上の場所として表示します。"},
   commands: [
-    {id: "map.open", displayName: "Show the next choice on a map", labels: {"zh-TW": "地圖選擇", "zh-CN": "地图选择", ja: "マップ選択", en: "Map select"},
-      descriptions: {"zh-TW": "接下來的選項會顯示成地圖上的地點。", ja: "次の選択肢を地図上の場所として表示します。"}},
+    {id: "map.open", displayName: "Show the next choice on a map", labels: {"zh-TW": "開啟地圖", en: "Open map"}},
     {id: "map.close", labels: {"zh-TW": "關閉地圖", en: "Close map"}},
   ],
   routes: ["map"], capabilities: ["runtime", "ui"], preview: null, guide: null, file: null,
 };
 
-test("a pack is named in the interface language by its own words, else by the command it is named after", () => {
+test("a pack is named in the interface language by its pxext.json's displayNames and descriptions, else its displayName and description", () => {
   assert.equal(packTitle(mapSelect, "zh-TW"), "地圖選擇");
   assert.equal(packTitle(mapSelect, "ja"), "マップ選択");
   assert.equal(packTitle(mapSelect, "en"), "Map select");
-  assert.equal(packTitle({...mapSelect, labels: {"zh-TW": "地圖"}}, "zh-TW"), "地圖");
-  assert.equal(packTitle({...mapSelect, commands: []}, "zh-TW"), "Map select");
-  assert.equal(packSummary(mapSelect, "en"), "A choice shown as places on a picture map.");
-  assert.equal(packSummary(mapSelect, "zh-TW"), "接下來的選項會顯示成地圖上的地點。");
+  assert.equal(packTitle({...mapSelect, displayNames: undefined}, "zh-TW"), "Map select", "no command's words stand in for the pack's name");
+  assert.equal(packSummary(mapSelect, "zh-TW"), "把選項畫成圖片地圖上的地點。");
   assert.equal(packSummary(mapSelect, "zh-CN"), "A choice shown as places on a picture map.", "no words in that language: the pack's own line");
 });
 

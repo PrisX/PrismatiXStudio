@@ -101,7 +101,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
   PXSTORY1142: "tone.lookHint",
-  PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
+  PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
 /** Own hints (written for the line) whose shape is the same on every line of a code. */
@@ -796,16 +796,25 @@ rule(["PXBUILD1100"], (record, message) => {
   if (!match || hintOf(record, []) === unmatched) return null;
   return {message: ["screen.noData", {path: match[1]!}], ...(match[2] ? {hint: ["hint.didYouMean", {suggestion: match[2]}] as Part} : {})};
 });
-// Screens extensions bring (engine 502af7c0): a Player's route, or two extensions with one route.
+// Screens extensions bring (engine 502af7c0): a Player's route, or two extensions with one route (PXBUILD1143 since engine eea3ac3d).
 rule(["PXSDKSEM1142"], shape(/^An extension screen cannot take the Player's route "([^"]+)"$/u, (m) => ["screen.extensionRoute", {route: m[1]!}],
   [[/^Give it a route of its own \(for example "([^"]+)"\)$/u, (m) => ["screen.extensionRouteHint", {suggestion: m[1]!}]]]));
-rule(["PXBUILD1058"], shape(/^Two extensions bring the screen "([^"]+)"/u, (m) => ["screen.twoExtensions", {route: m[1]!}],
+rule(["PXBUILD1143"], shape(/^Two extensions bring the screen "([^"]+)"/u, (m) => ["screen.twoExtensions", {route: m[1]!}],
   [[/^Name your own "([^"]+)" in uiEntryPoints, or remove one of the extensions$/u, (m) => ["screen.twoExtensionsHint", {route: m[1]!}]]],
   (m) => ["screen.twoExtensionsHint", {route: m[1]!}]));
+// A from/to pair listed twice in routeOverrides (PXBUILD1058's own meaning again since engine eea3ac3d).
+fixed(["PXBUILD1058"], "Duplicate Player route transition pair", "flow.routeOverridesTwice", [], "flow.routeOverridesOnceHint");
 // A list item's binding of the wrong type: the Player leaves it out with a warning (engine 5dcb5b4a) instead of stopping.
 rule(["PXUISTUDIO2146"], shape(/^UI item formatter input type does not match: \S+$/u, () => ["screen.itemCondition"], [], () => ["screen.itemConditionHint"]));
 rule(["PXUISTUDIO2147"], shape(/^UI item binding (?:output )?type does not match target: (?:bindings\.)?(\S+)$/u, (m) => ["screen.itemBindingType", {property: m[1]!}], [],
   () => ["screen.itemBindingTypeHint"]));
+// Any other control's condition or value of another type, or an unknown formatter: left out with a warning (engine 35030435).
+rule(["PXUI2118"], shape(/^Formatter input type does not match binding path \((\S+)\); (.+)\.(\w+) is left unbound$/u,
+  (m) => ["screen.bindingCondition", {path: m[1]!, control: m[2]!, property: m[3]!}], [], () => ["screen.bindingConditionHint"]));
+rule(["PXUI2119"], shape(/^Binding output type does not match target .*\((\S+)\); (.+)\.(\w+) is left unbound$/u,
+  (m) => ["screen.bindingType", {path: m[1]!, control: m[2]!, property: m[3]!}], [], () => ["screen.itemBindingTypeHint"]));
+rule(["PXUI2117"], shape(/^Unknown formatter: (\S+) \((\S+)\); (.+)\.(\w+) is left unbound$/u,
+  (m) => ["screen.unknownFormatter", {formatter: m[1]!, path: m[2]!, control: m[3]!, property: m[4]!}]));
 rule(["PXSDKJSX1103"], shape(/^(\S+) ignores the (\S+) prop$/u, (m) => ["screen.ignoresProp", {type: m[1]!, prop: m[2]!}]));
 rule(["PXBUILD1106"], shape(/^The Player finds (\S+) by name, but nodes\[\d+\] already uses it; only the first would work$/u, (m) => ["screen.duplicateName", {name: m[1]!}]));
 

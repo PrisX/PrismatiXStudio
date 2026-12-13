@@ -8,6 +8,7 @@ import {json, jsonParseLinter} from "@codemirror/lang-json";
 import {javascript} from "@codemirror/lang-javascript";
 import {markdown} from "@codemirror/lang-markdown";
 import {linter, lintGutter, setDiagnostics, type Diagnostic as LintDiagnostic} from "@codemirror/lint";
+import type {CompletionSource} from "@codemirror/autocomplete";
 import {tags} from "@lezer/highlight";
 import {cn} from "@/lib/utils";
 
@@ -143,6 +144,10 @@ export interface CodeEditorProps {
   ariaLabel?: string;
   /** Findings to underline (with a gutter marker); positions follow `value`. */
   diagnostics?: readonly EditorDiagnostic[];
+  /** More completions beside the language's own (the extension script API); fixed when the editor is created. */
+  completions?: CompletionSource;
+  /** Inserts `text` at the cursor (on a line of its own) whenever `nonce` changes. */
+  insert?: {text: string; nonce: number} | null;
 }
 
 function lintDiagnostics(view: EditorView, diagnostics: readonly EditorDiagnostic[]): LintDiagnostic[] {
@@ -160,7 +165,7 @@ function lintDiagnostics(view: EditorView, diagnostics: readonly EditorDiagnosti
   });
 }
 
-export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel, diagnostics, onCursorLine, wrap}: CodeEditorProps) {
+export function CodeEditor({value, onChange, language = "text", readOnly, lint, placeholder, goto, className, minimal, ariaLabel, diagnostics, onCursorLine, wrap, completions, insert}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -184,6 +189,7 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
         readOnlySlot.current.of([EditorState.readOnly.of(readOnly ?? false), EditorView.editable.of(!readOnly)]),
         placeholder ? placeholderExtension(placeholder) : [],
         diagnostics ? lintGutter() : [],
+        completions ? EditorState.languageData.of(() => [{autocomplete: completions}]) : [],
         EditorView.contentAttributes.of({"aria-label": ariaLabel ?? "Code", spellcheck: "false"}),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) onChangeRef.current?.(update.state.doc.toString());
@@ -238,6 +244,20 @@ export function CodeEditor({value, onChange, language = "text", readOnly, lint, 
     current.dispatch({selection: {anchor: position}, effects: EditorView.scrollIntoView(position, {y: "center"})});
     if (goto.focus !== false) current.focus();
   }, [goto?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const current = view.current;
+    if (!current || !insert) return;
+    const head = current.state.selection.main.head;
+    const line = current.state.doc.lineAt(head);
+    // On a line of its own: after the cursor's line, or in place of an empty one.
+    const empty = line.text.trim() === "";
+    const at = empty ? line.from : line.to;
+    const text = empty ? insert.text : `\n${insert.text}`;
+    current.dispatch({changes: {from: at, to: empty ? line.to : at, insert: text}, selection: {anchor: at + text.length},
+      effects: EditorView.scrollIntoView(at, {y: "center"}), userEvent: "input"});
+    current.focus();
+  }, [insert?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={host} className={cn("selectable min-h-0 overflow-hidden", className)} />;
 }

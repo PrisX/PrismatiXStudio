@@ -73,7 +73,7 @@ function PackCard({pack, have, flow, paused, onGuide, onRemoved}: {
     setBusy("prepare");
     try {
       const {file} = await officialPacks.file(pack.name);
-      void flow.request(file, title);
+      void flow.request(file, title, undefined, {displayName: title, ...(summary ? {description: summary} : {})});
     } catch (error) {
       showError(t("official.prepareFailed", {name: title, message: errorText(error)}), error);
     } finally {

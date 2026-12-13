@@ -4,7 +4,7 @@
 // packed by the checkout's own script on first use.
 //
 // Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
-// checkout with extensions/official/ (engine 4957698a or newer). Skipped otherwise.
+// checkout with extensions/official/ (engine 35030435 or newer). Skipped otherwise.
 //
 //   PRISMATIX_ENGINE_ROOT=<engine> node --import ./tests/support/register.mjs --test tests/bridge/official-packs-real.test.ts
 
@@ -21,6 +21,7 @@ const skip = !root ? "PRISMATIX_ENGINE_ROOT is not set"
   : !existsSync(path.join(root, "extensions", "official")) ? "this engine has no official packs (older than 4957698a)" : false;
 
 type Pack = {name: string; id: string; version: string; routes: string[]; preview: string | null; guide: string | null;
+  displayNames?: Record<string, string>; descriptions?: Record<string, string>; screenshots?: string[];
   commands: {id: string; labels?: Record<string, string>}[]};
 
 test("the engine's official packs are listed from their own files and packed on first use", {skip, timeout: 300_000}, async () => {
@@ -36,6 +37,23 @@ test("the engine's official packs are listed from their own files and packed on 
   assert.equal(map.commands.find((command) => command.id === "map.open")?.labels?.["zh-TW"], "地圖選擇");
   assert.ok(map.preview && existsSync(map.preview), "a picture of it (its sample's map)");
   assert.ok(map.guide?.endsWith("docs/official/map-select.md") && existsSync(map.guide));
+  // Engine 6295f158: every pack names and describes itself in the four languages and lists its screenshots;
+  // the packs after Map select (TIPS, Phone messages) are listed and packed with no Studio code of their own.
+  assert.equal(map.displayNames?.["zh-TW"], "地圖選擇");
+  for (const name of ["map-select", "tips", "phone"]) {
+    const pack = list.packs.find((item) => item.name === name);
+    assert.ok(pack, `${name} is listed`);
+    for (const locale of ["zh-TW", "zh-CN", "ja", "en"]) {
+      assert.ok(pack.displayNames?.[locale], `${name} is named in ${locale}`);
+      assert.ok(pack.descriptions?.[locale], `${name} is described in ${locale}`);
+    }
+    assert.ok((pack.screenshots ?? []).length > 0 && pack.screenshots!.every((shot) => existsSync(shot)), `${name} shows its screenshots`);
+    assert.equal(pack.preview, pack.screenshots![0]);
+    assert.ok(pack.guide?.endsWith(`docs/official/${name}.md`), `${name}'s guide`);
+    const packed = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name});
+    assert.ok(packed.file.endsWith(`prisx-${name}-${pack.version}.pxext`) && existsSync(packed.file), `${name} is packed`);
+  }
+  assert.ok(!list.packs.some((pack) => pack.name === "psd-sprites"), "PSD import is a CLI command with a sample, not a pack");
   const {file} = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name: "map-select"});
   assert.ok(file.endsWith(`prisx-map-select-${map.version}.pxext`) && existsSync(file));
   // The same content is not packed again.

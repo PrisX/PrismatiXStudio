@@ -16,7 +16,10 @@ export const playerItemFields = {
     "chapter",
     "line",
     "speaker",
-    "group"
+    "group",
+    "isQuick",
+    "isAuto",
+    "groupLabel"
   ],
   "gallery.items": [
     "key",

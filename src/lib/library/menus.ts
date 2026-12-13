@@ -71,8 +71,8 @@ function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, 
       }),
     ], {...ignore, visibleWhen: when});
   };
-  // Only where the engine's build takes the tags' fields (PXBUILD1102 otherwise): engine 4957698a publishes
-  // them but its build does not know them yet, so until a newer engine the slot shows its number alone.
+  // Only where the engine's build takes the tags' fields (PXBUILD1102 otherwise): engine 1e6fd3b4 and newer
+  // (the pin since 35030435) does, so the quick and auto saves wear their tag; an older engine shows the number alone.
   const number: StudioNode[] = slotTags ? [
     group("NumberUnlessQuick", numberRow, undefined, [
       group("NumberUnlessAuto", {x: 0, y: 0, w: numberRow.w, h: rowH}, undefined, [numberNode], {...ignore, visibleWhen: "!item.isAuto"}),

@@ -284,6 +284,8 @@ brings (`ui.routes`) show in Screens as extension screens with Customize a
 copy (the `.pxui` copied into `Content/UI` and named in `uiEntryPoints`).
 Map select (`[map.open]`) also has its own editing in the Story editor:
 `src/workspaces/story/MapPlaces.tsx` over `src/lib/story/map-choice.ts`.
+A pack's name and line come from `pxext.json`'s `displayNames` /
+`descriptions` (engine 6295f158), also in the install prompt.
 
 ## Engine view
 

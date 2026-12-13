@@ -73,11 +73,13 @@ export function useInstallFlow(onInstalled: () => void) {
   const root = useProject((state) => state.root) ?? "";
   const [state, setState] = React.useState<InstallState>({phase: "idle"});
   const t = useT(messages);
-  const request = React.useCallback(async (source: string, label: string, apply?: Apply) => {
+  /** `words`: the package's name and line in the interface language when the caller has them (an official pack's pxext.json). */
+  const request = React.useCallback(async (source: string, label: string, apply?: Apply, words?: {displayName?: string; description?: string}) => {
     if (!root) return;
     setState({phase: "inspecting", label});
     try {
-      const summary = await packages.inspect(root, source);
+      const inspected = await packages.inspect(root, source);
+      const summary = {...inspected, ...(words?.displayName ? {displayName: words.displayName} : {}), ...(words?.description ? {description: words.description} : {})};
       setState({phase: "confirm", source, summary, ...(apply ? {apply} : {})});
     } catch (error) {
       setState({phase: "error", label, error});

@@ -238,6 +238,9 @@ function useFileDropOnCanvas() {
   }, []);
 }
 
+/** Bindings the engine leaves out with a warning instead of stopping: list items' (PXUISTUDIO) and other controls' (PXUI). */
+const leftOutCodes = new Set(["PXUISTUDIO2146", "PXUISTUDIO2147", "PXUI2117", "PXUI2118", "PXUI2119"]);
+
 export default function ScreensWorkspace() {
   const t = useT(screens);
   useEditHistory(screensHistory, {group: t("cmd.group"), editor: layoutEditor});
@@ -1039,8 +1042,9 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item) &&
       !isRestrictedScreen({diagnostics: [item]}));
     // What the engine's frame left out while drawing (engine 5dcb5b4a): a list item's binding of the
-    // wrong type is a warning there, as in the Player, about the control it names.
-    const drawn = (engineState?.diagnostics ?? []).filter((item) => item.code === "PXUISTUDIO2146" || item.code === "PXUISTUDIO2147")
+    // wrong type is a warning there, as in the Player, about the control it names; since engine 35030435
+    // also any other control's condition or value of another type, or an unknown formatter (PXUI2117–2119).
+    const drawn = (engineState?.diagnostics ?? []).filter((item) => leftOutCodes.has(item.code ?? "") && (item.code?.startsWith("PXUISTUDIO") || item.severity === "warning"))
       .filter((item, index, all) => all.findIndex((other) => other.code === item.code && other.source?.blockId === item.source?.blockId &&
         other.source?.property === item.source?.property) === index)
       .map((item): ProblemItem => {
