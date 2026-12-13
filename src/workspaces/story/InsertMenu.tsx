@@ -1,5 +1,5 @@
 import {useEffect, useLayoutEffect, useMemo, useRef} from "react";
-import {AlignLeft, Asterisk, Braces, GitBranch, Hash, List, MessageSquare, MessagesSquare, Minus, MousePointerClick, ScrollText, Smile, Split, Table2, type LucideIcon} from "lucide-react";
+import {AlignLeft, Asterisk, BellRing, Braces, GitBranch, Hash, List, MessageSquare, MessagesSquare, Minus, MousePointerClick, ScrollText, Smile, Split, Table2, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {translate, useLocale, useT, type Locale} from "@/lib/i18n";
 import {storyEditing, type StoryEditingKey} from "@/lib/i18n/messages/story-editing";
@@ -11,6 +11,8 @@ import {insertEntry, leaveDraft, useEditor, type InsertEntry} from "./controller
 import {bareTrigger} from "@/lib/story/line-triggers";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel} from "./floating";
+import {variables} from "@/lib/i18n/messages/variables";
+import {noticeCommand} from "@/lib/variables/runtime";
 
 // The "/" menu: every command and block grouped by family, filtered by what is
 // typed after the slash. Arrow keys move, Enter inserts.
@@ -38,6 +40,7 @@ export function menuItems(t: Translate<StoryKey>, locale: Locale = useLocale.get
     {id: "blank", entry: {type: "blank"}, label: t("insert.blank"), hint: t("insert.blank.hint"), icon: Minus, group: "structure", name: "blank", keywords: "blank empty line 空行"},
     {id: "macroBlock", entry: {type: "macro"}, label: t("insert.macroBlock"), hint: t("insert.macroBlock.hint"), icon: Braces, group: "structure", name: "macro", keywords: "macro define 巨集"},
     {id: "waitClick", entry: {type: "waitClick"}, label: t("c.waitClick"), hint: t("h.waitClick"), icon: MousePointerClick, group: "flow", name: "wait", keywords: "wait click pause 等待 點擊 停"},
+    {id: "notice", entry: {type: "notice"}, label: translate(variables, useLocale.getState().locale, "notice.insert"), hint: translate(variables, useLocale.getState().locale, "notice.example"), icon: BellRing, group: "system", name: "notice", keywords: "notice toast notify popup 提示 通知 顯示提示"},
     {id: "newList", entry: {type: "collection", kind: "list", name: t("insert.listName")}, label: t("insert.newList"), hint: t("insert.newList.hint"), icon: List, group: "system", name: "list", keywords: "list array var 清單 列表 陣列"},
     {id: "newTable", entry: {type: "collection", kind: "table", name: t("insert.tableName")}, label: t("insert.newTable"), hint: t("insert.newTable.hint"), icon: Table2, group: "system", name: "table", keywords: "table dict map var 表格 對照"},
     {id: "creditsBlock", entry: {type: "credits"}, label: t("insert.creditsBlock"), hint: t("insert.creditsBlock.hint"), icon: ScrollText, group: "text", name: "credits", keywords: "credits staff roll 工作人員 名單"},
@@ -61,7 +64,7 @@ export function menuItems(t: Translate<StoryKey>, locale: Locale = useLocale.get
   }
   for (const category of categoryOrder) {
     for (const spec of allCommandSpecs()) {
-      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro || directionCommands.includes(spec.name)) continue;
+      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro || directionCommands.includes(spec.name) || spec.name === noticeCommand) continue;
       items.push({
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
         hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,

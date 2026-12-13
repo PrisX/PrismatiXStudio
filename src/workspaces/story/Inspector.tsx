@@ -12,7 +12,7 @@ import {useResolveStoryAsset} from "@/lib/project/assets";
 import {parseFlowTarget} from "@/lib/story/analyze";
 import {encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
 import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
-import {assignment, readParam, unknownArgs, writeParam} from "@/lib/story/edit";
+import {readParam, unknownArgs, writeParam} from "@/lib/story/edit";
 import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
 import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {
@@ -37,14 +37,15 @@ import {
 import {Button} from "@/components/ui/button";
 import {InfoTip} from "@/components/studio/info-tip";
 import {
-  AssetField, CharacterField, ConditionField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
+  AssetField, CharacterField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
 } from "./ParamFields";
 import {quickFixes, useQuietBlocks} from "./problems";
 import {useSpeakerLook} from "./media";
 import {TextStyleSection} from "./TextStyle";
 import {InlineSection} from "./InlineTools";
 import {CallFields, LabelParamsEditor} from "./SubroutineFields";
-import {CollectionDefault, ForFields} from "./CollectionFields";
+import {ForFields} from "./CollectionFields";
+import {ChangeFields, ConditionBuilder, DeclarationFields, OptionConditionFields} from "./VariableFields";
 import {TransitionField} from "./staging-ui";
 import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
@@ -543,7 +544,9 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
     );
   }
 
-  if (block.name === "set" || block.name === "var") return <>{header}<AssignmentInspector block={block} index={index} /></>;
+  // Variables in words (VariableFields.tsx): the change as a picked operation, the declaration with its type, range and notice.
+  if (block.name === "var") return <>{header}<DeclarationFields block={block} index={index} /></>;
+  if (block.name === "set" || block.name === "add" || block.name === "list.add" || block.name === "list.remove" || block.name === "list.clear") return <>{header}<ChangeFields block={block} index={index} /></>;
   // A call is a form: the subroutine, a value for each of its parameters, where the result goes.
   if (block.name === "call") return <>{header}<CallFields block={block} index={index} /></>;
   if (block.name === "for") return <>{header}<ForFields block={block} index={index} /></>;
@@ -566,7 +569,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         {music && <MusicFields block={block} index={index} />}
         {block.name === "if" || block.name === "elseif" || block.name === "while" ? (
           <Field label={paramLabel(t, "condition")} stacked>
-            <ConditionField value={read("condition")} onChange={set("condition")} />
+            <ConditionBuilder value={read("condition")} onChange={set("condition")} row={index} />
           </Field>
         ) : block.name === "chapter" ? (
           <Field label={paramLabel(t, "title")}>
@@ -645,52 +648,6 @@ function sceneDefaultTransition(index: number): string | undefined {
 
 function ParamRow({block, param, onChange}: {block: CommandBlock; param: ParamSpec; onChange(value: string | undefined): void}) {
   return <ParamField spec={param} value={readParam(block, param.name)} onChange={onChange} read={(name) => readParam(block, name)} command={block.name} />;
-}
-
-function AssignmentInspector({block, index}: {block: CommandBlock; index: number}) {
-  const t = useT(story);
-  const pair = assignment(block);
-  const type = block.args.find((arg) => arg.name === "type")?.raw;
-  const scope = block.args.find((arg) => arg.name === "scope")?.raw;
-  const isVar = block.name === "var";
-  const reserved = new Set(isVar ? ["type", "scope"] : []);
-  const pairIndex = block.args.findIndex((arg) => arg.name !== undefined && !reserved.has(arg.name));
-  const writePair = (name: string, raw: string) => {
-    const args = block.args.map((arg) => ({...arg}));
-    if (pairIndex >= 0) args[pairIndex] = {name, raw};
-    else args.unshift({name, raw});
-    commitBlock(index, withChanges(block, {args}));
-  };
-  const setNamed = (name: string, value: string | undefined) => commitBlock(index, withChanges(block, {args: writeParam(block, name, value)}));
-  const encode = (value: string) =>
-    type === "string" && /^(true|false|-?\d+(\.\d+)?)$/u.test(value) ? JSON.stringify(value) : encodeValue(value);
-  return (
-    <div className="space-y-2.5 px-3 py-3">
-      <Field label={t("inspector.variable")}>
-        <TextInput value={pair?.name} mono onCommit={(name) => name.trim() && writePair(name.trim(), encode(pair?.value ?? "0"))} />
-      </Field>
-      {isVar && pair && /^[[{]/u.test(pair.value.trim()) ? (
-        // A list or a table: its starting items, without typing brackets or quotes.
-        <CollectionDefault raw={pair.value} onChange={(raw) => writePair(pair.name, raw)} />
-      ) : <Field label={t("inspector.value")}>
-        {(pair?.value === "true" || pair?.value === "false") ? (
-          <EnumField values={["true", "false"]} value={pair.value} onChange={(value) => value && pair && writePair(pair.name, value)} />
-        ) : (
-          <TextInput value={pair?.value} mono onCommit={(value) => pair && writePair(pair.name, encode(value))} />
-        )}
-      </Field>}
-      {isVar && !(pair && /^[[{]/u.test(pair.value.trim())) && (
-        <>
-          <Field label={t("inspector.varType")} onReset={type ? () => setNamed("type", undefined) : undefined}>
-            <EnumField values={["boolean", "integer", "number", "string"]} value={type} onChange={(value) => setNamed("type", value)} />
-          </Field>
-          <Field label={paramLabel(t, "scope")} onReset={scope ? () => setNamed("scope", undefined) : undefined}>
-            <EnumField values={["session", "profile"]} value={scope} placeholder="session" onChange={(value) => setNamed("scope", value)} />
-          </Field>
-        </>
-      )}
-    </div>
-  );
 }
 
 // Structure ------------------------------------------------------------------------------------
@@ -780,7 +737,7 @@ function OptionInspector({block, index, where}: {block: OptionBlock; index: numb
       <div className="space-y-2 px-3 py-3">
         <TextInput value={option.text} onCommit={(text) => text.trim() && update({text: text.trim()})} />
         <TargetEditor target={option.target} onChange={(target) => update({target})} />
-        <ConditionField value={option.condition ?? undefined} onChange={(condition) => update({condition: condition ?? null})} />
+        <OptionConditionFields option={option} row={index} onChange={update} />
         <button
           type="button"
           onClick={() => addLineToBranch(index)}

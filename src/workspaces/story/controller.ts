@@ -1,6 +1,8 @@
 import {bareTrigger, speakerQuery} from "@/lib/story/line-triggers";
 import {expressionChangeStops} from "@/lib/story/expression-change";
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
+import {noticeCommand} from "@/lib/variables/runtime";
+import {syncStoryData} from "@/lib/variables/store";
 import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
 import {bodyRange, choiceRange, choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
 import {
@@ -383,6 +385,11 @@ export function defaultTarget(block: StoryBlock): EditTarget | null {
       // A custom command's `[macro]` and `[endmacro]` rows: the inspector edits the definition.
       if (isMacroHeadRow(block) || isMacroEndRow(block)) return null;
       if (!commandSpec(block.name)) return {kind: "raw"};
+      // Variables change in words in the Inspector: F2 and a double click take the focus there (VariableFields.tsx).
+      if (variableCommands.has(block.name)) {
+        requestAnimationFrame(() => (document.querySelector("[data-variable-fields] button, [data-variable-fields] input") as HTMLElement | null)?.focus());
+        return null;
+      }
       return stopTarget(firstStop(commandStops(block)));
     }
     case "blank":
@@ -1441,7 +1448,12 @@ export type InsertEntry =
   /** 換表情: `[show 角色 表情]` for a character on stage, asking for the character and then the expression only. */
   | {type: "expression"}
   /** A new list or table variable (`[var 名稱=[]]`), named by the author next. */
-  | {type: "collection"; kind: "list" | "table"; name: string};
+  | {type: "collection"; kind: "list" | "table"; name: string}
+  /** 顯示提示: a notice in the HUD (the story-data runtime's command, lib/variables/runtime.ts). */
+  | {type: "notice"};
+
+/** Commands whose line is written from the Inspector's pickers, not typed in the row. */
+export const variableCommands: ReadonlySet<string> = new Set(["var", "set", "add", "list.add", "list.remove", "list.clear"]);
 
 export function insertEntry(entry: InsertEntry) {
   const {draft} = useEditor.getState();
@@ -1514,6 +1526,11 @@ export function insertEntry(entry: InsertEntry) {
       edit = {kind: "param", param: "character"};
       only = expressionChangeStops;
       break;
+    case "notice":
+      // The runtime that shows it is written into the project now, so the command is known by the time the text is typed.
+      syncStoryData(true);
+      lines = [`[${noticeCommand} text=""]`];
+      break;
     case "collection":
       lines = [`[var ${entry.name}=${entry.kind === "list" ? "[]" : "{}"}]`];
       edit = {kind: "param", param: "name"};
@@ -1525,6 +1542,8 @@ export function insertEntry(entry: InsertEntry) {
       // `[auto on]` comes with its mode written: editing starts after it.
       const filled = entry.name === "auto" ? ["mode"] : [];
       if (spec) edit = stopTarget(firstStop(paramStops(spec, (name) => filled.includes(name)), filled));
+      // Variables are changed in words in the Inspector (VariableFields.tsx), never by typing name=value.
+      if (variableCommands.has(entry.name)) edit = null;
       // Map select's [map.open] in a project with no map yet: the row stays, and its Inspector makes one from a picture.
       if (spec?.extension && entry.name === mapOpenCommand && !useProject.getState().files.some((file) => file.path.toLowerCase().endsWith(".map.json"))) edit = null;
       break;
@@ -1737,7 +1756,7 @@ function insertRows(at: number, lines: readonly string[]): boolean {
  * with the scene's other declarations (lib/story/create-in-picker.ts).
  * Call it inside asOneStep, after the action that uses the name.
  */
-export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean}): boolean {
+export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean}): boolean {
   const plan = planVariable(blocks(), row, variable);
   return insertRows(plan.at, [plan.line]);
 }
@@ -1748,7 +1767,7 @@ export function createVariable(row: number, variable: {name: string; type: NewVa
  * still waiting is written first as its own step, then `change` (which must
  * write the line now), then the declaration.
  */
-export function withNewVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean}, change: () => void): void {
+export function withNewVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean}, change: () => void): void {
   flushEdits();
   asOneStep(() => {
     change();

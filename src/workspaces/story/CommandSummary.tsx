@@ -10,7 +10,7 @@ import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
 import {decodeValue, positionals} from "@/lib/story/args";
 import {commandSpec} from "@/lib/story/catalog";
-import {assignment, readParam, unknownArgs} from "@/lib/story/edit";
+import {readParam, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {PositionGlyph9, transitionLabel} from "./staging-ui";
@@ -26,6 +26,7 @@ import {mapOpenCommand} from "@/lib/story/map-choice";
 import type {PackDataSource} from "@/lib/packs/declarations";
 import {useParameterOptions} from "@/lib/extensions/options";
 import {MapOpenSummary} from "./MapPlaces";
+import {ChangeSummary, DeclarationSummary} from "./VariableFields";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -469,28 +470,16 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
       );
       break;
     }
-    case "set":
-    case "var": {
-      const pair = assignment(block);
-      body = pair ? (
-        <>
-          <Flagged value={pair.name}><span className="font-mono text-xs text-cat-system">{pair.name}</span></Flagged>
-          <span className="font-mono text-xs text-faint-foreground">=</span>
-          <Flagged value={pair.value}><span className="truncate font-mono text-xs text-foreground/90">{pair.value}</span></Flagged>
-          {block.name === "var" && read("type") && <Chip>{valueLabel(t, read("type")!)}</Chip>}
-          {block.name === "var" && read("scope") === "profile" && <Chip>{valueLabel(t, "profile")}</Chip>}
-        </>
-      ) : <Name>{block.args.map((arg) => (arg.name ? `${arg.name}=${arg.raw}` : arg.raw)).join(" ")}</Name>;
+    case "var":
+      body = <DeclarationSummary block={block} />;
       break;
-    }
+    case "set":
     case "add":
-      body = (
-        <>
-          <Flagged value={read("name")}><span className="font-mono text-xs text-cat-system">{read("name")}</span></Flagged>
-          <span className="font-mono text-xs text-faint-foreground">+=</span>
-          <span className="font-mono text-xs text-foreground/90">{read("amount")}</span>
-        </>
-      );
+    case "list.add":
+    case "list.remove":
+    case "list.clear":
+      // In words (VariableFields.tsx): 學力 加 1, 背包 加入 麵包屑; a calculation as written.
+      body = <ChangeSummary block={block} />;
       break;
     case "input":
       body = (
