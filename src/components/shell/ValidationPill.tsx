@@ -28,7 +28,7 @@ const translationCodes = new Set(["PXCLI1706", "PXCLI1710", "PXPLAYER5034"]);
 export function revealDiagnostic(diagnostic: Diagnostic) {
   const nav = useNav.getState();
   if (translationCodes.has(diagnostic.code ?? "")) {
-    nav.show({workspace: "project", item: "localization"});
+    nav.show({workspace: "translate", label: /^(\S+): \d+ of /u.exec(diagnostic.message ?? "")?.[1]});
     return;
   }
   if (!diagnostic.file) return;
@@ -40,11 +40,11 @@ export function revealDiagnostic(diagnostic: Diagnostic) {
   else nav.show({workspace: "project", path: diagnostic.file, line: diagnostic.line});
 }
 
-/** The languages a grouped PXCLI1710 row stands for, with how many lines each lacks: `ja 40/120`. */
+/** The languages a grouped PXCLI1710 row stands for, with how many lines each lacks: `ja 40 · fr 120`. */
 function languageCounts(group: readonly Diagnostic[]): string {
   return group.map((item) => {
     const m = /^(\S+): (\d+) of (\d+) /u.exec(item.message ?? "");
-    return m ? `${m[1]} ${m[2]}/${m[3]}` : "";
+    return m ? `${m[1]} ${m[2]}` : "";
   }).filter(Boolean).join(" · ");
 }
 

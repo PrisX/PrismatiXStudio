@@ -87,7 +87,7 @@ export function EngineOverlay({path, uiScreen, uiScreenFallback, sampleData, loc
     // Animated: a screen's show animation plays out as in the Player, so the picture is the screen as it
     // settles, not its first frame (everything that fades or slides in would be missing). A still picture
     // costs a few frames a second (lib/preview/pacing.ts).
-    <PreviewSurface target={target} badge={false} onView={onView} animate
+    <PreviewSurface target={target} badge={false} onView={onView} animate pseudoAware
       className={cn("size-full bg-transparent transition-opacity duration-150", (dragging || hidden) && "opacity-0")} />
   );
 }

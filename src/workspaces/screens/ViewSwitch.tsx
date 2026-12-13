@@ -7,6 +7,7 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {cn} from "@/lib/utils";
 import type {EngineState} from "./EngineOverlay";
+import {PseudoToggle} from "@/components/preview/PseudoToggle";
 
 // The switch above the Screens canvas between the engine's real frame (the
 // default wherever the engine view can draw) and the Studio's sketch. The
@@ -77,6 +78,7 @@ export function ViewSwitch({view, onView, state, trusted, available = true, stat
           <TooltipContent side="bottom" className="max-w-72 text-sm leading-snug">{t("view.sketchHint")}</TooltipContent>
         </Tooltip>
       </div>
+      {view === "engine" && trusted && available && !statePreview && <PseudoToggle variant="chip" />}
       {notes.length > 0 && <Notes notes={notes} />}
     </div>
   );

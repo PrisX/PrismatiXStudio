@@ -192,8 +192,9 @@ export const previewFlags = ["--provisional-ids", "--placeholder-images"];
 
 const builds = new Map<string, BuildState>();
 
-function stateOf(root: string): BuildState {
-  const key = path.resolve(root).toLowerCase();
+/** A build's state: the Preview's, or the pseudo-localised one (`build --pseudo-localize`, its own folder). */
+function stateOf(root: string, pseudo = false): BuildState {
+  const key = `${path.resolve(root).toLowerCase()}${pseudo ? "#pseudo" : ""}`;
   let state = builds.get(key);
   if (!state) {
     state = {changes: 1, built: 0, last: null, running: null, generation: 0};
@@ -207,9 +208,10 @@ subscribeWatchFeed({
     // The Studio's own output must not trigger another build of itself.
     if (relative?.startsWith(".prismatix")) return;
     stateOf(root).changes += 1;
+    stateOf(root, true).changes += 1;
   },
   watching(root, on) {
-    if (!on) builds.delete(path.resolve(root).toLowerCase());
+    if (!on) for (const suffix of ["", "#pseudo"]) builds.delete(`${path.resolve(root).toLowerCase()}${suffix}`);
   },
 });
 
@@ -243,18 +245,18 @@ async function outputFiles(output: string): Promise<PreviewBuildFile[]> {
   }));
 }
 
-async function build(root: string, context: BridgeContext): Promise<PreviewBuild> {
-  const state = stateOf(root);
+async function build(root: string, context: BridgeContext, pseudo = false): Promise<PreviewBuild> {
+  const state = stateOf(root, pseudo);
   const started = Date.now();
   const changes = state.changes;
-  const output = path.join(root, ".prismatix", "studio-preview");
+  const output = path.join(root, ".prismatix", pseudo ? "studio-preview-pseudo" : "studio-preview");
   // Like every other CLI command: in a warm CLI worker when the CLI offers
   // its API, else in a `node cli.js` process (methods.ts cli.exec); a project
   // without a CLI fails with `no-cli`.
   // Pack, release and create-overlay refuse such an artifact (PXCLI1150, PXCLI1151); it is the Preview's own
   // folder, never Ship's (.prismatix/artifact).
   const run = await (core["cli.exec"] as unknown as Exec)(
-    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", ...previewFlags, "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
+    {projectRoot: root, cwd: root, args: ["build", root, "--artifact-only", ...previewFlags, ...(pseudo ? ["--pseudo-localize"] : []), "--output", output, "--json"], timeoutMs: buildTimeoutMs}, context);
   const records = [...parseRecords(run.stdout), ...parseRecords(run.stderr)];
   const result = records.find((record) => record.built === true);
   const diagnostics: PreviewBuildDiagnostic[] = records
@@ -294,9 +296,10 @@ async function build(root: string, context: BridgeContext): Promise<PreviewBuild
   return built;
 }
 
-async function ensureBuild(params: {projectRoot: string; force?: boolean}, context: BridgeContext): Promise<PreviewBuild> {
+async function ensureBuild(params: {projectRoot: string; force?: boolean; pseudo?: boolean}, context: BridgeContext): Promise<PreviewBuild> {
   const root = requireAbsolute(params.projectRoot, "projectRoot");
-  const state = stateOf(root);
+  const pseudo = params.pseudo === true;
+  const state = stateOf(root, pseudo);
   // One build at a time per project; a request during a build waits for it,
   // then builds again only if something changed meanwhile.
   while (state.running) {
@@ -305,7 +308,7 @@ async function ensureBuild(params: {projectRoot: string; force?: boolean}, conte
   // Without a watch on the project nothing says it is unchanged: build (the CLI's own cache keeps that quick).
   const watched = watchedRoots().some((item) => path.resolve(item).toLowerCase() === path.resolve(root).toLowerCase());
   if (!params.force && watched && state.last?.ok && state.built === state.changes) return {...state.last, elapsedMs: 0};
-  const running = build(root, context);
+  const running = build(root, context, pseudo);
   state.running = running;
   try {
     return await running;

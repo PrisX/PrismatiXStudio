@@ -122,7 +122,8 @@ export class EngineView {
   private debugSetup: (() => object[]) | null = null;
   private readonly debugListeners = new Set<(messages: unknown[]) => void>();
 
-  constructor(private readonly root: string, private readonly canvas: HTMLCanvasElement, private readonly logical: {width: number; height: number}) {}
+  /** `pseudo`: draw the pseudo-localised build (lib/preview/pseudo.ts). */
+  constructor(private readonly root: string, private readonly canvas: HTMLCanvasElement, private readonly logical: {width: number; height: number}, private readonly pseudo = false) {}
 
   get current(): ViewStatus {
     return this.status;
@@ -200,7 +201,7 @@ export class EngineView {
         if (this.size.width > 0) await this.request({op: "resize", ...this.size});
         this.set({kind: "loading", step: "build"});
         const buildStarted = performance.now();
-        const game = await loadGame(this.root);
+        const game = await loadGame(this.root, this.pseudo);
         timing.buildMs = performance.now() - buildStarted;
         if (this.disposed) return;
         if (!game) return this.fail("build", []);
@@ -289,7 +290,7 @@ export class EngineView {
     return this.serial(async () => {
       if (!this.client || this.status.kind === "unavailable") return;
       try {
-        const game = await loadGame(this.root);
+        const game = await loadGame(this.root, this.pseudo);
         if (this.disposed || !game) return;
         this.buildDiagnostics = game.build.diagnostics;
         if (game.build.generation === this.generation) {

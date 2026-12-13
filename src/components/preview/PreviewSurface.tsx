@@ -6,6 +6,7 @@ import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
 import {preview} from "@/lib/i18n/messages/preview";
 import {useProject} from "@/lib/project/store";
+import {usePseudoPreview} from "@/lib/preview/pseudo";
 import {EngineView, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
 import type {PreviewEvent} from "@/lib/preview/protocol";
 import type {VersionNotice} from "@/lib/preview/version";
@@ -47,8 +48,10 @@ function RestrictedSurface({placeholder, className}: {placeholder?: ReactNode; c
   );
 }
 
-function EngineSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true, badgeSide = "left"}: {
+function EngineSurface({target, placeholder, className, interactive = false, animate = false, onView, onEvents, badge = true, badgeSide = "left", pseudoAware = false}: {
   target: ViewTarget;
+  /** Draws the pseudo-localised build while its switch is on (the Story stage, the Screens engine view). */
+  pseudoAware?: boolean;
   /** Shown under the engine's picture until it draws, and instead of it when it cannot. */
   placeholder?: ReactNode;
   className?: string;
@@ -65,6 +68,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   const root = useProject((state) => state.root);
   const resolution = useProject((state) => state.manifest?.resolution);
   const editedAt = useProject((state) => state.editedAt);
+  const pseudo = usePseudoPreview((state) => state.on) && pseudoAware;
   const width = resolution?.width ?? 1920;
   const height = resolution?.height ?? 1080;
   const hostRef = useRef<HTMLDivElement>(null);
@@ -86,7 +90,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     const canvas = document.createElement("canvas");
     canvas.className = "absolute inset-0 size-full";
     host.appendChild(canvas);
-    const view = new EngineView(root, canvas, {width, height});
+    const view = new EngineView(root, canvas, {width, height}, pseudo);
     viewRef.current = view;
     setDrawn(false);
     const offStatus = view.onStatus((next) => {
@@ -111,7 +115,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
       viewRef.current = null;
       canvas.remove();
     };
-  }, [root, width, height]);
+  }, [root, width, height, pseudo]);
 
   // What to draw changed (callers keep `target` the same object until it does): seek or show the screen.
   useEffect(() => {

@@ -173,15 +173,17 @@ const building = new Map<string, Promise<LoadedGame | null>>();
  * diagnostics); null when there has never been one. Only where its files
  * are: the engine host fetches them (the page never holds the Runtime IR).
  */
-export function loadGame(root: string): Promise<LoadedGame | null> {
-  const running = building.get(root);
+export function loadGame(root: string, pseudo = false): Promise<LoadedGame | null> {
+  // The pseudo-localised game (lib/preview/pseudo.ts) is a build of its own.
+  const key = pseudo ? `${root}#pseudo` : root;
+  const running = building.get(key);
   if (running) return running;
   const pending = (async () => {
-    const build = await call<PreviewBuild>("preview.build", {projectRoot: root});
+    const build = await call<PreviewBuild>("preview.build", {projectRoot: root, ...(pseudo ? {pseudo} : {})});
     return build.runtimeIr ? {build} : null;
   })();
-  building.set(root, pending);
-  void pending.finally(() => building.delete(root)).catch(() => undefined);
+  building.set(key, pending);
+  void pending.finally(() => building.delete(key)).catch(() => undefined);
   return pending;
 }
 

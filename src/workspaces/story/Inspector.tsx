@@ -22,6 +22,7 @@ import {withChanges} from "@/lib/story/parse";
 import {simulateStage} from "@/lib/story/stage";
 import {StageView} from "@/components/stage/StageView";
 import {PreviewSurface} from "@/components/preview/PreviewSurface";
+import {PseudoToggle} from "@/components/preview/PseudoToggle";
 import {EmptyState, IconButton, PanelHeader, Section, Segmented} from "@/components/studio/primitives";
 import {direction} from "@/lib/i18n/messages/direction";
 import {Field, Picker, TextInput} from "@/components/studio/fields";
@@ -234,6 +235,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
         {/* In CSS px: the strip stays small at a large interface size. */}
         {/* Nothing on stage: the thumbnail shows only the icon; the words and their tip sit beside it, where they fit. */}
         <PreviewSurface
+          pseudoAware
           target={target}
           placeholder={empty ? <div className="well flex size-full items-center justify-center"><Clapperboard className="size-4 text-muted-foreground" strokeWidth={1.5} /></div> : sketch}
           className="aspect-video w-[112px] shrink-0 overflow-hidden rounded-md ring-1 ring-white/10"
@@ -249,7 +251,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
     return (
       <div data-tour="story-stage" className="bg-background">
         <div className="relative">
-          <PreviewSurface target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full" />
+          <PreviewSurface pseudoAware target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full" />
           <StageDragLayer state={state} index={index} />
           {pick}
         </div>
@@ -265,10 +267,11 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-foreground">{t("inspector.stage")}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-faint-foreground" title={t("inspector.stageHint")}>{state.chapter ?? ""}</span>
+        <PseudoToggle />
         <StageTools state={state} index={index} />
       </div>
       <div className="relative">
-        <PreviewSurface target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+        <PreviewSurface pseudoAware target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full rounded-md ring-1 ring-white/10" />
         <StageDragLayer state={state} index={index} />
         {pick}
       </div>
