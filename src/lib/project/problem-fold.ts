@@ -25,9 +25,19 @@ export function isFollowOn(diagnostic: Pick<Diagnostic, "code">): boolean {
   return followOnCodes.has(diagnostic.code ?? "");
 }
 
+/**
+ * Warnings every check gives once per language (engine d61b4c56: PXCLI1710, a
+ * language with lines not translated yet): one row stands for all of them, so
+ * a game in five languages does not push its real problems out of sight.
+ */
+export const perLanguageCodes: ReadonlySet<string> = new Set(["PXCLI1710"]);
+
+/** A row that stands for the same warning in several languages (`group`: all of them, this one first). */
+export type GroupedDiagnostic = Diagnostic & {group?: readonly Diagnostic[]};
+
 export interface ProblemFold {
   /** What to show: errors first (by file and line), then warnings. */
-  lead: Diagnostic[];
+  lead: GroupedDiagnostic[];
   /** Folded: follow-on problems of files that have a real error. */
   followers: Diagnostic[];
 }
@@ -37,9 +47,24 @@ const fileKey = (diagnostic: Diagnostic) => (diagnostic.file ?? diagnostic.span?
 export function foldProblems(list: readonly Diagnostic[]): ProblemFold {
   const broken = new Set<string>();
   for (const item of list) if (item.severity === "error" && !isFollowOn(item)) broken.add(fileKey(item));
-  const lead: Diagnostic[] = [];
+  const lead: GroupedDiagnostic[] = [];
   const followers: Diagnostic[] = [];
-  for (const item of list) (isFollowOn(item) && broken.has(fileKey(item)) ? followers : lead).push(item);
+  const perLanguage = new Map<string, Diagnostic[]>();
+  for (const item of list) {
+    if (perLanguageCodes.has(item.code ?? "")) {
+      const same = perLanguage.get(item.code!);
+      if (same) {
+        same.push(item);
+        continue;
+      }
+      perLanguage.set(item.code!, [item]);
+    }
+    (isFollowOn(item) && broken.has(fileKey(item)) ? followers : lead).push(item);
+  }
+  for (const [at, item] of lead.entries()) {
+    const same = perLanguage.get(item.code ?? "");
+    if (same && same.length > 1 && same[0] === item) lead[at] = {...item, group: same};
+  }
   const rank = (item: Diagnostic) => (item.severity === "error" ? 0 : 1);
   // Stable: the engine's order within the same rank and file.
   const order = new Map(lead.map((item, at) => [item, at]));

@@ -24,7 +24,9 @@ import {debugStartArgs} from "@/lib/debug/start";
 //   it in place at the cursor (play/flow.ts), which skips starting a Player.
 // - "live": the engine's safe Preview (`prismatix dev`), which reloads on every
 //   edit and can show one screen, but only handles start, choices and its own
-//   checkpoint save/load (other buttons do nothing).
+//   checkpoint save/load (other buttons do nothing). An extension's screens play
+//   there as in the Player (engine d61b4c56): their buttons run its Actions, and
+//   under a story overlay (the phone) a click no control takes advances the Story.
 // One runs at a time; its output is kept, line by line and parsed, for the
 // Play console.
 //

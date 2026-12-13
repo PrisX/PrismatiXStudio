@@ -105,6 +105,12 @@ export const runtimeApi = {
       "signature": "getData(path: string): RuntimeValue | null"
     },
     {
+      "path": "ctx.ui.text",
+      "kind": "method",
+      "doc": "The extension's own UI text (`strings` in its .pxextension, keys `ext.<name>.<key>`) in the player's language: the project's translation (prismatix l10n), else the manifest's text in that language, else in the game's source language; `fallback` (default the key) where no host has it. Read it again when the language changes (`ctx.settings.observe`).",
+      "signature": "text(key: string, fallback?: string): string"
+    },
+    {
       "path": "ctx.ui.notify",
       "kind": "method",
       "doc": "A short notice in the HUD, where it shows chapter titles (\"New TIPS: 蒼月\"), for `seconds` (default 3, at most 60). Presentation only: not saved, not shown again by a replay. False where no HUD shows it. Needs the \"ui\" capability.",
@@ -113,7 +119,7 @@ export const runtimeApi = {
     {
       "path": "ctx.ui.defineOverlay",
       "kind": "method",
-      "doc": "Declares `route` (a screen the extension brings) a story overlay: shown with `showModal`, it takes the HUD's place while the Story goes on beneath it. Lines keep coming, a click or Enter that no control of the overlay takes advances them, and auto, skip, rollback, the backlog and the menus work as on the HUD; a right click hides it as it hides the HUD. Any other modal screen pauses the Story. Call it while the extension entry runs. The Player supports it; other hosts answer false. Needs the \"ui\" capability.",
+      "doc": "Declares `route` (a screen the extension brings) a story overlay: shown with `showModal`, it takes the HUD's place while the Story goes on beneath it. Lines keep coming, a click or Enter that no control of the overlay takes advances them, and auto, skip, rollback, the backlog and the menus work as on the HUD; a right click hides it as it hides the HUD. Any other modal screen pauses the Story. Call it while the extension entry runs. The Player and the Preview support it; other hosts answer false. Needs the \"ui\" capability.",
       "signature": "defineOverlay(route: string): boolean"
     },
     {

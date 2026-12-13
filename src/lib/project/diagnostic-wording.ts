@@ -709,6 +709,91 @@ rule(["PXCLI1060"], shape(/^(\d+) character\(s\) would show as empty boxes in (\
     [/^Add a font that has them to "fontChain" in \S+\.$/u, () => ["font.missingGlyphsHint"]],
   ], () => ["font.missingGlyphsHint"]));
 
+// Translation and voice by line ID (engine d61b4c56) -------------------------------------
+// `prismatix l10n` and `prismatix voice`: refusals, the import's per-line checks (each message starts
+// with the line: `id (file:line)`), the recordings' checks, and the warnings every check gives.
+
+const anyHint = (key: Key): HintShape[] => [[/[\s\S]*/u, () => [key]]];
+rule(["PXCLI1705"],
+  shape(/^The project has only its source language \((\S+)\)$/u, (m) => ["l10n.onlySource", {locale: m[1]!}], anyHint("l10n.onlySourceHint"), () => ["l10n.onlySourceHint"]),
+  shape(/^Name the language: the project translates into (.+)$/u, (m) => ["l10n.nameLocale", {list: listOf(m[1]!)}], anyHint("l10n.isSourceHint")),
+  shape(/^(\S+) is the language the game is written in$/u, (m) => ["l10n.isSource", {locale: m[1]!}], anyHint("l10n.isSourceHint")),
+  shape(/^(.+) is not a language tag$/u, (m) => ["l10n.badTag", {locale: m[1]!}], anyHint("l10n.badTagHint")));
+// Their hints name the language again: worded from the message.
+rule(["PXCLI1705"], (_record, message) => {
+  const listed = /^The project does not list (\S+) in supportedLocales$/u.exec(message);
+  if (listed) return {message: ["l10n.notListed", {locale: listed[1]!}], hint: ["l10n.notListedHint", {locale: listed[1]!}]};
+  const m = /^The file is for (\S+), not (\S+)$/u.exec(message);
+  return m ? {message: ["l10n.wrongFile", {file: m[1]!, locale: m[2]!}], hint: ["l10n.wrongFileHint", {file: m[1]!, locale: m[2]!}]} : null;
+});
+rule(["PXCLI1703"], shape(/^The project does not compile, so its lines cannot be listed$/u, () => ["l10n.notCompiling"], anyHint("l10n.notCompilingHint"), () => ["l10n.notCompilingHint"]));
+rule(["PXCLI1704"], (record, message) => {
+  const m = /^(.+?) cannot be read: /u.exec(message);
+  if (!m) return null;
+  const importing = typeof record.hint === "string" && record.hint.startsWith("Import");
+  return {message: ["l10n.unreadable", {file: m[1]!}], hint: [importing ? "l10n.unreadableImportHint" : "l10n.unreadableHint"]};
+});
+rule(["PXCLI1706"], shape(/^(\d+) Story file\(s\) have lines without written IDs/u, (m) => ["l10n.noIds", {count: m[1]!}], anyHint("l10n.noIdsHint"), () => ["l10n.noIdsHint"]));
+/** `id (file:line)` as the import writes the line a problem is about. */
+const lineRef = String.raw`(\S+(?: \([^)]*\))?)`;
+const lineRule = (code: string, pattern: string, word: (m: RegExpExecArray) => Part, hint: (m: RegExpExecArray) => Part) =>
+  rule([code], (_record, message) => {
+    const m = new RegExp(`^${lineRef}${pattern}$`, "u").exec(message);
+    return m ? {message: word(m), hint: hint(m)} : null;
+  });
+lineRule("PXCLI1707", " is no line of the project any more", (m) => ["l10n.deleted", {line: m[1]!}], () => ["l10n.deletedHint"]);
+lineRule("PXCLI1707", " is in the file twice", (m) => ["l10n.twice", {line: m[1]!}], () => ["l10n.twiceHint"]);
+lineRule("PXCLI1708", " has a new ID, (\\S+): the line moved; its translation goes to the new ID", (m) => ["l10n.moved", {line: m[1]!, id: m[2]!}], () => ["l10n.movedHint"]);
+lineRule("PXCLI1709", " was translated from an older version of the line; it is kept and marked stale", (m) => ["l10n.older", {line: m[1]!}], () => ["l10n.olderHint"]);
+rule(["PXCLI1710"], shape(/^(\S+): (\d+) of (\d+) lines and UI strings have no translation; the game shows them in (\S+)$/u,
+  (m) => ["l10n.untranslated", {locale: m[1]!, missing: m[2]!, total: m[3]!, source: m[4]!}], anyHint("l10n.untranslatedHint"), () => ["l10n.untranslatedHint"]));
+rule(["PXL10N1101"], (record, message) => {
+  const m = new RegExp(`^${lineRef}: (.+) (is not in the source line|appears more often than in the source line)$`, "u").exec(message);
+  if (!m) return null;
+  const hint = typeof record.hint === "string" ? record.hint : "";
+  const list = /: (.+)$/u.exec(hint)?.[1];
+  return {message: [m[3]!.startsWith("is not") ? "l10n.extraCode" : "l10n.extraCodeAgain", {line: m[1]!, code: m[2]!}],
+    hint: list !== undefined && hint.startsWith("Use only") ? ["l10n.extraCodeHint", {list}] : ["l10n.extraCodeNoneHint"]};
+});
+lineRule("PXL10N1102", ": the translation lost (.+)", (m) => ["l10n.lostCode", {line: m[1]!, code: m[2]!}], (m) => ["l10n.lostCodeHint", {code: m[2]!}]);
+lineRule("PXL10N1103", ": the translation leaves out (.+)", (m) => ["l10n.leftOut", {line: m[1]!, code: m[2]!}], (m) => ["l10n.leftOutHint", {code: m[2]!}]);
+lineRule("PXL10N1104", ": (.+) closes nothing", (m) => ["l10n.closesNothing", {line: m[1]!, code: m[2]!}], () => ["l10n.orderHint"]);
+lineRule("PXL10N1104", ": (.+) closes (.+) out of order", (m) => ["l10n.outOfOrder", {line: m[1]!, code: m[2]!, open: m[3]!}], () => ["l10n.orderHint"]);
+lineRule("PXL10N1104", ": (.+) is outside its \\[if\\]", (m) => ["l10n.elseOutside", {line: m[1]!, code: m[2]!}], () => ["l10n.elseOutsideHint"]);
+lineRule("PXL10N1104", ": (.+) is never closed", (m) => ["l10n.neverClosed", {line: m[1]!, code: m[2]!}], () => ["l10n.neverClosedHint"]);
+lineRule("PXL10N1105", ": the translation shows (\\d+) characters; its screen fits (\\d+)", (m) => ["l10n.tooLong", {line: m[1]!, shown: m[2]!, max: m[3]!}], () => ["l10n.tooLongHint"]);
+rule(["PXCLI1711"], shape(/^(.+) belongs to no line$/u, (m) => ["voice.orphan", {file: m[1]!}], anyHint("voice.orphanHint"), () => ["voice.orphanHint"]));
+rule(["PXCLI1712"], shape(/^(\S+) has more than one recording: (.+)$/u, (m) => ["voice.duplicate", {id: m[1]!, files: listOf(m[2]!)}], anyHint("voice.duplicateHint"), () => ["voice.duplicateHint"]));
+rule(["PXCLI1713"], (_record, message) => {
+  const m = /^(.+?): (.+)$/u.exec(message);
+  const worded = m ? voiceProblemWording(m[1]!, m[2]!) : undefined;
+  return worded ? {message: worded.message, hint: worded.hint} : null;
+});
+rule(["PXPLAYER5034"], shape(/^(\d+) UI string\(s\) have no (\S+) text and show in (\S+)$/u,
+  (m) => ["player.uiFallback", {count: m[1]!, locale: m[2]!, source: m[3]!}], [], () => ["player.uiFallbackHint"]));
+
+/** A recording's problem (`voice check`'s `problems[].message`, PXCLI1713) as a wording and its fix. */
+function voiceProblemWording(file: string, text: string): {message: Part; hint: Part} | undefined {
+  let m: RegExpExecArray | null;
+  if (text === "the recording is silent") return {message: ["voice.silent", {file}], hint: ["voice.trimHint"]};
+  if ((m = /^the loudest moment is (-?[\d.]+) dBFS: nearly silent$/u.exec(text))) return {message: ["voice.quiet", {file, db: m[1]!}], hint: ["voice.trimHint"]};
+  if ((m = /^(\d+) place\(s\) at full scale: the recording clips$/u.exec(text))) return {message: ["voice.clipping", {file, count: m[1]!}], hint: ["voice.clipHint"]};
+  if ((m = /^(\d+) Hz is too low for voice/u.exec(text))) return {message: ["voice.lowRate", {file, rate: m[1]!}], hint: ["voice.rateHint"]};
+  if ((m = /^(\d+) Hz, while most recordings are (\d+) Hz$/u.exec(text))) return {message: ["voice.otherRate", {file, rate: m[1]!, usual: m[2]!}], hint: ["voice.rateHint"]};
+  if ((m = /^([\d.]+) s of silence before the line starts$/u.exec(text))) return {message: ["voice.leading", {file, seconds: m[1]!}], hint: ["voice.trimHint"]};
+  if ((m = /^([\d.]+) s of silence after the line ends$/u.exec(text))) return {message: ["voice.trailing", {file, seconds: m[1]!}], hint: ["voice.trimHint"]};
+  if (text.startsWith("not a WAV")) return {message: ["voice.unreadable", {file}], hint: ["voice.unreadableHint"]};
+  return undefined;
+}
+
+/** A recording's problem from `voice check --json` in `locale`, or null for a shape the Studio does not know. */
+export function wordVoiceProblem(problem: {file: string; message: string}, inLocale: Locale): {message: string; hint: string} | null {
+  const worded = voiceProblemWording(problem.file, problem.message);
+  if (!worded) return null;
+  const fill = ([key, values]: Part) => translate(table, inLocale, key, values);
+  return {message: fill(worded.message), hint: fill(worded.hint)};
+}
+
 // Shipping -----------------------------------------------------------------------------
 
 fixed(["PXCLI1151"], "This artifact was built with --placeholder-images: missing pictures are stand-ins", "ship.placeholderArtifact",

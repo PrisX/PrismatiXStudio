@@ -13,7 +13,8 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
 import {VirtualList} from "@/components/studio/virtual-list";
 import {DiagnosticActions, DiagnosticDetails, DiagnosticFix, DiagnosticHintLine, diagnosticHeadline, diagnosticTitle} from "@/components/studio/diagnostic-text";
-import {foldProblems} from "@/lib/project/problem-fold";
+import {foldProblems, type GroupedDiagnostic} from "@/lib/project/problem-fold";
+import {diagnostics as diagnosticWords} from "@/lib/i18n/messages/diagnostics";
 import {useShipFailure} from "@/lib/ship/failure";
 import {useMemo, useState} from "react";
 import {create} from "zustand";
@@ -21,9 +22,16 @@ import {create} from "zustand";
 /** Whether the title bar's Problems list is open; other places open it ("Open Problems" after a failed export). */
 export const useProblemsPopover = create<{open: boolean}>(() => ({open: false}));
 
+/** Warnings about a language's translation open where languages are translated. */
+const translationCodes = new Set(["PXCLI1706", "PXCLI1710", "PXPLAYER5034"]);
+
 export function revealDiagnostic(diagnostic: Diagnostic) {
-  if (!diagnostic.file) return;
   const nav = useNav.getState();
+  if (translationCodes.has(diagnostic.code ?? "")) {
+    nav.show({workspace: "project", item: "localization"});
+    return;
+  }
+  if (!diagnostic.file) return;
   if (diagnostic.file.endsWith(".pxstory")) nav.show({workspace: "story", path: diagnostic.file, line: diagnostic.line});
   else if (diagnostic.file.endsWith(".tsx")) nav.show({workspace: "screens", path: diagnostic.file, line: diagnostic.line});
   else if (diagnostic.file.endsWith(".pxcharacter")) nav.show({workspace: "cast", path: diagnostic.file});
@@ -32,8 +40,41 @@ export function revealDiagnostic(diagnostic: Diagnostic) {
   else nav.show({workspace: "project", path: diagnostic.file, line: diagnostic.line});
 }
 
-export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: Diagnostic; onSelect?: () => void}) {
+/** The languages a grouped PXCLI1710 row stands for, with how many lines each lacks: `ja 40/120`. */
+function languageCounts(group: readonly Diagnostic[]): string {
+  return group.map((item) => {
+    const m = /^(\S+): (\d+) of (\d+) /u.exec(item.message ?? "");
+    return m ? `${m[1]} ${m[2]}/${m[3]}` : "";
+  }).filter(Boolean).join(" · ");
+}
+
+function GroupedRow({diagnostic, onSelect}: {diagnostic: GroupedDiagnostic & {group: readonly Diagnostic[]}; onSelect?: () => void}) {
+  const t = useT(diagnosticWords);
+  return (
+    <div className="rounded-md hover:bg-white/[0.06]">
+      <button
+        type="button"
+        title={diagnostic.code}
+        onClick={() => {
+          revealDiagnostic(diagnostic);
+          onSelect?.();
+        }}
+        className="flex w-full items-start gap-2 px-2 py-1.5 text-left"
+      >
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm leading-snug text-foreground">{t("l10n.untranslatedGroup", {count: diagnostic.group.length})}</span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{t("l10n.untranslatedHint")}</span>
+          <span className="mt-0.5 block truncate font-mono text-meta text-faint-foreground">{languageCounts(diagnostic.group)}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: GroupedDiagnostic; onSelect?: () => void}) {
   const rel = useProject((state) => state.rel);
+  if (diagnostic.group && diagnostic.group.length > 1) return <GroupedRow diagnostic={diagnostic as GroupedDiagnostic & {group: readonly Diagnostic[]}} onSelect={onSelect} />;
   const error = diagnostic.severity === "error";
   return (
     <div className="rounded-md hover:bg-white/[0.06]">

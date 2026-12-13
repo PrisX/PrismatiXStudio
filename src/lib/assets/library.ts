@@ -292,8 +292,12 @@ export function buildLibrary(input: LibraryInput): Library {
   return {entries, byPath, byRel, tree, folders, counts, groups, index, allRel};
 }
 
-/** True when `rel` is packaged through `resourceIncludes`. */
+/** The folder every build ships whole (engine d61b4c56): recordings named by line ID play without a Story naming them. */
+export const voiceFolder = "Content/Audio/Voice";
+
+/** True when `rel` is packaged through `resourceIncludes`, or is a recording in the voice folder every build ships. */
 export function includedBy(manifest: ProjectManifest | null, rel: string): string | undefined {
+  if (rel.startsWith(`${voiceFolder}/`)) return voiceFolder;
   for (const include of manifest?.resourceIncludes ?? []) {
     const normalized = normalizeRoot(include);
     if (rel === normalized || rel.startsWith(`${normalized}/`)) return normalized;
