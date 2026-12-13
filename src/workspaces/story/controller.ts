@@ -1561,7 +1561,12 @@ export function insertEntry(entry: InsertEntry) {
   const name = entry.type === "command" ? entry.name : entry.type === "if" ? "if" : entry.type === "choice" ? "choice" : entry.type === "expression" ? "show" : null;
   unfinished = name !== null && edit !== null && (name === "choice" || needsParams(name)) ? {index: head, edit: index, lines} : null;
   if (edit) startEdit(index, edit, caret, true, undefined, only);
-  else {
+  else if (entry.type === "command" && variableCommands.has(entry.name)) {
+    // A variable line is filled in the Inspector: the row stays selected and its first picker takes the focus.
+    useEditor.setState({anchor: index, focus: index, editing: null});
+    requestScroll(index);
+    requestAnimationFrame(() => requestAnimationFrame(() => (document.querySelector("[data-variable-fields] button, [data-variable-fields] input") as HTMLElement | null)?.focus()));
+  } else {
     useEditor.setState({anchor: index, focus: index, editing: null});
     requestScroll(index);
     newDraftAt(index + 1);

@@ -94,6 +94,10 @@ import {actionProblems} from "@/lib/screens/action-catalog";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 import {HiddenInStateNotice, HudStateBar, hudStateLabel} from "./HudStateBar";
 import {FocusBar, clickViewKey, hudModeKeys, hudOverlayKeys} from "./layer-ui";
+import {usePieceVariables, useScannedVariables, useVariableSamples} from "./variable-data";
+import {bindingChecks} from "@/lib/screens/binding-checks";
+import {variables as variableWords} from "@/lib/i18n/messages/variables";
+import {createVariablePiece, freeSpot, variablePieceIds, type VariablePieceId} from "@/lib/screens/variable-pieces";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -632,6 +636,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   revealLine: {line: number; nonce: number} | null;
 }) {
   const t = useT(screens);
+  const tv = useT(variableWords);
   const ta = useT(appBasics);
   const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root) ?? "";
@@ -802,7 +807,14 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   // Sample data in the game's language (the project's, not the Studio's), as the author chose it.
   const sampleData = useSampleData();
   const sampleLanguage = sampleData.language;
-  const baseMock = useMemo(() => defaultMock(sampleLanguage, uiData, sampleData.options), [sampleLanguage, uiData, sampleData.options]);
+  // The Story's variables at their starting values (and the screen's texts with variables in them).
+  const templates = useMemo(() => {
+    const found: string[] = [];
+    if (doc) walk(doc.nodes, (node) => void (node.editor?.template && found.push(node.editor.template)));
+    return found;
+  }, [doc]);
+  const variableData = useVariableSamples(templates);
+  const baseMock = useMemo(() => defaultMock(sampleLanguage, {...variableData, ...uiData}, sampleData.options), [sampleLanguage, uiData, variableData, sampleData.options]);
   // Locale strings for textKey: the chosen language's own, else the default locale's.
   const textStrings = useMemo(() => (Object.keys(sampleData.strings).length > 0 ? sampleData.strings : contract.strings), [sampleData.strings, contract.strings]);
   // The sample data in the state being previewed: what the sketch draws in 範例資料, and what the engine view always shows.
@@ -1006,6 +1018,23 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       }} : undefined,
     };
   }), [layoutIssues, owned, generatedLines, editable, t]);
+  // A control showing a variable the Story does not declare, or bound to a bare word (lib/screens/binding-checks.ts).
+  const scannedVariables = useScannedVariables();
+  const bindingItems = useMemo((): ProblemItem[] => {
+    if (!checkedDoc) return [];
+    const declared = new Map(scannedVariables.map((variable) => [variable.name, variable.type] as const));
+    return bindingChecks(checkedDoc, declared).map((issue) => ({
+      severity: "error", code: issue.code, nodeId: issue.nodeId, line: owned ? generatedLines.get(issue.nodeId) : undefined,
+      message: issue.kind === "missingVariable" ? tv("screen.missingVariable", {element: issue.name, name: issue.variable ?? ""}) : tv("screen.missingPath", {element: issue.name, path: issue.path}),
+      hint: tv("screen.missingHint"),
+      fix: issue.fix && editable ? {label: tv("screen.bindVariable", {name: issue.path.replace(/^!/u, "")}), run: () => {
+        const fix = issue.fix!;
+        useScreenEditor.getState().update((current) => setProps(current, [issue.nodeId], (props) => fix.key === "visibleWhen" || fix.key === "enabledWhen"
+          ? {...props, [fix.key]: fix.path}
+          : {...props, bind: {...(record(props.bind) ?? {}), [fix.key]: fix.path}}), {select: [issue.nodeId]});
+      }} : undefined,
+    }));
+  }, [checkedDoc, scannedVariables, owned, generatedLines, editable, tv]);
   const hudItems = useMemo((): ProblemItem[] => hudIssues.map((issue) => {
     const separator = t("check.listSeparator");
     const states = issue.states.map((state) => hudStateLabel(t, state)).join(separator);
@@ -1052,8 +1081,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         return {severity: "warning", code: item.code, message: item.message, ...(nodeId ? {nodeId} : {}),
           ...(item.quickFix ? {hint: item.quickFix} : {}), details: [item.source?.property, item.details].filter(Boolean).join(" · ") || undefined};
       });
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems, ...layoutItems, ...drawn] as ProblemItem[];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems, layoutItems, engineState?.diagnostics]);
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...bindingItems, ...hudItems, ...layoutItems, ...drawn] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, bindingItems, hudItems, layoutItems, engineState?.diagnostics]);
 
   // Reveal at a line.
   useEffect(() => {
@@ -1228,6 +1257,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     }
   }, [locale, pickHudState, entry.route, t]);
 
+  const pieceVariables = usePieceVariables();
   const insert = useCallback(async (payload: InsertPayload, at?: {x: number; y: number}, parentId?: string | null) => {
     if (!doc || !scene || !editable) return;
     if (payload.kind === "hudLayer") return insertHudLayer(payload.id);
@@ -1238,6 +1268,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
     let node: StudioNode;
     if (payload.kind === "node") node = createNode(payload.type, locale, scale);
+    else if (payload.kind === "pattern" && (variablePieceIds as string[]).includes(payload.id)) node = createVariablePiece(payload.id as VariablePieceId, pieceVariables, locale, scale);
     else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, locale, scale);
     else {
       // An image comes in at its own pixel size (smaller only when it would not
@@ -1258,7 +1289,11 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const point = at ?? {x: (view.viewport.w / 2 - view.x) / view.zoom, y: (view.viewport.h / 2 - view.y) / view.zoom};
     // Centred on the drop point (or the view), kept inside its parent when it fits.
     const clamp = (value: number, start: number, span: number, extent: number) => (extent <= span ? Math.min(Math.max(value, start), start + span - extent) : value);
-    const placeAt = node.props.fill === true ? undefined : {
+    // A piece clicked in (not dropped) goes where nothing is yet, so it never covers a button (C8).
+    const spot = !at && payload.kind === "pattern" && node.props.fill !== true
+      ? freeSpot(scene.boxes.filter((box) => box.shown && !box.editorHidden && box.id !== target && box.placement !== "root").map((box) => box.rect), {w, h}, frame)
+      : null;
+    const placeAt = node.props.fill === true ? undefined : spot ?? {
       x: Math.round(clamp(point.x - w / 2, frame.x, frame.w, w)),
       y: Math.round(clamp(point.y - h / 2, frame.y, frame.h, h)),
     };
@@ -1273,7 +1308,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     });
     if (created.length) store.select(created);
     setLeft("layers");
-  }, [doc, scene, editable, locale, selection, root, mock, textStrings, insertHudLayer, insertTarget, bandIndex]);
+  }, [doc, scene, editable, locale, selection, root, mock, textStrings, insertHudLayer, insertTarget, bandIndex, pieceVariables]);
 
   const copy = () => {
     if (!doc || !scene) return;

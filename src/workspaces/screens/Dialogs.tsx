@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {showError} from "@/components/studio/error-toast";
-import {ArrowRightLeft, LayoutTemplate, Loader2, Minus, Plus, RotateCcw, Square, SquareStack} from "lucide-react";
+import {ArrowRightLeft, ChevronDown, LayoutGrid, LayoutTemplate, Loader2, Minus, Package, Plus, RotateCcw, Square, SquareStack, UserSquare, type LucideIcon} from "lucide-react";
 import {toast} from "sonner";
 import {cn, isImeKey} from "@/lib/utils";
 import {useLocale, useT} from "@/lib/i18n";
@@ -8,7 +8,10 @@ import {screens} from "@/lib/i18n/messages/screens";
 import {addFileAction, historyStep, undoLatest, untracked} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {ejectableStockRoutes, validRoute, routeFileName, type ScreenEntry, type StockRoute} from "@/lib/screens/files";
-import {convertScreen, createScreen, ejectStock, type Starter} from "@/lib/screens/project";
+import {addMenuEntry, convertScreen, createScreen, ejectStock, type Starter} from "@/lib/screens/project";
+import {screenActions} from "@/lib/i18n/messages/screen-actions";
+import {Segmented} from "@/components/studio/primitives";
+import {usePieceVariables} from "./variable-data";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -17,17 +20,36 @@ const dialogClass = "glass-strong border-white/10 bg-popover";
 
 type Choice = {kind: "starter"; starter: Starter} | {kind: "stock"; route: StockRoute};
 
+/** A route id for a screen named in any language: its ASCII letters, else `screen`, numbered when taken. */
+export function routeForName(name: string, taken: readonly string[]): string {
+  const slug = name.trim().toLowerCase().normalize("NFKD").replace(/[^a-z0-9_-]+/gu, "-").replace(/^[^a-z]+/u, "").replace(/-+$/u, "").slice(0, 40);
+  const base = slug || "screen";
+  if (!taken.includes(base)) return base;
+  for (let number = 2; ; number += 1) if (!taken.includes(`${base}${number}`)) return `${base}${number}`;
+}
+
+const starters: {starter: Starter; icon: LucideIcon}[] = [
+  {starter: "blank", icon: Square}, {starter: "status", icon: UserSquare}, {starter: "inventory", icon: Package},
+  {starter: "collection", icon: LayoutGrid}, {starter: "menu", icon: LayoutTemplate}, {starter: "overlay", icon: SquareStack},
+];
+
 export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreated(path: string, convert: boolean): void}) {
   const t = useT(screens);
+  const tn = useT(screenActions);
   const locale = useLocale((state) => state.locale);
   const manifest = useProject((state) => state.manifest);
+  const pieceVariables = usePieceVariables();
   const routes = Object.keys(manifest?.uiEntryPoints ?? {});
   const freeStock = ejectableStockRoutes.filter((route) => !routes.includes(route));
-  const [choice, setChoice] = useState<Choice>({kind: "starter", starter: "menu"});
-  const [route, setRoute] = useState("extras");
+  const [choice, setChoice] = useState<Choice>({kind: "starter", starter: "blank"});
+  const [name, setName] = useState("");
+  const [route, setRoute] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
+  const [openFrom, setOpenFrom] = useState<"none" | "quick" | "title">("none");
   const [visual, setVisual] = useState(true);
   const [busy, setBusy] = useState(false);
-  const effectiveRoute = choice.kind === "stock" ? choice.route : route.trim();
+  const shownName = name.trim() || tn(`new.default.${choice.kind === "starter" ? choice.starter : "blank"}` as "new.default.blank");
+  const effectiveRoute = choice.kind === "stock" ? choice.route : (route ?? routeForName(shownName, routes)).trim();
   const error = choice.kind === "stock" ? null
     : !validRoute(effectiveRoute) ? t("new.invalidRoute")
     : routes.includes(effectiveRoute) ? t("new.routeTaken") : null;
@@ -42,7 +64,12 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
         if (result.error) throw new Error(result.error);
         onCreated(result.path, visual);
       } else {
-        const path = await historyStep(screensHistory, t("history.created", {route: effectiveRoute}), () => createScreen(effectiveRoute, choice.starter, locale));
+        const path = await historyStep(screensHistory, t("history.created", {route: effectiveRoute}), async () => {
+          const created = await createScreen(effectiveRoute, choice.starter, locale, {title: shownName, variables: pieceVariables});
+          // One step more: a button that opens it, in the quick menu or the title's menu.
+          if (openFrom !== "none" && !await addMenuEntry(openFrom, shownName, {id: "screen.open", arguments: {argument: effectiveRoute}})) toast.warning(tn("new.noMenu"));
+          return created;
+        });
         onCreated(path, false);
       }
       onClose();
@@ -74,15 +101,14 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
       <DialogContent className={cn(dialogClass, "sm:max-w-2xl")}>
         <DialogHeader>
           <DialogTitle>{t("new.title")}</DialogTitle>
-          <DialogDescription>{t("new.description")}</DialogDescription>
+          <DialogDescription>{tn("new.description")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <section className="space-y-2">
             <h3 className="text-sm font-medium text-muted-foreground">{t("new.starters")}</h3>
             <div className="grid grid-cols-3 gap-2">
-              {option("menu", choice.kind === "starter" && choice.starter === "menu", () => setChoice({kind: "starter", starter: "menu"}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t("new.menu"), t("new.menuHint"))}
-              {option("overlay", choice.kind === "starter" && choice.starter === "overlay", () => setChoice({kind: "starter", starter: "overlay"}), <SquareStack className="size-4" strokeWidth={1.75} />, t("new.overlay"), t("new.overlayHint"))}
-              {option("blank", choice.kind === "starter" && choice.starter === "blank", () => setChoice({kind: "starter", starter: "blank"}), <Square className="size-4" strokeWidth={1.75} />, t("new.blank"), t("new.blankHint"))}
+              {starters.map(({starter, icon: Icon}) => option(starter, choice.kind === "starter" && choice.starter === starter, () => setChoice({kind: "starter", starter}),
+                <Icon className="size-4" strokeWidth={1.75} />, tn(`new.${starter}` as "new.blank"), tn(`new.${starter}.hint` as "new.blank.hint")))}
             </div>
           </section>
           {freeStock.length > 0 && (
@@ -91,31 +117,51 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
               <div className="grid grid-cols-4 gap-2">
                 {freeStock.map((stock) => option(stock, choice.kind === "stock" && choice.route === stock, () => setChoice({kind: "stock", route: stock}), <LayoutTemplate className="size-4" strokeWidth={1.75} />, t(`stock.${stock}` as "stock.title"), stock))}
               </div>
-              <p className="text-xs leading-relaxed text-faint-foreground">{t("new.stockHint")}</p>
+              <p className="text-xs leading-relaxed text-faint-foreground">{tn("new.stockHint")}</p>
             </section>
           )}
           {choice.kind === "starter" ? (
-            <label className="block space-y-1.5">
-              <span className="text-sm text-muted-foreground">{t("new.route")}</span>
-              <div className="flex items-center gap-2">
+            <div className="space-y-3">
+              <label className="block space-y-1.5">
+                <span className="text-sm text-muted-foreground">{tn("new.name")}</span>
                 <input
                   autoFocus
-                  value={route}
-                  onChange={(event) => setRoute(event.target.value)}
+                  value={name}
+                  placeholder={shownName}
+                  onChange={(event) => setName(event.target.value)}
                   onKeyDown={(event) => event.key === "Enter" && !isImeKey(event) && void create()}
-                  className="field h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none"
-                  aria-invalid={Boolean(error)}
+                  className="field h-8 w-72 rounded-md px-2.5 text-sm text-foreground outline-none"
                 />
-                <span className="font-mono text-xs text-faint-foreground">Content/UI/{routeFileName(effectiveRoute)}.tsx</span>
+              </label>
+              <div className="space-y-1.5">
+                <span className="block text-sm text-muted-foreground">{tn("new.openFrom")}</span>
+                <Segmented size="sm" value={openFrom} onChange={(next) => setOpenFrom(next as "none" | "quick" | "title")}
+                  options={[{value: "none", label: tn("new.openFrom.none")}, {value: "quick", label: tn("new.openFrom.quick")}, {value: "title", label: tn("new.openFrom.title")}]} />
               </div>
-              {error ? <p className="text-xs text-danger">{error}</p> : <p className="text-xs text-faint-foreground">{t("new.routeHint")}</p>}
-            </label>
+              <div>
+                <button type="button" aria-expanded={details} onClick={() => setDetails(!details)} className="flex h-7 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                  <ChevronDown className={cn("size-3.5 transition-transform", !details && "-rotate-90")} strokeWidth={2} />{tn("new.details")}
+                </button>
+                {details && (
+                  <div className="space-y-1 pt-1 pl-4">
+                    <span className="block text-sm text-muted-foreground">{tn("new.routeId")}</span>
+                    <div className="flex items-center gap-2">
+                      <input value={effectiveRoute} onChange={(event) => setRoute(event.target.value)} aria-invalid={Boolean(error)}
+                        className="field h-8 w-48 rounded-md px-2.5 font-mono text-sm text-foreground outline-none" />
+                      <span className="font-mono text-xs text-faint-foreground">Content/UI/{routeFileName(effectiveRoute)}.tsx</span>
+                    </div>
+                    <p className="text-xs text-faint-foreground">{tn("new.routeIdHint")}</p>
+                  </div>
+                )}
+                {error && <p className="text-xs text-danger">{error}</p>}
+              </div>
+            </div>
           ) : (
             <label className="flex items-start gap-2 text-sm text-muted-foreground">
               <Checkbox checked={visual} onCheckedChange={(value) => setVisual(value === true)} className="mt-0.5" />
               <span>
                 {t("new.visual")}
-                <span className="block text-xs text-faint-foreground">{t("new.visualHint")}</span>
+                <span className="block text-xs text-faint-foreground">{tn("new.visualHint")}</span>
               </span>
             </label>
           )}
@@ -150,6 +196,8 @@ export async function convertWithUndo(entry: ScreenEntry, label: string): Promis
 
 export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: ScreenEntry; animated?: boolean; onClose(): void; onConverted(): void}) {
   const t = useT(screens);
+  const tn = useT(screenActions);
+  const [files, setFiles] = useState(false);
   const [busy, setBusy] = useState(false);
   const canonical = /\.(?:pxui|pxuicomponent)$/iu.test(entry.path);
   const convert = async () => {
@@ -175,18 +223,24 @@ export function ConvertDialog({entry, animated, onClose, onConverted}: {entry: S
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className={cn(dialogClass, "sm:max-w-lg")}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("convert.title")}</DialogTitle>
-          <DialogDescription className="font-mono text-xs">{entry.source}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><ArrowRightLeft className="size-4 text-muted-foreground" strokeWidth={1.75} />{tn("convert.title")}</DialogTitle>
+          <DialogDescription>{entry.route ?? entry.label}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
-          <p>{t("convert.what")}</p>
+          <p>{tn("convert.what")}</p>
           <ul className="space-y-1.5">
-            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.gain")}</li>
-            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{t("convert.same")}</li>
-            <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{canonical ? t("convert.lossCanonical") : t("convert.loss")}</li>
-            {animated && <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{t("convert.lossAnimation")}</li>}
-            <li className="flex gap-2"><RotateCcw className="mt-[3px] size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />{t("convert.backupNote")}</li>
+            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{tn("convert.gain")}</li>
+            <li className="flex gap-2"><Plus className="mt-[3px] size-3 shrink-0 text-success" strokeWidth={1.75} aria-hidden />{tn("convert.same")}</li>
+            <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{canonical ? tn("convert.lossCanonical") : tn("convert.loss")}</li>
+            {animated && <li className="flex gap-2"><Minus className="mt-[3px] size-3 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />{tn("convert.lossAnimation")}</li>}
+            <li className="flex gap-2"><RotateCcw className="mt-[3px] size-3 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />{tn("convert.backupNote")}</li>
           </ul>
+          <div>
+            <button type="button" aria-expanded={files} onClick={() => setFiles(!files)} className="flex h-7 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+              <ChevronDown className={cn("size-3.5 transition-transform", !files && "-rotate-90")} strokeWidth={2} />{tn("convert.files")}
+            </button>
+            {files && <p className="pl-4 font-mono text-xs break-all text-faint-foreground">{entry.source}</p>}
+          </div>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={busy}>{t("action.cancel")}</Button>

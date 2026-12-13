@@ -49,6 +49,13 @@ export interface EditorFlags {
   collapsed?: boolean;
   /** The layer's role as the author set it (Studio only; the TSX gets only the props it implies). */
   role?: LayerRole;
+  /**
+   * What a ready-made variable piece shows (Studio only; the TSX gets only its binding, lib/variables/paths.ts):
+   * a meter's number variable, a text's words with `{variable}` in them, a list's variable.
+   */
+  meter?: string;
+  template?: string;
+  list?: string;
 }
 
 export interface StudioNode {

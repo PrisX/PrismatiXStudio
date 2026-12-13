@@ -11,9 +11,42 @@ import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./file
 import {generateTsx} from "./generate.ts";
 import {importCanonical} from "./import.ts";
 import {createNode, createPattern} from "./library.ts";
-import {emptyDocument, type StudioDocument} from "./model.ts";
+import {emptyDocument, walk, type StudioDocument, type StudioNode} from "./model.ts";
+import {backButton, collectionNode, inventoryNode, statusPanelNode, type PieceVariables} from "./variable-pieces.ts";
+import {addRowButton, findMenuRow} from "./menu-row.ts";
 import {isRestrictedScreen, screensApi} from "./client.ts";
 import {reconcileSplashEntry, splashEntryFor} from "./screen-motion.ts";
+
+/** A page's heading takes the screen's name. */
+function retitle(node: StudioNode, title: string) {
+  walk([node], (item) => {
+    if (item.props.name === "Heading") item.props = {...item.props, text: title};
+  });
+}
+
+/**
+ * Adds a button that opens `route` to the HUD's quick menu or the title's
+ * menu (one step when a screen is made, B3), copying the row's look and
+ * spacing the row evenly again (menu-row.ts). False when that screen is not
+ * a Studio layout or has no such row.
+ */
+export async function addMenuEntry(kind: "quick" | "title", label: string, action: {id: string; arguments?: Record<string, string>}): Promise<boolean> {
+  const store = useProject.getState();
+  const host = store.manifest?.uiEntryPoints?.[kind === "quick" ? "hud" : "title"];
+  if (!host || !store.root) return false;
+  const studioPath = studioPathFor(`${store.root}/${host}`);
+  let doc: StudioDocument;
+  try {
+    doc = JSON.parse(store.documents[studioPath]?.text ?? await fs.read(studioPath)) as StudioDocument;
+  } catch {
+    return false;
+  }
+  const row = findMenuRow(doc, kind);
+  if (!row) return false;
+  writeStudioScreen(studioPath, addRowButton(doc, row, label, action).document, {immediate: true});
+  await flush();
+  return true;
+}
 
 export function serializeStudio(doc: StudioDocument): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
@@ -37,9 +70,9 @@ async function flush() {
   await useProject.getState().saveAll();
 }
 
-export type Starter = "blank" | "menu" | "overlay" | "splash";
+export type Starter = "blank" | "menu" | "overlay" | "splash" | "status" | "inventory" | "collection";
 
-export async function createScreen(route: string, starter: Starter, locale: Locale): Promise<string> {
+export async function createScreen(route: string, starter: Starter, locale: Locale, options: {title?: string; variables?: PieceVariables} = {}): Promise<string> {
   const store = useProject.getState();
   const root = store.root!;
   const width = store.manifest?.resolution?.width ?? 1920;
@@ -55,7 +88,7 @@ export async function createScreen(route: string, starter: Starter, locale: Loca
     const backdrop = createNode("ColorRect", locale, scale);
     backdrop.props = {name: "Backdrop", fill: true, color: "#0B0D14FF"};
     const heading = createNode("Text", locale, scale);
-    heading.props = {...heading.props, name: "Heading", position: [Math.round(144 * scale), Math.round(300 * scale)], size: [Math.round(1200 * scale), Math.round(110 * scale)], text: file, fontSize: Math.round(80 * scale)};
+    heading.props = {...heading.props, name: "Heading", position: [Math.round(144 * scale), Math.round(300 * scale)], size: [Math.round(1200 * scale), Math.round(110 * scale)], text: options.title ?? file, fontSize: Math.round(80 * scale)};
     rootNode.children = [backdrop, heading, createPattern("titleMenu", locale, scale)];
   } else if (starter === "splash") {
     // A startup (logo) screen: the game's name centred on black.
@@ -68,6 +101,18 @@ export async function createScreen(route: string, starter: Starter, locale: Loca
       position: [0, Math.round(height / 2 - 80 * scale)], size: [width, Math.round(160 * scale)],
     };
     rootNode.children = [backdrop, logo];
+  } else if (starter === "status") {
+    rootNode.children = [statusPanelNode(options.variables ?? {numbers: [], texts: [], lists: []}, locale, scale)];
+    if (options.title) retitle(rootNode.children[0]!, options.title);
+  } else if (starter === "inventory" || starter === "collection") {
+    // A list variable's items on a dark page with a heading and 返回: rows with picture, name and description, or a grid of cards.
+    const list = options.variables?.lists[0];
+    const backdrop = createNode("ColorRect", locale, scale);
+    backdrop.props = {name: "Backdrop", fill: true, color: "#0B0D14F2"};
+    const heading = createNode("Text", locale, scale);
+    heading.props = {...heading.props, name: "Heading", position: [Math.round(144 * scale), Math.round(72 * scale)], size: [Math.round(1200 * scale), Math.round(96 * scale)], text: options.title ?? file, fontSize: Math.round(60 * scale)};
+    const body = starter === "inventory" ? inventoryNode(list, locale, scale, [480, 200]) : collectionNode(list, locale, scale);
+    rootNode.children = [backdrop, heading, body, backButton(locale, scale)];
   } else if (starter === "overlay") {
     const scrim = createNode("ColorRect", locale, scale);
     scrim.props = {name: "Scrim", fill: true, color: "#000000B3"};

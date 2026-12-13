@@ -15,6 +15,9 @@ import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
 import {playerItemFields} from "@/lib/story/sdk/player-item-fields.js";
+import {variables as variableWords, type VariablesKey} from "@/lib/i18n/messages/variables";
+import {fieldsByType, parseVariablePath, variablePath} from "@/lib/variables/paths";
+import {useScannedVariables} from "./variable-data";
 
 // Inspector controls specific to screens: project file pickers (images with
 // thumbnails, fonts, sounds) and Player data paths with completion. The
@@ -126,13 +129,24 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   allowNegate?: boolean;
 }) {
   const t = useT(screens);
+  const tv = useT(variableWords);
   const contract = useScreenContract((state) => state.contract);
+  const scanned = useScannedVariables();
   const negated = value?.startsWith("!") ?? false;
   const path = negated ? value!.slice(1) : value;
   const options = useMemo(() => {
+    // The Story's variables first, by their names (lib/variables/paths.ts), then the Player's own data.
+    const story = scanned.flatMap((variable) => (fieldsByType[variable.type] ?? []).map((field): PickerOption => ({
+      value: variablePath(variable.name, field), label: `${variable.name} · ${tv(`screen.field.${field}` as VariablesKey)}`,
+      group: tv("screen.variables"), keywords: variable.name, detail: tv(`type.${variable.type}` as VariablesKey),
+    }))).filter((item) => !filter || filter(item.value));
     const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths].filter((item) => !filter || filter(item));
-    return paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}));
-  }, [contract, itemFields, filter, t]);
+    return [...story, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
+  }, [contract, itemFields, filter, t, tv, scanned]);
+  const shown = (current: string | undefined) => {
+    const variable = parseVariablePath(current);
+    return variable ? `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}` : current;
+  };
   return (
     <div className="flex items-center gap-1">
       {allowNegate && (
@@ -154,7 +168,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
         placeholder={placeholder ?? t("field.dataPath")}
         onCommit={(next) => onCommit(next ? `${negated ? "!" : ""}${next}` : undefined)}
         renderValue={(_, current) => (
-          <span className={cn("min-w-0 flex-1 truncate font-mono", !current && "font-sans text-faint-foreground")}>{current ?? placeholder ?? t("field.dataPath")}</span>
+          <span className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
         )}
       />
     </div>

@@ -430,6 +430,15 @@ const variableHints: HintShape[] = [
 rule(["PXSTORY1122"], shape(/^Unknown game variable: (.+)$/u, (m) => ["variable.unknown", {name: m[1]!}], variableHints));
 rule(["PXSTORY1133"], shape(/^Invalid (?:condition expression|choice condition): Unknown game variable '([^']+)'$/u,
   (m) => ["variable.unknownInCondition", {name: m[1]!}], variableHints, (m) => ["variable.declareHint", {name: m[1]!}]));
+// A calculation in a condition or [set] the compiler cannot read (C7): said in the author's words, never cut off,
+// and a list check written like another language's (contains, includes) points to has() and the 包含 menu.
+const functionsHint: HintShape = [/^random\(1, 6\), chance\(30\)/u, () => ["expression.functionsHint"]];
+const operatorsHint: HintShape = [/^Use \+ - \* \/ % \( \), comparisons and && \|\| ! with numbers, variables and quoted text$/u, () => ["expression.incompleteHint"]];
+rule(["PXSTORY1133", "PXSTORY1254"], shape(/^Invalid (?:condition expression|choice condition|\[set\] expression|\[\w+\] expression): Unknown function '([^']+)'; Story expressions can call .+$/u,
+  (m) => ["expression.unknownFunction", {name: m[1]!}], [functionsHint],
+  (m) => (/^(?:contains|includes|in|has_item|hasItem|inList)$/iu.test(m[1]!) ? ["expression.useHas"] : ["expression.functionsHint"])));
+rule(["PXSTORY1133", "PXSTORY1254"], shape(/^Invalid (?:condition expression|choice condition|\[set\] expression|\[\w+\] expression): Expected an expression at column (\d+)$/u,
+  (m) => ["expression.incomplete", {column: m[1]!}], [operatorsHint], () => ["expression.incompleteHint"]));
 rule(["PXSTORY1253"], (record, message) => {
   const match = /^Text shows \{([^}]+)\}, but no variable (\S+) is declared; the Player shows nothing there$/u.exec(message);
   if (!match) return null;

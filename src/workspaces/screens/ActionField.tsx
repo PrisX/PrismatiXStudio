@@ -22,6 +22,8 @@ import {parseHex, toHex} from "@/components/studio/color-picker";
 import {Segmented} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {FileField, ImagePathField, PairField, RectField, actionLabel} from "./fields";
+import {screenActions} from "@/lib/i18n/messages/screen-actions";
+import {useProjectScan} from "@/workspaces/story/scan";
 
 // The action a button runs: the stock Player's actions, plus the Actions the
 // project's registered extensions and its host contract declare, each with
@@ -79,7 +81,10 @@ export function ActionField({value, onCommit, routes, inTemplate}: {
     <div className="space-y-1.5">
       <ActionPicker value={value?.id} status={status} onChoose={choose} />
       {value && status && <StatusNote id={value.id} status={status} />}
-      {value && argument && (
+      {value?.id === storyEntryAction && (
+        <StoryEntryField value={typeof args.argument === "string" ? args.argument : undefined} onCommit={(entry) => onCommit({id: value.id, arguments: entry ? {argument: entry} : {}})} />
+      )}
+      {value && argument && value.id !== storyEntryAction && (
         <PlayerArgumentEditor
           id={value.id}
           type={argument.type}
@@ -97,6 +102,34 @@ export function ActionField({value, onCommit, routes, inTemplate}: {
       )}
       {value && !argument && !declared && Object.keys(args).length > 0 && (
         <p className="break-all font-mono text-xs text-faint-foreground">{JSON.stringify(args)}</p>
+      )}
+    </div>
+  );
+}
+
+/** Starts a new game at a scene, or at a label of a scene (`scene:label`): the Player's replay.launch. */
+const storyEntryAction = "replay.launch";
+
+/** 開始場景… / 跳到標籤…: the scene, then optionally one of its labels, picked by name. */
+function StoryEntryField({value, onCommit}: {value: string | undefined; onCommit(entry: string | undefined): void}) {
+  const t = useT(screenActions);
+  const scenes = useProject((state) => state.scenes);
+  const scan = useProjectScan(true);
+  const [scene, label] = (value ?? "").split(":") as [string, string | undefined];
+  const labels = (scan.labels.get(scene) ?? []).filter((item) => item !== "top");
+  return (
+    <div className="space-y-1.5">
+      <div>
+        <span className="mb-1 block text-xs text-faint-foreground">{t("action.scene")}</span>
+        <Picker value={scene || undefined} placeholder={t("action.pickScene")} onCommit={(next) => onCommit(next || undefined)}
+          options={scenes.map((item) => ({value: item.id, label: item.title || item.id, detail: item.title && item.title !== item.id ? item.id : undefined}))} />
+      </div>
+      {scene && (
+        <div>
+          <span className="mb-1 block text-xs text-faint-foreground">{t("action.label")}</span>
+          <Picker value={label} emptyLabel={t("action.fromStart")} placeholder={t("action.fromStart")} onCommit={(next) => onCommit(next ? `${scene}:${next}` : scene)}
+            options={labels.map((item) => ({value: item, label: `*${item}`}))} />
+        </div>
       )}
     </div>
   );
@@ -121,6 +154,7 @@ interface Group {
 
 function ActionPicker({value, status, onChoose}: {value: string | undefined; status: ActionStatus | undefined; onChoose(id: string | undefined): void}) {
   const t = useT(screens);
+  const tq = useT(screenActions);
   const locale = useLocale((state) => state.locale);
   const table = useScreenContract((state) => state.contract.playerActions);
   const catalog = useActionCatalog();
@@ -149,8 +183,13 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
       player.set(spec.category, rows);
     }
     for (const [category, rows] of player) list.push({key: `player:${category}`, title: category, subtitle: t("action.group.player"), rows});
-    return list;
-  }, [catalog.groups, table, locale, t]);
+    // What a menu button most often does, first and in words (B1): start a scene or a label, open a screen.
+    const quick: Row[] = [
+      {id: storyEntryAction, label: tq("action.startScene"), description: tq("action.startScene.hint"), search: `${storyEntryAction} ${tq("action.startScene")} ${tq("action.jumpLabel")} scene label`.toLowerCase()},
+      {id: "screen.open", label: tq("action.openScreen"), description: tq("action.openScreen.hint"), search: `screen.open ${tq("action.openScreen")} screen route`.toLowerCase()},
+    ];
+    return [{key: "quick", title: tq("action.quick"), rows: quick}, ...list];
+  }, [catalog.groups, table, locale, t, tq]);
 
   const lowered = query.trim().toLowerCase();
   const shown = groups
@@ -224,7 +263,7 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
               {group.rows.map((row) => {
                 const at = index++;
                 return (
-                  <PickerRow key={row.id} active={active === at} selected={row.id === value} onHover={() => setActive(at)} onClick={() => choose(row.id)}
+                  <PickerRow key={`${group.key}:${row.id}`} active={active === at} selected={row.id === value} onHover={() => setActive(at)} onClick={() => choose(row.id)}
                     label={row.label} id={row.label !== row.id ? row.id : undefined} description={row.description} />
                 );
               })}
@@ -692,7 +731,9 @@ function PlayerArgumentEditor({id, type, name, value, onCommit, routes, options,
   const t = useT(screens);
   const label = <span className="mb-1 block text-xs text-faint-foreground">{t("action.argument", {name})}</span>;
   if (id === "screen.open") {
-    return <div>{label}<Picker value={typeof value === "string" ? value : undefined} options={routes.map((route) => ({value: route, label: route}))} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.route")} /></div>;
+    // Each screen by its name (標題畫面, 存檔…); the project's own by theirs.
+    const named = (route: string) => (["title", "hud", "backlog", "save", "load", "gallery", "settings", "video", "licenses"].includes(route) ? t(`stock.${route}` as ScreenKey) : route);
+    return <div>{label}<Picker value={typeof value === "string" ? value : undefined} options={routes.map((route) => ({value: route, label: named(route), detail: named(route) !== route ? route : undefined}))} allowCustom onCommit={(next) => onCommit(next)} placeholder={t("action.route")} /></div>;
   }
   if (id === "saveLoad.page") {
     // A page number, or the next / previous page (the engine wraps around).

@@ -16,6 +16,9 @@ import {union, type Rect} from "@/lib/screens/layout";
 import {imageSize, imageSizes} from "@/lib/cast/host";
 import {keepsAspect, maxContentPadding, nodeName, nodeSpecs, paddingSides, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {fileUrl} from "@/lib/host/bridge";
+import {VariableSection} from "./VariableSection";
+import {MenuRowSection} from "./MenuRowSection";
+import {screenActions} from "@/lib/i18n/messages/screen-actions";
 import {align, arrange, arrangeable, distribute, setAnchor, setProps, setRects, type AlignEdge} from "@/lib/screens/ops";
 import {playerName, playerNameRoles, playerNamesByRoute, runtimeTypeOf} from "@/lib/screens/player-names";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
@@ -202,6 +205,8 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
         {!editable && <p className="text-xs leading-relaxed text-faint-foreground">{t("inspector.readOnly")}</p>}
       </div>
 
+      {single && <VariableSection node={single.node} />}
+      {single && <MenuRowSection doc={doc} nodeId={single.id} editable={editable} />}
       {single && hud && isTopLayer(doc, single.id) && <LayerRoleSection node={single.node} doc={doc} editable={editable} />}
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
       <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
@@ -1111,6 +1116,9 @@ function BehaviourSection({edit, type, routes, inTemplate, itemFields}: {edit: E
 
 function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: string[]; type: string | null}) {
   const t = useT(screens);
+  const tb = useT(screenActions);
+  // What each bound property does, in words (C4): value, visible, enabled…
+  const bindingKeyLabel = (key: string) => (["value", "visible", "enabled", "checked", "image", "path", "text"].includes(key) ? tb(`bind.${key}` as "bind.value") : key);
   const bind = record(edit.props.bind === mixed ? undefined : edit.props.bind as JsonValue) ?? {};
   const extra = Object.entries(bind).filter(([key]) => key !== "text");
   const setBind = (key: string, value: JsonValue | undefined) => edit.patch((props) => {
@@ -1126,7 +1134,7 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
       </Field>
       <Field label={t("data.startVisible")}><SwitchInput value={edit.props.visible !== false} onCommit={(value) => edit.set("visible", value ? undefined : false)} /></Field>
       {extra.map(([key, value]) => (
-        <Field key={key} label={key}>
+        <Field key={key} label={bindingKeyLabel(key)}>
           <div className="flex items-center gap-1">
             <DataPathField value={typeof value === "string" ? value : str(record(value)?.path)} itemFields={itemFields} onCommit={(next) => setBind(key, next)} />
           </div>
@@ -1134,7 +1142,7 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
       ))}
       <Field label={t("data.addBinding")}>
         <Picker value={undefined} placeholder={t("data.property")} allowCustom
-          options={(type === "Slider" ? ["value", "visible", "enabled"] : ["visible", "enabled", "value", "checked", "image", "path"]).filter((key) => !(key in bind)).map((key) => ({value: key, label: key}))}
+          options={(type === "Slider" ? ["value", "visible", "enabled"] : ["visible", "enabled", "value", "checked", "image", "path"]).filter((key) => !(key in bind)).map((key) => ({value: key, label: bindingKeyLabel(key), detail: key}))}
           onCommit={(key) => key && setBind(key, itemFields.length > 0 ? `item.${itemFields[0]}` : "")} />
       </Field>
       <Hint>{t("data.hint")}</Hint>

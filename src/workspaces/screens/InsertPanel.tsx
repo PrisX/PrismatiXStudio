@@ -1,6 +1,8 @@
 import {useMemo, useState} from "react";
 import {createPortal} from "react-dom";
-import {BellRing, Check, Layers, Library, ListOrdered, MessageSquareWarning, Sparkles, TextCursorInput, type LucideIcon} from "lucide-react";
+import {BellRing, Check, Gauge, Layers, Library, ListOrdered, MessageSquareWarning, Package, Sparkles, TextCursorInput, Type, UserSquare, Variable, type LucideIcon} from "lucide-react";
+import {variables} from "@/lib/i18n/messages/variables";
+import {variablePieceIds, type VariablePieceId} from "@/lib/screens/variable-pieces";
 import {cn} from "@/lib/utils";
 import {pick, useLocale, useT} from "@/lib/i18n";
 import {styleInfo} from "@/lib/library/styles";
@@ -42,6 +44,14 @@ function DragChip() {
     document.body,
   );
 }
+
+const pieceIcons: Record<VariablePieceId, LucideIcon> = {meter: Gauge, varText: Type, inventory: Package, statusPanel: UserSquare};
+const pieceKeys = {
+  meter: {name: "screen.meter", hint: "screen.meter.hint"},
+  varText: {name: "screen.varText", hint: "screen.varText.hint"},
+  inventory: {name: "screen.inventory", hint: "screen.inventory.hint"},
+  statusPanel: {name: "screen.status", hint: "screen.status.hint"},
+} as const;
 
 const hudLayerIcons: Record<HudLayerKind, LucideIcon> = {confirm: MessageSquareWarning, input: TextCursorInput, choices: ListOrdered, notice: BellRing};
 
@@ -116,6 +126,8 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
   const shownImages = images.filter((file) => !lowered || file.path.toLowerCase().includes(lowered)).slice(0, 120);
   const typeMatches = (type: NodeType) => !lowered || `${type} ${t(`type.${type}`)} ${t(`type.${type}.hint`)}`.toLowerCase().includes(lowered);
   const relative = (path: string) => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
+  const tv = useT(variables);
+  const pieceMatches = (id: VariablePieceId) => !lowered || `${tv(pieceKeys[id].name)} ${tv(pieceKeys[id].hint)}`.toLowerCase().includes(lowered);
   const patternMatches = (id: PatternId) => !lowered || `${t(`pattern.${id}`)} ${t(`pattern.${id}.hint`)}`.toLowerCase().includes(lowered);
 
   const tile = (payload: InsertPayload, key: string, icon: React.ReactNode, label: string, hint?: string) => (
@@ -158,6 +170,35 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
             onInsert={onInsert}
             onSelect={(id) => onSelect?.(id)}
           />
+        )}
+        {variablePieceIds.some(pieceMatches) && (
+          <section>
+            <h3 className="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-medium text-muted-foreground">
+              <Variable className="size-3" strokeWidth={1.75} /> {tv("screen.pieces")}
+            </h3>
+            <div className="space-y-1">
+              {variablePieceIds.filter(pieceMatches).map((id) => {
+                const Icon = pieceIcons[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={!editable}
+                    data-testid={`variable-piece-${id}`}
+                    onPointerDown={(event) => editable && startInsertDrag(event, {kind: "pattern", id}, {label: tv(pieceKeys[id].name)})}
+                    onClick={() => !insertDragJustEnded() && onInsert({kind: "pattern", id})}
+                    className="flex w-full items-start gap-2.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm text-foreground">{tv(pieceKeys[id].name)}</span>
+                      <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{tv(pieceKeys[id].hint)}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
         {patternIds.some(patternMatches) && (
           <section>

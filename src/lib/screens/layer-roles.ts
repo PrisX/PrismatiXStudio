@@ -236,10 +236,15 @@ export function putInBand(doc: StudioDocument, id: string): StudioDocument {
   const place = bandPlace(doc, id);
   const layers = topLayers(doc);
   const at = layers.findIndex((node) => node.id === id);
-  if (place === null || place === at) return doc;
+  if (place === null) return doc;
   const moved = layers[at]!;
   const rest = layers.filter((node) => node.id !== id);
-  const next = [...rest.slice(0, place), moved, ...rest.slice(place)];
+  let next = place === at ? layers : [...rest.slice(0, place), moved, ...rest.slice(place)];
+  // Other layers out of their band would leave this one blamed (C5: the warning stayed after 放回層級):
+  // every layer goes into its band, keeping their order within it.
+  const bands = new Map(next.map((node) => [node.id, layerBand(node, doc)] as const));
+  next = next.map((node, index) => ({node, index})).sort((a, b) => bands.get(a.node.id)! - bands.get(b.node.id)! || a.index - b.index).map((entry) => entry.node);
+  if (next.every((node, index) => node === layers[index])) return doc;
   const root = layerRoot(doc);
   if (!root) return {...doc, nodes: next};
   return {...doc, nodes: [{...root, children: next}]};
@@ -248,11 +253,10 @@ export function putInBand(doc: StudioDocument, id: string): StudioDocument {
 /** Where a new layer with `band` goes: over every layer of its band or below, under the rest. */
 export function bandInsertIndex(doc: StudioDocument, band: number): number {
   const layers = topLayers(doc);
-  let index = 0;
-  layers.forEach((node, at) => {
-    if (layerBand(node, doc) <= band) index = at + 1;
-  });
-  return index;
+  // Under the first layer of a higher band, even when a later one of a lower band is out of place (C5).
+  const higher = layers.findIndex((node) => layerBand(node, doc) > band);
+  if (higher >= 0) return higher;
+  return layers.length;
 }
 
 // What a role implies -----------------------------------------------------------------------
