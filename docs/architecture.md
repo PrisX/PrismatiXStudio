@@ -265,6 +265,26 @@ may be another version than the bundled syntax. Project → About shows the
 bundled version and warns when the project's SDK differs materially (another
 major version, or another minor version before 1.0; `src/lib/story/sdk-version.ts`).
 
+## Official extension packs
+
+Extensions → 共享擴充 lists the official packs (`prisx/<name>`) of the engine
+the Studio itself runs (`bridge/methods-official.ts`, `studioEngine()` in
+`bridge/methods.ts`), described from the packs' own files, so a new pack needs
+no Studio code: an engine checkout's `extensions/official/<name>/` (manifest,
+`pxext.json`, sample picture) and `docs/official/<name>.md`; in an installed
+Studio, `<resources>/engine/official/<name>/` (`scripts/bundle-engine.mjs
+--official <engine checkout>`), which also holds the packed `.pxext` and
+`guide.md`. A checkout's pack is packed on first install by its own
+`scripts/official-extensions.mjs` (pack, install into a Starter with its
+sample, validate) into the bridge's temporary folder, once per content of the
+pack's folder. Installing is the same prompt as any `.pxext` (`extension
+inspect`, then `extension add`). Once installed, its commands carry their
+manifest's `labels` / `descriptions` into the Story editor, and the screens it
+brings (`ui.routes`) show in Screens as extension screens with Customize a
+copy (the `.pxui` copied into `Content/UI` and named in `uiEntryPoints`).
+Map select (`[map.open]`) also has its own editing in the Story editor:
+`src/workspaces/story/MapPlaces.tsx` over `src/lib/story/map-choice.ts`.
+
 ## Engine view
 
 The Story stage, Play's Live preview and the Screens editor's engine view show

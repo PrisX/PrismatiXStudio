@@ -31,7 +31,8 @@ import {shownDiagnostics} from "@/lib/project/trust";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {PausedState} from "@/components/studio/paused-state";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
-import {listScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
+import {listScreens, packScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
+import {useExtensions} from "@/lib/extensions/discover";
 import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
@@ -66,7 +67,7 @@ import {ShortcutKeys} from "@/components/studio/primitives";
 import {ConvertDialog, NewScreenDialog, convertWithUndo, screensHistory} from "./Dialogs";
 import {InfoTip} from "@/components/studio/info-tip";
 import {historyStep} from "@/lib/project/history";
-import {ejectStock} from "@/lib/screens/project";
+import {customizePackScreen, ejectStock} from "@/lib/screens/project";
 import {ejectableStockRoutes, stockRoutes, type StockRoute} from "@/lib/screens/files";
 import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
@@ -104,7 +105,10 @@ function useScreenEntries() {
   const root = useProject((state) => state.root) ?? "";
   const manifest = useProject((state) => state.manifest);
   const files = useProject((state) => state.files);
-  const entries = useMemo(() => listScreens(root, manifest, files), [root, manifest, files]);
+  // Screens the project's extensions bring (manifest ui.routes, engine 502af7c0).
+  const extensions = useExtensions();
+  const packs = useMemo(() => packScreens(extensions), [extensions]);
+  const entries = useMemo(() => listScreens(root, manifest, files, packs), [root, manifest, files, packs]);
   // The first line of each TSX says whether the Studio owns it.
   const [heads, setHeads] = useState<Record<string, string | null>>({});
   // Hand-written screens using animate/exit/states (the Studio keeps them as code).
@@ -249,7 +253,8 @@ export default function ScreensWorkspace() {
   });
   const [creating, setCreating] = useState(false);
   const [converting, setConverting] = useState<ScreenEntry | null>(null);
-  const active = entries.find((entry) => entry.key === activeKey) ?? null;
+  // An extension's own screen is never opened to edit in place (its files are the package's): Customize a copy.
+  const active = entries.find((entry) => entry.key === activeKey && !entry.pack) ?? null;
   const loadContract = useScreenContract((state) => state.load);
 
   useEffect(() => {
@@ -399,6 +404,48 @@ function BuiltinCard({route, onCreated}: {route: StockRoute; onCreated(path: str
   );
 }
 
+/**
+ * A screen an installed extension brings (Map select's map): drawn as the
+ * extension ships it, never edited in place (its files are the package's);
+ * Customize a copy makes it the project's own for the same route.
+ */
+function PackScreenCard({entry, status, onCreated}: {entry: ScreenEntry; status: ScreenStatus; onCreated(path: string, convert: boolean): void}) {
+  const t = useT(screens);
+  const [busy, setBusy] = useState(false);
+  const customize = async () => {
+    setBusy(true);
+    try {
+      const path = await historyStep(screensHistory, t("history.packCopied", {route: entry.route ?? entry.label}), () => customizePackScreen(entry));
+      onCreated(path, true);
+    } catch (failure) {
+      showError(t("convert.failed"), failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card flex flex-col overflow-hidden rounded-lg" data-testid={`pack-screen-${entry.route}`}>
+      <div className="flex h-12 w-full items-center gap-2.5 border-b border-edge px-3">
+        <IconTile icon={Puzzle} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm leading-[1.125rem] font-semibold tracking-[-0.01em] text-foreground">{entry.route}</span>
+          <span className="block truncate font-mono text-xs leading-[0.875rem] text-faint-foreground" title={entry.source}>{t("home.packs.from", {id: entry.pack?.id ?? ""})}</span>
+        </span>
+        <Pill>{t("home.packs.pill")}</Pill>
+      </div>
+      <div className="w-full overflow-hidden bg-black">
+        {entry.exists ? <EntryThumbnail entry={entry} status={status} layout={undefined} /> : <div className="checker aspect-video" />}
+      </div>
+      <div className="flex items-center justify-center p-3">
+        <Button size="sm" variant="secondary" className="w-full" disabled={busy || !entry.exists} onClick={() => void customize()}>
+          {busy ? <Loader2 className="animate-spin" /> : <PenLine />}
+          {busy ? t("home.customizing") : t("home.packs.customize")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
   entries: ScreenEntry[];
   status(entry: ScreenEntry): ScreenStatus;
@@ -413,7 +460,8 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
   const builtin = stockRoutes.filter((route) => !registered.includes(route));
   // None while checks are paused (not trusted): no count from before.
   const diagnostics = useProject((state) => shownDiagnostics(state));
-  const routes = entries.filter((entry) => entry.route);
+  const routes = entries.filter((entry) => entry.route && !entry.pack);
+  const packs = entries.filter((entry) => entry.pack);
   const components = entries.filter((entry) => entry.component);
   // Startup screens play through player.splashes, without a route.
   const startup = entries.filter((entry) => entry.startup && !entry.route && !entry.component);
@@ -491,6 +539,17 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
                   {builtin.map((route) => <BuiltinCard key={route} route={route} onCreated={onCreated} />)}
+                </div>
+              </section>
+            )}
+            {packs.length > 0 && (
+              <section className="space-y-3" data-testid="pack-screens">
+                <div className="flex items-center gap-1">
+                  <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("home.packs")}</h2>
+                  <InfoTip label={t("home.packs")}>{t("home.packs.hint")}</InfoTip>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
+                  {packs.map((entry) => <PackScreenCard key={entry.key} entry={entry} status={status(entry)} onCreated={onCreated} />)}
                 </div>
               </section>
             )}
@@ -1430,7 +1489,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         />
       </div>
       {left === "screens" ? (
-        <ScreenList entries={entries} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
+        <ScreenList entries={entries.filter((item) => !item.pack)} status={statusOf} active={entry.key} onOpen={onOpen} onNew={onNew} />
       ) : left === "insert" ? (
         <InsertPanel editable={editable} onInsert={(payload) => insert(payload)} hudDoc={hud ? doc : null} onSelect={(id) => {
           useScreenEditor.getState().select([id]);

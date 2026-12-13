@@ -6,6 +6,9 @@ import type {FileEntry} from "@/lib/host/bridge";
 import type {ProjectManifest} from "@/lib/project/types";
 import {generatedPrefix} from "./model.ts";
 import {builtInPlayerRoutes} from "../story/sdk/player-builtins.js";
+import type {PackScreen} from "./pack-screens.ts";
+
+export {packScreens, type PackScreen} from "./pack-screens.ts";
 
 export type ScreenStatus =
   /** Content/UI/X.studio.json + generated X.tsx: edited in the Studio. */
@@ -36,6 +39,8 @@ export interface ScreenEntry {
   startup?: boolean;
   kind: "scene" | "component";
   label: string;
+  /** A screen an installed extension brings for its route (its compiled .pxui, inside the package: not edited in place). */
+  pack?: {id: string; manifest: string};
 }
 
 /** The routes the stock Player registers whatever a project declares (the SDK's builtInPlayerRoutes). */
@@ -54,7 +59,7 @@ export function tsxPathFor(path: string): string {
 
 const uiFile = /\.(?:tsx|jsx|pxui|pxuicomponent)$/iu;
 
-export function listScreens(root: string, manifest: ProjectManifest | null, files: readonly FileEntry[]): ScreenEntry[] {
+export function listScreens(root: string, manifest: ProjectManifest | null, files: readonly FileEntry[], packs: readonly PackScreen[] = []): ScreenEntry[] {
   const present = new Set(files.map((file) => file.path));
   const abs = (rel: string) => `${root}/${rel}`.replaceAll("\\", "/").replace(/\/{2,}/gu, "/");
   const entries: ScreenEntry[] = [];
@@ -72,6 +77,11 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
   for (const component of manifest?.uiComponents ?? []) {
     if (!component?.source) continue;
     add({key: `component:${component.id}`, component: {id: component.id, name: component.name}, source: component.source, registered: true, kind: "component", label: component.name ?? component.id});
+  }
+  // Screens extensions bring, for routes the project does not name itself (the project's own wins, as in the build).
+  for (const pack of packs) {
+    if (Object.hasOwn(manifest?.uiEntryPoints ?? {}, pack.route) || entries.some((entry) => entry.route === pack.route)) continue;
+    add({key: `pack:${pack.route}`, route: pack.route, source: pack.source, registered: true, kind: "scene", label: pack.route, pack: {id: pack.id, manifest: pack.manifest}});
   }
   // Startup screens are used through player.splashes, without a route.
   const splashes = Array.isArray(manifest?.settings?.["player.splashes"]) ? manifest.settings["player.splashes"] as unknown[] : [];

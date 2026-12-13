@@ -22,6 +22,8 @@ import {readCall} from "@/lib/story/scope";
 import {shownValue} from "@/lib/story/value";
 import {fieldReference} from "@/lib/story/macro-rows";
 import {FieldReference} from "./macro-fields";
+import {mapOpenCommand} from "@/lib/story/map-choice";
+import {MapOpenSummary} from "./MapPlaces";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -548,6 +550,20 @@ export function CommandSummary({block}: {block: CommandBlock}) {
               if (kind.type === "asset") return <span key={param.name} className="inline-flex items-center gap-1"><AssetThumb category={kind.category} name={value} className="h-5 w-8" /><Flagged value={value}><Name>{value}</Name></Flagged></span>;
               if (kind.type === "boolean") return <Chip key={param.name}><span className="text-faint-foreground">{param.name}</span>{valueLabel(t, value)}</Chip>;
               return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{param.name}</span>{value}</Chip></Flagged>;
+            })}
+          </>
+        );
+        break;
+      }
+      // An extension's command: each value under its field's name in this language; Map select's [map.open] shows its map.
+      if (spec?.extension) {
+        body = (
+          <>
+            {block.name === mapOpenCommand && <MapOpenSummary block={block} />}
+            {spec.params.map((param) => {
+              const value = read(param.name);
+              if (value === undefined) return null;
+              return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{value}</Chip></Flagged>;
             })}
           </>
         );

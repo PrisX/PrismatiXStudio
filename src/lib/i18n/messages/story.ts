@@ -198,6 +198,26 @@ export const story = defineMessages({
     "inspector.default": "預設 {value}",
     "inspector.reset": "重設",
     "inspector.none": "無",
+    "map.places": "地圖上的地點",
+    "map.edit": "擺放地點",
+    "map.new": "用圖片建立地圖",
+    "map.pickPicture": "選一張圖片當地圖",
+    "map.pickHint": "圖片會複製到地圖自己的資料夾，和地圖檔一起放進遊戲。",
+    "map.noPictures": "專案裡還沒有圖片：先在「素材」匯入一張。",
+    "map.noChoice": "後面還沒有選項：加一個選項，它的選項就是地圖上的地點。",
+    "map.onMap": "在地圖上",
+    "map.beside": "列在地圖旁",
+    "map.place": "放上地圖",
+    "map.remove": "從地圖拿掉",
+    "map.dragHint": "把選項拖到地圖上；拖方框移動，拖右下角調整大小。",
+    "map.unused": "沒有選項會去的地點",
+    "map.locked": "上鎖：{reason}",
+    "map.conditional": "條件不成立時不在地圖上",
+    "map.unreadable": "讀不到地圖檔 {path}",
+    "map.created": "已建立 {path}",
+    "map.pinOn": "地圖上的地點",
+    "map.pinBeside": "不在地圖上：列在地圖旁",
+    "map.done": "完成",
     "inspector.speaker": "說話者",
     "inspector.text": "文字",
     "inspector.expression": "表情",
@@ -1047,6 +1067,26 @@ export const story = defineMessages({
     "inspector.default": "Default {value}",
     "inspector.reset": "Reset",
     "inspector.none": "None",
+    "map.places": "Places on the map",
+    "map.edit": "Place hotspots",
+    "map.new": "New map from a picture",
+    "map.pickPicture": "Pick a picture for the map",
+    "map.pickHint": "The picture is copied into the map's own folder, which ships with the game.",
+    "map.noPictures": "The project has no pictures yet: import one in Assets first.",
+    "map.noChoice": "No choice follows yet: add one, and its options are the places on the map.",
+    "map.onMap": "On the map",
+    "map.beside": "Beside the map",
+    "map.place": "Put on the map",
+    "map.remove": "Take off the map",
+    "map.dragHint": "Drag an option onto the map; drag a box to move it, its corner to resize it.",
+    "map.unused": "Places no option goes to",
+    "map.locked": "Locked: {reason}",
+    "map.conditional": "Not on the map while its condition is false",
+    "map.unreadable": "The map file {path} cannot be read",
+    "map.created": "Created {path}",
+    "map.pinOn": "A place on the map",
+    "map.pinBeside": "Not on the map: listed beside it",
+    "map.done": "Done",
     "inspector.speaker": "Speaker",
     "inspector.text": "Text",
     "inspector.expression": "Expression",
@@ -1880,6 +1920,26 @@ export const story = defineMessages({
     "inspector.default": "デフォルト：{value}",
     "inspector.reset": "リセット",
     "inspector.none": "なし",
+    "map.places": "マップ上の場所",
+    "map.edit": "場所を配置",
+    "map.new": "画像からマップを作成",
+    "map.pickPicture": "マップにする画像を選ぶ",
+    "map.pickHint": "画像はマップ専用のフォルダーにコピーされ、マップと一緒にゲームに入ります。",
+    "map.noPictures": "プロジェクトに画像がまだありません。先に「素材」で読み込んでください。",
+    "map.noChoice": "後ろに選択肢がまだありません。選択肢を追加すると、その選択肢がマップ上の場所になります。",
+    "map.onMap": "マップ上",
+    "map.beside": "マップの横",
+    "map.place": "マップに置く",
+    "map.remove": "マップから外す",
+    "map.dragHint": "選択肢をマップにドラッグします。枠をドラッグで移動、右下の角でサイズ変更。",
+    "map.unused": "どの選択肢も行かない場所",
+    "map.locked": "ロック：{reason}",
+    "map.conditional": "条件を満たさないときはマップに出ません",
+    "map.unreadable": "マップファイル {path} を読めません",
+    "map.created": "{path} を作成しました",
+    "map.pinOn": "マップ上の場所",
+    "map.pinBeside": "マップ上にありません：横に並びます",
+    "map.done": "完了",
     "inspector.speaker": "話者",
     "inspector.text": "テキスト",
     "inspector.expression": "表情",
@@ -2695,6 +2755,26 @@ export const story = defineMessages({
     "inspector.default": "默认 {value}",
     "inspector.reset": "重置",
     "inspector.none": "无",
+    "map.places": "地图上的地点",
+    "map.edit": "摆放地点",
+    "map.new": "用图片建立地图",
+    "map.pickPicture": "选一张图片当地图",
+    "map.pickHint": "图片会复制到地图自己的文件夹，和地图文件一起放进游戏。",
+    "map.noPictures": "项目里还没有图片：先在“素材”导入一张。",
+    "map.noChoice": "后面还没有选项：加一个选项，它的选项就是地图上的地点。",
+    "map.onMap": "在地图上",
+    "map.beside": "列在地图旁",
+    "map.place": "放上地图",
+    "map.remove": "从地图拿掉",
+    "map.dragHint": "把选项拖到地图上；拖方框移动，拖右下角调整大小。",
+    "map.unused": "没有选项会去的地点",
+    "map.locked": "上锁：{reason}",
+    "map.conditional": "条件不成立时不在地图上",
+    "map.unreadable": "读不到地图文件 {path}",
+    "map.created": "已建立 {path}",
+    "map.pinOn": "地图上的地点",
+    "map.pinBeside": "不在地图上：列在地图旁",
+    "map.done": "完成",
     "inspector.speaker": "说话人",
     "inspector.text": "文本",
     "inspector.expression": "表情",
@@ -3414,12 +3494,15 @@ export function commandLabel(t: Translate<StoryKey>, name: string): string {
   const spec = commandSpec(name);
   // The author's own command: its words in the interface language when its comment lines give them.
   if (spec?.macro) return macroWords({name, description: spec.macroDescription, labels: spec.labels}, useLocale.getState().locale).label ?? name;
+  // An extension command: its manifest's words in this language (engine 502af7c0), else its display name.
+  if (spec?.extension) return engineWord(spec.labels, useLocale.getState().locale) ?? spec.label ?? name;
   return namesFor(t).command(name) ?? spec?.label ?? name;
 }
 
 export function commandHint(t: Translate<StoryKey>, name: string): string | undefined {
   const spec = commandSpec(name);
   if (spec?.macro) return macroWords({name, description: spec.macroDescription, labels: spec.labels}, useLocale.getState().locale).hint;
+  if (spec?.extension) return engineWord(spec.descriptions, useLocale.getState().locale) ?? spec.description;
   const key = `h.${name}`;
   return has(key) ? t(key) : spec?.description;
 }
@@ -3433,6 +3516,9 @@ export function paramLabel(t: Translate<StoryKey>, name: string, command?: strin
   // An author command's field: its label in this language, else what its comment line says it is.
   const field = command === undefined ? undefined : commandSpec(command)?.macro ? commandSpec(command)!.params.find((param) => param.name === name) : undefined;
   if (field) return engineWord(field.labels, useLocale.getState().locale) ?? field.description ?? namesFor(t).param(name) ?? name;
+  // An extension command's field: its manifest's words in this language.
+  const own = command === undefined ? undefined : commandSpec(command)?.extension ? commandSpec(command)!.params.find((param) => param.name === name) : undefined;
+  if (own) return engineWord(own.labels, useLocale.getState().locale) ?? namesFor(t).param(name, command) ?? name;
   return namesFor(t).param(name, command) ?? name;
 }
 

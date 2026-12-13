@@ -46,6 +46,7 @@ import {fieldReference, isMacroDocRow, isMacroEndRow, isMacroHeadRow, splitField
 import type {StoryLabels} from "@/lib/story/sdk/story-labels.js";
 import {InfoTip} from "@/components/studio/info-tip";
 import {FieldChip, FieldReference, useMacroFields} from "./macro-fields";
+import {MapPlaceMark, useMapPlace} from "./MapPlaces";
 
 // Every block kind drawn as one writing column: dialogue shows only its
 // speaker in a narrow gutter; stage commands, sections and choices show as
@@ -653,6 +654,8 @@ const OptionRow = memo(function OptionRow(props: RowProps & {block: OptionBlock}
   const list = doc?.model.blocks ?? [];
   const summary = useMemo(() => branchSummary(list, index), [list, index]);
   const folded = useMemo(() => isCollapsed(index), [index, collapsedState, list]);
+  // A choice drawn on a map (Map select's [map.open] before it): a pin for a place on the map, a list mark for one beside it.
+  const mapPlace = useMapPlace(list, index);
   if (!block.option || editing?.target.kind === "raw") {
     return (
       <RowFrame props={props}>
@@ -688,7 +691,7 @@ const OptionRow = memo(function OptionRow(props: RowProps & {block: OptionBlock}
               <ChevronRight className={cn("size-3.5 transition-transform duration-150", !folded && "rotate-90")} strokeWidth={2} />
             </button>
           ) : null}
-          <OptionMark />
+          {mapPlace ? <MapPlaceMark place={mapPlace} /> : <OptionMark />}
         </div>
         {field === "text" ? (
           <OptionInline block={block} index={index} editing={editing!} />

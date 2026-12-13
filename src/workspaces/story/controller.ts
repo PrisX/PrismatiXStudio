@@ -17,6 +17,7 @@ import {toast} from "sonner";
 import {t as translate} from "@/lib/i18n";
 import {story} from "@/lib/i18n/messages/story";
 import {registerPendingEdits, useProject} from "@/lib/project/store";
+import {mapOpenCommand} from "@/lib/story/map-choice";
 import {loadTexts} from "@/lib/project/load-texts";
 import {storyFacts, type StoryFacts} from "@/lib/story/analyze";
 import {withMacroRows} from "@/lib/story/macro-rows";
@@ -1453,6 +1454,8 @@ export function insertEntry(entry: InsertEntry) {
       // `[auto on]` comes with its mode written: editing starts after it.
       const filled = entry.name === "auto" ? ["mode"] : [];
       if (spec) edit = stopTarget(firstStop(paramStops(spec, (name) => filled.includes(name)), filled));
+      // Map select's [map.open] in a project with no map yet: the row stays, and its Inspector makes one from a picture.
+      if (spec?.extension && entry.name === mapOpenCommand && !useProject.getState().files.some((file) => file.path.toLowerCase().endsWith(".map.json"))) edit = null;
       break;
     }
   }

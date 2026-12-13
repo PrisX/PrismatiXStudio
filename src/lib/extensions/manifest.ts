@@ -40,6 +40,8 @@ export interface ExtensionParameter {
   name: string;
   displayName?: string;
   description?: string;
+  labels?: ExtensionLocalizedText;
+  descriptions?: ExtensionLocalizedText;
   type: ParameterType;
   required?: boolean;
   default?: unknown;
@@ -53,10 +55,15 @@ export interface ExtensionParameter {
   optionsFrom?: OptionsFrom;
 }
 
+/** The same words in each editor language (manifest `labels` and `descriptions`). */
+export type ExtensionLocalizedText = Partial<Record<"zh-TW" | "zh-CN" | "ja" | "en", string>>;
+
 export interface ExtensionCommand {
   id: string;
   displayName?: string;
   description?: string;
+  labels?: ExtensionLocalizedText;
+  descriptions?: ExtensionLocalizedText;
   category?: string;
   await?: boolean;
   rollback?: typeof rollbackModes[number];
@@ -151,7 +158,12 @@ export interface ExtensionManifest {
   native?: unknown;
   platforms?: string[];
   studio?: StudioSide;
+  /** Screens it brings, by route: a TSX screen in a project, its compiled .pxui in a package (engine 502af7c0). */
+  ui?: {routes: Record<string, string>};
 }
+
+/** Routes the Player's own screens use; an extension's screens take others (PXSDKSEM1142). */
+export const playerScreenRoutes: ReadonlySet<string> = new Set(["splash", "title", "hud", "save", "load", "settings", "backlog", "gallery", "licenses", "video"]);
 
 /** Whether the manifest has a game side (an `entry`). */
 export function hasGameSide(manifest: Pick<ExtensionManifest, "entry"> | null | undefined): boolean {
@@ -170,7 +182,8 @@ export type IssueCode =
   | "array" | "macroClash" | "entryMissing" | "handlerMissing" | "entryScript" | "declarationFile" | "moduleNeedsTs"
   | "studioRevision" | "noSide" | "studioOnly" | "studioEntry" | "studioRange" | "studioIncompatible" | "permission"
   | "tooMany" | "patterns" | "pattern" | "inspectorType" | "optionsType" | "optionsEnum" | "optionsParameter"
-  | "pointer" | "take" | "provider" | "optionsShape" | "bundleType" | "importerPick" | "importerAccept";
+  | "pointer" | "take" | "provider" | "optionsShape" | "bundleType" | "importerPick" | "importerAccept"
+  | "uiRoutes" | "uiRoute" | "uiPlayerRoute" | "uiScreen" | "localized";
 
 export interface ManifestIssue {
   level: "error" | "warning";
@@ -185,10 +198,11 @@ const safePath = /^(?!asset:)(?![A-Za-z]:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\
 const semver = /^[vV]?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/u;
 
 const topKeys = new Set(["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "modules", "capabilities", "safety", "commands", "actions",
-  "native", "platforms", "studio"]);
-const commandKeys = new Set(["id", "displayName", "description", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters"]);
-const actionKeys = new Set(["id", "displayName", "description", "category", "reentry", "capabilities", "safety", "parameters"]);
-const parameterKeys = new Set(["name", "displayName", "description", "type", "required", "default", "enum", "range", "resourceFilter", "resourceBundle",
+  "native", "platforms", "studio", "ui"]);
+// labels / descriptions: the words per editor language (zh-TW, zh-CN, ja, en) the Studio shows (engine 502af7c0).
+const commandKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters"]);
+const actionKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "reentry", "capabilities", "safety", "parameters"]);
+const parameterKeys = new Set(["name", "displayName", "description", "labels", "descriptions", "type", "required", "default", "enum", "range", "resourceFilter", "resourceBundle",
   "editorHint", "optionsFrom"]);
 const rangeKeys = new Set(["minimum", "maximum", "step"]);
 const studioKeys = new Set(["entry", "requiredStudioVersion", "permissions", "contributes"]);
@@ -311,6 +325,23 @@ export interface ValidationContext {
   macroNames?: ReadonlySet<string>;
 }
 
+/** Every `labels` / `descriptions` of the manifest's commands, actions and their parameters, with where it is. */
+function localizedFields(value: Record<string, unknown>): [string, unknown][] {
+  const found: [string, unknown][] = [];
+  for (const kind of ["commands", "actions"] as const) {
+    const list = Array.isArray(value[kind]) ? value[kind] as unknown[] : [];
+    list.forEach((declaration, index) => {
+      if (!isObject(declaration)) return;
+      for (const field of ["labels", "descriptions"]) if (declaration[field] !== undefined) found.push([`${kind}[${index}].${field}`, declaration[field]]);
+      (Array.isArray(declaration.parameters) ? declaration.parameters : []).forEach((parameter: unknown, at: number) => {
+        if (!isObject(parameter)) return;
+        for (const field of ["labels", "descriptions"]) if (parameter[field] !== undefined) found.push([`${kind}[${index}].parameters[${at}].${field}`, parameter[field]]);
+      });
+    });
+  }
+  return found;
+}
+
 export function validateManifest(value: unknown, context: ValidationContext = {}): ManifestIssue[] {
   const issues: ManifestIssue[] = [];
   const error = (code: IssueCode, at: string, values?: ManifestIssue["values"]) => issues.push({level: "error", code, at, values});
@@ -331,9 +362,23 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
   if (value.studio !== undefined && !revision2) error("studioRevision", "studio");
   if (studioOnly) {
     if (value.studio === undefined) error("noSide", "studio");
-    for (const key of ["modules", "native", "platforms", "safety"]) if (value[key] !== undefined) error("studioOnly", key, {key});
+    for (const key of ["modules", "native", "platforms", "safety", "ui"]) if (value[key] !== undefined) error("studioOnly", key, {key});
     for (const key of ["commands", "actions", "capabilities"])
       if (Array.isArray(value[key]) && (value[key] as unknown[]).length > 0) error("studioOnly", key, {key});
+  }
+  if (value.ui !== undefined) {
+    const routes = isObject(value.ui) ? value.ui.routes : undefined;
+    if (!isObject(routes) || Object.keys(routes).length === 0) error("uiRoutes", "ui.routes");
+    else for (const [route, screen] of Object.entries(routes)) {
+      if (!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u.test(route)) error("uiRoute", `ui.routes.${route}`, {value: route});
+      else if (playerScreenRoutes.has(route)) error("uiPlayerRoute", `ui.routes.${route}`, {value: route, suggestion: `${String(value.id ?? "extension")}.${route}`});
+      if (typeof screen !== "string" || !/\.(?:tsx|pxui)$/u.test(screen)) error("uiScreen", `ui.routes.${route}`, {value: String(screen)});
+    }
+  }
+  for (const [at, words] of localizedFields(value)) {
+    if (!isObject(words) || Object.keys(words).length === 0) error("localized", at);
+    else for (const [locale, word] of Object.entries(words))
+      if (!["zh-TW", "zh-CN", "ja", "en"].includes(locale) || typeof word !== "string" || word.length === 0) error("localized", `${at}.${locale}`);
   }
   if (value.language !== undefined && value.language !== "javascript" && value.language !== "typescript") error("language", "language");
   if (value.id !== undefined && !(typeof value.id === "string" && identifier.test(value.id) && value.id.length <= 256)) error("identifier", "id", {value: String(value.id)});

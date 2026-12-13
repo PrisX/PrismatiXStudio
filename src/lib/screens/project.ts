@@ -245,6 +245,28 @@ export async function syncSplashEntry(doc: StudioDocument, sources: string[]) {
   }));
 }
 
+/**
+ * A screen an extension brings, made the project's own: its .pxui copied into
+ * Content/UI and named in uiEntryPoints for its route (the project's screen
+ * wins over the extension's, docs/official/<pack>.md "The screen"). Returns
+ * the copy's path; the caller turns it into a Studio layout.
+ */
+export async function customizePackScreen(entry: ScreenEntry): Promise<string> {
+  const store = useProject.getState();
+  const root = store.root!;
+  if (!entry.route || !entry.pack) throw new Error("not an extension's screen");
+  await flush();
+  const extension = entry.source.match(/\.(pxui|tsx)$/iu)?.[1]?.toLowerCase() ?? "pxui";
+  let rel = `Content/UI/${routeFileName(entry.route)}.${extension}`;
+  for (let n = 2; (await fs.stat(`${root}/${rel}`)).exists; n += 1) rel = `Content/UI/${routeFileName(entry.route)}${n}.${extension}`;
+  await fs.mkdir(`${root}/Content/UI`).catch(() => undefined);
+  await fs.copy(entry.path, `${root}/${rel}`);
+  await recordDiskChange(`${root}/${rel}`, null);
+  const route = entry.route;
+  await store.updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: rel}}));
+  return `${root}/${rel}`;
+}
+
 export async function registerScreen(entry: ScreenEntry, route: string) {
   await useProject.getState().updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: entry.source}}));
 }

@@ -184,6 +184,19 @@ function engineRootCandidates(settings: StudioSettings) {
   ].filter((value): value is string => typeof value === "string" && value.length > 0);
 }
 
+/**
+ * The engine the Studio itself runs when a project has none of its own: an
+ * engine checkout first (built: its CLI's dist), else the engine the Studio
+ * carries. What comes with that engine (its official extension packs,
+ * methods-official.ts) is read from here.
+ */
+export async function studioEngine(): Promise<{root: string; kind: "checkout" | "bundled"} | null> {
+  const settings = await readJson<StudioSettings>(settingsFile, {});
+  const checkout = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli", "dist", "src", "cli.js")));
+  if (checkout) return {root: path.resolve(checkout), kind: "checkout"};
+  return existsSync(bundledCli) ? {root: bundledEngine, kind: "bundled"} : null;
+}
+
 // A project's own CLI (node_modules/@prisx/prismatix-cli) is the project's code: it
 // runs only for a project the author trusted and chose to run with its own
 // engine (bridge/trust.ts). Every other project gets the Studio's engine.

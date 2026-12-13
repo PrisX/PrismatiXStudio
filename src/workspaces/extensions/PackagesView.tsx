@@ -15,10 +15,12 @@ import {Callout, IssueLine, TextButton} from "@/components/studio/form-bits";
 import {Picker, TextInput} from "@/components/studio/fields";
 import {Pill, SearchInput, Segmented} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
+import {InfoTip} from "@/components/studio/info-tip";
 import {LockPill, useSourceLabel, type useInstallFlow} from "./PackageDialogs";
 import {PackageDetails} from "./PackageDetails";
 import {ExtensionBadges, platformLabel} from "./PackageBadges";
 import {useMissingHere} from "./UserFiles";
+import {OfficialPacksSection} from "./OfficialPacks";
 
 type Tab = "installed" | "explore";
 
@@ -194,7 +196,11 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 px-6 py-5">
-      <p className="text-sm leading-relaxed text-muted-foreground">{t("view.description")}</p>
+      <OfficialPacksSection installed={installed} flow={flow} paused={false} onRemoved={refresh} />
+      <div className="flex items-center gap-1 pt-2">
+        <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("tab.installed")}</h3>
+        <InfoTip label={t("view.title")}>{t("view.description")}</InfoTip>
+      </div>
       <div className="flex flex-wrap items-center gap-1">
         <TextButton icon={busy === "outdated" ? Loader2 : RefreshCw} disabled={installed.length === 0 || busy !== null} onClick={() => void checkUpdates()}>{t("checkUpdates")}</TextButton>
         <TextButton icon={busy === "verify" ? Loader2 : ShieldCheck} disabled={installed.length === 0 || busy !== null} onClick={() => void verify()}>{t("verify")}</TextButton>

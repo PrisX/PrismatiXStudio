@@ -47,6 +47,8 @@ import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
 import {openSaveCommand} from "./SaveMacroDialog";
 import {MacroInspector} from "./MacroInspector";
+import {MapOpenFields} from "./MapPlaces";
+import {mapOpenCommand} from "@/lib/story/map-choice";
 import {MacroFieldsContext, type MacroFieldsInfo} from "./macro-fields";
 import {macroShapeAt} from "@/lib/story/macro-rows";
 import {labelHead, labelLine, type LabelParam} from "@/lib/story/scope";
@@ -563,6 +565,8 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         ) : (
           main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
         )}
+        {/* Map select (prisx/map-select): the map with its places, placed by dragging. */}
+        {spec.extension && block.name === mapOpenCommand && <MapOpenFields block={block} index={index} />}
         {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}

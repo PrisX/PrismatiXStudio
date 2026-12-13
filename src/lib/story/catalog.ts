@@ -71,8 +71,10 @@ export interface ParamSpec {
   conflicts?: string[];
   /** An author command's field: what it is (`; name: words` above its `[macro]`). */
   description?: string;
-  /** An author command's field: its label per language (`; name@en: words`). */
+  /** An author command's field: its label per language (`; name@en: words`); an extension parameter's `labels`. */
   labels?: StoryLabels;
+  /** An extension parameter's description per editor language (manifest `descriptions`). */
+  descriptions?: StoryLabels;
 }
 
 export interface CommandSpec {
@@ -99,8 +101,10 @@ export interface CommandSpec {
   macroLine?: number;
   /** A macro's documentation, as written above it (lines joined by "\n"). */
   macroDescription?: string;
-  /** An author command's label per language (`; @en: words` above its `[macro]`). */
+  /** An author command's label per language (`; @en: words` above its `[macro]`); an extension command's `labels`. */
   labels?: StoryLabels;
+  /** An extension command's description per editor language (manifest `descriptions`, engine 502af7c0). */
+  descriptions?: StoryLabels;
   /** Written as `name=value` (`[set]`, `[var]`): its `name` and `value` parameters are that pair. */
   assignment?: boolean;
 }
@@ -618,6 +622,9 @@ export interface ExtensionParameterInput {
   range?: {minimum?: number; maximum?: number; step?: number};
   resourceFilter?: string;
   optionsFrom?: unknown;
+  description?: string;
+  labels?: Record<string, string>;
+  descriptions?: Record<string, string>;
 }
 
 function optionsSource(value: unknown): OptionsFrom | undefined {
@@ -630,7 +637,8 @@ function optionsSource(value: unknown): OptionsFrom | undefined {
 }
 
 /** A `.pxextension` command as the Studio shows it. Extension arguments are always written by name. */
-export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[], details: {label?: string; description?: string; extension?: string} = {}): CommandSpec {
+export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[],
+  details: {label?: string; description?: string; extension?: string; labels?: StoryLabels; descriptions?: StoryLabels} = {}): CommandSpec {
   const siblings = parameters.map((parameter) => parameter.name);
   return {
     name: id,
@@ -639,6 +647,9 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
     ...details,
     params: parameters.map((parameter) => ({
       name: parameter.name,
+      ...(parameter.description ? {description: parameter.description} : {}),
+      ...(parameter.labels ? {labels: parameter.labels as StoryLabels} : {}),
+      ...(parameter.descriptions ? {descriptions: parameter.descriptions as StoryLabels} : {}),
       required: parameter.required === true,
       defaultValue: parameter.default === undefined || typeof parameter.default === "object" ? undefined : String(parameter.default),
       kind: parameter.enum

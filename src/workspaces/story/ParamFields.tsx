@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {ArrowLeft, ArrowRight, Check, ChevronDown, Image as ImageIcon, Music} from "lucide-react";
 import {cn, isImeKey} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {InfoTip} from "@/components/studio/info-tip";
 import {expressionLabel, paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
@@ -48,11 +49,15 @@ export interface ParamFieldProps {
 export function ParamField({spec, value, onChange, read, command}: ParamFieldProps) {
   const t = useT(story);
   const label = paramLabel(t, spec.name, command);
+  const locale = useLocale((state) => state.locale);
+  // An extension's field says what it is in the manifest (descriptions per language, engine 502af7c0): behind ⓘ.
+  const about = spec.descriptions?.[locale] ?? spec.description;
+  const shownLabel = about ? <span className="inline-flex items-center gap-1">{label}<InfoTip label={label}>{about}</InfoTip></span> : label;
   const reset = value !== undefined ? () => onChange(undefined) : undefined;
   const stacked = spec.kind.type === "expression" || spec.kind.type === "asset" || (spec.kind.type === "text" && spec.kind.multiline) || spec.kind.type === "condition" || spec.kind.type === "duration" ||
     spec.kind.type === "position" || spec.kind.type === "transition" || (spec.kind.type === "enum" && spec.kind.look !== undefined && spec.kind.look !== "place");
   return (
-    <Field label={label} onReset={reset} stacked={stacked} hint={spec.required && value === undefined ? <span className="text-warning">{label} *</span> : undefined}>
+    <Field label={shownLabel} onReset={reset} stacked={stacked} hint={spec.required && value === undefined ? <span className="text-warning">{label} *</span> : undefined}>
       <ParamControl spec={spec} value={value} onChange={onChange} read={read} command={command} />
     </Field>
   );

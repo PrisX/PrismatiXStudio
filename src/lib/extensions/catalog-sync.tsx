@@ -19,6 +19,9 @@ export function ExtensionCatalogSync() {
           label: command.displayName,
           description: command.description,
           extension: entry.rel,
+          // The words per editor language the manifest gives (engine 502af7c0): names, hints, fields.
+          ...(command.labels ? {labels: command.labels} : {}),
+          ...(command.descriptions ? {descriptions: command.descriptions} : {}),
         })));
     setExtensionCommands(specs);
   }, [extensions]);
