@@ -60,7 +60,10 @@ test("the sample data is the sketch's, in the sample language", () => {
   assert.equal(data.dialogue?.text, mockText.ja.line);
   assert.deepEqual(data.choices, {options: mockText.ja.longChoices.slice(0, 4), timed: false});
   const [first, , , , fifth] = data.saves!.slots;
-  assert.deepEqual(first, {slot: 0, chapter: mockText.ja.longChapter, date: "2026-10-17T21:10", comment: "丘に行く前", image: "Assets/bg/street.png"});
+  // The line on screen, who said it and the quick save's group go too (engine 186c9cba).
+  assert.deepEqual(first, {slot: 0, chapter: mockText.ja.longChapter, date: "2026-10-17T21:10", comment: "丘に行く前", image: "Assets/bg/street.png",
+    line: mock.lists["saveLoad.slots"]![0]!.line, speaker: mock.lists["saveLoad.slots"]![0]!.speaker, group: "quick"});
+  assert.equal((data.saves!.slots[1] as {group?: string}).group, "auto");
   assert.deepEqual(fifth, {slot: 4, empty: true});
   assert.equal(data.backlog!.length, mockText.ja.backlog.length);
   assert.ok(data.backlog!.some((line) => line.voice === true));

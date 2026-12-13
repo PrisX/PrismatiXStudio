@@ -101,6 +101,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
   PXSTORY1142: "tone.lookHint",
+  PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
 /** Own hints (written for the line) whose shape is the same on every line of a code. */
@@ -509,6 +510,10 @@ rule(["PXSTORY1413"],
     const match = /^Operation \d+ of the sidecar is gone from its place and reads the same as line (.+?)\. Lines .+$/u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
     return match ? {message: ["ids.removedTwin", {lines: lineList(match[1]!)}], hint: ["ids.sameTextHint"]} : null;
   });
+// Engine bd84de27: lines rewritten while others were added or removed can be given new IDs.
+rule(["PXCLI1702"], shape(/^(\d+) save IDs? of (.+?) can be dropped and (\d+) lines? given new ones$/u,
+  (m) => ["ids.renewable", {removed: m[1]!, path: m[2]!, added: m[3]!}],
+  [[/^If (?:these|the) lines were written anew/u, () => ["ids.renewableHint"]]], () => ["ids.renewableHint"]));
 rule(["PXSTORY1414"], (record, message) => {
   if (!message.startsWith("Story edits are ambiguous: changed and inserted/removed operations overlap")) return null;
   const match = /^Lines (\d+) to (\d+) were both rewritten and added or removed\. /u.exec(typeof record.hint === "string" ? record.hint.trim() : "");
@@ -755,7 +760,10 @@ rule(["PXCLI1827"], shape(/^The web version lacks licences or notices it must ca
 // Engine c3e3be03 says why: taken, reserved (Windows' excluded ranges), or another reason (kept in Details).
 rule(["PXCLI1828"],
   shape(/^The web version could not be served on port (\d+)$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
-  shape(/^The web version could not be served: port (\d+) is in use by another program/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
+  shape(/^The web version could not be served: port (\d+) is in use by another program/u, (m) => ["publish.portInUse", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]),
+  // Engine 0d5b9c64 tells a port another program holds from one Windows reserves, with the range.
+  shape(/^The web version could not be served: port (\d+) is reserved by Windows \(excluded range (\d+)-(\d+)/u,
+    (m) => ["publish.portReservedRange", {port: m[1]!, start: m[2]!, end: m[3]!}], always("publish.portReservedHint"), () => ["publish.portReservedHint"]),
   shape(/^The web version could not be served: port (\d+) may not be used here/u, (m) => ["publish.portReserved", {port: m[1]!}], always("publish.portReservedHint"), () => ["publish.portReservedHint"]),
   shape(/^The web version could not be served: (?:port |127\.0\.0\.1:)(\d+)/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portOtherHint"), () => ["publish.portOtherHint"]),
   shape(/^--port (\S+) is not a port$/u, (m) => ["publish.port", {port: m[1]!}], always("publish.portHint"), () => ["publish.portHint"]));
@@ -788,6 +796,16 @@ rule(["PXBUILD1100"], (record, message) => {
   if (!match || hintOf(record, []) === unmatched) return null;
   return {message: ["screen.noData", {path: match[1]!}], ...(match[2] ? {hint: ["hint.didYouMean", {suggestion: match[2]}] as Part} : {})};
 });
+// Screens extensions bring (engine 502af7c0): a Player's route, or two extensions with one route.
+rule(["PXSDKSEM1142"], shape(/^An extension screen cannot take the Player's route "([^"]+)"$/u, (m) => ["screen.extensionRoute", {route: m[1]!}],
+  [[/^Give it a route of its own \(for example "([^"]+)"\)$/u, (m) => ["screen.extensionRouteHint", {suggestion: m[1]!}]]]));
+rule(["PXBUILD1058"], shape(/^Two extensions bring the screen "([^"]+)"/u, (m) => ["screen.twoExtensions", {route: m[1]!}],
+  [[/^Name your own "([^"]+)" in uiEntryPoints, or remove one of the extensions$/u, (m) => ["screen.twoExtensionsHint", {route: m[1]!}]]],
+  (m) => ["screen.twoExtensionsHint", {route: m[1]!}]));
+// A list item's binding of the wrong type: the Player leaves it out with a warning (engine 5dcb5b4a) instead of stopping.
+rule(["PXUISTUDIO2146"], shape(/^UI item formatter input type does not match: \S+$/u, () => ["screen.itemCondition"], [], () => ["screen.itemConditionHint"]));
+rule(["PXUISTUDIO2147"], shape(/^UI item binding (?:output )?type does not match target: (?:bindings\.)?(\S+)$/u, (m) => ["screen.itemBindingType", {property: m[1]!}], [],
+  () => ["screen.itemBindingTypeHint"]));
 rule(["PXSDKJSX1103"], shape(/^(\S+) ignores the (\S+) prop$/u, (m) => ["screen.ignoresProp", {type: m[1]!, prop: m[2]!}]));
 rule(["PXBUILD1106"], shape(/^The Player finds (\S+) by name, but nodes\[\d+\] already uses it; only the first would work$/u, (m) => ["screen.duplicateName", {name: m[1]!}]));
 

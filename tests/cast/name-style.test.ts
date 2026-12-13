@@ -86,7 +86,8 @@ test("the style goes onto the HUD's Speaker label, only where it says something"
   assert.deepEqual(nameStyleProps({gradient: ["#FFFFFF", "#FFC6D6"], shadow: {color: "#00000080"}, bold: true, font: "Content/Fonts/Name.ttf"}, "#E0688A"), {
     style: {textColor: "#E0688A"}, textGradient: ["#FFFFFF", "#FFC6D6"], textShadow: {color: "#00000080"}, font: "Content/Fonts/Name.ttf", bold: true,
   });
-  const hud = hudPastelCard(makeCtx(1920, 1080, "en", "Test"));
+  // Washi's band: the name sits on the paper and takes the character's colour.
+  const hud = hudWashiBand(makeCtx(1920, 1080, "en", "Test"));
   const before = find(hud, "Speaker");
   const styled = applySpeakerStyle(hud, {color: "#FFFFFF", outlineSize: 3, outlineColor: "#4E3A52FF", italic: 8});
   const speaker = find(styled, "Speaker");
@@ -96,6 +97,14 @@ test("the style goes onto the HUD's Speaker label, only where it says something"
   assert.equal(speaker.props.fontSize, before.props.fontSize, "the label's own size stays");
   assert.equal(find(hud, "Speaker"), before, "the HUD itself is not changed");
   assert.equal(applySpeakerStyle(hud, undefined), hud);
+  // After School's pink plate keeps its white name for every speaker (keepColor, engine d707182f): colour and
+  // gradient are not applied, the outline and the rest still are.
+  const plate = hudPastelCard(makeCtx(1920, 1080, "en", "Test"));
+  const kept = find(applySpeakerStyle(plate, {color: "#3355AA", gradient: ["#FFFFFF", "#FFC6D6"], outlineSize: 3}), "Speaker");
+  assert.equal(kept.props.keepColor, true);
+  assert.equal((kept.props.style as Record<string, unknown>).textColor, (find(plate, "Speaker").props.style as Record<string, unknown>).textColor);
+  assert.equal(kept.props.textGradient, undefined);
+  assert.equal(kept.props.outlineSize, 3);
 });
 
 test("every library HUD shows a character's own plate in place of its plate art", () => {

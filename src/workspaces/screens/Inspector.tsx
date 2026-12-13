@@ -712,6 +712,12 @@ function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: stri
           {(type === "Text" || type === "RichTextLabel") && (
             <>
               <Field label={t("text.wrap")}><SwitchInput value={val(edit.props.wrap, isBool)} onCommit={(value) => edit.set("wrap", value || undefined)} /></Field>
+              {/* The Player recolours only the HUD's Speaker label with the character's name colour (engine d707182f). */}
+              {(edit.props.name === "Speaker" || edit.props.keepColor === true) && (
+                <Field label={t("text.keepColor")} hint={t("text.keepColorHint")}>
+                  <SwitchInput value={val(edit.props.keepColor, isBool)} onCommit={(value) => edit.set("keepColor", value || undefined)} />
+                </Field>
+              )}
               <TextEffectFields
                 values={Object.fromEntries(textEffectKeys.map((key) => [key, edit.props[key] === mixed ? undefined : edit.props[key] as JsonValue | undefined]))}
                 fillColor={val(edit.style.textColor, isStr)}

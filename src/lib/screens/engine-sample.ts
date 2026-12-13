@@ -28,8 +28,16 @@ export interface UiSampleData {
   gallery?: {title?: string; image?: string; locked?: boolean}[];
 }
 
-/** A save slot: an empty one, or one with its chapter, time (`date` read as the Player shows it, or `subtitle` as it is), comment and picture. */
-export type SampleSlot = {slot: number; empty: true} | {slot: number; chapter: string; date?: string; subtitle?: string; comment: string; image: string};
+/**
+ * A save slot: an empty one, or one with its chapter, time (`date`, which the
+ * engine shows as the Player does and keeps whole as the slot's `date` since
+ * 186c9cba; or `subtitle` as it is), comment, picture, the line on screen and
+ * who said it, and its group (the quick or auto save: their tags).
+ */
+export type SampleSlot = {slot: number; empty: true} | {
+  slot: number; chapter: string; date?: string; subtitle?: string; comment: string; image: string;
+  line?: string; speaker?: string; group?: "quick" | "auto";
+};
 
 /** The Player's screens the engine shows by name; any other route is the project's own. */
 const engineScreens = new Set(["title", "hud", "dialogue", "choice", "nvl", "save", "load", "backlog", "gallery", "settings", "licenses"]);
@@ -96,6 +104,9 @@ export function engineSampleData(mock: MockState, input: {locale: string; langua
       comment: text(slot.comment) ?? "",
       // "": no picture (as the sketch shows it); left out, the engine would pick one.
       image: text(slot.image) ?? "",
+      ...(text(slot.line) ? {line: text(slot.line)} : {}),
+      ...(text(slot.speaker) ? {speaker: text(slot.speaker)} : {}),
+      ...(slot.group === "quick" || slot.group === "auto" ? {group: slot.group} : {}),
     };
   });
   const nvlText = text(values["dialogue.nvlText"]) ?? "";

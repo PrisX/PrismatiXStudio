@@ -11,6 +11,13 @@ import {
 import {backButton, buttonLook, confirmDialog, licensesLink, menuBackdrop, screenHeading} from "./pieces.ts";
 import {styles, type Style, type StyleId} from "./styles.ts";
 import {pageLabel, word} from "./words.ts";
+import {playerItemFields} from "../story/sdk/player-item-fields.js";
+
+/**
+ * Whether a save slot can wear the QUICK / AUTO tag: the engine's build takes
+ * item.isQuick, item.isAuto and item.groupLabel (sync:sdk tries them).
+ */
+export const slotTags = ["isQuick", "isAuto", "groupLabel"].every((field) => playerItemFields["saveLoad.slots"]?.includes(field));
 
 /** Pages and slots per page the save screens are laid out for (`player.saveLayout`). */
 export const savePages = 6;
@@ -35,18 +42,44 @@ function slotCell(ctx: Ctx, style: Style, mode: "save" | "load", cellW: number, 
   const ignore = {mouseFilter: "Ignore"};
   const rowH = px(ctx, 40);
   const top = px(ctx, 20);
-  // The slot's number, in the style's manner. (A tag for the quick save needs a true-or-false item field
-  // from the Player: a condition over item.group, which is text, stops it, PXUISTUDIO2146.)
-  const number: StudioNode[] = style.id === "pastel" ? [
-    group("NumberBubble", {x: textX, y: top, w: px(ctx, 52), h: rowH}, {backgroundColor: "#F38FAAFF", cornerRadius: px(ctx, 20)}, [
+  // The slot's number, in the style's manner; the quick and auto saves wear their tag instead
+  // (item.groupLabel, QUICK / 快速 in the player's language; item.isQuick and item.isAuto decide,
+  // engine 84843b8b). A condition takes one path, so the number sits inside two groups that
+  // hide it for either tag.
+  const numberNode: StudioNode = style.id === "pastel"
+    ? group("NumberBubble", {x: 0, y: 0, w: px(ctx, 52), h: rowH}, {backgroundColor: "#F38FAAFF", cornerRadius: px(ctx, 20)}, [
       text(ctx, "SlotNumber", {x: 0, y: 0, w: px(ctx, 52), h: rowH}, "", {size: 22, color: "#FFFFFFFF", align: "Center", valign: "Center", bind: {text: "item.number"}}),
-    ], ignore),
-  ] : [
-    text(ctx, "SlotNumber", {x: textX, y: top, w: px(ctx, 120), h: rowH}, "", {
+    ], ignore)
+    : text(ctx, "SlotNumber", {x: 0, y: 0, w: px(ctx, 120), h: rowH}, "", {
       size: style.id === "washi" ? 34 : 28, color: style.accent, valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 6 : 2,
       bind: {text: "item.number"}, extra: ignore,
-    }),
-  ];
+    });
+  const numberRow = {x: textX, y: top, w: px(ctx, 130), h: rowH};
+  const tag = (name: string, when: string): StudioNode => {
+    const w = px(ctx, style.id === "pastel" ? 112 : style.id === "washi" ? 104 : 120);
+    const h = px(ctx, style.id === "nocturne" ? 34 : 36);
+    const box = {x: textX, y: top + Math.round((rowH - h) / 2), w, h};
+    // Washi: a vermilion seal; After School: a sky-blue bubble beside the pink numbers; Nocturne: a gold-ruled plaque.
+    const look: Record<string, JsonValue> = style.id === "washi" ? {backgroundColor: style.accent, cornerRadius: px(ctx, 3)}
+      : style.id === "pastel" ? {backgroundColor: "#7CC3E6FF", cornerRadius: px(ctx, 18)}
+      : {backgroundColor: "#C9A45C1F", borderColor: "#C9A45CCC", borderWidth: Math.max(1, px(ctx, 1.5)), cornerRadius: px(ctx, 2)};
+    const ink = style.id === "nocturne" ? "#EAD39EFF" : style.onAccent;
+    return group(name, box, look, [
+      text(ctx, `${name}Label`, {x: 0, y: 0, w, h}, "", {
+        size: style.id === "pastel" ? 19 : 18, color: ink, align: "Center", valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 4 : 2,
+        bind: {text: "item.groupLabel"}, extra: ignore,
+      }),
+    ], {...ignore, visibleWhen: when});
+  };
+  // Only where the engine's build takes the tags' fields (PXBUILD1102 otherwise): engine 4957698a publishes
+  // them but its build does not know them yet, so until a newer engine the slot shows its number alone.
+  const number: StudioNode[] = slotTags ? [
+    group("NumberUnlessQuick", numberRow, undefined, [
+      group("NumberUnlessAuto", {x: 0, y: 0, w: numberRow.w, h: rowH}, undefined, [numberNode], {...ignore, visibleWhen: "!item.isAuto"}),
+    ], {...ignore, visibleWhen: "!item.isQuick"}),
+    tag("QuickTag", "item.isQuick"),
+    tag("AutoTag", "item.isAuto"),
+  ] : [group("SlotNumberRow", numberRow, undefined, [numberNode], ignore)];
   return node("Group", {name: "Cell", size: [cellW, cellH]}, [
     skinButton(ctx, style, "SlotButton", {x: 0, y: 0, w: cellW, h: cellH}, "", act(mode === "save" ? "save.slot" : "load.slot", {slot: "$key"}),
       {skin: style.art.slot, size: 20, color: style.ink}, {position: undefined, size: undefined, fill: true, enabledWhen: "item.enabled"}),

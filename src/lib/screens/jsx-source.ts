@@ -246,7 +246,7 @@ export function elementAt(text: string, start: number): JsxElement | null {
 
 /** Props whose JSX attribute has the Studio prop's name and value. */
 export const inPlaceProps = new Set([
-  "position", "size", "text", "fontSize", "font", "letterSpacing", "color", "opacity", "path", "scaleMode", "wrap", "bold", "italic",
+  "position", "size", "text", "fontSize", "font", "letterSpacing", "keepColor", "color", "opacity", "path", "scaleMode", "wrap", "bold", "italic",
   "outlineSize", "outlineColor", "textShadow", "textGradient", "horizontalAlignment", "verticalAlignment", "contentPadding", "visible",
   "normalPath", "hoverPath", "pressedPath", "disabledPath", "slice", "sliceScale", "sliceCenter", "hoverScale", "placeholder",
   "accessibilityLabel", "accessibilityDescription", "style",

@@ -269,10 +269,12 @@ export function namePlate(ctx: Ctx, style: Style, x: number, y: number): StudioN
     picture(ctx, style, "NamePlateArt", art, {x: 0, y: 0, w, h}, defaultPlate),
     speakerPlate({x: 0, y: 0, w, h}),
     // The plate's art is centred in its image and the Player centres the
-    // name on its letters, so the name box is the plate's full height.
+    // name on its letters, so the name box is the plate's full height. A
+    // name on a plate keeps the plate's colour (keepColor): a character's
+    // name colour would not read on sakura pink, sumi ink or a night plaque.
     text(ctx, "Speaker", {x: inset, y: 0, w: w - inset * 2, h}, "", {
       size: style.id === "pastel" ? 28 : 30, color: style.plateText, align: "Center", valign: "Center", font: style.font, spacing: style.id === "nocturne" ? 4 : 2,
-      outline: style.nameOutline, extra: nameShadow(ctx),
+      outline: style.nameOutline, extra: {...nameShadow(ctx), keepColor: true},
     }),
   ], {visibleWhen: "dialogue.hasSpeaker", showTransition: show(ctx, 0.25, {x: -10, ease: "cubic"})});
 }

@@ -14,6 +14,7 @@ import {IconButton} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
+import {playerItemFields} from "@/lib/story/sdk/player-item-fields.js";
 
 // Inspector controls specific to screens: project file pickers (images with
 // thumbnails, fonts, sounds) and Player data paths with completion. The
@@ -160,20 +161,21 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   );
 }
 
-const itemFieldsByPath: Record<string, string[]> = {
-  "saveLoad.slots": ["key", "number", "argument", "image", "occupied", "title", "subtitle", "comment", "pending", "enabled", "date", "chapter", "line", "speaker", "group"],
-  "gallery.items": ["key", "title", "image", "enabled", "locked"],
-  "backlog.entries": ["key", "speaker", "text", "voice", "choice"],
-  "dialogue.choices": ["key", "text", "rect"],
-};
+/**
+ * The fields of the Player's lists a screen may bind: those the engine's
+ * build accepts (sync:sdk tries each, lib/story/sdk/player-item-fields.js);
+ * saveLoad.slots' isQuick, isAuto and groupLabel join once it accepts them.
+ */
+const itemFieldsByPath: Record<string, string[]> = Object.fromEntries(Object.entries(playerItemFields).map(([path, fields]) => [path, [...fields]]));
 
 /** The Player's item fields that are true or false; only these can show, hide or disable a control. */
-const booleanItemFields = new Set(["occupied", "pending", "enabled", "locked", "voice", "choice", "disabled"]);
+const booleanItemFields = new Set(["occupied", "pending", "enabled", "locked", "voice", "choice", "disabled", "isQuick", "isAuto"]);
 
 /**
  * The item fields a condition (visibleWhen, enabledWhen) may use: of the
- * Player's own lists only the true-or-false ones (the Player stops on a
- * condition over text, PXUISTUDIO2146: `!item.group`); an author's list as it is.
+ * Player's own lists only the true-or-false ones (the Player leaves a
+ * condition over text out with a warning, PXUISTUDIO2146: `!item.group`;
+ * `item.isQuick` and `item.isAuto` say the same); an author's list as it is.
  */
 export function conditionItemFields(fields: string[]): string[] {
   const playerList = Object.values(itemFieldsByPath).some((known) => known === fields);

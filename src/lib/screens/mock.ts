@@ -216,7 +216,11 @@ export function defaultMock(locale: string, uiData: Record<string, JsonValue> = 
         comment: index === 0 ? comment : "", pending: false, enabled: true, image: occupied ? picture(index) : "",
         date: occupied ? date : "", chapter,
         line: occupied ? said.text : "", speaker: occupied ? (long && said.speaker === text.speaker ? text.longSpeaker : said.speaker) : "",
-        group: index === 0 ? "quick" : "",
+        // The quick save first, then an auto save: their tags (groupLabel, in the player's language) and
+        // the true-or-false fields conditions use (engine 84843b8b).
+        group: index === 0 ? "quick" : index === 1 ? "auto" : "",
+        isQuick: index === 0, isAuto: index === 1,
+        groupLabel: index === 0 ? String(values["stockText.save.quick"] ?? "QUICK") : index === 1 ? String(values["stockText.save.auto"] ?? "AUTO") : "",
       };
     }),
     "backlog.entries": text.backlog.map((entry, index) => ({key: index, speaker: long && entry.speaker === text.speaker ? text.longSpeaker : entry.speaker, text: entry.text, voice: index % 3 === 0, choice: false})),

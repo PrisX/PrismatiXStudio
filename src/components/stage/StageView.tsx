@@ -311,9 +311,13 @@ function Layer({image, resolve}: {image: StageState["images"][number]; resolve: 
 }
 
 /**
- * The Player's built-in HUD, measured from the engine's own rendering: a dark
- * band over the bottom quarter, the name above the line at 13.7% from the left,
- * the quick menu at the top right of the band and a ▼ while the line waits.
+ * The Player's built-in HUD as the engine lays it out (BuiltinUiPackage.cpp,
+ * engine 33f9258a) on its 1280 x 720 design, scaled: a message window that
+ * fades in from the picture over 100 px and stays deep under the words
+ * (#020408 at 82 to 92%), a name plate (a white wash fading to the right with
+ * a bright left edge), the name and the line with a soft shadow, the quick
+ * menu on the name's row and a ▼ while the line waits; a chapter's title on a
+ * plate in the name plate's style at the top left, as it slides in.
  */
 function BuiltinHud({state, width, height, scale, reveal, speaker, face, root, characters}: {
   state: StageState;
@@ -326,10 +330,22 @@ function BuiltinHud({state, width, height, scale, reveal, speaker, face, root, c
   root: string;
   characters: readonly CharacterInfo[];
 }) {
-  const quick = ["AUTO", "SKIP", "LOG", "Q.SAVE", "Q.LOAD", "SAVE", "LOAD", "CONFIG", "HIDE"];
+  const quick = ["Auto", "Skip", "Log", "Q.Save", "Q.Load", "Save", "Load", "Config", "Hide"];
   const waiting = state.dialogue ? reveal === undefined || reveal >= stripMarkup(state.dialogue.text).length : false;
+  // Design pixels (1280 x 720) to the stage's.
+  const d = Math.min(width / 1280, height / 720);
+  const shadow = `0 ${d}px ${2 * d}px rgb(0 0 0 / 0.65)`;
+  const chapter = state.events.includes("chapter") && state.chapter ? state.chapter : null;
   return (
     <div className="pointer-events-none absolute top-0 left-0 origin-top-left text-white" style={{width, height, transform: `scale(${scale})`}}>
+      {chapter && (
+        <div className="absolute flex items-center" style={{left: 40 * d, top: 28 * d, height: 40 * d}}>
+          <div className="absolute inset-y-0 left-0" style={{width: 360 * d, background: "rgb(0 0 0 / 0.74)"}} />
+          <div className="absolute inset-y-0" style={{left: 360 * d, width: 200 * d, background: "linear-gradient(to right, rgb(0 0 0 / 0.74), transparent)"}} />
+          <div className="absolute" style={{left: 0, top: 6 * d, width: 3 * d, height: 28 * d, background: "rgb(255 255 255 / 0.85)"}} />
+          <span className="relative truncate font-bold" style={{paddingLeft: 22 * d, maxWidth: 542 * d, fontSize: 16 * d, letterSpacing: d, textShadow: `0 ${d}px ${2 * d}px rgb(0 0 0 / 0.6)`}}>{chapter}</span>
+        </div>
+      )}
       {state.nvl ? (
         <div className="absolute inset-0 bg-black/60" style={{padding: `${height * 0.07}px ${width * 0.12}px`, fontSize: height * 0.027}}>
           {state.nvl.map((line, index) => {
@@ -344,22 +360,28 @@ function BuiltinHud({state, width, height, scale, reveal, speaker, face, root, c
           })}
         </div>
       ) : state.dialogue && (
-        <div className="absolute right-0 bottom-0 left-0 bg-black/55" style={{height: height * 0.25}}>
-          <div className="absolute flex" style={{right: width * 0.032, top: height * 0.022, gap: width * 0.024, fontSize: height * 0.017}}>
-            {quick.map((label) => <span key={label} className="font-medium tracking-wide text-white/55">{label}</span>)}
+        <div className="absolute right-0 bottom-0 left-0" style={{height: 246 * d}}>
+          <div className="absolute inset-x-0 top-0" style={{height: 100 * d, background: "linear-gradient(to bottom, rgb(2 4 8 / 0), rgb(2 4 8 / 0.82))"}} />
+          <div className="absolute inset-x-0 bottom-0" style={{top: 100 * d, background: "linear-gradient(to bottom, rgb(2 4 8 / 0.82), rgb(2 4 8 / 0.92))"}} />
+          {speaker.name && (
+            <>
+              <div className="absolute" style={{left: 148 * d, top: 70 * d, width: 340 * d, height: 36 * d, background: "linear-gradient(to right, rgb(255 255 255 / 0.15), rgb(255 255 255 / 0))"}} />
+              <div className="absolute" style={{left: 148 * d, top: 74 * d, width: 3 * d, height: 28 * d, background: "rgb(255 255 255 / 0.85)"}} />
+            </>
+          )}
+          <div className="absolute flex" style={{left: (1280 - 24 - quick.length * 72) * d, top: 72 * d, height: 32 * d}}>
+            {quick.map((label) => <span key={label} className="flex items-center justify-center font-bold text-white/78" style={{width: 72 * d, fontSize: 14 * d}}>{label}</span>)}
           </div>
-          <div className="absolute flex" style={{left: width * 0.137, right: width * 0.1, top: height * 0.035, gap: height * 0.03}}>
-            {face && (
-              face.endsWith(".pxportrait")
-                ? <LayeredPortrait path={face} root={root} fit={height * 0.17} className="shrink-0" />
-                : <img src={fileUrl(face)} alt="" draggable={false} className="shrink-0 object-contain" style={{height: height * 0.17, maxWidth: height * 0.17}} />
-            )}
-            <div className="min-w-0 flex-1">
-              {speaker.name && <p className="font-semibold" style={{color: speaker.color ?? "#FFFFFF", fontSize: height * 0.024, marginBottom: height * 0.012}}>{speaker.name}</p>}
-              <p className="font-semibold whitespace-pre-wrap" style={{fontSize: height * 0.027, lineHeight: 1.6}}>{revealed(state.dialogue.text, reveal)}</p>
-            </div>
-          </div>
-          {waiting && <span className="absolute text-white/80" style={{right: width * 0.125, bottom: height * 0.025, fontSize: height * 0.016}}>▼</span>}
+          {face && (
+            face.endsWith(".pxportrait")
+              ? <LayeredPortrait path={face} root={root} fit={118 * d} className="absolute" style={{left: 24 * d, top: 114 * d}} />
+              : <img src={fileUrl(face)} alt="" draggable={false} className="absolute object-contain" style={{left: 24 * d, top: 114 * d, height: 118 * d, maxWidth: 118 * d}} />
+          )}
+          {speaker.name && (
+            <p className="absolute flex items-center truncate font-bold" style={{left: 164 * d, top: 70 * d, width: 420 * d, height: 36 * d, color: speaker.color ?? "#FFFFFF", fontSize: 21 * d, textShadow: shadow}}>{speaker.name}</p>
+          )}
+          <p className="absolute whitespace-pre-wrap" style={{left: 164 * d, top: 114 * d, width: 952 * d, height: 118 * d, fontSize: 24 * d, lineHeight: 1.5, textShadow: shadow}}>{revealed(state.dialogue.text, reveal)}</p>
+          {waiting && <span className="absolute text-white/80" style={{left: 1120 * d, top: 200 * d, fontSize: 13 * d}}>▼</span>}
         </div>
       )}
     </div>

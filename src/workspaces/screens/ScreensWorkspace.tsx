@@ -979,8 +979,18 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     // The paused stand-in (not trusted) is said once, on the canvas: it is not a problem of the screen.
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item) &&
       !isRestrictedScreen({diagnostics: [item]}));
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems, ...layoutItems] as ProblemItem[];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems, layoutItems]);
+    // What the engine's frame left out while drawing (engine 5dcb5b4a): a list item's binding of the
+    // wrong type is a warning there, as in the Player, about the control it names.
+    const drawn = (engineState?.diagnostics ?? []).filter((item) => item.code === "PXUISTUDIO2146" || item.code === "PXUISTUDIO2147")
+      .filter((item, index, all) => all.findIndex((other) => other.code === item.code && other.source?.blockId === item.source?.blockId &&
+        other.source?.property === item.source?.property) === index)
+      .map((item): ProblemItem => {
+        const nodeId = (item.source as {nodeId?: string} | undefined)?.nodeId ?? item.source?.blockId;
+        return {severity: "warning", code: item.code, message: item.message, ...(nodeId ? {nodeId} : {}),
+          ...(item.quickFix ? {hint: item.quickFix} : {}), details: [item.source?.property, item.details].filter(Boolean).join(" · ") || undefined};
+      });
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...hudItems, ...layoutItems, ...drawn] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, hudItems, layoutItems, engineState?.diagnostics]);
 
   // Reveal at a line.
   useEffect(() => {

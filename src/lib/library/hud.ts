@@ -94,8 +94,9 @@ export function hudPastelBalloon(ctx: Ctx): StudioDocument {
     group("NamePlate", {x: Math.round((ctx.w - ribbonW) / 2), y: win.y - px(ctx, 44), w: ribbonW, h: px(ctx, 84)}, undefined, [
       ornament(ctx, style, "NameRibbon", {file: "ribbon.png", w: 360, h: 84, scale: 2}, 0, 0, defaultPlate),
       speakerPlate({x: 0, y: 0, w: ribbonW, h: px(ctx, 84)}),
+      // White on the pink ribbon whoever speaks (keepColor).
       text(ctx, "Speaker", {x: px(ctx, 40), y: px(ctx, 8), w: ribbonW - px(ctx, 80), h: px(ctx, 56)}, "", {size: 29, color: "#FFFFFFFF", align: "Center", valign: "Center", spacing: 2,
-        outline: style.nameOutline, extra: nameShadow(ctx)}),
+        outline: style.nameOutline, extra: {...nameShadow(ctx), keepColor: true}}),
     ], {visibleWhen: "dialogue.hasSpeaker", showTransition: show(ctx, 0.3, {y: 10, ease: "back"})}),
     quickMenu(ctx, style, ctx.w - px(ctx, 40), px(ctx, 28)),
   ], 0.34);

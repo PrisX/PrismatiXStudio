@@ -34,7 +34,9 @@ export function IdentitiesView() {
   const [reviewed, setReviewed] = useState(false);
   const lineage = useLineage();
   const sync = ids.sync;
-  const removals = sync?.removedOperations.length ?? 0;
+  // A Story replaced as a whole (engine bd84de27): its rewritten lines cannot keep their IDs; accepting removals gives them new ones.
+  const renewal = ids.syncDiagnostics.map((record) => record.code === "PXCLI1702" ? /^(\d+) save IDs? of /u.exec(String(record.message ?? "")) : null).find(Boolean);
+  const removals = Math.max(sync?.removedOperations.length ?? 0, renewal ? Number(renewal[1]) : 0);
   const additions = sync?.addedOperations.length ?? 0;
 
   const write = async (acceptRemovals: boolean) => {
@@ -126,6 +128,14 @@ export function IdentitiesView() {
             <EmptyState icon={ScanSearch} title={t("ids.noReview.title")} description={t("ids.noReview.description")} />
           )}
           {ids.syncDiagnostics.length > 0 && <DiagnosticList records={ids.syncDiagnostics} />}
+          {renewal && (!sync || sync.changed === 0) && (
+            <div className="flex justify-end">
+              <Button size="xs" variant="destructive" disabled={!!ids.busy} onClick={() => {
+                setReviewed(false);
+                setConfirm("removals");
+              }}>{t("ids.renew")}</Button>
+            </div>
+          )}
 
           {sync && (
             <div className="space-y-4">
@@ -134,7 +144,7 @@ export function IdentitiesView() {
                 <Pill tone={removals > 0 ? "danger" : "neutral"}><Minus className="size-2.5" /> {t("ids.removed", {count: removals})}</Pill>
                 <Pill>{t("ids.preserved", {count: sync.preserved})}</Pill>
                 <div className="ml-auto flex gap-1.5">
-                  {sync.changed === 0 ? <span className="text-xs text-faint-foreground">{t("ids.nothingToWrite")}</span> : removals > 0 ? (
+                  {sync.changed === 0 ? (renewal ? null : <span className="text-xs text-faint-foreground">{t("ids.nothingToWrite")}</span>) : removals > 0 ? (
                     <Button size="xs" variant="destructive" disabled={!!ids.busy} onClick={() => {
                       setReviewed(false);
                       setConfirm("removals");

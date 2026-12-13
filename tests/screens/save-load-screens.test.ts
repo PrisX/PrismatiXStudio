@@ -11,8 +11,9 @@ import {test} from "node:test";
 import {defaultMock, falseByDefault} from "../../src/lib/screens/mock.ts";
 import {slotLine} from "../../src/lib/screens/slot-card.ts";
 import {actionBuilder} from "../../src/lib/screens/actions.ts";
-import {saveLoad} from "../../src/lib/library/menus.ts";
+import {saveLoad, slotTags} from "../../src/lib/library/menus.ts";
 import {makeCtx} from "../../src/lib/library/kit.ts";
+import {playerItemFields} from "../../src/lib/story/sdk/player-item-fields.js";
 import {routeConfirmations} from "../../src/lib/library/pieces.ts";
 import type {StudioNode} from "../../src/lib/screens/model.ts";
 
@@ -22,7 +23,12 @@ test("sample slots carry what the Player fills them with", () => {
   assert.equal(quick!.group, "quick");
   assert.match(String(quick!.date), /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/u);
   assert.ok(quick!.chapter && quick!.line);
-  assert.equal(second!.group, "");
+  assert.equal(second!.group, "auto");
+  // The tags and the true-or-false fields a condition takes (engine 84843b8b).
+  assert.deepEqual([quick!.isQuick, quick!.isAuto, quick!.groupLabel], [true, false, "快速"]);
+  assert.deepEqual([second!.isQuick, second!.isAuto, second!.groupLabel], [false, true, "自動"]);
+  assert.deepEqual([empty!.isQuick, empty!.isAuto, empty!.groupLabel], [false, false, ""]);
+  assert.equal(defaultMock("en").lists["saveLoad.slots"]![0]!.groupLabel, "QUICK");
   assert.equal(empty!.occupied, false);
   assert.equal(empty!.line, "");
   assert.equal(String(quick!.number), String(quick!.argument), "item.number is the slot, as the Player writes it");
@@ -69,9 +75,28 @@ for (const style of ["washi", "pastel", "nocturne"] as const) {
     assert.ok(byName.has("SlotConfirm") && byName.has("SlotConfirmCancel") && !byName.has("SaveLoadConfirm"));
     assert.deepEqual(byName.get("SlotConfirm")?.props.bind, {visible: "saveLoad.confirm.visible"});
     assert.ok(!byName.has("ConfirmDialog"), "saving asks nothing else");
-    // Conditions only over true-or-false data: one over text stops the Player (PXUISTUDIO2146).
+    // Conditions only over true-or-false data: one over text is left out with a warning (PXUISTUDIO2146).
     for (const condition of conditions)
-      assert.match(condition, /^!?(?:item\.(?:occupied|enabled|pending)|saveLoad\.(?:deleteMode|page\d|confirm\.(?:overwrite|delete)))$/u, condition);
+      assert.match(condition, /^!?(?:item\.(?:occupied|enabled|pending|isQuick|isAuto)|saveLoad\.(?:deleteMode|page\d|confirm\.(?:overwrite|delete)))$/u, condition);
+    // The quick and auto saves wear their tag (item.groupLabel) where the number goes, and the number hides for both;
+    // only with an engine whose build takes those fields (PXBUILD1102 otherwise), else no binding names them.
+    if (slotTags) {
+      for (const [tag, when] of [["QuickTag", "item.isQuick"], ["AutoTag", "item.isAuto"]] as const) {
+        assert.equal(byName.get(tag)?.props.visibleWhen, when, tag);
+        assert.deepEqual(byName.get(`${tag}Label`)?.props.bind, {text: "item.groupLabel"}, tag);
+      }
+      assert.equal(byName.get("NumberUnlessQuick")?.props.visibleWhen, "!item.isQuick");
+      assert.equal(byName.get("NumberUnlessAuto")?.props.visibleWhen, "!item.isAuto");
+    } else {
+      assert.ok(!JSON.stringify(doc).match(/item\.(?:isQuick|isAuto|groupLabel)/u), "no field the build refuses");
+      assert.ok(byName.has("SlotNumber"));
+    }
+    // Every item binding is a field the engine's build takes.
+    walk(doc.nodes, (node) => {
+      for (const value of [...Object.values((node.props.bind ?? {}) as Record<string, string>), node.props.visibleWhen, node.props.enabledWhen])
+        if (typeof value === "string" && value.replace(/^!/u, "").startsWith("item."))
+          assert.ok(playerItemFields["saveLoad.slots"]!.includes(value.replace(/^!/u, "").slice(5)), value);
+    });
   });
 }
 

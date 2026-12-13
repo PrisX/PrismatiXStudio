@@ -84,7 +84,7 @@ const scaleModes = ["Stretch", "Fit", "Fill", "Original"];
 
 const textLifts = {
   fontSize: isNumber("fontSize"), fontPath: isString("font"), letterSpacing: isNumber("letterSpacing"),
-  wrap: isBoolean("wrap"), outlineSize: isNumber("outlineSize"),
+  wrap: isBoolean("wrap"), keepColor: isBoolean("keepColor"), outlineSize: isNumber("outlineSize"),
   outlineColor: (value: JsonValue): [string, JsonValue] | undefined => isColor(value) ? ["outlineColor", value.value] : undefined,
   horizontalAlignment: horizontal, verticalAlignment: vertical,
 };

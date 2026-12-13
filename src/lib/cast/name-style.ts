@@ -97,9 +97,13 @@ export function applySpeakerStyle(doc: StudioDocument, style: NameStyle | undefi
   let nodes = doc.nodes;
   for (const id of ids) {
     nodes = mapNode(nodes, id, (node) => {
+      // keepColor (engine d707182f): the label keeps the screen's colour and gradient; outline, shadow, font and plate still apply.
+      const kept = node.props.keepColor === true;
+      const {style: _style, textGradient: _gradient, ...rest} = extra;
+      const applied = kept ? rest : extra;
       const own = (node.props.style ?? {}) as Record<string, JsonValue>;
-      const ownStyle = extra.style ? {...own, ...(extra.style as Record<string, JsonValue>)} : node.props.style;
-      return {...node, props: {...node.props, ...extra, style: ownStyle}};
+      const ownStyle = extra.style && !kept ? {...own, ...(extra.style as Record<string, JsonValue>)} : node.props.style;
+      return {...node, props: {...node.props, ...applied, style: ownStyle}};
     });
   }
   return nodes === doc.nodes ? doc : {...doc, nodes};

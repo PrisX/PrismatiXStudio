@@ -151,7 +151,7 @@ const order = [
   "railPath", "railHoverPath", "railPressedPath", "knobPath", "knobHoverPath", "knobPressedPath", "railHeight", "knobSize", "fillRailToValue",
   "bindingAction", "bindingPrompt", "unboundText", "bindingConflictText", "bindingConfirmText", "bindingLimitText", "wheelUpText", "wheelDownText", "wheelThreshold",
   "escapeCancelsBinding", "allowSharedBinding", "confirmSharedBinding", "deleteClearsBinding", "addCapturedBinding", "selectableBindingKeys",
-  "font", "fontSize", "letterSpacing", "lineHeight", "wrap", "outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic",
+  "font", "fontSize", "letterSpacing", "lineHeight", "keepColor", "wrap", "outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic",
   "horizontalAlignment", "verticalAlignment", "contentPadding", "vertical", "verticalRows",
   "style",
   "action", "backdropPath", "backdropColor", "backdropAction", "backdropLabel",
@@ -165,7 +165,7 @@ const order = [
 // Props written together on one line.
 const groups: string[][] = [
   ["fill", "anchor", "position", "size", "pivot", "margin", "align"],
-  ["font", "fontSize", "letterSpacing", "lineHeight", "wrap", "outlineSize", "outlineColor"],
+  ["font", "fontSize", "letterSpacing", "lineHeight", "keepColor", "wrap", "outlineSize", "outlineColor"],
   ["textShadow", "textGradient", "bold", "italic"],
   ["horizontalAlignment", "verticalAlignment", "contentPadding"],
   ["minimum", "maximum", "step", "value"],

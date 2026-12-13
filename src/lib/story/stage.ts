@@ -445,6 +445,8 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       break;
     case "chapter":
       state.chapter = read("title");
+      // The Player shows the title on its notice plate as the line runs (the stage's stock HUD draws it).
+      state.events.push("chapter");
       break;
     case "transition": {
       // [transition] waits for itself (any style but none) unless wait=false.
