@@ -23,6 +23,17 @@ licence text found in the packages:
 That file is never edited by hand; CI fails a build when a source cannot be
 listed.
 
+The AI assistant connection (MCP) uses the official MCP TypeScript SDK,
+`@modelcontextprotocol/server` (Apache-2.0; parts contributed before its v2
+under MIT), with its dependencies `@modelcontextprotocol/core` (Apache-2.0),
+`zod` (MIT) and `@opentelemetry/api` (Apache-2.0); the SDK's own build carries
+inside it Ajv, `ajv-formats`, `fast-deep-equal`, `json-schema-traverse`,
+`content-type`, `@cfworker/json-schema` (MIT) and `fast-uri` (BSD-3-Clause). They are
+`dependencies`, so the generated list above names them. The desktop app's
+bridge carries them as one bundled file, `bridge/vendor/mcp-sdk.mjs`, made by
+`scripts/bundle-mcp-sdk.mjs` at every build. `@modelcontextprotocol/client`
+(Apache-2.0) is a development dependency for the tests only and is not shipped.
+
 ## Files in this repository
 
 | Files | What | Licence |

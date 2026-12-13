@@ -14,3 +14,5 @@ src-tauri/engine-bundle
 src/lib/library/assets/fonts/*.preview.woff2
 # Built by scripts/collect-licenses.mjs before every build
 public/third-party-notices.txt
+# Built by scripts/bundle-mcp-sdk.mjs before every build (the MCP SDK for the shipped bridge)
+bridge/vendor/

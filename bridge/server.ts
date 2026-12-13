@@ -4,6 +4,8 @@
 //   GET  /bridge/events     server-sent events (process output, file changes)
 //   GET  /bridge/file?path= the bytes of a file, for <img>/<audio>/<video>
 //   PUT  /bridge/fs/write   raw bytes into a file (bridge/transfer.ts)
+//   /mcp, /mcp/stdio        the AI assistant's MCP endpoint, with its own
+//                           token and rules (bridge/mcp-server.ts)
 // Every request carries the session token (header or `token` query), is
 // addressed to 127.0.0.1/localhost (no DNS rebinding), and a request that
 // changes something comes from the Studio's own page or from no page at all
@@ -34,6 +36,7 @@ import {stopCliWorkers} from "./cli-workers.ts";
 import {fileServable, methods, type BridgeContext} from "./methods.ts";
 import {mimeType} from "./mime.ts";
 import {receiveFile} from "./transfer.ts";
+import {configureMcp, handleMcpRequest, stopMcp} from "./mcp-server.ts";
 
 const argv = process.argv.slice(2);
 const flag = (name: string) => argv.includes(`--${name}`);
@@ -86,6 +89,7 @@ const context: BridgeContext = {
     }
   },
 };
+configureMcp({emitter: context});
 
 // A fault outside any request (a watcher, a timer, a stream nobody listens
 // to) must not take the bridge, and every open project with it, down: once it
@@ -244,6 +248,20 @@ const server = createServer(async (request, response) => {
     return;
   }
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  // The AI assistant's endpoint answers MCP clients, never a page: no CORS, its own token (bridge/mcp-server.ts).
+  if (url.pathname === "/mcp" || url.pathname === "/mcp/stdio") {
+    if (stopping) {
+      response.writeHead(503).end();
+      return;
+    }
+    try {
+      await handleMcpRequest(request, response, url);
+    } catch (error) {
+      if (response.headersSent) response.destroy();
+      else response.writeHead(500, {"Content-Type": "text/plain"}).end(String((error as Error)?.message ?? error));
+    }
+    return;
+  }
   cors(request, response);
   if (request.method === "OPTIONS") {
     response.writeHead(204).end();
@@ -332,10 +350,14 @@ const server = createServer(async (request, response) => {
   }
 });
 
+// A stdio connection of the AI assistant is one request that lasts as long as the client runs.
+server.requestTimeout = 0;
+
 server.listen(requestedPort, "127.0.0.1", () => {
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : requestedPort;
   listeningPort = port;
+  configureMcp({port});
   listening = true;
   // The Tauri shell reads this line to learn where the bridge listens.
   process.stdout.write(`PRISMATIX_BRIDGE ${JSON.stringify({port, token})}\n`);
@@ -347,6 +369,7 @@ const exitGraceMs = 3000;
 async function stop() {
   if (stopping) return;
   stopping = true;
+  await stopMcp();
   server.close();
   server.closeIdleConnections();
   for (const client of clients) client.end();

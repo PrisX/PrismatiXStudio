@@ -109,6 +109,7 @@
     ],
     "resources": {
       "../bridge/*.ts": "bridge/",
+      "../bridge/vendor/mcp-sdk.mjs": "bridge/vendor/mcp-sdk.mjs",
       "resources/bridge-package.json": "bridge/package.json",
       "node-runtime/": "node/"
     }
