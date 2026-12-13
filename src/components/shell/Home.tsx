@@ -17,7 +17,7 @@ import {pickerStart, rememberedLocation} from "@/lib/project/location-rule";
 import {InfoTip} from "@/components/studio/info-tip";
 import {getPref, setPref, usePref} from "@/lib/prefs";
 import {appBasics} from "@/lib/i18n/messages/app";
-import {join} from "@/lib/project/store";
+import {join, useProject} from "@/lib/project/store";
 import {openProject} from "@/lib/project/leave";
 import {continueCreated, createArgs, createPhaseOf, createSteps, finishCreated, folderNameFor, newProjectPlan, projectIdFor, randomSuffix, sampleDefault, submitAfterCommit, type CreatePhase} from "@/lib/project/create-flow";
 
@@ -234,6 +234,10 @@ function TemplateThumbnail({id}: {id: TemplateId | "starter"}) {
         <span className="absolute top-[22%] left-[10%] h-[14%] w-[50%] rounded-[3px] border border-white/40 bg-black/50" />
         <span className="absolute top-[42%] left-[10%] h-[14%] w-[50%] rounded-[3px] border border-white/15 bg-black/40" />
         <span className="absolute top-[47%] left-[14%] h-[4%] w-[30%] rounded-full bg-white/20" /></>}
+      {id === "stats" && <>{figure(koharu, "60%")}
+        <span className="absolute top-[8%] left-[6%] h-[6%] w-[30%] rounded-full bg-white/70" />
+        <span className="absolute top-[20%] left-[6%] h-[5%] w-[40%] rounded-full bg-black/50"><span className="block h-full w-[60%] rounded-full bg-[#f5c24b]" /></span>
+        <span className="absolute top-[30%] left-[6%] h-[5%] w-[40%] rounded-full bg-black/50"><span className="block h-full w-[35%] rounded-full bg-[#f5c24b]" /></span></>}
       {id === "nvl" && <><span className="absolute inset-[7%] rounded-[3px] bg-black/70" />
         {["78%", "70%", "62%", "48%", "40%"].map((bottom, index) => <span key={bottom} className="absolute left-[14%] h-[4%] rounded-full bg-white/70" style={{bottom, width: ["68%", "60%", "64%", "56%", "40%"][index]}} />)}</>}
     </span>
@@ -411,6 +415,12 @@ function CreateDialog({open, onOpenChange, defaultLocation, firstProject}: {
         if (set) {
           const {addLibraryItem} = await import("@/components/library/apply");
           await addLibraryItem(set, {starter: true});
+          // The stats template puts its date, meters and menu buttons on the look's HUD (lib/library/stats-template.ts).
+          if (chosen?.id === "stats") {
+            await useProject.getState().saveAll();
+            const {applyStatsLook} = await import("@/components/library/starter");
+            await applyStatsLook(folder, locale);
+          }
         }
         // Asked for from the Help menu: the Story tutorial starts in the new project.
         if (useHomeRequests.getState().tutorialAfterCreate) {

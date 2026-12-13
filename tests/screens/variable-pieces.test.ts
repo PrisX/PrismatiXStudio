@@ -94,3 +94,15 @@ test("adding, removing and moving a button keeps the row evenly spaced", () => {
   const moved = moveRowButton(removed, shrunk, added.id, 0);
   assert.deepEqual(menuRowOf(moved, "Auto")!.ids, [added.id, "Auto", "Config"]);
 });
+
+test("開始場景 and 跳到標籤 name the labels the compiler gives a scene's start and its labels", async () => {
+  const {fnv1a64, readStoryEntry, sceneEntryTarget, sceneLabelTarget} = await import("../../src/lib/story/scene-targets.ts");
+  // The engine's own bytes (authoring-sdk fnv1a64): a known value and the label the compiled 番外篇 scene carries.
+  assert.equal(fnv1a64("abc"), "e71fa2190541574b");
+  assert.equal(sceneLabelTarget("番外篇", "top"), "pxscene.label.ac0830a086a73fdd");
+  const scenes = new Map([["main", ["start", "end"]], ["番外篇", ["top"]]]);
+  assert.deepEqual(readStoryEntry(sceneEntryTarget("番外篇"), scenes), {scene: "番外篇"});
+  assert.deepEqual(readStoryEntry(sceneLabelTarget("main", "end"), scenes), {scene: "main", label: "end"});
+  assert.deepEqual(readStoryEntry("main:start", scenes), {scene: "main", label: "start"}, "the Player's older spelling reads too");
+  assert.equal(readStoryEntry("elsewhere", scenes), null);
+});

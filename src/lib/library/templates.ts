@@ -14,9 +14,10 @@
 // checks every template in every language with the real engine.
 
 import type {StarterIo} from "./starter-content.ts";
+import {applyStatsTemplate, statsAbout, statsName, statsStory} from "./stats-template.ts";
 
-export type TemplateId = "kinetic" | "romance" | "mystery" | "nvl";
-export const templateIds: readonly TemplateId[] = ["kinetic", "romance", "mystery", "nvl"];
+export type TemplateId = "kinetic" | "romance" | "mystery" | "nvl" | "stats";
+export const templateIds: readonly TemplateId[] = ["kinetic", "romance", "mystery", "nvl", "stats"];
 
 type Column = "zh" | "zhCN" | "ja" | "en";
 type Text4 = Record<Column, string>;
@@ -37,6 +38,8 @@ export interface StoryTemplate {
   about: Text4;
   /** What Story/main.pxstory holds, by game language. */
   story: Text4;
+  /** More than the Story: screens, settings and HUD changes (the stats template), written before the lines get their identities. */
+  files?(root: string, column: Column, io: Pick<StarterIo, "read" | "write">): Promise<void>;
 }
 
 const lines = (...parts: string[]) => `${parts.join("\n")}\n`;
@@ -597,7 +600,16 @@ const nvl: StoryTemplate = {
   },
 };
 
-export const storyTemplates: readonly StoryTemplate[] = [kinetic, romance, mystery, nvl];
+// 養成／數值: variables, meters, an inventory and a status page (lib/library/stats-template.ts).
+const stats: StoryTemplate = {
+  id: "stats",
+  name: statsName,
+  about: statsAbout,
+  story: {zh: statsStory("zh"), zhCN: statsStory("zhCN"), ja: statsStory("ja"), en: statsStory("en")},
+  files: (root, column, io) => applyStatsTemplate(root, column, io),
+};
+
+export const storyTemplates: readonly StoryTemplate[] = [kinetic, romance, mystery, nvl, stats];
 
 export function templateById(id: string | null | undefined): StoryTemplate | undefined {
   return storyTemplates.find((template) => template.id === id);
@@ -618,8 +630,9 @@ export const emptyIdentityMap = `${JSON.stringify({entries: [], format: "Prismat
  * save identity (`ids --sync --write` refuses a rewrite it cannot tell
  * from edits; nothing has been played or saved in a project this new).
  */
-export async function applyTemplate(root: string, template: StoryTemplate, locale: string | undefined, io: Pick<StarterIo, "write" | "syncIds">): Promise<void> {
+export async function applyTemplate(root: string, template: StoryTemplate, locale: string | undefined, io: Pick<StarterIo, "read" | "write" | "syncIds">): Promise<void> {
   await io.write(`${root}/Story/main.pxstory.pxids.json`, emptyIdentityMap);
   await io.write(`${root}/Story/main.pxstory`, templateStory(template, locale));
+  await template.files?.(root, templateColumn(locale), io);
   await io.syncIds(root);
 }

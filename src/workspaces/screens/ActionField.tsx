@@ -23,6 +23,7 @@ import {Segmented} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {FileField, ImagePathField, PairField, RectField, actionLabel} from "./fields";
 import {screenActions} from "@/lib/i18n/messages/screen-actions";
+import {readStoryEntry} from "@/lib/story/scene-targets";
 import {useProjectScan} from "@/workspaces/story/scan";
 
 // The action a button runs: the stock Player's actions, plus the Actions the
@@ -115,7 +116,10 @@ function StoryEntryField({value, onCommit}: {value: string | undefined; onCommit
   const t = useT(screenActions);
   const scenes = useProject((state) => state.scenes);
   const scan = useProjectScan(true);
-  const [scene, label] = (value ?? "").split(":") as [string, string | undefined];
+  // Written as the Player documents it (a scene id, or `scene:label`); the compiler's own names read back too (lib/story/scene-targets.ts).
+  const read = readStoryEntry(value, scan.labels);
+  const scene = read?.scene ?? "";
+  const label = read?.label;
   const labels = (scan.labels.get(scene) ?? []).filter((item) => item !== "top");
   return (
     <div className="space-y-1.5">
