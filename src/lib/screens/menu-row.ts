@@ -8,6 +8,7 @@
 // No React or app imports: node tests run it.
 
 import {mapNode, newId, nodeName, pair, record, uniqueName, allNames, type JsonValue, type StudioDocument, type StudioNode} from "./model.ts";
+import {estimateText} from "./resolve.ts";
 
 export interface MenuRow {
   /** The node holding the buttons. */
@@ -76,12 +77,29 @@ function withChildren(doc: StudioDocument, parentId: string | null, update: (nod
   return {...doc, nodes: mapNode(doc.nodes, parentId, (node) => ({...node, children: update(node.children)}))};
 }
 
+/** Where a node is on screen: its position plus its parents'. */
+function screenAt(doc: StudioDocument, id: string): [number, number] | null {
+  let found: [number, number] | null = null;
+  const visit = (nodes: readonly StudioNode[], x: number, y: number) => {
+    for (const node of nodes) {
+      const [dx, dy] = node.props.fill === true ? [0, 0] : position(node);
+      if (node.id === id) found = [x + dx, y + dy];
+      else visit(node.children, x + dx, y + dy);
+    }
+  };
+  visit(doc.nodes, 0, 0);
+  return found;
+}
+
 /**
  * The row's buttons laid out again in `order`: from where the first one
  * starts, each the width (or height) of the widest, with at least `gap`
- * between them, so none overlaps another.
+ * between them, so none overlaps another. Buttons set edge to edge (a strip
+ * of words) stay so. A row in the right (or lower) half of the screen keeps
+ * its end when a button is added or taken away: it grows toward the left
+ * (or up), and what sat just before it moves along.
  */
-export function layoutRow(doc: StudioDocument, row: MenuRow, order: readonly string[] = row.ids, gap?: number): StudioDocument {
+export function layoutRow(doc: StudioDocument, row: MenuRow, order: readonly string[] = row.ids, gap?: number, keepEnd?: number): StudioDocument {
   const siblings = children(doc, row.parentId);
   const byId = new Map(siblings.map((node) => [node.id, node] as const));
   const buttons = order.map((id) => byId.get(id)).filter((node): node is StudioNode => !!node);
@@ -110,10 +128,16 @@ export function layoutRow(doc: StudioDocument, row: MenuRow, order: readonly str
     }).filter((value) => value >= 0);
     spacing = gaps.length > 0 ? Math.min(...gaps) : Math.round(extent / 5);
   }
-  spacing = Math.max(8, spacing);
+  spacing = spacing === 0 && original.length > 1 ? 0 : Math.max(8, spacing);
+  const axis = row.direction === "across" ? 0 : 1;
+  let first = start;
+  const span = buttons.length * extent + (buttons.length - 1) * spacing;
+  const parentAt = row.parentId ? screenAt(doc, row.parentId) : [0, 0] as [number, number];
+  // A button added or taken away (keepEnd: where the row ended before) in a row in the far half of the screen: it keeps its end.
+  if (keepEnd !== undefined && (parentAt?.[axis] ?? 0) + keepEnd > (axis === 0 ? doc.scene.width : doc.scene.height) / 2) first = keepEnd - span;
   const placed = new Map<string, [number, number]>();
   buttons.forEach((node, index) => {
-    const along = Math.round(start + index * (extent + spacing!));
+    const along = Math.round(first + index * (extent + spacing!));
     placed.set(node.id, row.direction === "across" ? [along, cross] : [cross, along]);
   });
   const laid = withChildren(doc, row.parentId, (nodes) => nodes.map((node) => {
@@ -123,16 +147,65 @@ export function layoutRow(doc: StudioDocument, row: MenuRow, order: readonly str
     return {...node, props: {...node.props, position: at, size: row.direction === "across" ? [extent, h] : [w, extent]}};
   }));
   // A group holding the row grows to hold every button, so the last one is not outside it (and clipped or unclickable).
-  if (row.parentId === null) return laid;
-  const end = Math.round(start + buttons.length * (extent + spacing) - spacing);
-  return {...laid, nodes: mapNode(laid.nodes, row.parentId, (parent) => {
+  if (row.parentId === null) return first < start ? moveBefore(laid, null, row.ids, start, first, axis) : laid;
+  const end = Math.round(first + span);
+  const before = Math.min(0, Math.round(first));
+  let grownDoc: StudioDocument = {...laid, nodes: mapNode(laid.nodes, row.parentId, (parent) => {
     const box = pair(parent.props.size);
     if (!box || parent.props.fill === true) return parent;
-    const axis = row.direction === "across" ? 0 : 1;
-    if (box[axis] >= end) return parent;
-    const grown: [number, number] = axis === 0 ? [end, box[1]] : [box[0], end];
-    return {...parent, props: {...parent.props, size: grown}};
+    if (box[axis] >= end && before === 0) return parent;
+    // Grown toward the start: the group starts earlier by as much, its buttons stay where they are on screen.
+    const length = Math.max(box[axis], end) - before;
+    const grown: [number, number] = axis === 0 ? [length, box[1]] : [box[0], length];
+    if (before === 0) return {...parent, props: {...parent.props, size: grown}};
+    const at = position(parent);
+    const moved: [number, number] = axis === 0 ? [at[0] + before, at[1]] : [at[0], at[1] + before];
+    return {...parent, props: {...parent.props, size: grown, position: moved}, children: parent.children.map((child) => {
+      const p = pair(child.props.position);
+      if (!p || child.props.fill === true) return child;
+      return {...child, props: {...child.props, position: axis === 0 ? [p[0] - before, p[1]] : [p[0], p[1] - before]}};
+    })};
   })};
+  if (before < 0) {
+    const holder = parentOf(grownDoc, row.parentId);
+    if (holder !== undefined) {
+      const parent = children(grownDoc, holder?.id ?? null).find((node) => node.id === row.parentId)!;
+      const parentStart = position(parent)[axis] - before;
+      grownDoc = moveBefore(grownDoc, holder?.id ?? null, [row.parentId], parentStart, parentStart + before, axis);
+    }
+  }
+  return grownDoc;
+}
+
+/**
+ * What sits just before a row that grew toward its start (a place for an
+ * extension's buttons beside the quick menu) moves along by as much, so the
+ * row does not come over it: siblings in the same band, wholly before where
+ * the row started and now overlapping it.
+ */
+function moveBefore(doc: StudioDocument, parentId: string | null, rowIds: readonly string[], oldStart: number, newStart: number, axis: 0 | 1): StudioDocument {
+  const delta = newStart - oldStart;
+  if (delta >= 0) return doc;
+  const siblings = children(doc, parentId);
+  const row = siblings.filter((node) => rowIds.includes(node.id));
+  if (row.length === 0) return doc;
+  const cross = 1 - axis;
+  const top = Math.min(...row.map((node) => position(node)[cross]));
+  const bottom = Math.max(...row.map((node) => position(node)[cross] + size(node)[cross]));
+  const moving = new Set(siblings.filter((node) => {
+    if (rowIds.includes(node.id) || node.props.fill === true || !pair(node.props.position) || !pair(node.props.size)) return false;
+    const at = position(node);
+    const extent = size(node);
+    const inBand = at[cross] < bottom && at[cross] + extent[cross] > top;
+    const end = at[axis] + extent[axis];
+    return inBand && end <= oldStart && end > newStart;
+  }).map((node) => node.id));
+  if (moving.size === 0) return doc;
+  return withChildren(doc, parentId, (nodes) => nodes.map((node) => {
+    if (!moving.has(node.id)) return node;
+    const at = position(node);
+    return {...node, props: {...node.props, position: axis === 0 ? [at[0] + delta, at[1]] : [at[0], at[1] + delta]}};
+  }));
 }
 
 /** The row with a new button (a copy of the last one's look) running `action`, laid out again. */
@@ -158,6 +231,12 @@ export function addRowButton(doc: StudioDocument, row: MenuRow, text: string, ac
       style: {backgroundColor: "#FFFFFFE6", hoverBackgroundColor: "#FFFFFFFF", cornerRadius: Math.round(Math.min(w, h) / 2), textColor: "#4A3A44FF", hoverTextColor: "#000000FF", borderWidth: 1, borderColor: "#0000001A"},
     }}
     : {...structuredClone(last), id: newId(), children: [], props: {...structuredClone(last.props), name, text, action: actionValue}};
+  // Words longer than the button they copy are set smaller to fit it (never under 12 px).
+  if (!iconOnly && typeof copy.props.fontSize === "number") {
+    const room = w - 8;
+    const font = copy.props.fontSize;
+    if (estimateText(text, font).w - 4 > room) copy.props.fontSize = Math.max(12, Math.floor((font * room) / Math.max(1, estimateText(text, font).w - 4)));
+  }
   delete copy.props.textKey;
   delete copy.props.accessibilityLabel;
   copy.props.accessibilityLabel = text;
@@ -165,13 +244,22 @@ export function addRowButton(doc: StudioDocument, row: MenuRow, text: string, ac
     const at = nodes.findIndex((node) => node.id === last.id);
     return [...nodes.slice(0, at + 1), copy, ...nodes.slice(at + 1)];
   });
-  return {document: layoutRow(inserted, {...row, ids: [...row.ids, copy.id]}), id: copy.id};
+  const grown = {...row, ids: [...row.ids, copy.id]};
+  return {document: layoutRow(inserted, grown, grown.ids, undefined, rowEnd(doc, row)), id: copy.id};
 }
 
 /** The row without one button, the rest closed up. */
 export function removeRowButton(doc: StudioDocument, row: MenuRow, id: string): StudioDocument {
   const removed = withChildren(doc, row.parentId, (nodes) => nodes.filter((node) => node.id !== id));
-  return layoutRow(removed, {...row, ids: row.ids.filter((item) => item !== id)});
+  const shrunk = {...row, ids: row.ids.filter((item) => item !== id)};
+  return layoutRow(removed, shrunk, shrunk.ids, undefined, rowEnd(doc, row));
+}
+
+/** Where the row's last button ends along it, in its holder's coordinates. */
+function rowEnd(doc: StudioDocument, row: MenuRow): number | undefined {
+  const axis = row.direction === "across" ? 0 : 1;
+  const nodes = children(doc, row.parentId).filter((node) => row.ids.includes(node.id));
+  return row.flow || nodes.length === 0 ? undefined : Math.max(...nodes.map((node) => position(node)[axis] + size(node)[axis]));
 }
 
 /** The row with one button moved to `index`. */

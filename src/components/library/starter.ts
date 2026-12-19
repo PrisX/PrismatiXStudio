@@ -3,6 +3,7 @@ import {bridgeStarterIo} from "@/lib/library/starter-io";
 import {applyTemplate, templateColumn, type StoryTemplate} from "@/lib/library/templates";
 import {applyStatsHud} from "@/lib/library/stats-template";
 import {library} from "./assets";
+import {useProject} from "@/lib/project/store";
 
 // The starter background and characters for a project `prismatix create
 // --empty` just made (lib/library/starter-content.ts), written through the
@@ -21,7 +22,16 @@ export function applyStoryTemplate(root: string, template: StoryTemplate, locale
   return applyTemplate(root, template, locale, bridgeIo);
 }
 
-/** The stats template's HUD (date, meters, notice, quick menu) once a library look has replaced the HUD. */
+/**
+ * The stats template's HUD (date, meters, notice, quick menu) once a library
+ * look has replaced the HUD. The project is open by then: read and written
+ * through its documents, so an open Screens editor shows the HUD with them.
+ */
 export async function applyStatsLook(root: string, locale: string): Promise<void> {
-  await applyStatsHud(root, templateColumn(locale), bridgeIo);
+  const store = () => useProject.getState();
+  await applyStatsHud(root, templateColumn(locale), {
+    read: (path) => store().loadText(path).catch(() => null),
+    write: async (path, text) => store().setText(path, text, {immediate: true}),
+  });
+  await store().saveAll();
 }

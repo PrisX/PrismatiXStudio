@@ -182,7 +182,8 @@ export function quickItems(ctx: Ctx): QuickItem[] {
 export function quickMenuWidth(ctx: Ctx, style: Style): number {
   const items = quickItems(ctx).length;
   if (style.id === "pastel") return items * px(ctx, 56) + (items - 1) * px(ctx, 10);
-  return items * px(ctx, ctx.lang === "en" ? 84 : 70);
+  // Each word in one line at 21 px: スキップ is four full-width characters.
+  return items * px(ctx, ctx.lang === "en" ? 84 : ctx.lang === "ja" ? 88 : 70);
 }
 
 /**

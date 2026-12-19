@@ -98,6 +98,11 @@ export function textOverflows(box: Box, measure: LayoutCheckOptions["measure"]):
   const size = measure(text, fontSize);
   // The measure pads 4 px; a pixel or two of difference is the font's, not the layout's.
   const slack = 2;
+  // Vertical lines (top to bottom, right to left): a column per box height, each a line's height wide.
+  if (props.vertical === true) {
+    const columns = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil((measure(line, fontSize).w - 4) / height)), 0);
+    return columns * fontSize * 1.35 > width + Math.max(slack, fontSize * 0.2);
+  }
   if (props.wrap === true) {
     let lines = 0;
     for (const line of text.split("\n")) lines += Math.max(1, Math.ceil((measure(line, fontSize).w - 4) / width));
@@ -135,8 +140,9 @@ export function layoutChecks(doc: StudioDocument, options: LayoutCheckOptions): 
   // Controls outside the screen (every control drawn, as while designing).
   for (const box of options.design.boxes) {
     if (box.ghost || box.placement === "root" || box.editorHidden || box.node.props.fill === true) continue;
-    // Something that covers the screen (a backdrop bigger than it) is meant to.
+    // Something that covers the screen (a backdrop bigger than it) is meant to, and a band across its whole width or height bleeds past the edges on purpose.
     if (box.rect.w >= width * 0.95 && box.rect.h >= height * 0.95) continue;
+    if (box.rect.w >= width || box.rect.h >= height) continue;
     if (box.rect.w <= 0 || box.rect.h <= 0) continue;
     const {dx, dy, outside} = screenOverhang(box, width, height);
     // Inside a clipping parent (a scrolled list) a control may sit past its edge.
@@ -159,6 +165,8 @@ export function layoutChecks(doc: StudioDocument, options: LayoutCheckOptions): 
   for (const {locale, scene} of options.languages) {
     for (const box of scene.boxes) {
       if (!box.shown || box.editorHidden || !textOverflows(box, options.measure)) continue;
+      // A line in a clipping box that ends where the text does is cut there on purpose (a save slot's last line).
+      if (box.clip && box.node.props.wrap !== true && box.clip.x >= box.rect.x - 2 && box.clip.x + box.clip.w <= box.rect.x + box.rect.w + 2) continue;
       const id = box.node.id;
       if (!nodes.has(id)) continue;
       const set = overflowing.get(id) ?? new Set<string>();

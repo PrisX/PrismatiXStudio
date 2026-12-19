@@ -39,6 +39,8 @@ interface Words {
   descriptions: [string, string, string];
   status: string;
   inventory: string;
+  /** The quick menu's words for the two screens: short enough for its buttons. */
+  quick: [status: string, inventory: string];
   story: string[];
 }
 
@@ -47,7 +49,7 @@ const words: Record<Column, Words> = {
     locale: "zh-TW", study: "學力", stamina: "體力", date: "日期", bag: "背包",
     items: ["筆記本", "可樂餅", "幸運符"],
     descriptions: ["圖書館裡整理的重點筆記。", "商店街剛炸好的可樂餅，還熱呼呼的。", "小春送的幸運符，考試時帶著它。"],
-    status: "狀態", inventory: "道具",
+    status: "狀態", inventory: "道具", quick: ["狀態", "道具"],
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 期中考只剩三天了。今天放學要做什麼？",
@@ -64,7 +66,7 @@ const words: Record<Column, Words> = {
     locale: "zh-CN", study: "学力", stamina: "体力", date: "日期", bag: "背包",
     items: ["笔记本", "可乐饼", "幸运符"],
     descriptions: ["图书馆里整理的重点笔记。", "商店街刚炸好的可乐饼，还热乎乎的。", "小春送的幸运符，考试时带着它。"],
-    status: "状态", inventory: "道具",
+    status: "状态", inventory: "道具", quick: ["状态", "道具"],
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 期中考只剩三天了。今天放学要做什么？",
@@ -81,7 +83,7 @@ const words: Record<Column, Words> = {
     locale: "ja", study: "学力", stamina: "体力", date: "日付", bag: "持ち物",
     items: ["ノート", "コロッケ", "お守り"],
     descriptions: ["図書館でまとめた要点ノート。", "商店街の揚げたてコロッケ。まだ温かい。", "小春がくれたお守り。試験に持っていこう。"],
-    status: "ステータス", inventory: "持ち物",
+    status: "ステータス", inventory: "持ち物", quick: ["状態", "持ち物"],
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 中間試験まであと三日。今日の放課後はどうしよう？",
@@ -98,7 +100,7 @@ const words: Record<Column, Words> = {
     locale: "en", study: "study", stamina: "stamina", date: "date", bag: "bag",
     items: ["Notebook", "Croquette", "Charm"],
     descriptions: ["Notes you made at the library.", "A croquette from the shopping street, still warm.", "A good-luck charm from Koharu. Take it to the exam."],
-    status: "Status", inventory: "Items",
+    status: "Status", inventory: "Items", quick: ["Stats", "Items"],
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone Three days until the midterms. What should we do after school?",
@@ -170,20 +172,22 @@ export function statsScreens(column: Column, width = 1920, height = 1080): {rout
 export function statsHud(doc: StudioDocument, column: Column): StudioDocument {
   const w = words[column];
   const root = doc.nodes.length === 1 ? doc.nodes[0]! : null;
+  // Placed for 1920×1080, scaled to the game's size as the library's looks are.
+  const scale = Math.min(doc.scene.width / 1920, doc.scene.height / 1080);
   const named = (node: StudioNode, name: string): StudioNode => ({...node, props: {...node.props, name}});
   const pieces: StudioNode[] = [
-    named(variableTextNode(`${w.date === "date" ? "Date" : w.date}：{${w.date}}`, 1, [48, 32], 520), "DateText"),
-    named(variableTextNode(`${w.study} {${w.study}}`, 1, [600, 24], 200), "StudyText"),
-    named(meterNode(w.study, 1, [800, 40]), "StudyMeter"),
-    named(variableTextNode(`${w.stamina} {${w.stamina}}`, 1, [600, 84], 200), "StaminaText"),
-    named(meterNode(w.stamina, 1, [800, 100]), "StaminaMeter"),
+    named(variableTextNode(`${w.date === "date" ? "Date" : w.date}：{${w.date}}`, scale, [48, 32], 520), "DateText"),
+    named(variableTextNode(`${w.study} {${w.study}}`, scale, [600, 24], 200), "StudyText"),
+    named(meterNode(w.study, scale, [800, 40]), "StudyMeter"),
+    named(variableTextNode(`${w.stamina} {${w.stamina}}`, scale, [600, 84], 200), "StaminaText"),
+    named(meterNode(w.stamina, scale, [800, 100]), "StaminaMeter"),
   ];
   let next: StudioDocument = root ? {...doc, nodes: [{...root, children: [...pieces, ...root.children]}]} : {...doc, nodes: [...pieces, ...doc.nodes]};
   let hasNotice = false;
   walk(next.nodes, (node) => void (node.props.name === "NoticePanel" && (hasNotice = true)));
   if (!hasNotice) {
-    const panel = noticePanel(w.locale, 1);
-    panel.props = {...panel.props, position: [640, 150]};
+    const panel = noticePanel(w.locale, scale);
+    panel.props = {...panel.props, position: [Math.round(640 * scale), Math.round(150 * scale)]};
     next = root ? {...next, nodes: [{...next.nodes[0]!, children: [...next.nodes[0]!.children, panel]}]} : {...next, nodes: [...next.nodes, panel]};
     // Under the look's name input and confirmation dialog, as the layer order wants it (PXSTUDIO-LAYER-ORDER).
     next = putInBand(next, panel.id);
@@ -192,7 +196,7 @@ export function statsHud(doc: StudioDocument, column: Column): StudioDocument {
   if (!row) return next;
   const hide = row.ids.find((id) => rowButton(next, row, id)?.action === "hud.hide");
   if (hide) next = removeRowButton(next, row, hide);
-  for (const [text, route] of [[w.inventory, "items"], [w.status, "status"]] as const) {
+  for (const [text, route] of [[w.quick[1], "items"], [w.quick[0], "status"]] as const) {
     const current = findMenuRow(next, "quick");
     if (current) next = addRowButton(next, current, text, {id: "screen.open", arguments: {argument: route}}).document;
   }
