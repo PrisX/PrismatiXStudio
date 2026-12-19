@@ -108,6 +108,10 @@ export interface CommandSpec {
   descriptions?: StoryLabels;
   /** Written as `name=value` (`[set]`, `[var]`): its `name` and `value` parameters are that pair. */
   assignment?: boolean;
+  /** An extension command that gives a value back (`-> name`): the variable's type (manifest `result`). */
+  result?: "boolean" | "integer" | "number" | "string" | "list" | "table";
+  /** An extension command a Preview does not run (manifest `preview` skip, or not preview-safe): what it would do there. */
+  previewSkipped?: {effect?: string};
 }
 
 export const easeNames = [
@@ -633,6 +637,7 @@ export interface ExtensionParameterInput {
   range?: {minimum?: number; maximum?: number; step?: number};
   resourceFilter?: string;
   optionsFrom?: unknown;
+  editorHint?: string;
   description?: string;
   labels?: Record<string, string>;
   descriptions?: Record<string, string>;
@@ -649,7 +654,8 @@ function optionsSource(value: unknown): OptionsFrom | undefined {
 
 /** A `.pxextension` command as the Studio shows it. Extension arguments are always written by name. */
 export function extensionCommandSpec(id: string, parameters: ExtensionParameterInput[],
-  details: {label?: string; description?: string; extension?: string; labels?: StoryLabels; descriptions?: StoryLabels} = {},
+  details: {label?: string; description?: string; extension?: string; labels?: StoryLabels; descriptions?: StoryLabels;
+    result?: CommandSpec["result"]; previewSkipped?: CommandSpec["previewSkipped"]} = {},
   /** What an official pack's parameters name in its data (`tips.unlock.entry` → its entries), lib/packs/declarations.ts. */
   pack: Record<string, PackParameter> = {}): CommandSpec {
   const siblings = parameters.map((parameter) => parameter.name);
@@ -679,6 +685,8 @@ export function extensionCommandSpec(id: string, parameters: ExtensionParameterI
         : parameter.type === "number" ? {type: "number", min: parameter.range?.minimum, max: parameter.range?.maximum, step: parameter.range?.step}
         : parameter.type === "color" ? {type: "color", alpha: true, format: "rgba"}
         : parameter.type === "resource" ? {type: "resource", extensions: [], ...(parameter.resourceFilter ? {filter: parameter.resourceFilter} : {})}
+        // A Story label (validate checks it, PXSTORY1209): the label picker, as [jump] has.
+        : parameter.editorHint === "target" && (parameter.type === "string" || parameter.type === "token") ? {type: "label"}
         : {type: "text"}),
     })),
   };

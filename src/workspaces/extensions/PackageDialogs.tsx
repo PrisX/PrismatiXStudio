@@ -1,5 +1,5 @@
 import * as React from "react";
-import {AlertTriangle, Blocks, Check, Cpu, FileKey, FolderOpen, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {AlertTriangle, Blocks, Check, Cpu, FileKey, FolderOpen, Globe, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
@@ -16,11 +16,24 @@ import {
 } from "@/components/ui/alert-dialog";
 import {Field, TextInput} from "@/components/studio/fields";
 import {Callout, IssueLine} from "@/components/studio/form-bits";
+import {packageIdOf} from "@/lib/packs/declarations";
 import {Pill} from "@/components/studio/primitives";
 import {cn} from "@/lib/utils";
 
 const capabilities = ["runtime", "ui", "audio", "video", "animation", "persistence", "input", "render",
-  "raw.mesh", "raw.texture", "raw.target", "native"] as const;
+  "raw.mesh", "raw.texture", "raw.target", "native", "net"] as const;
+/** Capabilities of the experimental drawing layer (`@prisx/prismatix-runtime/raw`). */
+const experimentalCapabilities = new Set(["raw.mesh", "raw.texture", "raw.target"]);
+
+/** An origin as a person reads it: its host, and the port when it is not the usual one. */
+function originHost(origin: string): string {
+  try {
+    const url = new URL(origin);
+    return url.host;
+  } catch {
+    return origin;
+  }
+}
 type Capability = (typeof capabilities)[number];
 const nativePlatforms = ["win32-x64", "linux-x64", "darwin-x64", "darwin-arm64"] as const;
 type NativePlatform = (typeof nativePlatforms)[number];
@@ -204,34 +217,50 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
               ) : (
                 <ul className="space-y-1">
                   {summary.capabilities.map((capability) => (
-                    <li key={capability} className="flex items-baseline gap-2 text-sm">
-                      <code className={cn("w-[5.25rem] shrink-0 font-mono text-xs", capability === "native" ? "text-danger" : "text-cat-system")}>{capability}</code>
-                      <span className="text-muted-foreground">
+                    <li key={capability} className="flex items-baseline gap-2 text-sm" title={capability}>
+                      <span className={cn("size-1.5 shrink-0 translate-y-[-1px] rounded-full", capability === "native" || capability === "net" ? "bg-danger" : "bg-cat-system")} />
+                      <span className={capability === "native" ? "text-danger" : "text-muted-foreground"}>
                         {(capabilities as readonly string[]).includes(capability) ? t(`cap.${capability as Capability}`) : capability}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="mt-2 text-xs text-faint-foreground">
+              {summary.netOrigins && summary.netOrigins.length > 0 && (
+                <div className="mt-2" data-testid="install-net">
+                  <p className="flex items-center gap-1.5 text-sm text-foreground"><Globe className="size-3.5 text-faint-foreground" strokeWidth={1.75} />{t("install.net")}</p>
+                  <ul className="mt-1 flex flex-wrap gap-1">
+                    {summary.netOrigins.map((origin) => (
+                      <li key={origin} title={origin} className="rounded-[5px] border border-edge bg-surface px-1.5 text-sm text-muted-foreground">{originHost(origin)}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-xs text-faint-foreground">{t("install.netHint")}</p>
+                </div>
+              )}
+              {summary.capabilities.some((capability) => experimentalCapabilities.has(capability)) && (
+                <IssueLine level="warning">{t("install.experimental")}</IssueLine>
+              )}
+              <p className="mt-2 text-xs text-faint-foreground" title={[...summary.commands, ...summary.actions].join("\n") || undefined}>
                 {t("install.adds", {commands: summary.commands.length, actions: summary.actions.length})}
-                {summary.commands.length + summary.actions.length > 0 && (
-                  <span className="font-mono">: {[...summary.commands, ...summary.actions].slice(0, 6).join(", ")}{summary.commands.length + summary.actions.length > 6 ? ", …" : ""}</span>
-                )}
+                {summary.commands.length + summary.actions.length > 0 && <span className="underline decoration-dotted underline-offset-2"> · {t("install.addsHint")}</span>}
               </p>
             </div>
             )}
             {summary.studio && <StudioSideSummary studio={summary.studio} />}
 
-            <p className={cn("text-xs", summary.compatible ? "text-faint-foreground" : "text-danger")}>
-              {t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
+            <p className={cn("text-xs", summary.compatible ? "text-faint-foreground" : "text-danger")} title={t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}>
+              {summary.compatible ? t("install.engineFits") : t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
             </p>
             {!summary.compatible && <IssueLine level="error">{t("install.incompatible")}</IssueLine>}
             {summary.conflicts.length > 0 && (
               <Callout tone="danger">
                 <p>{t("install.conflicts")}</p>
-                <ul className="mt-1 font-mono text-xs">
-                  {summary.conflicts.map((conflict) => <li key={`${conflict.kind}-${conflict.id}-${conflict.with}`}>{conflict.kind} {conflict.id} · {conflict.with}</li>)}
+                <ul className="mt-1 text-sm">
+                  {summary.conflicts.map((conflict) => (
+                    <li key={`${conflict.kind}-${conflict.id}-${conflict.with}`} title={conflict.with}>
+                      {t("install.conflictLine", {kind: t(`install.conflict.${conflict.kind}`), id: conflict.id, pack: packageIdOf(conflict.with) ?? conflict.with})}
+                    </li>
+                  ))}
                 </ul>
               </Callout>
             )}

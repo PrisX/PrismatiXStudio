@@ -41,6 +41,8 @@ export interface PackageSummary {
   platforms?: string[];
   /** Set when it loads native libraries (code outside the sandbox). */
   native?: NativeSummary;
+  /** Where it may send requests (the `net` capability): whole origins, `https://host[:port]`. */
+  netOrigins?: string[];
   /** Which sides it has. */
   sides: PackageSide[];
   /** Its Studio side, when it has one. */

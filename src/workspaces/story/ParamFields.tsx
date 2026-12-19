@@ -27,6 +27,7 @@ import {AssetThumb, AudioButton, Avatar, ExpressionThumb, unquote} from "./media
 import {useProjectScan} from "./scan";
 import {labelChoices, rowOf, variablesAt} from "./reach";
 import {CreateSubroutineButton, CreateVariableButton} from "./CreateInPicker";
+import type {NewVariableType} from "@/lib/story/create-in-picker";
 import {PositionStrip, RulePicker, TransitionField} from "./staging-ui";
 import {LookPicker, PlacePicker, SliderInput} from "./dressing-ui";
 import {FieldChip, FieldReference, useMacroFields} from "./macro-fields";
@@ -731,7 +732,8 @@ export function ConditionField({value, onChange, placeholder}: {value: string | 
   );
 }
 
-export function VariableField({value, onChange}: {value: string | undefined; onChange(value: string | undefined): void}) {
+/** A variable by name; with `type`, only variables of that type (and a new one is made with it). */
+export function VariableField({value, onChange, type}: {value: string | undefined; onChange(value: string | undefined): void; type?: NewVariableType}) {
   const t = useT(story);
   const scan = useProjectScan(true);
   return (
@@ -741,11 +743,11 @@ export function VariableField({value, onChange}: {value: string | undefined; onC
           value={value}
           allowCustom
           onCommit={onChange}
-          options={variablesAt(scan, rowOf()).filter((variable) => variable.kind !== "loop").map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: valueLabel(t, variable.type), keywords: variable.name}))}
+          options={variablesAt(scan, rowOf()).filter((variable) => variable.kind !== "loop" && (!type || variable.type === type || variable.type === "unknown")).map((variable) => ({value: variable.name, label: <span className="font-mono">{variable.name}</span>, detail: valueLabel(t, variable.type), keywords: variable.name}))}
         />
       </span>
       {/* 新增變數: the field takes the new name and its declaration is written, one undo step. */}
-      <CreateVariableButton onUse={(name) => onChange(name)} />
+      <CreateVariableButton onUse={(name) => onChange(name)} {...(type ? {allowed: [type]} : {})} />
     </span>
   );
 }

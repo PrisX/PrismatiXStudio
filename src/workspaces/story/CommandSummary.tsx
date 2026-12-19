@@ -10,7 +10,7 @@ import {nameColorOf} from "@/lib/cast/name-style";
 import {useNav} from "@/lib/nav";
 import {decodeValue, positionals} from "@/lib/story/args";
 import {commandSpec} from "@/lib/story/catalog";
-import {readParam, unknownArgs} from "@/lib/story/edit";
+import {readParam, readResult, unknownArgs} from "@/lib/story/edit";
 import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {PositionGlyph9, transitionLabel} from "./staging-ui";
@@ -573,9 +573,12 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
               const shown = param.kind.type === "options" && "data" in param.kind.source
                 ? <PackItemName source={param.kind.source} value={value} siblings={Object.fromEntries(param.kind.siblings.map((name) => [name, read(name)]))} />
                 : param.kind.type === "resource" ? <span title={unquote(value)}>{fileStem(unquote(value))}</span>
+                : param.kind.type === "label" ? <span className="text-cat-flow">{unquote(value)}</span>
                 : value;
               return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{shown}</Chip></Flagged>;
             })}
+            {/* `-> name`: where what it gives back goes, as a [call]'s result shows. */}
+            {spec.result && readResult(block) && <><span className="text-faint-foreground">→</span><Chip>{readResult(block)}</Chip></>}
           </>
         );
         break;

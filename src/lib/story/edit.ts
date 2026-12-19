@@ -241,6 +241,12 @@ export function readParam(block: CommandBlock, paramName: string): string | unde
 export function writeParam(block: CommandBlock, paramName: string, value: string | undefined): StoryArg[] {
   // A value written back as it reads keeps the line as the author wrote it (quotes, spacing).
   if (readParam(block, paramName) === value) return block.args.map((arg) => ({...arg}));
+  // `-> name` stays the last thing on the line: the arguments are written before it.
+  const arrow = resultArrow(block);
+  if (arrow >= 0 && block.name !== "call") {
+    const tail = block.args.slice(arrow).map((arg) => ({...arg}));
+    return [...writeParam({...block, args: block.args.slice(0, arrow)}, paramName, value), ...tail];
+  }
   const rest = writeRestText(block, paramName, value);
   if (rest !== null) return rest;
   const anyOrder = writeAnyOrder(block, paramName, value);
@@ -253,9 +259,30 @@ export function writeParam(block: CommandBlock, paramName: string, value: string
   return writeStoryParam(block, paramName, value, commandSpec(block.name));
 }
 
+/** Where `-> name` starts among a command's arguments (an extension command's result, a [call]'s), or -1. */
+function resultArrow(block: CommandBlock): number {
+  return block.args.findIndex((arg) => arg.name === undefined && arg.raw === "->");
+}
+
+/** The variable a command's result goes to: `[inv.present -> picked]` → picked. */
+export function readResult(block: CommandBlock): string | undefined {
+  const at = resultArrow(block);
+  return at >= 0 ? block.args[at + 1]?.raw : undefined;
+}
+
+/** A command's arguments with its result going to `name` (`-> name` last), or nowhere. */
+export function writeResult(block: CommandBlock, name: string | undefined): StoryArg[] {
+  const at = resultArrow(block);
+  const kept = (at >= 0 ? block.args.slice(0, at) : block.args).map((arg) => ({...arg}));
+  return name ? [...kept, {raw: "->"}, {raw: name}] : kept;
+}
+
 /** Arguments the catalog does not describe (kept and shown as raw). */
 export function unknownArgs(block: CommandBlock): StoryArg[] {
   if (wholeLine[block.name] !== undefined) return [];
+  // An extension command's `-> name` is its result, shown as its own field.
+  const arrow = resultArrow(block);
+  if (arrow >= 0 && block.name !== "call" && commandSpec(block.name)?.result) block = {...block, args: block.args.slice(0, arrow)};
   // The caption's words are its text; a named argument it does not take is still unknown.
   if (restText[block.name] !== undefined) {
     const spec = commandSpec(block.name);

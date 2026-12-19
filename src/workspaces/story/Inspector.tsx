@@ -1,5 +1,5 @@
 import {useMemo, useState, type ReactNode} from "react";
-import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Smile, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
+import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, EyeOff, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Smile, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {useT} from "@/lib/i18n";
@@ -12,7 +12,7 @@ import {useResolveStoryAsset} from "@/lib/project/assets";
 import {parseFlowTarget} from "@/lib/story/analyze";
 import {encodeValue, formatArgs, parseArgs, tokenize} from "@/lib/story/args";
 import {actorActions, categoryTone, commandSpec, type ParamSpec} from "@/lib/story/catalog";
-import {readParam, unknownArgs, writeParam} from "@/lib/story/edit";
+import {readParam, readResult, unknownArgs, writeParam, writeResult} from "@/lib/story/edit";
 import {blockAtLine, rawBlock, renameLabelReferences, serializeBlocks} from "@/lib/story/editor-ops";
 import {optionIndex, readOption} from "@/lib/story/line-options";
 import type {
@@ -37,7 +37,7 @@ import {
 import {Button} from "@/components/ui/button";
 import {InfoTip} from "@/components/studio/info-tip";
 import {
-  AssetField, CharacterField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea,
+  AssetField, CharacterField, EnumField, ExpressionGrid, LabelField, ParamField, PositionField, SceneField, TabPicks, TextArea, VariableField,
 } from "./ParamFields";
 import {quickFixes, useQuietBlocks} from "./problems";
 import {useSpeakerLook} from "./media";
@@ -565,6 +565,13 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
     <>
       {header}
       {hint && <p className="px-3 pt-2.5 text-xs leading-relaxed text-faint-foreground">{hint}</p>}
+      {/* An extension command the Preview does not run (manifest preview "skip", or not preview-safe): said before it surprises. */}
+      {spec.previewSkipped && (
+        <p className="flex items-center gap-1.5 px-3 pt-2 text-xs text-warning" title={spec.previewSkipped.effect}>
+          <EyeOff className="size-3.5 shrink-0" strokeWidth={1.75} />
+          <span className={cn(spec.previewSkipped.effect && "underline decoration-dotted underline-offset-2")}>{t("inspector.previewSkipped")}</span>
+        </p>
+      )}
       <div className="space-y-2.5 px-3 py-3">
         {music && <MusicFields block={block} index={index} />}
         {block.name === "if" || block.name === "elseif" || block.name === "while" ? (
@@ -584,7 +591,13 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
         {spec.extension && block.name === mapOpenCommand && <MapOpenFields block={block} index={index} />}
         {/* TIPS (prisx/tips) and Phone messages (prisx/phone): their editors, the phone's conversation as a chat. */}
         {spec.extension && <PackCommandFields block={block} index={index} />}
-        {main.length === 0 && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
+        {/* `-> name`: the variable what the command gives back goes to, of the type it gives. */}
+        {spec.result && (
+          <Field label={t("sub.result")} onReset={readResult(block) ? () => commitBlock(index, withChanges(block, {args: writeResult(block, undefined)})) : undefined}>
+            <VariableField type={spec.result} value={readResult(block)} onChange={(name) => commitBlock(index, withChanges(block, {args: writeResult(block, name)}))} />
+          </Field>
+        )}
+        {main.length === 0 && !spec.result && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
       </div>

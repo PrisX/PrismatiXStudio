@@ -67,3 +67,18 @@ test("an extension command carries its words per language into the Story editor'
   assert.deepEqual(spec.params[0]!.labels, {"zh-TW": "地圖"});
   assert.deepEqual(spec.params[0]!.descriptions, {"zh-TW": "地圖檔"});
 });
+
+test("a manifest's newer fields are accepted, and a command the Preview would skip says so", () => {
+  const issues = (value: unknown) => validateManifest(value).map((issue) => `${issue.level}:${issue.code}:${issue.at}`);
+  const command = (extra: Record<string, unknown>) => manifest({commands: [{id: "map.open", parameters: [], ...extra}]});
+  // The official packs' own fields (engine acaab5c8): command preview and result, net, data, apiVersion, uiData.
+  assert.deepEqual(issues(manifest({capabilities: ["runtime", "ui", "net"], net: {origins: ["https://api.example.com"]}, apiVersion: "0.1",
+    data: [{path: "Content/Tips/tips.json", default: {}}], uiData: {"ext.map.open": {type: "boolean"}},
+    commands: [{id: "map.open", preview: "run", result: "boolean", parameters: []}]})), []);
+  assert.deepEqual(issues(command({preview: {mode: "skip", effect: "opens a map", result: false}})), []);
+  assert.deepEqual(issues(command({preview: "maybe"})), ["error:preview:commands[0].preview"]);
+  assert.deepEqual(issues(command({result: "date"})), ["error:result:commands[0].result"]);
+  const unsafe = {previewSafe: false, deterministic: true, seekSafe: true, rollbackSafe: true};
+  assert.deepEqual(issues(command({safety: unsafe})), ["warning:previewSkipped:commands[0].preview"], "not preview-safe and no preview: skipped with a warning");
+  assert.deepEqual(issues(command({safety: unsafe, preview: "skip"})), [], "the author said so");
+});

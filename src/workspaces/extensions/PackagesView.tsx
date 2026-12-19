@@ -3,6 +3,7 @@ import {errorText, showError} from "@/components/studio/error-toast";
 import {Compass, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
+import {commandLabel, story as storyMessages} from "@/lib/i18n/messages/story";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {nativeFiles as nativeFileMessages} from "@/lib/i18n/messages/native-files";
 import {isTauri, pickFiles} from "@/lib/host/native";
@@ -108,6 +109,7 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
   onRegistryChanged(): void;
 }) {
   const t = useT(messages);
+  const ts = useT(storyMessages);
   const root = useProject((state) => state.root) ?? "";
   const tn = useT(nativeFileMessages);
   const sourceLabel = useSourceLabel();
@@ -241,8 +243,9 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                       </span>
                     )}
                   </span>
-                  <span className="block truncate text-xs text-faint-foreground">
-                    {[...item.commands, ...item.actions].slice(0, 3).join(" · ") || (item.sides && !item.sides.includes("game") ? t("list.studioOnly") : "—")}
+                  <span className="block truncate text-xs text-faint-foreground" title={[...item.commands, ...item.actions].join("\n") || undefined}>
+                    {item.commands.slice(0, 3).map((name) => commandLabel(ts, name)).join(" · ")
+                      || (item.actions.length > 0 ? t("list.actions", {count: item.actions.length}) : item.sides && !item.sides.includes("game") ? t("list.studioOnly") : "—")}
                   </span>
                 </button>
                 <span className="min-w-0">

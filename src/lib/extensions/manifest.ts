@@ -21,8 +21,11 @@ export const editorHints = [
 export type EditorHint = typeof editorHints[number];
 
 export const extensionCapabilities = ["runtime", "animation", "ui", "audio", "video", "persistence", "input", "render",
-  "raw.mesh", "raw.texture", "raw.target", "native"] as const;
+  "raw.mesh", "raw.texture", "raw.target", "native", "net"] as const;
 export type ExtensionCapability = typeof extensionCapabilities[number];
+
+/** What a command's handler returns, written `[command ... -> name]` (the variable must have this type). */
+export const commandResultTypes = ["boolean", "integer", "number", "string", "list", "table"] as const;
 
 export const rollbackModes = ["reversible", "boundary", "transient"] as const;
 export const reentryModes = ["allow", "ignoreWhileRunning", "restart"] as const;
@@ -71,6 +74,36 @@ export interface ExtensionCommand {
   capabilities?: string[];
   safety?: ExtensionSafety;
   parameters: ExtensionParameter[];
+  /** What the handler returns, written `[command ... -> name]`. */
+  result?: typeof commandResultTypes[number];
+  /** What a Preview does at it: run it, or skip it (with what it would have done and returned). */
+  preview?: "run" | "skip" | {mode: "run" | "skip"; effect?: string; result?: unknown};
+}
+
+/** A project file the extension reads, for tools to show, edit and create (manifest `data`). */
+export interface ExtensionData {
+  path: string;
+  /** The folder the game must ship (a resourceIncludes entry). */
+  include?: string;
+  displayName?: string;
+  labels?: ExtensionLocalizedText;
+  description?: string;
+  descriptions?: ExtensionLocalizedText;
+  /** A JSON Schema (draft 2020-12) of the document. */
+  schema?: unknown;
+  /** What a tool writes when the file is missing. */
+  default: unknown;
+}
+
+/** What a command shows the Preview does there: skipped (by `preview`, or not preview-safe without one), and what it would do. */
+export function previewSkipOf(command: ExtensionCommand, manifest: Pick<ExtensionManifest, "safety">): {effect?: string} | undefined {
+  const preview = command.preview;
+  const mode = typeof preview === "object" && preview !== null ? preview.mode : preview;
+  if (mode === "run") return undefined;
+  const effect = typeof preview === "object" && preview !== null && typeof preview.effect === "string" ? preview.effect : undefined;
+  if (mode === "skip") return effect ? {effect} : {};
+  const safety = command.safety ?? manifest.safety;
+  return safety && safety.previewSafe === false ? {} : undefined;
 }
 
 export interface ExtensionAction {
@@ -160,6 +193,14 @@ export interface ExtensionManifest {
   studio?: StudioSide;
   /** Screens it brings, by route: a TSX screen in a project, its compiled .pxui in a package (engine 502af7c0). */
   ui?: {routes: Record<string, string>};
+  /** Where it may send requests (the `net` capability). */
+  net?: {origins: string[]};
+  /** The extension API line it is written for ("0.1"). */
+  apiVersion?: string;
+  /** Project files it reads, for editors. */
+  data?: ExtensionData[];
+  /** UI data it publishes for screens to bind, by path. */
+  uiData?: Record<string, {type: string; fields?: string[]; description?: string}>;
 }
 
 /** Routes the Player's own screens use; an extension's screens take others (PXSDKSEM1142). */
@@ -183,7 +224,7 @@ export type IssueCode =
   | "studioRevision" | "noSide" | "studioOnly" | "studioEntry" | "studioRange" | "studioIncompatible" | "permission"
   | "tooMany" | "patterns" | "pattern" | "inspectorType" | "optionsType" | "optionsEnum" | "optionsParameter"
   | "pointer" | "take" | "provider" | "optionsShape" | "bundleType" | "importerPick" | "importerAccept"
-  | "uiRoutes" | "uiRoute" | "uiPlayerRoute" | "uiScreen" | "localized";
+  | "uiRoutes" | "uiRoute" | "uiPlayerRoute" | "uiScreen" | "localized" | "preview" | "previewSkipped" | "result";
 
 export interface ManifestIssue {
   level: "error" | "warning";
@@ -198,9 +239,10 @@ const safePath = /^(?!asset:)(?![A-Za-z]:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\
 const semver = /^[vV]?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/u;
 
 const topKeys = new Set(["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "modules", "capabilities", "safety", "commands", "actions",
-  "native", "platforms", "studio", "ui"]);
+  "native", "platforms", "studio", "ui", "net", "data", "apiVersion", "textTags", "uiData", "effects", "events", "strings"]);
 // labels / descriptions: the words per editor language (zh-TW, zh-CN, ja, en) the Studio shows (engine 502af7c0).
-const commandKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters"]);
+const commandKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters",
+  "result", "preview"]);
 const actionKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "reentry", "capabilities", "safety", "parameters"]);
 const parameterKeys = new Set(["name", "displayName", "description", "labels", "descriptions", "type", "required", "default", "enum", "range", "resourceFilter", "resourceBundle",
   "editorHint", "optionsFrom"]);
@@ -444,6 +486,16 @@ export function validateManifest(value: unknown, context: ValidationContext = {}
     } else if (declaration.reentry !== undefined && !(reentryModes as readonly unknown[]).includes(declaration.reentry)) error("reentry", `${at}.reentry`);
     if (declaration.safety !== undefined && !completeSafety(declaration.safety)) error("safetyIncomplete", `${at}.safety`);
     if (!inherited && !completeSafety(declaration.safety)) error("safetyMissing", `${at}.safety`, {id: String(id ?? "")});
+    if (kind === "command") {
+      // [command ... -> name]: the type of what the handler returns.
+      if (declaration.result !== undefined && !(commandResultTypes as readonly unknown[]).includes(declaration.result)) error("result", `${at}.result`);
+      // What a Preview does at the command; without it, one that is not preview-safe is skipped with a warning.
+      const preview = declaration.preview;
+      const mode = isObject(preview) ? preview.mode : preview;
+      if (preview !== undefined && mode !== "run" && mode !== "skip") error("preview", `${at}.preview`);
+      const safety = completeSafety(declaration.safety) ? declaration.safety as Record<string, unknown> : isObject(value.safety) ? value.safety : undefined;
+      if (preview === undefined && safety && safety.previewSafe === false) warn("previewSkipped", `${at}.preview`, {id: String(id ?? "")});
+    }
     const capabilities = declaration.capabilities;
     if (capabilities !== undefined) {
       if (!Array.isArray(capabilities)) error("array", `${at}.capabilities`);

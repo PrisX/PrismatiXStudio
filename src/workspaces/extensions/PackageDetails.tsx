@@ -141,8 +141,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
               <h3 className="flex items-center gap-1.5 text-xs font-medium text-foreground"><ShieldCheck className="size-3.5 text-faint-foreground" />{t("details.permissions")}</h3>
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {details.capabilities.map((capability) => (
-                  <li key={capability} className="rounded-md border border-edge bg-surface px-2.5 py-1.5">
-                    <span className="block font-mono text-xs text-foreground">{capability}</span>
+                  <li key={capability} title={capability} className="rounded-md border border-edge bg-surface px-2.5 py-1.5">
                     <span className="block text-sm leading-snug text-muted-foreground">{t(`cap.${capability}` as "cap.runtime")}</span>
                   </li>
                 ))}
