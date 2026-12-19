@@ -46,6 +46,7 @@ function recentPointerTarget(): Element | null {
 /** The target picker's "+ New label" row: its value is this and the typed name. */
 const newLabelPrefix = "+new-label:";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
+import {ConditionInline} from "./ConditionInline";
 import {FloatingPanel, keepsFocus} from "./floating";
 import {Hint, playSuggestion, useOptionPicker, useParamPicker, type PickerBehavior, type Suggestion} from "./ParamPicker";
 import {FieldChip, useMacroFields, type MacroFieldsInfo} from "./macro-fields";
@@ -500,20 +501,29 @@ export function ParamInline({block, index, editing}: {block: CommandBlock; index
                 <span className="shrink-0 text-sm text-blue">
                   {paramLabel(t, name, block.name)}{param?.required && <span className="text-warning">*</span>}
                 </span>
-                <InlineInput
+                {param?.kind.type === "condition" ? (
+                  <ConditionInline
+                    key={`${name}-${editing.nonce}`}
+                    value={current || undefined}
+                    row={index}
+                    placeholder={param.defaultValue}
+                    className="min-w-0"
+                    onChange={(next) => setParam(index, name, next, `condition:${index}:${editing.nonce}`)}
+                    onFinish={(how) => onFinish(readParam(currentCommand(index) ?? block, name) ?? "", how)}
+                  />
+                ) : <InlineInput
                   key={`${name}-${editing.nonce}`}
                   initial={current}
                   caret={editing.caret}
                   nonce={editing.nonce}
                   suggestions={suggestions}
                   picker={picker}
-                  mono={param?.kind.type !== "text" && param?.kind.type !== "condition"}
+                  mono={param?.kind.type !== "text"}
                   placeholder={param?.defaultValue}
-                  completeWord={param?.kind.type === "condition"}
                   onAccept={(value) => write(value)}
                   onFinish={onFinish}
                   className="min-w-0"
-                />
+                />}
               </>
             ) : (
               <MoreInline block={block} index={index} editing={editing} onBack={() => go(-1)} />
@@ -700,6 +710,20 @@ export function OptionInline({block, index, editing}: {block: OptionBlock; index
     startEdit(first[0] + row, undefined, "end");
   };
 
+  if (field === "condition") {
+    return (
+      <ConditionInline
+        key={`${index}-${field}-${editing.nonce}`}
+        value={option.condition ?? undefined}
+        row={index}
+        placeholder={t("option.conditionPlaceholder")}
+        prefix={<span className="shrink-0 font-mono text-xs text-cat-flow">if</span>}
+        className="max-w-[55%]"
+        onChange={(next) => setOption(index, {...option, condition: next ?? null}, `option:${index}:${editing.nonce}`)}
+        onFinish={(how) => onFinish(option.condition ?? "", how)}
+      />
+    );
+  }
   return (
     <InlineInput
       key={`${index}-${field}-${editing.nonce}`}
@@ -708,9 +732,8 @@ export function OptionInline({block, index, editing}: {block: OptionBlock; index
       nonce={editing.nonce}
       suggestions={suggestions}
       picker={picker}
-      completeWord={field === "condition"}
       mono={field !== "text"}
-      placeholder={field === "target" ? t("option.targetPlaceholder") : field === "condition" ? t("option.conditionPlaceholder") : t("choice.optionPlaceholder")}
+      placeholder={field === "target" ? t("option.targetPlaceholder") : t("choice.optionPlaceholder")}
       prefix={field === "text" ? undefined : <span className="shrink-0 font-mono text-xs text-cat-flow">{field === "target" ? "->" : "if"}</span>}
       className={field === "text" ? undefined : "max-w-[55%]"}
       onFinish={onFinish}
