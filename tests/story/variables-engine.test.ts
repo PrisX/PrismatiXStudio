@@ -98,8 +98,8 @@ test("a project made with the story-data extension moves onto the engine's own f
   ]};
   const next = migrateScreen(screen)!;
   const byId = new Map(next.nodes.map((node) => [node.id, node]));
-  assert.deepEqual(byId.get("m")!.props.bind, {value: "vars.學力.percent"});
-  assert.deepEqual(byId.get("m")!.props.runtimeProperties, {minimum: 0, maximum: 1}, "the share of the range on a bar spanning 0 to 1");
+  assert.deepEqual(byId.get("m")!.props.bind, {value: "vars.學力", minimum: "vars.學力.minimum", maximum: "vars.學力.maximum"}, "the value across its range's ends");
+  assert.equal(byId.get("m")!.props.runtimeProperties, undefined);
   assert.equal(byId.get("t")!.props.template, "日期：{日期}");
   assert.equal(byId.get("t")!.props.bind, undefined);
   assert.equal(byId.get("t")!.editor, undefined);

@@ -16,7 +16,7 @@ import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
 import {playerItemFields} from "@/lib/story/sdk/player-item-fields.js";
 import {variables as variableWords, type VariablesKey} from "@/lib/i18n/messages/variables";
-import {fieldsByType, parseVariablePath, variablePath} from "@/lib/variables/paths";
+import {conditionFields, fieldsFor, parseVariablePath, variablePath} from "@/lib/variables/paths";
 import {useScannedVariables} from "./variable-data";
 
 // Inspector controls specific to screens: project file pickers (images with
@@ -119,7 +119,7 @@ export function FileField({kind, value, onCommit, emptyLabel}: {kind: "font" | "
 }
 
 /** A Player data path with completion; `!` in front means "not". */
-export function DataPathField({value, onCommit, itemFields, filter, placeholder, allowNegate = true}: {
+export function DataPathField({value, onCommit, itemFields, filter, placeholder, allowNegate = true, condition = false}: {
   value: string | undefined;
   onCommit(value: string | undefined): void;
   /** Fields of the enclosing item template (`item.<field>`). */
@@ -127,6 +127,13 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   filter?: (path: string) => boolean;
   placeholder?: string;
   allowNegate?: boolean;
+  /**
+   * A condition (visibleWhen, enabledWhen): of the Story's variables only
+   * their true-or-false fields (a yes/no's value, a list's or text's
+   * 是空的). The Player leaves a condition on a number out (PXUI2117) and
+   * shows the control always.
+   */
+  condition?: boolean;
 }) {
   const t = useT(screens);
   const tv = useT(variableWords);
@@ -135,8 +142,8 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   const negated = value?.startsWith("!") ?? false;
   const path = negated ? value!.slice(1) : value;
   const options = useMemo(() => {
-    // The Story's variables first, by their names (lib/variables/paths.ts), then the Player's own data.
-    const story = scanned.flatMap((variable) => (fieldsByType[variable.type] ?? []).map((field): PickerOption => ({
+    // The Story's variables first, by their names (lib/variables/paths.ts), then the Player's own data; a number's range fields only when it has a range.
+    const story = scanned.flatMap((variable) => (condition ? conditionFields(variable.type) : fieldsFor(variable.type, variable.meta?.min !== undefined && variable.meta?.max !== undefined)).map((field): PickerOption => ({
       value: variablePath(variable.name, field), label: `${variable.name} · ${tv(`screen.field.${field}` as VariablesKey)}`,
       group: tv("screen.variables"), keywords: variable.name, detail: tv(`type.${variable.type}` as VariablesKey),
     }))).filter((item) => !filter || filter(item.value));
@@ -149,7 +156,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
       ...(typeTerms.has(data.type) ? {detail: tv(`type.${data.type}` as VariablesKey)} : {}),
     }));
     return [...story, ...published, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
-  }, [contract, itemFields, filter, t, tv, scanned]);
+  }, [contract, itemFields, filter, t, tv, scanned, condition]);
   const shown = (current: string | undefined) => {
     const variable = parseVariablePath(current);
     if (variable) return `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}`;

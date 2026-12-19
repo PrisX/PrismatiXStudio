@@ -158,13 +158,6 @@ export function renderTemplate(text: string, value: (path: string) => unknown, l
 /** The common number formats, for the 數字格式 menu. */
 export type NumberFormatChoice = "plain" | "grouped" | "decimals1" | "decimals2" | "percent";
 export const numberFormatChoices: NumberFormatChoice[] = ["plain", "grouped", "decimals1", "decimals2", "percent"];
-/**
- * The ones the 數字格式 menu offers. A grouped or decimal number reads
- * vars.<name> itself, which the engine at acaab5c8 does not update after
- * the Story changes the variable; .text and .percent do update, so plain
- * and a ranged number's percent are offered until the engine is fixed.
- */
-export const offeredFormatChoices: NumberFormatChoice[] = ["plain", "percent"];
 
 export function formatForChoice(choice: NumberFormatChoice): NumberFormat | undefined {
   switch (choice) {

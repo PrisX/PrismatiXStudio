@@ -8,7 +8,7 @@ import {useScreenEditor} from "@/lib/screens/editor";
 import {record, walk, type JsonValue, type StudioNode} from "@/lib/screens/model";
 import {setEditorFlags, setProps} from "@/lib/screens/ops";
 import {meterProps} from "@/lib/screens/variable-pieces";
-import {offeredFormatChoices, placeholderFor, type NumberFormatChoice} from "@/lib/variables/format";
+import {numberFormatChoices, placeholderFor, type NumberFormatChoice} from "@/lib/variables/format";
 import {variablePath} from "@/lib/variables/paths";
 import {saveDeclaration, useStoryData} from "@/lib/variables/store";
 import {ColorField} from "./fields";
@@ -57,8 +57,12 @@ export function VariableSection({node}: {node: StudioNode}) {
         const bind = {...(record(props.bind) ?? {})};
         delete bind.minimum;
         delete bind.maximum;
+        // A bar that spanned 0 to 1 (a meter on the share of the range, written before) takes its ends from the variable now.
+        const runtime = {...(record(props.runtimeProperties) ?? {})};
+        delete runtime.minimum;
+        delete runtime.maximum;
         const meter = meterProps(variable);
-        return {...props, bind: {...bind, ...(record(meter.bind) ?? {})}, runtimeProperties: {...(record(props.runtimeProperties) ?? {}), ...(record(meter.runtimeProperties) ?? {})}};
+        return {...props, bind: {...bind, ...(record(meter.bind) ?? {})}, runtimeProperties: Object.keys(runtime).length > 0 ? runtime : undefined};
       }, {meter: variable});
       if (!ranged(variable)) void saveDeclaration(variable, (current) => ({...current, min: current.min ?? 0, max: current.max ?? 100}));
     };
@@ -106,11 +110,11 @@ export function VariableSection({node}: {node: StudioNode}) {
       <Section title={t("screen.variables")}>
         <div className="space-y-2 px-3 pb-3">
           <Field label={t("screen.template")} stacked hint={t("screen.templateHint")}>
-            <TemplateField ref={field} value={template} onCommit={commit} ranged={ranged} numeric={numeric} formats={offeredFormatChoices} />
+            <TemplateField ref={field} value={template} onCommit={commit} ranged={ranged} numeric={numeric} formats={numberFormatChoices} />
           </Field>
           {hasNumbers && (
             <Field label={t("format.label")} hint={t("format.hint")}>
-              <Picker value={format} options={offeredFormatChoices.map((choice) => ({value: choice, label: t(`format.${choice}` as VariablesKey)}))}
+              <Picker value={format} options={numberFormatChoices.map((choice) => ({value: choice, label: t(`format.${choice}` as VariablesKey)}))}
                 onCommit={(next) => next && setFormat(next as NumberFormatChoice)} />
             </Field>
           )}

@@ -211,3 +211,12 @@ test("the script check knows each written form", () => {
   assert.equal(scriptProblem("ja", "プロジェクト設定を開く"), null);
   assert.match(scriptProblem("ja", "这个项目") ?? "", /Chinese-only/u);
 });
+
+test("every field of a variable a screen can show has its name in each language", async () => {
+  const {variables} = await import("../../src/lib/i18n/messages/variables.ts");
+  const {fieldsByType} = await import("../../src/lib/variables/paths.ts");
+  const fields = new Set(Object.values(fieldsByType).flat());
+  for (const column of columns) {
+    for (const field of fields) assert.ok((variables as unknown as Table)[column][`screen.field.${field}`], `${column}: screen.field.${field}`);
+  }
+});

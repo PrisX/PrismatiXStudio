@@ -123,6 +123,8 @@ export function derivedRole(node: StudioNode, doc?: StudioDocument): LayerRole {
     if (condition.replace(/^!/u, "") === "dialogue.nvl") return "swap";
     const siblings = doc ? topLayers(doc) : [];
     if (siblings.some((other) => other !== node && layerCondition(other, doc) === negate(condition))) return "swap";
+    // Shown by a Story variable (a badge once a flag is set, a counter while it is above 0): part of the HUD, as a meter is.
+    if (condition.replace(/^!/u, "").startsWith("vars.")) return "base";
     return "overlay";
   }
   const section = layerSection(node, doc);

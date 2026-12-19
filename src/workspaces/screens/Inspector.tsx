@@ -1098,7 +1098,7 @@ function BehaviourSection({edit, type, routes, inTemplate, itemFields}: {edit: E
         </Field>
       )}
       <Field label={t("behaviour.enabledWhen")}>
-        <DataPathField value={val(edit.props.enabledWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("enabledWhen", value)} />
+        <DataPathField condition value={val(edit.props.enabledWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("enabledWhen", value)} />
       </Field>
       {activates && (
         <>
@@ -1132,7 +1132,7 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
   return (
     <Section title={t("section.data")} defaultOpen={hasCondition}>
       <Field label={t("data.visibleWhen")} hint={t("data.visibleWhenHint")}>
-        <DataPathField value={val(edit.props.visibleWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("visibleWhen", value)} />
+        <DataPathField condition value={val(edit.props.visibleWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("visibleWhen", value)} />
       </Field>
       <Field label={t("data.startVisible")}><SwitchInput value={edit.props.visible !== false} onCommit={(value) => edit.set("visible", value ? undefined : false)} /></Field>
       {extra.map(([key, value]) => (

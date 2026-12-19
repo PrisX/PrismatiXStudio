@@ -178,9 +178,10 @@ export function migrateScreen(doc: StudioDocument): StudioDocument | null {
       if (parsed?.field === "percent") {
         const name = canonicalName(parsed.name);
         if (key === "value") {
-          // A meter: the share of the range (0..100 before, 0..1 now) on a bar spanning 0 to 1 (variable-pieces.ts meterProps).
-          bind.value = variablePath(name, "percent");
-          props.runtimeProperties = {...(record(props.runtimeProperties) ?? {}), minimum: 0, maximum: 1};
+          // A meter: the value across its range's ends (variable-pieces.ts meterProps); every meter's variable gets a range below.
+          bind.value = variablePath(name, "value");
+          bind.minimum = variablePath(name, "minimum");
+          bind.maximum = variablePath(name, "maximum");
         } else bind[key] = {path: variablePath(name, "percent"), format: {decimals: 0, scale: 100}};
         continue;
       }

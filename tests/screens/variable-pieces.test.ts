@@ -20,8 +20,8 @@ test("pieces come wired to the first variable of their kind, keeping the author'
   const meter = createVariablePiece("meter", vars, "zh-TW");
   assert.equal(meter.props.runtimeType, "ProgressBar");
   // The engine's own data: where the variable sits in its range, on a bar spanning 0 to 1.
-  assert.deepEqual(meter.props.bind, {value: "vars.學力.percent"});
-  assert.deepEqual(meter.props.runtimeProperties, {minimum: 0, maximum: 1});
+  assert.deepEqual(meter.props.bind, {value: "vars.學力", minimum: "vars.學力.minimum", maximum: "vars.學力.maximum"});
+  assert.equal(meter.props.runtimeProperties, undefined, "its ends are the variable's range");
   assert.equal(meter.editor?.meter, "學力");
   // A text with variables is the label's own template, filled in by the engine.
   const text = createVariablePiece("varText", vars, "zh-TW");

@@ -41,10 +41,13 @@ test("roles from props: modalCapture, a condition, a pair of opposite conditions
     n("Group", {name: "Plate", visibleWhen: "dialogue.hasSpeaker"}),
     n("Group", {name: "Day", visibleWhen: "flags.day"}),
     n("Group", {name: "Night", visibleWhen: "!flags.day"}),
+    n("Text", {name: "Badge", visibleWhen: "vars.met"}),
+    n("Text", {name: "Coins", visibleWhen: "vars.coins"}),
   ]);
   const roles = topLayers(doc).map((node) => derivedRole(node, doc));
-  assert.deepEqual(roles, ["base", "modal", "overlay", "swap", "swap"]);
-  assert.deepEqual(topLayers(doc).map((node) => layerSection(node, doc)), ["always", "always", "adv", "other", "other"]);
+  assert.deepEqual(roles, ["base", "modal", "overlay", "swap", "swap", "base", "base"], "a Story variable's condition is part of the HUD");
+  assert.deepEqual(topLayers(doc).map((node) => layerSection(node, doc)), ["always", "always", "adv", "other", "other", "other", "other"]);
+  assert.equal(check(doc).filter((issue) => issue.kind === "order" && issue.names.some((name) => name === "Badge" || name === "Coins")).length, 0);
 });
 
 test("an explicit role wins and round-trips through the layout, never the TSX", () => {

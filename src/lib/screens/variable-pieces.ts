@@ -37,15 +37,13 @@ const node = (type: StudioNode["type"], props: Props, children: StudioNode[] = [
 const glass = {backgroundColor: "#0B0D14B3", cornerRadius: 16, borderWidth: 1, borderColor: "#FFFFFF1F"};
 
 /**
- * What a meter shows: where the variable sits in its range (the engine's
- * vars.<name>.percent, 0 at the minimum and 1 at the maximum) on a bar that
- * spans 0 to 1. A meter needs its variable to have a range; the Studio gives
- * one (0 to 100) to a number that has none when a meter starts showing it.
- * (Not vars.<name> across .minimum and .maximum: the engine at acaab5c8 does
- * not update vars.<name> itself once the Story changes it.)
+ * What a meter shows: the variable itself across its range (vars.<name>
+ * between vars.<name>.minimum and .maximum, the ends on its [var] line). A
+ * meter needs its variable to have a range; the Studio gives one (0 to 100)
+ * to a number that has none when a meter starts showing it.
  */
 export function meterProps(variable: string): Props {
-  return {bind: {value: variablePath(variable, "percent")}, runtimeProperties: {minimum: 0, maximum: 1}};
+  return {bind: {value: variablePath(variable, "value"), minimum: variablePath(variable, "minimum"), maximum: variablePath(variable, "maximum")}};
 }
 
 /** A meter showing a number variable (a ProgressBar across its range). */
