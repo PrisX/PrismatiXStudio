@@ -1,5 +1,7 @@
 import * as React from "react";
-import {ChevronRight, Database, Plus, Trash2} from "lucide-react";
+import {ChevronRight, Database, Plus, Trash2, X} from "lucide-react";
+import {join, useProject} from "@/lib/project/store";
+import {dataFieldOptions, type ExtensionDataOptionsFrom} from "@/lib/story/sdk/extension-data-options.js";
 import {useLocale, useT} from "@/lib/i18n";
 import {packMessages} from "@/lib/i18n/messages/packs";
 import {useExtensions} from "@/lib/extensions/discover";
@@ -28,6 +30,53 @@ export function dataTitle(data: ExtensionData, locale: string): string {
 /** The folder of a data file, which the game ships when the manifest names none. */
 function folderOf(path: string): string {
   return path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : path;
+}
+
+/**
+ * The records a field's choices come from (`optionsFrom`): this file's
+ * document, and the extension's other data files, read when a field names them.
+ */
+interface OptionSources {
+  document: unknown;
+  files: ExtensionData[];
+}
+const OptionSourcesContext = React.createContext<OptionSources>({document: null, files: []});
+
+/** The choices of a field whose schema has `optionsFrom`, from the file it names as it is now; null without one. */
+function useFieldOptions(schema: JsonSchema): {value: string | number; label: string}[] | null {
+  const sources = React.useContext(OptionSourcesContext);
+  const locale = useLocale((state) => state.locale);
+  const root = useProject((state) => state.root) ?? "";
+  const from = schema.optionsFrom && typeof schema.optionsFrom === "object" && !Array.isArray(schema.optionsFrom) ? schema.optionsFrom as unknown as ExtensionDataOptionsFrom : null;
+  const other = from?.data ? join(root, from.data) : null;
+  const text = useProject((state) => (other ? state.documents[other]?.text : undefined));
+  React.useEffect(() => {
+    if (other) void useProject.getState().loadText(other).catch(() => undefined);
+  }, [other]);
+  return React.useMemo(() => {
+    if (!from) return null;
+    let document: unknown = sources.document;
+    if (from.data) {
+      const fallback = sources.files.find((file) => file.path === from.data)?.default ?? null;
+      document = text === undefined ? fallback : (readJson(text) ?? fallback);
+    }
+    return dataFieldOptions(from, (document ?? null) as never).map((option) => ({
+      value: option.value,
+      label: typeof option.label === "string" ? option.label : pickText(option.label, locale) || String(option.value),
+    }));
+  }, [from, sources, text, locale]);
+}
+
+/** A field whose value is one of the records of a data file: picked by name. */
+function OptionPicker({options, value, onChange}: {options: {value: string | number; label: string}[]; value: unknown; onChange(next: unknown): void}) {
+  const t = useT(packMessages);
+  const known = options.some((option) => option.value === value);
+  const shown = known || value === undefined || value === "" ? options : [...options, {value: value as string | number, label: t("data.optionMissing", {value: String(value)})}];
+  return (
+    <Picker value={value === undefined ? undefined : String(value)} placeholder={options.length === 0 ? t("data.optionsNone") : t("data.optionPick")}
+      options={shown.map((option) => ({value: String(option.value), label: option.label}))}
+      onCommit={(next) => onChange(shown.find((option) => String(option.value) === next)?.value ?? next)} />
+  );
 }
 
 const readJson = (text: string | undefined): unknown => {
@@ -69,12 +118,12 @@ function DataFiles({files, onClose}: {files: ExtensionData[]; onClose(): void}) 
           <Segmented<string> value={String(at)} onChange={(value) => setAt(Number(value))} options={files.map((file, index) => ({value: String(index), label: dataTitle(file, locale)}))} />
         </div>
       )}
-      <DataFile key={data.path} data={data} onClose={onClose} />
+      <DataFile key={data.path} data={data} files={files} onClose={onClose} />
     </div>
   );
 }
 
-function DataFile({data, onClose}: {data: ExtensionData; onClose(): void}) {
+function DataFile({data, files, onClose}: {data: ExtensionData; files: ExtensionData[]; onClose(): void}) {
   const t = useT(packMessages);
   const locale = useLocale((state) => state.locale);
   const title = dataTitle(data, locale);
@@ -95,7 +144,11 @@ function DataFile({data, onClose}: {data: ExtensionData; onClose(): void}) {
             {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
             {schema === undefined
               ? <p className="text-sm text-muted-foreground">{t("data.noSchema")}</p>
-              : <SchemaValue schema={schema} root={schema} value={document.value} onChange={document.write} />}
+              : (
+                <OptionSourcesContext.Provider value={{document: document.value, files}}>
+                  <SchemaValue schema={schema} root={schema} value={document.value} onChange={document.write} />
+                </OptionSourcesContext.Provider>
+              )}
             <IncludeNote document={document} folder={title} />
           </div>
         </PackDocumentGate>
@@ -109,6 +162,8 @@ function SchemaValue({schema, root, value, onChange, label}: {schema: unknown; r
   const t = useT(packMessages);
   const resolved = resolveSchema(schema, root);
   const kind = fieldKind(resolved, root);
+  const options = useFieldOptions(resolved);
+  if (options && (kind === "string" || kind === "number" || kind === "integer" || kind === "enum")) return <OptionPicker options={options} value={value} onChange={onChange} />;
   switch (kind) {
     case "const":
       return null;
@@ -182,6 +237,31 @@ function ListField({schema, root, value, onChange}: {schema: JsonSchema; root: u
   const itemSchema = resolveSchema(schema.items, root);
   const itemKind = fieldKind(itemSchema, root);
   const [open, setOpen] = React.useState<number | null>(null);
+  const options = useFieldOptions(itemSchema);
+  // Several of a data file's records: chips by name, and a picker for the rest.
+  if (options && (itemKind === "string" || itemKind === "number" || itemKind === "integer")) {
+    const nameOf = (item: unknown) => options.find((option) => option.value === item)?.label ?? t("data.optionMissing", {value: String(item)});
+    const rest = options.filter((option) => !items.includes(option.value));
+    return (
+      <div className="space-y-1.5">
+        {items.length > 0 && (
+          <ul className="flex flex-wrap gap-1">
+            {items.map((item, index) => (
+              <li key={`${String(item)}-${index}`} className="flex items-center gap-1 rounded-[5px] border border-edge bg-surface py-0.5 pl-2 pr-1 text-sm text-foreground">
+                {nameOf(item)}
+                <button type="button" title={t("data.removeItem")} onClick={() => onChange(items.filter((_, other) => other !== index))} className="rounded p-0.5 text-faint-foreground hover:text-danger">
+                  <X className="size-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {rest.length > 0 && <Picker value={undefined} placeholder={t("data.optionAdd")} options={rest.map((option) => ({value: String(option.value), label: option.label}))}
+          onCommit={(next) => onChange([...items, rest.find((option) => String(option.value) === next)?.value ?? next])} />}
+        {options.length === 0 && <p className="text-sm text-faint-foreground">{t("data.optionsNone")}</p>}
+      </div>
+    );
+  }
   // A list of words: chips.
   if (itemKind === "string") {
     return <Chips items={items.filter((item): item is string => typeof item === "string")} onChange={onChange} />;

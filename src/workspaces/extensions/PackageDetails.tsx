@@ -6,7 +6,7 @@ import {formatDate, useLocale, useT} from "@/lib/i18n";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
-import {packages, type RegistryDetails} from "@/lib/extensions/packages";
+import {packageWords, packages, type RegistryDetails} from "@/lib/extensions/packages";
 import {Button} from "@/components/ui/button";
 import {Callout, IssueLine, TextButton} from "@/components/studio/form-bits";
 import {Pill} from "@/components/studio/primitives";
@@ -47,6 +47,7 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
   onInstall(id: string): void;
 }) {
   const t = useT(messages);
+  const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root) ?? "";
   const [details, setDetails] = React.useState<RegistryDetails | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -93,11 +94,11 @@ export function PackageDetails({id, registry, installedVersion, onBack, onInstal
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <h2 className="text-base font-semibold tracking-tight text-foreground">{details.displayName ?? details.id}</h2>
+                <h2 className="text-base font-semibold tracking-tight text-foreground">{packageWords(details, locale).name ?? details.id}</h2>
                 <span className="font-mono text-xs text-faint-foreground">{details.latestVersion}</span>
               </div>
               <p className="font-mono text-xs text-faint-foreground">{details.id}</p>
-              {details.description && <p className="text-sm leading-relaxed text-muted-foreground">{details.description}</p>}
+              {packageWords(details, locale).description && <p className="text-sm leading-relaxed text-muted-foreground">{packageWords(details, locale).description}</p>}
               <ExtensionBadges result={details} />
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1.5">

@@ -24,6 +24,15 @@ export interface PackageSummary {
   source: string;
   displayName?: string;
   description?: string;
+  /** Its name and line per editor language, from the package (engine 81876838). */
+  displayNames?: Partial<Record<string, string>>;
+  descriptions?: Partial<Record<string, string>>;
+  /** Whether this engine runs the extension API line it is written for. */
+  api?: PackageApi;
+  /** The experimental runtime members it uses; absent when its package does not say. */
+  experimental?: {member: string; path: string; line?: number}[];
+  /** The places on screens it adds controls to (manifest `slots`), such as hud.quick-menu. */
+  slots?: string[];
   license?: string;
   author?: string;
   requiredEngineVersion: string;
@@ -50,6 +59,25 @@ export interface PackageSummary {
 }
 
 export type PackageSide = "game" | "studio";
+
+export interface PackageApi {
+  status: "accepted" | "tooNew" | "tooOld" | "invalid" | "unspecified";
+  apiVersion?: string;
+  oldest: string;
+  newest: string;
+}
+
+/** A package's name and line in the interface language: the package's own words for it, else its displayName/description. */
+export function packageWords(value: {id?: string; displayName?: string; description?: string; displayNames?: Partial<Record<string, string>>; descriptions?: Partial<Record<string, string>>}, locale: string): {name?: string; description?: string} {
+  const name = value.displayNames?.[locale] ?? value.displayName;
+  const description = value.descriptions?.[locale] ?? value.description;
+  return {...(name ? {name} : {}), ...(description ? {description} : {})};
+}
+
+/** An API line this engine does not run, or one it cannot read: the Player will not load the extension. */
+export function apiRefused(api: PackageApi | undefined): boolean {
+  return api?.status === "tooNew" || api?.status === "tooOld" || api?.status === "invalid";
+}
 
 /** What `inspect --json` says about a package's Studio side. */
 export interface StudioSummary {
@@ -125,6 +153,9 @@ export interface SearchResult {
   id: string;
   displayName?: string;
   description?: string;
+  /** Per editor language, when the package has them. */
+  displayNames?: Partial<Record<string, string>>;
+  descriptions?: Partial<Record<string, string>>;
   latestVersion: string;
   /** The latest version's engine range. */
   requiredEngineVersion: string;

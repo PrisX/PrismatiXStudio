@@ -1,11 +1,13 @@
 import * as React from "react";
-import {AlertTriangle, Blocks, Check, Cpu, FileKey, FolderOpen, Globe, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
+import {AlertTriangle, Blocks, Check, ChevronDown, Cpu, FileKey, FolderOpen, Globe, Loader2, PackageCheck, ShieldCheck} from "lucide-react";
 import {toast} from "sonner";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {placeLabel} from "@/lib/screens/ui-slots";
+import {slotLocale} from "@/workspaces/screens/PlacesSection";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {shell} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
-import {ExtensionCliError, packages, sidesOf, type NativeConsent, type PackageSummary, type PackResult, type StudioSummary} from "@/lib/extensions/packages";
+import {ExtensionCliError, apiRefused, packageWords, packages, sidesOf, type NativeConsent, type PackageSummary, type PackResult, type StudioSummary} from "@/lib/extensions/packages";
 import {DiagnosticDetails, DiagnosticHintLine, diagnosticHeadline} from "@/components/studio/diagnostic-text";
 import {studioExtensions as studioMessages} from "@/lib/i18n/messages/studio-extensions";
 import {Button} from "@/components/ui/button";
@@ -95,7 +97,9 @@ export function useInstallFlow(onInstalled: () => void) {
     setState({phase: "inspecting", label});
     try {
       const inspected = await packages.inspect(root, source);
-      const summary = {...inspected, ...(words?.displayName ? {displayName: words.displayName} : {}), ...(words?.description ? {description: words.description} : {})};
+      // The package's own words per language win; the caller's are for a package that has none.
+      const summary = inspected.displayNames || inspected.descriptions ? inspected
+        : {...inspected, ...(words?.displayName ? {displayName: words.displayName} : {}), ...(words?.description ? {description: words.description} : {})};
       setState({phase: "confirm", source, summary, ...(apply ? {apply} : {})});
     } catch (error) {
       setState({phase: "error", label, error});
@@ -155,10 +159,12 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
     setAccepted(false);
   }, [native]);
   const nativeReady = native === undefined || (accepted && platforms.length > 0);
-  const blocked = summary !== null && (!summary.compatible || summary.conflicts.length > 0 || !nativeReady);
+  const blocked = summary !== null && (!summary.compatible || apiRefused(summary.api) || summary.conflicts.length > 0 || !nativeReady);
   const sides = summary ? sidesOf(summary) : [];
   const studioOnly = summary !== null && !sides.includes("game");
   const update = summary?.installed !== undefined;
+  const locale = useLocale((state) => state.locale);
+  const words = summary ? packageWords(summary, locale) : {};
   const togglePlatform = (platform: string, on: boolean) =>
     setPlatforms((current) => on ? [...new Set([...current, platform])] : current.filter((item) => item !== platform));
   return (
@@ -188,10 +194,10 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
 
         {summary && (
           <div className="space-y-3">
-            {(summary.displayName || summary.description) && (
+            {(words.name || words.description) && (
               <div className="space-y-0.5">
-                {summary.displayName && <p className="text-sm font-medium text-foreground">{summary.displayName}</p>}
-                {summary.description && <p className="text-sm leading-relaxed text-muted-foreground">{summary.description}</p>}
+                {words.name && <p className="text-sm font-medium text-foreground">{words.name}</p>}
+                {words.description && <p className="text-sm leading-relaxed text-muted-foreground">{words.description}</p>}
               </div>
             )}
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
@@ -237,8 +243,15 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
                   <p className="mt-1 text-xs text-faint-foreground">{t("install.netHint")}</p>
                 </div>
               )}
-              {summary.capabilities.some((capability) => experimentalCapabilities.has(capability)) && (
+              {summary.experimental && summary.experimental.length > 0 ? (
+                <ExperimentalUses uses={summary.experimental} />
+              ) : summary.capabilities.some((capability) => experimentalCapabilities.has(capability)) && (
                 <IssueLine level="warning">{t("install.experimental")}</IssueLine>
+              )}
+              {summary.slots && summary.slots.length > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground" data-testid="install-slots">
+                  {t("install.slots", {places: summary.slots.map((slot) => placeLabel(slot, slotLocale(locale))).join(t("install.listSeparator"))})}
+                </p>
               )}
               <p className="mt-2 text-xs text-faint-foreground" title={[...summary.commands, ...summary.actions].join("\n") || undefined}>
                 {t("install.adds", {commands: summary.commands.length, actions: summary.actions.length})}
@@ -248,10 +261,15 @@ export function InstallDialog({flow}: {flow: ReturnType<typeof useInstallFlow>})
             )}
             {summary.studio && <StudioSideSummary studio={summary.studio} />}
 
-            <p className={cn("text-xs", summary.compatible ? "text-faint-foreground" : "text-danger")} title={t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}>
-              {summary.compatible ? t("install.engineFits") : t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
-            </p>
+            {/* "Fits" would contradict an API line this engine refuses, said just below. */}
+            {!(summary.compatible && apiRefused(summary.api)) && (
+              <p className={cn("text-xs", summary.compatible ? "text-faint-foreground" : "text-danger")} title={t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}>
+                {summary.compatible ? t("install.engineFits") : t("install.engine", {range: summary.requiredEngineVersion, engine: summary.engineVersion})}
+              </p>
+            )}
             {!summary.compatible && <IssueLine level="error">{t("install.incompatible")}</IssueLine>}
+            {summary.api && apiRefused(summary.api) && <IssueLine level="error">{t(`install.api.${summary.api.status as "tooNew"}`)}</IssueLine>}
+            {summary.api?.status === "unspecified" && <p className="text-xs text-faint-foreground">{t("install.api.unspecified")}</p>}
             {summary.conflicts.length > 0 && (
               <Callout tone="danger">
                 <p>{t("install.conflicts")}</p>
@@ -448,6 +466,32 @@ export function ExportDialog({open, onOpenChange, manifestPath, manifestRel, ext
 }
 
 /** The Studio side a package brings: what it may touch and what it adds to Studio. */
+/** The experimental runtime members a package uses: how many in plain words, which ones behind a toggle. */
+function ExperimentalUses({uses}: {uses: {member: string; path: string; line?: number}[]}) {
+  const t = useT(messages);
+  const [open, setOpen] = React.useState(false);
+  const members = [...new Set(uses.map((use) => use.member))];
+  return (
+    <div className="mt-2" data-testid="install-experimental">
+      <IssueLine level="warning">
+        {t("install.experimentalUses", {count: members.length})}{" "}
+        <button type="button" className="inline-flex items-center gap-0.5 text-foreground underline decoration-dotted underline-offset-2" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? t("install.experimental.hide") : t("install.experimental.show")}
+          <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
+        </button>
+      </IssueLine>
+      {open && (
+        <ul className="mt-1 space-y-0.5 pl-5">
+          {members.map((member) => {
+            const where = uses.filter((use) => use.member === member).map((use) => `${use.path}${use.line ? `:${use.line}` : ""}`);
+            return <li key={member} className="truncate font-mono text-xs leading-5 text-muted-foreground" title={where.join("\n")}>{member}</li>;
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function StudioSideSummary({studio}: {studio: StudioSummary}) {
   const t = useT(messages);
   const ts = useT(studioMessages);

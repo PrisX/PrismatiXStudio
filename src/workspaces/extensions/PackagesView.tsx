@@ -2,7 +2,7 @@ import * as React from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
 import {Compass, Database, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
 import {toast} from "sonner";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {commandLabel, story as storyMessages} from "@/lib/i18n/messages/story";
 import {packMessages} from "@/lib/i18n/messages/packs";
 import {useExtensions} from "@/lib/extensions/discover";
@@ -13,7 +13,7 @@ import {isTauri, pickFiles} from "@/lib/host/native";
 import {useProject} from "@/lib/project/store";
 import {appBasics} from "@/lib/i18n/messages/app";
 import {PausedState} from "@/components/studio/paused-state";
-import {loadRegistry, officialRegistry, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
+import {loadRegistry, officialRegistry, packageWords, packages, type InstalledPackage, type OutdatedEntry, type RegistryLocation, type SearchResult} from "@/lib/extensions/packages";
 import {Button} from "@/components/ui/button";
 import {Callout, IssueLine, TextButton} from "@/components/studio/form-bits";
 import {Picker, TextInput} from "@/components/studio/fields";
@@ -370,6 +370,7 @@ function Explore({registry, installed, flow, focus}: {
   focus?: {id: string; nonce: number};
 }) {
   const t = useT(messages);
+  const locale = useLocale((state) => state.locale);
   const root = useProject((state) => state.root) ?? "";
   const [query, setQuery] = React.useState("");
   const [platform, setPlatform] = React.useState<string | undefined>(undefined);
@@ -464,11 +465,11 @@ function Explore({registry, installed, flow, focus}: {
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="truncate text-sm font-medium text-foreground">{result.displayName ?? result.id}</span>
+                  <span className="truncate text-sm font-medium text-foreground">{packageWords(result, locale).name ?? result.id}</span>
                   <span className="font-mono text-xs text-faint-foreground">{result.latestVersion}</span>
                 </div>
                 <p className="truncate font-mono text-xs text-faint-foreground">{result.id}</p>
-                {result.description && <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">{result.description}</p>}
+                {packageWords(result, locale).description && <p className="line-clamp-2 text-sm leading-snug text-muted-foreground">{packageWords(result, locale).description}</p>}
                 <div className="pt-0.5"><ExtensionBadges result={result} engine={engine} /></div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1" onClick={(event) => event.stopPropagation()}>

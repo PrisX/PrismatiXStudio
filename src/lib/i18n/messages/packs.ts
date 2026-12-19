@@ -16,6 +16,10 @@ export const packMessages = defineMessages({
     "data.inSource": "這一項請在原始碼中編輯",
     "data.addItem": "新增",
     "data.removeItem": "移除",
+    "data.optionPick": "選擇…",
+    "data.optionAdd": "加入…",
+    "data.optionsNone": "還沒有可選的項目",
+    "data.optionMissing": "{value}（已不存在）",
     "data.openSource": "原始碼",
     "lang.label": "語言",
 
@@ -134,6 +138,10 @@ export const packMessages = defineMessages({
     "data.inSource": "Edit this in the source",
     "data.addItem": "Add",
     "data.removeItem": "Remove",
+    "data.optionPick": "Choose…",
+    "data.optionAdd": "Add…",
+    "data.optionsNone": "Nothing to choose from yet",
+    "data.optionMissing": "{value} (no longer there)",
     "data.openSource": "Source",
     "lang.label": "Language",
 
@@ -252,6 +260,10 @@ export const packMessages = defineMessages({
     "data.inSource": "この項目はソースで編集してください",
     "data.addItem": "追加",
     "data.removeItem": "削除",
+    "data.optionPick": "選択…",
+    "data.optionAdd": "追加…",
+    "data.optionsNone": "選べる項目がまだありません",
+    "data.optionMissing": "{value}（見つかりません）",
     "data.openSource": "ソース",
     "lang.label": "言語",
 
@@ -370,6 +382,10 @@ export const packMessages = defineMessages({
     "data.inSource": "这一项请在源代码中编辑",
     "data.addItem": "添加",
     "data.removeItem": "移除",
+    "data.optionPick": "选择…",
+    "data.optionAdd": "添加…",
+    "data.optionsNone": "还没有可选的项目",
+    "data.optionMissing": "{value}（已不存在）",
     "data.openSource": "源代码",
     "lang.label": "语言",
 
