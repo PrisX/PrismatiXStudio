@@ -1,17 +1,18 @@
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {Plus} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {variables, type VariablesKey} from "@/lib/i18n/messages/variables";
-import {Field, NumberInput, Picker, TextInput} from "@/components/studio/fields";
+import {Field, NumberInput, Picker} from "@/components/studio/fields";
 import {Section} from "@/components/studio/primitives";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {record, walk, type JsonValue, type StudioNode} from "@/lib/screens/model";
 import {setEditorFlags, setProps} from "@/lib/screens/ops";
 import {meterProps} from "@/lib/screens/variable-pieces";
-import {formatForChoice, offeredFormatChoices, specOf, type NumberFormatChoice} from "@/lib/variables/format";
+import {offeredFormatChoices, placeholderFor, type NumberFormatChoice} from "@/lib/variables/format";
 import {variablePath} from "@/lib/variables/paths";
 import {saveDeclaration, useStoryData} from "@/lib/variables/store";
 import {ColorField} from "./fields";
+import {TemplateField, type TemplateFieldHandle} from "./TemplateField";
 import {useScannedVariables} from "./variable-data";
 import {CatalogueButton} from "@/workspaces/story/CatalogueDialog";
 
@@ -39,6 +40,7 @@ export function VariableSection({node}: {node: StudioNode}) {
   // The node's own words (an undo shows at once), not a copy kept here.
   const template = shownTemplate ?? "";
   const [format, setFormat] = useState<NumberFormatChoice>("plain");
+  const field = useRef<TemplateFieldHandle>(null);
   if (editor.meter === undefined && shownTemplate === undefined && editor.list === undefined) return null;
   const write = (props: (current: Record<string, JsonValue | undefined>) => Record<string, JsonValue | undefined>, flags: Partial<NonNullable<StudioNode["editor"]>>) =>
     update((doc) => setEditorFlags(setProps(doc, ids, (current) => props(current)), ids, flags));
@@ -96,20 +98,15 @@ export function VariableSection({node}: {node: StudioNode}) {
         return {...props, text: undefined, template: next || undefined, bind: Object.keys(bind).length > 0 ? bind : undefined};
       }, {template: undefined});
     };
-    // A number with a format: {學力:,} / {學力:.1}; a share of its range: {vars.學力.percent:.0%}.
-    const placeholder = (name: string) => {
-      const numeric = scanned.some((variable) => variable.name === name && (variable.type === "integer" || variable.type === "number"));
-      if (!numeric || format === "plain") return `{${name}}`;
-      if (format === "percent") return ranged(name) ? `{${variablePath(name, "percent")}:.0%}` : `{${name}}`;
-      const spec = specOf(formatForChoice(format) ?? {});
-      return spec ? `{${name}:${spec}}` : `{${name}}`;
-    };
+    const numeric = (name: string) => scanned.some((variable) => variable.name === name && (variable.type === "integer" || variable.type === "number"));
+    // A number with the chosen format; a share of its range when it has one (lib/variables/format.ts).
+    const placeholder = (name: string) => placeholderFor(name, numeric(name) ? format : "plain", ranged(name));
     const hasNumbers = scanned.some((variable) => (variable.type === "integer" || variable.type === "number") && ranged(variable.name));
     return (
       <Section title={t("screen.variables")}>
         <div className="space-y-2 px-3 pb-3">
           <Field label={t("screen.template")} stacked hint={t("screen.templateHint")}>
-            <TextInput value={template} onCommit={commit} />
+            <TemplateField ref={field} value={template} onCommit={commit} ranged={ranged} numeric={numeric} formats={offeredFormatChoices} />
           </Field>
           {hasNumbers && (
             <Field label={t("format.label")} hint={t("format.hint")}>
@@ -120,7 +117,11 @@ export function VariableSection({node}: {node: StudioNode}) {
           <Field label={t("screen.insertVariable")}>
             <Picker value={undefined} options={options(["integer", "number", "string", "boolean", "list"])} placeholder={t("pick.variable")}
               renderValue={() => <span className="flex items-center gap-1 text-muted-foreground"><Plus className="size-3.5" strokeWidth={1.75} />{t("screen.insertVariable")}</span>}
-              onCommit={(next) => next && commit(`${template}${placeholder(next)}`)} />
+              onCommit={(next) => {
+                if (!next) return;
+                if (field.current) field.current.insert(placeholder(next));
+                else commit(`${template}${placeholder(next)}`);
+              }} />
           </Field>
         </div>
       </Section>

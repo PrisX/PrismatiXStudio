@@ -195,3 +195,50 @@ function normalised(format: NumberFormat): NumberFormat {
   if (format.suffix) result.suffix = format.suffix;
   return result;
 }
+
+/** A template as the 文字 field shows it: words, and placeholders shown as a variable's name and format. */
+export interface TemplateToken {
+  /** Words, as the player reads them (`{{` already one brace). */
+  text?: string;
+  /** A placeholder as written in the template. */
+  written?: string;
+  /** The Story variable it shows. */
+  variable?: string;
+  /** Its entry in the 數字格式 menu (null: a format the menu does not offer, or not a variable). */
+  choice?: NumberFormatChoice | null;
+}
+
+export function templateTokens(text: string): TemplateToken[] {
+  return parseTemplate(text).map((part) => {
+    if (part.written === undefined) return {text: part.literal ?? ""};
+    const share = part.path !== undefined ? new RegExp(`^${engineVariableRoot}\\.([^.]+)\\.percent$`, "u").exec(part.path) : null;
+    if (share && part.format && choiceOf(part.format) === "percent") return {written: part.written, variable: share[1]!, choice: "percent" as const};
+    if (part.variable) return {written: part.written, variable: part.variable, choice: choiceOf(part.format)};
+    const name = part.path?.startsWith(`${engineVariableRoot}.`) ? part.path.slice(engineVariableRoot.length + 1).split(".")[0] : undefined;
+    return {written: part.written, ...(name ? {variable: name} : {}), choice: null};
+  });
+}
+
+/** Words put back in a template: a brace is doubled, so the engine shows it as it is. */
+export function escapeTemplateText(text: string): string {
+  return text.replace(/[{}]/gu, (brace) => brace + brace);
+}
+
+export function joinTemplateTokens(tokens: readonly TemplateToken[]): string {
+  return tokens.map((token) => token.written ?? escapeTemplateText(token.text ?? "")).join("");
+}
+
+/**
+ * The placeholder for a variable with a format: {學力}, {學力:,}, {學力:.1};
+ * a ranged number's share of its range is {vars.學力.percent:.0%} (a
+ * number without a range has no share and is put in as it is).
+ */
+export function placeholderFor(name: string, choice: NumberFormatChoice, ranged: boolean): string {
+  if (choice === "plain") return `{${name}}`;
+  if (choice === "percent") return ranged ? `{${engineVariableRoot}.${name}.percent:.0%}` : `{${name}}`;
+  const spec = specOf(formatForChoice(choice) ?? {});
+  return spec ? `{${name}:${spec}}` : `{${name}}`;
+}
+
+/** A format as a short sample on a placeholder's chip (none for a plain one). */
+export const choiceSample: Record<NumberFormatChoice, string> = {plain: "", grouped: "1,234", decimals1: "0.0", decimals2: "0.00", percent: "%"};

@@ -172,3 +172,20 @@ test("the stats template's notice panel goes in its layer band on every library 
     assert.deepEqual(issues, [], build.name);
   }
 });
+
+test("a template's field shows words and variable chips, never the placeholder syntax, and puts back what it read", async () => {
+  const {templateTokens, joinTemplateTokens, placeholderFor, escapeTemplateText} = await import("../../src/lib/variables/format.ts");
+  const template = "學力 {vars.學力.percent:.0%}　{金錢:,} G {{原樣}} {日期}{ext.tips.unread}";
+  const tokens = templateTokens(template);
+  assert.deepEqual(tokens.filter((token) => token.written !== undefined).map((token) => [token.variable, token.choice]), [
+    ["學力", "percent"], ["金錢", "grouped"], ["日期", "plain"], [undefined, null],
+  ], "the share of a range is the 學力 chip with the percent format, not its path");
+  assert.equal(tokens.find((token) => token.text?.includes("原樣"))?.text, " G {原樣} ", "doubled braces are one brace in the words");
+  assert.equal(joinTemplateTokens(tokens), template, "read and put back unchanged: an untouched field writes nothing new");
+  assert.equal(escapeTemplateText("{a}"), "{{a}}");
+  assert.equal(placeholderFor("學力", "percent", true), "{vars.學力.percent:.0%}");
+  assert.equal(placeholderFor("學力", "percent", false), "{學力}", "a number without a range has no share");
+  assert.equal(placeholderFor("金錢", "grouped", false), "{金錢:,}");
+  assert.equal(placeholderFor("金錢", "decimals2", false), "{金錢:.2}");
+  assert.equal(placeholderFor("金錢", "plain", true), "{金錢}");
+});
