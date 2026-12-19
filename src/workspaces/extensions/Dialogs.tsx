@@ -258,7 +258,7 @@ function PurposeChoice({icon: Icon, on, onPick, title, hint, wide}: {icon: typeo
       <Icon className={cn("mt-0.5 size-4 shrink-0", on ? "text-foreground" : "text-muted-foreground")} strokeWidth={1.75} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-foreground">{title}</span>
-        <span className="block truncate text-xs text-faint-foreground">{hint}</span>
+        <span className="line-clamp-2 block text-xs text-faint-foreground">{hint}</span>
       </span>
     </button>
   );

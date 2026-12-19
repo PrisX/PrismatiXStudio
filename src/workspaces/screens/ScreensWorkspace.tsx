@@ -1045,19 +1045,23 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     const distribution = record(manifest?.distribution as JsonValue | undefined);
     return manifest?.settings?.["player.touchProfile"] === "on" || !!distribution?.android || !!distribution?.ios;
   }, [manifest]);
+  const characters = useProject((state) => state.characters);
   const layoutIssues = useMemo((): LayoutIssue[] => {
     if (!checkedDoc) return [];
     const design = resolveScene(checkedDoc, {mock: null, strings: textStrings, measure: measureText});
-    // Each language with long names and four options: what has to fit.
+    // Each language with long names and four options: what has to fit. The speaker is the project's longest character name in that language, when it has characters.
     const languages = sampleData.languages.map((language) => {
       const own = sampleData.stringsOf[language] ?? {};
       const strings = Object.keys(own).length > 0 ? own : language === sampleData.languages[0] ? contract.strings : own;
       let mock = defaultMock(language, uiData, {language, names: "long", choices: 4, strings, pictures: []});
+      const names = characters.map((character) => character.doc?.displayNames?.[language] ?? character.doc?.displayName ?? character.displayName).filter((name) => !!name?.trim());
+      const longest = names.reduce<string | null>((best, name) => (!best || measureText(name, 30).w > measureText(best, 30).w ? name : best), null);
+      if (longest) mock = {...mock, values: {...mock.values, "dialogue.speaker": longest}};
       if (hud) mock = applyHudState(mock, {mode: "adv", overlays: ["choices"]}, language);
       return {locale: language, scene: resolveScene(checkedDoc, {mock, strings, measure: measureText})};
     });
     return layoutChecks(checkedDoc, {design, languages, files: projectFiles.size > 0 ? projectFiles : undefined, touch, measure: measureText});
-  }, [checkedDoc, textStrings, sampleData.languages, sampleData.stringsOf, contract.strings, uiData, hud, projectFiles, touch]);
+  }, [checkedDoc, textStrings, sampleData.languages, sampleData.stringsOf, contract.strings, uiData, hud, projectFiles, touch, characters]);
   // Problems name layers as the layers panel shows them (an identifier a library gave is shown in words).
   const nameLabels = useMemo(() => {
     const labels = new Map<string, string>();

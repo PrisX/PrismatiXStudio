@@ -504,8 +504,9 @@ export function chapterCard(ctx: Ctx, styleId: StyleId): StudioDocument {
     body = [
       picture(ctx, style, "Sky", style.art.backdrop, {x: 0, y: 0, w: ctx.w, h: ctx.h}),
       picture(ctx, style, "Card", style.art.panel, {x: cx - Math.round(cardW / 2), y: cy - Math.round(cardH / 2), w: cardW, h: cardH}, {showTransition: show(ctx, 0.6, {scale: 0.85, ease: "back"})}),
-      text(ctx, "ChapterTitle", {x: cx - Math.round(cardW / 2) + px(ctx, 80), y: cy - px(ctx, 50), w: cardW - px(ctx, 160), h: px(ctx, 100)}, "", {
-        size: 60, color: style.ink, align: "Center", valign: "Center", spacing: 4, bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 0.6, {y: 12, delay: 0.4, ease: "back"})}}),
+      // A long title takes a second line on the card.
+      text(ctx, "ChapterTitle", {x: cx - Math.round(cardW / 2) + px(ctx, 80), y: cy - px(ctx, 85), w: cardW - px(ctx, 160), h: px(ctx, 170)}, "", {
+        size: 60, color: style.ink, align: "Center", valign: "Center", wrap: true, bind: {text: "chapter.title"}, extra: {showTransition: show(ctx, 0.6, {y: 12, delay: 0.4, ease: "back"})}}),
       ornament(ctx, style, "Sparkle", {file: "sparkle.png", w: 40, h: 40, scale: 2}, cx + Math.round(cardW / 2) - px(ctx, 40), cy - Math.round(cardH / 2) - px(ctx, 24),
         {showTransition: show(ctx, 0.5, {scale: 0.2, delay: 0.8, ease: "back"})}, 1.5),
     ];
