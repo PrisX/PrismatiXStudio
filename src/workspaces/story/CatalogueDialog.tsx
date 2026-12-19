@@ -9,23 +9,24 @@ import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} fro
 import {IconButton} from "@/components/studio/primitives";
 import {TextInput} from "@/components/studio/fields";
 import {cn} from "@/lib/utils";
-import {pickText, type CatalogueItem} from "@/lib/variables/meta";
-import {saveCatalogue, useStoryData} from "@/lib/variables/store";
+import {defaultCatalogue, pickText, withText, type CatalogueItem} from "@/lib/variables/meta";
+import {saveCatalogue, useCatalogues} from "@/lib/variables/store";
 import {ImagePathField} from "@/workspaces/screens/fields";
 
-// 道具目錄: the items a list can hold, each with an ID (what the list holds,
-// `[list.add 背包 "筆記本"]`), a name and a description in each of the game's
-// languages, and a picture. Inventory and collection screens show them
-// (lib/variables/runtime.ts joins a list's items with this catalogue).
+// 道具目錄: a catalogue of the game catalog (Content/game.pxgame `catalogs`,
+// engine 87a60996): the records a list can hold, each with an ID (what the
+// list holds, `[list.add 背包 "筆記本"]`), a name and a description in each of
+// the game's languages, and a picture. A list declared with `catalog=items`
+// shows them on screens (vars.<list>.items carries each record).
 
-/** Whether the catalogue is open: it lives at the top of the app, so saving it (the project reloads) never closes it. */
-const useCatalogueOpen = create<{open: boolean; set(open: boolean): void}>((set) => ({open: false, set: (open) => set({open})}));
+/** Which catalogue is open: it lives at the top of the app, so a save never closes it. */
+const useCatalogueOpen = create<{open: string | null; set(open: string | null): void}>((set) => ({open: null, set: (open) => set({open})}));
 
-/** Opens the catalogue. */
-export function CatalogueButton({className}: {className?: string}) {
+/** Opens a catalogue (the items one unless named). */
+export function CatalogueButton({className, catalogue = defaultCatalogue}: {className?: string; catalogue?: string}) {
   const t = useT(variables);
   return (
-    <Button size="sm" variant="secondary" className={className} onClick={() => useCatalogueOpen.getState().set(true)} data-testid="open-catalogue">
+    <Button size="sm" variant="secondary" className={className} onClick={() => useCatalogueOpen.getState().set(catalogue)} data-testid="open-catalogue">
       <Package className="size-3.5" strokeWidth={1.75} />{t("catalogue.open")}
     </Button>
   );
@@ -35,12 +36,13 @@ export function CatalogueButton({className}: {className?: string}) {
 export function CatalogueHost() {
   const open = useCatalogueOpen((state) => state.open);
   const root = useProject((state) => state.root);
-  return open && root ? <CatalogueDialog onClose={() => useCatalogueOpen.getState().set(false)} /> : null;
+  return open && root ? <CatalogueDialog catalogue={open} onClose={() => useCatalogueOpen.getState().set(null)} /> : null;
 }
 
-export function CatalogueDialog({onClose}: {onClose(): void}) {
+export function CatalogueDialog({catalogue, onClose}: {catalogue: string; onClose(): void}) {
   const t = useT(variables);
-  const {items} = useStoryData();
+  const items = useCatalogues()[catalogue] ?? [];
+  const save = (change: (current: CatalogueItem[]) => CatalogueItem[]) => saveCatalogue(change, catalogue);
   const locales = useProject((state) => state.locales);
   const [selected, setSelected] = useState(0);
   const [adding, setAdding] = useState("");
@@ -49,23 +51,23 @@ export function CatalogueDialog({onClose}: {onClose(): void}) {
   const update = (change: Partial<CatalogueItem>) => {
     if (!item) return;
     const id = item.id;
-    void saveCatalogue((current) => current.map((entry) => (entry.id === id ? {...entry, ...change} : entry)));
+    void save((current) => current.map((entry) => (entry.id === id ? {...entry, ...change} : entry)));
   };
   const text = (field: "name" | "description", locale: string, value: string) => {
     if (!item) return;
     const id = item.id;
-    void saveCatalogue((all) => all.map((entry) => {
+    void save((all) => all.map((entry) => {
       if (entry.id !== id) return entry;
-      const current = {...(entry[field] ?? {})};
-      if (value.trim()) current[locale] = value.trim();
-      else delete current[locale];
-      return {...entry, [field]: Object.keys(current).length > 0 ? current : undefined};
+      const next = withText(entry[field], locale, value.trim(), locales[0] ?? locale);
+      const changed: CatalogueItem = {...entry, [field]: next};
+      if (next === undefined) delete changed[field];
+      return changed;
     }));
   };
   const add = () => {
     const id = adding.trim();
     if (!id || items.some((entry) => entry.id === id)) return;
-    void saveCatalogue((all) => (all.some((entry) => entry.id === id) ? all : [...all, {id, name: {[locales[0] ?? "zh-TW"]: id}}]));
+    void save((all) => (all.some((entry) => entry.id === id) ? all : [...all, {id, name: {[locales[0] ?? "zh-TW"]: id}}]));
     setSelected(items.length);
     setAdding("");
   };
@@ -74,7 +76,7 @@ export function CatalogueDialog({onClose}: {onClose(): void}) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="glass-strong border-white/10 bg-popover sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Package className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("catalogue.title")}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Package className="size-4 text-muted-foreground" strokeWidth={1.75} />{catalogue === defaultCatalogue ? t("catalogue.title") : catalogue}</DialogTitle>
           <DialogDescription>{t("catalogue.hint")}</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-80 grid-cols-[14rem_minmax(0,1fr)] gap-3">
@@ -112,7 +114,7 @@ export function CatalogueDialog({onClose}: {onClose(): void}) {
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">{item.id}</span>
                 <IconButton icon={Trash2} label={t("catalogue.remove")} tone="danger" onClick={() => {
                   const id = item.id;
-                  void saveCatalogue((all) => all.filter((entry) => entry.id !== id));
+                  void save((all) => all.filter((entry) => entry.id !== id));
                   setSelected(Math.max(0, selected - 1));
                 }} />
               </div>
@@ -123,9 +125,9 @@ export function CatalogueDialog({onClose}: {onClose(): void}) {
               {locales.map((locale) => (
                 <div key={locale} className="space-y-1">
                   <span className="block text-sm text-muted-foreground">{locales.length > 1 ? `${t("item.name")} · ${localeName(locale)}` : t("item.name")}</span>
-                  <TextInput value={item.name?.[locale] ?? ""} aria-label={`${t("item.name")} ${locale}`} onCommit={(value) => text("name", locale, value)} />
+                  <TextInput value={typeof item.name === "string" ? (locale === locales[0] ? item.name : "") : item.name?.[locale] ?? ""} aria-label={`${t("item.name")} ${locale}`} onCommit={(value) => text("name", locale, value)} />
                   <span className="block pt-1 text-sm text-muted-foreground">{locales.length > 1 ? `${t("item.description")} · ${localeName(locale)}` : t("item.description")}</span>
-                  <TextInput value={item.description?.[locale] ?? ""} aria-label={`${t("item.description")} ${locale}`} onCommit={(value) => text("description", locale, value)} />
+                  <TextInput value={typeof item.description === "string" ? (locale === locales[0] ? item.description : "") : item.description?.[locale] ?? ""} aria-label={`${t("item.description")} ${locale}`} onCommit={(value) => text("description", locale, value)} />
                 </div>
               ))}
             </div>

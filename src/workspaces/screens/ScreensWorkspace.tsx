@@ -98,6 +98,7 @@ import {usePieceVariables, useScannedVariables, useVariableSamples} from "./vari
 import {bindingChecks} from "@/lib/screens/binding-checks";
 import {variables as variableWords} from "@/lib/i18n/messages/variables";
 import {createVariablePiece, freeSpot, variablePieceIds, type VariablePieceId} from "@/lib/screens/variable-pieces";
+import {saveDeclaration} from "@/lib/variables/store";
 
 type LeftTab = "layers" | "insert" | "screens";
 
@@ -808,12 +809,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const sampleData = useSampleData();
   const sampleLanguage = sampleData.language;
   // The Story's variables at their starting values (and the screen's texts with variables in them).
-  const templates = useMemo(() => {
-    const found: string[] = [];
-    if (doc) walk(doc.nodes, (node) => void (node.editor?.template && found.push(node.editor.template)));
-    return found;
-  }, [doc]);
-  const variableData = useVariableSamples(templates);
+  const variableData = useVariableSamples();
   const baseMock = useMemo(() => defaultMock(sampleLanguage, {...variableData, ...uiData}, sampleData.options), [sampleLanguage, uiData, variableData, sampleData.options]);
   // Locale strings for textKey: the chosen language's own, else the default locale's.
   const textStrings = useMemo(() => (Object.keys(sampleData.strings).length > 0 ? sampleData.strings : contract.strings), [sampleData.strings, contract.strings]);
@@ -1268,7 +1264,13 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
     let node: StudioNode;
     if (payload.kind === "node") node = createNode(payload.type, locale, scale);
-    else if (payload.kind === "pattern" && (variablePieceIds as string[]).includes(payload.id)) node = createVariablePiece(payload.id as VariablePieceId, pieceVariables, locale, scale);
+    else if (payload.kind === "pattern" && (variablePieceIds as string[]).includes(payload.id)) {
+      node = createVariablePiece(payload.id as VariablePieceId, pieceVariables, locale, scale);
+      // A meter shows where a number sits in its range: one without a range gets 0 to 100 (variable-pieces.ts meterProps).
+      const shown = new Set<string>();
+      walk([node], (item) => void (item.editor?.meter && shown.add(item.editor.meter)));
+      for (const name of shown) if (!pieceVariables.ranged?.includes(name)) void saveDeclaration(name, (current) => ({...current, min: current.min ?? 0, max: current.max ?? 100}));
+    }
     else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, locale, scale);
     else {
       // An image comes in at its own pixel size (smaller only when it would not

@@ -5,6 +5,7 @@
 
 import {canonicalLayout, freeRect, separation, type CanonicalLayout, type Rect} from "./layout.ts";
 import {condition, falseByDefault, lookup, namedLists, namedTextPaths, namedVisibility, type MockState} from "./mock.ts";
+import {formatNumber, renderTemplate, type NumberFormat} from "../variables/format.ts";
 import {nodeSpecs, num, pair, record, str, type JsonValue, type StudioDocument, type StudioNode} from "./model.ts";
 
 export interface Box {
@@ -87,6 +88,14 @@ function textOf(node: StudioNode, options: ResolveOptions, item?: Record<string,
   const textKey = str(props.textKey);
   const authored = str(props.text) ?? str(props.markup) ?? str(props.placeholder);
   const mock = options.mock;
+  // A label's template (engine e682a3a6): its words with the values filled in, as the Player shows them.
+  const template = str(props.template);
+  if (template !== undefined) {
+    const shown = textKey ? options.strings?.[textKey] ?? template : template;
+    if (!mock) return {text: shown, placeholder: true};
+    const locale = str(lookup(mock, "ui.locale")) ?? "zh-TW";
+    return {text: renderTemplate(shown, (path) => lookup(mock, path, item), locale)};
+  }
   if (textKey) {
     const localized = options.strings?.[textKey];
     if (localized !== undefined) return {text: localized};
@@ -95,6 +104,9 @@ function textOf(node: StudioNode, options: ResolveOptions, item?: Record<string,
   if (bindingPath) {
     if (mock) {
       const value = lookup(mock, bindingPath, item);
+      // A number shown with its binding's format (engine e682a3a6): 1,234 · 12.5 · 75%.
+      const format = record(textBinding)?.format;
+      if (typeof value === "number" && format && typeof format === "object" && !Array.isArray(format)) return {text: formatNumber(value, format as NumberFormat, str(lookup(mock, "ui.locale")) ?? "zh-TW")};
       if (value !== undefined && value !== null) return {text: String(value)};
     }
     return authored !== undefined && authored !== "" ? {text: authored} : {text: `{${bindingPath}}`, placeholder: true};

@@ -11,7 +11,8 @@
 // No React or app imports: node tests run it.
 
 import {nodeName, record, walk, type StudioDocument} from "./model.ts";
-import {fieldsByType, parseVariablePath, variablePath, type VariableField} from "../variables/paths.ts";
+import {fieldsByType, legacyVariableRoot, parseVariablePath, variablePath, type VariableField} from "../variables/paths.ts";
+import {parseTemplate} from "../variables/format.ts";
 import type {StoryValueType} from "../variables/meta.ts";
 
 export interface BindingIssue {
@@ -33,7 +34,7 @@ export const bindingIssueCode = {missingVariable: "PXSTUDIO-UI-VARIABLE", missin
 /** The field a bare word bound under `key` means for a variable of `type`. */
 function fieldFor(key: string, type: StoryValueType): VariableField {
   if (key === "visible" || key === "enabled" || key === "visibleWhen" || key === "enabledWhen") return type === "list" || type === "table" ? "empty" : "value";
-  if (key === "value") return type === "integer" || type === "number" ? "percent" : "value";
+  if (key === "value") return "value";
   return "text";
 }
 
@@ -48,20 +49,29 @@ export function bindingChecks(document: StudioDocument, declared: ReadonlyMap<st
     for (const key of ["visibleWhen", "enabledWhen"]) if (typeof node.props[key] === "string") bindings.push([key, node.props[key] as string]);
     const items = record(node.props.items)?.path;
     if (typeof items === "string" && items) bindings.push(["items", items]);
+    // A text with values: each Story variable it names ({學力}, {gold:,}, {vars.體力.percent}).
+    if (typeof node.props.template === "string") {
+      for (const part of parseTemplate(node.props.template)) {
+        const name = part.variable ?? (part.path ? parseVariablePath(part.path)?.name : undefined);
+        if (name && !declared.has(name.normalize("NFKC")))
+          issues.push({kind: "missingVariable", code: bindingIssueCode.missingVariable, nodeId: node.id, name: nodeName(node), key: "template", path: part.written ?? name, variable: name});
+      }
+    }
     for (const [key, raw] of bindings) {
       const path = raw.startsWith("!") ? raw.slice(1) : raw;
       if (!path || path.startsWith("item.") || path.startsWith("$")) continue;
       const variable = parseVariablePath(path);
-      if (variable) {
-        if (path.startsWith("ext.vars.tpl.")) continue;
+      if (variable && !variable.legacy) {
         const type = declared.get(variable.name);
         if (!type || !(fieldsByType[type] ?? []).includes(variable.field)) {
           issues.push({kind: "missingVariable", code: bindingIssueCode.missingVariable, nodeId: node.id, name: nodeName(node), key, path: raw, variable: variable.name});
         }
         continue;
       }
-      if (path.startsWith("ext.vars.")) {
-        if (!path.startsWith("ext.vars.tpl.")) issues.push({kind: "missingPath", code: bindingIssueCode.missingPath, nodeId: node.id, name: nodeName(node), key, path: raw});
+      // What the Studio's story-data extension published before the engine did: nothing publishes it now.
+      if (path.startsWith(`${legacyVariableRoot}.`)) {
+        const fix = variable && declared.has(variable.name) ? {key, path: `${raw.startsWith("!") ? "!" : ""}${variablePath(variable.name, variable.field)}`} : undefined;
+        issues.push({kind: "missingPath", code: bindingIssueCode.missingPath, nodeId: node.id, name: nodeName(node), key, path: raw, ...(fix ? {fix} : {})});
         continue;
       }
       // Every piece of data the Player or an extension publishes has a dot; a bare word is a variable's name typed in.

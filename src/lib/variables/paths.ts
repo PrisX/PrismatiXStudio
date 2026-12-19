@@ -1,104 +1,83 @@
 // The screen data a Story variable is shown through: the one place the
 // Studio decides what a binding to a variable is called.
 //
-// The engine (since 280d9258) publishes every Story variable: `vars.<name>`
-// (a number, text or flag), `vars.<name>.text`, and for a list or table
-// `vars.<name>.items` ({key, text, value}) and `.count`. A screen binds those
-// directly. What the engine does not publish comes from the Studio's
-// story-data runtime (runtime.ts, an extension the Studio writes into the
-// project) under `ext.vars.<alias>.<field>` (extensions may only publish
-// under `ext.`):
-//   - every field of a variable named outside ASCII (學力): a binding path is
-//     ASCII only (Contracts/ui.schema.json), so `vars.學力` cannot be bound
-//   - percent (a meter's share of the variable's range; a ProgressBar shows 0 to 100)
-//   - empty (a list with no items, true or false)
-//   - items joined with the item catalogue (name, picture, description)
-//   - a text with variables in it (templatePath)
-// When the engine publishes these too, the choice changes here only.
+// The engine (since acaab5c8) publishes every Story variable under its own
+// name, in any language (docs/ui-reference.md "Story variables on any screen"):
+//   vars.<name>            a number, text or flag
+//   vars.<name>.text       the value as a line shows it (a list: its items' names)
+//   vars.<name>.percent    a ranged number's place in its range, 0 to 1
+//   vars.<name>.minimum / .maximum   a ranged number's ends
+//   vars.<name>.items      a list's items (with a catalogue: each record's name, picture, description)
+//   vars.<name>.count      how many items a list holds
+//   vars.<name>.empty      a list, table or text that holds nothing
+// A text mixing words and values is a label's own `template` ("日期：{日期}"),
+// which the engine fills in; nothing is published for it.
+//
+// Projects made before kept the same data under `ext.vars.<alias>.<field>`,
+// published by a Studio-written extension; parseVariablePath still reads
+// those so the migration (migrate.ts) and old screens show names.
 //
 // No React or app imports.
 
-import {aliasName, variableAlias} from "./names.ts";
+import {aliasName, canonicalName} from "./names.ts";
 import type {StoryValueType} from "./meta.ts";
 
-export const variableRoot = "ext.vars";
+/** The engine's root for Story variables. */
+export const engineVariableRoot = "vars";
+/** Where the Studio's story-data extension published them before the engine did (migrate.ts). */
+export const legacyVariableRoot = "ext.vars";
 
-/**
- * value    the value itself (number, text, true/false)
- * text     the value as text (a list: its items' names joined)
- * percent  a number's place in its range, 0 to 100 (what a meter shows)
- * items    a list's items: key, id, text, name, picture, description, hasPicture
- * count    how many items a list holds
- * empty    whether a list is empty
- */
-export type VariableField = "value" | "text" | "percent" | "items" | "count" | "empty";
+export type VariableField = "value" | "text" | "percent" | "minimum" | "maximum" | "items" | "count" | "empty";
 
+/** What each type can show; a number's percent, minimum and maximum need a range. */
 export const fieldsByType: Record<StoryValueType, VariableField[]> = {
-  integer: ["text", "value", "percent"],
-  number: ["text", "value", "percent"],
-  string: ["text", "value"],
+  integer: ["text", "value", "percent", "minimum", "maximum"],
+  number: ["text", "value", "percent", "minimum", "maximum"],
+  string: ["text", "value", "empty"],
   boolean: ["value", "text"],
   list: ["items", "text", "count", "empty"],
   table: ["items", "text", "count", "empty"],
 };
 
+/** Fields that exist only for a number with a range. */
+export const rangedFields: readonly VariableField[] = ["percent", "minimum", "maximum"];
+
+/** The fields a variable shows: a number's range fields only when it has a range. */
+export function fieldsFor(type: StoryValueType, ranged: boolean): VariableField[] {
+  return (fieldsByType[type] ?? []).filter((field) => ranged || !rangedFields.includes(field));
+}
+
 /** Fields true or false, for showing, hiding or disabling a control. */
-export const conditionFields = (type: StoryValueType): VariableField[] => (type === "boolean" ? ["value"] : type === "list" || type === "table" ? ["empty"] : []);
+export const conditionFields = (type: StoryValueType): VariableField[] =>
+  (type === "boolean" ? ["value"] : type === "list" || type === "table" || type === "string" ? ["empty"] : []);
 
 /** Fields of a list's items (`item.<field>` in its item design). */
-export const itemFields = ["name", "description", "picture", "hasPicture", "text", "id", "key"] as const;
-
-/** The engine's own root for Story variables. */
-export const engineVariableRoot = "vars";
-const asciiName = /^[A-Za-z_][A-Za-z0-9_]*$/u;
-
-/** Whether the engine's own data can show this field of this variable (else the story-data runtime does). */
-export function engineShows(name: string, field: VariableField): boolean {
-  return asciiName.test(name) && (field === "value" || field === "text" || field === "count");
-}
+export const itemFields = ["name", "description", "picture", "hasPicture", "text", "id", "key", "value", "known"] as const;
 
 export function variablePath(name: string, field: VariableField): string {
-  if (engineShows(name, field)) return field === "value" ? `${engineVariableRoot}.${name}` : `${engineVariableRoot}.${name}.${field}`;
-  return `${variableRoot}.${variableAlias(name)}.${field}`;
+  const canonical = canonicalName(name);
+  return field === "value" ? `${engineVariableRoot}.${canonical}` : `${engineVariableRoot}.${canonical}.${field}`;
 }
 
-const fields = new Set<VariableField>(["value", "text", "percent", "items", "count", "empty"]);
+const fields = new Set<VariableField>(["value", "text", "percent", "minimum", "maximum", "items", "count", "empty"]);
+const legacyFields = new Set(["value", "text", "percent", "items", "count", "empty"]);
 
-/** The variable and field a binding path shows (null: not a variable's). Reads `vars.<name>.items` too. */
-export function parseVariablePath(path: string | undefined): {name: string; field: VariableField} | null {
+/** The variable and field a binding path shows (null: not a variable's). Reads the old `ext.vars.<alias>.<field>` too. */
+export function parseVariablePath(path: string | undefined): {name: string; field: VariableField; legacy?: true} | null {
   if (!path) return null;
   const bare = path.startsWith("!") ? path.slice(1) : path;
-  const prefix = `${variableRoot}.`;
-  if (bare.startsWith(prefix)) {
-    const rest = bare.slice(prefix.length);
+  const legacy = `${legacyVariableRoot}.`;
+  if (bare.startsWith(legacy)) {
+    const rest = bare.slice(legacy.length);
     const dot = rest.lastIndexOf(".");
     if (dot <= 0) return null;
-    const field = rest.slice(dot + 1) as VariableField;
+    const field = rest.slice(dot + 1);
     const name = aliasName(rest.slice(0, dot));
-    return name !== null && fields.has(field) ? {name, field} : null;
+    return name !== null && legacyFields.has(field) ? {name, field: field as VariableField, legacy: true} : null;
   }
-  const engine = /^vars\.([^.]+)(?:\.(text|items|count))?$/u.exec(bare);
-  return engine ? {name: engine[1]!, field: (engine[2] ?? "value") as VariableField} : null;
-}
-
-/** A template's text on screens ("日期：{日期}"): its own path, which the runtime fills in. */
-export function templatePath(template: string): string {
-  let hash = 0x811c9dc5;
-  for (const char of template) {
-    hash ^= char.codePointAt(0)!;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `${variableRoot}.tpl.t${hash.toString(16).padStart(8, "0")}`;
-}
-
-/** The names a template shows: `{name}` pieces (`{{` is a brace). */
-export function templateNames(template: string): string[] {
-  const names: string[] = [];
-  for (const match of template.matchAll(/\{\{|\{([^{}]+)\}/gu)) if (match[1] !== undefined && !names.includes(match[1].trim())) names.push(match[1].trim());
-  return names;
-}
-
-/** A template with each `{name}` replaced by `value(name)`. */
-export function fillTemplate(template: string, value: (name: string) => string): string {
-  return template.replace(/\{\{|\{([^{}]+)\}/gu, (_whole, name: string | undefined) => (name === undefined ? "{" : value(name.trim())));
+  if (!bare.startsWith(`${engineVariableRoot}.`)) return null;
+  const parts = bare.slice(engineVariableRoot.length + 1).split(".");
+  if (parts.length === 1 && parts[0]) return {name: parts[0], field: "value"};
+  if (parts.length === 2 && parts[0] && fields.has(parts[1] as VariableField) && parts[1] !== "value") return {name: parts[0], field: parts[1] as VariableField};
+  return null;
 }

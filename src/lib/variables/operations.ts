@@ -3,18 +3,20 @@
 // `[set]` and `[list.*]` lines, so an author never types a calculation:
 //
 //   設為 5            [set 學力=5]               [set 日期="4月13日"]
-//   加 1              [set 學力=學力+1]           with a maximum: [set 學力=min(學力+1,100)]
-//   減 1              [set 學力=學力-1]           with a minimum: [set 學力=max(學力-1,0)]
+//   加 1              [set 學力=學力+1]
+//   減 1              [set 學力=學力-1]
 //   乘 2              [set 學力=學力*2]           a whole number by 1.5: round(...)
 //   切換              [set 找到=!找到]
 //   加入 「麵包屑」     [list.add 背包 "麵包屑"]
 //
-// Anything else a [set] holds is a 算式 (calculation), kept as written and
-// edited as text by those who want to.
+// A number declared with `clamp` stays inside its range by itself (engine
+// febfd44c); lines written by Studios before, `min(學力+1,100)`, still read
+// as 加 1. Anything else a [set] holds is a 算式 (calculation), kept as
+// written and edited as text by those who want to.
 //
 // No React or app imports.
 
-import type {StoryValueType, VariableMeta} from "./meta.ts";
+import type {StoryValueType} from "./meta.ts";
 
 export type SetOperation =
   | {kind: "set"; value: string}
@@ -78,25 +80,17 @@ export function writeValue(type: StoryValueType, typed: string): string {
   return JSON.stringify(typed);
 }
 
-/** The `[set]` value (after `=`) for an operation, kept inside the variable's range. Written without spaces: one argument. */
-export function writeSetOperation(name: string, type: StoryValueType, operation: SetOperation, meta: VariableMeta = {}): string {
+/** The `[set]` value (after `=`) for an operation. Written without spaces: one argument. */
+export function writeSetOperation(name: string, type: StoryValueType, operation: SetOperation): string {
   switch (operation.kind) {
     case "set": return writeValue(type, operation.value);
     case "toggle": return `!${name}`;
     case "expression": return operation.expression.trim();
-    case "add": {
-      const step = `${name}+${numberText(operation.amount)}`;
-      return meta.max !== undefined ? `min(${step},${numberText(meta.max)})` : step;
-    }
-    case "subtract": {
-      const step = `${name}-${numberText(operation.amount)}`;
-      return meta.min !== undefined ? `max(${step},${numberText(meta.min)})` : step;
-    }
+    case "add": return `${name}+${numberText(operation.amount)}`;
+    case "subtract": return `${name}-${numberText(operation.amount)}`;
     case "multiply": {
-      let step = `${name}*${numberText(operation.amount)}`;
-      if (type === "integer" && !Number.isInteger(operation.amount)) step = `round(${step})`;
-      if (meta.min !== undefined && meta.max !== undefined) return `min(max(${step},${numberText(meta.min)}),${numberText(meta.max)})`;
-      return step;
+      const step = `${name}*${numberText(operation.amount)}`;
+      return type === "integer" && !Number.isInteger(operation.amount) ? `round(${step})` : step;
     }
   }
 }

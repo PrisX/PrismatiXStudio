@@ -196,6 +196,16 @@ function bindingProps(node: CanonicalNode, props: Props) {
   const bind: Record<string, JsonValue> = {};
   for (const [property, binding] of Object.entries(node.bindings ?? {})) {
     const formatter = binding.formatter;
+    // A label's template: its words (translated under strings.<key> when it has one), filled in by the engine.
+    if (property === "text" && typeof binding.template === "string") {
+      props.template = binding.template;
+      if (binding.path.startsWith("strings.") && binding.path.length > 8) props.textKey = binding.path.slice(8);
+      continue;
+    }
+    if (binding.format && typeof binding.format === "object") {
+      bind[property] = compact({path: binding.path, formatter, format: binding.format}) as JsonValue;
+      continue;
+    }
     const shorthand = formatter === "Not" ? `!${binding.path}` : formatter === undefined ? binding.path : undefined;
     if (property === "visible" && shorthand !== undefined) props.visibleWhen = shorthand;
     else if (property === "enabled" && shorthand !== undefined) props.enabledWhen = shorthand;

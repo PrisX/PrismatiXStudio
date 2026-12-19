@@ -62,7 +62,7 @@ const atTop = (block: StoryBlock) => block.kind === "comment" || block.kind === 
  * else a `[var]` after the scene's other top-level `[var]` lines above `row`,
  * else at the top (after its opening comments).
  */
-export function planVariable(blocks: readonly StoryBlock[], row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean}):
+export function planVariable(blocks: readonly StoryBlock[], row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean; min?: number; max?: number; catalog?: string}):
   {at: number; line: string; local: boolean} {
   const value = defaultValue(variable.type, variable.value);
   const routine = variable.local ? subroutineAt(blocks, row) : undefined;
@@ -77,7 +77,13 @@ export function planVariable(blocks: readonly StoryBlock[], row: number, variabl
     while (at < blocks.length && atTop(blocks[at]!)) at += 1;
     while (at > 0 && blocks[at - 1]!.kind === "blank") at -= 1;
   }
-  return {at, line: `[var ${variable.name}=${value}${variable.profile ? " scope=profile" : ""}]`, local: false};
+  // A number's range, kept inside it when the start is (engine febfd44c); a list's catalogue.
+  const numeric = variable.type === "integer" || variable.type === "number";
+  const start = Number(value);
+  const range = numeric && variable.min !== undefined && variable.max !== undefined && variable.min <= variable.max
+    ? ` min=${variable.min} max=${variable.max}${start >= variable.min && start <= variable.max ? " clamp" : ""}` : "";
+  const catalog = (variable.type === "list" || variable.type === "table") && variable.catalog ? ` catalog=${variable.catalog}` : "";
+  return {at, line: `[var ${variable.name}=${value}${variable.profile ? " scope=profile" : ""}${range}${catalog}]`, local: false};
 }
 
 /** Lines that end the story's flow before a subroutine placed after them. */

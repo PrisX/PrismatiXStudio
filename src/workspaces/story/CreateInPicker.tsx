@@ -10,7 +10,7 @@ import {newNameProblem, typeForValue, type NewVariableType} from "@/lib/story/cr
 import {variables, type VariablesKey} from "@/lib/i18n/messages/variables";
 import {variableNameProblem} from "@/lib/variables/names";
 import {defaultNotice} from "@/lib/variables/meta";
-import {saveVariableMeta} from "@/lib/variables/store";
+import {saveNotice} from "@/lib/variables/store";
 import {NumberInput} from "@/components/studio/fields";
 import {InfoTip} from "@/components/studio/info-tip";
 import {TypeChooser} from "./VariableFields";
@@ -106,7 +106,7 @@ export function CreateVariableButton({onUse, onCreate, allowed, label}: {
         createVariable(rowOf(), spec);
       });
     }
-    if (!asLocal && (spec.min !== undefined || spec.max !== undefined || spec.notify)) void saveVariableMeta(chosen, {min: spec.min, max: spec.max, notify: spec.notify});
+    if (!asLocal && spec.notify) void saveNotice(chosen, spec.notify);
     setOpen(false);
     setName("");
     setValue("");

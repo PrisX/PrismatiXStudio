@@ -143,7 +143,7 @@ const order = [
   "kind", "runtimeType",
   "fill", "anchor", "position", "size", "x", "y", "width", "height", "pivot", "margin", "align", "layout", "panel",
   "visible", "locked",
-  "text", "textKey", "markup", "placeholder", "path", "assetId", "region", "scaleMode", "lockAspectRatio", "opacity", "color",
+  "text", "textKey", "template", "markup", "placeholder", "path", "assetId", "region", "scaleMode", "lockAspectRatio", "opacity", "color",
   "skin", "normalPath", "hoverPath", "pressedPath", "disabledPath", "on", "off", "selected",
   "glyphs", "advance", "autoplay", "playing", "speed", "playhead",
   "items", "columns", "itemExtent", "gap", "overscan", "choiceLayout",

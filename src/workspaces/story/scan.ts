@@ -3,6 +3,7 @@ import {loadTexts} from "@/lib/project/load-texts";
 import {useProject} from "@/lib/project/store";
 import {decodeValue, parseArgs, tokenize} from "@/lib/story/args";
 import {labelHead, type LabelParam} from "@/lib/story/scope";
+import {declarationMeta, declarationOptions, type VariableMeta} from "@/lib/variables/meta";
 
 // A quick read of every Story in the project (through the store), for things the
 // editor needs across scenes: declared variables and each scene's labels.
@@ -13,6 +14,8 @@ export interface ScannedVariable {
   type: "boolean" | "integer" | "number" | "string" | "list" | "table";
   value: string;
   scope?: string;
+  /** Its [var] line's range, clamp and catalogue. */
+  meta?: VariableMeta;
   sceneId: string;
   line: number;
 }
@@ -56,10 +59,11 @@ export function scanText(sceneId: string, text: string, into: ProjectScan) {
       const args = parseArgs(tokens);
       const type = args.find((arg) => arg.name === "type")?.raw;
       const scope = args.find((arg) => arg.name === "scope")?.raw;
+      const meta = declarationMeta(args);
       for (const arg of args) {
-        if (!arg.name || arg.name === "type" || arg.name === "scope") continue;
+        if (!arg.name || declarationOptions.has(arg.name)) continue;
         const value = decodeValue(arg.raw);
-        into.variables.push({name: arg.name, value, type: inferType(arg.raw, type), scope, sceneId, line: index + 1});
+        into.variables.push({name: arg.name, value, type: inferType(arg.raw, type), scope, ...(Object.keys(meta).length > 0 ? {meta} : {}), sceneId, line: index + 1});
       }
     }
   });

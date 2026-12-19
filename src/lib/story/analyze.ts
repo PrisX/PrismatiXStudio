@@ -3,6 +3,7 @@ import {choiceStructure, speakerScopes} from "./flat.ts";
 import {readParam} from "./edit.ts";
 import type {StoryBlock, StoryDocumentModel} from "./model.ts";
 import {reparseStory} from "./incremental.ts";
+import {declarationOptions} from "../variables/meta.ts";
 
 // Facts about a Story the editors need without compiling: labels, where each
 // block jumps, variables, image layers, and who speaks each line.
@@ -146,7 +147,7 @@ export function analyzeStory(model: StoryDocumentModel): StoryFacts {
           });
         } else if (name === "end") facts.ends = true;
         else if (name === "var") {
-          const named = block.args.find((arg) => arg.name && arg.name !== "type" && arg.name !== "scope");
+          const named = block.args.find((arg) => arg.name && !declarationOptions.has(arg.name));
           if (named) facts.variables.push({
             name: named.name!, value: decodeValue(named.raw), line,
             type: block.args.find((arg) => arg.name === "type")?.raw,

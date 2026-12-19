@@ -10,11 +10,11 @@ import {cn} from "@/lib/utils";
 import type {CommandBlock} from "@/lib/story/model";
 import {assignment, readParam} from "@/lib/story/edit";
 import {decodeValue, positionals} from "@/lib/story/args";
-import {defaultNotice, pickText, type StoryValueType, type VariableMeta} from "@/lib/variables/meta";
+import {declarationMeta, defaultCatalogue, defaultNotice, pickText, type StoryValueType} from "@/lib/variables/meta";
 import {literalValue, operationsFor, readSetOperation, writeListLine, writeSetOperation, writeValue, type ListOperation, type SetOperation} from "@/lib/variables/operations";
 import {comparisonsFor, readCondition, writeCondition, type BuiltCondition, type Clause, type Comparison} from "@/lib/variables/conditions";
 import {variableNameProblem} from "@/lib/variables/names";
-import {saveCatalogue, saveVariableMeta, useStoryData} from "@/lib/variables/store";
+import {saveCatalogue, saveNotice, useStoryData} from "@/lib/variables/store";
 import {CatalogueButton} from "./CatalogueDialog";
 import {CollectionDefault} from "./CollectionFields";
 import {CreateVariableButton} from "./CreateInPicker";
@@ -61,9 +61,9 @@ export function VariablePicker({value, reach, onPick, only, onCreated}: {
 }
 
 /** The item a list line adds or removes: the catalogue's items by name, or any text. */
-function ItemPicker({value, onPick}: {value: string | undefined; onPick(item: string): void}) {
+function ItemPicker({value, catalogue, onPick}: {value: string | undefined; catalogue: string | undefined; onPick(item: string): void}) {
   const t = useT(variables);
-  const {items} = useStoryData();
+  const items = useStoryData().catalogues[catalogue ?? ""] ?? [];
   const locale = useGameLocale();
   const options: PickerOption[] = items.map((item) => ({
     value: item.id, label: pickText(item.name, locale, item.id), detail: pickText(item.name, locale, item.id) !== item.id ? item.id : undefined, group: t("item.fromCatalogue"),
@@ -116,7 +116,7 @@ export function readChange(block: CommandBlock): {name: string; op: Op; value: s
 }
 
 /** The line for a change (null: not complete yet). */
-function writeChange(name: string, type: StoryValueType, op: Op, value: string, meta: VariableMeta, expression?: string): string | null {
+function writeChange(name: string, type: StoryValueType, op: Op, value: string, expression?: string): string | null {
   if (!name) return null;
   if (op === "list.clear") return writeListLine("clear", name);
   if (op === "list.add" || op === "list.remove") return value === "" ? null : writeListLine(op === "list.add" ? "add" : "remove", name, value);
@@ -127,14 +127,14 @@ function writeChange(name: string, type: StoryValueType, op: Op, value: string, 
     if (!expression?.trim()) return null;
     operation = {kind: "expression", expression};
   } else operation = {kind: op, amount: Number(value) || 0};
-  return `[set ${name}=${writeSetOperation(name, type, operation, meta)}]`;
+  return `[set ${name}=${writeSetOperation(name, type, operation)}]`;
 }
 
 /** The 設定變數 Inspector, for [set], [add] and the list lines. */
 export function ChangeFields({block, index}: {block: CommandBlock; index: number}) {
   const t = useT(variables);
   const scan = useProjectScan(true);
-  const {meta, items} = useStoryData();
+  const {meta, catalogues} = useStoryData();
   const gameLocale = useGameLocale();
   const row = rowOf(block.id);
   const reach = useMemo(() => variablesAt(scan, row).filter((variable) => variable.type !== "table"), [scan, row]);
@@ -150,7 +150,7 @@ export function ChangeFields({block, index}: {block: CommandBlock; index: number
   const write = (next: {name: string; op: Op; value: string; expression?: string}) => {
     const nextVariable = reach.find((item) => item.name === next.name);
     const nextType: StoryValueType = nextVariable && nextVariable.type !== "unknown" ? nextVariable.type : "integer";
-    const line = writeChange(next.name, nextType, next.op, next.value, meta[next.name] ?? {}, next.expression ?? current?.expression);
+    const line = writeChange(next.name, nextType, next.op, next.value, next.expression ?? current?.expression);
     if (line === null) {
       setPending(next);
       return;
@@ -166,7 +166,7 @@ export function ChangeFields({block, index}: {block: CommandBlock; index: number
     const value = op === "add" || op === "subtract" || op === "multiply" ? shown.value || "1" : pickedType === "boolean" && op === "set" ? "true" : op.startsWith("list.") ? "" : shown.value;
     write({name, op, value});
   };
-  const range = variableMeta.min !== undefined && variableMeta.max !== undefined && (type === "integer" || type === "number")
+  const range = variableMeta.clamp && variableMeta.min !== undefined && variableMeta.max !== undefined && (type === "integer" || type === "number")
     ? t("range.kept", {min: variableMeta.min, max: variableMeta.max}) : undefined;
   return (
     <div data-variable-fields="" className="space-y-2.5 px-3 py-3">
@@ -182,9 +182,11 @@ export function ChangeFields({block, index}: {block: CommandBlock; index: number
       {shown.name && shown.op !== "toggle" && shown.op !== "list.clear" && shown.op !== "expression" && (
         <Field label={t(shown.op.startsWith("list.") ? "field.item" : shown.op === "set" ? "field.value" : "field.amount")} hint={range}>
           {shown.op.startsWith("list.")
-            ? <ItemPicker value={shown.value || undefined} onPick={(item) => {
-              // A new item joins the item catalogue, so an inventory screen can give it a picture and a description.
-              if (shown.op === "list.add" && item.trim() && !items.some((entry) => entry.id === item.trim())) void saveCatalogue((all) => (all.some((entry) => entry.id === item.trim()) ? all : [...all, {id: item.trim(), name: {[gameLocale]: item.trim()}}]));
+            ? <ItemPicker value={shown.value || undefined} catalogue={variableMeta.catalog} onPick={(item) => {
+              // A new item joins the list's catalogue, so an inventory screen can give it a picture and a description.
+              const catalogue = variableMeta.catalog;
+              if (catalogue && shown.op === "list.add" && item.trim() && !(catalogues[catalogue] ?? []).some((entry) => entry.id === item.trim()))
+                void saveCatalogue((all) => (all.some((entry) => entry.id === item.trim()) ? all : [...all, {id: item.trim(), name: {[gameLocale]: item.trim()}}]), catalogue);
               write({...shown, value: item});
             }} />
             : <ValueInput type={shown.op === "set" ? type : type === "integer" && shown.op !== "multiply" ? "integer" : "number"} value={shown.value} onCommit={(value) => write({...shown, value})} />}
@@ -199,36 +201,49 @@ export function ChangeFields({block, index}: {block: CommandBlock; index: number
   );
 }
 
-/** The [var] Inspector: name, type in words, starting value, where it is kept, a number's range and notice. */
+/** The [var] Inspector: name, type in words, starting value, where it is kept, a number's range and notice, a list's catalogue. */
 export function DeclarationFields({block, index}: {block: CommandBlock; index: number}) {
   const t = useT(variables);
   const scan = useProjectScan(true);
-  const {meta} = useStoryData();
+  const {meta, catalogues} = useStoryData();
   const pair = assignment(block);
   const declared = block.args.find((arg) => arg.name === "type")?.raw;
   const scope = block.args.find((arg) => arg.name === "scope")?.raw;
   const raw = pair?.value ?? "0";
   const type = typeOfDeclaration(raw, declared);
   const name = pair?.name ?? "";
-  const variableMeta = meta[name] ?? {};
+  // The range, clamp and catalogue are the line's own (engine acaab5c8); the notice is prismatix.json's.
+  const own = declarationMeta(block.args);
+  const notify = meta[name]?.notify;
   const [typedName, setTypedName] = useState<string | null>(null);
   const taken = useMemo(() => new Set(scan.variables.map((item) => item.name).filter((item) => item !== name)), [scan, name]);
   const problem = typedName !== null ? variableNameProblem(typedName, taken) : null;
-  const write = (next: {name?: string; raw?: string; type?: StoryValueType; scope?: string}) => {
+  const write = (next: {name?: string; raw?: string; type?: StoryValueType; scope?: string; min?: number | null; max?: number | null; clamp?: boolean; catalog?: string | null}) => {
     const nextType = next.type ?? type;
     const nextRaw = next.raw ?? raw;
+    const numericType = nextType === "integer" || nextType === "number";
+    const collection = nextType === "list" || nextType === "table";
+    const min = !numericType ? undefined : next.min === null ? undefined : next.min ?? own.min;
+    const max = !numericType ? undefined : next.max === null ? undefined : next.max ?? own.max;
+    const ranged = min !== undefined && max !== undefined;
+    // clamp only with both ends, and only when the start is inside them (else the build refuses it, PXSTORY1250).
+    const start = Number(literalValue(nextRaw) ?? nextRaw);
+    const clamp = ranged && (next.clamp ?? own.clamp ?? true) && min <= max && start >= min && start <= max;
+    const catalog = !collection ? undefined : next.catalog === null ? undefined : next.catalog ?? own.catalog;
     // `type=` only where the value alone would read as another type (a decimal written 2, a text that looks like a number).
     const needsType = typeOfDeclaration(nextRaw) !== nextType;
-    const args = [`${next.name ?? name}=${nextRaw}`, ...(needsType ? [`type=${nextType}`] : []), ...((next.scope ?? scope) === "profile" ? ["scope=profile"] : [])];
+    const args = [`${next.name ?? name}=${nextRaw}`, ...(needsType ? [`type=${nextType}`] : []), ...((next.scope ?? scope) === "profile" ? ["scope=profile"] : []),
+      ...(min !== undefined ? [`min=${min}`] : []), ...(max !== undefined ? [`max=${max}`] : []), ...(clamp ? ["clamp"] : []),
+      ...(catalog ? [`catalog=${catalog}`] : [])];
     commitLines(index, [`${indentOf(block)}[var ${args.join(" ")}]`]);
   };
   const changeType = (next: StoryValueType) => {
     const value = next === "list" ? "[]" : next === "table" ? "{}" : next === "boolean" ? "false" : next === "string" ? "\"\"" : next === "number" ? "0.0" : "0";
     write({type: next, raw: value});
-    if (next !== "integer" && next !== "number" && (variableMeta.min !== undefined || variableMeta.max !== undefined)) void saveVariableMeta(name, {notify: variableMeta.notify});
   };
   const numeric = type === "integer" || type === "number";
   const notifyDefault = defaultNotice(name, numeric);
+  const catalogueNames = Object.keys(catalogues);
   return (
     <div data-variable-fields="" className="space-y-2.5 px-3 py-3">
       <Field label={t("declare.name")} hint={problem && typedName?.trim() ? <span className="text-danger">{t(`problem.${problem}` as VariablesKey)}</span> : undefined}>
@@ -238,7 +253,7 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
             setTypedName(null);
             if (!next || next === name || variableNameProblem(next, taken)) return;
             write({name: next});
-            if (meta[name]) void saveVariableMeta(next, meta[name]!, name);
+            if (notify !== undefined) void saveNotice(next, notify, name);
           }} />
       </Field>
       <Field label={t("declare.type")}>
@@ -247,7 +262,16 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
       {type === "list" || type === "table" ? (
         <>
           <CollectionDefault raw={raw} onChange={(next) => write({raw: next})} />
-          {type === "list" && <CatalogueButton />}
+          <Field label={t("declare.catalogue")} hint={t("declare.catalogueHint")}>
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="min-w-0 flex-1">
+                <Picker value={own.catalog} emptyLabel={t("declare.noCatalogue")} placeholder={t("declare.noCatalogue")}
+                  options={[...new Set([...catalogueNames, defaultCatalogue, ...(own.catalog ? [own.catalog] : [])])].map((item) => ({value: item, label: catalogueLabel(t, item)}))}
+                  onCommit={(next) => write({catalog: next || null})} />
+              </span>
+              <CatalogueButton catalogue={own.catalog ?? defaultCatalogue} />
+            </div>
+          </Field>
         </>
       ) : (
         <Field label={t("declare.start")}>
@@ -261,23 +285,33 @@ export function DeclarationFields({block, index}: {block: CommandBlock; index: n
       {numeric && (
         <Field label={t("declare.range")} hint={t("declare.rangeHint")}>
           <div className="grid grid-cols-2 gap-1.5">
-            <NumberInput value={variableMeta.min} placeholder={t("declare.min")} onCommit={(min) => void saveVariableMeta(name, {...variableMeta, min})} />
-            <NumberInput value={variableMeta.max} placeholder={t("declare.max")} onCommit={(max) => void saveVariableMeta(name, {...variableMeta, max})} />
+            <NumberInput value={own.min} placeholder={t("declare.min")} onCommit={(min) => write({min: min ?? null})} />
+            <NumberInput value={own.max} placeholder={t("declare.max")} onCommit={(max) => write({max: max ?? null})} />
           </div>
         </Field>
       )}
-      {type !== "list" && type !== "table" && (
-        <Field label={t("declare.notify")} hint={variableMeta.notify !== undefined ? t("declare.notifyWhere") : undefined}>
-          <SwitchInput value={variableMeta.notify !== undefined} onCommit={(on) => void saveVariableMeta(name, {...variableMeta, notify: on ? notifyDefault : undefined})} />
+      {numeric && own.min !== undefined && own.max !== undefined && (
+        <Field label={t("declare.clamp")} hint={t("declare.clampHint")}>
+          <SwitchInput value={own.clamp === true} onCommit={(on) => write({clamp: on})} />
         </Field>
       )}
-      {variableMeta.notify !== undefined && (
+      {type !== "list" && type !== "table" && (
+        <Field label={t("declare.notify")} hint={notify !== undefined ? t("declare.notifyWhere") : undefined}>
+          <SwitchInput value={notify !== undefined} onCommit={(on) => void saveNotice(name, on ? notifyDefault : undefined)} />
+        </Field>
+      )}
+      {notify !== undefined && (
         <Field label={t("declare.notifyFormat")} hint={t("declare.notifyHint")}>
-          <TextInput value={variableMeta.notify} onCommit={(notify) => void saveVariableMeta(name, {...variableMeta, notify: notify.trim() || notifyDefault})} />
+          <TextInput value={notify} onCommit={(next) => void saveNotice(name, next.trim() || notifyDefault)} />
         </Field>
       )}
     </div>
   );
+}
+
+/** A catalogue's name as the author reads it: the default one in words, any other as named. */
+export function catalogueLabel(t: Translate<VariablesKey>, name: string): string {
+  return name === defaultCatalogue ? t("catalogue.items") : name;
 }
 
 export function typeOfDeclaration(raw: string, declared?: string): StoryValueType {
@@ -310,6 +344,7 @@ export function TypeChooser({value, onChange, allowed}: {value: StoryValueType; 
 /** One clause: variable, comparison in words, value. */
 function ClauseRow({clause, reach, onChange, onRemove}: {clause: Clause; reach: readonly ReachVariable[]; onChange(clause: Clause): void; onRemove(): void}) {
   const t = useT(variables);
+  const {meta} = useStoryData();
   const variable = reach.find((item) => item.name === clause.variable);
   const type: StoryValueType = variable && variable.type !== "unknown" ? variable.type : "integer";
   const comparisons = comparisonsFor(type);
@@ -333,7 +368,7 @@ function ClauseRow({clause, reach, onChange, onRemove}: {clause: Clause; reach: 
           {needsValue && (
             <span className="min-w-0 flex-1">
               {type === "list" || type === "table"
-                ? <ItemPicker value={clause.value || undefined} onPick={(value) => onChange({...clause, value})} />
+                ? <ItemPicker value={clause.value || undefined} catalogue={meta[clause.variable]?.catalog} onPick={(value) => onChange({...clause, value})} />
                 : <ValueInput type={type} value={clause.value} onCommit={(value) => onChange({...clause, value})} />}
             </span>
           )}
@@ -472,10 +507,11 @@ export function changeSummary(t: Translate<VariablesKey>, block: CommandBlock, i
 /** A 設定變數 / list row: 學力 加 1 · 背包 加入 麵包屑 (an item by its catalogue name). A calculation shows as written. */
 export function ChangeSummary({block}: {block: CommandBlock}) {
   const t = useT(variables);
-  const {items} = useStoryData();
+  const {meta, catalogues} = useStoryData();
   const locale = useGameLocale();
   const change = readChange(block);
   if (!change || !change.name) return null;
+  const items = catalogues[meta[change.name]?.catalog ?? ""] ?? [];
   const itemName = (id: string) => pickText(items.find((item) => item.id === id)?.name, locale, id);
   const name = <span className="font-mono text-xs text-cat-system">{change.name}</span>;
   const word = (key: VariablesKey) => <span className="text-sm text-muted-foreground">{t(key)}</span>;
@@ -497,7 +533,7 @@ export function DeclarationSummary({block}: {block: CommandBlock}) {
   const pair = assignment(block);
   if (!pair) return null;
   const type = typeOfDeclaration(pair.value, block.args.find((arg) => arg.name === "type")?.raw);
-  const variableMeta = meta[pair.name] ?? {};
+  const variableMeta = {...declarationMeta(block.args), notify: meta[pair.name]?.notify};
   const shown = type === "boolean" ? t(pair.value === "true" ? "value.true" : "value.false") : literalValue(pair.value) ?? pair.value;
   return (
     <>

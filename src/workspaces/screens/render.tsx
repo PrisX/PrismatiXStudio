@@ -605,10 +605,16 @@ function Content({box, context, state}: {box: Box; context: RenderContext; state
       }
       if (str(props.runtimeType) === "ProgressBar") {
         // A meter (lib/variables): its track in the background colour, the bar in the focus colour, as the Player draws a ProgressBar.
-        const bound = record(props.bind)?.value;
-        const path = typeof bound === "string" ? bound : str(record(bound)?.path);
-        const data = path && context.mock ? lookup(context.mock, path, box.item) : undefined;
-        const fraction = Math.min(1, Math.max(0, (typeof data === "number" ? data : num(runtime?.value, num(props.value, 50))) / 100));
+        // Its value, and its ends (bound to a variable's range, vars.<name>.minimum / .maximum, or as set; 0 to 100 by default).
+        const read = (key: string, fallback: number) => {
+          const bound = record(props.bind)?.[key];
+          const path = typeof bound === "string" ? bound : str(record(bound)?.path);
+          const data = path && context.mock ? lookup(context.mock, path, box.item) : undefined;
+          return typeof data === "number" ? data : num(runtime?.[key], num(props[key], fallback));
+        };
+        const low = read("minimum", 0);
+        const high = read("maximum", 100);
+        const fraction = high > low ? Math.min(1, Math.max(0, (read("value", (low + high) / 2) - low) / (high - low))) : 0;
         const look = record(props.style);
         return (
           <div className="absolute inset-0 overflow-hidden" style={{background: cssColor(look?.backgroundColor) ?? "#00000080", borderRadius: "inherit"}}>

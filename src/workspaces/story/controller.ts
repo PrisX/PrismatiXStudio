@@ -1,8 +1,6 @@
 import {bareTrigger, speakerQuery} from "@/lib/story/line-triggers";
 import {expressionChangeStops} from "@/lib/story/expression-change";
 import {newLabelUnavailable, planNewLabel} from "@/lib/story/new-label";
-import {noticeCommand} from "@/lib/variables/runtime";
-import {syncStoryData} from "@/lib/variables/store";
 import {planSubroutine, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
 import {bodyRange, choiceRange, choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
 import {
@@ -1449,7 +1447,7 @@ export type InsertEntry =
   | {type: "expression"}
   /** A new list or table variable (`[var 名稱=[]]`), named by the author next. */
   | {type: "collection"; kind: "list" | "table"; name: string}
-  /** 顯示提示: a notice in the HUD (the story-data runtime's command, lib/variables/runtime.ts). */
+  /** 顯示提示: a notice in the HUD, the engine's [notice] (its words are the rest of the line). */
   | {type: "notice"};
 
 /** Commands whose line is written from the Inspector's pickers, not typed in the row. */
@@ -1527,9 +1525,8 @@ export function insertEntry(entry: InsertEntry) {
       only = expressionChangeStops;
       break;
     case "notice":
-      // The runtime that shows it is written into the project now, so the command is known by the time the text is typed.
-      syncStoryData(true);
-      lines = [`[${noticeCommand} text=""]`];
+      lines = ["[notice]"];
+      edit = {kind: "param", param: "text"};
       break;
     case "collection":
       lines = [`[var ${entry.name}=${entry.kind === "list" ? "[]" : "{}"}]`];
@@ -1761,7 +1758,7 @@ function insertRows(at: number, lines: readonly string[]): boolean {
  * with the scene's other declarations (lib/story/create-in-picker.ts).
  * Call it inside asOneStep, after the action that uses the name.
  */
-export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean}): boolean {
+export function createVariable(row: number, variable: {name: string; type: NewVariableType; value?: string; local?: boolean; profile?: boolean; min?: number; max?: number; catalog?: string}): boolean {
   const plan = planVariable(blocks(), row, variable);
   return insertRows(plan.at, [plan.line]);
 }

@@ -12,7 +12,6 @@ import {bareTrigger} from "@/lib/story/line-triggers";
 import {tutorialEvent} from "@/lib/story/tutorial/events";
 import {FloatingPanel} from "./floating";
 import {variables} from "@/lib/i18n/messages/variables";
-import {noticeCommand} from "@/lib/variables/runtime";
 
 // The "/" menu: every command and block grouped by family, filtered by what is
 // typed after the slash. Arrow keys move, Enter inserts.
@@ -64,7 +63,7 @@ export function menuItems(t: Translate<StoryKey>, locale: Locale = useLocale.get
   }
   for (const category of categoryOrder) {
     for (const spec of allCommandSpecs()) {
-      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro || directionCommands.includes(spec.name) || spec.name === noticeCommand) continue;
+      if (spec.category !== category || spec.hidden || spec.block || spec.name === "if" || spec.macro || directionCommands.includes(spec.name) || spec.name === "notice") continue;
       items.push({
         id: `cmd:${spec.name}`, entry: {type: "command", name: spec.name}, label: commandLabel(t, spec.name),
         hint: commandHint(t, spec.name), icon: spec.icon, group: category, name: spec.name, keywords: `${spec.name} ${spec.label ?? ""}`,

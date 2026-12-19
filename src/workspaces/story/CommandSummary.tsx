@@ -449,6 +449,17 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
       );
       break;
     }
+    case "notice": {
+      // 顯示提示: its words, and how long it stays when not the usual 2.5 seconds.
+      const text = read("text");
+      body = (
+        <>
+          <span className="min-w-0 truncate text-sm text-foreground/90">「{text ?? "—"}」</span>
+          {read("duration") && <TimingBar value={read("duration")} tone="bg-cat-system" />}
+        </>
+      );
+      break;
+    }
     case "direction": {
       const mode = read("mode");
       const parts = (["focus", "camera", "motion"] as const).filter((part) => read(part) !== undefined);

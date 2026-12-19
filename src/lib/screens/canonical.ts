@@ -38,6 +38,10 @@ export interface UiAppearance {
 export interface UiBinding {
   path: string;
   formatter?: string;
+  /** A label's words with values in them (TSX `template`, engine e682a3a6); `path` holds its translations. */
+  template?: string;
+  /** How a number shows: decimals, grouping, scale, prefix, suffix. */
+  format?: Record<string, JsonValue>;
 }
 
 export interface CanonicalNode {

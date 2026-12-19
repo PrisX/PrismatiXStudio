@@ -1,14 +1,15 @@
 // Ready-made pieces that show Story variables (lib/variables): a meter, a
 // text with variables in it, an inventory list and a status page. Each comes
 // wired to a variable of the right type (the first the project has; the
-// Inspector's 變數 section changes it) and keeps what it shows in its editor
-// flags, so the Studio always shows the author's names (model.ts EditorFlags).
+// Inspector's 變數 section changes it) through the engine's own data
+// (vars.<name>…, a label's `template`), and a meter or list keeps the
+// variable it shows in its editor flags (model.ts EditorFlags).
 //
 // No React or app imports: node tests run it.
 
 import type {Locale} from "../i18n/locale.ts";
 import {newId, type JsonValue, type Props, type StudioNode} from "./model.ts";
-import {templatePath, variablePath} from "../variables/paths.ts";
+import {variablePath} from "../variables/paths.ts";
 
 export type VariablePieceId = "meter" | "varText" | "inventory" | "statusPanel";
 export const variablePieceIds: VariablePieceId[] = ["meter", "varText", "inventory", "statusPanel"];
@@ -18,6 +19,8 @@ export interface PieceVariables {
   numbers: string[];
   texts: string[];
   lists: string[];
+  /** Numbers declared with a range (a meter shows where they sit in it). */
+  ranged?: string[];
   /** A picture for the status page's portrait (a character's sprite). */
   portrait?: string;
 }
@@ -33,28 +36,35 @@ const node = (type: StudioNode["type"], props: Props, children: StudioNode[] = [
   ({id: newId(), type, props, children, ...(editor ? {editor} : {})});
 const glass = {backgroundColor: "#0B0D14B3", cornerRadius: 16, borderWidth: 1, borderColor: "#FFFFFF1F"};
 
-/** A text's binding for its words with variables in them. */
-export function templateBinding(template: string): Props {
-  return {bind: {text: templatePath(template)}};
+/**
+ * What a meter shows: where the variable sits in its range (the engine's
+ * vars.<name>.percent, 0 at the minimum and 1 at the maximum) on a bar that
+ * spans 0 to 1. A meter needs its variable to have a range; the Studio gives
+ * one (0 to 100) to a number that has none when a meter starts showing it.
+ * (Not vars.<name> across .minimum and .maximum: the engine at acaab5c8 does
+ * not update vars.<name> itself once the Story changes it.)
+ */
+export function meterProps(variable: string): Props {
+  return {bind: {value: variablePath(variable, "percent")}, runtimeProperties: {minimum: 0, maximum: 1}};
 }
 
-/** A meter showing a number variable (a ProgressBar bound to its place in its range). */
+/** A meter showing a number variable (a ProgressBar across its range). */
 export function meterNode(variable: string | undefined, scale = 1, at: [number, number] = [48, 40]): StudioNode {
   const s = (value: number) => Math.round(value * scale);
   return node("Control", {
     name: "Meter", runtimeType: "ProgressBar", position: [s(at[0]), s(at[1])], size: [s(360), s(18)], mouseFilter: "Ignore",
     style: {backgroundColor: "#00000080", focusColor: "#F5C24BFF", cornerRadius: s(9)},
-    ...(variable ? {bind: {value: variablePath(variable, "percent")}} : {}),
+    ...(variable ? meterProps(variable) : {}),
   }, [], variable ? {meter: variable} : undefined);
 }
 
-/** A text with variables in it: "日期：{日期}". */
+/** A text with variables in it: "日期：{日期}", the label's own template (the engine fills it in). */
 export function variableTextNode(template: string, scale = 1, at: [number, number] = [48, 40], width = 520): StudioNode {
   const s = (value: number) => Math.round(value * scale);
   return node("Text", {
     name: "VariableText", position: [s(at[0]), s(at[1])], size: [s(width), s(44)], fontSize: s(28), mouseFilter: "Ignore",
-    textShadow: {color: "#000000A6", x: 0, y: 1, blur: 2}, style: {textColor: "#FFFFFFF2"}, ...templateBinding(template),
-  }, [], {template});
+    textShadow: {color: "#000000A6", x: 0, y: 1, blur: 2}, style: {textColor: "#FFFFFFF2"}, template,
+  });
 }
 
 /** A labelled meter: the variable's name, its value and the bar under them. */

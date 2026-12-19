@@ -383,6 +383,9 @@ export const useProject = create<ProjectState>((set, get) => ({
     };
     void rememberRecent(detected.root, get().manifest?.name ?? basename(detected.root));
     void setPref("lastProject", detected.root);
+    // A project made with the Studio's story-data extension moves onto the engine's own variable features (one undo step).
+    await import("@/lib/variables/migrate-open").then(({migrateOnOpen}) => migrateOnOpen(detected.root)).catch(() => false);
+    if (session !== mine) return;
     // A project is checked once the author trusted it (TrustPrompt), and its launcher file and engine references kept in order (upkeep.ts).
     if (codeTrust === "trusted") {
       void get().validate();

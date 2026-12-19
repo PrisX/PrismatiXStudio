@@ -10,20 +10,24 @@ import {createVariablePiece, freeSpot, inventoryNode, statusPanelNode} from "../
 import {bindingChecks} from "../../src/lib/screens/binding-checks.ts";
 import {addRowButton, findMenuRow, layoutRow, menuRowOf, moveRowButton, removeRowButton} from "../../src/lib/screens/menu-row.ts";
 import {walk, type StudioDocument, type StudioNode} from "../../src/lib/screens/model.ts";
-import {templatePath, variablePath} from "../../src/lib/variables/paths.ts";
+import {variablePath} from "../../src/lib/variables/paths.ts";
 
 const doc = (nodes: StudioNode[]): StudioDocument => ({format: "PrismatiXStudioLayout", schemaRevision: 1, scene: {kind: "scene", name: "HUD", width: 1920, height: 1080}, nodes});
 const button = (name: string, x: number, y: number, action: string, w = 100): StudioNode => ({id: name, type: "Button", props: {name, position: [x, y], size: [w, 40], text: name, action: {id: action, arguments: {}}}, children: []});
 
 test("pieces come wired to the first variable of their kind, keeping the author's names", () => {
-  const vars = {numbers: ["學力", "體力"], texts: ["日期"], lists: ["背包"], portrait: "Assets/Characters/shirone/normal.png"};
+  const vars = {numbers: ["學力", "體力"], texts: ["日期"], lists: ["背包"], ranged: ["學力"], portrait: "Assets/Characters/shirone/normal.png"};
   const meter = createVariablePiece("meter", vars, "zh-TW");
   assert.equal(meter.props.runtimeType, "ProgressBar");
-  assert.deepEqual(meter.props.bind, {value: variablePath("學力", "percent")});
+  // The engine's own data: where the variable sits in its range, on a bar spanning 0 to 1.
+  assert.deepEqual(meter.props.bind, {value: "vars.學力.percent"});
+  assert.deepEqual(meter.props.runtimeProperties, {minimum: 0, maximum: 1});
   assert.equal(meter.editor?.meter, "學力");
+  // A text with variables is the label's own template, filled in by the engine.
   const text = createVariablePiece("varText", vars, "zh-TW");
-  assert.equal(text.editor?.template, "日期：{日期}");
-  assert.deepEqual(text.props.bind, {text: templatePath("日期：{日期}")});
+  assert.equal(text.props.template, "日期：{日期}");
+  assert.equal(text.props.bind, undefined);
+  assert.equal(text.editor, undefined);
   const inventory = inventoryNode("背包", "zh-TW");
   const paths: string[] = [];
   walk([inventory], (node) => {
@@ -49,7 +53,17 @@ test("a binding the game would not find is reported with the control's name, a b
   ]}]);
   const issues = bindingChecks(screen, new Map([["stamina", "integer"], ["日期", "string"]]));
   assert.deepEqual(issues.map((issue) => [issue.name, issue.kind]), [["體力條", "missingPath"], ["Gone", "missingVariable"], ["Wrong", "missingVariable"]]);
-  assert.deepEqual(issues[0]!.fix, {key: "value", path: variablePath("stamina", "percent")});
+  assert.deepEqual(issues[0]!.fix, {key: "value", path: "vars.stamina"});
+});
+
+test("a template naming a variable the Story lacks, and a path of the old helper extension, are reported", () => {
+  const screen = doc([{id: "root", type: "Group", props: {name: "Root"}, children: [
+    {id: "a", type: "Text", props: {name: "Date", template: "{日期} · {天氣} · {學力:,}"}, children: []},
+    {id: "b", type: "Control", props: {name: "Bar", runtimeType: "ProgressBar", bind: {value: "ext.vars.v0.percent"}}, children: []},
+  ]}]);
+  const issues = bindingChecks(screen, new Map([["日期", "string"], ["學力", "integer"]]));
+  assert.deepEqual(issues.map((issue) => [issue.name, issue.kind, issue.key]), [["Date", "missingVariable", "template"], ["Bar", "missingPath", "value"]]);
+  assert.equal(issues[0]!.variable, "天氣");
 });
 
 test("a new piece goes where nothing is, never over a control", () => {

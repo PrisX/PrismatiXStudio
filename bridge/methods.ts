@@ -21,7 +21,6 @@ import {engineIdentity} from "./engine-identity.ts";
 import {listDirectory} from "./list.ts";
 import {readText} from "./text-stream.ts";
 import {moveToTrash} from "./trash.ts";
-import {syncBeforeCommand, syncStoryData} from "./story-data.ts";
 import {feedChange, feedWatching, isIgnoredWatchPath} from "./watch-feed.ts";
 import {applicationInvocation, launchesCode, openInvocation, pickWindowsExecutable, programInvocation, safeBrowserUrl, type Invocation} from "./shell-safety.ts";
 
@@ -1029,8 +1028,6 @@ export const methods: Record<string, Handler> = {
     // A game build of this project still running (or ending after a stop) finishes first:
     // two runs would race for the same output and the second would find it locked.
     if (projectRoot && gatedCommand(params.args)) await waitForProject(projectRoot);
-    // The Story's variables on screens and its notices: the runtime the Studio writes, up to date first.
-    await syncBeforeCommand(projectRoot, params.args);
     const id = startCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, cwd, context, params.label, projectRoot);
     return {id, source: located.source};
   },
@@ -1039,15 +1036,8 @@ export const methods: Record<string, Handler> = {
     await assertCommandAllowed(params);
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
-    await syncBeforeCommand(params.projectRoot ? requireAbsolute(params.projectRoot, "projectRoot") : undefined, params.args);
     const result = await execCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
     return {...result, records: cliRecords(result.stdout, result.stderr)};
-  },
-  // Writes the story-data runtime now (a notice or a variable on a screen was just added); `force`: even if nothing uses it yet.
-  "storyData.sync": async (params: {projectRoot: string; force?: boolean}) => {
-    const root = requireAbsolute(params.projectRoot, "projectRoot");
-    // The Studio adds the extension to prismatix.json itself (it may have edits of its own to that file under way).
-    return syncStoryData(root, {force: params.force === true, list: false});
   },
   "proc.kill": async (params: {id: string}) => {
     const running = processes.get(params.id);

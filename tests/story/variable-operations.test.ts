@@ -9,21 +9,20 @@ import {readCondition, writeCondition, type BuiltCondition} from "../../src/lib/
 import type {StoryValueType} from "../../src/lib/variables/meta.ts";
 
 test("each operation writes a calculation without spaces and reads back to itself", () => {
-  const cases: [StoryValueType, SetOperation, string, {min?: number; max?: number}?][] = [
+  const cases: [StoryValueType, SetOperation, string][] = [
     ["integer", {kind: "set", value: "5"}, "5"],
     ["integer", {kind: "add", amount: 1}, "學力+1"],
-    ["integer", {kind: "add", amount: 2}, "min(學力+2,100)", {max: 100}],
-    ["integer", {kind: "subtract", amount: 1}, "max(學力-1,0)", {min: 0, max: 100}],
+    ["integer", {kind: "subtract", amount: 1}, "學力-1"],
     ["integer", {kind: "multiply", amount: 1.5}, "round(學力*1.5)"],
-    ["integer", {kind: "multiply", amount: 2}, "min(max(學力*2,0),100)", {min: 0, max: 100}],
+    ["integer", {kind: "multiply", amount: 2}, "學力*2"],
     ["boolean", {kind: "toggle"}, "!學力"],
     ["boolean", {kind: "set", value: "true"}, "true"],
     ["string", {kind: "set", value: "4月12日 傍晚"}, "\"4月12日 傍晚\""],
     ["string", {kind: "set", value: "true"}, "\"true\""],
     ["number", {kind: "set", value: "2"}, "2.0"],
   ];
-  for (const [type, operation, written, meta] of cases) {
-    const raw = writeSetOperation("學力", type, operation, meta);
+  for (const [type, operation, written] of cases) {
+    const raw = writeSetOperation("學力", type, operation);
     assert.equal(raw, written, JSON.stringify(operation));
     assert.ok(!/\s/u.test(raw) || operation.kind === "set", "one argument");
     const back = readSetOperation("學力", raw);
@@ -31,6 +30,10 @@ test("each operation writes a calculation without spaces and reads back to itsel
     else assert.deepEqual(back, operation, raw);
   }
   assert.deepEqual(readSetOperation("wit", "wit + 1"), {kind: "add", amount: 1}, "spaces as hand-written");
+  // Lines Studios wrote before [var] had clamp still read in words.
+  assert.deepEqual(readSetOperation("學力", "min(學力+2,100)"), {kind: "add", amount: 2});
+  assert.deepEqual(readSetOperation("學力", "max(學力-1,0)"), {kind: "subtract", amount: 1});
+  assert.deepEqual(readSetOperation("學力", "min(max(學力*2,0),100)"), {kind: "multiply", amount: 2});
   assert.deepEqual(readSetOperation("wit", "wit * 2 + 1"), {kind: "expression", expression: "wit * 2 + 1"});
   assert.deepEqual(readSetOperation("a", "b+1"), {kind: "expression", expression: "b+1"}, "another variable is a calculation");
   assert.equal(writeValue("integer", "3.6"), "4");

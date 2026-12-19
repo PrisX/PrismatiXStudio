@@ -6,12 +6,14 @@
 // only open with an item, and a status page; the inventory and the status
 // page open from the quick menu.
 //
-// It is written after the starter content like the other templates: the
-// Story in the game's language, the variables' ranges, notices and item
-// catalogue in prismatix.json, the inventory and status screens as Studio
-// layouts with their generated TSX, and, when the project's HUD is a Studio
-// layout (a library look), the date, the meters and the notice on the HUD and
-// two buttons in its quick menu. The pictures are the starter's CC0 art.
+// It is written after the starter content like the other templates, all of
+// it the plain engine's (no extension): the Story in the game's language with
+// the stats' ranges and the bag's catalogue on their [var] lines, the notices
+// in prismatix.json (player.variableNotices), the items in the game catalog
+// (Content/game.pxgame `catalogs.items`), the inventory and status screens as
+// Studio layouts with their generated TSX, and, when the project's HUD is a
+// Studio layout (a library look), the date, the meters and the notice on the
+// HUD and two buttons in its quick menu. The pictures are the starter's CC0 art.
 //
 // No React or app imports: node tests run it.
 
@@ -22,8 +24,7 @@ import {noticePanel} from "../screens/library.ts";
 import {addRowButton, findMenuRow, layoutRow, removeRowButton, rowButton} from "../screens/menu-row.ts";
 import {emptyDocument, newId, walk, type StudioDocument, type StudioNode} from "../screens/model.ts";
 import {backButton, inventoryNode, meterNode, statusPanelNode, variableTextNode} from "../screens/variable-pieces.ts";
-import {defaultNotice, readCatalogue, readVariableMeta, type CatalogueItem} from "../variables/meta.ts";
-import {declaredVariables, storyDataManifest, storyDataManifestText, storyDataScript, storyDataScriptPath} from "../variables/runtime.ts";
+import {defaultCatalogue, defaultNotice, withCatalogueIn, type CatalogueItem} from "../variables/meta.ts";
 
 type Column = "zh" | "zhCN" | "ja" | "en";
 
@@ -49,12 +50,12 @@ const words: Record<Column, Words> = {
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 期中考只剩三天了。今天放學要做什麼？",
-      "[choice]", "- 去圖書館讀書", "  [set 學力=min(學力+2,10)]", "  [set 體力=max(體力-1,0)]", "  [list.add 背包 \"筆記本\"]",
-      "- 去商店街逛逛", "  [set 體力=min(體力+2,10)]", "  [list.add 背包 \"可樂餅\"]", "[endchoice]",
+      "[choice]", "- 去圖書館讀書", "  [set 學力=學力+2]", "  [set 體力=體力-1]", "  [list.add 背包 \"筆記本\"]",
+      "- 去商店街逛逛", "  [set 體力=體力+2]", "  [list.add 背包 \"可樂餅\"]", "[endchoice]",
       "[set 日期=\"4月8日（二）\"]", "[show koharu normal right]", "@koharu 白音同學！這個幸運符送你。",
-      "[list.add 背包 \"幸運符\"]", "[notice.show text=\"得到了幸運符\"]", "@koharu 明天就考試了，要一起複習嗎？",
+      "[list.add 背包 \"幸運符\"]", "[notice 得到了幸運符]", "@koharu 明天就考試了，要一起複習嗎？",
       "[choice]", "- 拿出筆記本一起複習 -> review if has(背包, \"筆記本\") else disabled \"需要筆記本\"", "- 先休息一下 -> rest", "[endchoice]",
-      "*review", "[set 學力=min(學力+3,10)]", "[jump exam]", "*rest", "[set 體力=min(體力+1,10)]", "*exam",
+      "*review", "[set 學力=學力+3]", "[jump exam]", "*rest", "[set 體力=體力+1]", "*exam",
       "[set 日期=\"4月9日（三）\"]", "[if 學力 >= 6]", "考試成績出來了，白音拿到了很棒的分數。", "[else]", "成績有點不理想，白音決定繼續加油。", "[endif]", "[end]",
     ],
   },
@@ -66,12 +67,12 @@ const words: Record<Column, Words> = {
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 期中考只剩三天了。今天放学要做什么？",
-      "[choice]", "- 去图书馆读书", "  [set 学力=min(学力+2,10)]", "  [set 体力=max(体力-1,0)]", "  [list.add 背包 \"笔记本\"]",
-      "- 去商店街逛逛", "  [set 体力=min(体力+2,10)]", "  [list.add 背包 \"可乐饼\"]", "[endchoice]",
+      "[choice]", "- 去图书馆读书", "  [set 学力=学力+2]", "  [set 体力=体力-1]", "  [list.add 背包 \"笔记本\"]",
+      "- 去商店街逛逛", "  [set 体力=体力+2]", "  [list.add 背包 \"可乐饼\"]", "[endchoice]",
       "[set 日期=\"4月8日（二）\"]", "[show koharu normal right]", "@koharu 白音同学！这个幸运符送你。",
-      "[list.add 背包 \"幸运符\"]", "[notice.show text=\"得到了幸运符\"]", "@koharu 明天就考试了，要一起复习吗？",
+      "[list.add 背包 \"幸运符\"]", "[notice 得到了幸运符]", "@koharu 明天就考试了，要一起复习吗？",
       "[choice]", "- 拿出笔记本一起复习 -> review if has(背包, \"笔记本\") else disabled \"需要笔记本\"", "- 先休息一下 -> rest", "[endchoice]",
-      "*review", "[set 学力=min(学力+3,10)]", "[jump exam]", "*rest", "[set 体力=min(体力+1,10)]", "*exam",
+      "*review", "[set 学力=学力+3]", "[jump exam]", "*rest", "[set 体力=体力+1]", "*exam",
       "[set 日期=\"4月9日（三）\"]", "[if 学力 >= 6]", "考试成绩出来了，白音拿到了很棒的分数。", "[else]", "成绩有点不理想，白音决定继续加油。", "[endif]", "[end]",
     ],
   },
@@ -83,12 +84,12 @@ const words: Record<Column, Words> = {
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone 中間試験まであと三日。今日の放課後はどうしよう？",
-      "[choice]", "- 図書館で勉強する", "  [set 学力=min(学力+2,10)]", "  [set 体力=max(体力-1,0)]", "  [list.add 持ち物 \"ノート\"]",
-      "- 商店街をぶらつく", "  [set 体力=min(体力+2,10)]", "  [list.add 持ち物 \"コロッケ\"]", "[endchoice]",
+      "[choice]", "- 図書館で勉強する", "  [set 学力=学力+2]", "  [set 体力=体力-1]", "  [list.add 持ち物 \"ノート\"]",
+      "- 商店街をぶらつく", "  [set 体力=体力+2]", "  [list.add 持ち物 \"コロッケ\"]", "[endchoice]",
       "[set 日付=\"4月8日（火）\"]", "[show koharu normal right]", "@koharu 白音さん！このお守り、あげます。",
-      "[list.add 持ち物 \"お守り\"]", "[notice.show text=\"お守りをもらった\"]", "@koharu 明日は試験ですね。一緒に復習しませんか？",
+      "[list.add 持ち物 \"お守り\"]", "[notice お守りをもらった]", "@koharu 明日は試験ですね。一緒に復習しませんか？",
       "[choice]", "- ノートを出して一緒に復習する -> review if has(持ち物, \"ノート\") else disabled \"ノートが必要\"", "- 少し休む -> rest", "[endchoice]",
-      "*review", "[set 学力=min(学力+3,10)]", "[jump exam]", "*rest", "[set 体力=min(体力+1,10)]", "*exam",
+      "*review", "[set 学力=学力+3]", "[jump exam]", "*rest", "[set 体力=体力+1]", "*exam",
       "[set 日付=\"4月9日（水）\"]", "[if 学力 >= 6]", "試験の結果が出た。白音はとてもいい点を取った。", "[else]", "結果はいまひとつ。白音はもっと頑張ることにした。", "[endif]", "[end]",
     ],
   },
@@ -100,12 +101,12 @@ const words: Record<Column, Words> = {
     story: [
       "*start", "[bg street duration=1s]", "[show shirone normal left]",
       "@shirone Three days until the midterms. What should we do after school?",
-      "[choice]", "- Study at the library", "  [set study=min(study+2,10)]", "  [set stamina=max(stamina-1,0)]", "  [list.add bag \"Notebook\"]",
-      "- Walk the shopping street", "  [set stamina=min(stamina+2,10)]", "  [list.add bag \"Croquette\"]", "[endchoice]",
+      "[choice]", "- Study at the library", "  [set study=study+2]", "  [set stamina=stamina-1]", "  [list.add bag \"Notebook\"]",
+      "- Walk the shopping street", "  [set stamina=stamina+2]", "  [list.add bag \"Croquette\"]", "[endchoice]",
       "[set date=\"Tue, April 8\"]", "[show koharu normal right]", "@koharu Shirone! This charm is for you.",
-      "[list.add bag \"Charm\"]", "[notice.show text=\"You got a charm\"]", "@koharu The exam is tomorrow. Shall we review together?",
+      "[list.add bag \"Charm\"]", "[notice You got a charm]", "@koharu The exam is tomorrow. Shall we review together?",
       "[choice]", "- Review with your notebook -> review if has(bag, \"Notebook\") else disabled \"Needs the notebook\"", "- Take a break -> rest", "[endchoice]",
-      "*review", "[set study=min(study+3,10)]", "[jump exam]", "*rest", "[set stamina=min(stamina+1,10)]", "*exam",
+      "*review", "[set study=study+3]", "[jump exam]", "*rest", "[set stamina=stamina+1]", "*exam",
       "[set date=\"Wed, April 9\"]", "[if study >= 6]", "The results are in: Shirone did very well.", "[else]", "Not her best. Shirone decides to keep at it.", "[endif]", "[end]",
     ],
   },
@@ -126,23 +127,26 @@ export function statsStory(column: Column): string {
   const w = words[column];
   return [
     `; ${statsAbout[column]}`,
-    `[var ${w.study}=3]`, `[var ${w.stamina}=5]`, `[var ${w.date}="${firstDate[column]}"]`, `[var ${w.bag}=[]]`,
+    `[var ${w.study}=3 min=0 max=10 clamp]`, `[var ${w.stamina}=5 min=0 max=10 clamp]`, `[var ${w.date}="${firstDate[column]}"]`, `[var ${w.bag}=[] catalog=${defaultCatalogue}]`,
     ...w.story,
   ].join("\n") + "\n";
 }
 
 const pictures = ["Assets/Characters/shirone/normal.png", "Assets/Backgrounds/street.jpg", "Assets/Characters/koharu/normal.png"];
 
-/** The settings the template adds: ranges, notices and the item catalogue. */
-export function statsSettings(column: Column, gameLocale: string): Record<string, unknown> {
+/** The settings the template adds: the stats' notices and the screens' names. */
+export function statsSettings(column: Column): Record<string, unknown> {
   const w = words[column];
-  const items: CatalogueItem[] = w.items.map((id, index) => ({id, name: {[gameLocale]: id}, picture: pictures[index], description: {[gameLocale]: w.descriptions[index]!}}));
   return {
-    "studio.variables": {[w.study]: {min: 0, max: 10}, [w.stamina]: {min: 0, max: 10}},
     "player.variableNotices": {[w.study]: defaultNotice(w.study, true), [w.stamina]: defaultNotice(w.stamina, true)},
-    "studio.items": items,
     "studio.screenNames": {items: w.inventory, status: w.status},
   };
+}
+
+/** The bag's items, for the game catalog's `items` catalogue. */
+export function statsItems(column: Column, gameLocale: string): CatalogueItem[] {
+  const w = words[column];
+  return w.items.map((id, index) => ({id, name: {[gameLocale]: id}, picture: pictures[index], description: {[gameLocale]: w.descriptions[index]!}}));
 }
 
 /** The inventory and the status page as Studio layouts. */
@@ -226,28 +230,27 @@ export async function applyStatsHud(root: string, column: Column, io: Pick<Start
 export async function applyStatsTemplate(root: string, column: Column, io: Pick<StarterIo, "read" | "write">): Promise<void> {
   const manifestText = await io.read(`${root}/prismatix.json`);
   if (!manifestText) return;
-  const manifest = JSON.parse(manifestText) as {defaultLocale?: string; resolution?: {width?: number; height?: number}; uiEntryPoints?: Record<string, string>; settings?: Record<string, unknown>};
+  const manifest = JSON.parse(manifestText) as {defaultLocale?: string; gameCatalog?: string; resolution?: {width?: number; height?: number}; uiEntryPoints?: Record<string, string>; settings?: Record<string, unknown>};
   const width = manifest.resolution?.width ?? 1920;
   const height = manifest.resolution?.height ?? 1080;
   const entries = {...(manifest.uiEntryPoints ?? {})};
-  const templates: string[] = [];
-  const collect = (doc: StudioDocument) => walk(doc.nodes, (node) => void (node.editor?.template && templates.push(node.editor.template)));
   for (const screen of statsScreens(column, width, height)) {
-    collect(screen.doc);
     await io.write(`${root}/Content/UI/${screen.file}.studio.json`, `${JSON.stringify(screen.doc, null, 2)}\n`);
     await io.write(`${root}/Content/UI/${screen.file}.tsx`, generateTsx(screen.doc, `${screen.file}.studio.json`).text);
     entries[screen.route] = `Content/UI/${screen.file}.tsx`;
   }
-  const hud = await applyStatsHud(root, column, io, entries.hud);
-  if (hud) collect(hud);
-  const settings = statsSettings(column, manifest.defaultLocale ?? words[column].locale);
-  // The story-data runtime the Studio would write before the first check (bridge/story-data.ts): the meters, the
-  // inventory's catalogue items, the texts with variables, and 顯示提示.
-  await io.write(`${root}/${storyDataManifest}`, storyDataManifestText());
-  await io.write(`${root}/${storyDataScriptPath}`, storyDataScript({
-    variables: declaredVariables([statsStory(column)]), meta: readVariableMeta(settings), items: readCatalogue(settings), templates,
-  }));
-  const extensions = [...new Set([...((manifest as {extensions?: string[]}).extensions ?? []), storyDataManifest])];
-  const next = {...manifest, extensions, uiEntryPoints: entries, settings: {...(manifest.settings ?? {}), ...settings}};
+  await applyStatsHud(root, column, io, entries.hud);
+  // The items in the game catalog, next to what it holds already.
+  const gameCatalog = (manifest.gameCatalog ?? "Content/game.pxgame").replace(/^\.?\/+/u, "");
+  const gameText = await io.read(`${root}/${gameCatalog}`);
+  let game: unknown = null;
+  try {
+    game = gameText ? JSON.parse(gameText) as unknown : null;
+  } catch {
+    game = null;
+  }
+  const items = statsItems(column, manifest.defaultLocale ?? words[column].locale);
+  await io.write(`${root}/${gameCatalog}`, `${JSON.stringify(withCatalogueIn(game, defaultCatalogue, items), null, 2)}\n`);
+  const next = {...manifest, gameCatalog, uiEntryPoints: entries, settings: {...(manifest.settings ?? {}), ...statsSettings(column)}};
   await io.write(`${root}/prismatix.json`, `${JSON.stringify(next, null, 2)}\n`);
 }
