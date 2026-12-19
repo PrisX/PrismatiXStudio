@@ -22,6 +22,10 @@ import {setDefault} from "@/lib/cast/character";
 import {loadInstalled, packages} from "@/lib/extensions/packages";
 import {readPhone, phoneFile} from "@/lib/packs/phone";
 import {readTips, tipsFile} from "@/lib/packs/tips";
+import {schemaProblems} from "@/lib/packs/schema-form";
+import type {ExtensionData, ExtensionManifest} from "@/lib/extensions/manifest";
+import {useScreenContract} from "@/lib/screens/client";
+import {fieldsFor, variablePath} from "@/lib/variables/paths";
 import {setIn} from "@/lib/project-settings/manifest";
 import {listScreens} from "@/lib/screens/files";
 import {isStudioDocument, nodeName, nodeTypes, type StudioDocument, type StudioNode} from "@/lib/screens/model";
@@ -204,6 +208,7 @@ function kindOut(param: ParamSpec): Record<string, unknown> {
     case "resource": return {kind: "file", extensions: kind.extensions};
     case "variable": return {kind: "variable", ...(kind.varType ? {type: kind.varType} : {})};
     case "options": return {kind: "options"};
+    case "label": return {kind: "label", format: "a label of this scene, or \"scene:label\""};
     default: return {kind: kind.type};
   }
 }
@@ -239,6 +244,8 @@ async function listCommands(args: {command?: unknown; language?: unknown}): Prom
         ...(param.advanced ? {advanced: true} : {}),
         ...(param.description ? {description: param.description} : {}),
       })),
+      ...(spec!.result ? {result: {type: spec!.result, how: "give `result`: the name of a Story variable of that type, to keep what the command gives"}} : {}),
+      ...(spec!.previewSkipped ? {skippedInPreview: spec!.previewSkipped.effect ?? true} : {}),
     }};
   }
   return {structured: {commands: allCommandSpecs().filter((spec) => !spec.hidden).map((spec) => ({
@@ -377,7 +384,31 @@ async function readScreen(args: Args): Promise<ToolResult> {
   }
   const entry = screenEntry(args.screen);
   const {doc, text} = await layoutOf(entry.studioPath);
-  return {structured: {screen: entry.key, file: state.rel(entry.studioPath), revision: revisionOf(text), size: {width: doc.scene.width, height: doc.scene.height}, nodeTypes, nodes: doc.nodes.map(nodeOut)}};
+  return {structured: {screen: entry.key, file: state.rel(entry.studioPath), revision: revisionOf(text), size: {width: doc.scene.width, height: doc.scene.height}, nodeTypes, nodes: doc.nodes.map(nodeOut), data: await screenData()}};
+}
+
+/**
+ * What a screen can show and test (a node's `bind`, `visibleWhen`,
+ * `enabledWhen`, a list's `items.path`, a label's `template` "{name}"): the
+ * Story variables by name with each field the engine publishes for them,
+ * what the project's extensions publish (manifest uiData) with their words,
+ * and the Player's own data.
+ */
+async function screenData(): Promise<Record<string, unknown>> {
+  const state = project();
+  const scan = await import("@/workspaces/story/scan").then((module) => module.scanProject()).catch(() => null);
+  await useScreenContract.getState().load(state.root!).catch(() => undefined);
+  const contract = useScreenContract.getState().contract;
+  const extension = contract.extensionData ?? {};
+  return {
+    variables: (scan?.variables ?? []).map((variable) => {
+      const ranged = variable.meta?.min !== undefined && variable.meta?.max !== undefined;
+      return {name: variable.name, type: variable.type, paths: Object.fromEntries(fieldsFor(variable.type, ranged).map((field) => [field, variablePath(variable.name, field)]))};
+    }),
+    extensions: Object.entries(extension).map(([path, item]) => ({path, type: item.type, ...(item.fields ? {fields: item.fields} : {}), ...(item.description ? {description: item.description} : {}), extension: item.extension})),
+    player: contract.dataPaths.filter((path) => !path.startsWith("vars.") && !extension[path]),
+    how: "A condition (visibleWhen, enabledWhen) is a path that is true or false; put ! in front for \"not\". A label shows words and values with `template`, for example \"HP {HP}/{HP.maximum}\".",
+  };
 }
 
 async function editScreen(args: Args, context: ToolContext): Promise<ToolResult> {
@@ -462,7 +493,24 @@ async function editScreen(args: Args, context: ToolContext): Promise<ToolResult>
 
 // Pack data --------------------------------------------------------------------------------
 
-async function packFile(args: Args): Promise<{path: string; read: (text: string) => unknown; pack: string}> {
+/** The registered extension whose manifest id (or its last part) is `id`, with its declared data files. */
+async function extensionWithData(id: string): Promise<{manifest: ExtensionManifest; data: ExtensionData[]} | null> {
+  const state = project();
+  for (const rel of state.manifest?.extensions ?? []) {
+    const text = await state.loadText(state.abs(rel)).catch(() => null);
+    if (text === null) continue;
+    let manifest: ExtensionManifest;
+    try {
+      manifest = JSON.parse(text) as ExtensionManifest;
+    } catch {
+      continue;
+    }
+    if (manifest.id === id || manifest.id?.split("/").pop() === id) return {manifest, data: Array.isArray(manifest.data) ? manifest.data : []};
+  }
+  return null;
+}
+
+async function packFile(args: Args): Promise<{path: string; read: (text: string) => unknown; pack: string; schema?: unknown; initial?: unknown}> {
   const state = project();
   switch (args.pack) {
     case "tips":
@@ -479,16 +527,37 @@ async function packFile(args: Args): Promise<{path: string; read: (text: string)
       return {path, read: (text) => parseMap(text), pack: "map"};
     }
   }
-  return toolError("bad-request", "`pack` must be tips, phone or map.");
+  // Any other extension that declares its data files (manifest `data`): checked against the schema it gives.
+  if (typeof args.pack === "string" && args.pack.trim()) {
+    const found = await extensionWithData(args.pack.trim());
+    if (!found) toolError("pack-not-installed", `No registered extension ${args.pack}; get_project_structure lists the packs.`);
+    if (found!.data.length === 0) toolError("no-data", `${found!.manifest.id} keeps no data files.`);
+    const wanted = typeof args.file === "string" ? args.file.replace(/\\/gu, "/") : undefined;
+    const data = wanted ? found!.data.find((item) => item.path === wanted) : found!.data.length === 1 ? found!.data[0] : undefined;
+    if (!data) toolError("bad-request", `Give \`file\`: one of ${found!.data.map((item) => item.path).join(", ")}.`, {files: found!.data.map((item) => ({file: item.path, description: item.description ?? null}))});
+    const path = await confinedPath(data!.path);
+    const read = (text: string): unknown => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        return null;
+      }
+      return data!.schema === undefined || schemaProblems(parsed, data!.schema, data!.schema, 1).length === 0 ? parsed : null;
+    };
+    return {path, read, pack: found!.manifest.id, schema: data!.schema, initial: data!.default};
+  }
+  return toolError("bad-request", "`pack` must be tips, phone, map or the id of an extension that keeps data files.");
 }
 
 async function readPackData(args: Args): Promise<ToolResult> {
   const file = await packFile(args);
   const text = await useProject.getState().loadText(file.path).catch(() => null);
-  if (text === null) toolError("no-data", `The project has no ${file.pack} data yet (${useProject.getState().rel(file.path)}); the author creates it from the pack's editor.`);
+  if (text === null) toolError("no-data", `The project has no ${file.pack} data yet (${useProject.getState().rel(file.path)}); the author creates it from the pack's editor.`,
+    file.initial !== undefined ? {starts: file.initial} : undefined);
   const document = file.read(text!);
   if (!document) toolError("invalid", `${useProject.getState().rel(file.path)} cannot be read as ${file.pack} data.`);
-  return {structured: {pack: file.pack, file: useProject.getState().rel(file.path), revision: revisionOf(text!), document}};
+  return {structured: {pack: file.pack, file: useProject.getState().rel(file.path), revision: revisionOf(text!), document, ...(file.schema !== undefined ? {schema: file.schema} : {})}};
 }
 
 async function writePackData(args: Args, context: ToolContext): Promise<ToolResult> {
@@ -500,6 +569,10 @@ async function writePackData(args: Args, context: ToolContext): Promise<ToolResu
   if (!args.document || typeof args.document !== "object" || Array.isArray(args.document)) toolError("bad-request", "`document` must be an object.");
   const next = file.pack === "map" ? serializeMap(args.document as never) : `${JSON.stringify(args.document, null, 2)}\n`;
   if (next.length > 5_000_000) toolError("bad-request", "The document is too large.");
+  if (file.schema !== undefined) {
+    const problems = schemaProblems(args.document, file.schema, file.schema);
+    if (problems.length > 0) toolError("invalid", `The document does not fit ${file.pack}'s schema: ${problems.join("; ")}.`, {problems});
+  }
   if (!file.read(next)) toolError("invalid", `The Studio cannot read that as ${file.pack} data; keep the shape read_pack_data returned.`);
   const label = t(messages, "change.pack", {pack: file.pack});
   await historyStep("extensions", label, () => store.setText(file.path, next, {immediate: true}));

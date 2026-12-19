@@ -18,7 +18,11 @@ import {useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
 import {commandSpec} from "@/lib/story/catalog";
 import {deleteUnits, indentAtDepth, pasteRows, widenToUnits} from "@/lib/story/choice-edit";
-import {readParam, writeParam} from "@/lib/story/edit";
+import {readParam, writeParam, writeResult} from "@/lib/story/edit";
+import {newNameProblem, planVariable, type NewVariableType} from "@/lib/story/create-in-picker";
+import {readCondition, writeCondition, comparisonsFor, type Clause, type Comparison} from "@/lib/variables/conditions";
+import type {StoryValueType} from "@/lib/variables/meta";
+import {writeListLine, writeSetOperation, type SetOperation} from "@/lib/variables/operations";
 import {settleRowsEdit, wholeBlockDelete, type RowsRefusal} from "@/lib/story/edit-guard";
 import {blockAtLine, dialogueLines, indentOfLine, lineStarts, proseToLines, serializeBlocks, speakerTextRanges} from "@/lib/story/editor-ops";
 import {choiceShapeProblems, choiceStructure} from "@/lib/story/flat";
@@ -71,6 +75,14 @@ export async function sceneText(scene: SceneRef): Promise<string> {
 
 const argOut = (args: readonly StoryArg[] | null | undefined) => (args ?? []).map((arg) => (arg.name ? {name: arg.name, value: arg.raw} : {value: arg.raw}));
 
+/** A condition as clauses ({all|any: [{variable, is, value}]}) when the condition builder can show it. */
+function whenOut(text: string | null | undefined): Record<string, unknown> {
+  const built = readCondition(text);
+  if (!built || built.clauses.length === 0) return {};
+  const clauses = built.clauses.map((clause) => ({variable: clause.variable, is: clause.comparison, ...(clause.comparison === "isTrue" || clause.comparison === "isFalse" ? {} : {value: clause.value})}));
+  return {when: built.join === "and" ? {all: clauses} : {any: clauses}};
+}
+
 function blockOut(block: StoryBlock, line: number, depth: number): Record<string, unknown> {
   const base = {line, endLine: line + block.lines.length - 1, depth};
   switch (block.kind) {
@@ -81,7 +93,8 @@ function blockOut(block: StoryBlock, line: number, depth: number): Record<string
     case "narration":
       return {...base, kind: "narration", text: block.text};
     case "command":
-      return {...base, kind: "command", command: block.name, args: argOut(block.args)};
+      return {...base, kind: "command", command: block.name, args: argOut(block.args),
+        ...(block.name === "if" || block.name === "elseif" ? whenOut(/^\s*\[\s*(?:if|elseif)\s+(.*)\]\s*$/u.exec(block.lines[0] ?? "")?.[1]) : {})};
     case "label":
       return {...base, kind: "label", name: block.name};
     case "comment":
@@ -91,7 +104,7 @@ function blockOut(block: StoryBlock, line: number, depth: number): Record<string
     case "choiceHead":
       return {...base, kind: "choice", args: argOut(block.args)};
     case "option":
-      return {...base, kind: "option", ...(block.option ? {text: block.option.text, jump: block.option.target || null, condition: block.option.condition} : {raw: block.raw})};
+      return {...base, kind: "option", ...(block.option ? {text: block.option.text, jump: block.option.target || null, condition: block.option.condition, ...whenOut(block.option.condition)} : {raw: block.raw})};
     case "choiceEnd":
       return {...base, kind: "choiceEnd"};
     case "macro":
@@ -135,6 +148,92 @@ export interface StoryItem {
   args?: unknown;
   options?: unknown;
   lines?: unknown;
+  result?: unknown;
+  valueType?: unknown;
+  value?: unknown;
+  min?: unknown;
+  max?: unknown;
+  profile?: unknown;
+  variable?: unknown;
+  to?: unknown;
+  add?: unknown;
+  subtract?: unknown;
+  multiply?: unknown;
+  toggle?: unknown;
+  listAdd?: unknown;
+  listRemove?: unknown;
+  listClear?: unknown;
+  when?: unknown;
+  items?: unknown;
+  elseIf?: unknown;
+  else?: unknown;
+}
+
+/** The Story variables' types by name (the project's and those the call declares), for writing values and conditions. */
+export type VariableTypes = Map<string, StoryValueType>;
+
+const valueTypes: readonly NewVariableType[] = ["integer", "number", "string", "boolean", "list", "table"];
+const comparisons: readonly Comparison[] = ["is", "isNot", "greater", "atLeast", "less", "atMost", "contains", "notContains", "isTrue", "isFalse"];
+
+/** The type a value given as JSON has, when the variable's own is not known. */
+function typeOfValue(value: unknown): StoryValueType {
+  if (typeof value === "boolean") return "boolean";
+  if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
+  return "string";
+}
+
+function variableName(value: unknown, what = "variable"): string {
+  const name = str(value, what, 200).trim();
+  const problem = newNameProblem(name, new Set());
+  if (problem) toolError("bad-request", `${name || "(empty)"} cannot be a variable name (${problem === "spaces" ? "no spaces" : problem === "digit" ? "it cannot start with a digit" : "letters, digits and _ only"}).`);
+  return name;
+}
+
+/**
+ * A condition: an expression as the Story writes it, or clauses the Studio
+ * writes ({all|any: [{variable, is, value}]}), as the condition builder does.
+ */
+export function conditionText(when: unknown, types: VariableTypes): string {
+  if (typeof when === "string") {
+    const text = when.trim();
+    if (!text || text.length > 2000) toolError("bad-request", "A condition must be a short expression or {all|any: [...]}.");
+    return text;
+  }
+  const record = when && typeof when === "object" && !Array.isArray(when) ? when as {all?: unknown; any?: unknown} : null;
+  const list = record?.all ?? record?.any;
+  if (!record || !Array.isArray(list) || list.length === 0 || list.length > 20) toolError("bad-request", "A condition is an expression, or {all: [clauses]} or {any: [clauses]} with 1 to 20 clauses {variable, is, value?}.");
+  const clauses: Clause[] = (list as Record<string, unknown>[]).map((clause) => {
+    const variable = variableName(clause?.variable);
+    const comparison = clause?.is as Comparison;
+    if (!comparisons.includes(comparison)) toolError("bad-request", `\`is\` must be one of ${comparisons.join(", ")}.`);
+    const type = types.get(variable);
+    if (type && !comparisonsFor(type).includes(comparison)) toolError("bad-request", `${variable} is ${type}: compare it with ${comparisonsFor(type).join(", ")}.`);
+    const needsValue = comparison !== "isTrue" && comparison !== "isFalse";
+    if (needsValue && (clause.value === undefined || clause.value === null)) toolError("bad-request", `The clause on ${variable} needs \`value\`.`);
+    return {variable, comparison, value: needsValue ? String(clause.value) : ""};
+  });
+  return writeCondition({join: record.all ? "and" : "or", clauses}, (name) => types.get(name) ?? typeOfValue(clauses.find((clause) => clause.variable === name)?.value));
+}
+
+/** `[set]` and list lines for a "set" item. */
+function setLines(item: StoryItem, types: VariableTypes): string[] {
+  const variable = variableName(item.variable);
+  const given = (["to", "add", "subtract", "multiply", "toggle", "listAdd", "listRemove", "listClear"] as const).filter((key) => item[key] !== undefined);
+  if (given.length !== 1) toolError("bad-request", `A set item gives exactly one of to, add, subtract, multiply, toggle, listAdd, listRemove, listClear (got ${given.join(", ") || "none"}).`);
+  const key = given[0]!;
+  if (key === "listAdd" || key === "listRemove") return [writeListLine(key === "listAdd" ? "add" : "remove", variable, String(argValue(item[key], key) ?? ""))];
+  if (key === "listClear") return [writeListLine("clear", variable)];
+  const type = types.get(variable) ?? typeOfValue(item[key]);
+  if ((type === "list" || type === "table") && key !== "to") toolError("bad-request", `${variable} is a ${type}: use listAdd, listRemove or listClear.`);
+  let operation: SetOperation;
+  if (key === "to") operation = {kind: "set", value: String(argValue(item.to, "to") ?? "")};
+  else if (key === "toggle") operation = {kind: "toggle"};
+  else {
+    const amount = Number(item[key]);
+    if (!Number.isFinite(amount)) toolError("bad-request", `\`${key}\` must be a number.`);
+    operation = {kind: key, amount};
+  }
+  return [`[set ${variable}=${writeSetOperation(variable, type, operation)}]`];
 }
 
 const str = (value: unknown, what: string, max = 20_000): string => {
@@ -150,7 +249,7 @@ function argValue(value: unknown, what: string): string | undefined {
 }
 
 /** `[name …]` with each argument written where the command takes it. */
-export function commandLine(name: string, args: unknown): string {
+export function commandLine(name: string, args: unknown, result?: unknown): string {
   const spec = commandSpec(name);
   if (!spec) toolError("unknown-command", `No command ${name}. list_commands lists them.`);
   if (spec!.block) toolError("bad-request", `${name} is a block: use the "choice" item for a choice.`);
@@ -162,6 +261,10 @@ export function commandLine(name: string, args: unknown): string {
     block = withChanges(block, {args: writeParam(block, param, argValue(raw, `${name} ${param}`))});
   }
   for (const param of spec!.params) if (param.required && readParam(block, param.name) === undefined) toolError("missing-argument", `${name} needs ${param.name}.`);
+  if (result !== undefined && result !== null) {
+    if (!spec!.result) toolError("bad-request", `${name} gives no result; leave \`result\` out.`);
+    block = withChanges(block, {args: writeResult(block, variableName(result, "result"))});
+  }
   return renderBlock(block)[0]!;
 }
 
@@ -182,7 +285,7 @@ function labelName(value: unknown): string {
 }
 
 /** An item as Story lines (without the indentation where it lands: the paste places it). */
-export function itemLines(item: StoryItem, depth = 0): string[] {
+export function itemLines(item: StoryItem, depth = 0, types: VariableTypes = new Map()): string[] {
   const indent = indentAtDepth(depth);
   switch (item?.type) {
     case "say": {
@@ -196,7 +299,46 @@ export function itemLines(item: StoryItem, depth = 0): string[] {
     case "narration":
       return proseToLines(str(item.text, "text"), indent);
     case "command":
-      return [`${indent}${commandLine(str(item.name, "name", 200), item.args)}`];
+      return [`${indent}${commandLine(str(item.name, "name", 200), item.args, item.result)}`];
+    case "variable": {
+      const name = variableName(item.name, "name");
+      const valueType = (item.valueType ?? typeOfValue(item.value)) as NewVariableType;
+      if (!valueTypes.includes(valueType)) toolError("bad-request", `\`valueType\` must be one of ${valueTypes.join(", ")}.`);
+      const bound = (value: unknown, what: string) => {
+        if (value === undefined || value === null) return undefined;
+        if (typeof value !== "number" || !Number.isFinite(value)) toolError("bad-request", `\`${what}\` must be a number.`);
+        return value as number;
+      };
+      const min = bound(item.min, "min");
+      const max = bound(item.max, "max");
+      if ((min === undefined) !== (max === undefined) || (min !== undefined && min > max!)) toolError("bad-request", "Give both `min` and `max`, min not above max.");
+      types.set(name, valueType);
+      const value = item.value === undefined || item.value === null ? undefined : String(argValue(item.value, "value"));
+      return [`${indent}${planVariable([], 0, {name, type: valueType, value, profile: item.profile === true, min, max}).line}`];
+    }
+    case "set":
+      return setLines(item, types).map((line) => `${indent}${line}`);
+    case "if": {
+      const lines = [`${indent}[if ${conditionText(item.when, types)}]`];
+      const branch = (inner: unknown, what: string) => {
+        if (!Array.isArray(inner) || inner.length === 0) toolError("bad-request", `${what} must list at least one line.`);
+        for (const child of inner as StoryItem[]) lines.push(...itemLines(child, depth + 1, types));
+      };
+      branch(item.items, "An if item's `items`");
+      if (item.elseIf !== undefined) {
+        if (!Array.isArray(item.elseIf) || item.elseIf.length > 20) toolError("bad-request", "`elseIf` must list up to 20 {when, items}.");
+        for (const other of item.elseIf as StoryItem[]) {
+          lines.push(`${indent}[elseif ${conditionText(other?.when, types)}]`);
+          branch(other?.items, "An elseIf's `items`");
+        }
+      }
+      if (item.else !== undefined) {
+        lines.push(`${indent}[else]`);
+        branch(item.else, "`else`");
+      }
+      lines.push(`${indent}[endif]`);
+      return lines;
+    }
     case "label":
       return [`${indent}*${labelName(item.name)}`];
     case "comment":
@@ -222,20 +364,29 @@ export function itemLines(item: StoryItem, depth = 0): string[] {
         const jump = option.jump === undefined || option.jump === null ? "" : str(option.jump, "jump", 400).trim();
         const inner = Array.isArray(option.items) ? option.items as StoryItem[] : [];
         if (jump && inner.length > 0) toolError("bad-request", `Option "${text}" has both a jump and lines: give one (lines, then a jump command if needed).`);
-        const condition = option.condition === undefined || option.condition === null ? null : str(option.condition, "condition", 2000).trim() || null;
+        const condition = option.condition === undefined || option.condition === null ? null : conditionText(option.condition, types) || null;
         lines.push(`${indent}${formatChoiceOption({text, target: jump, condition})}`);
-        for (const child of inner) lines.push(...itemLines(child, depth + 1));
+        for (const child of inner) lines.push(...itemLines(child, depth + 1, types));
       }
       lines.push(`${indent}[endchoice]`);
       return lines;
     }
   }
-  return toolError("bad-request", `Unknown item type ${String(item?.type)}; use say, narration, command, label, choice, comment, blank or raw.`);
+  return toolError("bad-request", `Unknown item type ${String(item?.type)}; use say, narration, command, variable, set, if, label, choice, comment, blank or raw.`);
 }
 
-export function itemsLines(items: unknown): string[] {
+export function itemsLines(items: unknown, types: VariableTypes = new Map()): string[] {
   if (!Array.isArray(items) || items.length === 0) toolError("bad-request", "`items` must list at least one line.");
-  return (items as StoryItem[]).flatMap((item) => itemLines(item));
+  return (items as StoryItem[]).flatMap((item) => itemLines(item, 0, types));
+}
+
+/** The project's Story variables by name with their types, this scene's as it is now included. */
+export async function variableTypesFor(scenePath: string, text: string): Promise<VariableTypes> {
+  const {scanProject, scanText} = await import("@/workspaces/story/scan");
+  const scan = await scanProject().catch(() => null);
+  const here = {variables: [], labels: new Map(), subroutines: new Map(), texts: new Map()} as Parameters<typeof scanText>[2];
+  scanText(scenePath, text, here);
+  return new Map([...(scan?.variables ?? []), ...here.variables].map((variable) => [variable.name, variable.type]));
 }
 
 // Editing --------------------------------------------------------------------------------
@@ -499,16 +650,17 @@ export async function editStory(args: {scene?: unknown; revision?: unknown; oper
   const count = linesOf(before).length;
   const work: Working = {model, text: before, origins: Array.from({length: count}, (_, index) => index), moved: [], forward: Int32Array.from({length: count}, (_, index) => index), lastStep: new Int32Array(0)};
   const written: {op: number; kind: string; lines: [number, number] | null}[] = [];
+  const types = await variableTypesFor(scene.path, before);
   (args.operations as Record<string, unknown>[]).forEach((operation, op) => {
     const kind = String(operation?.op);
     let lines: {first: number; last: number} | null = null;
     switch (kind) {
       case "insert":
         if (operation.after === undefined) toolError("bad-request", `Operation ${op + 1}: insert needs \`after\` (0 for the top).`);
-        lines = insertAt(work, operation.after, itemsLines(operation.items), op);
+        lines = insertAt(work, operation.after, itemsLines(operation.items, types), op);
         break;
       case "replace": {
-        const items = itemsLines(operation.items);
+        const items = itemsLines(operation.items, types);
         const [first] = rowsOf(work, operation.from, operation.to, op);
         const anchor = lineStarts(work.model.blocks)[first]!;
         deleteRows(work, operation.from, operation.to, op);

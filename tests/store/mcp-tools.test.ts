@@ -25,6 +25,8 @@ import {editorProbes} from "../../src/lib/mcp/probes.ts";
 import {revisionOf} from "../../src/lib/mcp/revision.ts";
 import {revertInto} from "../../src/lib/mcp/text-patch.ts";
 import {toolHandlers} from "../../src/lib/mcp/tools.ts";
+import {extensionCommandSpec, setExtensionCommands} from "../../src/lib/story/catalog.ts";
+import {useScreenContract} from "../../src/lib/screens/client.ts";
 
 const h = setupHarness();
 const client = {key: "http:test", name: "Test assistant"};
@@ -179,6 +181,84 @@ describe("edit_story", () => {
     await refused("edit_story", {scene: "main", revision, operations: [{op: "insert", after: 1, items: [{type: "say", speaker: "a b", text: "x"}]}]}, "bad-request");
     await refused("edit_story", {scene: "main", revision, operations: [{op: "delete", from: 400}]}, "bad-line");
     assert.equal(text(), scene);
+  });
+});
+
+describe("variables, conditions and results without typed syntax", () => {
+  test("a variable, its changes and lines under a condition are written by the Studio from fields", async () => {
+    await open("*start\n[end]\n");
+    await ok("edit_story", {scene: "main", revision: revisionOf("*start\n[end]\n"), operations: [{op: "insert", after: 1, items: [
+      {type: "variable", name: "金錢", valueType: "integer", value: 50, min: 0, max: 999},
+      {type: "variable", name: "已見面", valueType: "boolean"},
+      {type: "variable", name: "背包", valueType: "list"},
+      {type: "set", variable: "金錢", add: 20},
+      {type: "set", variable: "已見面", toggle: true},
+      {type: "set", variable: "背包", listAdd: "麵包"},
+      {type: "if", when: {all: [{variable: "金錢", is: "atLeast", value: 60}, {variable: "已見面", is: "isFalse"}]},
+        items: [{type: "narration", text: "Rich."}], elseIf: [{when: "金錢 > 10", items: [{type: "narration", text: "Some."}]}], else: [{type: "narration", text: "Poor."}]},
+      {type: "choice", options: [{text: "Buy", condition: {any: [{variable: "背包", is: "contains", value: "麵包"}]}, items: [{type: "set", variable: "金錢", to: 0}]}, {text: "Leave", jump: "start"}]},
+    ]}]});
+    const now = text();
+    assert.match(now, /\[var 金錢=50 min=0 max=999 clamp\]\n\[var 已見面=false\]\n\[var 背包=\[\]\]\n/u);
+    assert.match(now, /\[set 金錢=金錢\+20\]\n\[set 已見面=!已見面\]\n\[list\.add 背包 "麵包"\]\n/u);
+    // Indentation means nothing in a scene (the formatter lays it out).
+    assert.match(now, /\[if 金錢 >= 60 && !已見面\]\n\s*Rich\.\n\[elseif 金錢 > 10\]\n\s*Some\.\n\[else\]\n\s*Poor\.\n\[endif\]\n/u);
+    assert.match(now, /- Buy -> if has\(背包, "麵包"\)\n\s*\[set 金錢=0\]\n/u);
+    // Read back, the conditions come as clauses too.
+    const read = await ok("read_story", {scene: "main"});
+    const blocks = read.blocks as {command?: string; text?: string; when?: unknown}[];
+    assert.deepEqual(blocks.find((block) => block.command === "if")?.when, {all: [{variable: "金錢", is: "atLeast", value: "60"}, {variable: "已見面", is: "isFalse"}]});
+    assert.deepEqual(blocks.find((block) => block.text === "Buy")?.when, {all: [{variable: "背包", is: "contains", value: "麵包"}]});
+  });
+
+  test("a variable's type decides how a value and a comparison are written, and a wrong one is refused", async () => {
+    const start = "*start\n[var 速度=1.5]\n[var 名字=\"\"]\n[var 開心=true]\n[end]\n";
+    await open(start);
+    await ok("edit_story", {scene: "main", revision: revisionOf(start), operations: [{op: "insert", after: 4, items: [
+      {type: "set", variable: "速度", to: 2},
+      {type: "set", variable: "名字", to: "Aoi"},
+      {type: "if", when: {all: [{variable: "名字", is: "is", value: "Aoi"}]}, items: [{type: "blank"}]},
+    ]}]});
+    assert.match(text(), /\[set 速度=2\.0\]\n\[set 名字="Aoi"\]\n\[if 名字 == "Aoi"\]\n/u);
+    const revision = revisionOf(text());
+    const refusal = await refused("edit_story", {scene: "main", revision, operations: [{op: "insert", after: 1, items: [{type: "if", when: {all: [{variable: "開心", is: "greater", value: 1}]}, items: [{type: "blank"}]}]}]}, "bad-request");
+    assert.match(refusal.message, /isTrue, isFalse/u);
+    await refused("edit_story", {scene: "main", revision, operations: [{op: "insert", after: 1, items: [{type: "set", variable: "速度", add: 1, to: 3}]}]}, "bad-request");
+    await refused("edit_story", {scene: "main", revision, operations: [{op: "insert", after: 1, items: [{type: "variable", name: "1st", valueType: "integer"}]}]}, "bad-request");
+  });
+
+  test("a command that gives a value keeps it in the variable named; list_commands says so", async () => {
+    setExtensionCommands([extensionCommandSpec("quiz.ask", [{name: "prompt", type: "string"}, {name: "place", type: "string", editorHint: "target"}],
+      {extension: "Extensions/quiz/quiz.pxextension", result: "string", previewSkipped: {effect: "asks the player"}})]);
+    try {
+      await open("*start\n[var answer=\"\"]\n[end]\n");
+      const detail = await ok("list_commands", {command: "quiz.ask"});
+      assert.equal((detail.result as {type: string}).type, "string");
+      assert.equal(detail.skippedInPreview, "asks the player");
+      assert.equal((detail.params as {name: string; kind: string}[]).find((param) => param.name === "place")?.kind, "label");
+      await ok("edit_story", {scene: "main", revision: revisionOf(text()), operations: [{op: "insert", after: 2, items: [{type: "command", name: "quiz.ask", args: {prompt: "Where?", place: "start"}, result: "answer"}]}]});
+      assert.match(text(), /\[quiz\.ask prompt=Where\? place=start -> answer\]/u);
+      await refused("edit_story", {scene: "main", revision: revisionOf(text()), operations: [{op: "insert", after: 1, items: [{type: "command", name: "bg", args: {asset: "x"}, result: "answer"}]}]}, "bad-request");
+    } finally {
+      setExtensionCommands([]);
+    }
+  });
+
+  test("an extension's data file is read with its schema and written only when it fits", async () => {
+    const schema = {type: "object", required: ["format", "questions"], properties: {format: {const: "Quiz"}, questions: {type: "array", items: {type: "object", required: ["id"], properties: {id: {type: "string"}, points: {type: "integer", minimum: 0}}}}}};
+    const manifest = JSON.stringify({id: "acme/quiz", version: "1.0.0", commands: [], actions: [], data: [{path: "Content/Quiz/questions.json", schema, default: {format: "Quiz", questions: []}}]});
+    await open("*s\n", {"Extensions/quiz/quiz.pxextension": manifest}, {extensions: ["Extensions/quiz/quiz.pxextension"]});
+    const missing = await refused("read_pack_data", {pack: "quiz"}, "no-data");
+    assert.deepEqual((missing.data as {starts: unknown}).starts, {format: "Quiz", questions: []});
+    h.bridge.seed(`${h.root}/Content/Quiz/questions.json`, JSON.stringify({format: "Quiz", questions: []}));
+    const read = await ok("read_pack_data", {pack: "acme/quiz"});
+    assert.deepEqual(read.schema, schema);
+    const bad = await refused("write_pack_data", {pack: "quiz", revision: read.revision, document: {format: "Quiz", questions: [{points: -1}]}}, "invalid");
+    assert.match(bad.message, /questions\[0\]: needs id/u);
+    assert.match(bad.message, /questions\[0\]\.points: at least 0/u);
+    await ok("write_pack_data", {pack: "quiz", revision: read.revision, document: {format: "Quiz", questions: [{id: "q1", points: 2}]}});
+    assert.match(useProject.getState().documents[`${h.root}/Content/Quiz/questions.json`]!.text, /"id": "q1"/u);
+    await refused("read_pack_data", {pack: "nobody"}, "pack-not-installed");
   });
 });
 
@@ -367,6 +447,21 @@ describe("screens and characters", () => {
     assert.equal(useProject.getState().documents[h.abs(studio)]!.text, `${JSON.stringify(layout, null, 2)}\n`);
     assert.equal(useProject.getState().documents[h.abs("Content/UI/Title.tsx")]!.text, "// generated\n");
     assert.equal(screenMarks(h.abs(studio)).size, 0, "no mark is left");
+  });
+
+  test("read_screen: what a screen can show, by the variables' names and the extensions' words", async () => {
+    await open("*s\n[var HP=5 min=0 max=10 clamp]\n[var 已見面=false]\n[var 背包=[]]\n", {[studio]: `${JSON.stringify(layout, null, 2)}\n`, "Content/UI/Title.tsx": "// generated\n"},
+      {name: "Test Game", defaultLocale: "en", uiEntryPoints: {title: "Content/UI/Title.tsx"}});
+    h.bridge.handle("screens.contract", () => ({dataPaths: ["vars.HP", "settings.textSpeed", "ext.quiz.score"], authorDataPaths: [], localeStrings: [], strings: {}, inputActions: [], lookupNames: [], lookupPrefixes: [],
+      playerActions: {}, options: {}, version: "test", extensionData: {"ext.quiz.score": {type: "integer", description: "Correct answers", extension: "acme/quiz", manifest: "Extensions/quiz/quiz.pxextension"}}}));
+    useScreenContract.setState({root: null});
+    const data = (await ok("read_screen", {screen: "title"})).data as {variables: {name: string; type: string; paths: Record<string, string>}[]; extensions: {path: string; description?: string}[]; player: string[]};
+    const hp = data.variables.find((variable) => variable.name === "HP");
+    assert.equal(hp?.paths.percent, "vars.HP.percent", "a ranged number's place in its range");
+    assert.equal(data.variables.find((variable) => variable.name === "已見面")?.paths.value, "vars.已見面");
+    assert.equal(data.variables.find((variable) => variable.name === "背包")?.paths.count, "vars.背包.count");
+    assert.deepEqual(data.extensions.map((item) => [item.path, item.description]), [["ext.quiz.score", "Correct answers"]]);
+    assert.deepEqual(data.player, ["settings.textSpeed"], "the variables and the extension's data are not listed twice");
   });
 
   test("edit_character: a new character's revert takes back its file and its entry in the project file", async () => {

@@ -15,7 +15,10 @@
 // prisx/phone pack installed from the engine's official packs when missing),
 // a file deleted and a pack removed after the author answers the Studio's
 // dialog, the game started and stopped, and a missing scene opened without
-// a crash.
+// a crash. Variables, their changes and conditions written from fields (no
+// Story syntax), read back as clauses and checked by the engine; the data a
+// screen can show; and an extension's data file (--data-pack <id>, one whose
+// manifest declares `data`) refused when it does not fit its schema.
 //
 //   node scripts/mcp-e2e.mjs <project-folder> <out-dir> [--url http://127.0.0.1:5181] [--settings <dir>]
 // Needs the dev servers running (pnpm bridge, pnpm dev) with the settings
@@ -42,6 +45,7 @@ if (!project) {
   process.exit(2);
 }
 const base = option("url", "http://127.0.0.1:5181");
+const dataPack = option("data-pack", null);
 const settings = option("settings", process.env.PRISMATIX_STUDIO_SETTINGS_DIR || path.join(homedir(), ".prismatix-studio"));
 mkdirSync(out, {recursive: true});
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -411,6 +415,61 @@ try {
   await dev(`return JSON.stringify(await dev.revertAll());`);
   await waitFor(`Object.values(window.__pxAssistantDev.useProject.getState().documents).every((d) => d.text === d.saved && !d.saving)`, 15_000);
   check("the conversation and the contact are reverted", !readFileSync(projectFile(mainNow.file), "utf8").includes("phone.open") && !(readIf(phoneFile) ?? "").includes("e2efriend"));
+
+  // Variables, conditions and an extension's data, without Story syntax -------------------------
+  const varsScene = `vars${Date.now().toString(36)}`;
+  const money = `money${varsScene.slice(-4)}`;
+  const met = `met${varsScene.slice(-4)}`;
+  const bag = `bag${varsScene.slice(-4)}`;
+  json(await callTool("create_scene", {id: varsScene, title: "MCP variables"}));
+  const varsRead = json(await callTool("read_story", {scene: varsScene}));
+  const varsLabel = varsRead.blocks.find((block) => block.kind === "label")?.line ?? 1;
+  const varsEdit = json(await callTool("edit_story", {scene: varsScene, revision: varsRead.revision, operations: [{op: "insert", after: varsLabel, items: [
+    {type: "variable", name: money, valueType: "integer", value: 50, min: 0, max: 999},
+    {type: "variable", name: met, valueType: "boolean"},
+    {type: "variable", name: bag, valueType: "list"},
+    {type: "set", variable: money, add: 20},
+    {type: "set", variable: met, toggle: true},
+    {type: "set", variable: bag, listAdd: "bread"},
+    {type: "if", when: {all: [{variable: money, is: "atLeast", value: 60}, {variable: met, is: "isTrue"}]}, items: [{type: "narration", text: "Rich and met."}],
+      else: [{type: "narration", text: "Not yet."}]},
+    {type: "choice", options: [
+      {text: "Eat the bread", condition: {all: [{variable: bag, is: "contains", value: "bread"}]}, items: [{type: "set", variable: bag, listRemove: "bread"}]},
+      {text: "Save it", items: [{type: "narration", text: "Later."}]},
+    ]},
+  ]}]}));
+  const varsErrors = (varsEdit.problems ?? []).filter((problem) => problem.severity === "error");
+  check("variables, changes, an if and a conditional option are written from fields with no problems", varsEdit.changed === true && varsErrors.length === 0, varsErrors);
+  const varsSource = json(await callTool("read_story", {scene: varsScene})).blocks;
+  const ifBlock = varsSource.find((block) => block.kind === "command" && block.command === "if");
+  check("read_story gives the condition back as clauses", JSON.stringify(ifBlock?.when) === JSON.stringify({all: [{variable: money, is: "atLeast", value: "60"}, {variable: met, is: "isTrue"}]}), ifBlock?.when);
+  check("the option's condition reads back too", varsSource.some((block) => block.kind === "option" && block.when?.all?.[0]?.is === "contains"), varsSource.filter((block) => block.kind === "option").map((block) => block.condition));
+  const varsChecked = json(await callTool("check_project", {scene: varsScene}));
+  const varsCheckErrors = varsChecked.problems.filter((problem) => problem.severity === "error");
+  check("the engine SDK's check of that scene finds no errors", varsCheckErrors.length === 0, varsCheckErrors);
+  const anyLayout = json(await callTool("read_screen")).screens.find((item) => item.layout && item.exists);
+  if (anyLayout) {
+    const screenData = json(await callTool("read_screen", {screen: anyLayout.key})).data;
+    const moneyPaths = screenData?.variables?.find((variable) => variable.name === money)?.paths;
+    check("read_screen lists what a screen can show: the new variable by name, with a ranged number's percent", moneyPaths?.percent === `vars.${money}.percent` && moneyPaths?.value === `vars.${money}`, moneyPaths);
+    check("and the Player's data without the variables twice", Array.isArray(screenData.player) && !screenData.player.some((item) => item.startsWith("vars.")), screenData.player?.length);
+  }
+  if (dataPack) {
+    const packRead = await client.callTool({name: "read_pack_data", arguments: {pack: dataPack}}, {timeout: 240_000});
+    if (packRead.isError) check(`read_pack_data ${dataPack}`, false, packRead.content[0].text);
+    else {
+      const data = json(packRead);
+      check("an extension's data file reads with its schema", data.document && typeof data.schema === "object", data.file);
+      const broken = await client.callTool({name: "write_pack_data", arguments: {pack: dataPack, revision: data.revision, document: {nonsense: true}}});
+      check("a document that does not fit the schema is refused with the reasons", broken.isError === true && /^invalid:/u.test(broken.content[0].text), broken.content[0].text.slice(0, 200));
+      const rewritten = json(await callTool("write_pack_data", {pack: dataPack, revision: data.revision, document: data.document}));
+      check("one that fits is written", typeof rewritten.revision === "string", rewritten);
+    }
+  }
+  await dev(`return JSON.stringify(await dev.revertAll());`);
+  await waitFor(`Object.values(window.__pxAssistantDev.useProject.getState().documents).every((d) => d.text === d.saved && !d.saving)`, 15_000);
+  await sleep(1000);
+  check("Revert takes the variables' scene back", await dev(`return !dev.useProject.getState().scenes.some((s) => s.id === ${JSON.stringify(varsScene)});`));
 
   // Removing a pack and deleting a file ask the author ---------------------------------------
   /** Answers the Studio's question (yes: its destructive button; no: Don't) and waits for the dialog to close. */

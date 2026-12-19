@@ -107,3 +107,73 @@ export function itemName(item: unknown, index: number, locale: string): string {
   }
   return `#${index + 1}`;
 }
+
+/**
+ * Where a document does not fit its schema, as "path: what is wrong" (at most
+ * `limit`): types, required properties, a const, a choice, a range and each
+ * item of a list. The engine's own check (validate) is the full one; this one
+ * stops a document the pack cannot read before it is written.
+ */
+export function schemaProblems(value: unknown, schema: unknown, root: unknown, limit = 20): string[] {
+  const problems: string[] = [];
+  const check = (current: unknown, part: unknown, at: string) => {
+    if (problems.length >= limit) return;
+    const resolved = resolveSchema(part, root);
+    const where = at || "(document)";
+    if ("const" in resolved) {
+      if (JSON.stringify(current) !== JSON.stringify(resolved.const)) problems.push(`${where}: must be ${JSON.stringify(resolved.const)}`);
+      return;
+    }
+    if (Array.isArray(resolved.enum)) {
+      if (!resolved.enum.some((item) => JSON.stringify(item) === JSON.stringify(current))) problems.push(`${where}: must be one of ${resolved.enum.map((item) => JSON.stringify(item)).join(", ")}`);
+      return;
+    }
+    const options = alternatives(resolved, root);
+    if (options.length > 0) {
+      if (!options.some((option) => schemaProblems(current, option, root, 1).length === 0)) problems.push(`${where}: does not match any of its allowed forms`);
+      return;
+    }
+    switch (typeOf(resolved)) {
+      case "object": {
+        if (!isObject(current)) {
+          problems.push(`${where}: must be an object`);
+          return;
+        }
+        const properties = isObject(resolved.properties) ? resolved.properties : {};
+        for (const key of Array.isArray(resolved.required) ? resolved.required : []) if (typeof key === "string" && !(key in current)) problems.push(`${where}: needs ${key}`);
+        for (const [key, item] of Object.entries(current)) {
+          if (key in properties) check(item, properties[key], at ? `${at}.${key}` : key);
+          else if (resolved.additionalProperties === false) problems.push(`${where}: has no ${key}`);
+          else if (isObject(resolved.additionalProperties)) check(item, resolved.additionalProperties, at ? `${at}.${key}` : key);
+        }
+        return;
+      }
+      case "array":
+        if (!Array.isArray(current)) {
+          problems.push(`${where}: must be a list`);
+          return;
+        }
+        current.forEach((item, index) => check(item, resolved.items, `${at}[${index}]`));
+        return;
+      case "string":
+        if (typeof current !== "string") problems.push(`${where}: must be text`);
+        return;
+      case "boolean":
+        if (typeof current !== "boolean") problems.push(`${where}: must be true or false`);
+        return;
+      case "integer":
+      case "number": {
+        const integer = typeOf(resolved) === "integer";
+        if (typeof current !== "number" || !Number.isFinite(current) || (integer && !Number.isInteger(current))) {
+          problems.push(`${where}: must be ${integer ? "a whole number" : "a number"}`);
+          return;
+        }
+        if (typeof resolved.minimum === "number" && current < resolved.minimum) problems.push(`${where}: at least ${resolved.minimum}`);
+        if (typeof resolved.maximum === "number" && current > resolved.maximum) problems.push(`${where}: at most ${resolved.maximum}`);
+        return;
+      }
+    }
+  };
+  check(value, schema, "");
+  return problems.slice(0, limit);
+}

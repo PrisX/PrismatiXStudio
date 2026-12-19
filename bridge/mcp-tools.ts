@@ -39,6 +39,21 @@ const args = {
   additionalProperties: {type: ["string", "number", "boolean"]},
 };
 
+/** A condition, written by the Studio from clauses or given as an expression. */
+const condition = {
+  description: "A condition: {all: [clauses]} (every clause holds) or {any: [clauses]} (one holds), each clause {variable, is, value?}; `is` is one of is, isNot, greater, atLeast, less, atMost (numbers), isTrue, isFalse (yes/no), contains, notContains (lists). Or an expression as the Story writes it, for example \"金錢 >= 100 && !已見面\".",
+  oneOf: [
+    {type: "string", maxLength: 2000},
+    {
+      type: "object",
+      properties: {
+        all: {type: "array", minItems: 1, maxItems: 20, items: {type: "object"}},
+        any: {type: "array", minItems: 1, maxItems: 20, items: {type: "object"}},
+      },
+    },
+  ],
+};
+
 /** One line or block to write, structured; the Studio writes the Story syntax and indentation. */
 const item = {
   type: "object",
@@ -46,13 +61,16 @@ const item = {
     "A line to write. `type` is one of:",
     "\"say\" {speaker: a character's alias or the name the scene already uses for them, text, expression?, position?} a line of dialogue;",
     "\"narration\" {text};",
-    "\"command\" {name: a command from list_commands, args?};",
+    "\"command\" {name: a command from list_commands, args?, result?: a variable that keeps what the command gives, when list_commands shows a result};",
+    "\"variable\" {name, valueType: integer|number|string|boolean|list|table, value?, min?, max?: a number's range, profile?: true to keep it across play-throughs} declares a Story variable (put it near the top of the scene that first uses it);",
+    "\"set\" {variable, then one of: to (a value), add, subtract, multiply (numbers), toggle: true (yes/no), listAdd, listRemove (an item), listClear: true} changes a variable;",
+    "\"if\" {when: a condition, items, elseIf?: [{when, items}], else?: items} lines that play only when the condition holds;",
     "\"label\" {name: no spaces or brackets} a place jumps can go to;",
-    "\"choice\" {options: [{text, items?: lines inside the branch, jump?: label or \"scene:label\" to go to instead, condition?: an expression}] (2 to 12 options), args?: [choice] arguments such as duration};",
+    "\"choice\" {options: [{text, items?: lines inside the branch, jump?: label or \"scene:label\" to go to instead, condition?: a condition (as in \"if\") for showing the option}] (2 to 12 options), args?: [choice] arguments such as duration};",
     "\"comment\" {text}; \"blank\" {}; \"raw\" {lines: Story source lines, only for what the other types cannot write}.",
   ].join(" "),
   properties: {
-    type: {type: "string", enum: ["say", "narration", "command", "label", "choice", "comment", "blank", "raw"]},
+    type: {type: "string", enum: ["say", "narration", "command", "variable", "set", "if", "label", "choice", "comment", "blank", "raw"]},
     speaker: {type: "string", maxLength: 200},
     text: {type: "string", maxLength: 20_000},
     expression: {type: "string", maxLength: 200},
@@ -68,13 +86,32 @@ const item = {
         properties: {
           text: {type: "string", minLength: 1, maxLength: 2000},
           jump: {type: "string", maxLength: 400},
-          condition: {type: "string", maxLength: 2000},
+          condition,
           items: {type: "array", maxItems: 500, items: {type: "object"}},
         },
         required: ["text"],
       },
     },
     lines: {type: "array", maxItems: 2000, items: {type: "string", maxLength: 20_000}},
+    result: {type: "string", maxLength: 200},
+    valueType: {type: "string", enum: ["integer", "number", "string", "boolean", "list", "table"]},
+    value: {type: ["string", "number", "boolean"]},
+    min: {type: "number"},
+    max: {type: "number"},
+    profile: {type: "boolean"},
+    variable: {type: "string", maxLength: 200},
+    to: {type: ["string", "number", "boolean"]},
+    add: {type: "number"},
+    subtract: {type: "number"},
+    multiply: {type: "number"},
+    toggle: {type: "boolean"},
+    listAdd: {type: ["string", "number"]},
+    listRemove: {type: ["string", "number"]},
+    listClear: {type: "boolean"},
+    when: condition,
+    items: {type: "array", maxItems: 2000, items: {type: "object"}},
+    elseIf: {type: "array", maxItems: 20, items: {type: "object", properties: {when: condition, items: {type: "array", items: {type: "object"}}}}},
+    else: {type: "array", maxItems: 2000, items: {type: "object"}},
   },
   required: ["type"],
 };
@@ -143,7 +180,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "list_commands",
     title: "Story command catalogue",
-    description: "The Story commands this project can use: built-in ones, those of installed packs and the author's own commands, each with its label, family (text, stage, audio, flow, effect, system) and a one-line description. With `command`, the full detail of that command: every parameter with its label, kind (asset of a category, character, expression, position, duration in ms or s such as \"400ms\", number with its unit and range, boolean, a list of allowed values...), whether it is required, its default and whether it is written without its name. Unknown command: error `unknown-command`.",
+    description: "The Story commands this project can use: built-in ones, those of installed packs and the author's own commands, each with its label, family (text, stage, audio, flow, effect, system) and a one-line description. With `command`, the full detail of that command: every parameter with its label, kind (asset of a category, character, expression, position, duration in ms or s such as \"400ms\", number with its unit and range, boolean, a list of allowed values...), whether it is required, its default and whether it is written without its name; `result` when the command gives a value a variable can keep, and `skippedInPreview` when the Studio's preview does not run it. Unknown command: error `unknown-command`.",
     inputSchema: {
       type: "object",
       properties: {
@@ -157,7 +194,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "read_story",
     title: "Read a scene",
-    description: "Reads lines of a scene as blocks: each with its first line and last line (1-based), kind (say, speaker, narration, command, label, choice, option, choiceEnd, comment, blank), depth inside choices, speaker, text, command name and arguments, and for options their text, jump target and condition. Also the source text of those lines and the scene's `revision`, which edit_story needs. Indentation is never significant; the Studio writes it. Reads the text the Studio holds, unsaved edits included. At most 400 lines per call.",
+    description: "Reads lines of a scene as blocks: each with its first line and last line (1-based), kind (say, speaker, narration, command, label, choice, option, choiceEnd, comment, blank), depth inside choices, speaker, text, command name and arguments, and for options their text, jump target and condition (with `when`, the condition as clauses, when it is one the Studio's condition builder shows; [if] lines have it too). Also the source text of those lines and the scene's `revision`, which edit_story needs. Indentation is never significant; the Studio writes it. Reads the text the Studio holds, unsaved edits included. At most 400 lines per call.",
     inputSchema: {
       type: "object",
       properties: {
@@ -229,7 +266,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "read_screen",
     title: "Read a screen",
-    description: "Without `screen`: the project's screens (key, file, whether the Studio lays it out). With `screen` (a key such as \"title\" or \"save\"): its layout as a tree of nodes, each with its `id` (use it in edit_screen), type (Text, Button, Image, Stack...), name and properties (x, y, width, height in pixels of the game's screen; text; colours as #RRGGBB), plus the layout's `revision`. Screens written as code have no layout: error `code-screen`.",
+    description: "Without `screen`: the project's screens (key, file, whether the Studio lays it out). With `screen` (a key such as \"title\" or \"save\"): its layout as a tree of nodes, each with its `id` (use it in edit_screen), type (Text, Button, Image, Stack...), name and properties (x, y, width, height in pixels of the game's screen; text; colours as #RRGGBB), plus the layout's `revision`, and `data`: what the screen can show and test (each Story variable's paths by field, such as its value, its text or a ranged number's percent; what extensions publish, with their descriptions; the Player's own data). Screens written as code have no layout: error `code-screen`.",
     inputSchema: {
       type: "object",
       properties: {screen: {type: "string", maxLength: 200}},
@@ -273,11 +310,11 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "read_pack_data",
     title: "Read pack data",
-    description: "Reads the data an official pack keeps: \"tips\" (TIPS entries and character profiles), \"phone\" (phone contacts and groups; the conversations themselves are Story lines) or \"map\" (places on a map; `file` is the project-relative .map.json, listed when left out). Returns the document as JSON and its `revision`. Fails with `pack-not-installed` or `no-data` when the pack has no file yet.",
+    description: "Reads the data a pack keeps: \"tips\" (TIPS entries and character profiles), \"phone\" (phone contacts and groups; the conversations themselves are Story lines), \"map\" (places on a map; `file` is the project-relative .map.json, listed when left out), or any other extension's id whose manifest declares data files (`file` picks one when it has several; the answer includes the file's JSON Schema). Returns the document as JSON and its `revision`. Fails with `pack-not-installed`, or `no-data` when the file does not exist yet (with what it starts as, when the pack says).",
     inputSchema: {
       type: "object",
       properties: {
-        pack: {type: "string", enum: ["tips", "phone", "map"]},
+        pack: {type: "string", minLength: 1, maxLength: 200, description: "tips, phone, map, or an extension id such as \"quiz\" or \"acme/quiz\"."},
         file: {type: "string", maxLength: 400},
       },
       required: ["pack"],
@@ -288,11 +325,11 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "write_pack_data",
     title: "Write pack data",
-    description: "Replaces a pack's data document (as read with read_pack_data, changed) after the Studio's own reader accepts it; a document it cannot read is refused with `invalid` and the reason. One undo step; marked as changed by AI. Refused when `revision` is stale (`conflict`).",
+    description: "Replaces a pack's data document (as read with read_pack_data, changed) after the Studio's own reader accepts it (for an extension's data file: it fits the file's schema); a document that does not is refused with `invalid` and the reasons. One undo step; marked as changed by AI. Refused when `revision` is stale (`conflict`).",
     inputSchema: {
       type: "object",
       properties: {
-        pack: {type: "string", enum: ["tips", "phone", "map"]},
+        pack: {type: "string", minLength: 1, maxLength: 200},
         file: {type: "string", maxLength: 400},
         revision,
         document: {type: "object"},
