@@ -100,3 +100,10 @@ export function shownValue(written: string | undefined): string | undefined {
     return value.slice(1, -1);
   }
 }
+
+/** A project file as a value shows it: its name without folder or extension (`Content/Maps/town/town.map.json` → town). */
+export function fileStem(path: string): string {
+  const name = path.split("/").pop() ?? path;
+  const dot = name.indexOf(".", 1);
+  return dot > 0 ? name.slice(0, dot) : name;
+}

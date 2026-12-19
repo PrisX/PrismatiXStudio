@@ -19,7 +19,7 @@ import {builtinRuleNames, trackWords} from "@/lib/story/staging";
 import {revealLabel} from "./controller";
 import {Flagged} from "./problems";
 import {readCall} from "@/lib/story/scope";
-import {shownValue} from "@/lib/story/value";
+import {fileStem, shownValue} from "@/lib/story/value";
 import {fieldReference} from "@/lib/story/macro-rows";
 import {FieldReference} from "./macro-fields";
 import {mapOpenCommand} from "@/lib/story/map-choice";
@@ -572,6 +572,7 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
               // An official pack's item (a TIPS entry, a phone thread): its name in the interface language, the id beside it.
               const shown = param.kind.type === "options" && "data" in param.kind.source
                 ? <PackItemName source={param.kind.source} value={value} siblings={Object.fromEntries(param.kind.siblings.map((name) => [name, read(name)]))} />
+                : param.kind.type === "resource" ? <span title={unquote(value)}>{fileStem(unquote(value))}</span>
                 : value;
               return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{shown}</Chip></Flagged>;
             })}

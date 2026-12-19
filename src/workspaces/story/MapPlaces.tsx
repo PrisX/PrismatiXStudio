@@ -1,5 +1,5 @@
 import * as React from "react";
-import {ImagePlus, List, Lock, MapPin, MapPinned, Plus, X} from "lucide-react";
+import {Hash, ImagePlus, List, Lock, MapPin, MapPinned, Plus, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -40,9 +40,11 @@ export function useMapFile(rel: string | undefined): {map: MapDocument | null; m
 }
 
 /** The map picture with its places drawn over it, at the picture's own proportions. */
-export function MapPicture({rel, map, className, children, labels = true, onPointerDownSpot, highlight}: {
+export function MapPicture({rel, map, className, children, labels = true, captions, onPointerDownSpot, highlight}: {
   rel: string;
   map: MapDocument;
+  /** What each place is called, by its label: the words of the option that goes there. */
+  captions?: ReadonlyMap<string, string>;
   className?: string;
   children?: React.ReactNode;
   labels?: boolean;
@@ -65,7 +67,7 @@ export function MapPicture({rel, map, className, children, labels = true, onPoin
             onPointerDown={onPointerDownSpot ? (event) => onPointerDownSpot(spot, event, "move") : undefined}>
             {labels && (
               <span className="absolute top-0.5 left-0.5 max-w-[calc(100%-4px)] truncate rounded-[2px] bg-black/70 px-1 text-xs leading-5 text-white">
-                {typeof spot.name === "string" ? spot.name : label}
+                {typeof spot.name === "string" ? spot.name : captions?.get(label) || label}
               </span>
             )}
             {onPointerDownSpot && (
@@ -201,6 +203,7 @@ export function MapEditorDialog({rel, options, onClose}: {rel: string; options: 
     return {x: (clientX - box.left) * scale(), y: (clientY - box.top) * scale()};
   };
   const labels = new Set(options.map((option) => option.label).filter(Boolean));
+  const captions = new Map(options.filter((option) => option.label && option.text).map((option) => [option.label, option.text] as const));
   const unused = shown.spots.filter((spot) => !labels.has(labelOfTarget(spot.target)));
   const place = (label: string, cx?: number, cy?: number) => {
     const size = mapSize(shown);
@@ -213,7 +216,7 @@ export function MapEditorDialog({rel, options, onClose}: {rel: string; options: 
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base"><MapPinned className="size-4 text-muted-foreground" strokeWidth={1.75} />{t("map.places")}</DialogTitle>
           <DialogDescription className="flex items-center gap-2 text-sm">
-            <span className="font-mono text-xs">{rel}</span>
+            <span title={rel}>{(rel.split("/").pop() ?? rel).replace(/\.map\.json$/iu, "")}</span>
             <span className="text-faint-foreground">·</span>
             <span>{t("map.dragHint")}</span>
           </DialogDescription>
@@ -245,7 +248,7 @@ export function MapEditorDialog({rel, options, onClose}: {rel: string; options: 
               setDraft(null);
               setDrag(null);
             }}>
-            <MapPicture rel={rel} map={shown} highlight={selected}
+            <MapPicture rel={rel} map={shown} highlight={selected} captions={captions}
               onPointerDownSpot={(spot, event, part) => {
                 event.preventDefault();
                 (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
@@ -274,8 +277,9 @@ export function MapEditorDialog({rel, options, onClose}: {rel: string; options: 
                         {option.text}
                         {option.disabled && <span title={t("map.locked", {reason: option.reason ?? ""})}><Lock className="size-3 text-faint-foreground" strokeWidth={1.75} /></span>}
                       </span>
-                      <span className="block truncate font-mono text-xs text-faint-foreground" title={option.conditional ? t("map.conditional") : undefined}>
-                        → {option.label || "—"} · {spot ? t("map.onMap") : t("map.beside")}
+                      <span className="flex items-center gap-1 truncate text-xs text-faint-foreground" title={option.conditional ? t("map.conditional") : undefined}>
+                        {option.label && <><Hash className="size-3 shrink-0" strokeWidth={1.75} /><span className="truncate font-mono">{option.label}</span><span>·</span></>}
+                        <span className="shrink-0">{spot ? t("map.onMap") : t("map.beside")}</span>
                       </span>
                     </span>
                     {option.label && (spot ? (
@@ -302,7 +306,10 @@ export function MapEditorDialog({rel, options, onClose}: {rel: string; options: 
                 <p className="text-sm font-medium text-muted-foreground">{t("map.unused")}</p>
                 {unused.map((spot) => (
                   <div key={spot.target} className="flex items-center gap-2 rounded-md border border-dashed border-edge-strong px-2 py-1">
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{spot.target}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-sm text-muted-foreground">
+                      {typeof spot.name === "string" && <span className="truncate">{spot.name}</span>}
+                      <Hash className="size-3 shrink-0" strokeWidth={1.75} /><span className="truncate font-mono text-xs">{labelOfTarget(spot.target) || spot.target}</span>
+                    </span>
                     <button type="button" title={t("map.remove")} aria-label={t("map.remove")} onClick={() => write(withoutSpot(shown, labelOfTarget(spot.target)))}
                       className="flex size-6 shrink-0 items-center justify-center rounded text-faint-foreground hover:bg-white/[0.06] hover:text-foreground"><X className="size-3.5" /></button>
                   </div>

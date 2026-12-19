@@ -1,4 +1,5 @@
 import {useMemo, type ReactNode} from "react";
+import {fileStem} from "@/lib/story/value";
 import {Columns3, Play} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
@@ -165,7 +166,8 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
           .map((file) => {
             const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
             const audio = fileKind(file.path) === "audio";
-            return {value: rel, audio: audio ? file.path : undefined, icon: audio ? <Play className="size-3 text-faint-foreground" strokeWidth={1.75} /> : undefined};
+            const folder = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : undefined;
+            return {value: rel, label: fileStem(rel), detail: folder, keywords: rel, audio: audio ? file.path : undefined, icon: audio ? <Play className="size-3 text-faint-foreground" strokeWidth={1.75} /> : undefined};
           });
         const filter = kind.filter ?? kind.extensions.join(" ");
         return {

@@ -13,7 +13,7 @@ import {resourceMatcher} from "@/lib/extensions/patterns";
 import {studioExtensions} from "@/lib/i18n/messages/studio-extensions";
 import {easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {fuzzyScore} from "@/lib/story/editor-ops";
-import {flipValueKind, formulaValue, numberOrText, shownValue} from "@/lib/story/value";
+import {fileStem, flipValueKind, formulaValue, numberOrText, shownValue} from "@/lib/story/value";
 import {ValueKindToggle} from "./ValueKind";
 import {hexToRgba, rgbaToHex} from "@/lib/story/picker-keys";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
@@ -382,7 +382,8 @@ function ResourceField({extensions, filter, value, onChange}: {extensions: strin
       .filter((file) => file.kind === "file" && fits(file.path))
       .map((file) => {
         const rel = file.path.startsWith(`${root}/`) ? file.path.slice(root.length + 1) : file.path;
-        return {value: rel, label: <span className="font-mono">{rel}</span>, keywords: rel};
+        const folder = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        return {value: rel, label: fileStem(rel), detail: folder || undefined, keywords: rel};
       });
   }, [files, extensions, filter, root]);
   return <Picker value={value} options={options} onCommit={onChange} allowCustom />;
