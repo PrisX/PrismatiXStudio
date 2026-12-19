@@ -34,10 +34,8 @@ export type PackParameter = {kind: "options"; source: PackDataSource} | {kind: "
 export interface PackDeclaration {
   /** The package id (`prisx/tips`). */
   id: string;
-  /** The data file, project-relative. */
+  /** The data file, project-relative (the pack's manifest `data[].path`). */
   file: string;
-  /** Its `format`. */
-  format: string;
   /** The folder `resourceIncludes` must list so the build ships the file. */
   include: string;
   /** `command.parameter` → what it names. */
@@ -53,7 +51,6 @@ export const packDeclarations: readonly PackDeclaration[] = [
   {
     id: "prisx/tips",
     file: tipsFile,
-    format: "PrismatiXTips",
     include: "Content/Tips",
     parameters: {
       "tips.unlock.entry": {kind: "options", source: {data: {file: tipsFile, lists: [entries]}}},
@@ -66,7 +63,6 @@ export const packDeclarations: readonly PackDeclaration[] = [
   {
     id: "prisx/phone",
     file: phoneFile,
-    format: "PrismatiXPhone",
     include: "Content/Phone",
     parameters: {
       "phone.open.thread": {kind: "options", source: {data: {file: phoneFile, lists: [

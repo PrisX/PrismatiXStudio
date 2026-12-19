@@ -12,6 +12,10 @@ export const packMessages = defineMessages({
     "data.notIncluded": "遊戲還不會打包 {folder}",
     "data.include": "加入打包",
     "data.edit": "編輯內容",
+    "data.noSchema": "沒有描述這個檔案的結構，請在原始碼中編輯。",
+    "data.inSource": "這一項請在原始碼中編輯",
+    "data.addItem": "新增",
+    "data.removeItem": "移除",
     "data.openSource": "原始碼",
     "lang.label": "語言",
 
@@ -126,6 +130,10 @@ export const packMessages = defineMessages({
     "data.notIncluded": "The game does not ship {folder} yet",
     "data.include": "Ship it",
     "data.edit": "Edit content",
+    "data.noSchema": "Its structure is not described; edit it in the source.",
+    "data.inSource": "Edit this in the source",
+    "data.addItem": "Add",
+    "data.removeItem": "Remove",
     "data.openSource": "Source",
     "lang.label": "Language",
 
@@ -240,6 +248,10 @@ export const packMessages = defineMessages({
     "data.notIncluded": "ゲームに {folder} がまだ同梱されません",
     "data.include": "同梱する",
     "data.edit": "内容を編集",
+    "data.noSchema": "このファイルの構造が記述されていません。ソースで編集してください。",
+    "data.inSource": "この項目はソースで編集してください",
+    "data.addItem": "追加",
+    "data.removeItem": "削除",
     "data.openSource": "ソース",
     "lang.label": "言語",
 
@@ -354,6 +366,10 @@ export const packMessages = defineMessages({
     "data.notIncluded": "游戏还不会打包 {folder}",
     "data.include": "加入打包",
     "data.edit": "编辑内容",
+    "data.noSchema": "没有描述这个文件的结构，请在源代码中编辑。",
+    "data.inSource": "这一项请在源代码中编辑",
+    "data.addItem": "添加",
+    "data.removeItem": "移除",
     "data.openSource": "源代码",
     "lang.label": "语言",
 

@@ -1,3 +1,4 @@
+import {ExtensionDataDialog} from "./DataEditor";
 import {PhoneContactsDialog} from "./PhoneContacts";
 import {PsdImportDialog} from "./PsdImport";
 import {TipsEditorDialog} from "./TipsEditor";
@@ -9,6 +10,7 @@ export function PackEditors() {
       <TipsEditorDialog />
       <PhoneContactsDialog />
       <PsdImportDialog />
+      <ExtensionDataDialog />
     </>
   );
 }

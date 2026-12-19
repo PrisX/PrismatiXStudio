@@ -44,14 +44,13 @@ function PhoneContacts({onClose}: {onClose(): void}) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="hairline-b flex h-11 shrink-0 items-center gap-3 px-4 pr-12">
         <Smartphone className="size-4 text-muted-foreground" strokeWidth={1.75} />
-        <span className="text-sm font-semibold">{t("phone.title")}</span>
-        <span className="font-mono text-xs text-faint-foreground">{phoneFile}</span>
+        <span className="text-sm font-semibold" title={phoneFile}>{t("phone.title")}</span>
         {document.state === "ready" && <span className="ml-auto"><SourceButton path={document.path} onOpen={onClose} /></span>}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        <PackDocumentGate document={document} file={phoneFile} folder={declaration.include} initial={() => emptyPhone(locales)} icon={Smartphone}>
+        <PackDocumentGate document={document} file={t("phone.title")} folder={t("phone.title")} initial={() => emptyPhone(locales)} icon={Smartphone}>
           {document.value && <ContactsForm value={document.value} write={document.write} />}
-          <div className="px-5 pb-4"><IncludeNote document={document} folder={declaration.include} /></div>
+          <div className="px-5 pb-4"><IncludeNote document={document} folder={t("phone.title")} /></div>
         </PackDocumentGate>
       </div>
     </div>

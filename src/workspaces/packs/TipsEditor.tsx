@@ -62,19 +62,18 @@ function TipsEditor({initial, onClose}: {initial?: string; onClose(): void}) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="hairline-b flex h-11 shrink-0 items-center gap-3 px-4 pr-12">
         <BookOpenText className="size-4 text-muted-foreground" strokeWidth={1.75} />
-        <span className="text-sm font-semibold tracking-[-0.01em]">{t("tips.title")}</span>
-        <span className="font-mono text-xs text-faint-foreground">{tipsFile}</span>
+        <span className="text-sm font-semibold tracking-[-0.01em]" title={tipsFile}>{t("tips.title")}</span>
         {document.state === "ready" && (
           <>
             <Segmented<"edit" | "preview"> value={tab} onChange={setTab} options={[{value: "edit", label: t("tips.tab.edit")}, {value: "preview", label: t("tips.tab.preview")}]} />
             <span className="ml-auto flex items-center gap-2">
-              <IncludeNote document={document} folder={declaration.include} />
+              <IncludeNote document={document} folder={t("tips.title")} />
               <SourceButton path={document.path} onOpen={onClose} />
             </span>
           </>
         )}
       </div>
-      <PackDocumentGate document={document} file={tipsFile} folder={declaration.include} initial={() => emptyTips(locales)} icon={BookOpenText}>
+      <PackDocumentGate document={document} file={t("tips.title")} folder={t("tips.title")} initial={() => emptyTips(locales)} icon={BookOpenText}>
         {document.value && (tab === "edit"
           ? <TipsForms value={document.value} write={document.write} initial={initial} onClose={onClose} />
           : <TipsPreview value={document.value} />)}

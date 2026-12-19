@@ -1,9 +1,12 @@
 import * as React from "react";
 import {errorText, showError} from "@/components/studio/error-toast";
-import {Compass, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
+import {Compass, Database, Download, FileKey, FileUp, Loader2, PackageOpen, RefreshCw, Search, ShieldCheck, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
 import {commandLabel, story as storyMessages} from "@/lib/i18n/messages/story";
+import {packMessages} from "@/lib/i18n/messages/packs";
+import {useExtensions} from "@/lib/extensions/discover";
+import {openPackData} from "@/workspaces/packs/state";
 import {extensionPackages as messages} from "@/lib/i18n/messages/extension-packages";
 import {nativeFiles as nativeFileMessages} from "@/lib/i18n/messages/native-files";
 import {isTauri, pickFiles} from "@/lib/host/native";
@@ -110,6 +113,10 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
 }) {
   const t = useT(messages);
   const ts = useT(storyMessages);
+  const tpk = useT(packMessages);
+  // Which installed packs declare data files (manifest data): their content opens as forms.
+  const extensions = useExtensions();
+  const withData = new Set(extensions.filter((entry) => (entry.manifest?.data?.length ?? 0) > 0).map((entry) => entry.rel));
   const root = useProject((state) => state.root) ?? "";
   const tn = useT(nativeFileMessages);
   const sourceLabel = useSourceLabel();
@@ -271,6 +278,9 @@ function Installed({installed, loading, refresh, flow, onOpenExtension, registry
                     <span className="px-2 text-xs text-faint-foreground">{t("upToDate")}</span>
                   ) : (
                     <TextButton icon={RefreshCw} disabled={busy !== null} onClick={() => update(item)}>{t("update")}</TextButton>
+                  )}
+                  {withData.has(item.manifest) && (
+                    <TextButton icon={Database} onClick={() => openPackData(item.manifest, item.id)} aria-label={tpk("data.edit")} title={tpk("data.edit")} />
                   )}
                   <TextButton icon={Trash2} tone="danger" disabled={busy !== null} onClick={() => setRemoving(item)} aria-label={t("remove")} title={t("remove")} />
                 </span>

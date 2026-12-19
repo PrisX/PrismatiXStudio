@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  Braces, Check, CircleAlert, CodeXml, FileCode2, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, PackageOpen,
+  Braces, Check, CircleAlert, CodeXml, Database, FileCode2, FilePlus2, FileWarning, Link2, ListTree, Loader2, MoreHorizontal, PackageOpen,
   PackagePlus, Plus, ScanSearch, Settings2, Trash2, Unlink, WandSparkles, Zap,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -9,6 +9,8 @@ import {useT} from "@/lib/i18n";
 import {extensions as messages} from "@/lib/i18n/messages/extensions";
 import {extensionPackages as packageMessages} from "@/lib/i18n/messages/extension-packages";
 import type {InstalledPackage} from "@/lib/extensions/packages";
+import {packMessages} from "@/lib/i18n/messages/packs";
+import {openPackData} from "@/workspaces/packs/state";
 import {cli, fs} from "@/lib/host/bridge";
 import {addFileAction, historyStep, undoLatest} from "@/lib/project/history";
 import {checkProject} from "@/lib/engine-missing";
@@ -73,6 +75,7 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
 }) {
   const t = useT(messages);
   const tp = useT(packageMessages);
+  const tpk = useT(packMessages);
   const [exporting, setExporting] = React.useState(false);
   const root = useProject((state) => state.root) ?? "";
   const manifest = entry.manifest;
@@ -207,6 +210,12 @@ export function ExtensionEditor({entry, issues, stories, engineVersion, tab, onT
             {value: "source", label: t("ext.tab.source"), icon: FileCode2},
           ]}
         />
+        {/* The files it reads (manifest data): edited as forms. */}
+        {entry.registered && (manifest.data?.length ?? 0) > 0 && (
+          <Button size="sm" variant="secondary" onClick={() => openPackData(entry.rel, installedPackage?.id)} title={tpk("data.edit")} aria-label={tpk("data.edit")}>
+            <Database /> <span className="hidden xl:inline">{tpk("data.edit")}</span>
+          </Button>
+        )}
         {!installedPackage && entry.registered && (
           <Button size="sm" variant="secondary" onClick={() => setExporting(true)} title={tp("export.button")} aria-label={tp("export.button")}>
             <PackagePlus /> <span className="hidden xl:inline">{tp("export.button")}</span>

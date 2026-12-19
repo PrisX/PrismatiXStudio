@@ -36,11 +36,11 @@ export function PhoneOpenFields({block, index}: {block: CommandBlock; index: num
   const conversation = conversationAt(doc?.model.blocks ?? [], index, document.value);
   return (
     <div className="space-y-2" data-testid="phone-open-fields">
-      <PackDocumentGate document={document} file={declaration.file} folder={declaration.include} initial={() => emptyPhone(locales)} icon={Smartphone}>
+      <PackDocumentGate document={document} file={t("phone.title")} folder={t("phone.title")} initial={() => emptyPhone(locales)} icon={Smartphone}>
         <div className="flex items-center gap-1">
           <TextButton icon={Users} onClick={() => usePackEditors.getState().openPhone()}>{t("phone.editContacts")}</TextButton>
         </div>
-        <IncludeNote document={document} folder={declaration.include} />
+        <IncludeNote document={document} folder={t("phone.title")} />
         {document.value && conversation && (readParam(block, "thread")
           ? <PhoneChat phone={document.value} conversation={conversation} />
           : <p className="text-sm text-warning">{t("phone.noThread")}</p>)}
