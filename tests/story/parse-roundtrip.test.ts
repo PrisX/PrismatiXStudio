@@ -237,8 +237,9 @@ test("a command, comment or label never continues onto the next line", () => {
 test("a line that opens with an inline text tag is prose, any other bracket is a command", () => {
   const blocks = parseStoryText(fixture("inline-tags-edge")).blocks;
   assert.deepEqual(blocks.map((block) => block.kind), [
-    // `[w]` opens a line as an inline click wait (revision 4): prose.
-    "command", "command", "command", "narration", "command", "command", "command", "narration", "command", "command",
+    // `[w]` opens a line as an inline click wait (revision 4): prose. A line that opens with a tag it also
+    // closes is prose too (engine 3c08b6d4): [bold]…[/bold], [font]…[/font], [ruby]…[/ruby].
+    "command", "narration", "narration", "narration", "command", "narration", "command", "narration", "command", "command",
   ]);
   const tags = parseStoryText(fixture("inline-tags")).blocks;
   assert.equal(tags.filter((block) => block.kind === "narration").length, 13);

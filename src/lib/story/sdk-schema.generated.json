@@ -3,8 +3,8 @@
   "sdkVersion": "0.1.0-rc.2",
   "engine": {
     "version": "0.1.0-rc.2",
-    "commit": "d61c9a7ba4794982d4ec5546ca6717e62ff1dde4",
-    "fingerprint": "3660f6ca3ef025611c3547c2a37fef79ba0b515e79b4bf64ecc506aaeb206a8a",
+    "commit": "81876838a74e435cd5bd5e908994a2bcbef5311c",
+    "fingerprint": "6ab911fd8ef7c9267dd773ebd718d73a0810dfcf0ee5c8a3c57ea7adbadb0734",
     "contentFormat": 2
   },
   "families": [

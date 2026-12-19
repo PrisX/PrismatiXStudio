@@ -169,6 +169,8 @@ export declare function storyArgs(tokens: readonly {
 export declare function storyBracketLength(value: string, start: number): number | undefined;
 /** Prose ending in one unescaped backslash (an odd run) continues on the next line. */
 export declare function storyLineContinues(trimmed: string): boolean;
+/** The built-in text tags (text-tags.ts) that are also commands' names. */
+export declare const storyCommandTextTagNames: readonly string[];
 /** Inline dialogue text tags; no command or macro may take these names. */
 export declare const storyInlineTextTagNames: readonly ["b", "i", "u", "s", "br", "font", "size", "color", "ruby", "link", "w", "speed", "nowait", "nw", "extend", "wave"];
 /** A trimmed line that is not a comment, label or command (a speaker line counts). */

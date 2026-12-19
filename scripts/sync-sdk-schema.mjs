@@ -20,6 +20,9 @@
 //     and preview-compatibility, which WASM Preview draws which project
 //     (checkPreviewContract, the engine-line rule); and story-debug-protocol,
 //     the Story debugger's requests, messages and watch expressions; and
+//     ui-slots, the stock screens' slots and their names in the editor
+//     languages, and extension-data-options, a data field chosen from
+//     another file's records (optionsFrom); and
 //     runtime-api, the extension script API (ctx members, events) from the
 //     engine's runtime-sdk/src/index.ts;
 //   - public/rules/: the rule images every Player carries for wipes
@@ -119,7 +122,7 @@ const generated = {
 const vendoredEntries = ["story-syntax.js", "runtime-binary.js", "diagnostic-hints.js",
   "story-staging.js", "story-music.js", "story-macro-types.js", "story-stage-placement.js",
   "audio-loop-points.js", "story-line-hint.js", "player-builtins.js", "player-actions.js", "preview-compatibility.js",
-  "story-debug-protocol.js"];
+  "story-debug-protocol.js", "ui-slots.js", "extension-data-options.js"];
 
 /** The built-in rule images, copied as they are (Resources/Rules in the engine). */
 const rulesSource = path.join(engineRoot, "Resources", "Rules");
