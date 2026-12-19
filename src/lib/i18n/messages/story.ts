@@ -3533,6 +3533,14 @@ export function valueLabel(t: Translate<StoryKey>, value: string, command?: stri
 
 /** An expression's name as the author reads it: the common English names in the UI language, any other as written. */
 export function expressionLabel(t: Translate<StoryKey>, name: string): string {
-  const key = `expr.${name.toLowerCase() === "default" ? "normal" : name.toLowerCase()}`;
-  return has(key) ? t(key) : name;
+  const one = (word: string) => {
+    const key = `expr.${word.toLowerCase() === "default" ? "normal" : word.toLowerCase()}`;
+    return has(key) ? t(key) : null;
+  };
+  const whole = one(name);
+  if (whole) return whole;
+  // A layered portrait's name joins one option of each set (a PSD's `casual_smile`): each part as a word.
+  const parts = name.split(/[_\s]+/u).filter(Boolean);
+  if (parts.length < 2 || !parts.some((part) => one(part))) return name;
+  return parts.map((part) => one(part) ?? part).join(" · ");
 }

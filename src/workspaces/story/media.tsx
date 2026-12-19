@@ -11,6 +11,7 @@ import type {AssetCategory} from "@/lib/story/catalog";
 import {expressionPath, findCharacter} from "@/components/stage/StageView";
 import {parseDuration, formatDuration} from "@/components/studio/fields";
 import {fieldReference} from "@/lib/story/macro-rows";
+import {PortraitSvg, usePortraitDocs} from "@/workspaces/cast/shared";
 
 // Small pictures of what a Story line refers to: avatars, expression and
 // asset thumbnails, an audio preview button, timing bars and a position glyph.
@@ -75,13 +76,22 @@ export function ExpressionThumb({character, expression, size = 28, className}: {
   const src = character ? expressionPath(root, character, expression) : undefined;
   return (
     <span className={cn("inline-flex shrink-0 items-end justify-center overflow-hidden rounded-[5px] bg-white/[0.05] ring-1 ring-white/10", className)} style={{width: size, height: size}}>
-      {src && !src.endsWith(".pxportrait") ? (
+      {src && src.endsWith(".pxportrait") ? (
+        <PortraitThumb path={src} />
+      ) : src ? (
         <img src={fileUrl(src)} alt="" loading="lazy" draggable={false} className="size-full object-cover object-top" />
       ) : (
         <ImageIcon className="m-auto size-3 text-faint-foreground" strokeWidth={1.75} />
       )}
     </span>
   );
+}
+
+/** A layered portrait (a PSD's expression) as a thumbnail: its top, as an image's thumbnail shows (object-cover, top). */
+function PortraitThumb({path}: {path: string}) {
+  const doc = usePortraitDocs([path])[path];
+  if (!doc) return <ImageIcon className="m-auto size-3 text-faint-foreground" strokeWidth={1.75} />;
+  return <span className="flex size-full items-start overflow-hidden"><PortraitSvg doc={doc} className="h-auto w-full shrink-0" /></span>;
 }
 
 export function AssetThumb({category, name, className, fit = "cover"}: {

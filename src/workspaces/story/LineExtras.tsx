@@ -453,7 +453,7 @@ function ExtrasPicker({anchor, index, sub, kind, speaker, options, form}: {
                       return option(item, at, (
                         <>
                           <ExpressionThumb character={character} expression={item.value} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-                          <span className="block truncate border-t border-edge px-1 py-0.5 text-center text-sm" title={item.value}>{expressionLabel(t, item.value)}</span>
+                          <span className="line-clamp-2 border-t border-edge px-1 py-0.5 text-center text-sm leading-tight break-words" title={expressionLabel(t, item.value)}>{expressionLabel(t, item.value)}</span>
                         </>
                       ), "overflow-hidden rounded-md border text-left");
                     }

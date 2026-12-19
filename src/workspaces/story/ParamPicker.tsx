@@ -3,7 +3,7 @@ import {fileStem} from "@/lib/story/value";
 import {Columns3, Play} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type Translate} from "@/lib/i18n";
-import {story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
+import {expressionLabel, story, valueLabel, type StoryKey} from "@/lib/i18n/messages/story";
 import {fileKind, useStoryAssetNames} from "@/lib/project/assets";
 import {useProject} from "@/lib/project/store";
 import {nameColorOf} from "@/lib/cast/name-style";
@@ -208,9 +208,10 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         const expressions = character?.doc?.expressions ?? [];
         return {
           suggestions: expressions.map((expression) => {
-            const value = expression.aliases[0] ?? expression.name;
+            // The expression's own name, as the details panel writes it (a PSD's first face has only the alias `default`).
+            const value = expression.name;
             return {
-              value, label: value,
+              value, label: expressionLabel(t, value),
               icon: <ExpressionThumb character={character} expression={value} size={56} className="aspect-square h-auto w-full rounded-none ring-0" />,
               keywords: `${expression.name} ${expression.aliases.join(" ")}`,
             };

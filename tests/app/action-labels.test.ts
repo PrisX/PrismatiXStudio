@@ -35,3 +35,12 @@ test("layers the Studio or a library named show in words; an author's own name s
   assert.deepEqual(layerLabel(node("Text", {name: "學力文字"}), "en"), {label: "學力文字"}, "an author's name");
   assert.deepEqual(layerLabel(node("Text", {name: "Text2"}), "zh-TW"), {label: "文字 2", stored: "Text2"});
 });
+
+test("a layered portrait's combined name reads as words: a PSD's casual_smile", async () => {
+  const {translate} = await import("../../src/lib/i18n/index.ts");
+  const {story, expressionLabel} = await import("../../src/lib/i18n/messages/story.ts");
+  const t = ((key: string) => translate(story, "ja", key as never)) as never;
+  assert.equal(expressionLabel(t, "smile"), translate(story, "ja", "expr.smile" as never));
+  assert.equal(expressionLabel(t, "casual_smile"), `casual · ${translate(story, "ja", "expr.smile" as never)}`);
+  assert.equal(expressionLabel(t, "my_pose"), "my_pose", "no known word: as written");
+});

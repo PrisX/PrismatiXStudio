@@ -515,12 +515,12 @@ export function ExpressionGrid({character: alias, value, onChange}: {character: 
           <button
             key={expression.id ?? expression.name}
             type="button"
-            title={`${expression.name}${expression.aliases.length ? ` (${expression.aliases.join(", ")})` : ""}`}
+            title={expressionLabel(t, written)}
             onClick={() => onChange(selected ? undefined : written)}
             className={cn("group/expr overflow-hidden rounded-md border text-left transition", selected ? "border-blue bg-blue/10 shadow-[0_0_0_1px_var(--blue)]" : "border-edge-strong hover:border-edge-hover")}
           >
             <ExpressionThumb character={character} expression={written} size={64} className="aspect-square h-auto w-full rounded-none ring-0" />
-            <span className={cn("block truncate border-t border-edge px-1 py-0.5 text-center text-sm group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{expressionLabel(t, written)}</span>
+            <span className={cn("line-clamp-2 border-t border-edge px-1 py-0.5 text-center text-sm leading-tight break-words group-hover/expr:text-foreground", selected ? "text-blue" : "text-muted-foreground")}>{expressionLabel(t, written)}</span>
           </button>
         );
       })}

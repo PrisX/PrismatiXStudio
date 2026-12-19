@@ -326,14 +326,14 @@ export function InlineInput({initial, caret, nonce, suggestions = [], placeholde
                   <button
                     key={key}
                     {...props}
-                    title={typeof item.detail === "string" ? item.detail : item.value}
+                    title={typeof item.detail === "string" ? item.detail : typeof item.label === "string" ? item.label : item.value}
                     className={cn(
                       "flex min-h-9 min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border px-1 py-1 text-center text-sm transition-colors",
                       current ? "border-blue bg-blue/10 text-blue" : index === active ? "border-edge-hover bg-white/[0.08] text-foreground" : "border-transparent bg-white/[0.03] text-muted-foreground",
                     )}
                   >
                     {item.icon}
-                    <span className="w-full truncate">{item.label ?? item.value}</span>
+                    <span className="line-clamp-2 w-full leading-tight break-words">{item.label ?? item.value}</span>
                   </button>
                 ) : (
                   <button
