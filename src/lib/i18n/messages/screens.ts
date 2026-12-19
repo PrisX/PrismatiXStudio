@@ -1461,7 +1461,7 @@ export const screens = defineMessages({
     "place.kind.text": "Text",
     "place.kind.meter": "Meter",
     "place.kind.picture": "Picture",
-    "place.count": "{count} controls",
+    "place.count": "{count, plural, one {# control} other {# controls}}",
     "place.empty": "Nothing yet",
     "place.edit": "Edit",
     "place.fromExtension": "Extension: {name}",

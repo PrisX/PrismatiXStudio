@@ -330,7 +330,7 @@ export const appBasics = defineMessages({
     "backup.run": "Back up",
     "backup.cancel": "Cancel",
     "backup.close": "Close",
-    "backup.done": "Backed up {count} files.",
+    "backup.done": "Backed up {count, plural, one {# file} other {# files}}.",
     "backup.reveal": "Show in folder",
     "backup.reveal.mac": "Show in Finder",
     "backup.failed": "Could not back up: {message}",

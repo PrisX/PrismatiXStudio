@@ -120,7 +120,7 @@ export function VariableSection({node}: {node: StudioNode}) {
           )}
           <Field label={t("screen.insertVariable")}>
             <Picker value={undefined} options={options(["integer", "number", "string", "boolean", "list"])} placeholder={t("pick.variable")}
-              renderValue={() => <span className="flex items-center gap-1 text-muted-foreground"><Plus className="size-3.5" strokeWidth={1.75} />{t("screen.insertVariable")}</span>}
+              renderValue={() => <span className="flex items-center gap-1 text-muted-foreground"><Plus className="size-3.5" strokeWidth={1.75} />{t("screen.insertVariable.pick")}</span>}
               onCommit={(next) => {
                 if (!next) return;
                 if (field.current) field.current.insert(placeholder(next));

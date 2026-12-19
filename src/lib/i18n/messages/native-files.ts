@@ -64,7 +64,7 @@ export const nativeFiles = defineMessages({
     "status.goesIn": "Goes in {path}",
     "status.notAccepted": "{path} is not a version this extension accepts (SHA-256 {sha}…)",
     "status.environment": "From PRISMATIX_NATIVE_USER_FILES",
-    "status.versions": "Only {count} tested version(s) are accepted (checked by SHA-256)",
+    "status.versions": "{count, plural, one {Only # tested version is accepted (checked by SHA-256)} other {Only # tested versions are accepted (checked by SHA-256)}}",
 
     "choose": "Choose file…",
     "replace": "Replace…",
@@ -74,13 +74,13 @@ export const nativeFiles = defineMessages({
     "refused.blocked": "{path} in PRISMATIX_NATIVE_USER_FILES is found first, so a file in the project would not be used. Replace or remove it there.",
     "failed": "Could not add the file: {message}",
 
-    "list.missing": "{count} file(s) you supply are missing for this computer",
+    "list.missing": "{count, plural, one {# file you supply is missing for this computer} other {# files you supply are missing for this computer}}",
 
     "gate.title.play": "A few files are needed before playing",
     "gate.title.ship": "A few files are needed before building",
     "gate.description.play": "These extensions' native libraries need files you get yourself; the game cannot be built without them. Add them and continue.",
     "gate.description.ship": "Building for {platforms}, these extensions' native libraries need files you get yourself; packing fails without them. Add them and continue.",
-    "gate.remaining": "{count} file(s) still missing",
+    "gate.remaining": "{count, plural, one {# file still missing} other {# files still missing}}",
     "gate.ready": "Everything is in place",
     "gate.continue.play": "Continue playing",
     "gate.continue.ship": "Continue building",

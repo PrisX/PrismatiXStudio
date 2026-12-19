@@ -609,7 +609,8 @@ function ScreenList({entries, status, active, onOpen, onNew}: {entries: ScreenEn
             className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors", entry.key === active ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong" : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground")}
           >
             <LayoutTemplate className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate">{entry.route && entry.label === entry.route ? entry.route : entry.label}</span>
+            {/* A stock screen by its name, as on the home cards (not its route id). */}
+            <span className="min-w-0 flex-1 truncate">{entry.route && t(`stock.${entry.route}` as "stock.title") !== `stock.${entry.route}` ? t(`stock.${entry.route}` as "stock.title") : entry.label}</span>
             <span className={cn("size-1.5 shrink-0 rounded-full", {studio: "bg-success", detached: "bg-warning", code: "bg-white/30", canonical: "bg-white/30", missing: "bg-danger"}[status(entry)])} title={t(`status.${status(entry)}`)} />
           </button>
         ))}
@@ -1554,9 +1555,10 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     <>
       <div className="hairline-b flex h-10 shrink-0 items-center gap-1 px-1.5">
         <IconButton icon={ArrowLeft} label={t("cmd.list")} onClick={() => onOpen(null)} />
+        {/* Words only, on one row: with icons "Screens" wrapped to a second row in English. */}
         <Segmented
           size="xs"
-          className="flex-1"
+          className="min-w-0 flex-1 flex-nowrap [&>button]:min-w-0 [&>button]:px-1.5 [&>button>svg]:hidden"
           value={left}
           options={[
             {value: "layers", label: t("tab.layers"), icon: Layers},

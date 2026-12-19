@@ -10,6 +10,8 @@ import {acceptsChildren, findNode, nodeName, nodeSpecs, record, type StudioDocum
 import {reparent, setEditorFlags, setProps, topLevel} from "@/lib/screens/ops";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
 import {playerName} from "@/lib/screens/player-names";
+import {placeNames} from "@/lib/screens/ui-slots";
+import {useProject} from "@/lib/project/store";
 
 /** Player controls whose names mean nothing to an author, shown by what they do (the name stays in the tooltip). */
 const readableNames: Record<string, "layers.named.noticePanel" | "layers.named.chapterNotice" | "layers.named.musicNotice"> = {
@@ -88,6 +90,8 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
 }) {
   const t = useT(screens);
   const locale = useLocale((state) => state.locale);
+  const manifest = useProject((state) => state.manifest);
+  const ownPlaceNames = useMemo(() => placeNames(manifest), [manifest]);
   const [query, setQuery] = useState("");
   const selection = useScreenEditor((state) => state.selection);
   const focus = useScreenEditor((state) => state.focus);
@@ -438,7 +442,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
           const box = scene.byId.get(node.id);
           const selected = selection.includes(node.id);
           const name = nodeName(node);
-          const shownName = layerLabel(node, locale);
+          const shownName = layerLabel(node, locale, {route, names: ownPlaceNames});
           const required = playerName(route, name);
           const bound = record(node.props.bind) !== undefined || typeof node.props.visibleWhen === "string" || typeof node.props.enabledWhen === "string" || typeof node.props.textKey === "string";
           const into = drop?.into === node.id;

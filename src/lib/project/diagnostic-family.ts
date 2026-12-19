@@ -34,8 +34,9 @@ export function diagnosticFamily(code: string | undefined): DiagnosticFamily | n
   if (platformCodes.has(code)) return "platform";
   if (signingCodes.has(code)) return "signing";
   if (assetCodes.has(code)) return "assets";
-  // The compiled game's own files (Runtime IR, source maps, their JSON): what the build made, not what the author wrote.
-  if (/^PXSDK(?:IR|MAP|JSON)\d{4}$/u.test(code)) return "packaging";
+  // The compiled game's own files (Runtime IR, source maps): what the build made, not what the author wrote.
+  // PXSDKJSON is a document (the project's manifest, an extension's) that does not match its format: the author's file, so "story".
+  if (/^PXSDK(?:IR|MAP)\d{4}$/u.test(code)) return "packaging";
   if (/^PX(?:STORY|BUILD|SDK[A-Z]*|LOC|MOTION|CLIJSX|CLIEXT|EXT[A-Z]+|IMPORT|STUDIOUI)\d{4}$/u.test(code) || /^TS\d+$/u.test(code)) return "story";
   if (/^PXPKG\d{4}$/u.test(code) || /^PXCLI1[0-9]\d\d$/u.test(code)) return "packaging";
   return null;

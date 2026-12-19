@@ -97,14 +97,18 @@ function typeWord(type: string, locale: Locale): string | null {
   return text === key ? null : text;
 }
 
-/** A layer's shown name and, when it is not the stored name, the stored one (for the tooltip). */
-export function layerLabel(node: StudioNode, locale: Locale): {label: string; stored?: string} {
+/**
+ * A layer's shown name and, when it is not the stored name, the stored one (for the tooltip).
+ * `places`: the screen's route and the names the author gave their own places (settings["studio.placeNames"], by slot).
+ */
+export function layerLabel(node: StudioNode, locale: Locale, places?: {route?: string; names: Readonly<Record<string, string>>}): {label: string; stored?: string} {
   const name = typeof node.props.name === "string" && node.props.name ? node.props.name : node.type;
   // A place for controls (slot:<place>): its name, as Places lists it.
   const place = placeOfName(name);
   if (place) {
     const stock = stockUiSlots.find((item) => item.container === name);
-    const words = stock ? stock.labels[locale === "zh-CN" || locale === "ja" || locale === "en" ? locale : "zh-TW"] : place.replaceAll("-", " ");
+    const own = places?.route ? places.names[`${places.route}.${place}`] : undefined;
+    const words = stock ? stock.labels[locale === "zh-CN" || locale === "ja" || locale === "en" ? locale : "zh-TW"] : own?.trim() || place.replaceAll("-", " ");
     return {label: `${translate(screens, locale, "layers.place" as never)} · ${words}`, stored: name};
   }
   if (!isGivenName(name)) return {label: name};

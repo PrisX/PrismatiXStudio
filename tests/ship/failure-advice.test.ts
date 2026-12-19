@@ -38,6 +38,8 @@ describe("export failure families", () => {
     assert.equal(advice.family, "packaging");
     assert.equal(diagnosticFamily("PXSDKIR1030"), "packaging");
     assert.equal(diagnosticFamily("PXSDKSEM1101"), "story");
+    // A hand-written manifest or extension file that does not match its format is the author's to fix.
+    assert.equal(diagnosticFamily("PXSDKJSON1004"), "story");
   });
 
   test("the most actionable family wins; warnings never choose; no known error falls back to the log", () => {

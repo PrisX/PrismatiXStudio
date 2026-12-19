@@ -111,7 +111,7 @@ export const studioExtensions = defineMessages({
     "consent.sandbox": "It runs in a sandbox: no network, no files outside the project, no access to Studio itself. Your answer is kept on this computer only and can be changed in Extensions; the game is not affected.",
     "consent.allow": "Allow",
     "consent.decline": "Don't allow",
-    "consent.more": "{count} more extension(s) are waiting for an answer.",
+    "consent.more": "{count, plural, one {# more extension is waiting for an answer.} other {# more extensions are waiting for an answer.}}",
 
     "perm.project.read": "Read files inside the project",
     "perm.project.write": "Create or overwrite files inside the project",

@@ -693,7 +693,7 @@ export const assets = defineMessages({
     "toast.cataloged": "Added {count, one {# asset} other {# assets}} to the catalog",
     "toast.categoryChanged": "Filed {count, one {# file} other {# files}} under {category}",
     "toast.rootAdded": "Added {folder} to storyAssets.{category}",
-    "toast.replaced": "Rewrote {count} uses as {name}",
+    "toast.replaced": "Rewrote {count, plural, one {# use} other {# uses}} as {name}",
   },
   ja: {
     "loop.title": "ループポイント",
