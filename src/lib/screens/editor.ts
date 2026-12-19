@@ -93,6 +93,8 @@ export interface EditorState {
   undo(): void;
   redo(): void;
   select(ids: string[], mode?: "replace" | "add" | "toggle"): void;
+  /** What to select when the screen at `path` opens next (a control just added to a place). */
+  selectOnOpen(path: string, ids: string[]): void;
   setHover(id: string | null): void;
   setScope(id: string | null): void;
   setSettings(patch: Partial<CanvasSettings>): void;
@@ -117,6 +119,8 @@ function existing(doc: StudioDocument, ids: string[]): string[] {
   return ids.filter((id) => all.has(id));
 }
 
+let pendingSelection: {path: string; ids: string[]} | null = null;
+
 export const useScreenEditor = create<EditorState>((set, get) => ({
   path: null,
   doc: null,
@@ -140,11 +144,17 @@ export const useScreenEditor = create<EditorState>((set, get) => ({
   load(path, doc, editable) {
     const same = get().path === path;
     const focus = get().focus;
+    const pending = pendingSelection?.path === path && doc ? existing(doc, pendingSelection.ids) : null;
+    if (doc && pendingSelection?.path === path) pendingSelection = null;
     set({
       path, doc, editable, past: same ? get().past : [], future: same ? get().future : [], gesture: null, coalesce: null,
-      selection: same && doc ? existing(doc, get().selection) : [], scope: same && focus ? focus.id : null, hover: null,
+      selection: pending ?? (same && doc ? existing(doc, get().selection) : []), scope: same && focus ? focus.id : null, hover: null,
       focus: same ? focus : null, cause: "load",
     });
+  },
+
+  selectOnOpen(path, ids) {
+    pendingSelection = {path, ids};
   },
 
   external(doc) {

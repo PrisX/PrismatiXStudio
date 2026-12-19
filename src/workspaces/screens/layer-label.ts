@@ -11,6 +11,7 @@ import {screens} from "../../lib/i18n/messages/screens.ts";
 import {record, type StudioNode} from "../../lib/screens/model.ts";
 import {templateTokens} from "../../lib/variables/format.ts";
 import {actionLabel} from "./action-labels.ts";
+import {placeOfName, stockUiSlots} from "../../lib/screens/ui-slots.ts";
 
 /** Words of library and Studio layer names: zh-TW, en, ja, zh-CN. */
 const words: Record<string, readonly [string, string, string, string]> = {
@@ -99,6 +100,13 @@ function typeWord(type: string, locale: Locale): string | null {
 /** A layer's shown name and, when it is not the stored name, the stored one (for the tooltip). */
 export function layerLabel(node: StudioNode, locale: Locale): {label: string; stored?: string} {
   const name = typeof node.props.name === "string" && node.props.name ? node.props.name : node.type;
+  // A place for controls (slot:<place>): its name, as Places lists it.
+  const place = placeOfName(name);
+  if (place) {
+    const stock = stockUiSlots.find((item) => item.container === name);
+    const words = stock ? stock.labels[locale === "zh-CN" || locale === "ja" || locale === "en" ? locale : "zh-TW"] : place.replaceAll("-", " ");
+    return {label: `${translate(screens, locale, "layers.place" as never)} · ${words}`, stored: name};
+  }
   if (!isGivenName(name)) return {label: name};
   const shown = (label: string | null | undefined) => (label && label.trim() ? {label: label.replace(/\s+/gu, " ").trim(), stored: name} : null);
   // A text's own words; a text with variables in it shows the variables' names where they go.

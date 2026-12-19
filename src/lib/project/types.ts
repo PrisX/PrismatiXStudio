@@ -24,6 +24,8 @@ export interface ProjectManifest {
   supportedLocales?: string[];
   resolution?: {width: number; height: number};
   uiEntryPoints?: Record<string, string>;
+  /** Controls the project adds to screens' places ("hud.corner"), each a screen of its own (engine UI slots). */
+  uiSlots?: {slot: string; screen: string}[];
   storyAssets?: Partial<Record<string, string[]>>;
   storyMacros?: string[];
   storyIndex?: string;

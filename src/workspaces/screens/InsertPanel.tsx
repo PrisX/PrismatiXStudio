@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {shownName} from "./layer-label";
 import {createPortal} from "react-dom";
-import {BellRing, Check, Gauge, Layers, Library, ListOrdered, MessageSquareWarning, Package, Sparkles, TextCursorInput, Type, UserSquare, Variable, type LucideIcon} from "lucide-react";
+import {BellRing, Check, Gauge, Layers, Library, ListOrdered, MessageSquareWarning, Package, Sparkles, SquareDashed, TextCursorInput, Type, UserSquare, Variable, type LucideIcon} from "lucide-react";
 import {variables} from "@/lib/i18n/messages/variables";
 import {variablePieceIds, type VariablePieceId} from "@/lib/screens/variable-pieces";
 import {cn} from "@/lib/utils";
@@ -199,6 +199,24 @@ export function InsertPanel({onInsert, editable, hudDoc, onSelect}: {
                 );
               })}
             </div>
+          </section>
+        )}
+        {(!lowered || `${t("insert.place")} ${t("insert.place.hint")}`.toLowerCase().includes(lowered)) && (
+          <section>
+            <button
+              type="button"
+              disabled={!editable}
+              data-testid="insert-place"
+              onPointerDown={(event) => editable && startInsertDrag(event, {kind: "pattern", id: "place"}, {label: t("insert.place")})}
+              onClick={() => !insertDragJustEnded() && onInsert({kind: "pattern", id: "place"})}
+              className="flex w-full items-start gap-2.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
+            >
+              <SquareDashed className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm text-foreground">{t("insert.place")}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-faint-foreground">{t("insert.place.hint")}</span>
+              </span>
+            </button>
           </section>
         )}
         {patternIds.some(patternMatches) && (

@@ -303,7 +303,15 @@ export function resolveScene(document: StudioDocument, options: ResolveOptions):
     if (spec.flow === "vbox" || spec.flow === "hbox") {
       const vertical = spec.flow === "vbox";
       const gap = separation(node);
-      let cursor = 0;
+      // contentAlignment (engine 81876838): children that do not fill the box sit at its start, centre or end.
+      const alignContent = record(node.props.runtimeProperties)?.contentAlignment;
+      const shownChildren = node.children.filter((child) => !(child.props.visible === false && options.mock !== null));
+      const total = shownChildren.reduce((sum, child) => {
+        const childLayout = canonicalLayout(child.props, true, false, authoredSize.w, authoredSize.h);
+        return sum + (vertical ? childLayout.height : childLayout.width);
+      }, 0) + Math.max(0, shownChildren.length - 1) * gap;
+      const room = (vertical ? rect.h : rect.w) - total;
+      let cursor = alignContent === "End" ? Math.max(0, room) : alignContent === "Center" ? Math.max(0, room / 2) : 0;
       for (const child of node.children) {
         const childLayout = canonicalLayout(child.props, true, false, authoredSize.w, authoredSize.h);
         const fill = childLayout.sizeRule === "fill" || childLayout.alignment === "fill";

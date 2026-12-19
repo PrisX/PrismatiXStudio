@@ -41,6 +41,8 @@ export interface ScreenEntry {
   label: string;
   /** A screen an installed extension brings for its route (its compiled .pxui, inside the package: not edited in place). */
   pack?: {id: string; manifest: string};
+  /** The controls the project adds to a place on a screen (prismatix.json uiSlots): "hud.corner". */
+  slot?: string;
 }
 
 /** The routes the stock Player registers whatever a project declares (the SDK's builtInPlayerRoutes). */
@@ -59,7 +61,7 @@ export function tsxPathFor(path: string): string {
 
 const uiFile = /\.(?:tsx|jsx|pxui|pxuicomponent)$/iu;
 
-export function listScreens(root: string, manifest: ProjectManifest | null, files: readonly FileEntry[], packs: readonly PackScreen[] = []): ScreenEntry[] {
+export function listScreens(root: string, manifest: ProjectManifest | null, files: readonly FileEntry[], packs: readonly PackScreen[] = [], slotLabel?: (slot: string) => string): ScreenEntry[] {
   const present = new Set(files.map((file) => file.path));
   const abs = (rel: string) => `${root}/${rel}`.replaceAll("\\", "/").replace(/\/{2,}/gu, "/");
   const entries: ScreenEntry[] = [];
@@ -85,6 +87,11 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
   for (const pack of packs) {
     if (Object.hasOwn(manifest?.uiEntryPoints ?? {}, pack.route) || entries.some((entry) => entry.route === pack.route)) continue;
     add({key: `pack:${pack.route}`, route: pack.route, source: pack.source, registered: true, kind: "scene", label: pack.route, pack: {id: pack.id, manifest: pack.manifest}});
+  }
+  // The controls the project adds to places (uiSlots): used through the place, without a route.
+  for (const [index, item] of (Array.isArray(manifest?.uiSlots) ? manifest.uiSlots : []).entries()) {
+    if (!item || typeof item.slot !== "string" || typeof item.screen !== "string" || seen.has(abs(item.screen))) continue;
+    add({key: `slot:${item.slot}:${index}`, source: item.screen, registered: true, kind: "scene", label: slotLabel?.(item.slot) ?? item.slot, slot: item.slot});
   }
   // Startup screens are used through player.splashes, without a route.
   const splashes = Array.isArray(manifest?.settings?.["player.splashes"]) ? manifest.settings["player.splashes"] as unknown[] : [];

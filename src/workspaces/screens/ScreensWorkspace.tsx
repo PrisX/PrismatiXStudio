@@ -34,6 +34,8 @@ import {PausedState} from "@/components/studio/paused-state";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
 import {listScreens, packScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
 import {useExtensions} from "@/lib/extensions/discover";
+import {newPlaceNode, placeLabel, placeNames} from "@/lib/screens/ui-slots";
+import {PlacesSection, slotLocale} from "./PlacesSection";
 import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
@@ -116,7 +118,9 @@ function useScreenEntries() {
   // Screens the project's extensions bring (manifest ui.routes, engine 502af7c0).
   const extensions = useExtensions();
   const packs = useMemo(() => packScreens(extensions), [extensions]);
-  const entries = useMemo(() => listScreens(root, manifest, files, packs), [root, manifest, files, packs]);
+  // A place's controls are listed by the place's name ("畫面右上角").
+  const locale = useLocale((state) => state.locale);
+  const entries = useMemo(() => listScreens(root, manifest, files, packs, (slot) => placeLabel(slot, slotLocale(locale), placeNames(manifest))), [root, manifest, files, packs, locale]);
   // The first line of each TSX says whether the Studio owns it.
   const [heads, setHeads] = useState<Record<string, string | null>>({});
   // Hand-written screens using animate/exit/states (the Studio keeps them as code).
@@ -533,6 +537,7 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">{routes.map(card)}</div>
               </section>
             )}
+            <PlacesSection entries={entries} status={status} layouts={layouts} onOpen={onOpen} />
             {builtin.length > 0 && (
               <section className="space-y-3">
                 <div className="flex items-center gap-1">
@@ -1284,6 +1289,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
     let node: StudioNode;
     if (payload.kind === "node") node = createNode(payload.type, locale, scale);
+    // A place of the screen's own (slot:place-1) the project or an extension can add controls to.
+    else if (payload.kind === "pattern" && payload.id === "place") node = newPlaceNode(doc, [0, 0]);
     else if (payload.kind === "pattern" && (variablePieceIds as string[]).includes(payload.id)) {
       node = createVariablePiece(payload.id as VariablePieceId, pieceVariables, locale, scale);
       // A meter shows where a number sits in its range: one without a range gets 0 to 100 (variable-pieces.ts meterProps).

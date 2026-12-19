@@ -20,6 +20,7 @@ import {
 import {noticeSplash, prismatixLogo, prismatixSplash, splashEntry, studioSplash} from "./splash.ts";
 import {fontLicense, serifFont, styleIds, styleInfo, styles, type StyleId} from "./styles.ts";
 import {titleNocturneCrest, titleNocturneMoon, titlePastelRow, titlePastelSky, titleWashiBand, titleWashiScroll} from "./title.ts";
+import {withStockPlaces} from "../screens/ui-slots.ts";
 
 export type Category =
   | "sets" | "title" | "hud" | "save" | "settings" | "backlog" | "gallery" | "credits" | "chapter" | "splash"
@@ -566,7 +567,7 @@ export function findItem(id: string): LibraryItem | undefined {
 
 export interface ResolvedPlan {
   /** Project-relative paths. */
-  screens: {route: string | null; studioPath: string; tsxPath: string; doc: StudioDocument; replaced?: string}[];
+  screens: {route: string | null; studioPath: string; tsxPath: string; doc: StudioDocument; replaced?: string; /** The document the plan gave (before its places were added). */ source?: StudioDocument}[];
   assets: {key: AssetKey; to: string}[];
   texts: {path: string; text: string}[];
   manifest: (manifest: ProjectManifest) => ProjectManifest;
@@ -601,9 +602,10 @@ export function resolvePlan(plan: Plan, manifest: ProjectManifest, exists: (rel:
     const name = free(screen.stem);
     const before = screen.route ? routes[screen.route] : undefined;
     if (screen.route && before) rerouted.push({route: screen.route, before});
-    screens.push({route: screen.route, studioPath: `Content/UI/${name}.studio.json`, tsxPath: `Content/UI/${name}.tsx`, doc: screen.doc, replaced: before});
+    // A HUD, title or settings screen has the places the engine's own has (hud.corner…), so controls can be added to it without code.
+    screens.push({route: screen.route, studioPath: `Content/UI/${name}.studio.json`, tsxPath: `Content/UI/${name}.tsx`, doc: withStockPlaces(screen.doc, screen.route), replaced: before, source: screen.doc});
   }
-  const splashes = plan.screens.map((screen, index) => ({screen, resolved: screens.find((item) => item.doc === screen.doc), index}))
+  const splashes = plan.screens.map((screen, index) => ({screen, resolved: screens.find((item) => item.source === screen.doc), index}))
     .filter((entry) => entry.screen.splash && entry.resolved);
   return {
     screens,

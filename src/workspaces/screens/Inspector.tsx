@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
 import {useScannedVariables} from "./variable-data";
+import {placeLabel, placeNames, placeOfName, stockSlot} from "@/lib/screens/ui-slots";
+import {slotLocale} from "./PlacesSection";
 import {useStoryData} from "@/lib/variables/store";
 import {shownName} from "./layer-label";
 import {
@@ -222,6 +224,7 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
       {single && hud && isTopLayer(doc, single.id) && <LayerRoleSection node={single.node} doc={doc} editable={editable} />}
       <LayoutSection boxes={boxes} edit={edit} scene={scene} />
       <ArrangeSection boxes={boxes} doc={doc} scene={scene} />
+      {single && route && placeOfName(single.node.props.name) && <PlaceSection route={route} place={placeOfName(single.node.props.name)!} />}
       {spec?.flow === "vbox" || spec?.flow === "hbox" || spec?.flow === "grid" ? <ContainerSection edit={edit} type={type!} /> : null}
       {single && hud && single.node.props.name === "Speaker" && <SpeakerOverrides />}
       {(allText || type === "TextField" || type === "SpriteText") && <TextSection edit={edit} type={type} itemFields={itemFields} boxes={boxes} />}
@@ -239,6 +242,32 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
       <AccessibilitySection edit={edit} />
       {single && <AdvancedSection edit={edit} node={single.node} />}
     </fieldset>
+  );
+}
+
+// A place for controls ----------------------------------------------------------------
+
+/** A place the screen marks (slot:<place>): its name under Places; a stock place keeps the engine's. */
+function PlaceSection({route, place}: {route: string; place: string}) {
+  const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
+  const manifest = useProject((state) => state.manifest);
+  const slot = `${route}.${place}`;
+  const stock = stockSlot(slot);
+  const names = placeNames(manifest);
+  const rename = (value: string) => void useProject.getState().updateManifest((current) => {
+    const next = {...placeNames(current)};
+    if (value.trim()) next[slot] = value.trim();
+    else delete next[slot];
+    return {...current, settings: {...current.settings, "studio.placeNames": next}};
+  });
+  return (
+    <Section title={t("insert.place")}>
+      <Field label={t("place.name")} hint={t("place.name.hint")}>
+        {stock ? <span className="truncate text-sm text-foreground">{placeLabel(slot, slotLocale(locale))}</span>
+          : <TextInput value={names[slot] ?? ""} placeholder={place.replaceAll("-", " ")} onCommit={rename} />}
+      </Field>
+    </Section>
   );
 }
 

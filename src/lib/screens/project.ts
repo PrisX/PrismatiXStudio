@@ -12,7 +12,8 @@ import {generateTsx} from "./generate.ts";
 import {importCanonical} from "./import.ts";
 import {createNode, createPattern} from "./library.ts";
 import {emptyDocument, walk, type StudioDocument, type StudioNode} from "./model.ts";
-import {backButton, collectionNode, inventoryNode, statusPanelNode, type PieceVariables} from "./variable-pieces.ts";
+import {backButton, collectionNode, inventoryNode, meterNode, statusPanelNode, type PieceVariables} from "./variable-pieces.ts";
+import {addSlotControl, placeLook, projectSlots, slotScreenDocument, slotScreenSource, splitSlot, stockSlot, withPlace, withSlotEntry, withoutSlotEntry} from "./ui-slots.ts";
 import {addRowButton, findMenuRow} from "./menu-row.ts";
 import {isRestrictedScreen, screensApi} from "./client.ts";
 import {reconcileSplashEntry, splashEntryFor} from "./screen-motion.ts";
@@ -318,4 +319,87 @@ export async function customizePackScreen(entry: ScreenEntry): Promise<string> {
 
 export async function registerScreen(entry: ScreenEntry, route: string) {
   await useProject.getState().updateManifest((manifest) => ({...manifest, uiEntryPoints: {...(manifest.uiEntryPoints ?? {}), [route]: entry.source}}));
+}
+
+export type PlaceControl = "button" | "text" | "meter" | "picture";
+
+/** A new control for a place, sized for a row of buttons (the place lays it out). */
+export function placeControlNode(control: PlaceControl, locale: Locale, scale: number, variables?: PieceVariables, look?: ReturnType<typeof placeLook>): StudioNode {
+  const s = (value: number) => Math.round(value * scale);
+  if (control === "meter") {
+    const meter = meterNode(variables?.ranged?.[0] ?? variables?.numbers[0], scale, [0, 0]);
+    meter.props = {...meter.props, size: [s(200), s(18)]};
+    return meter;
+  }
+  if (control === "picture") {
+    const picture = createNode("Image", locale, scale);
+    picture.props = {...picture.props, name: "Picture", size: [s(56), s(56)], scaleMode: "Fit", mouseFilter: "Ignore"};
+    return picture;
+  }
+  if (control === "text") {
+    const text = createNode("Text", locale, scale);
+    text.props = {...text.props, size: [s(220), s(44)], fontSize: s(26), verticalAlignment: "Center", mouseFilter: "Ignore"};
+    return text;
+  }
+  const button = createNode("Button", locale, scale);
+  button.props = {...button.props, size: [s(150), s(44)], fontSize: s(22)};
+  // A button joins its row as one of the row's own (its kind, pictures, font, colours, size).
+  if (look) return {...button, type: look.type, props: {...look.props, name: button.props.name ?? "Button", text: button.props.text ?? "", position: [0, 0]}};
+  return button;
+}
+
+/**
+ * Adds a control to a place (`hud.corner`…), without code: the place is
+ * marked on its screen when that screen is a Studio layout without it; the
+ * place's controls live in a screen of their own (Content/UI/Slots/…),
+ * made and listed in prismatix.json `uiSlots` the first time.
+ */
+export async function addToPlace(slot: string, control: PlaceControl, locale: Locale, variables?: PieceVariables): Promise<{tsxPath: string; studioPath: string; nodeId: string}> {
+  const store = useProject.getState();
+  const root = store.root!;
+  const parts = splitSlot(slot);
+  if (!parts) throw new Error(slot);
+  const width = store.manifest?.resolution?.width ?? 1920;
+  const height = store.manifest?.resolution?.height ?? 1080;
+  const scale = Math.min(width / 1920, height / 1080);
+  // The place on its screen.
+  const host = store.manifest?.uiEntryPoints?.[parts.route];
+  let direction: "row" | "column" = stockSlot(slot)?.direction ?? "row";
+  let look: ReturnType<typeof placeLook> = null;
+  if (host) {
+    const hostStudio = studioPathFor(`${root}/${host}`);
+    const text = store.documents[hostStudio]?.text ?? await fs.read(hostStudio).catch(() => null);
+    if (text) {
+      const doc = JSON.parse(text) as StudioDocument;
+      const placed = withPlace(doc, slot);
+      if (placed && placed.document !== doc) writeStudioScreen(hostStudio, placed.document, {immediate: true});
+      look = placeLook(placed?.document ?? doc, slot);
+      walk((placed?.document ?? doc).nodes, (node) => {
+        if (node.id === placed?.id) direction = node.type === "VBox" ? "column" : "row";
+      });
+    }
+  }
+  // The place's own screen.
+  const existing = projectSlots(store.manifest).find((item) => item.slot === slot);
+  let rel = existing?.screen;
+  if (!rel) {
+    rel = slotScreenSource(slot);
+    for (let index = 2; (await fs.stat(`${root}/${rel}`)).exists; index += 1) rel = slotScreenSource(slot).replace(/\.tsx$/u, `${index}.tsx`);
+  }
+  const tsxPath = `${root}/${rel}`;
+  const studioPath = studioPathFor(tsxPath);
+  const current = store.documents[studioPath]?.text ?? await fs.read(studioPath).catch(() => null);
+  const doc = current ? JSON.parse(current) as StudioDocument : slotScreenDocument(slot, width, height);
+  const node = placeControlNode(control, locale, scale, variables, look);
+  writeStudioScreen(studioPath, addSlotControl(doc, node, direction, Math.round(12 * scale)), {immediate: true});
+  await flush();
+  const entry = {slot, screen: rel};
+  if (!existing) await store.updateManifest((manifest) => withSlotEntry(manifest, entry));
+  await store.refreshFiles();
+  return {tsxPath, studioPath, nodeId: node.id};
+}
+
+/** The project's controls leave a place (their screen stays in Content/UI/Slots, listed as a screen of its own). */
+export async function removeFromPlace(entry: {slot: string; screen: string}) {
+  await useProject.getState().updateManifest((manifest) => withoutSlotEntry(manifest, entry));
 }
