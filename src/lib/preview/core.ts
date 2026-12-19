@@ -92,6 +92,8 @@ export class PreviewCore {
   private packTimer: ReturnType<typeof setTimeout> | null = null;
   private identity: PreviewIdentity | null = null;
   private applied = false;
+  /** Whether the story was just applied and has not moved: `play` starts it from its first line. */
+  private atStart = false;
   private revision = 0;
   /** The story the engine plays (not a screen), at this revision and structure. */
   private appliedStory: {revision: number; structure: string | null} | null = null;
@@ -383,6 +385,7 @@ export class PreviewCore {
     }), bytes) === 1;
     this.applied = accepted;
     this.appliedStory = accepted && !request.uiScene ? {revision: story.revision, structure: story.index.structure} : null;
+    this.atStart = accepted && !request.uiScene;
     const events = this.drain();
     return this.result(accepted, events);
   }
@@ -394,6 +397,8 @@ export class PreviewCore {
   }
 
   private control(command: string, payload: Record<string, unknown>): CoreReply {
+    // Anything that may move the story (play, a click, a choice, a debugger step).
+    if (command !== "setReducedMotion" && command !== "setAudioLevels") this.atStart = false;
     const sent = this.send(command, payload);
     const drew = this.draw();
     return this.result(sent.ok, [...sent.events, ...this.drain()], drew ? {frame: this.lastFrame} : {});
@@ -406,6 +411,8 @@ export class PreviewCore {
     const operationIndex = lineOperation(story.index.files, request.sourceUri, request.line);
     if (operationIndex < 0) return this.result(false, [], {error: `${request.sourceUri} has no compiled Story operations`, operationIndex});
     const events: PreviewEvent[] = [];
+    const atStart = this.atStart;
+    this.atStart = false;
     for (const branchPath of seekPlan(story.index, operationIndex)) {
       const sent = this.send("seekStory", {operation: operationIndex, branchPath});
       events.push(...sent.events);
@@ -420,6 +427,8 @@ export class PreviewCore {
     // Lines before the story's first stop come before every checkpoint the
     // Preview keeps (PXPREVIEW1103 on every path): show the story's start.
     if (errorCodes(events).every((code) => code === "PXPREVIEW1103") && events.length > 0) {
+      // `play` goes on from where the story stands; only a story just applied is at its start.
+      if (!atStart) return this.result(false, [], {operationIndex, needsStart: true});
       const started = this.send("play");
       if (started.ok) {
         this.draw();

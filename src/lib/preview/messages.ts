@@ -46,6 +46,13 @@ export interface CoreReply {
   branchPath?: number[];
   /** seek: the line comes before the story's first stop, so this is the story's start. */
   startedOver?: boolean;
+  /**
+   * seek: the line comes before the story's first stop and the story has
+   * moved on since it was applied: apply it again (the story's start) and
+   * seek once more. Playing on from where it stands would show a later line
+   * mid-transition (a black Stage).
+   */
+  needsStart?: boolean;
   /** load: files fetched (not already in place) and their bytes. */
   fetched?: {files: number; bytes: number};
   /** load: whether the game's pictures, sounds or fonts changed (the host must start again). */

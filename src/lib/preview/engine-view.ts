@@ -277,6 +277,8 @@ export class EngineView {
     }
     if (story && !screen) {
       const reply = await this.request({op: "seek", ...story});
+      // A line before the story's first stop after an in-place apply (the story moved on): applied whole, from its start.
+      if (reply.needsStart) return this.applyTarget();
       this.focus = reply.focus ?? this.focus;
       recordSeek(reply.ms);
       return {reply: reply.ok ? reply : {...reply, ok: true}, seekMs: reply.ms};
@@ -316,6 +318,12 @@ export class EngineView {
       }
       if (!target.story) return null;
       const reply = await this.request({op: "seek", ...target.story});
+      // A line before the story's first stop, the story having moved on: from its start again.
+      if (reply.needsStart) {
+        const {reply: again} = await this.applyTarget();
+        if (window.__pxPreview && again.frame) window.__pxPreview.frame = again.frame;
+        return again;
+      }
       this.focus = reply.focus ?? this.focus;
       recordSeek(reply.ms);
       if (window.__pxPreview && reply.frame) window.__pxPreview.frame = reply.frame;

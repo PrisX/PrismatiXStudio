@@ -149,6 +149,24 @@ test("the host plays, seeks and patches a binary story and refuses a JSON or dam
     assert.ok(reply.ok, problems(reply));
     reply = await core.handle({op: "apply"});
     assert.ok(reply.ok, problems(reply));
+
+    // A line before the story's first stop ([bg], [show] or a pack's command), after the story moved on:
+    // the host asks to start over instead of playing on from where it stands (a later line mid-transition, a black Stage).
+    const first = ir.operations.findIndex((operation) => operation.kind === "dialogue" || operation.kind === "narration");
+    const before = ir.operations.slice(0, first).findLast((operation) => operation.kind !== "label" && operation.kind !== "jump");
+    const beforeLine = before && map.mappings.find((mapping) => mapping.operationId === before.operationId);
+    assert.ok(beforeLine, "the sample has a command before its first line of text");
+    reply = await core.handle({op: "seek", sourceUri: line.sourceUri, line: line.startLine});
+    assert.ok(reply.ok, problems(reply));
+    reply = await core.handle({op: "seek", sourceUri: beforeLine.sourceUri, line: beforeLine.startLine});
+    assert.equal(reply.ok, false);
+    assert.equal(reply.needsStart, true, "start over, not play on");
+    assert.deepEqual(reply.diagnostics, [], "no problem to show");
+    reply = await core.handle({op: "apply"});
+    assert.ok(reply.ok, problems(reply));
+    reply = await core.handle({op: "seek", sourceUri: beforeLine.sourceUri, line: beforeLine.startLine});
+    assert.ok(reply.ok, problems(reply));
+    assert.equal(reply.startedOver, true, "the story's start, from a story just applied");
   } finally {
     await core.handle({op: "dispose"});
   }
