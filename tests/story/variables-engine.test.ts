@@ -134,3 +134,41 @@ test("a project made with the story-data extension moves onto the engine's own f
   assert.equal(files.get("Extensions/studio/story-data/main.ts"), null);
   assert.deepEqual(result.counts, {ranges: 2, items: 1, notices: 0, screens: 1});
 });
+
+test("sample values for a screen's variables: only of each variable's kind, sent to the engine view by name with ext. data", async () => {
+  const {sampleOfKind, variableSampleValues} = await import("../../src/lib/variables/sample-values.ts");
+  const {screenVariables} = await import("../../src/lib/screens/binding-checks.ts");
+  const {engineSampleData} = await import("../../src/lib/screens/engine-sample.ts");
+  const {defaultMock} = await import("../../src/lib/screens/mock.ts");
+  assert.equal(sampleOfKind({type: "integer"}, 7.6), 8, "a whole-number variable keeps whole numbers");
+  assert.equal(sampleOfKind({type: "number"}, "7"), undefined);
+  assert.equal(sampleOfKind({type: "boolean"}, true), true);
+  assert.deepEqual(sampleOfKind({type: "list"}, ["筆記本"]), ["筆記本"]);
+  assert.equal(sampleOfKind({type: "list"}, [{}]), undefined);
+  const declared = [{name: "學力", type: "integer"}, {name: "日期", type: "string"}, {name: "背包", type: "list"}] as const;
+  assert.deepEqual(variableSampleValues(declared, {學力: 9, 日期: 3, 背包: ["幸運符"], 刪掉的: 1}), {學力: 9, 背包: ["幸運符"]},
+    "a sample of another kind, or for a variable no longer declared, is left out");
+  const doc = {format: "PrismatiXStudioLayout", nodes: [
+    {id: "a", type: "Text", props: {template: "日期：{日期}　{學力:.0%}"}, children: []},
+    {id: "b", type: "Control", props: {runtimeType: "ProgressBar", bind: {value: "vars.體力.percent"}, visibleWhen: "!vars.背包.empty"}, children: []},
+  ]} as unknown as StudioDocument;
+  assert.deepEqual(screenVariables(doc), ["日期", "學力", "體力", "背包"]);
+  const mock = defaultMock("zh-TW", {"ext.tips.unread": 3});
+  const sample = engineSampleData(mock, {locale: "zh-TW", languages: ["zh-TW"], variables: {學力: 9}});
+  assert.deepEqual(sample.variables, {學力: 9});
+  assert.deepEqual(sample.data, {"ext.tips.unread": 3}, "extension data paths only");
+  assert.equal(engineSampleData(mock, {locale: "zh-TW", languages: ["zh-TW"]}).variables, undefined, "no samples: the declared defaults");
+});
+
+test("the stats template's notice panel goes in its layer band on every library look's HUD", async () => {
+  const {statsHud} = await import("../../src/lib/library/stats-template.ts");
+  const {hudChecks} = await import("../../src/lib/screens/hud-checks.ts");
+  const {defaultMock} = await import("../../src/lib/screens/mock.ts");
+  const {makeCtx} = await import("../../src/lib/library/kit.ts");
+  const looks = await import("../../src/lib/library/hud.ts");
+  for (const build of [looks.hudWashiLetter, looks.hudWashiBand, looks.hudPastelCard, looks.hudPastelBalloon, looks.hudNocturneFrame, looks.hudNocturneCinema]) {
+    const doc = statsHud(build(makeCtx(1920, 1080, "zh-TW", "Test")), "zh");
+    const issues = hudChecks(doc, {route: "hud", base: defaultMock("zh-TW"), locale: "zh-TW"}).map((issue) => `${issue.kind} ${issue.names.join(",")}`);
+    assert.deepEqual(issues, [], build.name);
+  }
+});

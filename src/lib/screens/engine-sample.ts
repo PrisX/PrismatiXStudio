@@ -26,6 +26,10 @@ export interface UiSampleData {
   confirm?: {operation: string};
   settings?: Record<string, JsonValue>;
   gallery?: {title?: string; image?: string; locked?: boolean}[];
+  /** Story variables by the name the Story declares, each a value of its kind (engine acaab5c8); the rest show their declared default. */
+  variables?: Record<string, JsonValue>;
+  /** Extension data by its `ext.` path, for paths no loaded extension publishes. */
+  data?: Record<string, JsonValue>;
 }
 
 /**
@@ -89,7 +93,8 @@ export function saveDate(subtitle: string): string | null {
 }
 
 /** The sample data the sketch draws, as the engine reads it. */
-export function engineSampleData(mock: MockState, input: {locale: string; languages: readonly string[]; nvl?: boolean; confirm?: string}): UiSampleData {
+export function engineSampleData(mock: MockState, input: {locale: string; languages: readonly string[]; nvl?: boolean; confirm?: string;
+  variables?: Readonly<Record<string, JsonValue>>}): UiSampleData {
   const values = mock.values;
   const lists = mock.lists;
   const slots = (lists["saveLoad.slots"] ?? []).map((slot, index): SampleSlot => {
@@ -109,6 +114,9 @@ export function engineSampleData(mock: MockState, input: {locale: string; langua
       ...(slot.group === "quick" || slot.group === "auto" ? {group: slot.group} : {}),
     };
   });
+  // Extension data the sample sets (a pack's `uiData` sample, or a value typed under 進階): `ext.` paths only, as the engine takes them.
+  const data: Record<string, JsonValue> = {};
+  for (const [path, value] of Object.entries(values)) if (/^ext\.[^.]+\.[^.]/u.test(path) && value !== null && value !== undefined) data[path] = value;
   const nvlText = text(values["dialogue.nvlText"]) ?? "";
   const nvl = input.nvl ?? values["dialogue.nvl"] === true;
   const hasSpeaker = values["dialogue.hasSpeaker"] !== false;
@@ -149,5 +157,7 @@ export function engineSampleData(mock: MockState, input: {locale: string; langua
       image: text(item.image) ?? "",
       locked: item.locked === true,
     })),
+    ...(input.variables && Object.keys(input.variables).length > 0 ? {variables: {...input.variables}} : {}),
+    ...(Object.keys(data).length > 0 ? {data} : {}),
   };
 }

@@ -33,6 +33,8 @@ export interface SampleChoice {
   choices: 2 | 3 | 4;
   /** Save slots and gallery items show the project's pictures. */
   pictures: boolean;
+  /** Story variables shown at a value of the author's (by name) instead of their starting value. */
+  variables?: Record<string, JsonValue>;
 }
 
 function initialSettings(): CanvasSettings {

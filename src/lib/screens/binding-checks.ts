@@ -12,7 +12,7 @@
 
 import {nodeName, record, walk, type StudioDocument} from "./model.ts";
 import {fieldsByType, legacyVariableRoot, parseVariablePath, variablePath, type VariableField} from "../variables/paths.ts";
-import {parseTemplate} from "../variables/format.ts";
+import {parseTemplate, templateVariables} from "../variables/format.ts";
 import type {StoryValueType} from "../variables/meta.ts";
 
 export interface BindingIssue {
@@ -83,4 +83,25 @@ export function bindingChecks(document: StudioDocument, declared: ReadonlyMap<st
     }
   });
   return issues;
+}
+
+/** The Story variables a screen shows or checks, by name, in the order they first appear (bindings, conditions, lists and texts with values). */
+export function screenVariables(document: StudioDocument): string[] {
+  const names: string[] = [];
+  const add = (name: string | undefined) => {
+    if (name && !names.includes(name)) names.push(name);
+  };
+  walk(document.nodes, (node) => {
+    const paths: string[] = [];
+    for (const value of Object.values(record(node.props.bind) ?? {})) {
+      const path = typeof value === "string" ? value : record(value)?.path;
+      if (typeof path === "string") paths.push(path);
+    }
+    for (const key of ["visibleWhen", "enabledWhen"]) if (typeof node.props[key] === "string") paths.push(node.props[key] as string);
+    const items = record(node.props.items)?.path;
+    if (typeof items === "string") paths.push(items);
+    for (const path of paths) add(parseVariablePath(path.replace(/^!/u, ""))?.name);
+    if (typeof node.props.template === "string") for (const name of templateVariables(node.props.template)) add(name);
+  });
+  return names;
 }

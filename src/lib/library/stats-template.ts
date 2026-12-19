@@ -21,6 +21,7 @@ import type {Locale} from "../i18n/locale.ts";
 import type {StarterIo} from "./starter-content.ts";
 import {generateTsx} from "../screens/generate.ts";
 import {noticePanel} from "../screens/library.ts";
+import {putInBand} from "../screens/layer-roles.ts";
 import {addRowButton, findMenuRow, layoutRow, removeRowButton, rowButton} from "../screens/menu-row.ts";
 import {emptyDocument, newId, walk, type StudioDocument, type StudioNode} from "../screens/model.ts";
 import {backButton, inventoryNode, meterNode, statusPanelNode, variableTextNode} from "../screens/variable-pieces.ts";
@@ -184,6 +185,8 @@ export function statsHud(doc: StudioDocument, column: Column): StudioDocument {
     const panel = noticePanel(w.locale, 1);
     panel.props = {...panel.props, position: [640, 150]};
     next = root ? {...next, nodes: [{...next.nodes[0]!, children: [...next.nodes[0]!.children, panel]}]} : {...next, nodes: [...next.nodes, panel]};
+    // Under the look's name input and confirmation dialog, as the layer order wants it (PXSTUDIO-LAYER-ORDER).
+    next = putInBand(next, panel.id);
   }
   const row = findMenuRow(next, "quick");
   if (!row) return next;

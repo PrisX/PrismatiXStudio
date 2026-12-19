@@ -7,6 +7,8 @@ import {formatNumber} from "@/lib/variables/format";
 import {variablePath} from "@/lib/variables/paths";
 import {decodeValue} from "@/lib/story/args";
 import {useStoryData} from "@/lib/variables/store";
+import {useScreenEditor} from "@/lib/screens/editor";
+import {variableSampleValues} from "@/lib/variables/sample-values";
 import {useProjectScan, type ScannedVariable} from "@/workspaces/story/scan";
 
 // The Story's variables for the screen editor: what the pieces wire to, and
@@ -54,10 +56,12 @@ function initialValue(variable: ScannedVariable): unknown {
  * the engine fills them (Player: a list declared with a catalogue lists its
  * records, a ranged number its ends and share of the range).
  */
-export function variableSamples(variables: readonly ScannedVariable[], meta: Readonly<Record<string, VariableMeta>>, catalogues: Readonly<Record<string, readonly CatalogueItem[]>>, locale: string): Record<string, JsonValue> {
+export function variableSamples(variables: readonly ScannedVariable[], meta: Readonly<Record<string, VariableMeta>>, catalogues: Readonly<Record<string, readonly CatalogueItem[]>>, locale: string,
+  samples?: Readonly<Record<string, JsonValue>>): Record<string, JsonValue> {
   const values: Record<string, JsonValue> = {"ui.locale": locale};
+  const chosen = variableSampleValues(variables, samples);
   for (const variable of variables) {
-    const value = initialValue(variable);
+    const value = variable.name in chosen ? chosen[variable.name] : initialValue(variable);
     const own = {...meta[variable.name], ...variable.meta};
     if (Array.isArray(value)) {
       const records = own.catalog ? catalogues[own.catalog] ?? [] : [];
@@ -86,10 +90,12 @@ export function variableSamples(variables: readonly ScannedVariable[], meta: Rea
   return values;
 }
 
-/** Sample data for the open screen's variables. */
-export function useVariableSamples(): Record<string, JsonValue> {
+/** Sample data for the open screen's variables: their starting values, or the author's samples (in the sample language). */
+export function useVariableSamples(locale?: string): Record<string, JsonValue> {
   const variables = useScannedVariables();
   const {meta, catalogues} = useStoryData();
-  const locale = useProject((state) => state.manifest?.defaultLocale ?? state.locales[0] ?? "zh-TW");
-  return useMemo(() => variableSamples(variables, meta, catalogues, locale), [variables, meta, catalogues, locale]);
+  const samples = useScreenEditor((state) => state.sample.variables);
+  const fallback = useProject((state) => state.manifest?.defaultLocale ?? state.locales[0] ?? "zh-TW");
+  const language = locale ?? fallback;
+  return useMemo(() => variableSamples(variables, meta, catalogues, language, samples), [variables, meta, catalogues, language, samples]);
 }

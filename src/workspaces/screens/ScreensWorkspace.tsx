@@ -95,6 +95,7 @@ import {useActionCatalog} from "@/lib/screens/use-action-catalog";
 import {HiddenInStateNotice, HudStateBar, hudStateLabel} from "./HudStateBar";
 import {FocusBar, clickViewKey, hudModeKeys, hudOverlayKeys} from "./layer-ui";
 import {usePieceVariables, useScannedVariables, useVariableSamples} from "./variable-data";
+import {variableSampleValues} from "@/lib/variables/sample-values";
 import {bindingChecks} from "@/lib/screens/binding-checks";
 import {variables as variableWords} from "@/lib/i18n/messages/variables";
 import {createVariablePiece, freeSpot, variablePieceIds, type VariablePieceId} from "@/lib/screens/variable-pieces";
@@ -809,7 +810,10 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const sampleData = useSampleData();
   const sampleLanguage = sampleData.language;
   // The Story's variables at their starting values (and the screen's texts with variables in them).
-  const variableData = useVariableSamples();
+  const variableData = useVariableSamples(sampleLanguage);
+  const scannedVariables = useScannedVariables();
+  const variableChoice = useScreenEditor((state) => state.sample.variables);
+  const engineVariables = useMemo(() => variableSampleValues(scannedVariables, variableChoice), [scannedVariables, variableChoice]);
   const baseMock = useMemo(() => defaultMock(sampleLanguage, {...variableData, ...uiData}, sampleData.options), [sampleLanguage, uiData, variableData, sampleData.options]);
   // Locale strings for textKey: the chosen language's own, else the default locale's.
   const textStrings = useMemo(() => (Object.keys(sampleData.strings).length > 0 ? sampleData.strings : contract.strings), [sampleData.strings, contract.strings]);
@@ -824,8 +828,8 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   // The engine view: this screen of the Player, on the same sample data, in the sample language.
   const engineScreen = useMemo(() => engineScreenOf(entry.route, hud ? hudState : null), [entry.route, hud, hudState]);
   const engineFallback = useMemo(() => engineScreenFallback(entry.route, hud ? hudState : null), [entry.route, hud, hudState]);
-  const engineSample = useMemo(() => engineSampleData(sampleMock, {locale: sampleLanguage, languages: sampleData.languages, nvl: hud ? hudState.mode === "nvl" : undefined}),
-    [sampleMock, sampleLanguage, sampleData.languages, hud, hudState.mode]);
+  const engineSample = useMemo(() => engineSampleData(sampleMock, {locale: sampleLanguage, languages: sampleData.languages, nvl: hud ? hudState.mode === "nvl" : undefined,
+    variables: engineVariables}), [sampleMock, sampleLanguage, sampleData.languages, hud, hudState.mode, engineVariables]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
   const scene = useMemo(() => {
     if (!doc) return null;
@@ -1015,7 +1019,6 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     };
   }), [layoutIssues, owned, generatedLines, editable, t]);
   // A control showing a variable the Story does not declare, or bound to a bare word (lib/screens/binding-checks.ts).
-  const scannedVariables = useScannedVariables();
   const bindingItems = useMemo((): ProblemItem[] => {
     if (!checkedDoc) return [];
     const declared = new Map(scannedVariables.map((variable) => [variable.name, variable.type] as const));
@@ -1623,7 +1626,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
               onChange={(value) => editor.setSettings({preview: value})}
             />
           )}
-          {(settings.preview === "data" || engineShown) && doc && <SamplePopover languages={sampleData.languages} language={sampleData.language} advanced={<PreviewDataPaths doc={doc} base={baseMock} />} />}
+          {(settings.preview === "data" || engineShown) && doc && <SamplePopover languages={sampleData.languages} language={sampleData.language} doc={doc} advanced={<PreviewDataPaths doc={doc} base={baseMock} />} />}
           {fits && (
             <>
               <IconButton icon={MousePointerClick} label={t(`interaction.${settings.interaction}`)} active={settings.interaction !== "none"} onClick={cycleInteraction} />
