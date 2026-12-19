@@ -38,6 +38,8 @@ export interface CompiledScreen {
 export interface ScreenContract {
   dataPaths: string[];
   authorDataPaths: string[];
+  /** What the project's extensions publish for screens (manifest `uiData`), by path. */
+  extensionData?: Record<string, {type: string; fields?: string[]; description?: string; extension: string; manifest: string}>;
   localeStrings: string[];
   strings: Record<string, string>;
   inputActions: string[];

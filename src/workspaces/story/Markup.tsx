@@ -1,10 +1,11 @@
-import {memo, useContext, type ReactNode} from "react";
+import {memo, useContext, useSyncExternalStore, type ReactNode} from "react";
 import {ArrowRightToLine, CornerDownLeft, FastForward, Gauge, GitBranch, Hash, Hourglass, MousePointerClick, Sigma, Zap} from "lucide-react";
 import {useT} from "@/lib/i18n";
-import {story} from "@/lib/i18n/messages/story";
+import {story, type StoryKey} from "@/lib/i18n/messages/story";
+import type {Translate} from "@/lib/i18n";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
-import {styledRuns, tokenizeMarkup} from "@/lib/story/markup";
+import {engineTextEffects, styledRuns, subscribeTextEffects, textEffects, textEffectsVersion, tokenizeMarkup, type TextEffect} from "@/lib/story/markup";
 import {ProblemContext, squiggleClass} from "./problems";
 
 // Dialogue text two ways: read (tags rendered as styles and small tokens) and
@@ -33,6 +34,18 @@ function splitHighlight(text: string, start: number, highlight: RegExp | null | 
   return parts;
 }
 
+/** The text effects a line can use (the engine's and the project's extensions'), kept current as extensions change. */
+export function useTextEffects(): readonly TextEffect[] {
+  useSyncExternalStore(subscribeTextEffects, textEffectsVersion);
+  return textEffects();
+}
+
+/** A text effect's name in the interface language: the engine's in words, an extension's by its displayName. */
+export function effectLabel(t: Translate<StoryKey>, name: string): string {
+  if (engineTextEffects.some((effect) => effect.name === name)) return t(`style.effect.${name}` as StoryKey);
+  return textEffects().find((effect) => effect.name === name)?.label ?? name;
+}
+
 function Token({end, children, title, className}: {end: number; children: ReactNode; title?: string; className?: string}) {
   return (
     <span
@@ -52,6 +65,8 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
   unknownTitle?: string;
 }) {
   const t = useT(story);
+  // An extension's text tag reads as a mark once the extensions are known.
+  useTextEffects();
   const runs = styledRuns(text);
   const marks = useContext(ProblemContext);
   return (
@@ -67,7 +82,12 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
             const lines = [run.underline || run.link ? "underline" : "", run.strike ? "line-through" : ""].filter(Boolean).join(" ");
             if (lines) style.textDecoration = lines;
             if (run.link) style.color ??= "var(--color-blue)";
-            const className = cn(run.bold && "font-semibold", run.italic && "italic", run.timed && "underline decoration-white/15 decoration-wavy underline-offset-4");
+            // A text effect ([wave]): a wavy line under it in the effects' colour, named on hover.
+            const className = cn(run.bold && "font-semibold", run.italic && "italic", run.timed && "underline decoration-white/15 decoration-wavy underline-offset-4",
+              run.effect && "underline decoration-cat-effect/70 decoration-wavy underline-offset-4");
+            if (run.effect) {
+              return <span key={index} title={effectLabel(t, run.effect)}>{splitHighlight(run.text, run.start, highlight, className, style)}</span>;
+            }
             if (run.kind === "ruby") {
               return (
                 <ruby key={index} className={className} style={style}>
@@ -133,6 +153,7 @@ export const MarkupText = memo(function MarkupText({text, highlight, varTitle, u
 /** The raw text with tags tinted, for drawing under a transparent textarea. */
 export function MarkupOverlay({text}: {text: string}) {
   const marks = useContext(ProblemContext);
+  useTextEffects();
   return (
     <>
       {tokenizeMarkup(text).map((token, index) => {
@@ -169,7 +190,7 @@ export function MarkupOverlay({text}: {text: string}) {
         }
         const timing = token.name === "w" || token.name === "speed" || token.name === "nowait" || token.name === "nw" || token.name === "extend";
         const condition = token.name === "if" || token.name === "else";
-        return <span key={index} className={timing ? "text-cat-flow/80" : condition ? "text-cat-system/90" : "text-blue/85"}>{token.raw}</span>;
+        return <span key={index} className={timing ? "text-cat-flow/80" : condition ? "text-cat-system/90" : token.name === "fx" ? "text-cat-effect/85" : "text-blue/85"}>{token.raw}</span>;
       })}
       {"​"}
     </>

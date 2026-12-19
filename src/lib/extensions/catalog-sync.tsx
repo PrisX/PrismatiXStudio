@@ -1,6 +1,7 @@
 import {useEffect, useMemo} from "react";
 import {extensionCommandSpec, setExtensionCommands, setMacroCommands} from "@/lib/story/catalog";
 import {previewSkipOf} from "./manifest";
+import {setExtensionTextEffects} from "@/lib/story/markup";
 import {macroCommandSpecOf, macrosOfText} from "@/lib/story/macros";
 import {useExtensions} from "./discover";
 import {packDeclaration, packageIdOf} from "@/lib/packs/declarations";
@@ -28,8 +29,16 @@ export function ExtensionCatalogSync() {
           ...(previewSkipOf(command, entry.manifest!) ? {previewSkipped: previewSkipOf(command, entry.manifest!)} : {}),
         }, packDeclaration(packageIdOf(entry.rel))?.parameters)));
     setExtensionCommands(specs);
+    // Their text tags ([bounce]…[/bounce]): marks in the text, and a choice in Text style.
+    setExtensionTextEffects(extensions.filter((entry) => entry.registered && entry.manifest).flatMap((entry) => (entry.manifest!.textTags ?? [])
+      .filter((tag) => typeof tag?.name === "string")
+      .map((tag) => ({name: tag.name, ...(tag.displayName ? {label: tag.displayName} : {}), extension: entry.rel,
+        ...(tag.parameters ? {parameters: tag.parameters} : {})}))));
   }, [extensions]);
-  useEffect(() => () => setExtensionCommands([]), []);
+  useEffect(() => () => {
+    setExtensionCommands([]);
+    setExtensionTextEffects([]);
+  }, []);
   return <MacroCatalogSync />;
 }
 

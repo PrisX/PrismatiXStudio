@@ -148,3 +148,23 @@ test("the contract is read in the worker, as plain JSON", async () => {
     await rm(root, {recursive: true, force: true});
   }
 });
+
+test("the contract lists what the project's extensions publish for screens, with their fields and words", async () => {
+  const {root} = await project();
+  try {
+    await mkdir(path.join(root, "Extensions", "quiz"), {recursive: true});
+    await writeFile(path.join(root, "Extensions", "quiz", "quiz.pxextension"), JSON.stringify({id: "quiz", uiData: {
+      "ext.quiz.score": {type: "number", description: "Points so far"},
+      "ext.quiz.answers": {type: "list", fields: ["text", "right"]},
+    }}));
+    await writeFile(path.join(root, "prismatix.json"), JSON.stringify({extensions: ["Extensions/quiz/quiz.pxextension", "Extensions/missing/missing.pxextension"]}));
+    const contract = await (methods["screens.contract"] as (params: object, context: object) => Promise<Record<string, unknown>>)({projectRoot: root}, {emit: () => {}});
+    assert.deepEqual(contract.dataPaths, ["dialogue.text", "ext.quiz.answers", "ext.quiz.score"]);
+    assert.deepEqual(contract.extensionData, {
+      "ext.quiz.score": {type: "number", description: "Points so far", extension: "quiz", manifest: "Extensions/quiz/quiz.pxextension"},
+      "ext.quiz.answers": {type: "list", fields: ["text", "right"], extension: "quiz", manifest: "Extensions/quiz/quiz.pxextension"},
+    });
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});

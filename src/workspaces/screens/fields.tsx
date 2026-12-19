@@ -141,12 +141,19 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
       group: tv("screen.variables"), keywords: variable.name, detail: tv(`type.${variable.type}` as VariablesKey),
     }))).filter((item) => !filter || filter(item.value));
     // The engine lists the variables' own paths too (vars.<name>): they are offered above, by name.
-    const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths.filter((item) => !item.startsWith("vars."))].filter((item) => !filter || filter(item));
-    return [...story, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
+    const extension = contract.extensionData ?? {};
+    const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths.filter((item) => !item.startsWith("vars.") && !extension[item])].filter((item) => !filter || filter(item));
+    // What an extension publishes (manifest uiData): by its description, under the extension's name.
+    const published = Object.entries(extension).filter(([item]) => !filter || filter(item)).map(([item, data]): PickerOption => ({
+      value: item, label: data.description ?? item, group: t("field.extensionData", {name: data.extension}), keywords: `${item} ${data.extension}`,
+      ...(typeTerms.has(data.type) ? {detail: tv(`type.${data.type}` as VariablesKey)} : {}),
+    }));
+    return [...story, ...published, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
   }, [contract, itemFields, filter, t, tv, scanned]);
   const shown = (current: string | undefined) => {
     const variable = parseVariablePath(current);
-    return variable ? `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}` : current;
+    if (variable) return `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}`;
+    return (current && contract.extensionData?.[current]?.description) || current;
   };
   return (
     <div className="flex items-center gap-1">
@@ -169,7 +176,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
         placeholder={placeholder ?? t("field.dataPath")}
         onCommit={(next) => onCommit(next ? `${negated ? "!" : ""}${next}` : undefined)}
         renderValue={(_, current) => (
-          <span className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
+          <span title={current} className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) || (current && contract.extensionData?.[current]?.description) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
         )}
       />
     </div>
@@ -197,9 +204,14 @@ export function conditionItemFields(fields: string[]): string[] {
   return playerList ? fields.filter((field) => booleanItemFields.has(field)) : fields;
 }
 
-export function itemFieldsFor(path: string | undefined, uiData: Record<string, JsonValue>): string[] {
+/** The value types a variable has, worded in the variables' terms (數字／文字／是否／清單). */
+const typeTerms = new Set(["boolean", "integer", "number", "string", "list", "table"]);
+
+export function itemFieldsFor(path: string | undefined, uiData: Record<string, JsonValue>, extensionData: Record<string, {fields?: string[]}> = {}): string[] {
   if (!path) return [];
   if (itemFieldsByPath[path]) return itemFieldsByPath[path]!;
+  // An extension's list: the fields its manifest declares.
+  if (extensionData[path]?.fields) return extensionData[path]!.fields!;
   const sample = uiData[path];
   if (Array.isArray(sample)) {
     const fields = new Set<string>();

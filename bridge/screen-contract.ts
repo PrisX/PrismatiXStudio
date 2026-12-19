@@ -137,6 +137,40 @@ async function profileVariables(root: string, manifest: Record<string, unknown>)
   }
 }
 
+export interface ExtensionUiData {
+  type: string;
+  fields?: string[];
+  description?: string;
+  /** The extension that publishes it (its manifest `id`). */
+  extension: string;
+  /** Its manifest, as prismatix.json registers it. */
+  manifest: string;
+}
+
+/** The UI data the project's registered extensions publish for screens to bind (manifest `uiData`), by path. */
+async function extensionUiData(root: string, manifest: Record<string, unknown>): Promise<Record<string, ExtensionUiData>> {
+  const found: Record<string, ExtensionUiData> = {};
+  const registered = Array.isArray(manifest.extensions) ? manifest.extensions.filter((item): item is string => typeof item === "string") : [];
+  for (const rel of registered) {
+    try {
+      const parsed = JSON.parse(await readFile(path.join(root, rel), "utf8")) as {id?: unknown; uiData?: Record<string, unknown>};
+      for (const [key, value] of Object.entries(parsed.uiData ?? {})) {
+        if (!value || typeof value !== "object" || found[key]) continue;
+        const declared = value as {type?: unknown; fields?: unknown; description?: unknown};
+        found[key] = {
+          type: typeof declared.type === "string" ? declared.type : "unknown",
+          ...(Array.isArray(declared.fields) ? {fields: declared.fields.filter((field): field is string => typeof field === "string")} : {}),
+          ...(typeof declared.description === "string" ? {description: declared.description} : {}),
+          extension: typeof parsed.id === "string" ? parsed.id : rel, manifest: rel,
+        };
+      }
+    } catch {
+      // A missing or broken manifest is reported by validate and the Extensions workspace, not here.
+    }
+  }
+  return found;
+}
+
 /** Player data paths, lookup names and actions a project's screens can use. */
 export async function screenContract(params: {projectRoot: string}, located: LocatedCli) {
   const root = requireAbsolute(params.projectRoot, "projectRoot");
@@ -159,10 +193,12 @@ export async function screenContract(params: {projectRoot: string}, located: Loc
     uiEntryPoints: manifest.uiEntryPoints ?? {}, settings, profileVariables: profile, localeStrings: strings,
   })];
   const uiData = Object.keys((settings["player.uiData"] ?? {}) as Record<string, unknown>);
+  const extensionData = await extensionUiData(root, manifest);
   const lookup = (toolchain.sdk.playerLookupNames as () => {names: Set<string>; prefixes: string[]})();
   return {
-    dataPaths: [...new Set([...paths, ...uiData])].sort(),
+    dataPaths: [...new Set([...paths, ...uiData, ...Object.keys(extensionData)])].sort(),
     authorDataPaths: uiData,
+    extensionData,
     localeStrings: strings,
     strings: locale.strings,
     inputActions: actionsDeclared,

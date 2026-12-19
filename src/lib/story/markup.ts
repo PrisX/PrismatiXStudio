@@ -8,7 +8,9 @@
 
 export type InlineTagName =
   | "b" | "i" | "u" | "s" | "br" | "size" | "color" | "font" | "ruby" | "link"
-  | "w" | "speed" | "nowait" | "nw" | "extend" | "if" | "else";
+  | "w" | "speed" | "nowait" | "nw" | "extend" | "if" | "else"
+  /** A text effect that moves each glyph: the engine's `[wave]` and `[shake]`, an extension's `textTags`. Its value is the tag's name and arguments (`wave amp=6`). */
+  | "fx";
 
 export type MarkupToken =
   | {type: "text"; raw: string; start: number; end: number}
@@ -25,11 +27,74 @@ const valueTags = new Set(["size", "color", "font", "ruby", "link"]);
 /** Tags written with a space before their value; `[w]` alone waits for a click. */
 const spaceTags = new Set(["w", "speed", "if"]);
 /** Tags that close with `[/name]`. */
-export const closingTags = new Set<InlineTagName>(["b", "i", "u", "s", "size", "color", "font", "ruby", "link", "speed", "nowait", "if"]);
+export const closingTags = new Set<InlineTagName>(["b", "i", "u", "s", "size", "color", "font", "ruby", "link", "speed", "nowait", "if", "fx"]);
+
+// Text effects ------------------------------------------------------------------------------
+
+export interface TextEffect {
+  name: string;
+  /** An extension's tag: its manifest's displayName. */
+  label?: string;
+  /** The .pxextension that declares it; absent for the engine's own. */
+  extension?: string;
+  /** Its parameters (numbers), with their defaults and ranges. */
+  parameters?: {name: string; default?: number; range?: {minimum?: number; maximum?: number}}[];
+}
+
+/** The engine's own text effects (story-reference "Inline text styles"). `[shake]` opening a line is the screen-shake command. */
+export const engineTextEffects: readonly TextEffect[] = [
+  {name: "wave", parameters: [{name: "amp", default: 4}, {name: "speed", default: 1}, {name: "spread", default: 0.5}]},
+  {name: "shake", parameters: [{name: "amp", default: 2}, {name: "speed", default: 18}]},
+];
+let extensionEffects: readonly TextEffect[] = [];
+let effectNames = new Set(engineTextEffects.map((effect) => effect.name));
+let effectsVersion = 0;
+const effectListeners = new Set<() => void>();
+
+/** The project's registered extensions' text tags (manifest `textTags`). */
+export function setExtensionTextEffects(effects: readonly TextEffect[]): void {
+  if (JSON.stringify(effects) === JSON.stringify(extensionEffects)) return;
+  extensionEffects = effects;
+  effectNames = new Set([...engineTextEffects, ...effects].map((effect) => effect.name));
+  effectsVersion += 1;
+  for (const listener of effectListeners) listener();
+}
+
+/** Every text effect a line can use: the engine's, then the extensions'. */
+export function textEffects(): readonly TextEffect[] {
+  return [...engineTextEffects, ...extensionEffects];
+}
+
+/** For re-rendering when the extensions' text effects change. */
+export function subscribeTextEffects(listener: () => void): () => void {
+  effectListeners.add(listener);
+  return () => effectListeners.delete(listener);
+}
+
+export function textEffectsVersion(): number {
+  return effectsVersion;
+}
+
+/** The effect's name in an `fx` tag's value (`wave amp=6` → wave). */
+export function effectName(value: string | undefined): string {
+  return value?.trim().split(/[ \t]+/u)[0] ?? "";
+}
+
+/** Whether a line may open with this effect and stay text: only `[wave]` (`[shake]` and an extension's tag start a command). */
+export function effectMayLeadLine(name: string): boolean {
+  return name === "wave";
+}
+
+const effectPattern = /^(\/)?([a-z][a-z0-9-]{0,31})(?:[ \t]+(.*))?$/su;
 
 function readTag(inside: string): {name: InlineTagName; close: boolean; value?: string} | undefined {
   const match = tagPattern.exec(inside);
-  if (!match) return undefined;
+  if (!match) {
+    const effect = effectPattern.exec(inside);
+    if (!effect || !effectNames.has(effect[2]!)) return undefined;
+    if (effect[1] === "/") return effect[3] === undefined ? {name: "fx", close: true, value: effect[2]} : undefined;
+    return {name: "fx", close: false, value: effect[3]?.trim() ? `${effect[2]} ${effect[3].trim()}` : effect[2]};
+  }
   const close = match[1] === "/";
   const name = match[2] as InlineTagName;
   const separator = match[3];
@@ -125,6 +190,8 @@ export interface StyledRun {
   value?: string;
   /** Inside [nowait] or [speed]. */
   timed?: boolean;
+  /** Inside a text effect (`[wave]`): its name. */
+  effect?: string;
   /** Offset in the source text where this run's characters start. */
   start: number;
   /** Offset in the source text right after the run (tags included). */
@@ -148,6 +215,7 @@ export function styledRuns(text: string): StyledRun[] {
       else if (item.name === "color") style.color = item.value;
       else if (item.name === "font") style.font = item.value;
       else if (item.name === "speed" || item.name === "nowait") style.timed = true;
+      else if (item.name === "fx") style.effect = effectName(item.value);
       else if (item.name === "size" && item.value) {
         const percent = /^(\d+(?:\.\d+)?)%$/u.exec(item.value);
         if (percent) scale *= Number(percent[1]) / 100;
@@ -207,6 +275,7 @@ function partnerOf(tokens: readonly MarkupToken[], at: number): number {
   for (let index = at; index >= 0 && index < tokens.length; index += step) {
     const other = tokens[index]!;
     if (other.type !== "tag" || other.name !== token.name) continue;
+    if (token.name === "fx" && effectName(other.value) !== effectName(token.value)) continue;
     depth += other.close === token.close ? 1 : -1;
     if (depth === 0) return index;
   }

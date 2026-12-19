@@ -1,4 +1,4 @@
-import {tokenizeMarkup, type InlineTagName} from "./markup.ts";
+import {effectName, tokenizeMarkup, type InlineTagName} from "./markup.ts";
 
 // Whole-line and selection text styles over the inline markup: colour, size,
 // reveal speed, bold, italic, underline, strikethrough and no-wait. A style "applies to the whole line"
@@ -6,7 +6,7 @@ import {tokenizeMarkup, type InlineTagName} from "./markup.ts";
 // (outside or inside a 「」-style frame); styles that wrap only part of the
 // text are counted, not edited. Rewrites keep every other character as it is.
 
-export type StyleKey = "b" | "i" | "u" | "s" | "color" | "size" | "speed" | "nowait";
+export type StyleKey = "b" | "i" | "u" | "s" | "color" | "size" | "speed" | "nowait" | "fx";
 
 export interface TextStyle {
   b?: boolean;
@@ -19,6 +19,8 @@ export interface TextStyle {
   size?: string;
   speed?: string;
   nowait?: boolean;
+  /** A text effect: its name and arguments (`wave amp=6`). */
+  fx?: string;
 }
 
 interface Layer {
@@ -27,17 +29,23 @@ interface Layer {
 }
 
 /** Tags that style a run of text (ruby, pauses and line breaks are not layers). */
-const layerTags = new Set<InlineTagName>(["b", "i", "u", "s", "color", "size", "speed", "nowait", "font"]);
+const layerTags = new Set<InlineTagName>(["b", "i", "u", "s", "color", "size", "speed", "nowait", "font", "fx"]);
 const frames: Record<string, string> = {"「": "」", "『": "』", "（": "）", "(": ")", "“": "”"};
 
 export function openTag(layer: Layer): string {
   if (layer.name === "color" || layer.name === "size" || layer.name === "font") return `[${layer.name}=${layer.value ?? ""}]`;
   if (layer.name === "speed") return `[speed ${layer.value ?? "100%"}]`;
+  if (layer.name === "fx") return `[${layer.value ?? ""}]`;
   return `[${layer.name}]`;
 }
 
 export function closeTag(layer: Layer): string {
-  return `[/${layer.name}]`;
+  return layer.name === "fx" ? `[/${effectName(layer.value)}]` : `[/${layer.name}]`;
+}
+
+/** The same tag: one name, and for a text effect the same effect. */
+function sameTag(a: {name: InlineTagName; value?: string}, b: {name: InlineTagName; value?: string}): boolean {
+  return a.name === b.name && (a.name !== "fx" || effectName(a.value) === effectName(b.value));
 }
 
 /** Peels tags that wrap the whole of `text` (an unclosed tag lasts to the end, so it counts). */
@@ -53,7 +61,7 @@ function peel(text: string, unclosed = true): {layers: Layer[]; core: string; st
     let match = -1;
     for (let at = 0; at < tokens.length; at += 1) {
       const token = tokens[at]!;
-      if (token.type !== "tag" || token.name !== first.name) continue;
+      if (token.type !== "tag" || !sameTag(token, first)) continue;
       depth += token.close ? -1 : 1;
       if (depth === 0) {
         match = at;
@@ -88,6 +96,7 @@ function styleOf(layers: readonly Layer[]): TextStyle {
     else if (layer.name === "color") style.color = layer.value;
     else if (layer.name === "size") style.size = layer.value;
     else if (layer.name === "speed") style.speed = layer.value;
+    else if (layer.name === "fx") style.fx = layer.value;
   }
   return style;
 }
@@ -170,7 +179,7 @@ function around(text: string, start: number, end: number): {layers: Layer[]; fro
   const tokens = tokenizeMarkup(text);
   for (;;) {
     const open = tokens.find((token) => token.type === "tag" && token.end === from && !token.close && layerTags.has(token.name));
-    const close = open && open.type === "tag" ? tokens.find((token) => token.type === "tag" && token.start === to && token.close && token.name === open.name) : undefined;
+    const close = open && open.type === "tag" ? tokens.find((token) => token.type === "tag" && token.start === to && token.close && sameTag(token, open)) : undefined;
     if (!open || open.type !== "tag" || !close) break;
     outside.unshift({name: open.name, value: open.value});
     from = open.start;
@@ -193,10 +202,10 @@ export function snap(text: string, start: number, end: number): [number, number]
     if (token.start < start && start < token.end) start = token.start;
     if (token.start < end && end < token.end) end = token.end;
   }
-  const paired = (from: number, to: number, name: InlineTagName, close: boolean) => {
+  const paired = (from: number, to: number, tag: {name: InlineTagName; value?: string}, close: boolean) => {
     let depth = 0;
     for (const token of tokens) {
-      if (token.type !== "tag" || token.name !== name || token.start < from || token.end > to) continue;
+      if (token.type !== "tag" || !sameTag(token, tag) || token.start < from || token.end > to) continue;
       depth += token.close ? -1 : 1;
       if (close ? depth < 0 : false) return false;
     }
@@ -207,10 +216,10 @@ export function snap(text: string, start: number, end: number): [number, number]
     // Only tags right at an edge are dropped; selected text always stays selected.
     const first = tokens.find((token) => token.start === start && token.end <= end);
     const last = tokens.find((token) => token.end === end && token.start >= start);
-    if (first?.type === "tag" && layerTags.has(first.name) && !first.close && !paired(first.start, end, first.name, false)) {
+    if (first?.type === "tag" && layerTags.has(first.name) && !first.close && !paired(first.start, end, first, false)) {
       start = first.end;
       changed = true;
-    } else if (last?.type === "tag" && layerTags.has(last.name) && last.close && !paired(start, last.end, last.name, true)) {
+    } else if (last?.type === "tag" && layerTags.has(last.name) && last.close && !paired(start, last.end, last, true)) {
       end = last.start;
       changed = true;
     }

@@ -149,17 +149,18 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
   const Icon = type ? nodeIcons[type] : null;
   const settings = useProject((state) => state.manifest?.settings);
   const uiData = useMemo(() => uiDataOf(settings as Record<string, unknown> | undefined), [settings]);
+  const extensionData = useScreenContract((state) => state.contract.extensionData);
 
   // Inside an item template, bindings can use item.<field>.
   const itemFields = useMemo(() => {
     if (!single) return [];
     let cursor: Box | undefined = single;
     while (cursor) {
-      if (nodeSpecs[cursor.node.type].flow === "items") return itemFieldsFor(str(record(cursor.node.props.items)?.path), uiData);
+      if (nodeSpecs[cursor.node.type].flow === "items") return itemFieldsFor(str(record(cursor.node.props.items)?.path), uiData, extensionData);
       cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined;
     }
     return [];
-  }, [single, scene, uiData]);
+  }, [single, scene, uiData, extensionData]);
   // $index/$key action arguments work anywhere inside an item template, known fields or not.
   const inTemplate = useMemo(() => {
     if (!single) return false;
