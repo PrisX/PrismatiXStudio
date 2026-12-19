@@ -464,6 +464,41 @@ describe("screens and characters", () => {
     assert.deepEqual(data.player, ["settings.textSpeed"], "the variables and the extension's data are not listed twice");
   });
 
+  test("edit_screen: conditions as the engine reads them, comparisons included; anything else is refused", async () => {
+    await openScreen();
+    const read = await ok("read_screen", {screen: "title"});
+    await ok("edit_screen", {screen: "title", revision: read.revision, operations: [
+      {op: "set", node: "title", props: {visibleWhen: "vars.coins ≥ 10", enabledWhen: "vars.coins>=vars.price"}},
+    ]});
+    const after = JSON.parse(useProject.getState().documents[h.abs(studio)]!.text) as typeof layout;
+    const title = after.nodes[0]!.children[0]!.props as Record<string, unknown>;
+    assert.equal(title.visibleWhen, "vars.coins >= 10", "written the engine's way");
+    assert.equal(title.enabledWhen, "vars.coins >= vars.price");
+    const again = await ok("read_screen", {screen: "title"});
+    await refused("edit_screen", {screen: "title", revision: again.revision, operations: [{op: "set", node: "title", props: {visibleWhen: "vars.coins > lots!"}}]}, "bad-request");
+  });
+
+  test("add_to_place: a control in the HUD corner without touching the HUD; the project's uiSlots name its screen; a revert takes it back", async () => {
+    await openScreen();
+    const manifestBefore = h.bridge.text(`${h.root}/prismatix.json`)!;
+    const listed = await ok("read_screen", {});
+    const places = listed.places as {place: string; name: string; filledBy: string[]}[];
+    assert.deepEqual(places.filter((item) => item.place.startsWith("hud.")).map((item) => [item.place, item.name]),
+      [["hud.quick-menu", "Quick menu"], ["hud.corner", "Top right corner"]]);
+    await refused("add_to_place", {place: "hud.nowhere", control: "button"}, "unknown-place");
+    const added = await ok("add_to_place", {place: "hud.corner", control: "button"});
+    assert.equal(added.screen, "slot:hud.corner:0");
+    assert.deepEqual(useProject.getState().manifest?.uiSlots, [{slot: "hud.corner", screen: "Content/UI/Slots/HudCorner.tsx"}]);
+    const read = await ok("read_screen", {screen: added.screen});
+    assert.ok(JSON.stringify(read.nodes).includes(String(added.node)), "the new button is in the place's screen");
+    assert.deepEqual(((await ok("read_screen", {})).places as {place: string; filledBy: string[]}[]).find((item) => item.place === "hud.corner")?.filledBy, ["slot:hud.corner:0"]);
+    const change = pendingChanges().at(-1)!;
+    assert.ok(change.files.some((file) => file.path === `${h.root}/prismatix.json`), "the uiSlots entry is part of the change");
+    assert.deepEqual(await revertChange(change.id), {ok: true});
+    await h.clock.advance(2000);
+    assert.equal(h.bridge.text(`${h.root}/prismatix.json`), manifestBefore);
+  });
+
   test("edit_character: a new character's revert takes back its file and its entry in the project file", async () => {
     // Written by the page itself (a project whose code does not run uses no CLI), with its entry in the project file.
     h.bridge.handle("project.trustState", (params) => ({state: "untrusted", ownCli: false, engine: "bundled", identity: {realRoot: String(params.root), id: "1", created: 1}}));

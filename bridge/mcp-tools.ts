@@ -266,13 +266,29 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "read_screen",
     title: "Read a screen",
-    description: "Without `screen`: the project's screens (key, file, whether the Studio lays it out). With `screen` (a key such as \"title\" or \"save\"): its layout as a tree of nodes, each with its `id` (use it in edit_screen), type (Text, Button, Image, Stack...), name and properties (x, y, width, height in pixels of the game's screen; text; colours as #RRGGBB), plus the layout's `revision`, and `data`: what the screen can show and test (each Story variable's paths by field, such as its value, its text or a ranged number's percent; what extensions publish, with their descriptions; the Player's own data). Screens written as code have no layout: error `code-screen`.",
+    description: "Without `screen`: the project's screens (key, file, whether the Studio lays it out; `place` for a screen that fills a place) and `places`: where controls can be added to screens without changing them (the quick menu, the HUD corner, the title menu, the settings' extra row, and places the project's screens mark), each with its name in `language` and the screens that fill it (add_to_place adds there). With `screen` (a key such as \"title\" or \"save\"): its layout as a tree of nodes, each with its `id` (use it in edit_screen), type (Text, Button, Image, Stack...), name and properties (x, y, width, height in pixels of the game's screen; text; colours as #RRGGBB), plus the layout's `revision`, and `data`: what the screen can show and test (each Story variable's paths by field, such as its value, its text or a ranged number's percent; what extensions publish, with their descriptions; the Player's own data). Screens written as code have no layout: error `code-screen`.",
     inputSchema: {
       type: "object",
-      properties: {screen: {type: "string", maxLength: 200}},
+      properties: {screen: {type: "string", maxLength: 200}, language: {type: "string", maxLength: 20, description: "Language of the place names: zh-TW, zh-CN, ja or en (default en)."}},
       additionalProperties: false,
     },
     annotations: {readOnlyHint: true, idempotentHint: true, openWorldHint: false},
+  },
+  {
+    name: "add_to_place",
+    title: "Add a control to a place",
+    description: "Adds a button, text, meter or picture to a place listed by read_screen (`place`, such as \"hud.quick-menu\" or \"title.menu\"): it goes into the place's own screen (made on first use and listed in the project's uiSlots), styled like the place's row, so the stock or preset screen stays as it is. Returns that screen's key, the new node's id and the screen's revision; set its text, action (onClick), visibleWhen or binding with edit_screen. `language`: the language of the new control's text. Marked as changed by AI. Fails with `unknown-place`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        place: {type: "string", minLength: 1, maxLength: 200},
+        control: {type: "string", enum: ["button", "text", "meter", "picture"]},
+        language: {type: "string", maxLength: 20},
+      },
+      required: ["place", "control"],
+      additionalProperties: false,
+    },
+    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false},
   },
   {
     name: "edit_screen",

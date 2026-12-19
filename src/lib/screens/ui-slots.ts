@@ -19,6 +19,11 @@ export {stockUiSlots, uiSlotPattern, type StockUiSlot};
 
 export type SlotLocale = "zh-TW" | "zh-CN" | "ja" | "en";
 
+/** The Studio's language as a place label's language. */
+export function slotLocale(locale: string): SlotLocale {
+  return locale === "zh-CN" || locale === "ja" || locale === "en" ? locale : "zh-TW";
+}
+
 /** A place's own name, the part after the route: lower-case words joined by "-". */
 export const placePattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 

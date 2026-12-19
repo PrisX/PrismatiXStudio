@@ -18,7 +18,8 @@
 // a crash. Variables, their changes and conditions written from fields (no
 // Story syntax), read back as clauses and checked by the engine; the data a
 // screen can show; and an extension's data file (--data-pack <id>, one whose
-// manifest declares `data`) refused when it does not fit its schema.
+// manifest declares `data`) refused when it does not fit its schema. A
+// button added to the quick menu's place (uiSlots) with a number condition.
 //
 //   node scripts/mcp-e2e.mjs <project-folder> <out-dir> [--url http://127.0.0.1:5181] [--settings <dir>]
 // Needs the dev servers running (pnpm bridge, pnpm dev) with the settings
@@ -330,6 +331,39 @@ try {
   check("the Screens editor shows the layout as it was", await waitFor(`window.__pxAssistantDev.screenEditor().then((s) => !JSON.stringify(s.doc).includes('A quiet street'))`, 15_000));
   await waitFor(`Object.values(window.__pxAssistantDev.useProject.getState().documents).every((d) => d.text === d.saved && !d.saving)`, 15_000);
   check("the layout and its TSX are back on disk", readFileSync(studioFile, "utf8") === studioBefore && readFileSync(tsxFile, "utf8") === tsxBefore);
+
+  // A control in a place, shown when a number is high enough -----------------------------------
+  {
+    const manifestFile = projectFile("prismatix.json");
+    const manifestBefore = readFileSync(manifestFile, "utf8");
+    const listed = json(await callTool("read_screen", {language: "en"}));
+    const place = listed.places?.find((item) => item.place === "hud.quick-menu");
+    const hud = listed.screens?.find((item) => item.route === "hud" && item.exists);
+    const hudFile = hud ? projectFile(hud.file) : null;
+    const hudBefore = hudFile && existsSync(hudFile) ? readFileSync(hudFile, "utf8") : null;
+    check("read_screen lists the places, by name", !!place && place.name === "Quick menu", listed.places?.map((item) => `${item.place}: ${item.name}`));
+    const added = json(await callTool("add_to_place", {place: "hud.quick-menu", control: "button", language: "en"}));
+    check("add_to_place puts a button in the quick menu's own screen", typeof added.node === "string" && /^slot:hud\.quick-menu:\d+$/u.test(added.screen ?? ""), added);
+    const slots = JSON.parse(readFileSync(manifestFile, "utf8")).uiSlots ?? [];
+    check("the project's uiSlots name that screen", slots.some((item) => item.slot === "hud.quick-menu"), slots);
+    const placeScreen = json(await callTool("read_screen", {screen: added.screen}));
+    const numbers = (placeScreen.data?.variables ?? []).filter((item) => item.type === "number" || item.type === "integer" || item.type === "decimal");
+    const condition = numbers.length > 0 ? `${numbers[0].paths.value} ≥ 1` : "vars.missing ≥ 1";
+    const set = await callTool("edit_screen", {screen: added.screen, revision: added.revision, operations: [{op: "set", node: added.node, props: {text: "Bag", visibleWhen: condition}}]});
+    const stored = json(await callTool("read_screen", {screen: added.screen}));
+    const button = JSON.stringify(stored.nodes);
+    check("a comparison is kept the way the engine reads it", !set.isError && button.includes(condition.replace("≥", ">=")), condition);
+    const wrong = await client.callTool({name: "edit_screen", arguments: {screen: added.screen, revision: stored.revision, operations: [{op: "set", node: added.node, props: {visibleWhen: "vars.x > lots!"}}]}});
+    check("a condition the engine cannot read is refused", wrong.isError === true && /^bad-request:/u.test(wrong.content[0].text), wrong.content[0]?.text);
+    const checkedPlace = json(await callTool("check_project", {}));
+    const placeErrors = (checkedPlace.problems ?? []).filter((problem) => problem.severity === "error" && /Slots\//u.test(problem.file ?? ""));
+    check("the engine finds no error in the place's screen", placeErrors.length === 0, placeErrors);
+    await dev(`return JSON.stringify(await dev.revertAll());`);
+    await waitFor(`Object.values(window.__pxAssistantDev.useProject.getState().documents).every((d) => d.text === d.saved && !d.saving)`, 15_000);
+    await sleep(1000);
+    check("Revert takes the place's screen and its uiSlots entry back", readFileSync(manifestFile, "utf8") === manifestBefore && !existsSync(projectFile(placeScreen.file)), placeScreen.file);
+    check("the HUD's own file is as it was", hudBefore === null || readFileSync(hudFile, "utf8") === hudBefore, hud?.file);
+  }
 
   // A character the assistant makes and changes ---------------------------------------------
   const manifestFile = projectFile("prismatix.json");

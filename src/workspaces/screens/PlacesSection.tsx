@@ -32,9 +32,8 @@ const controls: {kind: PlaceControl; icon: typeof Type}[] = [
   {kind: "picture", icon: ImageIcon},
 ];
 
-export function slotLocale(locale: string): SlotLocale {
-  return locale === "zh-CN" || locale === "ja" || locale === "en" ? locale : "zh-TW";
-}
+import {slotLocale} from "@/lib/screens/ui-slots";
+export {slotLocale};
 
 interface PlaceCardData {
   place: SlotPlace;

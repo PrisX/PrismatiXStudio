@@ -33,7 +33,10 @@ import {addNodes, remove as removeNodes, reparent, setProps} from "@/lib/screens
 import {resolveScene as resolveLayout} from "@/lib/screens/resolve";
 import {createNode} from "@/lib/screens/library";
 import {bandInsertIndex, derivedRole, layerRoot, roleBand} from "@/lib/screens/layer-roles";
-import {serializeStudio, tsxFor, writeStudioScreen} from "@/lib/screens/project";
+import {addToPlace, serializeStudio, tsxFor, writeStudioScreen, type PlaceControl} from "@/lib/screens/project";
+import {placeLabel, placeNames, placesOf, projectSlots, slotLocale, splitSlot, stockUiSlots} from "@/lib/screens/ui-slots";
+import {parseCondition, writeCondition} from "@/lib/screens/conditions";
+import {studioPathFor} from "@/lib/screens/files";
 import {storyFacts} from "@/lib/story/analyze";
 import {allCommandSpecs, commandSpec, stagePositions, type CommandSpec, type ParamSpec} from "@/lib/story/catalog";
 import {parseMap, serializeMap} from "@/lib/story/map-choice";
@@ -380,7 +383,10 @@ function nodeOut(node: StudioNode): Record<string, unknown> {
 async function readScreen(args: Args): Promise<ToolResult> {
   const state = project();
   if (args.screen === undefined) {
-    return {structured: {screens: listScreens(state.root!, state.manifest, state.files).map((entry) => ({key: entry.key, route: entry.route ?? null, file: entry.source, layout: entry.hasStudio, exists: entry.exists}))}};
+    return {structured: {
+      screens: listScreens(state.root!, state.manifest, state.files).map((entry) => ({key: entry.key, route: entry.route ?? null, file: entry.source, layout: entry.hasStudio, exists: entry.exists, ...(entry.slot ? {place: entry.slot} : {})})),
+      places: await placeList(localeOf(args.language)),
+    }};
   }
   const entry = screenEntry(args.screen);
   const {doc, text} = await layoutOf(entry.studioPath);
@@ -407,7 +413,7 @@ async function screenData(): Promise<Record<string, unknown>> {
     }),
     extensions: Object.entries(extension).map(([path, item]) => ({path, type: item.type, ...(item.fields ? {fields: item.fields} : {}), ...(item.description ? {description: item.description} : {}), extension: item.extension})),
     player: contract.dataPaths.filter((path) => !path.startsWith("vars.") && !extension[path]),
-    how: "A condition (visibleWhen, enabledWhen) is a path that is true or false; put ! in front for \"not\". A label shows words and values with `template`, for example \"HP {HP}/{HP.maximum}\".",
+    how: "A condition (visibleWhen, enabledWhen) is a path that is true or false (put ! in front for \"not\"), or a comparison of a number path with a number or another path: \"vars.coins >= 10\", \"vars.coins >= vars.price\" (==, !=, <, <=, >, >=). A label shows words and values with `template`, for example \"HP {HP}/{HP.maximum}\".",
   };
 }
 
@@ -434,6 +440,12 @@ async function editScreen(args: Args, context: ToolContext): Promise<ToolResult>
           const merged: Record<string, unknown> = {...current};
           for (const [key, value] of Object.entries(props)) {
             if (value === null) delete merged[key];
+            // A condition as the engine reads it: a path, !path, or a comparison (written the canonical way).
+            else if ((key === "visibleWhen" || key === "enabledWhen") && typeof value === "string") {
+              const parsed = parseCondition(value);
+              if (!parsed) toolError("bad-request", `Operation ${op + 1}: ${key} "${value}" is not a condition. Write a path (vars.met), !path, or a comparison with a number or another path (vars.coins >= 10, vars.coins >= vars.price).`);
+              merged[key] = writeCondition(parsed!);
+            }
             else merged[key] = value;
           }
           return merged as typeof current;
@@ -489,6 +501,76 @@ async function editScreen(args: Args, context: ToolContext): Promise<ToolResult>
     nodes: {path: entry.studioPath, ids: [...touched]},
   });
   return {structured: {screen: entry.key, revision: revisionOf(done?.studio ?? serializeStudio(next)), added}};
+}
+
+// Places (uiSlots) -------------------------------------------------------------------------
+
+/**
+ * Every place a control can go: the stock screens' four (quick menu, HUD
+ * corner, title menu, settings extra) and the places the project's own
+ * screens mark (a node named slot:<place>), with the screens that fill each.
+ */
+async function placeList(locale: Locale): Promise<Record<string, unknown>[]> {
+  const state = project();
+  const entries = listScreens(state.root!, state.manifest, state.files);
+  const routes = [...new Set([...stockUiSlots.map((item) => item.route), ...entries.filter((entry) => entry.route && !entry.pack && entry.hasStudio && entry.exists).map((entry) => entry.route!)])];
+  const own = projectSlots(state.manifest);
+  const names = placeNames(state.manifest);
+  const out: Record<string, unknown>[] = [];
+  for (const route of routes) {
+    const host = entries.find((entry) => entry.route === route && !entry.pack);
+    const doc = host?.hasStudio && host.exists ? await layoutOf(host.studioPath).then((result) => result.doc).catch(() => null) : null;
+    for (const place of placesOf(route, doc)) {
+      out.push({
+        place: place.slot, name: placeLabel(place.slot, slotLocale(locale), names), screen: host?.key ?? route,
+        filledBy: own.filter((item) => item.slot === place.slot).map((item) => entries.find((entry) => entry.slot === item.slot && entry.source === item.screen)?.key).filter(Boolean),
+      });
+    }
+  }
+  return out;
+}
+
+const placeControls: readonly PlaceControl[] = ["button", "text", "meter", "picture"];
+
+async function addPlaceControl(args: Args, context: ToolContext): Promise<ToolResult> {
+  const state = project();
+  const locale = localeOf(args.language);
+  const places = await placeList(locale);
+  const place = places.find((item) => item.place === args.place);
+  if (!place) toolError("unknown-place", `No place ${String(args.place)}; read_screen without arguments lists them.`, {places: places.map((item) => item.place)});
+  if (!placeControls.includes(args.control as PlaceControl)) toolError("bad-request", `\`control\` must be one of ${placeControls.join(", ")}.`);
+  const slot = args.place as string;
+  // What the add writes: the host screen (the place made visible), the place's own screen, the project's uiSlots.
+  const route = splitSlot(slot)?.route;
+  const host = route ? state.manifest?.uiEntryPoints?.[route] : undefined;
+  const hostStudio = host ? studioPathFor(state.abs(host)) : null;
+  const read = (path: string | null) => path ? state.loadText(path).catch(() => null) : Promise.resolve(null);
+  const hostTsx = hostStudio ? tsxFor(hostStudio) : null;
+  const hostBefore = await read(hostStudio);
+  const hostTsxBefore = await read(hostTsx);
+  const manifestBefore = state.manifestPath ? await fs.read(state.manifestPath).catch(() => null) : null;
+  const existing = projectSlots(state.manifest).find((item) => item.slot === slot);
+  const slotBefore = existing ? await read(studioPathFor(state.abs(existing.screen))) : null;
+  const tsxBefore = existing ? await read(state.abs(existing.screen)) : null;
+  const added = await addToPlace(slot, args.control as PlaceControl, locale);
+  const after = useProject.getState();
+  await after.saveAll();
+  const files: {path: string; before: string | null; after: string}[] = [];
+  // The project file is read from disk: it is not an editor document, and opening it as one would leave a stale copy.
+  const changed = async (path: string | null, before: string | null, fromDisk = false) => {
+    const now = !path ? null : fromDisk ? await fs.read(path).catch(() => null) : await read(path);
+    if (path && now !== null && now !== before) files.push({path, before, after: now});
+    return now;
+  };
+  const slotAfter = await changed(added.studioPath, slotBefore);
+  await changed(added.tsxPath, tsxBefore);
+  await changed(hostStudio, hostBefore);
+  await changed(hostTsx, hostTsxBefore);
+  if (after.manifestPath && manifestBefore !== null) await changed(after.manifestPath, manifestBefore, true);
+  const summary = t(messages, "change.place", {place: String(place!.name)});
+  recordChange({batch: context.batch.id, tool: context.tool, client: context.client.name, kind: "file", scope: "screens", summary, files, nodes: {path: added.studioPath, ids: [added.nodeId]}});
+  const key = listScreens(after.root!, after.manifest, after.files).find((entry) => entry.slot === slot && entry.studioPath === added.studioPath)?.key;
+  return {structured: {place: slot, screen: key ?? null, node: added.nodeId, revision: slotAfter === null ? null : revisionOf(slotAfter)}};
 }
 
 // Pack data --------------------------------------------------------------------------------
@@ -842,6 +924,7 @@ export const toolHandlers: Record<string, Handler> = {
   edit_character: (args, context) => editCharacter(args, context),
   read_screen: (args) => readScreen(args),
   edit_screen: (args, context) => editScreen(args, context),
+  add_to_place: (args, context) => addPlaceControl(args, context),
   read_pack_data: (args) => readPackData(args),
   write_pack_data: (args, context) => writePackData(args, context),
   update_project_settings: (args, context) => updateSettings(args, context),
