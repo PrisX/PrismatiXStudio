@@ -1,11 +1,11 @@
-// Where a button's 開始場景 / 跳到標籤 (the Player's replay.launch) starts the
-// story: written as the Player documents it, a scene id or `scene:label`.
+// Where a button's 開始場景 / 跳到標籤 (the Player's story.start, replay.launch
+// in screens made before it) starts the story: written as the Player
+// documents it, a scene id or `scene:label`.
 // The engine's compiler names a scene's start and its labels internally
 // (authoring-sdk story-project.ts sceneEntryTarget / sceneLabelTarget: FNV-1a
 // 64 of `scene-entry:<scene>` / `scene-label:<scene>:<label>`); an entry
-// written either way reads back to the scene and label by name. (Engine
-// 280d9258's Player finds neither form for a scene of a multi-scene project:
-// "story entry label does not exist"; reported to the engine.)
+// written either way reads back to the scene and label by name. (The Player
+// finds both since engine d80ed6f3; validate checks them, PXBUILD1078.)
 //
 // No React or app imports.
 

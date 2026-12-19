@@ -3,8 +3,8 @@
   "sdkVersion": "0.1.0-rc.2",
   "engine": {
     "version": "0.1.0-rc.2",
-    "commit": "280d925832d8d7610f2739b08307ec84ea6a9f4f",
-    "fingerprint": "7578d2d5f81c7787fb2ba38968924398cd9902c6cc6d373c1a7eb33cd7a54aa5",
+    "commit": "acaab5c8ea8da11f470862aba5b23070d6117c8c",
+    "fingerprint": "e89362d48054cd5f40b1b3b8c30eda969cbda0e6c07550c4b465d4f014995423",
     "contentFormat": 2
   },
   "families": [
@@ -6560,6 +6560,59 @@
             "ja": "範囲",
             "en": "Scope"
           }
+        },
+        {
+          "name": "min",
+          "kind": {
+            "type": "number"
+          },
+          "description": "A number's lowest value: a meter's empty end.",
+          "labels": {
+            "zh-TW": "最小值",
+            "zh-CN": "最小值",
+            "ja": "最小値",
+            "en": "Minimum"
+          }
+        },
+        {
+          "name": "max",
+          "kind": {
+            "type": "number"
+          },
+          "description": "A number's highest value: a meter's full end.",
+          "labels": {
+            "zh-TW": "最大值",
+            "zh-CN": "最大值",
+            "ja": "最大値",
+            "en": "Maximum"
+          }
+        },
+        {
+          "name": "clamp",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "false",
+          "description": "Keep every value set inside min and max.",
+          "labels": {
+            "zh-TW": "限制在範圍內",
+            "zh-CN": "限制在范围内",
+            "ja": "範囲内に収める",
+            "en": "Keep in range"
+          }
+        },
+        {
+          "name": "catalog",
+          "kind": {
+            "type": "identifier"
+          },
+          "description": "A list or table of this catalogue's ids: screens show each record.",
+          "labels": {
+            "zh-TW": "目錄",
+            "zh-CN": "目录",
+            "ja": "カタログ",
+            "en": "Catalogue"
+          }
         }
       ],
       "positionals": "fixed",
@@ -6738,6 +6791,51 @@
         "zh-CN": "输入文字",
         "ja": "テキスト入力",
         "en": "Text input"
+      }
+    },
+    {
+      "name": "notice",
+      "family": "system",
+      "description": "Shows a short notice on the HUD ([notice 獲得了鑰匙]): the notice.text channel any screen can show. {name} fills in values; a load or rollback does not show it again.",
+      "parameters": [
+        {
+          "name": "text",
+          "kind": {
+            "type": "text"
+          },
+          "positional": 0,
+          "rest": true,
+          "required": true,
+          "labels": {
+            "zh-TW": "文字",
+            "zh-CN": "文字",
+            "ja": "テキスト",
+            "en": "Text"
+          }
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 60000
+          },
+          "default": "2.5s",
+          "description": "How long the HUD's notice panel shows it.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
+        }
+      ],
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "顯示提示",
+        "zh-CN": "显示提示",
+        "ja": "通知を表示",
+        "en": "Show notice"
       }
     },
     {

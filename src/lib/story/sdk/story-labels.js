@@ -3679,6 +3679,38 @@ export const storyCommandLabels = {
             "en": "Profile"
           }
         }
+      },
+      "min": {
+        "label": {
+          "zh-TW": "最小值",
+          "zh-CN": "最小值",
+          "ja": "最小値",
+          "en": "Minimum"
+        }
+      },
+      "max": {
+        "label": {
+          "zh-TW": "最大值",
+          "zh-CN": "最大值",
+          "ja": "最大値",
+          "en": "Maximum"
+        }
+      },
+      "clamp": {
+        "label": {
+          "zh-TW": "限制在範圍內",
+          "zh-CN": "限制在范围内",
+          "ja": "範囲内に収める",
+          "en": "Keep in range"
+        }
+      },
+      "catalog": {
+        "label": {
+          "zh-TW": "目錄",
+          "zh-CN": "目录",
+          "ja": "カタログ",
+          "en": "Catalogue"
+        }
       }
     }
   },
@@ -3772,6 +3804,32 @@ export const storyCommandLabels = {
           "zh-CN": "字数上限",
           "ja": "最大文字数",
           "en": "Max length"
+        }
+      }
+    }
+  },
+  "notice": {
+    "label": {
+      "zh-TW": "顯示提示",
+      "zh-CN": "显示提示",
+      "ja": "通知を表示",
+      "en": "Show notice"
+    },
+    "params": {
+      "text": {
+        "label": {
+          "zh-TW": "文字",
+          "zh-CN": "文字",
+          "ja": "テキスト",
+          "en": "Text"
+        }
+      },
+      "duration": {
+        "label": {
+          "zh-TW": "時間",
+          "zh-CN": "时长",
+          "ja": "時間",
+          "en": "Duration"
         }
       }
     }

@@ -57,6 +57,12 @@ export const runtimeApi = {
       "signature": "readBytes(path: string): Uint8Array"
     },
     {
+      "path": "ctx.assets.path",
+      "kind": "method",
+      "doc": "A file of this extension as a project path: `path(\"assets/click.ogg\")` is the click.ogg in the assets/ folder beside the manifest, wherever the game installed it. The game ships that folder whole.",
+      "signature": "path(relative: string): string"
+    },
+    {
       "path": "ctx.random",
       "kind": "value",
       "signature": "random: PrismatiXRandom",
@@ -279,6 +285,12 @@ export const runtimeApi = {
       "signature": "onLine(handler: (line: BacklogEntryModel) => void): Unsubscribe"
     },
     {
+      "path": "ctx.session.filterLines",
+      "kind": "method",
+      "doc": "Rewrites every Story line before the message shows it and the backlog keeps it (a translation or a censor filter). Runs at once, with no engine access: it may read its own state but not change the game, and must give the same text for the same line and state, since a load, a rollback or a language switch shows the line through it again. Return `undefined` to leave a line as it is; keep the line's text tags, which the message animates and the backlog shows still. A filter that throws or takes too long leaves lines unfiltered (`PXJS7120`). One per extension; the returned function removes it. @experimental",
+      "signature": "filterLines(filter: LineFilter): Unsubscribe"
+    },
+    {
       "path": "ctx.backlog",
       "kind": "group",
       "signature": "",
@@ -355,6 +367,18 @@ export const runtimeApi = {
       "kind": "method",
       "doc": "",
       "signature": "playSE(path: string): void"
+    },
+    {
+      "path": "ctx.audio.playBytes",
+      "kind": "method",
+      "doc": "Plays a sound held as bytes (a WAV, Ogg, Opus or MP3 file the extension made or read with ctx.assets.readBytes) on the sound-effect or voice bus. Like a sound effect it is never saved. @experimental",
+      "signature": "playBytes(bytes: Uint8Array, options?: {readonly bus?: \"sound-effect\" | \"voice\"; readonly loop?: boolean}): AudioHandle"
+    },
+    {
+      "path": "ctx.audio.voiceLevel",
+      "kind": "method",
+      "doc": "The playing voice line's loudness now, 0..1 (RMS before volume), for lip sync: read it each frame (ctx.frame.onUpdate). 0 when no voice plays.",
+      "signature": "voiceLevel(): number"
     },
     {
       "path": "ctx.audio.playVoice",
@@ -865,6 +889,18 @@ export const runtimeApi = {
       "kind": "value",
       "signature": "platform: PlatformInfo",
       "doc": "The platform the game runs on: `os` is \"windows\", \"macos\", \"linux\", \"android\" or \"ios\"."
+    },
+    {
+      "path": "ctx.net",
+      "kind": "group",
+      "signature": "",
+      "doc": "The network, for extensions that declare the \"net\" capability and list where they may go in the manifest (`\"net\": {\"origins\": [\"https://api.example.com\"]}`; the player sees the list at install). Works in an async command or Action. @experimental"
+    },
+    {
+      "path": "ctx.net.fetch",
+      "kind": "method",
+      "doc": "Sends one request to an https:// URL on a declared origin (http:// only for localhost and 127.0.0.1). Resolves with the answer; a server that cannot be reached is an answer too (`ok` false, `status` 0, `error` says why), so the promise rejects only for a request the engine will not send. No cookies or system credentials are sent; answers are at most 4 MiB, and 30 s without one is an error. The answer is kept with the game: a load or rollback into the middle of the command resumes with the same answer instead of asking again. Windows and the Web Player (where the server's CORS rules apply) have it; elsewhere, and in previews, `error` says it is not available.",
+      "signature": "fetch(url: string, options?: NetFetchOptions): Promise<NetResponse>"
     },
     {
       "path": "ctx.input",

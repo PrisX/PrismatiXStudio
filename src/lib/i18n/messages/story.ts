@@ -691,6 +691,7 @@ export const story = defineMessages({
     "p.intro": "前奏",
     "p.mode": "模式",
     "p.amount": "增加量",
+    "p.max": "最大值",
 
     // Values the engine has no one word for
     "v.left": "左",
@@ -1553,6 +1554,7 @@ export const story = defineMessages({
     "p.intro": "Intro",
     "p.mode": "Mode",
     "p.amount": "Amount",
+    "p.max": "Maximum",
 
     "v.left": "Left",
     "v.right": "Right",
@@ -2391,6 +2393,7 @@ export const story = defineMessages({
     "p.intro": "イントロ",
     "p.mode": "モード",
     "p.amount": "増加量",
+    "p.max": "最大値",
     "v.left": "左",
     "v.right": "右",
     "expr.normal": "通常",
@@ -3226,6 +3229,7 @@ export const story = defineMessages({
     "p.intro": "前奏",
     "p.mode": "模式",
     "p.amount": "增加量",
+    "p.max": "最大值",
     "v.left": "左",
     "v.right": "右",
     "expr.normal": "普通",

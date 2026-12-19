@@ -29,7 +29,7 @@ const starter = engine ? path.join(engine, "Samples", "Starter") : null;
 const splashPath = starter ? path.join(starter, "Content", "UI", "Splash.tsx") : null;
 const skip = !splashPath || !existsSync(splashPath) ? "no built engine checkout with the Starter sample" : false;
 
-// The engine's Starter splash, as `prismatix create` writes it (since 280d9258 the logo is revealed in time with a chime).
+// A splash written with the typed animation API, as `prismatix create` wrote it at 280d9258.
 const authored = `import {ColorRect, Group, Image, Scene, fade, fadeOut, tween} from "@prisx/prismatix-authoring-sdk";
 
 // The engine logo on black, timed to the chime player.splashes plays
@@ -103,7 +103,9 @@ after(async () => {
 });
 
 test("the Starter's TSX splash previews the enter and exit the Player plays", {skip}, async () => {
-  assert.equal(readFileSync(splashPath!, "utf8").replaceAll("\r\n", "\n"), authored);
+  // The engine's own splash (since acaab5c8 a prism of light, written with the same typed API) is hand-owned code too.
+  const engineSplash = readFileSync(splashPath!, "utf8").replaceAll("\r\n", "\n");
+  assert.ok(usesAuthoredAnimation(engineSplash));
   const previous = process.env.PRISMATIX_ENGINE_ROOT;
   process.env.PRISMATIX_ENGINE_ROOT = engine!;
   // A screen is the project's code: the bridge compiles it only for a project
@@ -128,19 +130,18 @@ test("the Starter's TSX splash previews the enter and exit the Player plays", {s
 
     const clips = screenClips(readAnimations(doc), {splash: splashNames(found.entry)});
     assert.ok(clips.enter && clips.exit, "enter and exit clips");
-    // The exit fades the whole mark out in 0.6 s; the enter reveals the logo from its line of light.
+    // The exit takes 0.6 s and ends with the logo gone; the enter draws the X and the letters, then shows the logo.
     assert.ok(Math.abs(clips.exit.clip.duration - 0.6) < 1e-9);
-    let mark: string | undefined;
+    let logo: string | undefined;
     const visit = (nodes: typeof doc.nodes) => nodes.forEach((node) => {
-      if (node.props.name === "Mark") mark = (node.props.id as string | undefined) ?? node.id;
+      if (node.props.name === "Logo") logo = (node.props.id as string | undefined) ?? node.id;
       visit(node.children);
     });
     visit(doc.nodes);
-    assert.ok(mark);
-    assert.ok(clips.exit.clip.tracks.every((track) => track.nodeId === mark), "exit targets Mark");
-    const opacity = (clip: typeof clips.exit.clip, at: number) => [...sampleClip(clip, at).values()][0]?.opacity;
-    assert.equal(opacity(clips.exit.clip, 0.6), 0);
-    assert.ok(clips.enter.clip.duration >= 1.2, "the reveal lasts past the second strike");
+    assert.ok(logo);
+    assert.ok(clips.exit.clip.tracks.some((track) => track.nodeId === logo), "the exit moves the logo");
+    assert.equal(sampleClip(clips.exit.clip, 0.6).get(logo!)?.opacity, 0);
+    assert.ok(clips.enter.clip.duration >= 2, "the reveal lasts until the logo settles");
   } finally {
     if (previous === undefined) delete process.env.PRISMATIX_ENGINE_ROOT;
     else process.env.PRISMATIX_ENGINE_ROOT = previous;

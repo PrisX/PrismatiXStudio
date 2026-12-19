@@ -24,7 +24,7 @@ export type NavTarget =
   | {kind: "screen"; route: string}
   /** title.open: back to the title route. */
   | {kind: "title"}
-  /** game.start (the entry scene) or replay.launch (a scene). */
+  /** game.start (the entry scene) or story.start (a scene; replay.launch in screens made before it). */
   | {kind: "story"; scene?: string}
   /** game.continue: the newest save, or the load screen when there is none. */
   | {kind: "continue"}
@@ -82,7 +82,8 @@ export function targetOfAction(value: unknown): NavTarget | null {
     case "title.open": return {kind: "title"};
     case "overlay.close": return {kind: "back"};
     case "screen.open": return typeof argument === "string" && argument ? {kind: "screen", route: argument} : null;
-    case "replay.launch": return typeof argument === "string" && argument ? {kind: "story", scene: argument} : null;
+    case "replay.launch":
+    case "story.start": return typeof argument === "string" && argument ? {kind: "story", scene: argument} : null;
     case "settings.page0": return {kind: "screen", route: "settings"};
     default: {
       const open = /^([a-z]+)\.open$/u.exec(action.id);
@@ -99,7 +100,7 @@ export function actionForTarget(target: NavTarget): ActionValue | null {
       if (target.route === "title") return {id: "title.open", arguments: {}};
       return openActions.has(target.route) ? {id: `${target.route}.open`, arguments: {}} : {id: "screen.open", arguments: {argument: target.route}};
     case "title": return {id: "title.open", arguments: {}};
-    case "story": return target.scene ? {id: "replay.launch", arguments: {argument: target.scene}} : {id: "game.start", arguments: {}};
+    case "story": return target.scene ? {id: "story.start", arguments: {argument: target.scene}} : {id: "game.start", arguments: {}};
     case "continue": return {id: "game.continue", arguments: {}};
     case "back": return {id: "overlay.close", arguments: {}};
     case "quit": return {id: "app.quit", arguments: {}};

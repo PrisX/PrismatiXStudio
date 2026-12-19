@@ -3,7 +3,7 @@ import type {OptionsFrom} from "../extensions/manifest.ts";
 import type {PackDataSource, PackParameter} from "../packs/declarations.ts";
 import type {StoryLabels} from "./sdk/story-labels.js";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
-import {Aperture, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
+import {Aperture, BellRing, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -464,6 +464,11 @@ export const commandSpecs: CommandSpec[] = [
     {name: "value", kind: {type: "text"}, required: true},
     {name: "type", kind: {type: "enum", values: ["boolean", "integer", "number", "string"]}},
     {name: "scope", kind: {type: "enum", values: ["session", "profile"]}, defaultValue: "session"},
+    // A number's range (a meter's ends) and whether every value set stays inside it; a list's catalogue (engine febfd44c, 87a60996).
+    {name: "min", kind: num()},
+    {name: "max", kind: num()},
+    {name: "clamp", kind: bool, defaultValue: "false"},
+    {name: "catalog", kind: {type: "identifier"}},
   ]},
   {name: "set", category: "system", icon: Equal, template: "set ", assignment: true, params: [
     {name: "name", kind: {type: "variable"}},
@@ -507,6 +512,11 @@ export const commandSpecs: CommandSpec[] = [
     {name: "prompt", kind: {type: "text"}},
     {name: "default", kind: {type: "text"}},
     {name: "max", kind: {type: "integer", min: 1, max: 256}, defaultValue: "32"},
+  ]},
+  // [notice 獲得了鑰匙]: the words are the rest of the line, like [caption]'s (engine 24b49e55).
+  {name: "notice", category: "system", icon: BellRing, template: "notice ", params: [
+    {name: "text", kind: {type: "text"}, positional: 0, required: true},
+    {name: "duration", kind: duration({minMs: 0, maxMs: 60000, presets: [1500, 2500, 4000]}), defaultValue: "2.5s"},
   ]},
   {name: "hud", category: "system", icon: PanelBottomOpen, template: "hud visible=", params: [
     {name: "visible", kind: bool, positional: 0, required: true},

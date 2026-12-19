@@ -203,7 +203,7 @@ function writeMovePosition(block: CommandBlock, value: string | undefined): Stor
  * Words a bare value cannot hold (`=`, `]`, a quote) are written by name, quoted
  * (`text="a = b"`: the Story syntax splits a quoted word at its `=`).
  */
-const restText: Record<string, string> = {caption: "text"};
+const restText: Record<string, string> = {caption: "text", notice: "text"};
 
 function readRestText(block: CommandBlock, paramName: string): string | undefined | null {
   if (restText[block.name] !== paramName) return null;

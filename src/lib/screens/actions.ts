@@ -103,6 +103,8 @@ export function actionBuilder(action: UiActionValue): string | null {
       return only("resource") && typeof args.resource === "string" ? `actions.gallery.view(${literal(args.resource)})` : null;
     case "replay.launch":
       return only("argument") && typeof args.argument === "string" ? `actions.replay.launch(${literal(args.argument)})` : null;
+    case "story.start":
+      return only("argument") && typeof args.argument === "string" ? `actions.story.start(${literal(args.argument)})` : null;
     case "option.set": {
       const match = only("argument") && typeof args.argument === "string" ? /^([A-Za-z0-9_]{1,48})=(-?\d+)$/u.exec(args.argument) : null;
       return match && String(Number(match[2])) === match[2] ? `actions.option.set(${literal(match[1])}, ${match[2]})` : null;

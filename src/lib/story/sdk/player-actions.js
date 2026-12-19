@@ -3,6 +3,7 @@ export const playerActions = {
     "game.start": { category: "Game" },
     "game.continue": { category: "Game" },
     "app.quit": { category: "Game" },
+    "story.start": { argument: { key: "argument", type: "string" }, category: "Game" },
     "logs.export": { category: "Game" },
     "logs.dismiss": { category: "Game" },
     "hud.hide": { category: "Game" },

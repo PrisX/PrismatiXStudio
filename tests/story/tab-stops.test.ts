@@ -56,7 +56,7 @@ test("advanced parameters wait behind one last stop, and become stops once writt
 test("positional parameters come first in written order, then required, then optional", () => {
   assert.deepEqual(names(paramStops(spec("act"), none)), ["character", "preset", "size", "duration", "loop", "ease", "+"]);
   assert.deepEqual(names(paramStops(spec("bg"), none)), ["asset", "transition", "duration", "+"]);
-  assert.deepEqual(names(paramStops(spec("var"), none)), ["name", "value", "type", "scope"]);
+  assert.deepEqual(names(paramStops(spec("var"), none)), ["name", "value", "type", "scope", "min", "max", "clamp", "catalog"]);
   assert.deepEqual(names(paramStops(spec("set"), none)), ["name", "value"]);
   assert.deepEqual(names(paramStops(spec("jump"), none)), ["target", "scene"]);
   assert.deepEqual(names(paramStops(spec("if"), none)), ["condition"]);

@@ -82,10 +82,10 @@ export function ActionField({value, onCommit, routes, inTemplate}: {
     <div className="space-y-1.5">
       <ActionPicker value={value?.id} status={status} onChoose={choose} />
       {value && status && <StatusNote id={value.id} status={status} />}
-      {value?.id === storyEntryAction && (
+      {value && storyEntryActions.has(value.id) && (
         <StoryEntryField value={typeof args.argument === "string" ? args.argument : undefined} onCommit={(entry) => onCommit({id: value.id, arguments: entry ? {argument: entry} : {}})} />
       )}
-      {value && argument && value.id !== storyEntryAction && (
+      {value && argument && !storyEntryActions.has(value.id) && (
         <PlayerArgumentEditor
           id={value.id}
           type={argument.type}
@@ -108,8 +108,10 @@ export function ActionField({value, onCommit, routes, inTemplate}: {
   );
 }
 
-/** Starts a new game at a scene, or at a label of a scene (`scene:label`): the Player's replay.launch. */
-const storyEntryAction = "replay.launch";
+/** Starts the game at a scene, or at a label of a scene (`scene:label`): the Player's story.start (engine d80ed6f3). */
+const storyEntryAction = "story.start";
+/** Buttons made before story.start (replay.launch, the replay screen's action) show the same scene picker. */
+const storyEntryActions = new Set([storyEntryAction, "replay.launch"]);
 
 /** 開始場景… / 跳到標籤…: the scene, then optionally one of its labels, picked by name. */
 function StoryEntryField({value, onCommit}: {value: string | undefined; onCommit(entry: string | undefined): void}) {
