@@ -1,5 +1,5 @@
 import * as React from "react";
-import {Check, Loader2, MousePointerClick, Shapes, Terminal} from "lucide-react";
+import {AppWindow, Check, Cpu, Gauge, ListChecks, Loader2, MousePointerClick, Shapes, Sparkles, Terminal, Type} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {toast} from "sonner";
 import {useT} from "@/lib/i18n";
@@ -8,7 +8,8 @@ import {cli, fs} from "@/lib/host/bridge";
 import {currentText, historyStep, recordDiskChange} from "@/lib/project/history";
 import {join, useProject} from "@/lib/project/store";
 import {namespaceFor, scriptTemplate, type ExtensionManifest} from "@/lib/extensions/manifest";
-import {choiceProblem, createArgs, manifestFor, namesOf, plannedFiles, withAssetType, type NewExtensionChoice} from "@/lib/extensions/new-extension";
+import {choiceProblem, createArgs, extensionTemplates, manifestFor, namesOf, openAfterCreate, plannedFiles, withAssetType, type ExtensionTemplate, type NewExtensionChoice} from "@/lib/extensions/new-extension";
+import {useNav} from "@/lib/nav";
 import {reservedStoryNames, type MacroDefinition, type ProjectStory} from "@/lib/extensions/stories";
 import {isSafeAuthorPath, patchManifest} from "@/lib/project-settings/manifest";
 import {Button} from "@/components/ui/button";
@@ -29,6 +30,7 @@ type ExtensionLanguage = "typescript" | "javascript";
 /** What `prismatix extension create --json` prints. */
 interface CreatedExtension {
   created?: string[];
+  extension?: {ui?: {routes?: Record<string, unknown>}; slots?: {slot?: unknown}[]};
   updated?: string[];
   manifest?: string;
 }
@@ -56,6 +58,7 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
   const [id, setId] = React.useState("my-extension");
   const [folderEdit, setFolderEdit] = React.useState<string | null>(null);
   const [language, setLanguage] = React.useState<ExtensionLanguage>("typescript");
+  const [purpose, setPurpose] = React.useState<ExtensionTemplate | "custom">("command");
   const [adds, setAdds] = React.useState({commands: true, actions: false, assets: false});
   const [commandText, setCommandText] = React.useState("notify");
   const [actionText, setActionText] = React.useState("open");
@@ -84,8 +87,9 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
   const folder = folderEdit ?? `Content/Extensions/${id}`;
   const validId = identifier.test(id);
   const validFolder = isSafeAuthorPath(folder);
+  const template = purpose === "custom" ? undefined : purpose;
   const choice: NewExtensionChoice = {
-    id, folder, language: effectiveLanguage,
+    id, folder, language: template ? "typescript" : effectiveLanguage, ...(template ? {template} : {}),
     commands: adds.commands ? namesOf(commandText) : null,
     actions: adds.actions ? namesOf(actionText) : null,
     asset: adds.assets ? {name: assetName, pattern: assetGlob} : null,
@@ -113,6 +117,9 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
     if ((record.updated ?? []).includes("package.json")) await recordDiskChange(packagePath, packageBefore);
     if (store.manifestPath) await recordDiskChange(store.manifestPath, manifestBefore);
     const manifestPath = join(root, record.manifest ?? manifestRel);
+    // A purpose opens what it made: its screen or its effect.
+    const next = openAfterCreate(choice.template, record.created ?? [], record.extension);
+    if (next) opened.current = {workspace: next.workspace, ...(next.rel ? {path: join(root, next.rel)} : {}), ...(next.item ? {item: next.item} : {})};
     // The asset type the author named: the Studio side classifies those files by name alone.
     if (choice.asset) {
       const created = JSON.parse(await useProject.getState().loadText(manifestPath)) as ExtensionManifest;
@@ -138,15 +145,18 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
     return manifestPath;
   };
 
+  const opened = React.useRef<{workspace: "screens" | "motion"; path?: string; item?: string} | null>(null);
   const create = async () => {
     setBusy(true);
     setError(null);
+    opened.current = null;
     try {
       const manifestPath = await historyStep(extensionsHistory, t("new.created", {id}),
         () => (hasCli ? createWithCli() : createHere()));
       toast.success(t("new.created", {id}));
       onOpenChange(false);
       onCreated(manifestPath);
+      if (opened.current) useNav.getState().show(opened.current);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -156,7 +166,8 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
 
   const toggle = (key: keyof typeof adds) => setAdds((current) => ({...current, [key]: !current[key]}));
   const problemText = problem === "none" ? t("new.adds.none") : problem === "names" ? t("new.names.invalid")
-    : problem === "pattern" ? t("new.assetPattern.invalid") : problem === "assetsNeedCli" ? t("new.assets.noCli") : null;
+    : problem === "pattern" ? t("new.assetPattern.invalid") : problem === "assetsNeedCli" ? t("new.assets.noCli")
+    : problem === "templateNeedsCli" ? t("new.purpose.noCli") : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,6 +182,17 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
           </Field>
           {!validId && <IssueLine level="error">{t("new.id.invalid")}</IssueLine>}
           <div className="space-y-1.5">
+            <span className="block text-sm font-medium text-foreground">{t("new.purpose")}</span>
+            <div role="radiogroup" aria-label={t("new.purpose")} className="grid grid-cols-2 gap-1.5">
+              {[...extensionTemplates, "custom" as const].map((item) => (
+                <PurposeChoice key={item} icon={purposeIcons[item]} on={purpose === item} onPick={() => setPurpose(item)} wide={item === "custom"}
+                  title={t(`new.purpose.${item}`)} hint={t(`new.purpose.${item}.hint`)} />
+              ))}
+            </div>
+            {purpose === "native" && <IssueLine level="warning">{t("new.purpose.native.note")}</IssueLine>}
+            {template && problemText && <IssueLine level="error">{problemText}</IssueLine>}
+          </div>
+          {!template && <div className="space-y-1.5">
             <span className="block text-sm font-medium text-foreground">{t("new.adds")}</span>
             <AddChoice icon={Terminal} on={adds.commands} onToggle={() => toggle("commands")} title={t("new.adds.commands")} hint={t("new.adds.commands.hint", {ns})}>
               <TextInput mono value={commandText} live onCommit={setCommandText} placeholder={t("new.names")} aria-label={t("new.names")} />
@@ -185,10 +207,10 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
               </div>
             </AddChoice>
             {problemText && <IssueLine level={problem === "none" ? "warning" : "error"}>{problemText}</IssueLine>}
-          </div>
+          </div>}
           <Disclosure label={t("new.more")}>
             <div className="space-y-3">
-              <Field className={labelColumn} label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
+              {!template && <Field className={labelColumn} label={t("new.language")} hint={effectiveLanguage === "typescript" ? t("new.language.ts.hint") : t("new.language.js.hint")}>
                 <Segmented<ExtensionLanguage>
                   value={effectiveLanguage}
                   onChange={setLanguage}
@@ -197,8 +219,8 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
                     {value: "javascript", label: "JavaScript", title: t("new.language.js.hint")},
                   ]}
                 />
-              </Field>
-              {hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
+              </Field>}
+              {!template && hasCli === false && <IssueLine level="warning">{t("new.language.noCli")}</IssueLine>}
               <Field label={t("new.folder")} className={labelColumn}>
                 <TextInput mono value={folder} live onCommit={(value) => setFolderEdit(value.replace(/\/+$/u, ""))} />
               </Field>
@@ -220,6 +242,25 @@ export function NewExtensionDialog({open, onOpenChange, engineVersion, onCreated
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const purposeIcons: Record<ExtensionTemplate | "custom", typeof Terminal> = {
+  command: Terminal, screen: AppWindow, hud: Gauge, effect: Sparkles, "text-tag": Type, native: Cpu, custom: ListChecks,
+};
+
+/** One purpose a new extension can start from: the engine's template for it, or the author's own list. */
+function PurposeChoice({icon: Icon, on, onPick, title, hint, wide}: {icon: typeof Terminal; on: boolean; onPick(): void; title: string; hint: string; wide?: boolean}) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onPick} title={hint}
+      className={cn("flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors", wide && "col-span-2",
+        on ? "border-edge-hover bg-surface-3" : "border-edge bg-surface hover:border-edge-strong")}>
+      <Icon className={cn("mt-0.5 size-4 shrink-0", on ? "text-foreground" : "text-muted-foreground")} strokeWidth={1.75} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-foreground">{title}</span>
+        <span className="block truncate text-xs text-faint-foreground">{hint}</span>
+      </span>
+    </button>
   );
 }
 

@@ -7,11 +7,19 @@
 //     Studio then lists the type in `studio.contributes.assetTypes`.
 // Without a CLI only a JavaScript game side can be written here, from the
 // same shapes. No React and no bridge: node tests run it against the CLI.
+// Or the author picks a purpose and the CLI starts from the engine's template
+// for it (`--template`, engine 140898e5), written so it plays as created.
 
 import {engineRangeFor, fullSafety, namespaceFor, type ExtensionManifest} from "./manifest.ts";
 
+/** The engine's templates (`prismatix extension create --template`), in the order the dialog offers them. */
+export const extensionTemplates = ["command", "screen", "hud", "effect", "text-tag", "native"] as const;
+export type ExtensionTemplate = typeof extensionTemplates[number];
+
 export interface NewExtensionChoice {
   id: string;
+  /** A purpose's template, or undefined for the author's own list of what it adds. */
+  template?: ExtensionTemplate;
   folder: string;
   language: "typescript" | "javascript";
   /** Story command names (without the namespace), or null when it adds none. */
@@ -30,10 +38,11 @@ export function namesOf(text: string): string[] {
   return [...new Set(text.split(/[\s,，、]+/u).map((name) => name.trim()).filter(Boolean))];
 }
 
-export type ChoiceProblem = "none" | "names" | "pattern" | "assetsNeedCli";
+export type ChoiceProblem = "none" | "names" | "pattern" | "assetsNeedCli" | "templateNeedsCli";
 
 /** What keeps the choice from being created, or null. */
 export function choiceProblem(choice: NewExtensionChoice, hasCli: boolean): ChoiceProblem | null {
+  if (choice.template) return hasCli ? null : "templateNeedsCli";
   if (!choice.commands && !choice.actions && !choice.asset) return "none";
   for (const list of [choice.commands, choice.actions])
     if (list && (list.length === 0 || list.some((name) => !declarationName.test(name)))) return "names";
@@ -56,6 +65,8 @@ export function sideOf(choice: Pick<NewExtensionChoice, "commands" | "actions" |
 
 /** `prismatix extension create` for the choice. */
 export function createArgs(choice: NewExtensionChoice, root: string): string[] {
+  // A template is TypeScript and says what it adds itself.
+  if (choice.template) return ["extension", "create", choice.id, "--template", choice.template, "--dir", choice.folder, "--project", root, "--json"];
   return ["extension", "create", choice.id, "--lang", choice.language === "typescript" ? "ts" : "js", "--dir", choice.folder,
     ...(choice.commands ? ["--command", choice.commands.join(",")] : []),
     ...(choice.actions ? ["--action", choice.actions.join(",")] : []),
@@ -64,8 +75,10 @@ export function createArgs(choice: NewExtensionChoice, root: string): string[] {
 
 /** The files `create` writes for the choice (shown before it runs). */
 export function plannedFiles(choice: NewExtensionChoice): string[] {
-  const side = sideOf(choice);
   const at = (name: string) => `${choice.folder}/${name}`;
+  // A template's own files (its screen, effect or C source) come with these.
+  if (choice.template) return [at(`${choice.id}.pxextension`), at("main.ts"), at("tsconfig.json"), at("prismatix-extension.d.ts")];
+  const side = sideOf(choice);
   const ts = choice.language === "typescript";
   return [
     at(`${choice.id}.pxextension`),
@@ -73,6 +86,28 @@ export function plannedFiles(choice: NewExtensionChoice): string[] {
     // A Studio-only side has the tsconfig.json to itself; beside a game side it is tsconfig.studio.json.
     ...(side !== "game" ? (ts ? [at("studio.ts"), at(side === "studio" ? "tsconfig.json" : "tsconfig.studio.json"), at("dist/studio.js")] : [at("studio.js")]) : []),
   ];
+}
+
+/**
+ * Where to go once a template is made: its screen's card and the place its HUD
+ * element fills on the screens home (an extension's screens are its package's,
+ * drawn there), its effect in the effects editor; null: the extension itself.
+ */
+export function openAfterCreate(template: ExtensionTemplate | undefined, created: readonly string[],
+  manifest?: {ui?: {routes?: Record<string, unknown>}; slots?: {slot?: unknown}[]}): {workspace: "screens" | "motion"; rel?: string; item?: string} | null {
+  if (template === "screen") {
+    const route = Object.keys(manifest?.ui?.routes ?? {})[0];
+    if (route) return {workspace: "screens", item: `home:pack-screen-${route}`};
+  }
+  if (template === "hud") {
+    const slot = manifest?.slots?.find((item) => typeof item.slot === "string")?.slot as string | undefined;
+    if (slot) return {workspace: "screens", item: `home:place-${slot}`};
+  }
+  if (template === "effect") {
+    const effect = created.find((file) => file.endsWith(".pxeffect"));
+    if (effect) return {workspace: "motion", rel: effect};
+  }
+  return null;
 }
 
 /** An asset type id from its name: letters and digits, else `type`. */

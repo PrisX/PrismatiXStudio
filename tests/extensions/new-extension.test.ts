@@ -13,6 +13,7 @@ import {pathToFileURL} from "node:url";
 import {test} from "node:test";
 import {
   assetTypeId, choiceProblem, createArgs, manifestFor, namesOf, plannedFiles, sideOf, withAssetType, type NewExtensionChoice,
+  extensionTemplates, openAfterCreate,
 } from "../../src/lib/extensions/new-extension.ts";
 import {validateManifest, type ExtensionManifest} from "../../src/lib/extensions/manifest.ts";
 import {scratchFolder} from "../support/scratch.ts";
@@ -85,6 +86,27 @@ test("the real CLI makes each kind, writes the planned files, and the engine acc
       assert.ok(checked.valid, `${choice.id}: ${JSON.stringify(checked.diagnostics)}`);
       if (choice.commands) assert.deepEqual(manifest.commands?.map((command) => command.id.split(".").at(-1)), choice.commands);
       if (choice.asset) assert.equal(manifest.studio?.contributes?.assetTypes?.[0]?.patterns[0], choice.asset.pattern);
+    }
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+test("the real CLI starts each purpose from its template; the planned files come and the next editor has what it opens", {skip, timeout: 300_000}, async () => {
+  const root = mkdtempSync(path.join(scratchFolder(), "new-extension-template-"));
+  try {
+    writeFileSync(path.join(root, "prismatix.json"), `${JSON.stringify({name: "X", id: "x", defaultLocale: "en", resolution: {width: 1280, height: 720}}, null, 2)}\n`);
+    for (const template of extensionTemplates) {
+      const choice: NewExtensionChoice = {...base, id: `t-${template}`, folder: `Content/Extensions/t-${template}`, template, commands: null};
+      const result = spawnSync(process.execPath, [cli, ...createArgs(choice, root)], {encoding: "utf8", timeout: 240_000, windowsHide: true,
+        env: {...process.env, PRISMATIX_NO_DELEGATE: "1"}});
+      assert.equal(result.status, 0, `${template}: ${result.stderr}${result.stdout}`);
+      const record = JSON.parse(result.stdout.trim().split("\n").at(-1)!) as {created: string[]; extension: Parameters<typeof openAfterCreate>[2]};
+      for (const file of plannedFiles(choice)) assert.ok(record.created.includes(file), `${template}: ${file}`);
+      const next = openAfterCreate(template, record.created, record.extension);
+      if (template === "screen" || template === "hud" || template === "effect") assert.ok(next, template);
+      else assert.equal(next, null, template);
+      if (next?.rel) assert.ok(existsSync(path.join(root, next.rel)), `${template}: ${next.rel}`);
     }
   } finally {
     rmSync(root, {recursive: true, force: true});

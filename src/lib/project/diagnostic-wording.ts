@@ -84,7 +84,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1310: "catalogue.list", PXSTORY1242: "syntax.choiceEmptyHint", PXSTORY1110: "catalogue.bg", PXSTORY1112: "catalogue.show",
   PXSTORY1120: "catalogue.wait", PXSTORY1121: "syntax.requires.setHint", PXSTORY1420: "catalogue.input", PXSTORY1421: "catalogue.inputMax",
   PXSTORY1010: "catalogue.label", PXSTORY1116: "catalogue.choiceLine", PXSTORY1180: "catalogue.notTag", PXSTORY1182: "catalogue.closeTag",
-  PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData", PXBUILD1079: "catalogue.unknownAction", PXBUILD1147: "catalogue.placeOff",
+  PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData", PXBUILD1079: "catalogue.unknownAction", PXBUILD1147: "catalogue.placeOff", PXBUILD1020: "catalogue.gpuTier",
   PXBUILD1106: "catalogue.uiNames", PXBUILD1141: "catalogue.neverSet", PXBUILD1140: "asset.unusedHint",
   PXSTORY1290: "catalogue.loops", PXSTORY1292: "catalogue.loopOnly", PXSTORY1253: "catalogue.declare",
   // Staging (b873de50).
@@ -890,6 +890,12 @@ rule(["PXBUILD1100"], (record, message) => {
   if (!match || hintOf(record, []) === unmatched) return null;
   return {message: ["screen.noData", {path: match[1]!}], ...(match[2] ? {hint: ["hint.didYouMean", {suggestion: match[2]}] as Part} : {})};
 });
+// A runtime member an extension uses that may still change, and an effect the project's graphics tier leaves out.
+rule(["PXCLIEXT2005"], (_record, message) => {
+  const match = /^(\S+) is experimental: it may change in any release line$/u.exec(message);
+  return match ? {message: ["extension.experimental", {member: match[1]!}]} : null;
+});
+rule(["PXBUILD1020"], (_record, message) => (/^Custom effects require graphicsTier gpu-effects$/u.test(message) ? {message: ["effect.needsGpuTier", {}]} : null));
 // A control whose action nothing has (engine 140898e5): validate names it and the nearest known action.
 rule(["PXBUILD1079"], (_record, message) => {
   const match = /^(?:"(.+)"|A control) runs the action (\S+), which neither the Player nor an extension nor the project has(?:; did you mean (\S+)\?)?$/u.exec(message);

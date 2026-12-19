@@ -4,7 +4,8 @@ import {toast} from "sonner";
 import {cn} from "@/lib/utils";
 import {historyStep} from "@/lib/project/history";
 import {HistoryButtons} from "@/lib/project/history-buttons";
-import {basename, join, useDocument, useProject} from "@/lib/project/store";
+import {basename, dirname, join, useDocument, useProject} from "@/lib/project/store";
+import {useExtensions} from "@/lib/extensions/discover";
 import {motionBridge, type SdkDiagnostic} from "@/lib/motion/client";
 import {
   componentCount, components, defaultFor, newEffect, parseEffect, serializeEffect, shaderTemplate, validateEffect,
@@ -204,6 +205,12 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
   const parsed = React.useMemo(() => (entry ? parseEffect(entry.text) : null), [entry?.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const doc = parsed?.doc ?? null;
   const relPath = rel(path);
+  // An extension's effect is registered in its own manifest (`effects`, sources beside it).
+  const extensions = useExtensions();
+  const extensionEffect = extensions.find((item) => item.registered && (item.manifest as {effects?: {id?: string; source?: string}[]} | null)?.effects
+    ?.some((effect) => typeof effect.source === "string" && join(dirname(item.path), effect.source) === path));
+  const extensionEntry = (extensionEffect?.manifest as {effects?: {id: string; source: string}[]} | undefined)?.effects
+    ?.find((effect) => join(dirname(extensionEffect!.path), effect.source) === path);
   const issues = doc ? validateEffect(doc, manifest, relPath) : [];
 
   React.useEffect(() => {
@@ -230,8 +237,10 @@ function EffectEditor({path, shaders}: {path: string; shaders: string[]}) {
   }
 
   const commit = (next: EffectDoc) => useProject.getState().setText(path, serializeEffect(next));
-  const registered = manifest?.effects?.find((item) => item.source === relPath);
-  const shaderPath = doc.shader ? join(root, doc.shader) : "";
+  const registered = manifest?.effects?.find((item) => item.source === relPath) ?? extensionEntry;
+  // A shader path from the project folder, or (an extension's effect) beside the descriptor.
+  const shaderPath = !doc.shader ? "" : !shaders.includes(join(root, doc.shader)) && shaders.includes(join(dirname(path), doc.shader))
+    ? join(dirname(path), doc.shader) : join(root, doc.shader);
   const uniformIssues = (index: number) => issues.filter((issue) => issue.uniform === index).map((issue) => t(`issue.${issue.key}` as "issue.effectId"));
   const general = issues.filter((issue) => issue.uniform === undefined && !["graphicsTier", "effectUnregistered", "effectIdMismatch"].includes(issue.key));
   const usedSlots = new Set(doc.uniforms.map((uniform) => uniform.slot));

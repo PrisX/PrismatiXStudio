@@ -42,3 +42,16 @@ test("a label template with no textKey imports with its words", () => {
   assert.equal(props.template, "{ext.tips.unlockedCount} 則");
   assert.equal(props.textKey, undefined);
 });
+
+test("a purpose's extension opens its screen card, the place it fills or its effect", async () => {
+  const {createArgs, openAfterCreate, plannedFiles, choiceProblem} = await import("../../src/lib/extensions/new-extension.ts");
+  const choice = {id: "ask", folder: "Content/Extensions/ask", language: "typescript" as const, template: "screen" as const, commands: null, actions: null, asset: null};
+  assert.deepEqual(createArgs(choice, "C:/game"), ["extension", "create", "ask", "--template", "screen", "--dir", "Content/Extensions/ask", "--project", "C:/game", "--json"]);
+  assert.equal(choiceProblem(choice, true), null);
+  assert.equal(choiceProblem(choice, false), "templateNeedsCli");
+  assert.equal(plannedFiles(choice)[0], "Content/Extensions/ask/ask.pxextension");
+  assert.deepEqual(openAfterCreate("screen", ["x/ui/Ask.tsx"], {ui: {routes: {"ask.ask": "ui/Ask.tsx"}}}), {workspace: "screens", item: "home:pack-screen-ask.ask"});
+  assert.deepEqual(openAfterCreate("hud", [], {slots: [{slot: "hud.corner"}]}), {workspace: "screens", item: "home:place-hud.corner"});
+  assert.deepEqual(openAfterCreate("effect", ["x/main.ts", "x/effects/x-sepia.pxeffect"]), {workspace: "motion", rel: "x/effects/x-sepia.pxeffect"});
+  assert.equal(openAfterCreate("command", ["x/main.ts"]), null);
+});

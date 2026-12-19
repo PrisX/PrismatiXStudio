@@ -28,3 +28,10 @@ test("switching off a place an extension does not fill reads as such, without th
   const notListed = wordDiagnostic({code: "PXBUILD1147", message: "uiSlots[1] switches off a slot of \"prisx.phone\", which is not one of the project's extensions", hint: "The project lists no extensions"}, "en");
   assert.equal(notListed?.message, "This switches off what prisx.phone adds to a place, but the project does not use that extension");
 });
+
+test("what a new extension from a template reports reads in the author's words", () => {
+  const experimental = wordDiagnostic({code: "PXCLIEXT2005", message: "ctx.ui.prompt is experimental: it may change in any release line"}, "ja");
+  assert.equal(experimental?.message, "ctx.ui.prompt は実験的な機能で、今後のリリースで変わる可能性があります");
+  const tier = wordDiagnostic({code: "PXBUILD1020", message: "Custom effects require graphicsTier gpu-effects"}, "zh-TW");
+  assert.equal(tier?.message, "自訂特效需要 gpu-effects 繪圖等級");
+});

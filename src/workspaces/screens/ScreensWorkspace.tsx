@@ -291,16 +291,34 @@ export default function ScreensWorkspace() {
   // Other workspaces can ask to show a screen (by route, or a file and line).
   const reveal = useNav((state) => state.reveal);
   const [revealLine, setRevealLine] = useState<{line?: number; element?: {name?: string; index?: number}; nonce: number} | null>(null);
+  // A screen made a moment ago (a new extension's) joins the list after the files do: the request waits for it.
+  const revealed = useRef<number | null>(null);
   useEffect(() => {
-    if (!reveal || reveal.workspace !== "screens") return;
+    if (!reveal || reveal.workspace !== "screens" || revealed.current === reveal.nonce) return;
+    // A card of the screens home (`home:<test id>`): a new extension's screen or the place it fills.
+    if (reveal.item?.startsWith("home:")) {
+      const testId = reveal.item.slice(5);
+      open(null);
+      revealed.current = reveal.nonce;
+      // The card shows once the home has drawn the new extension (a few frames after its files).
+      let tries = 0;
+      const find = () => {
+        const card = document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(testId)}"]`);
+        if (card) card.scrollIntoView({block: "center", behavior: "smooth"});
+        else if ((tries += 1) < 40) setTimeout(find, 100);
+      };
+      find();
+      return;
+    }
     const entry = entries.find((item) => (reveal.item && (item.key === reveal.item || item.route === reveal.item)) ||
       (reveal.path && (item.path === reveal.path || item.studioPath === reveal.path || tsxPathFor(item.path) === tsxPathFor(reveal.path))));
     if (entry) {
+      revealed.current = reveal.nonce;
       open(entry.key);
       if (reveal.line || reveal.element?.name || reveal.element?.index !== undefined)
         setRevealLine({...(reveal.line ? {line: reveal.line} : {}), ...(reveal.element ? {element: reveal.element} : {}), nonce: reveal.nonce});
     }
-  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reveal, entries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onCreated = useCallback((path: string, convert: boolean) => {
     void useProject.getState().reload().then(async () => {
