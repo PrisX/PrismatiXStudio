@@ -4,7 +4,10 @@ import {checksHeld, shownDiagnostics} from "@/lib/project/trust";
 import {useEngineMatch} from "@/lib/engine-match";
 import {PausedState} from "@/components/studio/paused-state";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {screens as screenWords} from "@/lib/i18n/messages/screens";
+import {diagnosticLocation} from "@/lib/project/diagnostic-location";
+import {slotLocale} from "@/lib/screens/ui-slots";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
@@ -74,8 +77,30 @@ function GroupedRow({diagnostic, onSelect}: {diagnostic: GroupedDiagnostic & {gr
   );
 }
 
+/** Where a problem is in the author's words (scene, screen, place, character and line); the path is for the hover. */
+function useLocationOf(diagnostic: Diagnostic): string | null {
+  const root = useProject((state) => state.root);
+  const manifest = useProject((state) => state.manifest);
+  const scenes = useProject((state) => state.scenes);
+  const characters = useProject((state) => state.characters);
+  const locale = useLocale((state) => state.locale);
+  const t = useT(diagnosticWords);
+  const ts = useT(screenWords);
+  if (!root) return null;
+  return diagnosticLocation(diagnostic, {
+    root, manifest, scenes, characters, locale: slotLocale(locale),
+    stockScreen: (route) => {
+      const key = `stock.${route}` as "stock.title";
+      const name = ts(key);
+      return name === key ? undefined : name;
+    },
+    words: {line: (line) => t("location.line", {line}), project: t("location.project")},
+  });
+}
+
 export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: GroupedDiagnostic; onSelect?: () => void}) {
   const rel = useProject((state) => state.rel);
+  const location = useLocationOf(diagnostic);
   if (diagnostic.group && diagnostic.group.length > 1) return <GroupedRow diagnostic={diagnostic as GroupedDiagnostic & {group: readonly Diagnostic[]}} onSelect={onSelect} />;
   const error = diagnostic.severity === "error";
   return (
@@ -93,8 +118,9 @@ export function DiagnosticRow({diagnostic, onSelect}: {diagnostic: GroupedDiagno
         <span className="min-w-0 flex-1">
           <span className="block text-sm leading-snug text-foreground">{diagnosticHeadline(diagnostic)}</span>
           <DiagnosticHintLine record={diagnostic} />
-          <span className="mt-0.5 block truncate text-meta text-faint-foreground" title={diagnostic.code}>
-            {diagnostic.file ? `${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}` : diagnostic.code}
+          <span className="mt-0.5 block truncate text-meta text-faint-foreground"
+            title={[diagnostic.file ? `${rel(diagnostic.file)}${diagnostic.line ? `:${diagnostic.line}` : ""}` : "", diagnostic.code].filter(Boolean).join(" · ")}>
+            {location ?? diagnostic.code}
           </span>
         </span>
       </button>

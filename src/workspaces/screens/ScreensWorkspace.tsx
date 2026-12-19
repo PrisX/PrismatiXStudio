@@ -74,7 +74,7 @@ import {InfoTip} from "@/components/studio/info-tip";
 import {historyStep} from "@/lib/project/history";
 import {customizePackScreen, ejectStock} from "@/lib/screens/project";
 import {ejectableStockRoutes, stockRoutes, type StockRoute} from "@/lib/screens/files";
-import {diagnosticElement, nodeNamed} from "@/lib/screens/diagnostic-element";
+import {diagnosticElement, nodeForElement, nodeNamed, type DiagnosticElement} from "@/lib/screens/diagnostic-element";
 import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
@@ -969,6 +969,12 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
 
   // Diagnostics for this screen.
   const generatedLines = useMemo(() => (doc && owned ? generateTsx(doc, basename(entry.studioPath)).lines : new Map<string, number>()), [doc, owned, entry.studioPath]);
+  /** The node a finding's element is: on a Studio-made screen by its place in the layout, else through the compiled document. */
+  const elementNode = (element: DiagnosticElement): string | undefined => {
+    if (!doc) return undefined;
+    if (owned) return nodeForElement(doc.nodes, element);
+    return (element.index !== undefined ? compileState.byIndex.get(element.index) : undefined) ?? (element.name ? nodeNamed(doc.nodes, element.name) : undefined);
+  };
   const nodeAtLine = useCallback((line: number | undefined): string | undefined => {
     if (!line) return undefined;
     if (owned) {
@@ -1111,9 +1117,8 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
       (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
     // Without a line, the element the finding names (engine d61c9a7b: the CLI and the Player name it).
-    const named = (item: {line?: number; message?: string; details?: unknown}) => {
-      const name = item.line || !doc ? undefined : diagnosticElement(item).name;
-      const nodeId = name ? nodeNamed(doc!.nodes, name) : undefined;
+    const named = (item: {line?: number; message?: string; details?: unknown; element?: unknown}) => {
+      const nodeId = item.line && !item.element ? undefined : elementNode(diagnosticElement(item));
       return nodeId ? {nodeId} : {};
     };
     const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined, ...(typeof item.hint === "string" ? {hint: item.hint} : {}), ...named(item)}));
@@ -1138,8 +1143,10 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
   useEffect(() => {
     if (!revealLine || !scene) return;
     const element = revealLine.element;
-    const id = nodeAtLine(revealLine.line) ?? (element?.name && doc ? nodeNamed(doc.nodes, element.name) : undefined) ??
-      (element?.index !== undefined ? compileState.byIndex.get(element.index) : undefined);
+    // The line's node, unless the finding names another element (the line is from before an edit).
+    const atLine = nodeAtLine(revealLine.line);
+    const lineName = atLine && doc ? findNode(doc.nodes, atLine)?.props.name : undefined;
+    const id = atLine && (!element?.name || lineName === element.name) ? atLine : (element ? elementNode(element) : undefined) ?? atLine;
     if (id) useScreenEditor.getState().select([id]);
   }, [revealLine?.nonce, scene !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 
