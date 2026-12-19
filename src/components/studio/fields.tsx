@@ -333,9 +333,12 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
   const a11y = useFieldA11y();
   const selected = options.find((option) => option.value === value);
   const lowered = query.trim().toLowerCase();
-  const filtered = lowered
-    ? options.filter((option) => `${option.value} ${typeof option.label === "string" ? option.label : ""} ${option.keywords ?? ""}`.toLowerCase().includes(lowered))
+  const matching = lowered
+    ? options.filter((option) => `${option.value} ${typeof option.label === "string" ? option.label : ""} ${option.keywords ?? ""} ${option.group ?? ""}`.toLowerCase().includes(lowered))
     : options;
+  // Options of one group together, the groups in the order they first come, each under its name.
+  const groupOrder = [...new Set(matching.map((option) => option.group))];
+  const filtered = groupOrder.length > 1 ? groupOrder.flatMap((group) => matching.filter((option) => option.group === group)) : matching;
   // Typing an option's name (its label, as a pack's entry 秘密 for the id secret) picks that option, not the words as a value of their own.
   const custom = allowCustom && query.trim() && !options.some((option) => option.value === query.trim() ||
     (typeof option.label === "string" && option.label.trim().toLowerCase() === lowered));
@@ -392,8 +395,11 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
             </button>
           )}
           {rows.map((option, index) => (
+            <React.Fragment key={`${option.value}-${index}`}>
+            {option.group && option.group !== rows[index - 1]?.group && (
+              <p className="px-2 pb-1 pt-2 text-xs font-medium text-faint-foreground first:pt-1">{option.group}</p>
+            )}
             <button
-              key={`${option.value}-${index}`}
               type="button"
               onMouseEnter={() => setActive(index)}
               onClick={() => choose(option)}
@@ -407,6 +413,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               {option.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-faint-foreground">{option.detail}</span>}
               {option.value === value && <Check className="size-3 shrink-0 text-blue" />}
             </button>
+            </React.Fragment>
           ))}
           {rows.length === 0 && <p className="px-2 py-3 text-center text-xs text-faint-foreground">—</p>}
         </div>

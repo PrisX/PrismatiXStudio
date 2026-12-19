@@ -1,7 +1,8 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {ChevronDown, ImageIcon, Link2, Type, Unlink2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
+import {playerDataGroupOrder, playerDataName} from "@/lib/screens/player-data-names";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
@@ -21,6 +22,7 @@ import {compareOps, parseCondition, writeCondition, type CompareOp, type ParsedC
 import {defaultMock} from "@/lib/screens/mock";
 import {Segmented} from "@/components/studio/primitives";
 import {useScannedVariables} from "./variable-data";
+import {useExtensionNames, useExtensions} from "@/lib/extensions/discover";
 
 // Inspector controls specific to screens: project file pickers (images with
 // thumbnails, fonts, sounds) and Player data paths with completion. The
@@ -140,8 +142,13 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
 }) {
   const t = useT(screens);
   const tv = useT(variableWords);
+  const locale = useLocale((state) => state.locale);
   const contract = useScreenContract((state) => state.contract);
   const scanned = useScannedVariables();
+  // An extension's data goes under the extension's name, not its id.
+  const extensions = useExtensions();
+  const extensionNames = useExtensionNames(extensions);
+  const extensionById = useMemo(() => new Map(extensions.flatMap((entry) => (entry.manifest ? [[entry.manifest.id, extensionNames.get(entry.path) ?? entry.manifest.id] as const] : []))), [extensions, extensionNames]);
   const negated = value?.startsWith("!") ?? false;
   const path = negated ? value!.slice(1) : value;
   const options = useMemo(() => {
@@ -155,16 +162,31 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
     const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths.filter((item) => !item.startsWith("vars.") && !extension[item])].filter((item) => !filter || filter(item));
     // What an extension publishes (manifest uiData): by its description, under the extension's name.
     const published = Object.entries(extension).filter(([item]) => !filter || filter(item)).map(([item, data]): PickerOption => ({
-      value: item, label: data.description ?? item, group: t("field.extensionData", {name: data.extension}), keywords: `${item} ${data.extension}`,
+      value: item, label: data.description ?? item, group: t("field.extensionData", {name: extensionById.get(data.extension) ?? data.extension}), keywords: `${item} ${data.extension}`,
       ...(typeTerms.has(data.type) ? {detail: tv(`type.${data.type}` as VariablesKey)} : {}),
     }));
-    return [...story, ...published, ...paths.map((item): PickerOption => ({value: item, label: itemFieldLabel(t, item) ?? item, keywords: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
-  }, [contract, itemFields, filter, t, tv, scanned, condition]);
+    // The Player's own data by its name, grouped by what it is for (lib/screens/player-data-names.ts); the path stays searchable.
+    const player = (item: string): PickerOption => {
+      const name = contract.authorDataPaths.includes(item) ? null : playerDataName(item, locale);
+      return {value: item, label: itemFieldLabel(t, item) ?? name?.label ?? item, keywords: name ? `${item} ${name.label} ${name.groupLabel}` : item,
+        group: name?.groupLabel ?? item.split(".")[0],
+        detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined};
+    };
+    // In the groups' order (dialogue first, the stock words last); the rest keep theirs after them.
+    const rank = (item: string) => {
+      if (item.startsWith("item.")) return -1;
+      const group = contract.authorDataPaths.includes(item) ? undefined : playerDataName(item, locale)?.group;
+      return group ? playerDataGroupOrder.indexOf(group) : playerDataGroupOrder.length;
+    };
+    return [...story, ...published, ...paths.map((item, index) => ({item, index, rank: rank(item)})).sort((a, b) => a.rank - b.rank || a.index - b.index).map(({item}) => player(item))];
+  }, [contract, itemFields, filter, t, tv, scanned, condition, locale, extensionById]);
   const shown = (current: string | undefined) => {
     const variable = parseVariablePath(current);
     if (variable) return `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}`;
     const item = itemFieldLabel(t, current);
     if (item) return `${t("field.itemField")} · ${item}`;
+    const name = current && !contract.authorDataPaths.includes(current) ? playerDataName(current, locale) : null;
+    if (name) return `${name.groupLabel} · ${name.label}`;
     return (current && contract.extensionData?.[current]?.description) || current;
   };
   return (
@@ -188,7 +210,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
         placeholder={placeholder ?? t("field.dataPath")}
         onCommit={(next) => onCommit(next ? `${negated ? "!" : ""}${next}` : undefined)}
         renderValue={(_, current) => (
-          <span title={current} className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) || (current && contract.extensionData?.[current]?.description) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
+          <span title={current} className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) || (current && contract.extensionData?.[current]?.description) || (current && playerDataName(current, locale)) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
         )}
       />
     </div>
