@@ -1,4 +1,5 @@
 import {InfoTip} from "@/components/studio/info-tip";
+import {shownName} from "./layer-label";
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent} from "react";
 import {ChevronDown, ChevronUp, Clapperboard, ClipboardPaste, Copy, Gauge, Pause, Play, Repeat, RotateCcw, Square, TriangleAlert, Volume2} from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -7,7 +8,7 @@ import {screens} from "@/lib/i18n/messages/screens";
 import {useRegisterCommands} from "@/lib/commands";
 import {useProject} from "@/lib/project/store";
 import {useScreenEditor} from "@/lib/screens/editor";
-import {nodeName, record, type JsonValue, type Props, type StudioDocument} from "@/lib/screens/model";
+import {record, type JsonValue, type Props, type StudioDocument} from "@/lib/screens/model";
 import {easeOut, hoverSeconds, soundSpec, transitionSpec, type Ease, type MotionMode, type ScreenClipPlay, type ShowTimeline} from "@/lib/screens/motion";
 import {clipEase, type Phase} from "@/lib/screens/screen-motion";
 import {setProps} from "@/lib/screens/ops";
@@ -138,7 +139,7 @@ function screenRow(play: ScreenClipPlay | null, phase: Phase, label: string): Ro
   const ease = track?.keys[1]?.easing ?? "linear";
   return {
     key: `screen:${phase}`, box: play.targets[0]!, depth: 0, screen: phase,
-    label: `${label} · ${play.targets.map((box) => nodeName(box.node)).join(", ")}`,
+    label: `${label} · ${play.targets.map((box) => shownName(box.node)).join(", ")}`,
     bars: [{start: 0, end: play.clip.duration, appear: 0, ease: "linear", curve: (t) => clipEase(ease, t)}],
   };
 }
@@ -152,7 +153,7 @@ function showRows(timeline: ShowTimeline): Row[] {
     const box = track.box;
     if (!track.present || seen.has(box.id) || (box.ghost && box.itemIndex === undefined)) continue;
     const sound = soundSpec(box.node.props.showSound);
-    const label = nodeName(box.node);
+    const label = shownName(box.node);
     if (track.item && box.parent) {
       // A list's items: one row, a bar per copy.
       seen.add(box.id);
@@ -210,7 +211,7 @@ function hideRows(scene: ResolvedScene): Row[] {
     const sound = soundSpec(box.node.props.hideSound);
     if (!spec && !sound) continue;
     rows.push({
-      key: box.id, box, label: nodeName(box.node), depth: box.depth,
+      key: box.id, box, label: shownName(box.node), depth: box.depth,
       bars: spec ? [{start: 0, end: spec.seconds, appear: 0, ease: spec.ease, edge: {kind: "seconds", id: box.id, prop: "hideTransition"}}] : [],
       ...(sound ? {sound: {at: 0}} : {}),
     });
@@ -225,7 +226,7 @@ function hoverRows(scene: ResolvedScene): Row[] {
     const scale = box.node.props.hoverScale ?? box.node.props.itemHoverScale;
     if (typeof scale !== "number" || scale === 1) continue;
     rows.push({
-      key: box.id, box, label: `${nodeName(box.node)} · ×${scale}`, depth: box.depth,
+      key: box.id, box, label: `${shownName(box.node)} · ×${scale}`, depth: box.depth,
       bars: [{start: 0, end: hoverSeconds, appear: 0, ease: "quad"}, {start: 0.9, end: 0.9 + hoverSeconds, appear: 0.9, ease: "quad"}],
     });
   }

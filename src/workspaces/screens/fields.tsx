@@ -1,7 +1,7 @@
 import {useMemo, useState, type ReactNode} from "react";
 import {ChevronDown, ImageIcon, Link2, Type, Unlink2, X} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {translate, useT, type Locale} from "@/lib/i18n";
+import {useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
@@ -209,12 +209,7 @@ export function itemFieldsFor(path: string | undefined, uiData: Record<string, J
   return [];
 }
 
-/** The localized name of an action id, or the id itself. */
-export function actionLabel(locale: Locale, id: string): string {
-  const key = `act.${id}`;
-  const text = translate(screens, locale, key as never);
-  return text === key ? id : text;
-}
+export {actionCategoryLabel, actionLabel} from "./action-labels";
 
 /** [x, y] or [w, h] as two number fields. */
 export function PairField({value, onCommit, labels, step}: {value: [number, number] | undefined; onCommit(value: [number, number] | undefined): void; labels: [string, string]; step?: number}) {

@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {shownName} from "./layer-label";
 import {createPortal} from "react-dom";
 import {BellRing, Check, Gauge, Layers, Library, ListOrdered, MessageSquareWarning, Package, Sparkles, TextCursorInput, Type, UserSquare, Variable, type LucideIcon} from "lucide-react";
 import {variables} from "@/lib/i18n/messages/variables";
@@ -14,7 +15,7 @@ import {fileUrl} from "@/lib/host/bridge";
 import {fileKind} from "@/lib/project/assets";
 import {entryVersion} from "@/lib/project/file-versions";
 import {useProject} from "@/lib/project/store";
-import {nodeName, nodeSpecs, type NodeCategory, type NodeType, type StudioDocument} from "@/lib/screens/model";
+import {nodeSpecs, type NodeCategory, type NodeType, type StudioDocument} from "@/lib/screens/model";
 import {patternIds, type PatternId} from "@/lib/screens/library";
 import {SearchInput} from "@/components/studio/primitives";
 import {nodeIcons} from "./icons";
@@ -89,7 +90,7 @@ function HudLayers({doc, editable, matches, onInsert, onSelect}: {
               type="button"
               disabled={!editable}
               data-testid={`hud-layer-${kind}`}
-              title={existing ? t("hudLayer.existsHint", {name: nodeName(existing)}) : undefined}
+              title={existing ? t("hudLayer.existsHint", {name: shownName(existing)}) : undefined}
               onClick={() => (existing ? onSelect(existing.id) : onInsert({kind: "hudLayer", id: kind}))}
               className="flex w-full items-start gap-2.5 card rounded-lg px-2.5 py-2 text-left transition-colors hover:border-white/15 hover:bg-white/[0.06] disabled:pointer-events-none disabled:opacity-40"
             >

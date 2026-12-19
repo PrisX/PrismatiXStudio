@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {shownName} from "./layer-label";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
   AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowDownToLine, ArrowUpToLine,
@@ -283,7 +284,7 @@ function LayerRoleSection({node, doc, editable}: {node: StudioNode; doc: StudioD
       </Field>
       {role === "swap" && (
         <Field label={t("layerRole.swap")}>
-          <span className="block truncate text-sm text-muted-foreground">{partner ? t("layerRole.partner", {name: nodeName(partner)}) : t("layerRole.noPartner")}</span>
+          <span className="block truncate text-sm text-muted-foreground">{partner ? t("layerRole.partner", {name: shownName(partner)}) : t("layerRole.noPartner")}</span>
         </Field>
       )}
       <Field label={t("layerRole.band")}>
@@ -415,7 +416,7 @@ function LayoutSection({boxes, edit, scene}: {boxes: Box[]; edit: EditApi; scene
           )}
         </div>
       )}
-      {flow && single && parent && <Hint>{t("layout.flowHint", {parent: nodeName(parent.node)})}</Hint>}
+      {flow && single && parent && <Hint>{t("layout.flowHint", {parent: shownName(parent.node)})}</Hint>}
       {root && <Hint>{t("layout.rootHint")}</Hint>}
       {flow && (
         <Field label={t("layout.align")}>

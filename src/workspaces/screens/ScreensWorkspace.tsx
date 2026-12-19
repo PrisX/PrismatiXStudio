@@ -1,4 +1,5 @@
 import {useCallback, useDeferredValue, useEffect, useMemo, useRef, useState} from "react";
+import {shownName} from "./layer-label";
 import {showError} from "@/components/studio/error-toast";
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignStartHorizontal,
@@ -861,7 +862,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const candidates = [hudState, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
     const showing = candidates.find((state) => !state.overlays.includes("hidden") && !sameHudState(state, hudState) &&
       resolveScene(doc, {mock: applyHudState(baseMock, state, sampleLanguage), strings: textStrings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
-    return {name: nodeName(box.node), showing};
+    return {name: shownName(box.node), showing};
   }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, sampleLanguage, textStrings]);
 
   // Focus mode: one top-level layer, previewed in a state where it shows.
@@ -959,7 +960,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       const node = action.node;
       const index = compileState.indexOf.get(node.id);
       const line = owned ? generatedLines.get(node.id) : index === undefined ? undefined : compileState.sources[index]?.line;
-      const where = `${nodeName(node)}${action.prop === "backdropAction" ? " (backdrop)" : ""}`;
+      const where = `${shownName(node)}${action.prop === "backdropAction" ? " (backdrop)" : ""}`;
       const namespace = action.id.includes(".") ? action.id.slice(0, action.id.indexOf(".")) : action.id;
       const message = issue
         ? issueText(t, issue, problem.declaration?.parameters.find((parameter) => parameter.name === issue.parameter))
@@ -1000,13 +1001,23 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     });
     return layoutChecks(checkedDoc, {design, languages, files: projectFiles.size > 0 ? projectFiles : undefined, touch, measure: measureText});
   }, [checkedDoc, textStrings, sampleData.languages, sampleData.stringsOf, contract.strings, uiData, hud, projectFiles, touch]);
+  // Problems name layers as the layers panel shows them (an identifier a library gave is shown in words).
+  const nameLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    if (checkedDoc) walk(checkedDoc.nodes, (node) => {
+      const name = nodeName(node);
+      if (!labels.has(name)) labels.set(name, shownName(node, locale));
+    });
+    return labels;
+  }, [checkedDoc, locale]);
+  const label = useCallback((name: string) => nameLabels.get(name) ?? name, [nameLabels]);
   const layoutItems = useMemo((): ProblemItem[] => layoutIssues.map((issue) => {
     const separator = t("check.listSeparator");
-    const message = issue.kind === "missingFile" ? t("check.missingFile", {name: issue.name, file: issue.file ?? ""})
-      : issue.kind === "outside" ? t("check.outside", {name: issue.name})
-      : issue.kind === "partlyOutside" ? t("check.partlyOutside", {name: issue.name})
-      : issue.kind === "overflow" ? t("check.overflow", {name: issue.name, languages: (issue.languages ?? []).map((item) => localeName(item)).join(separator)})
-      : t("check.touchSmall", {name: issue.name, actual: issue.size?.actual ?? 0, least: issue.size?.least ?? 0});
+    const message = issue.kind === "missingFile" ? t("check.missingFile", {name: label(issue.name), file: issue.file ?? ""})
+      : issue.kind === "outside" ? t("check.outside", {name: label(issue.name)})
+      : issue.kind === "partlyOutside" ? t("check.partlyOutside", {name: label(issue.name)})
+      : issue.kind === "overflow" ? t("check.overflow", {name: label(issue.name), languages: (issue.languages ?? []).map((item) => localeName(item)).join(separator)})
+      : t("check.touchSmall", {name: label(issue.name), actual: issue.size?.actual ?? 0, least: issue.size?.least ?? 0});
     const move = issue.move;
     return {
       severity: issue.severity, code: issue.code, message, hint: t(`check.${issue.kind}.hint`), nodeId: issue.nodeId,
@@ -1014,10 +1025,10 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
       fix: move && editable ? {label: t("check.fix.moveIn"), run: () => {
         const store = useScreenEditor.getState();
         store.update((current) => moveBy(current, resolveScene(current, {mock: null, measure: measureText}), [issue.nodeId], move.dx, move.dy), {select: [issue.nodeId]});
-        toast.success(t("check.movedIn", {name: issue.name}));
+        toast.success(t("check.movedIn", {name: label(issue.name)}));
       }} : undefined,
     };
-  }), [layoutIssues, owned, generatedLines, editable, t]);
+  }), [layoutIssues, owned, generatedLines, editable, t, label]);
   // A control showing a variable the Story does not declare, or bound to a bare word (lib/screens/binding-checks.ts).
   const bindingItems = useMemo((): ProblemItem[] => {
     if (!checkedDoc) return [];
@@ -1036,23 +1047,24 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   }, [checkedDoc, scannedVariables, owned, generatedLines, editable, tv]);
   const hudItems = useMemo((): ProblemItem[] => hudIssues.map((issue) => {
     const separator = t("check.listSeparator");
+    const issueNames = issue.names.map(label);
     const states = issue.states.map((state) => hudStateLabel(t, state)).join(separator);
-    const names = issue.names.length > 2
-      ? t("check.namesMore", {names: issue.names.slice(0, 2).join(separator), count: issue.names.length, more: issue.names.length - 2})
-      : t("check.names", {names: issue.names.join(separator)});
-    const message = issue.kind === "swallow" ? t("check.swallow", {name: issue.names[0]!, states})
-      : issue.kind === "covered" ? t("check.covered", {names, cover: issue.cover?.name ?? ""})
-      : issue.kind === "trap" ? t("check.trap", {name: issue.names[0]!})
-      : issue.kind === "role" ? t("check.role", {name: issue.names[0]!, role: t(`layerRole.${issue.role ?? "base"}`), keys: (issue.keys ?? []).join(separator)})
-      : issue.kind === "order" ? t("check.order", {name: issue.names[0]!, role: t(`layerRole.${issue.role ?? "base"}`), names: t("check.names", {names: (issue.keys ?? []).join(separator)})})
-      : t("check.noAccept", {name: issue.names[0]!});
+    const names = issueNames.length > 2
+      ? t("check.namesMore", {names: issueNames.slice(0, 2).join(separator), count: issueNames.length, more: issueNames.length - 2})
+      : t("check.names", {names: issueNames.join(separator)});
+    const message = issue.kind === "swallow" ? t("check.swallow", {name: issueNames[0]!, states})
+      : issue.kind === "covered" ? t("check.covered", {names, cover: issue.cover ? label(issue.cover.name) : ""})
+      : issue.kind === "trap" ? t("check.trap", {name: issueNames[0]!})
+      : issue.kind === "role" ? t("check.role", {name: issueNames[0]!, role: t(`layerRole.${issue.role ?? "base"}`), keys: (issue.keys ?? []).join(separator)})
+      : issue.kind === "order" ? t("check.order", {name: issueNames[0]!, role: t(`layerRole.${issue.role ?? "base"}`), names: t("check.names", {names: (issue.keys ?? []).map(label).join(separator)})})
+      : t("check.noAccept", {name: issueNames[0]!});
     const fix = issue.fix;
-    const fixName = fix && (fix.nodeId === issue.cover?.nodeId ? issue.cover.name : issue.names[0]!);
+    const fixName = fix && (fix.nodeId === issue.cover?.nodeId ? label(issue.cover.name) : issueNames[0]!);
     const fixKind = fix?.kind ?? "ignore";
     return {
       severity: issue.severity, code: issue.code, message, nodeId: issue.nodeId, nodeIds: issue.nodeIds,
       line: owned ? generatedLines.get(issue.nodeId) : undefined,
-      details: hud && states ? `${issue.names.join(separator)} · ${states}` : issue.names.join(separator),
+      details: hud && states ? `${issueNames.join(separator)} · ${states}` : issueNames.join(separator),
       state: hud && issue.kind !== "order" && issue.kind !== "role" ? issue.states[0] : undefined,
       clickView: issue.kind === "swallow" || issue.kind === "covered",
       fix: fix && editable ? {label: t(`check.fix.${fixKind}`), run: () => {
@@ -1060,7 +1072,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         toast.success(t(fixKind === "band" ? "check.fixedBand" : fixKind === "role" ? "check.fixedRole" : "check.fixed", {name: fixName ?? ""}));
       }} : undefined,
     };
-  }), [hudIssues, hud, owned, generatedLines, editable, t]);
+  }), [hudIssues, hud, owned, generatedLines, editable, t, label]);
   const diagnostics = useMemo(() => {
     // The live check covers what the SDK reports for button clicks; its copy is stale after an edit.
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
@@ -1242,7 +1254,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     setLeft("layers");
     const state = sectionStates[layerSection(layer, store.doc)];
     if (state) pickHudState(state);
-    toast.success(t("hudLayer.added", {name: nodeName(layer)}), {id: "hud-layer"});
+    toast.success(t("hudLayer.added", {name: shownName(layer)}), {id: "hud-layer"});
     // The confirmation opens only for the operations player.confirmations lists.
     const asks = record(useProject.getState().manifest?.settings?.["player.confirmations"] as JsonValue | undefined);
     const wanted = routeConfirmations[entry.route ?? "hud"];
@@ -1343,7 +1355,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     if (!node) return;
     styleClipboard.set(copyStyle(node));
     setStyleCopied(true);
-    toast.success(t("style.copied", {name: nodeName(node)}), {id: "style-copy"});
+    toast.success(t("style.copied", {name: shownName(node)}), {id: "style-copy"});
   };
   const pasteLook = () => {
     const clip = styleClipboard.get();
@@ -1715,7 +1727,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
           </Banner>
         )}
         {focusNode && doc && (
-          <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={nodeName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
+          <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={shownName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
         )}
         {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data" || engineShown} onChange={pickHudState} />}
         {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}

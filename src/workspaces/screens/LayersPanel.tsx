@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {ArrowLeft, ChevronRight, Database, Eye, EyeOff, Focus, ListTree, Lock, LockOpen, Rows3, ShieldCheck, TriangleAlert} from "lucide-react";
 import {cn} from "@/lib/utils";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT, type Locale} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {sameHudState, type HudState} from "@/lib/screens/hud-states";
@@ -18,6 +18,7 @@ const readableNames: Record<string, "layers.named.noticePanel" | "layers.named.c
 import {SearchInput} from "@/components/studio/primitives";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {nodeIcons} from "./icons";
+import {layerLabel} from "./layer-label";
 import {hudStateLabel} from "./HudStateBar";
 import {RoleBadge} from "./layer-ui";
 import {LayerAiMark, useScreenAiMarks} from "./ScreenAiMark";
@@ -39,17 +40,17 @@ interface LayerDrop {
 const rowIndent = 14;
 const dragThreshold = 4;
 
-function matches(node: StudioNode, query: string): boolean {
-  const text = `${nodeName(node)} ${node.type} ${typeof node.props.text === "string" ? node.props.text : ""}`.toLowerCase();
+function matches(node: StudioNode, query: string, locale: Locale): boolean {
+  const text = `${nodeName(node)} ${layerLabel(node, locale).label} ${node.type} ${typeof node.props.text === "string" ? node.props.text : ""}`.toLowerCase();
   return text.includes(query);
 }
 
 /** Ids to show while searching: matches and their ancestors. */
-function visibleIds(nodes: StudioNode[], query: string): Set<string> | null {
+function visibleIds(nodes: StudioNode[], query: string, locale: Locale): Set<string> | null {
   if (!query) return null;
   const shown = new Set<string>();
   const visit = (node: StudioNode, trail: string[]) => {
-    if (matches(node, query)) for (const id of [...trail, node.id]) shown.add(id);
+    if (matches(node, query, locale)) for (const id of [...trail, node.id]) shown.add(id);
     for (const child of node.children) visit(child, [...trail, node.id]);
   };
   for (const node of nodes) visit(node, []);
@@ -86,11 +87,12 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
   onPreviewSection?(section: LayerSection): void;
 }) {
   const t = useT(screens);
+  const locale = useLocale((state) => state.locale);
   const [query, setQuery] = useState("");
   const selection = useScreenEditor((state) => state.selection);
   const focus = useScreenEditor((state) => state.focus);
   const focusNode = focus ? findNode(doc.nodes, focus.id) ?? null : null;
-  const filter = useMemo(() => visibleIds(focusNode ? [focusNode] : doc.nodes, query.trim().toLowerCase()), [doc.nodes, focusNode, query]);
+  const filter = useMemo(() => visibleIds(focusNode ? [focusNode] : doc.nodes, query.trim().toLowerCase(), locale), [doc.nodes, focusNode, query, locale]);
   const [drop, setDrop] = useState<LayerDrop | null>(null);
   const [dragging, setDragging] = useState<string[] | null>(null);
   const suppressClick = useRef(false);
@@ -436,6 +438,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
           const box = scene.byId.get(node.id);
           const selected = selection.includes(node.id);
           const name = nodeName(node);
+          const shownName = layerLabel(node, locale);
           const required = playerName(route, name);
           const bound = record(node.props.bind) !== undefined || typeof node.props.visibleWhen === "string" || typeof node.props.enabledWhen === "string" || typeof node.props.textKey === "string";
           const into = drop?.into === node.id;
@@ -514,7 +517,7 @@ export function LayersPanel({doc, scene, route, editable, previewing = false, hu
                   className="h-5 min-w-0 flex-1 rounded bg-black/40 px-1 text-sm text-foreground outline-1 outline-blue"
                 />
               ) : (
-                <span className="min-w-0 flex-1 truncate" title={readableNames[name] ? name : undefined}>{readableNames[name] ? t(readableNames[name]) : name}</span>
+                <span className="min-w-0 flex-1 truncate" title={readableNames[name] ? name : shownName.stored}>{readableNames[name] ? t(readableNames[name]) : shownName.label}</span>
               )}
               {/* Status icons: hidden while the row's actions take their place on hover. */}
               <span className={cn("ml-1 flex shrink-0 items-center gap-1", !(node.editor?.hidden || node.editor?.locked) && "group-focus-within/layer:hidden group-hover/layer:hidden")}>

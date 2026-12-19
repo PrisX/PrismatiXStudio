@@ -21,7 +21,7 @@ import {ColorInput, NumberInput, Picker, TextInput, inputClass, type PickerOptio
 import {parseHex, toHex} from "@/components/studio/color-picker";
 import {Segmented} from "@/components/studio/primitives";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
-import {FileField, ImagePathField, PairField, RectField, actionLabel} from "./fields";
+import {FileField, ImagePathField, PairField, RectField, actionCategoryLabel, actionLabel} from "./fields";
 import {screenActions} from "@/lib/i18n/messages/screen-actions";
 import {readStoryEntry} from "@/lib/story/scene-targets";
 import {useProjectScan} from "@/workspaces/story/scan";
@@ -188,7 +188,7 @@ function ActionPicker({value, status, onChoose}: {value: string | undefined; sta
       rows.push({id, label, search: `${id} ${label} ${spec.category}`.toLowerCase()});
       player.set(spec.category, rows);
     }
-    for (const [category, rows] of player) list.push({key: `player:${category}`, title: category, subtitle: t("action.group.player"), rows});
+    for (const [category, rows] of player) list.push({key: `player:${category}`, title: actionCategoryLabel(locale, category), subtitle: t("action.group.player"), rows});
     // What a menu button most often does, first and in words (B1): start a scene or a label, open a screen.
     const quick: Row[] = [
       {id: storyEntryAction, label: tq("action.startScene"), description: tq("action.startScene.hint"), search: `${storyEntryAction} ${tq("action.startScene")} ${tq("action.jumpLabel")} scene label`.toLowerCase()},

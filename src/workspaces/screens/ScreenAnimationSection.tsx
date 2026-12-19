@@ -1,4 +1,5 @@
 import {useEffect, useRef, type ReactNode} from "react";
+import {shownName} from "./layer-label";
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Play, Plus} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT, type MessageTable, type Translate} from "@/lib/i18n";
@@ -61,7 +62,7 @@ function ClipSummary({doc, clip}: {doc: StudioDocument; clip: ScreenClip["clip"]
           <li key={index} className="flex min-w-0 items-baseline gap-1.5 text-sm">
             <button type="button" disabled={!node} onClick={() => node && useScreenEditor.getState().select([node.id])}
               className={cn("max-w-24 shrink-0 truncate", node ? "text-foreground hover:underline" : "text-danger")}>
-              {node ? nodeName(node) : t("screenMotion.missingTarget")}
+              {node ? shownName(node) : t("screenMotion.missingTarget")}
             </button>
             <span className="shrink-0 text-muted-foreground">{propertyKeys.has(row.property) ? t(`screenMotion.property.${row.property}` as ScreensKey) : row.property}</span>
             <span className="min-w-0 truncate font-mono text-faint-foreground tabular-nums">
@@ -154,9 +155,9 @@ function PhaseCard({phase, doc, role, context, editable, children}: {
   ];
   const targetOptions = targets.map(({node, depth}) => ({
     value: node.id,
-    label: node === whole ? t("screenMotion.wholeScreen") : `${"  ".repeat(Math.max(0, depth - (whole ? 1 : 0)))}${nodeName(node)}`,
-    detail: node === whole ? nodeName(node) : t(`type.${node.type}` as ScreensKey),
-    keywords: nodeName(node),
+    label: node === whole ? t("screenMotion.wholeScreen") : `${"  ".repeat(Math.max(0, depth - (whole ? 1 : 0)))}${shownName(node)}`,
+    detail: node === whole ? shownName(node) : t(`type.${node.type}` as ScreensKey),
+    keywords: `${nodeName(node)} ${shownName(node)}`,
   }));
   return (
     <div className="space-y-1.5 rounded-md bg-white/[0.025] p-2">
