@@ -19,7 +19,7 @@ import {Segmented} from "@/components/studio/primitives";
 import {IssueLine, TextButton} from "@/components/studio/form-bits";
 import {ImagePicker} from "@/workspaces/cast/pickers";
 import {TipsScreen} from "@/components/preview/TipsScreen";
-import {IncludeNote, LocalizedInput, PackDocumentGate, SourceButton, useGameLocales} from "./fields";
+import {LocalizedInput, PackDocumentGate, SourceButton, useGameLocales} from "./fields";
 import {usePackEditors} from "./state";
 
 // TIPS and character profiles (prisx/tips): the glossary's categories,
@@ -67,7 +67,6 @@ function TipsEditor({initial, onClose}: {initial?: string; onClose(): void}) {
           <>
             <Segmented<"edit" | "preview"> value={tab} onChange={setTab} options={[{value: "edit", label: t("tips.tab.edit")}, {value: "preview", label: t("tips.tab.preview")}]} />
             <span className="ml-auto flex items-center gap-2">
-              <IncludeNote document={document} folder={t("tips.title")} />
               <SourceButton path={document.path} onOpen={onClose} />
             </span>
           </>

@@ -10,7 +10,7 @@ import {usePackDocument} from "@/lib/packs/use-pack-document";
 import {Button} from "@/components/ui/button";
 import {inputClass} from "@/components/studio/fields";
 import {TextButton} from "@/components/studio/form-bits";
-import {IncludeNote, PackDocumentGate, useGameLocales} from "@/workspaces/packs/fields";
+import {PackDocumentGate, useGameLocales} from "@/workspaces/packs/fields";
 import {usePackEditors} from "@/workspaces/packs/state";
 import type {CommandBlock} from "@/lib/story/model";
 import {readParam} from "@/lib/story/edit";
@@ -40,7 +40,6 @@ export function PhoneOpenFields({block, index}: {block: CommandBlock; index: num
         <div className="flex items-center gap-1">
           <TextButton icon={Users} onClick={() => usePackEditors.getState().openPhone()}>{t("phone.editContacts")}</TextButton>
         </div>
-        <IncludeNote document={document} folder={t("phone.title")} />
         {document.value && conversation && (readParam(block, "thread")
           ? <PhoneChat phone={document.value} conversation={conversation} />
           : <p className="text-sm text-warning">{t("phone.noThread")}</p>)}

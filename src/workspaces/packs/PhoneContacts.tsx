@@ -9,7 +9,7 @@ import {useProject} from "@/lib/project/store";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
 import {Field, TextInput} from "@/components/studio/fields";
 import {Chips, TextButton} from "@/components/studio/form-bits";
-import {IncludeNote, LocalizedInput, PackDocumentGate, SourceButton, useGameLocales} from "./fields";
+import {LocalizedInput, PackDocumentGate, SourceButton, useGameLocales} from "./fields";
 import {usePackEditors} from "./state";
 
 // Phone messages (prisx/phone): Content/Phone/phone.json's contacts and
@@ -50,7 +50,6 @@ function PhoneContacts({onClose}: {onClose(): void}) {
       <div className="min-h-0 flex-1 overflow-auto">
         <PackDocumentGate document={document} file={t("phone.title")} folder={t("phone.title")} initial={() => emptyPhone(locales)} icon={Smartphone}>
           {document.value && <ContactsForm value={document.value} write={document.write} />}
-          <div className="px-5 pb-4"><IncludeNote document={document} folder={t("phone.title")} /></div>
         </PackDocumentGate>
       </div>
     </div>

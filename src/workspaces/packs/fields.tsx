@@ -117,19 +117,6 @@ export function PackDocumentGate<T>({document, file, folder, initial, icon, chil
   return <>{children}</>;
 }
 
-/** Ships the folder, or says it is not shipped with a button that adds it. */
-export function IncludeNote<T>({document, folder}: {document: PackDocument<T>; folder: string}) {
-  const t = useT(packMessages);
-  if (document.included) return null;
-  return (
-    <span className="flex items-center gap-2 text-sm text-warning">
-      <AlertTriangle className="size-3.5" />
-      {t("data.notIncluded", {folder})}
-      <TextButton onClick={() => void document.include()}>{t("data.include")}</TextButton>
-    </span>
-  );
-}
-
 /** Opens the data file in the Story editor's source view (or the workspace that edits it). */
 export function SourceButton({path, onOpen}: {path: string; onOpen?: () => void}) {
   const t = useT(packMessages);

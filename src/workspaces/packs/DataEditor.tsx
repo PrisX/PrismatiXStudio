@@ -14,7 +14,7 @@ import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} fro
 import {Field, NumberInput, Picker, SwitchInput, TextInput} from "@/components/studio/fields";
 import {Chips, TextButton} from "@/components/studio/form-bits";
 import {Segmented} from "@/components/studio/primitives";
-import {IncludeNote, LocalizedInput, PackDocumentGate, SourceButton} from "./fields";
+import {LocalizedInput, PackDocumentGate, SourceButton} from "./fields";
 import {usePackEditors} from "./state";
 
 // An extension's data files edited as forms, from what its manifest declares
@@ -149,7 +149,6 @@ function DataFile({data, files, onClose}: {data: ExtensionData; files: Extension
                   <SchemaValue schema={schema} root={schema} value={document.value} onChange={document.write} />
                 </OptionSourcesContext.Provider>
               )}
-            <IncludeNote document={document} folder={title} />
           </div>
         </PackDocumentGate>
       </div>

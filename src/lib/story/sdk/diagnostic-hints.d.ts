@@ -22,6 +22,16 @@ export interface AuthoringDiagnostic {
     readonly sourceId?: string;
     readonly hint?: string;
     readonly cause?: string;
+    /**
+     * The screen element a UI problem is about, for an editor to select it:
+     * its node id and, when it has one, its name. Set by the CLI's validate
+     * and build for a screen document's node (TSX or made in the Studio).
+     * @experimental
+     */
+    readonly element?: {
+        readonly id: string;
+        readonly name?: string;
+    };
 }
 /** The fallback hint of each PXSTORY and PXBUILD code. */
 export declare const diagnosticHints: Readonly<Record<string, string>>;

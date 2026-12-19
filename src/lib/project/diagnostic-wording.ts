@@ -84,7 +84,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1310: "catalogue.list", PXSTORY1242: "syntax.choiceEmptyHint", PXSTORY1110: "catalogue.bg", PXSTORY1112: "catalogue.show",
   PXSTORY1120: "catalogue.wait", PXSTORY1121: "syntax.requires.setHint", PXSTORY1420: "catalogue.input", PXSTORY1421: "catalogue.inputMax",
   PXSTORY1010: "catalogue.label", PXSTORY1116: "catalogue.choiceLine", PXSTORY1180: "catalogue.notTag", PXSTORY1182: "catalogue.closeTag",
-  PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData",
+  PXSTORY1184: "catalogue.ruby", PXSTORY1181: "catalogue.sizeColor", PXBUILD1108: "screen.noDialogueHint", PXBUILD1100: "catalogue.uiData", PXBUILD1079: "catalogue.unknownAction", PXBUILD1147: "catalogue.placeOff",
   PXBUILD1106: "catalogue.uiNames", PXBUILD1141: "catalogue.neverSet", PXBUILD1140: "asset.unusedHint",
   PXSTORY1290: "catalogue.loops", PXSTORY1292: "catalogue.loopOnly", PXSTORY1253: "catalogue.declare",
   // Staging (b873de50).
@@ -889,6 +889,21 @@ rule(["PXBUILD1100"], (record, message) => {
   const match = /^The Player publishes no UI data at (\S+?)(?:; did you mean (\S+)\?)?$/u.exec(message);
   if (!match || hintOf(record, []) === unmatched) return null;
   return {message: ["screen.noData", {path: match[1]!}], ...(match[2] ? {hint: ["hint.didYouMean", {suggestion: match[2]}] as Part} : {})};
+});
+// A control whose action nothing has (engine 140898e5): validate names it and the nearest known action.
+rule(["PXBUILD1079"], (_record, message) => {
+  const match = /^(?:"(.+)"|A control) runs the action (\S+), which neither the Player nor an extension nor the project has(?:; did you mean (\S+)\?)?$/u.exec(message);
+  if (!match) return null;
+  return {message: match[1] ? ["screen.unknownAction", {control: match[1], action: match[2]!}] : ["screen.unknownActionAny", {action: match[2]!}],
+    ...(match[3] ? {hint: ["hint.didYouMean", {suggestion: match[3]}] as Part} : {})};
+});
+// A uiSlots entry switching off an extension's place content (engine 140898e5).
+// The engine's hint lists manifest ids and slot ids: left out (the Places section shows what each extension fills).
+rule(["PXBUILD1147"], (_record, message) => {
+  const notListed = /switches off a slot of "([^"]+)", which is not one of the project's extensions$/u.exec(message);
+  if (notListed) return {message: ["place.offNotListed", {extension: notListed[1]!}]};
+  const nothing = /switches off "[^"]+", but (\S+) puts nothing in that slot$/u.exec(message);
+  return nothing ? {message: ["place.offNothing", {extension: nothing[1]!}]} : null;
 });
 // Screens extensions bring (engine 502af7c0): a Player's route, or two extensions with one route (PXBUILD1143 since engine eea3ac3d).
 rule(["PXSDKSEM1142"], shape(/^An extension screen cannot take the Player's route "([^"]+)"$/u, (m) => ["screen.extensionRoute", {route: m[1]!}],
