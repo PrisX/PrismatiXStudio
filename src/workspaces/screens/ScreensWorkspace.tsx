@@ -73,6 +73,7 @@ import {InfoTip} from "@/components/studio/info-tip";
 import {historyStep} from "@/lib/project/history";
 import {customizePackScreen, ejectStock} from "@/lib/screens/project";
 import {ejectableStockRoutes, stockRoutes, type StockRoute} from "@/lib/screens/files";
+import {diagnosticElement, nodeNamed} from "@/lib/screens/diagnostic-element";
 import {arrangeCommands} from "./icons";
 import {InsertPanel} from "./InsertPanel";
 import {Inspector} from "./Inspector";
@@ -288,14 +289,15 @@ export default function ScreensWorkspace() {
 
   // Other workspaces can ask to show a screen (by route, or a file and line).
   const reveal = useNav((state) => state.reveal);
-  const [revealLine, setRevealLine] = useState<{line: number; nonce: number} | null>(null);
+  const [revealLine, setRevealLine] = useState<{line?: number; element?: {name?: string; index?: number}; nonce: number} | null>(null);
   useEffect(() => {
     if (!reveal || reveal.workspace !== "screens") return;
     const entry = entries.find((item) => (reveal.item && (item.key === reveal.item || item.route === reveal.item)) ||
-      (reveal.path && (item.path === reveal.path || item.studioPath === reveal.path || tsxPathFor(item.path) === reveal.path)));
+      (reveal.path && (item.path === reveal.path || item.studioPath === reveal.path || tsxPathFor(item.path) === tsxPathFor(reveal.path))));
     if (entry) {
       open(entry.key);
-      if (reveal.line) setRevealLine({line: reveal.line, nonce: reveal.nonce});
+      if (reveal.line || reveal.element?.name || reveal.element?.index !== undefined)
+        setRevealLine({...(reveal.line ? {line: reveal.line} : {}), ...(reveal.element ? {element: reveal.element} : {}), nonce: reveal.nonce});
     }
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -642,7 +644,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   onOpen(key: string | null): void;
   onNew(): void;
   onConvert(): void;
-  revealLine: {line: number; nonce: number} | null;
+  revealLine: {line?: number; element?: {name?: string; index?: number}; nonce: number} | null;
 }) {
   const t = useT(screens);
   const tv = useT(variableWords);
@@ -1087,7 +1089,13 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     // The live check covers what the SDK reports for button clicks; its copy is stale after an edit.
     const live = (item: {code?: string; details?: unknown}) => item.code === "PXSDKUI1026" ||
       (/^PXBUILD106[0-4]$/u.test(item.code ?? "") && typeof item.details === "string" && /^nodes\[\d+\]\.onClick:/u.test(item.details));
-    const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined, ...(typeof item.hint === "string" ? {hint: item.hint} : {})}));
+    // Without a line, the element the finding names (engine d61c9a7b: the CLI and the Player name it).
+    const named = (item: {line?: number; message?: string; details?: unknown}) => {
+      const name = item.line || !doc ? undefined : diagnosticElement(item).name;
+      const nodeId = name ? nodeNamed(doc!.nodes, name) : undefined;
+      return nodeId ? {nodeId} : {};
+    };
+    const own = projectDiagnostics.filter((item) => (item.file === tsxPath || item.file === entry.path) && !live(item)).map((item) => ({severity: item.severity ?? "error", code: item.code ?? "", message: item.message ?? "", line: item.line, details: item.details as string | undefined, ...(typeof item.hint === "string" ? {hint: item.hint} : {}), ...named(item)}));
     // The paused stand-in (not trusted) is said once, on the canvas: it is not a problem of the screen.
     const compiled = compileState.diagnostics.filter((item) => !own.some((other) => other.code === item.code && other.line === item.line) && !live(item) &&
       !isRestrictedScreen({diagnostics: [item]}));
@@ -1102,13 +1110,15 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
         return {severity: "warning", code: item.code, message: item.message, ...(nodeId ? {nodeId} : {}),
           ...(item.quickFix ? {hint: item.quickFix} : {}), details: [item.source?.property, item.details].filter(Boolean).join(" · ") || undefined};
       });
-    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {})})), ...actionItems, ...bindingItems, ...hudItems, ...layoutItems, ...drawn] as ProblemItem[];
-  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, bindingItems, hudItems, layoutItems, engineState?.diagnostics]);
+    return [...own, ...compiled.map((item) => ({severity: item.severity, code: item.code, message: item.message, line: item.line, details: item.details, ...(item.hint ? {hint: item.hint} : {}), ...named(item)})), ...actionItems, ...bindingItems, ...hudItems, ...layoutItems, ...drawn] as ProblemItem[];
+  }, [projectDiagnostics, compileState.diagnostics, tsxPath, entry.path, actionItems, bindingItems, hudItems, layoutItems, engineState?.diagnostics, doc]);
 
-  // Reveal at a line.
+  // Reveal at a line, else at the element a finding names (its name, then its index in the compiled document).
   useEffect(() => {
     if (!revealLine || !scene) return;
-    const id = nodeAtLine(revealLine.line);
+    const element = revealLine.element;
+    const id = nodeAtLine(revealLine.line) ?? (element?.name && doc ? nodeNamed(doc.nodes, element.name) : undefined) ??
+      (element?.index !== undefined ? compileState.byIndex.get(element.index) : undefined);
     if (id) useScreenEditor.getState().select([id]);
   }, [revealLine?.nonce, scene !== null]); // eslint-disable-line react-hooks/exhaustive-deps
 

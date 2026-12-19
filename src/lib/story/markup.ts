@@ -80,11 +80,6 @@ export function effectName(value: string | undefined): string {
   return value?.trim().split(/[ \t]+/u)[0] ?? "";
 }
 
-/** Whether a line may open with this effect and stay text: only `[wave]` (`[shake]` and an extension's tag start a command). */
-export function effectMayLeadLine(name: string): boolean {
-  return name === "wave";
-}
-
 const effectPattern = /^(\/)?([a-z][a-z0-9-]{0,31})(?:[ \t]+(.*))?$/su;
 
 function readTag(inside: string): {name: InlineTagName; close: boolean; value?: string} | undefined {

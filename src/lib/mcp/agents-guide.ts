@@ -30,7 +30,7 @@ When PrismatiX Studio has this project open with its AI assistant on (Project > 
 - A choice: \`[choice]\`, then options \`- Option text\` each followed by its lines (or \`- Option text -> label\`), then \`[endchoice]\`. \`- Option text -> if 金錢 >= 100\` shows an option only when the condition holds.
 - Variables: \`[var 金錢=0 min=0 max=999 clamp]\` declares one (names in any language; \`0.0\` makes a decimal, \`[]\` a list); \`[set 金錢=金錢+20]\` changes it; \`[list.add 背包 "麵包"]\` / \`[list.remove ...]\` / \`[list.clear 背包]\` for lists; \`[if 金錢 >= 100 && !已見面]\` ... \`[elseif ...]\` ... \`[else]\` ... \`[endif]\`. A command that gives a value keeps it with \`-> name\` at the end.
 - Screens show a variable through \`vars.<name>\` (\`.text\`, \`.percent\` for a ranged number, \`.count\` for a list); a label writes words and values as \`template\`: \`"HP {HP}/{HP.maximum}"\`.
-- Text effects inside a line: \`[wave]words[/wave]\`, \`[shake amp=3]words[/shake]\`; of these only \`[wave]\` may start a line.
+- Text effects inside a line: \`[wave]words[/wave]\`, \`[shake amp=3]words[/shake]\`; a line may open with one when the line also closes it (\`[shake]Earthquake![/shake]\`); a bare \`[shake]\` line is the screen-shake command.
 - Every line has a save identity, kept in \`<scene>.pxids.json\` (marked by a \`; @prismatix-ids\` line). Edit lines in place, move whole lines, never rewrite a scene from scratch, and never edit the \`.pxids.json\` files.
 
 ## After editing

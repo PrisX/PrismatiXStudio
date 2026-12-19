@@ -51,7 +51,7 @@ function Row({entry, marked}: {entry: PlayLine; marked?: boolean}) {
           {clickable && (
             <button
               type="button"
-              onClick={() => openLocation(entry.file, entry.line)}
+              onClick={() => openLocation(entry.file, entry.line, entry)}
               className="shrink-0 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
             >
               {entry.file}{entry.line ? `:${entry.line}` : ""}{entry.column ? `:${entry.column}` : ""}
@@ -162,7 +162,7 @@ export function ConsoleView({focus = null}: {focus?: {entry: number; nonce: numb
       key={entry.id}
       type="button"
       disabled={!entry.file}
-      onClick={() => openLocation(entry.file, entry.line)}
+      onClick={() => openLocation(entry.file, entry.line, entry)}
       className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left enabled:hover:bg-white/[0.06]"
     >
       <LevelIcon level={entry.level} className="mt-0.5" />

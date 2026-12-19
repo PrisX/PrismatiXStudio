@@ -8,6 +8,7 @@ import {useT} from "@/lib/i18n";
 import {common} from "@/lib/i18n/messages/common";
 import {useProject, type Diagnostic} from "@/lib/project/store";
 import {useNav} from "@/lib/nav";
+import {diagnosticElement, isScreenFile} from "@/lib/screens/diagnostic-element";
 import {checkProject} from "@/lib/engine-missing";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {ShortcutKeys} from "@/components/studio/primitives";
@@ -33,7 +34,8 @@ export function revealDiagnostic(diagnostic: Diagnostic) {
   }
   if (!diagnostic.file) return;
   if (diagnostic.file.endsWith(".pxstory")) nav.show({workspace: "story", path: diagnostic.file, line: diagnostic.line});
-  else if (diagnostic.file.endsWith(".tsx")) nav.show({workspace: "screens", path: diagnostic.file, line: diagnostic.line});
+  // A screen's TSX, or the document compiled from it: at its line, else at the element the finding names.
+  else if (isScreenFile(diagnostic.file)) nav.show({workspace: "screens", path: diagnostic.file, line: diagnostic.line, element: diagnosticElement(diagnostic)});
   else if (diagnostic.file.endsWith(".pxcharacter")) nav.show({workspace: "cast", path: diagnostic.file});
   // Extension scripts (an error the game reported at its TypeScript line).
   else if (/\.[cm]?[jt]s$/u.test(diagnostic.file)) nav.show({workspace: "extensions", path: diagnostic.file, line: diagnostic.line});

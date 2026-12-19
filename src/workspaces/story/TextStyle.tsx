@@ -1,5 +1,4 @@
 import {useMemo, useState} from "react";
-import {toast} from "sonner";
 import {Bold, Italic, Strikethrough, Underline, Zap, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -11,7 +10,7 @@ import {
 } from "@/lib/story/text-style";
 import {Popover, PopoverContent, PopoverTrigger} from "@/components/ui/popover";
 import {Field, NumberInput, Picker} from "@/components/studio/fields";
-import {effectMayLeadLine, effectName} from "@/lib/story/markup";
+import {effectName} from "@/lib/story/markup";
 import {effectLabel, useTextEffects} from "./Markup";
 import {ColorPicker, parseHex} from "@/components/studio/color-picker";
 import {Section, Segmented} from "@/components/studio/primitives";
@@ -83,12 +82,6 @@ export function TextStyleSection({index, sub, text, title, lines}: {
   const effect = effectName(style.fx);
   const amp = /(?:^|\s)amp=(\d+(?:\.\d+)?)/u.exec(style.fx ?? "")?.[1];
   const ampDefault = effects.find((item) => item.name === effect && !item.extension)?.parameters?.find((parameter) => parameter.name === "amp")?.default;
-  /** Whether putting `name` on the line (or the selection) would open the line with it: that line would be a command. */
-  const leads = (name: string) => {
-    if (effectMayLeadLine(name)) return false;
-    const next = scope === "selection" && active ? applySelectionStyle(source, active.start, active.end, "fx", name).text : applyLineStyle(source, "fx", name);
-    return next.trimStart().startsWith(`[${name}`);
-  };
 
   const size = percentOf(style.size);
   const speed = percentOf(style.speed);
@@ -174,17 +167,13 @@ export function TextStyleSection({index, sub, text, title, lines}: {
             <Picker
               value={effect || undefined}
               emptyLabel={t("style.effect.none")}
-              onCommit={(name) => {
-                // Opening the line with it would turn the line into a command: said, not written.
-                if (name && leads(name)) toast.info(t("style.effect.leads"));
-                else apply("fx", name);
-              }}
+              // Every effect may open a line: the tag is always written closed, so the line stays text.
+              onCommit={(name) => apply("fx", name)}
               renderValue={(_, value) => <span className={value ? "text-cat-effect" : "text-faint-foreground"}>{value ? effectLabel(t, value) : t("style.effect.none")}</span>}
               options={effects.map((item) => ({
                 value: item.name,
                 label: <span className="underline decoration-cat-effect/70 decoration-wavy underline-offset-4">{effectLabel(t, item.name)}</span>,
                 keywords: `${item.name} ${effectLabel(t, item.name)}`,
-                ...(leads(item.name) ? {detail: t("style.effect.selectedOnly")} : {}),
               }))}
             />
           </Field>

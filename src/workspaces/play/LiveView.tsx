@@ -133,7 +133,7 @@ export function LiveView() {
                 {entry.code && <span className={cn("mr-2", entry.level === "error" ? "text-danger" : entry.level === "warning" ? "text-warning" : "text-faint-foreground")}>{entry.code}</span>}
                 <span className="selectable break-words whitespace-pre-wrap text-foreground">{entry.message}</span>
                 {entry.file && (
-                  <button type="button" onClick={() => openLocation(entry.file, entry.line)} className="ml-2 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                  <button type="button" onClick={() => openLocation(entry.file, entry.line, entry)} className="ml-2 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                     {entry.file}{entry.line ? `:${entry.line}` : ""}
                   </button>
                 )}

@@ -8,8 +8,8 @@ export function openInStory(sceneId: string, line: number) {
   if (scene) useNav.getState().show({workspace: "story", path: scene.path, line});
 }
 
-/** Shows a project-relative (or absolute) file at a line in the workspace that edits it. */
-export function openLocation(file: string | undefined, line: number | undefined) {
+/** Shows a project-relative (or absolute) file at a line in the workspace that edits it; a screen also at the element the message names. */
+export function openLocation(file: string | undefined, line: number | undefined, finding?: {message?: string; details?: string}) {
   if (!file) return;
-  revealDiagnostic({file: useProject.getState().abs(file), line});
+  revealDiagnostic({file: useProject.getState().abs(file), line, ...(finding?.message ? {message: finding.message} : {}), ...(finding?.details ? {details: finding.details} : {})});
 }

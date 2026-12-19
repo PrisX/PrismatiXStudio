@@ -16,6 +16,8 @@ export interface Reveal {
   item?: string;
   /** Play's console: the entry to scroll to and mark (lib/play.ts showPlayConsole). */
   entry?: number;
+  /** Screens: the element a finding names, for one without a TSX line (lib/screens/diagnostic-element.ts). */
+  element?: {name?: string; index?: number};
   /** Changes on every request, so the same target can be revealed twice. */
   nonce: number;
 }
