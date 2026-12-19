@@ -37,6 +37,7 @@ import {useExtensions} from "@/lib/extensions/discover";
 import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
+import {conditionPaths, parseCondition} from "@/lib/screens/conditions";
 import {defaultMock, type MockState} from "@/lib/screens/mock";
 import {acceptsChildren, cloneWithNewIds, findNode, isStudioDocument, nodeName, nodeSpecs, record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {
@@ -862,7 +863,11 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
     const candidates = [hudState, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
     const showing = candidates.find((state) => !state.overlays.includes("hidden") && !sameHudState(state, hudState) &&
       resolveScene(doc, {mock: applyHudState(baseMock, state, sampleLanguage), strings: textStrings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
-    return {name: shownName(box.node), showing};
+    // Hidden by a condition on the Story's variables: the sample values decide, not the HUD state.
+    let bySample = false;
+    for (let cursor: typeof box | undefined = box; cursor; cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined)
+      if (conditionPaths(str(cursor.node.props.visibleWhen)).some((path) => path.startsWith("vars."))) bySample = true;
+    return {name: shownName(box.node), showing, bySample};
   }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, sampleLanguage, textStrings]);
 
   // Focus mode: one top-level layer, previewed in a state where it shows.
@@ -1730,7 +1735,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
           <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={shownName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
         )}
         {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data" || engineShown} onChange={pickHudState} />}
-        {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} onSwitch={pickHudState} />}
+        {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} bySample={hiddenSelection.bySample} onSwitch={pickHudState} />}
         <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {doc && scene ? (
@@ -1903,7 +1908,10 @@ function PreviewDataPaths({doc, base}: {doc: StudioDocument; base: MockState}) {
     walk(doc.nodes, (node) => {
       for (const key of ["visibleWhen", "enabledWhen"]) {
         const value = str(node.props[key]);
-        if (value && !value.replace(/^!/u, "").startsWith("item.")) conditions.add(value.replace(/^!/u, ""));
+        const parsed = parseCondition(value);
+        // A comparison's numbers take a value; a path alone switches on or off.
+        if (parsed?.compare) for (const path of conditionPaths(value)) { if (!path.startsWith("item.")) texts.add(path); }
+        else if (parsed && !parsed.path.startsWith("item.")) conditions.add(parsed.path);
       }
       const bind = record(node.props.bind) ?? {};
       for (const [key, value] of Object.entries(bind)) {
@@ -1941,7 +1949,8 @@ function PreviewDataPaths({doc, base}: {doc: StudioDocument; base: MockState}) {
           <input
             key={String(value(path) ?? "")}
             defaultValue={String(value(path) ?? "")}
-            onBlur={(event) => setMock(path, event.target.value)}
+            // A number stays a number (a comparison reads it as one).
+            onBlur={(event) => setMock(path, typeof value(path) === "number" && event.target.value.trim() !== "" && Number.isFinite(Number(event.target.value)) ? Number(event.target.value) : event.target.value)}
             className="field h-7 w-full rounded-md px-2 text-sm text-foreground outline-none"
           />
         </label>

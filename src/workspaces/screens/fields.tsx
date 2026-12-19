@@ -16,7 +16,10 @@ import {InfoTip} from "@/components/studio/info-tip";
 import {common} from "@/lib/i18n/messages/common";
 import {playerItemFields} from "@/lib/story/sdk/player-item-fields.js";
 import {variables as variableWords, type VariablesKey} from "@/lib/i18n/messages/variables";
-import {conditionFields, fieldsFor, parseVariablePath, variablePath} from "@/lib/variables/paths";
+import {comparableFields, conditionFields, fieldsFor, itemFields as storyItemFields, numberField, parseVariablePath, variablePath} from "@/lib/variables/paths";
+import {compareOps, parseCondition, writeCondition, type CompareOp, type ParsedCondition} from "@/lib/screens/conditions";
+import {defaultMock} from "@/lib/screens/mock";
+import {Segmented} from "@/components/studio/primitives";
 import {useScannedVariables} from "./variable-data";
 
 // Inspector controls specific to screens: project file pickers (images with
@@ -128,10 +131,10 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   placeholder?: string;
   allowNegate?: boolean;
   /**
-   * A condition (visibleWhen, enabledWhen): of the Story's variables only
-   * their true-or-false fields (a yes/no's value, a list's or text's
-   * 是空的). The Player leaves a condition on a number out (PXUI2117) and
-   * shows the control always.
+   * A condition (visibleWhen, enabledWhen): of the Story's variables their
+   * true-or-false fields (a yes/no's value, a list's or text's 是空的) and
+   * the numbers a condition compares (a number's value, a list's count);
+   * ConditionField adds the comparison. Not a number's range fields.
    */
   condition?: boolean;
 }) {
@@ -143,7 +146,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
   const path = negated ? value!.slice(1) : value;
   const options = useMemo(() => {
     // The Story's variables first, by their names (lib/variables/paths.ts), then the Player's own data; a number's range fields only when it has a range.
-    const story = scanned.flatMap((variable) => (condition ? conditionFields(variable.type) : fieldsFor(variable.type, variable.meta?.min !== undefined && variable.meta?.max !== undefined)).map((field): PickerOption => ({
+    const story = scanned.flatMap((variable) => (condition ? [...conditionFields(variable.type), ...comparableFields(variable.type)] : fieldsFor(variable.type, variable.meta?.min !== undefined && variable.meta?.max !== undefined)).map((field): PickerOption => ({
       value: variablePath(variable.name, field), label: `${variable.name} · ${tv(`screen.field.${field}` as VariablesKey)}`,
       group: tv("screen.variables"), keywords: variable.name, detail: tv(`type.${variable.type}` as VariablesKey),
     }))).filter((item) => !filter || filter(item.value));
@@ -155,11 +158,13 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
       value: item, label: data.description ?? item, group: t("field.extensionData", {name: data.extension}), keywords: `${item} ${data.extension}`,
       ...(typeTerms.has(data.type) ? {detail: tv(`type.${data.type}` as VariablesKey)} : {}),
     }));
-    return [...story, ...published, ...paths.map((item): PickerOption => ({value: item, label: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
+    return [...story, ...published, ...paths.map((item): PickerOption => ({value: item, label: itemFieldLabel(t, item) ?? item, keywords: item, group: item.split(".")[0], detail: item.startsWith("item.") ? t("field.itemField") : contract.authorDataPaths.includes(item) ? t("field.yourData") : undefined}))];
   }, [contract, itemFields, filter, t, tv, scanned, condition]);
   const shown = (current: string | undefined) => {
     const variable = parseVariablePath(current);
     if (variable) return `${variable.name} · ${tv(`screen.field.${variable.field}` as VariablesKey)}`;
+    const item = itemFieldLabel(t, current);
+    if (item) return `${t("field.itemField")} · ${item}`;
     return (current && contract.extensionData?.[current]?.description) || current;
   };
   return (
@@ -214,9 +219,22 @@ export function conditionItemFields(fields: string[]): string[] {
 /** The value types a variable has, worded in the variables' terms (數字／文字／是否／清單). */
 const typeTerms = new Set(["boolean", "integer", "number", "string", "list", "table"]);
 
-export function itemFieldsFor(path: string | undefined, uiData: Record<string, JsonValue>, extensionData: Record<string, {fields?: string[]}> = {}): string[] {
+/** A Story item field by its name (`item.name` → 名字; a catalogue's own field `item.fields.price` → price); null for any other path. */
+const storyItemFieldSet = new Set<string>(storyItemFields);
+export function itemFieldLabel(t: (key: "field.item.name") => string, path: string | undefined): string | null {
+  if (!path?.startsWith("item.")) return null;
+  const field = path.slice(5);
+  if (storyItemFieldSet.has(field)) return t(`field.item.${field}` as "field.item.name");
+  return field.startsWith("fields.") ? field.slice(7) : null;
+}
+
+export function itemFieldsFor(path: string | undefined, uiData: Record<string, JsonValue>, extensionData: Record<string, {fields?: string[]}> = {},
+  catalogueFields: (variable: string) => string[] = () => []): string[] {
   if (!path) return [];
   if (itemFieldsByPath[path]) return itemFieldsByPath[path]!;
+  // A Story list's or table's items (vars.<name>.items): the fields the engine gives each, and its catalogue's own fields (fields.<name>).
+  const variable = parseVariablePath(path);
+  if (variable?.field === "items") return [...storyItemFields, ...catalogueFields(variable.name).map((field) => `fields.${field}`)];
   // An extension's list: the fields its manifest declares.
   if (extensionData[path]?.fields) return extensionData[path]!.fields!;
   const sample = uiData[path];
@@ -311,3 +329,87 @@ export function Hint({children}: {children: ReactNode}) {
   const tc = useT(common);
   return <InfoTip text={tc("info.more")} className="-ml-1.5 my-0">{children}</InfoTip>;
 }
+
+let playerSample: Record<string, JsonValue> | null = null;
+/** Whether a path holds a number: a Story variable's number field, or a Player value whose sample is a number. */
+export function isNumberPath(path: string | undefined, variables: readonly {name: string; type: string}[]): boolean {
+  if (!path) return false;
+  const variable = parseVariablePath(path);
+  if (variable) {
+    const type = variables.find((candidate) => candidate.name.normalize("NFKC") === variable.name.normalize("NFKC"))?.type;
+    return type !== undefined && numberField(type as Parameters<typeof numberField>[0], variable.field);
+  }
+  playerSample ??= defaultMock("en").values;
+  return typeof playerSample[path] === "number";
+}
+
+/**
+ * A condition built from menus, never typed (lib/screens/conditions.ts):
+ * what to test; for a number, how it compares ("coins · 值 – 大於 – 0") with
+ * a number or another value. An item's field (inside a list's item design)
+ * may be compared too, or tested as on/off.
+ */
+export function ConditionField({value, onCommit, itemFields}: {
+  value: string | undefined;
+  onCommit(value: string | undefined): void;
+  itemFields?: string[];
+}) {
+  const t = useT(screens);
+  const scanned = useScannedVariables();
+  const parsed = parseCondition(value);
+  const numeric = (path: string | undefined) => isNumberPath(path, scanned);
+  const comparable = (path: string | undefined) => !!path && (numeric(path) || path.startsWith("item."));
+  const commit = (next: ParsedCondition | null) => onCommit(next ? writeCondition(next) : undefined);
+  const left = parsed?.path;
+  const pickLeft = (text: string | undefined) => {
+    const picked = parseCondition(text);
+    if (!picked) return commit(null);
+    // A number is always compared (alone the Player leaves it out); the comparison stays when the side changes.
+    if (comparable(picked.path) && parsed?.compare) return commit({path: picked.path, negate: false, compare: parsed.compare});
+    if (numeric(picked.path)) return commit({path: picked.path, negate: false, compare: {op: ">", value: 0}});
+    commit(picked);
+  };
+  const compare = parsed?.compare;
+  const opOptions: PickerOption[] = [
+    ...(left && !numeric(left) ? [{value: "on", label: t("cond.on")}] : []),
+    ...compareOps.map((op) => ({value: op, label: t(`cond.op.${opKey[op]}` as "cond.op.gt"), detail: op})),
+  ];
+  const setOp = (op: string | undefined) => {
+    if (!left || !op) return;
+    if (op === "on") return commit({path: left, negate: false});
+    commit({path: left, negate: false, compare: compare ? {...compare, op: op as CompareOp} : {op: op as CompareOp, value: 0}});
+  };
+  // Comparing with another value: the menu opens first, the condition is written once one is picked.
+  const [otherPicked, setOtherPicked] = useState(false);
+  const byPath = (compare !== undefined && "path" in compare) || (compare !== undefined && otherPicked);
+  return (
+    <div className="space-y-1.5">
+      <DataPathField condition value={value === undefined ? undefined : compare ? left : value} itemFields={itemFields} allowNegate={!compare && !numeric(left)}
+        onCommit={pickLeft} />
+      {left && comparable(left) && (
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            {/* A number tested alone (the Player leaves it out) asks for a comparison. */}
+            <Picker value={compare?.op ?? (numeric(left) ? undefined : "on")} options={opOptions} placeholder={t("cond.pickOp")} onCommit={setOp} />
+          </div>
+          {compare && (
+            <Segmented size="xs" value={byPath ? "path" : "value"} options={[{value: "value", label: t("cond.number")}, {value: "path", label: t("cond.other")}]}
+              onChange={(kind) => {
+                setOtherPicked(kind === "path");
+                if (kind === "value" && "path" in compare) commit({path: left, negate: false, compare: {op: compare.op, value: 0}});
+              }} />
+          )}
+        </div>
+      )}
+      {left && compare && (byPath ? (
+        <DataPathField condition allowNegate={false} value={"path" in compare && compare.path ? compare.path : undefined} itemFields={itemFields}
+          filter={(path) => path !== left && comparable(path)} placeholder={t("cond.pickOther")}
+          onCommit={(next) => next && commit({path: left, negate: false, compare: {op: compare.op, path: next.replace(/^!/u, "")}})} />
+      ) : (
+        <NumberInput value={"value" in compare ? compare.value : 0} onCommit={(next) => commit({path: left, negate: false, compare: {op: compare.op, value: next ?? 0}})} />
+      ))}
+    </div>
+  );
+}
+
+const opKey: Record<CompareOp, string> = {">": "gt", ">=": "ge", "==": "eq", "!=": "ne", "<": "lt", "<=": "le"};

@@ -1,4 +1,6 @@
-import {useEffect, useMemo, useState, type ReactNode} from "react";
+import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
+import {useScannedVariables} from "./variable-data";
+import {useStoryData} from "@/lib/variables/store";
 import {shownName} from "./layer-label";
 import {
   AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter,
@@ -41,7 +43,7 @@ import {AnimationSection} from "./AnimationSection";
 import {ScreenAnimationSection} from "./ScreenAnimationSection";
 import type {PlaybackContext, ScreenClips} from "@/lib/screens/screen-motion";
 import {
-  ColorField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, conditionItemFields, itemFieldsFor,
+  ColorField, ConditionField, DataPathField, FileField, Hint, ImagePathField, PairField, RectField, SidesField, conditionItemFields, itemFieldsFor,
 } from "./fields";
 import {ActionField, type ActionValue} from "./ActionField";
 import {facePadding, opaqueRows, type OpaqueRows} from "./opaque-bounds";
@@ -150,17 +152,25 @@ function NodeInspector({boxes, doc, scene, route, editable, routes, playback, cl
   const settings = useProject((state) => state.manifest?.settings);
   const uiData = useMemo(() => uiDataOf(settings as Record<string, unknown> | undefined), [settings]);
   const extensionData = useScreenContract((state) => state.contract.extensionData);
+  const scannedVariables = useScannedVariables();
+  const {meta: variableMeta, catalogues} = useStoryData();
+  // A list's catalogue's own fields (price, weight…): item.fields.<name> in its item design.
+  const catalogueFields = useCallback((name: string) => {
+    const variable = scannedVariables.find((candidate) => candidate.name.normalize("NFKC") === name.normalize("NFKC"));
+    const catalog = variable?.meta?.catalog ?? variableMeta[variable?.name ?? name]?.catalog;
+    return catalog ? [...new Set((catalogues[catalog] ?? []).flatMap((record) => Object.keys(record.fields ?? {})))] : [];
+  }, [scannedVariables, variableMeta, catalogues]);
 
   // Inside an item template, bindings can use item.<field>.
   const itemFields = useMemo(() => {
     if (!single) return [];
     let cursor: Box | undefined = single;
     while (cursor) {
-      if (nodeSpecs[cursor.node.type].flow === "items") return itemFieldsFor(str(record(cursor.node.props.items)?.path), uiData, extensionData);
+      if (nodeSpecs[cursor.node.type].flow === "items") return itemFieldsFor(str(record(cursor.node.props.items)?.path), uiData, extensionData, catalogueFields);
       cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined;
     }
     return [];
-  }, [single, scene, uiData, extensionData]);
+  }, [single, scene, uiData, extensionData, catalogueFields]);
   // $index/$key action arguments work anywhere inside an item template, known fields or not.
   const inTemplate = useMemo(() => {
     if (!single) return false;
@@ -1097,8 +1107,8 @@ function BehaviourSection({edit, type, routes, inTemplate, itemFields}: {edit: E
           <ActionField value={edit.props.action as unknown as ActionValue | undefined} routes={routes} onCommit={(value) => edit.set("action", value as JsonValue | undefined)} />
         </Field>
       )}
-      <Field label={t("behaviour.enabledWhen")}>
-        <DataPathField condition value={val(edit.props.enabledWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("enabledWhen", value)} />
+      <Field label={t("behaviour.enabledWhen")} stacked>
+        <ConditionField value={val(edit.props.enabledWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("enabledWhen", value)} />
       </Field>
       {activates && (
         <>
@@ -1131,8 +1141,8 @@ function DataSection({edit, itemFields, type}: {edit: EditApi; itemFields: strin
   const hasCondition = edit.props.visibleWhen !== undefined || extra.length > 0;
   return (
     <Section title={t("section.data")} defaultOpen={hasCondition}>
-      <Field label={t("data.visibleWhen")} hint={t("data.visibleWhenHint")}>
-        <DataPathField condition value={val(edit.props.visibleWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("visibleWhen", value)} />
+      <Field label={t("data.visibleWhen")} hint={t("data.visibleWhenHint")} stacked>
+        <ConditionField value={val(edit.props.visibleWhen, isStr)} itemFields={conditionItemFields(itemFields)} onCommit={(value) => edit.set("visibleWhen", value)} />
       </Field>
       <Field label={t("data.startVisible")}><SwitchInput value={edit.props.visible !== false} onCommit={(value) => edit.set("visible", value ? undefined : false)} /></Field>
       {extra.map(([key, value]) => (

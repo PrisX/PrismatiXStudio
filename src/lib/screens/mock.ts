@@ -3,6 +3,7 @@
 // override any path in the Preview panel; `player.uiData` from the manifest is
 // used as-is because it is the game's own initial data.
 
+import {evaluateCondition} from "./conditions.ts";
 import type {JsonValue} from "./model.ts";
 import {stockLanguageOf, stockStringKey, stockTexts, stockLanguages, type StockLanguage} from "./stock-text.ts";
 
@@ -260,15 +261,16 @@ export const namedLists: Record<string, {path: string; kind: "slots" | "entries"
 };
 
 export function lookup(state: MockState, path: string, item?: Record<string, JsonValue>): JsonValue | undefined {
-  if (path.startsWith("item.") && item) return item[path.slice(5)];
+  if (path.startsWith("item.") && item) {
+    // A nested field (a catalogue's own, item.fields.price) as the Player reads it.
+    let value: JsonValue | undefined = item;
+    for (const part of path.slice(5).split(".")) value = value !== null && typeof value === "object" && !Array.isArray(value) ? value[part] : undefined;
+    return value;
+  }
   return state.values[path];
 }
 
-/** A visibleWhen/enabledWhen condition under the mock data. Unknown paths count as true. */
+/** A visibleWhen/enabledWhen condition under the mock data, as the Player decides it (conditions.ts). Unknown paths count as true. */
 export function condition(state: MockState, expression: string, item?: Record<string, JsonValue>): boolean {
-  const negate = expression.startsWith("!");
-  const path = negate ? expression.slice(1) : expression;
-  const value = lookup(state, path, item);
-  const truthy = value === undefined ? true : value === true || (typeof value === "number" && value !== 0) || (typeof value === "string" && value !== "");
-  return negate ? !truthy : truthy;
+  return evaluateCondition(expression, (path) => lookup(state, path, item));
 }

@@ -10,6 +10,7 @@
 //
 // No React or app imports: node tests run it.
 
+import {conditionPaths, parseCondition} from "./conditions.ts";
 import {nodeName, record, walk, type StudioDocument} from "./model.ts";
 import {fieldsByType, legacyVariableRoot, parseVariablePath, variablePath, type VariableField} from "../variables/paths.ts";
 import {parseTemplate, templateVariables} from "../variables/format.ts";
@@ -46,7 +47,14 @@ export function bindingChecks(document: StudioDocument, declared: ReadonlyMap<st
       const path = typeof value === "string" ? value : record(value)?.path;
       if (typeof path === "string") bindings.push([key, path]);
     }
-    for (const key of ["visibleWhen", "enabledWhen"]) if (typeof node.props[key] === "string") bindings.push([key, node.props[key] as string]);
+    // A condition: each path it reads (a comparison has two), with "not" kept on a path alone.
+    for (const key of ["visibleWhen", "enabledWhen"]) {
+      const text = node.props[key];
+      if (typeof text !== "string") continue;
+      const parsed = parseCondition(text);
+      if (parsed?.compare) for (const path of conditionPaths(text)) bindings.push([`${key}:compare`, path]);
+      else bindings.push([key, text]);
+    }
     const items = record(node.props.items)?.path;
     if (typeof items === "string" && items) bindings.push(["items", items]);
     // A text with values: each Story variable it names ({學力}, {gold:,}, {vars.體力.percent}).
@@ -70,14 +78,15 @@ export function bindingChecks(document: StudioDocument, declared: ReadonlyMap<st
       }
       // What the Studio's story-data extension published before the engine did: nothing publishes it now.
       if (path.startsWith(`${legacyVariableRoot}.`)) {
-        const fix = variable && declared.has(variable.name) ? {key, path: `${raw.startsWith("!") ? "!" : ""}${variablePath(variable.name, variable.field)}`} : undefined;
+        const fix = variable && declared.has(variable.name) && !key.endsWith(":compare") ? {key, path: `${raw.startsWith("!") ? "!" : ""}${variablePath(variable.name, variable.field)}`} : undefined;
         issues.push({kind: "missingPath", code: bindingIssueCode.missingPath, nodeId: node.id, name: nodeName(node), key, path: raw, ...(fix ? {fix} : {})});
         continue;
       }
       // Every piece of data the Player or an extension publishes has a dot; a bare word is a variable's name typed in.
       if (!path.includes(".")) {
         const type = declared.get(path.normalize("NFKC"));
-        const fix = type ? {key, path: `${raw.startsWith("!") ? "!" : ""}${variablePath(path, fieldFor(key, type))}`} : undefined;
+        // A side of a comparison is fixed in the condition's own menus, not by rebinding.
+        const fix = type && !key.endsWith(":compare") ? {key, path: `${raw.startsWith("!") ? "!" : ""}${variablePath(path, fieldFor(key, type))}`} : undefined;
         issues.push({kind: "missingPath", code: bindingIssueCode.missingPath, nodeId: node.id, name: nodeName(node), key, path: raw, ...(fix ? {fix} : {})});
       }
     }
@@ -97,7 +106,7 @@ export function screenVariables(document: StudioDocument): string[] {
       const path = typeof value === "string" ? value : record(value)?.path;
       if (typeof path === "string") paths.push(path);
     }
-    for (const key of ["visibleWhen", "enabledWhen"]) if (typeof node.props[key] === "string") paths.push(node.props[key] as string);
+    for (const key of ["visibleWhen", "enabledWhen"]) if (typeof node.props[key] === "string") paths.push(...conditionPaths(node.props[key] as string));
     const items = record(node.props.items)?.path;
     if (typeof items === "string") paths.push(items);
     for (const path of paths) add(parseVariablePath(path.replace(/^!/u, ""))?.name);

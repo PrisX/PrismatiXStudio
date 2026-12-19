@@ -12,6 +12,7 @@
 // sample data the canvas draws from, plus what the Player does with a click
 // (hit-test.ts). No React or app imports, so node can run it in tests.
 
+import {conditionPaths} from "./conditions.ts";
 import {mockLanguage, mockText, type MockState} from "./mock.ts";
 import {record, str, walk, type JsonValue, type StudioDocument} from "./model.ts";
 
@@ -130,7 +131,7 @@ export function isHudScreen(doc: StudioDocument, route: string | undefined): boo
     const bind = record(props.bind) ?? {};
     const paths = [str(props.visibleWhen), str(props.enabledWhen), str(record(props.items)?.path),
       ...Object.values(bind).map((value) => (typeof value === "string" ? value : str(record(value)?.path)))];
-    if (paths.some((path) => path !== undefined && hudPaths.test(path.replace(/^!/u, ""))) || hudNames.has(str(props.name) ?? "")) found = true;
+    if (paths.flatMap((path) => conditionPaths(path)).some((path) => hudPaths.test(path)) || hudNames.has(str(props.name) ?? "")) found = true;
   });
   return found;
 }

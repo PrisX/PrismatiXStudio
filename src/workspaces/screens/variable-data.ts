@@ -69,7 +69,8 @@ export function variableSamples(variables: readonly ScannedVariable[], meta: Rea
         const id = String(entry);
         const item = records.find((candidate) => candidate.id === id);
         const name = pickText(item?.name, locale, id);
-        return {key: index + 1, value: id, id, text: name, name, description: pickText(item?.description, locale, ""), picture: item?.picture ?? "", hasPicture: !!item?.picture, known: !!item};
+        return {key: index + 1, value: id, id, text: name, name, description: pickText(item?.description, locale, ""), picture: item?.picture ?? "", hasPicture: !!item?.picture, known: !!item,
+          fields: sampleFields(item?.fields, locale)};
       });
       values[variablePath(variable.name, "items")] = entries;
       values[variablePath(variable.name, "count")] = entries.length;
@@ -88,6 +89,15 @@ export function variableSamples(variables: readonly ScannedVariable[], meta: Rea
     }
   }
   return values;
+}
+
+/** A catalogue record's own fields as the Player gives them (item.fields.<name>): text per language in the sample language. */
+function sampleFields(fields: CatalogueItem["fields"], locale: string): Record<string, JsonValue> {
+  const result: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(fields ?? {})) {
+    result[key] = value !== null && typeof value === "object" && !Array.isArray(value) ? pickText(value as never, locale, "") : value as JsonValue;
+  }
+  return result;
 }
 
 /** Sample data for the open screen's variables: their starting values, or the author's samples (in the sample language). */

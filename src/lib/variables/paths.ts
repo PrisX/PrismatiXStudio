@@ -51,6 +51,14 @@ export function fieldsFor(type: StoryValueType, ranged: boolean): VariableField[
 export const conditionFields = (type: StoryValueType): VariableField[] =>
   (type === "boolean" ? ["value"] : type === "list" || type === "table" || type === "string" ? ["empty"] : []);
 
+/** Fields a condition compares with a number: a number's value, a list's item count. */
+export const comparableFields = (type: StoryValueType): VariableField[] =>
+  (type === "integer" || type === "number" ? ["value"] : type === "list" || type === "table" ? ["count"] : []);
+
+/** Whether a field of a variable of this type is a number (a side of a comparison). */
+export const numberField = (type: StoryValueType, field: VariableField): boolean =>
+  type === "integer" || type === "number" ? field === "value" || field === "minimum" || field === "maximum" || field === "percent" : (type === "list" || type === "table") && field === "count";
+
 /** Fields of a list's items (`item.<field>` in its item design). */
 export const itemFields = ["name", "description", "picture", "hasPicture", "text", "id", "key", "value", "known"] as const;
 

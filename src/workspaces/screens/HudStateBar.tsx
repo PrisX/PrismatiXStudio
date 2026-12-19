@@ -62,12 +62,12 @@ const overlayDot: Record<HudOverlay, string> = {
 };
 
 /** Shown over the canvas when the selected layer is not on screen in the previewed state. */
-export function HiddenInStateNotice({name, state, showing, onSwitch}: {name: string; state: HudState; showing: HudState | null; onSwitch(state: HudState): void}) {
+export function HiddenInStateNotice({name, state, showing, bySample, onSwitch}: {name: string; state: HudState; showing: HudState | null; bySample?: boolean; onSwitch(state: HudState): void}) {
   const t = useT(screens);
   return (
     <div className="hairline-b flex shrink-0 items-center gap-2 bg-white/[0.025] px-3 py-1.5 text-sm text-muted-foreground">
       <EyeOff className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-      <span className="min-w-0 flex-1 truncate">{showing ? t("hud.hiddenIn", {name, state: hudStateLabel(t, state)}) : t("hud.hiddenAlways", {name})}</span>
+      <span className="min-w-0 flex-1 truncate">{showing ? t("hud.hiddenIn", {name, state: hudStateLabel(t, state)}) : bySample ? t("hud.hiddenBySample", {name}) : t("hud.hiddenAlways", {name})}</span>
       {showing && <Button size="xs" variant="ghost" onClick={() => onSwitch(showing)}>{t("hud.showIn", {state: hudStateLabel(t, showing)})}</Button>}
     </div>
   );

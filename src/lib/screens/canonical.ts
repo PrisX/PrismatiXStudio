@@ -42,6 +42,8 @@ export interface UiBinding {
   template?: string;
   /** How a number shows: decimals, grouping, scale, prefix, suffix. */
   format?: Record<string, JsonValue>;
+  /** A condition on a number: compared with a number or another path (engine 81876838). */
+  compare?: {op: string; value?: number; path?: string};
 }
 
 export interface CanonicalNode {

@@ -206,6 +206,16 @@ function bindingProps(node: CanonicalNode, props: Props) {
       bind[property] = compact({path: binding.path, formatter, format: binding.format}) as JsonValue;
       continue;
     }
+    // A comparison (`vars.coins > 0`): the condition's text form, as the TSX writes it.
+    if (binding.compare && (property === "visible" || property === "enabled")) {
+      const {op, value, path} = binding.compare;
+      props[property === "visible" ? "visibleWhen" : "enabledWhen"] = `${binding.path} ${op} ${typeof value === "number" ? value : path}`;
+      continue;
+    }
+    if (binding.compare) {
+      bind[property] = compact({path: binding.path, compare: binding.compare as unknown as JsonValue}) as JsonValue;
+      continue;
+    }
     const shorthand = formatter === "Not" ? `!${binding.path}` : formatter === undefined ? binding.path : undefined;
     if (property === "visible" && shorthand !== undefined) props.visibleWhen = shorthand;
     else if (property === "enabled" && shorthand !== undefined) props.enabledWhen = shorthand;
