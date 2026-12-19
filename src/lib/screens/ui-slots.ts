@@ -109,25 +109,44 @@ export interface SlotEntry {
   screen: string;
 }
 
+type RawSlotEntry = NonNullable<ProjectManifest["uiSlots"]>[number];
+
+/** Every uiSlots entry as written: the project's screens and the switched-off extension places. */
+function rawSlots(manifest: ProjectManifest | null | undefined): RawSlotEntry[] {
+  const list = manifest?.uiSlots;
+  return Array.isArray(list) ? list.filter((item) => !!item && typeof item === "object") : [];
+}
+
+function withRawSlots(manifest: ProjectManifest, list: RawSlotEntry[]): ProjectManifest {
+  const next: ProjectManifest = {...manifest};
+  if (list.length > 0) next.uiSlots = list;
+  else delete next.uiSlots;
+  return next;
+}
+
 /** The project's own slot screens (prismatix.json `uiSlots`). */
 export function projectSlots(manifest: ProjectManifest | null | undefined): SlotEntry[] {
-  const list = manifest?.uiSlots;
-  if (!Array.isArray(list)) return [];
-  return list.filter((item): item is SlotEntry => !!item && typeof item === "object" && typeof (item as SlotEntry).slot === "string" && typeof (item as SlotEntry).screen === "string");
+  return rawSlots(manifest).filter((item): item is SlotEntry => typeof (item as SlotEntry).slot === "string" && typeof (item as SlotEntry).screen === "string");
 }
 
 export function withSlotEntry(manifest: ProjectManifest, entry: SlotEntry): ProjectManifest {
-  const current = projectSlots(manifest);
-  if (current.some((item) => item.slot === entry.slot && item.screen === entry.screen)) return manifest;
-  return {...manifest, uiSlots: [...current, entry]};
+  if (projectSlots(manifest).some((item) => item.slot === entry.slot && item.screen === entry.screen)) return manifest;
+  return withRawSlots(manifest, [...rawSlots(manifest), entry]);
 }
 
 export function withoutSlotEntry(manifest: ProjectManifest, entry: SlotEntry): ProjectManifest {
-  const rest = projectSlots(manifest).filter((item) => !(item.slot === entry.slot && item.screen === entry.screen));
-  const next: ProjectManifest = {...manifest};
-  if (rest.length > 0) next.uiSlots = rest;
-  else delete next.uiSlots;
-  return next;
+  return withRawSlots(manifest, rawSlots(manifest).filter((item) => !("screen" in item && item.slot === entry.slot && item.screen === entry.screen)));
+}
+
+/** Whether the project switched off what `extension` (its manifest id) puts in `slot`. */
+export function slotSwitchedOff(manifest: ProjectManifest | null | undefined, slot: string, extension: string): boolean {
+  return rawSlots(manifest).some((item) => "off" in item && item.off === true && item.slot === slot && item.extension === extension);
+}
+
+/** Switches what `extension` puts in `slot` on or off for this project (a uiSlots `{slot, extension, off: true}` entry). */
+export function withSlotSwitched(manifest: ProjectManifest, slot: string, extension: string, on: boolean): ProjectManifest {
+  const rest = rawSlots(manifest).filter((item) => !("off" in item && item.slot === slot && item.extension === extension));
+  return withRawSlots(manifest, on ? rest : [...rest, {slot, extension, off: true}]);
 }
 
 /** What an extension's manifest puts in places (`slots`). */
@@ -381,4 +400,42 @@ export function newPlaceNode(doc: StudioDocument, position: [number, number], di
   while (taken.has(`place-${index}`)) index += 1;
   const scale = Math.min(doc.scene.width / 1920, doc.scene.height / 1080);
   return box(`place-${index}`, direction, position, direction === "row" ? [Math.round(480 * scale), Math.round(64 * scale)] : [Math.round(320 * scale), Math.round(240 * scale)], scale, false);
+}
+
+/** A place's controls to draw on its host screen: the top-level nodes of the project's screen for `slot`. */
+export interface PlaceContent {
+  slot: string;
+  nodes: readonly StudioNode[];
+}
+
+/** Id prefix of a place's controls drawn on the host screen (never stored; locked on the canvas). */
+export const placedPrefix = "placed:";
+
+function placedCopy(node: StudioNode, prefix: string): StudioNode {
+  return {...node, id: `${prefix}${node.id}`, editor: {...node.editor, locked: true}, children: node.children.map((child) => placedCopy(child, prefix))};
+}
+
+/**
+ * The host screen as the game shows it: each place of `route` with the
+ * project's controls for it inside (as the engine puts a slot screen's
+ * top-level nodes into the place). For drawing only: the copies are locked
+ * and their ids start with placedPrefix, so the canvas never selects them.
+ */
+export function withPlaceContent(doc: StudioDocument, route: string | null | undefined, contents: readonly PlaceContent[]): StudioDocument {
+  if (!route) return doc;
+  let nodes = doc.nodes;
+  let changed = false;
+  for (const [index, content] of contents.entries()) {
+    const parts = splitSlot(content.slot);
+    if (!parts || parts.route !== route || content.nodes.length === 0) continue;
+    let target: string | undefined;
+    walk(nodes, (node) => {
+      if (!target && placeOfName(node.props.name) === parts.place) target = node.id;
+    });
+    if (!target) continue;
+    const prefix = `${placedPrefix}${index}:`;
+    nodes = mapNode(nodes, target, (place) => ({...place, children: [...place.children, ...content.nodes.map((node) => placedCopy(node, prefix))]}));
+    changed = true;
+  }
+  return changed ? {...doc, nodes} : doc;
 }

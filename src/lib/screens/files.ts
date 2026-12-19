@@ -90,7 +90,8 @@ export function listScreens(root: string, manifest: ProjectManifest | null, file
   }
   // The controls the project adds to places (uiSlots): used through the place, without a route.
   for (const [index, item] of (Array.isArray(manifest?.uiSlots) ? manifest.uiSlots : []).entries()) {
-    if (!item || typeof item.slot !== "string" || typeof item.screen !== "string" || seen.has(abs(item.screen))) continue;
+    // A switched-off extension place ({slot, extension, off}) has no screen of the project's.
+    if (!item || typeof item.slot !== "string" || !("screen" in item) || typeof item.screen !== "string" || seen.has(abs(item.screen))) continue;
     add({key: `slot:${item.slot}:${index}`, source: item.screen, registered: true, kind: "scene", label: slotLabel?.(item.slot) ?? item.slot, slot: item.slot});
   }
   // Startup screens are used through player.splashes, without a route.

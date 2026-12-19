@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {useShallow} from "zustand/react/shallow";
 import {cli, fs} from "@/lib/host/bridge";
 import {dirname, join, useProject} from "@/lib/project/store";
+import {useLocale} from "@/lib/i18n";
 import type {ExtensionManifest} from "./manifest";
 
 // Every runtime extension of the open project: the manifests prismatix.json
@@ -64,6 +65,38 @@ export function useExtensions(): ExtensionEntry[] {
     const modulePaths = parsed && Array.isArray(parsed.modules) ? parsed.modules.filter((module): module is string => typeof module === "string").map((module) => join(folder, module)) : [];
     return {...item, exists, text, manifest: parsed, parseError, entryPath, modulePaths};
   }), [paths, texts, present]);
+}
+
+/**
+ * Each extension's name in the interface language, by manifest path: its
+ * package's pxext.json `displayNames` (an installed package keeps it beside
+ * the manifest), else a `displayName`, else its id.
+ */
+export function useExtensionNames(entries: ExtensionEntry[]): Map<string, string> {
+  const locale = useLocale((state) => state.locale);
+  const files = useProject((state) => state.files);
+  const loadText = useProject((state) => state.loadText);
+  const packages = useMemo(() => {
+    const present = new Set(files.filter((file) => file.kind === "file").map((file) => file.path));
+    return entries.map((entry) => join(dirname(entry.path), "pxext.json")).map((path) => (present.has(path) ? path : null));
+  }, [entries, files]);
+  const texts = useProject(useShallow((state) => packages.map((path) => (path ? state.documents[path]?.text ?? null : null))));
+  useEffect(() => {
+    for (const path of packages) if (path) void loadText(path).catch(() => undefined);
+  }, [packages, loadText]);
+  return useMemo(() => new Map(entries.map((entry, at) => [entry.path, extensionName(entry.manifest, texts[at] ?? null, locale)])), [entries, texts, locale]);
+}
+
+export function extensionName(manifest: ExtensionManifest | null, packageText: string | null, locale: string): string {
+  let described: {displayName?: unknown; displayNames?: Record<string, unknown>} = {};
+  try {
+    if (packageText) described = JSON.parse(packageText) as typeof described;
+  } catch {
+    described = {};
+  }
+  const own = manifest as unknown as {displayName?: unknown} | null;
+  const named = [described.displayNames?.[locale], described.displayName, own?.displayName].find((value): value is string => typeof value === "string" && value.trim() !== "");
+  return named ?? manifest?.id ?? "";
 }
 
 /** The engine version of the CLI this project builds with (for requiredEngineVersion). */

@@ -61,8 +61,14 @@ function isDescendant(scene: ResolvedScene, id: string, ancestor: string): boole
   return false;
 }
 
-export function ScreenCanvas({scene, context, editable, background, menu, onInsert, onEditText, clicks, overlay, badge}: {
+export function ScreenCanvas({scene, context, editable, background, backdrop, menu, onInsert, onEditText, clicks, overlay, badge}: {
   scene: ResolvedScene;
+  /**
+   * A place's host screen, drawn dimmed behind a place's own screen: shifted so
+   * the place (`at`, in the host's coordinates) starts where the place's
+   * controls do, and outlined. Never picked.
+   */
+  backdrop?: {scene: ResolvedScene; at: Rect} | null;
   /** Says what the picture is (the Studio's sketch), at the screen's top-left corner. */
   badge?: ReactNode;
   /** Drawn over the screen in screen space (the engine view), under the grid and edit handles. */
@@ -561,6 +567,9 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
   const stageBackground = background === "checker" ? undefined : background === "light" ? "#F4F4F5" : background === "dark" ? "#000000" : undefined;
   const backgroundImage = background.includes("/") ? fileUrl(background) : undefined;
   const gridPx = settings.grid * zoom;
+  // The framed area's corner on screen: the screen's, or its host's behind a place's own screen.
+  const frameX = backdrop ? panX - backdrop.at.x * zoom : panX;
+  const frameY = backdrop ? panY - backdrop.at.y * zoom : panY;
 
   return (
     <ContextMenu>
@@ -583,10 +592,22 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           onDoubleClick={onDoubleClick}
           onAuxClick={(event) => event.button === 1 && event.preventDefault()}
         >
-          {/* The screen at game resolution. */}
+          {backdrop && (
+            <>
+              <div
+                className={cn("pointer-events-none absolute top-0 left-0 origin-top-left shadow-[0_0_0_1px_oklch(1_0_0/0.08),0_30px_80px_-20px_oklch(0_0_0/0.8)]", background === "checker" && "checker")}
+                style={{width: backdrop.scene.width, height: backdrop.scene.height, transform: `translate(${panX - backdrop.at.x * zoom}px, ${panY - backdrop.at.y * zoom}px) scale(${zoom})`, background: stageBackground, contain: "layout paint"}}
+                data-testid="place-host-backdrop"
+              >
+                <div className="size-full opacity-45"><SceneLayer scene={backdrop.scene} context={context} /></div>
+              </div>
+              <div className="pointer-events-none absolute rounded-sm border border-dashed border-blue" style={{left: panX, top: panY, width: Math.max(backdrop.at.w, 1) * zoom, height: Math.max(backdrop.at.h, 1) * zoom}} />
+            </>
+          )}
+          {/* The screen at game resolution (a place's own screen: over its host, without a frame of its own). */}
           <div
-            className={cn("absolute top-0 left-0 origin-top-left shadow-[0_0_0_1px_oklch(1_0_0/0.08),0_30px_80px_-20px_oklch(0_0_0/0.8)]", background === "checker" && "checker")}
-            style={{width: scene.width, height: scene.height, transform: `translate(${panX}px, ${panY}px) scale(${zoom})`, background: stageBackground, contain: "layout paint"}}
+            className={cn("absolute top-0 left-0 origin-top-left", !backdrop && "shadow-[0_0_0_1px_oklch(1_0_0/0.08),0_30px_80px_-20px_oklch(0_0_0/0.8)]", !backdrop && background === "checker" && "checker")}
+            style={{width: scene.width, height: scene.height, transform: `translate(${panX}px, ${panY}px) scale(${zoom})`, background: backdrop ? undefined : stageBackground, contain: "layout paint"}}
           >
             {backgroundImage && <img src={backgroundImage} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full object-cover" />}
             <SceneLayer scene={scene} context={context} />
@@ -731,9 +752,10 @@ export function ScreenCanvas({scene, context, editable, background, menu, onInse
           {badge && (
             // Above the screen's corner when there is room, so it covers none of the screen; else inside it.
             // Its clicks are its own: the canvas would take the pointer for a selection.
+            // A place's own screen: at its host's corner, clear of the place.
             <div className="absolute z-10" onPointerDown={(event) => event.stopPropagation()} style={{
-              left: Math.max(panX, settings.rulers ? 24 : 0) + (panY - 32 >= (settings.rulers ? 24 : 0) ? 0 : 8),
-              top: panY - 32 >= (settings.rulers ? 24 : 0) ? panY - 32 : Math.max(panY, settings.rulers ? 24 : 0) + 8,
+              left: Math.max(frameX, settings.rulers ? 24 : 0) + (frameY - 32 >= (settings.rulers ? 24 : 0) ? 0 : 8),
+              top: frameY - 32 >= (settings.rulers ? 24 : 0) ? frameY - 32 : Math.max(frameY, settings.rulers ? 24 : 0) + 8,
             }}>
               {badge}
             </div>

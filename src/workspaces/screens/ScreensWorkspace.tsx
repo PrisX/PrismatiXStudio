@@ -34,8 +34,9 @@ import {PausedState} from "@/components/studio/paused-state";
 import {screenClipboard, useScreenEditor} from "@/lib/screens/editor";
 import {listScreens, packScreens, screenStatus, tsxPathFor, usesAuthoredAnimation, type ScreenEntry, type ScreenStatus} from "@/lib/screens/files";
 import {useExtensions} from "@/lib/extensions/discover";
-import {newPlaceNode, placeLabel, placeNames} from "@/lib/screens/ui-slots";
+import {newPlaceNode, placeLabel, placeNames, placeOfName, splitSlot, withPlaceContent} from "@/lib/screens/ui-slots";
 import {PlacesSection, slotLocale} from "./PlacesSection";
+import {placeContentOf, withPlaceLayout} from "./place-layout";
 import {generateTsx} from "@/lib/screens/generate";
 import {importCanonical} from "@/lib/screens/import";
 import {createNode, createPattern, type PatternId} from "@/lib/screens/library";
@@ -326,6 +327,7 @@ export default function ScreensWorkspace() {
           key={active.key}
           entry={active}
           entries={entries}
+          layouts={layouts}
           status={status(active)}
           statusOf={status}
           animated={animatedOf(active)}
@@ -503,7 +505,7 @@ function ScreensHome({entries, status, layouts, onOpen, onNew, onCreated}: {
           <StatusPill status={state} />
         </div>
         <div className="w-full overflow-hidden bg-black">
-          {entry.exists ? <EntryThumbnail entry={entry} status={state} layout={layouts[entry.studioPath]} /> : <div className="checker aspect-video" />}
+          {entry.exists ? <EntryThumbnail entry={entry} status={state} layout={withPlaceLayout(layouts[entry.studioPath], entry.route, entries, layouts)} /> : <div className="checker aspect-video" />}
         </div>
         {problems.length > 0 && (
           <div className="flex h-9 w-full items-center gap-2 border-t border-edge bg-surface px-3 text-xs text-faint-foreground">
@@ -635,9 +637,11 @@ function measureText(text: string, fontSize: number) {
   return {w: Math.max(...lines.map((line) => context.measureText(line).width)) + 4, h: lines.length * fontSize * 1.35};
 }
 
-function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, onNew, onConvert, revealLine}: {
+function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, onOpen, onNew, onConvert, revealLine}: {
   entry: ScreenEntry;
   entries: ScreenEntry[];
+  /** Every Studio layout of the project, by path: the place controls drawn on their host, and a place's host behind it. */
+  layouts: Record<string, StudioDocument | null>;
   status: ScreenStatus;
   statusOf(entry: ScreenEntry): ScreenStatus;
   /** A hand-written screen using animate/exit/states: kept as code. */
@@ -841,13 +845,27 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const engineSample = useMemo(() => engineSampleData(sampleMock, {locale: sampleLanguage, languages: sampleData.languages, nvl: hud ? hudState.mode === "nvl" : undefined,
     variables: engineVariables}), [sampleMock, sampleLanguage, sampleData.languages, hud, hudState.mode, engineVariables]);
   const hudHidden = hud && settings.preview === "data" && hudState.overlays.includes("hidden");
+  // The project's controls in this screen's places (uiSlots), drawn where the game puts them.
+  const placeContent = useMemo(() => placeContentOf(entries, layouts, entry.route), [entries, layouts, entry.route]);
+  // A place's own screen: its host screen behind it, the place where its controls go.
+  const placeHost = useMemo(() => {
+    const parts = entry.slot ? splitSlot(entry.slot) : null;
+    if (!parts) return null;
+    const host = entries.find((item) => item.route === parts.route && !item.pack && item.hasStudio);
+    const hostDoc = host ? layouts[host.studioPath] : null;
+    if (!hostDoc) return null;
+    const others = placeContentOf(entries, layouts, parts.route).filter((content) => content.slot !== entry.slot || content.key !== entry.key);
+    const hostScene = resolveScene(withPlaceContent(hostDoc, parts.route, others), {mock, strings: textStrings, measure: measureText});
+    const place = hostScene.boxes.find((box) => !box.ghost && placeOfName(box.node.props.name) === parts.place);
+    return place ? {scene: hostScene, at: place.rect} : null;
+  }, [entry.slot, entry.key, entries, layouts, mock, textStrings]);
   const scene = useMemo(() => {
     if (!doc) return null;
-    const resolved = resolveScene(doc, {mock, strings: textStrings, measure: measureText});
+    const resolved = resolveScene(placeContent.length > 0 ? withPlaceContent(doc, entry.route, placeContent) : doc, {mock, strings: textStrings, measure: measureText});
     // The player hid the HUD: nothing of it is drawn.
     if (hudHidden) for (const box of resolved.boxes) box.shown = false;
     return resolved;
-  }, [doc, mock, textStrings, hudHidden]);
+  }, [doc, mock, textStrings, hudHidden, placeContent, entry.route]);
   const pickHudState = useCallback((next: HudState) => {
     const store = useScreenEditor.getState();
     store.setHudState(entry.path, next);
@@ -936,9 +954,11 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
   const themeFont = useProjectFont(themeFontPath);
   const context: RenderContext = {root, mock, themeFont, hover: editor.hover, interaction: settings.interaction, selected: selection, design: settings.preview === "design", revision, focus: focusNode?.id ?? null};
 
+  // A place's own screen frames its host behind it (the place's controls start at the place).
+  const frame = placeHost ? {w: placeHost.scene.width, h: placeHost.scene.height, x: -placeHost.at.x, y: -placeHost.at.y} : doc ? {w: doc.scene.width, h: doc.scene.height, x: 0, y: 0} : null;
   useEffect(() => {
-    if (doc) useCanvasView.getState().setScene(doc.scene.width, doc.scene.height);
-  }, [doc?.scene.width, doc?.scene.height]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (frame) useCanvasView.getState().setScene(frame.w, frame.h, {x: frame.x, y: frame.y});
+  }, [frame?.w, frame?.h, frame?.x, frame?.y]); // eslint-disable-line react-hooks/exhaustive-deps
   const fitted = useRef<string | null>(null);
   const viewport = useCanvasView((state) => state.viewport);
   useEffect(() => {
@@ -1763,6 +1783,7 @@ function ScreenEditorView({entry, entries, status, statusOf, animated, onOpen, o
             context={context}
             editable={editable}
             background={settings.background}
+            backdrop={placeHost}
             menu={menu}
             clicks={clicks}
             overlay={screenView === "engine" && status !== "missing"
@@ -1980,3 +2001,4 @@ function PreviewDataPaths({doc, base}: {doc: StudioDocument; base: MockState}) {
     </>
   );
 }
+

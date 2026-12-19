@@ -11,7 +11,7 @@ import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./file
 import {generateTsx} from "./generate.ts";
 import {importCanonical} from "./import.ts";
 import {createNode, createPattern} from "./library.ts";
-import {emptyDocument, walk, type StudioDocument, type StudioNode} from "./model.ts";
+import {emptyDocument, walk, type JsonValue, type StudioDocument, type StudioNode} from "./model.ts";
 import {backButton, collectionNode, inventoryNode, meterNode, statusPanelNode, type PieceVariables} from "./variable-pieces.ts";
 import {addSlotControl, placeLook, projectSlots, slotScreenDocument, slotScreenSource, splitSlot, stockSlot, withPlace, withSlotEntry, withoutSlotEntry} from "./ui-slots.ts";
 import {addRowButton, findMenuRow} from "./menu-row.ts";
@@ -324,11 +324,13 @@ export async function registerScreen(entry: ScreenEntry, route: string) {
 export type PlaceControl = "button" | "text" | "meter" | "picture";
 
 /** A new control for a place, sized for a row of buttons (the place lays it out). */
-export function placeControlNode(control: PlaceControl, locale: Locale, scale: number, variables?: PieceVariables, look?: ReturnType<typeof placeLook>): StudioNode {
+export function placeControlNode(control: PlaceControl, locale: Locale, scale: number, variables?: PieceVariables, look?: ReturnType<typeof placeLook>, direction: "row" | "column" = "row"): StudioNode {
   const s = (value: number) => Math.round(value * scale);
   if (control === "meter") {
     const meter = meterNode(variables?.ranged?.[0] ?? variables?.numbers[0], scale, [0, 0]);
-    meter.props = {...meter.props, size: [s(200), s(18)]};
+    // A box stretches its children across (a row: to its height); a thin meter keeps its own and sits in the middle.
+    const cross = direction === "row" ? "verticalSizeFlags" : "horizontalSizeFlags";
+    meter.props = {...meter.props, size: [s(200), s(18)], runtimeProperties: {...(meter.props.runtimeProperties as Record<string, JsonValue> | undefined), [cross]: "ShrinkCenter"}};
     return meter;
   }
   if (control === "picture") {
@@ -390,7 +392,7 @@ export async function addToPlace(slot: string, control: PlaceControl, locale: Lo
   const studioPath = studioPathFor(tsxPath);
   const current = store.documents[studioPath]?.text ?? await fs.read(studioPath).catch(() => null);
   const doc = current ? JSON.parse(current) as StudioDocument : slotScreenDocument(slot, width, height);
-  const node = placeControlNode(control, locale, scale, variables, look);
+  const node = placeControlNode(control, locale, scale, variables, look, direction);
   writeStudioScreen(studioPath, addSlotControl(doc, node, direction, Math.round(12 * scale)), {immediate: true});
   await flush();
   const entry = {slot, screen: rel};

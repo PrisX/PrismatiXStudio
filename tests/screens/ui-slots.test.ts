@@ -14,7 +14,7 @@ import {generateTsx} from "../../src/lib/screens/generate.ts";
 import {hudChecks} from "../../src/lib/screens/hud-checks.ts";
 import {defaultMock} from "../../src/lib/screens/mock.ts";
 import {pair, walk, type StudioDocument, type StudioNode} from "../../src/lib/screens/model.ts";
-import {addSlotControl, newPlaceNode, placeLabel, placeLook, placesOf, projectSlots, slotScreenDocument, withPlace, withSlotEntry, withStockPlaces, withoutSlotEntry} from "../../src/lib/screens/ui-slots.ts";
+import {addSlotControl, newPlaceNode, placeLabel, placeLook, placesOf, projectSlots, slotScreenDocument, withPlace, slotSwitchedOff, withPlaceContent, withSlotEntry, withSlotSwitched, withStockPlaces, withoutSlotEntry} from "../../src/lib/screens/ui-slots.ts";
 import type {ProjectManifest} from "../../src/lib/project/types.ts";
 import {n} from "./helpers.ts";
 
@@ -105,4 +105,34 @@ test("places have names, not ids: the engine's for stock places, the author's fo
   const doc = {...slotScreenDocument("status.x", 1920, 1080), nodes: [n("HBox", {name: "slot:place-1"})]};
   assert.equal(newPlaceNode(doc, [0, 0]).props.name, "slot:place-2");
   assert.deepEqual(placesOf("status", doc).map((place) => place.slot), ["status.place-1"]);
+});
+
+test("a project switches an extension's place content off and on, and its own place screens keep their entries", () => {
+  const start = {name: "x", uiSlots: [{slot: "hud.corner", screen: "Content/UI/Slots/HudCorner.tsx"}]} as unknown as ProjectManifest;
+  const off = withSlotSwitched(start, "hud.quick-menu", "prisx.tips", false);
+  assert.deepEqual(off.uiSlots, [{slot: "hud.corner", screen: "Content/UI/Slots/HudCorner.tsx"}, {slot: "hud.quick-menu", extension: "prisx.tips", off: true}]);
+  assert.equal(slotSwitchedOff(off, "hud.quick-menu", "prisx.tips"), true);
+  assert.equal(slotSwitchedOff(off, "hud.corner", "prisx.tips"), false);
+  // Adding or removing the project's own place screen keeps the switched-off entry.
+  const added = withSlotEntry(off, {slot: "title.menu", screen: "Content/UI/Slots/TitleMenu.tsx"});
+  assert.equal(added.uiSlots?.length, 3);
+  const removed = withoutSlotEntry(added, {slot: "hud.corner", screen: "Content/UI/Slots/HudCorner.tsx"});
+  assert.deepEqual(removed.uiSlots, [{slot: "hud.quick-menu", extension: "prisx.tips", off: true}, {slot: "title.menu", screen: "Content/UI/Slots/TitleMenu.tsx"}]);
+  assert.deepEqual(projectSlots(removed), [{slot: "title.menu", screen: "Content/UI/Slots/TitleMenu.tsx"}]);
+  const on = withSlotSwitched(removed, "hud.quick-menu", "prisx.tips", true);
+  assert.deepEqual(on.uiSlots, [{slot: "title.menu", screen: "Content/UI/Slots/TitleMenu.tsx"}]);
+  assert.equal(withSlotSwitched(withSlotSwitched(start, "hud.quick-menu", "prisx.tips", false), "hud.quick-menu", "prisx.tips", false).uiSlots?.length, 2, "switching off twice writes one entry");
+});
+
+test("a host screen draws its places with the project's controls inside, locked and never under their own ids", () => {
+  const place: StudioNode = {id: "p", type: "HBox", children: [], props: {name: "slot:corner", position: [10, 10], size: [300, 60]}};
+  const host = {...slotScreenDocument("hud.corner", 1920, 1080), nodes: [place]} as StudioDocument;
+  const label: StudioNode = {id: "a", type: "Text", children: [], props: {name: "Gold", text: "Gold"}};
+  const shown = withPlaceContent(host, "hud", [{slot: "hud.corner", nodes: [label]}, {slot: "title.menu", nodes: [label]}]);
+  const children = shown.nodes[0]!.children;
+  assert.equal(children.length, 1, "only the hud's place is filled");
+  assert.ok(children[0]!.id.startsWith("placed:") && children[0]!.id !== "a");
+  assert.equal(children[0]!.editor?.locked, true);
+  assert.equal(host.nodes[0]!.children.length, 0, "the stored layout is not changed");
+  assert.equal(withPlaceContent(host, "title", [{slot: "hud.corner", nodes: [label]}]), host, "another route: the same document");
 });

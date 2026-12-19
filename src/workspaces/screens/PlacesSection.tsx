@@ -8,7 +8,9 @@
 import {useMemo, useState} from "react";
 import {Gauge, Image as ImageIcon, LayoutTemplate, Loader2, MousePointerClick, Plus, Puzzle, SquareDashed, Type, X} from "lucide-react";
 import {toast} from "sonner";
+import {cn} from "@/lib/utils";
 import {Button} from "@/components/ui/button";
+import {Switch} from "@/components/ui/switch";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {InfoTip} from "@/components/studio/info-tip";
 import {IconButton, IconTile} from "@/components/studio/primitives";
@@ -16,13 +18,14 @@ import {showError} from "@/components/studio/error-toast";
 import {useLocale, useT} from "@/lib/i18n";
 import {screens} from "@/lib/i18n/messages/screens";
 import {useProject} from "@/lib/project/store";
-import {useExtensions} from "@/lib/extensions/discover";
+import {useExtensionNames, useExtensions} from "@/lib/extensions/discover";
 import {useScreenEditor} from "@/lib/screens/editor";
 import type {ScreenEntry, ScreenStatus} from "@/lib/screens/files";
 import type {StudioDocument} from "@/lib/screens/model";
 import {addToPlace, removeFromPlace, type PlaceControl} from "@/lib/screens/project";
-import {containerName, extensionSlots, placeDescription, placeLabel, placeNames, placesOf, projectSlots, stockUiSlots, type SlotLocale, type SlotPlace} from "@/lib/screens/ui-slots";
+import {containerName, extensionSlots, placeDescription, placeLabel, placeNames, placesOf, projectSlots, slotSwitchedOff, stockUiSlots, withSlotSwitched, type SlotLocale, type SlotPlace} from "@/lib/screens/ui-slots";
 import {ScreenThumbnail} from "./Thumbnail";
+import {withPlaceLayout} from "./place-layout";
 import {usePieceVariables} from "./variable-data";
 
 const controls: {kind: PlaceControl; icon: typeof Type}[] = [
@@ -39,8 +42,11 @@ interface PlaceCardData {
   place: SlotPlace;
   host: ScreenEntry | undefined;
   doc: StudioDocument | null;
+  /** The host as the game shows it: its places with the project's controls in them. */
+  shown: StudioDocument | null;
   own: ScreenEntry[];
-  extensions: string[];
+  /** What extensions put here: each by its name, with its manifest id (what the switch writes) and whether the project switched it off. */
+  extensions: {name: string; id: string; off: boolean}[];
 }
 
 export function PlacesSection({entries, status, layouts, onOpen}: {
@@ -53,6 +59,7 @@ export function PlacesSection({entries, status, layouts, onOpen}: {
   const locale = slotLocale(useLocale((state) => state.locale));
   const manifest = useProject((state) => state.manifest);
   const extensions = useExtensions();
+  const extensionNames = useExtensionNames(extensions);
   const cards = useMemo((): PlaceCardData[] => {
     const routes = [...new Set([...stockUiSlots.map((item) => item.route),
       ...entries.filter((entry) => entry.route && !entry.pack && entry.hasStudio && layouts[entry.studioPath]).map((entry) => entry.route!)])];
@@ -63,17 +70,17 @@ export function PlacesSection({entries, status, layouts, onOpen}: {
       const studio = host && status(host) === "studio" ? layouts[host.studioPath] ?? null : null;
       for (const place of placesOf(route, studio)) {
         out.push({
-          place, host, doc: studio,
+          place, host, doc: studio, shown: (withPlaceLayout(studio, route, entries, layouts) ?? null),
           own: own.filter((item) => item.slot === place.slot).map((item) => entries.find((entry) => entry.slot === item.slot && entry.source === item.screen)).filter((entry): entry is ScreenEntry => !!entry),
-          extensions: extensions.filter((item) => item.registered && item.manifest).flatMap((item) => extensionSlots(item.manifest).filter((slot) => slot.slot === place.slot).map(() => {
-            const manifestRecord = item.manifest as unknown as Record<string, unknown>;
-            return typeof manifestRecord.displayName === "string" && manifestRecord.displayName ? manifestRecord.displayName : item.manifest!.id;
+          extensions: extensions.filter((item) => item.registered && item.manifest).flatMap((item) => extensionSlots(item.manifest).filter((slot) => slot.slot === place.slot).slice(0, 1).map(() => {
+            const id = item.manifest!.id;
+            return {name: extensionNames.get(item.path) ?? id, id, off: slotSwitchedOff(manifest, place.slot, id)};
           })),
         });
       }
     }
     return out;
-  }, [entries, layouts, manifest, extensions, status]);
+  }, [entries, layouts, manifest, extensions, extensionNames, status]);
   if (cards.length === 0) return null;
   return (
     <section className="space-y-3" data-testid="places">
@@ -102,7 +109,7 @@ function PlaceCard({card, locale, layouts, onOpen}: {card: PlaceCardData; locale
       const added = await addToPlace(card.place.slot, kind, useLocale.getState().locale, variables);
       useScreenEditor.getState().selectOnOpen(added.tsxPath, [added.nodeId]);
       const state = useProject.getState();
-      const index = (state.manifest?.uiSlots ?? []).findIndex((item) => item.slot === card.place.slot && `${state.root}/${item.screen}` === added.tsxPath);
+      const index = (state.manifest?.uiSlots ?? []).findIndex((item) => item.slot === card.place.slot && "screen" in item && `${state.root}/${item.screen}` === added.tsxPath);
       toast.success(t("place.added", {place: label}));
       onOpen(`slot:${card.place.slot}:${Math.max(0, index)}`);
     } catch (error) {
@@ -126,7 +133,7 @@ function PlaceCard({card, locale, layouts, onOpen}: {card: PlaceCardData; locale
         </span>
       </div>
       <div className="w-full overflow-hidden bg-black">
-        {card.doc ? <ScreenThumbnail doc={card.doc} highlight={containerName(card.place.place)} /> : (
+        {card.shown ? <ScreenThumbnail doc={card.shown} highlight={containerName(card.place.place)} /> : (
           <div className="checker flex aspect-video w-full items-center justify-center"><SquareDashed className="size-5 text-faint-foreground" strokeWidth={1.5} /></div>
         )}
       </div>
@@ -145,11 +152,14 @@ function PlaceCard({card, locale, layouts, onOpen}: {card: PlaceCardData; locale
             </div>
           );
         })}
-        {card.extensions.map((name, index) => (
-          <div key={`${name}-${index}`} className="flex h-8 items-center gap-2 px-2 text-sm text-muted-foreground">
+        {card.extensions.map(({name, id, off}) => (
+          <div key={id} className={cn("flex h-8 items-center gap-2 px-2 text-sm", off ? "text-faint-foreground" : "text-muted-foreground")}>
             <Puzzle className="size-3.5 shrink-0" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate">{t("place.fromExtension", {name})}</span>
+            <span className={cn("min-w-0 flex-1 truncate", off && "line-through")}>{t("place.fromExtension", {name})}</span>
             <InfoTip label={t("place.fromExtension", {name})} className="my-0">{t("place.fromExtension.hint")}</InfoTip>
+            {/* On: the extension's controls show here; off: a uiSlots {slot, extension, off} entry keeps them out of this project's game. */}
+            <Switch size="sm" checked={!off} aria-label={t(off ? "place.extensionOn" : "place.extensionOff", {name})} title={t(off ? "place.extensionOn" : "place.extensionOff", {name})}
+              onCheckedChange={(on) => void useProject.getState().updateManifest((current) => withSlotSwitched(current, card.place.slot, id, on)).catch((error) => showError(t("place.extensionSwitch"), error))} />
           </div>
         ))}
         {card.own.length === 0 && card.extensions.length === 0 && <div className="flex h-8 items-center px-2 text-sm text-faint-foreground">{t("place.empty")}</div>}

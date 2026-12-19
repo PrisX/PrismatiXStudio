@@ -199,7 +199,8 @@ function bindingProps(node: CanonicalNode, props: Props) {
     // A label's template: its words (translated under strings.<key> when it has one), filled in by the engine.
     if (property === "text" && typeof binding.template === "string") {
       props.template = binding.template;
-      if (binding.path.startsWith("strings.") && binding.path.length > 8) props.textKey = binding.path.slice(8);
+      // A template without a textKey has no path.
+      if (typeof binding.path === "string" && binding.path.startsWith("strings.") && binding.path.length > 8) props.textKey = binding.path.slice(8);
       continue;
     }
     if (binding.format && typeof binding.format === "object") {
