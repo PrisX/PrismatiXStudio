@@ -2,15 +2,18 @@
 // the Studio's translation editor reads and writes, through the CLI so every
 // line is checked as a translator's file is.
 //
-// l10n.units  {projectRoot, locale}               -> {result, csv, records}
-//   Every line of `locale` as `l10n export` gives a translator (CSV: id, file,
-//   line, kind, speaker, before, source, target, after, state, previous_source,
-//   max_characters). The export also records "what the translator got" for the
-//   next "only what changed" export; reading for the editor must not, so the
+// l10n.units  {projectRoot, locale}               -> {units, records} or {result, csv, records}
+//   Every line of `locale` with its source, translation and state: `l10n units`,
+//   which reads only. An engine before it (no `units`) is read through
+//   `l10n export` as a CSV (id, file, line, kind, speaker, before, source,
+//   target, after, state, previous_source, max_characters); the export records
+//   "what the translator got" for the next "only what changed" export, so that
 //   record (Content/Localization/<locale>.l10n.json) is put back as it was.
 // l10n.save   {projectRoot, locale, rows}          -> {code, result, records}
 //   Imports the editor's lines ({id, source, target}) as a CSV through
-//   `l10n import`: the same checks, stored as the Player reads them.
+//   `l10n import --clear-empty`: the same checks, stored as the Player reads
+//   them, and a line the author emptied loses its translation (an engine
+//   before --clear-empty leaves it as it was).
 // l10n.stage  {projectRoot, name, text}            -> {path}
 //   A file the author picked in a browser session (no path), written under
 //   .prismatix/studio-l10n/incoming/ so `l10n import` can read it.
@@ -38,6 +41,11 @@ function checked(params: {projectRoot?: unknown; locale?: unknown}): {root: stri
 const workDir = (root: string) => path.join(root, ".prismatix", "studio-l10n");
 const resultOf = (records: Record<string, unknown>[], key: string) => records.find((record) => key in record && !("severity" in record));
 
+/** Whether the CLI refused an argument it does not know (an engine older than the Studio's). */
+export function unknownToCli(records: readonly Record<string, unknown>[], what: string): boolean {
+  return records.some((record) => record.code === "PXCLI0001" && `${String(record.message ?? "")} ${String(record.hint ?? "")}`.includes(what));
+}
+
 /** One CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line break. */
 export function csvCell(value: string): string {
   return /[",\r\n]/u.test(value) ? `"${value.replaceAll("\"", "\"\"")}"` : value;
@@ -58,6 +66,12 @@ export const methods = {
   "l10n.units": async (params: {projectRoot: string; locale: string}, context: BridgeContext) => {
     const {root, locale} = checked(params);
     return serial(root, async () => {
+      const read = await exec(context, root, ["l10n", "units", "--project", root, "--locale", locale, "--json"]);
+      const listed = read.records.find((record) => Array.isArray(record.units) && !("severity" in record));
+      if (listed) return {code: read.code, units: listed.units, records: read.records.filter((record) => "severity" in record)};
+      // Refused for another reason than an engine before `l10n units`: that is the answer.
+      if (!read.records.some((record) => record.code === "PXCLI0001"))
+        return {code: read.code, units: null, csv: null, result: null, records: read.records.filter((record) => "severity" in record)};
       const recordPath = path.join(root, "Content", "Localization", `${locale}.l10n.json`);
       const before = await readFile(recordPath).catch(() => null);
       const output = path.join(workDir(root), `${locale}-units.csv`);
@@ -85,7 +99,8 @@ export const methods = {
       const lines = ["id,source,target", ...rows.map((row) => [row.id, row.source ?? "", row.target].map(csvCell).join(","))];
       await writeFile(file, `${lines.join("\r\n")}\r\n`, "utf8");
       try {
-        const run = await exec(context, root, ["l10n", "import", file, "--project", root, "--locale", locale, "--json"]);
+        let run = await exec(context, root, ["l10n", "import", file, "--project", root, "--locale", locale, "--clear-empty", "--json"]);
+        if (run.code !== 0 && unknownToCli(run.records, "--clear-empty")) run = await exec(context, root, ["l10n", "import", file, "--project", root, "--locale", locale, "--json"]);
         return {code: run.code, result: resultOf(run.records, "locale") ?? null, records: run.records.filter((record) => "severity" in record)};
       } finally {
         await rm(file, {force: true});

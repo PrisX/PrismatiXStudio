@@ -118,6 +118,8 @@ async function flush() {
     if (id && record.severity === "error") refused.set(id, [...(refused.get(id) ?? []), record]);
   }
   const failedAll = saved.status !== "ok";
+  // An engine before --clear-empty keeps an emptied line's translation: the field shows it again.
+  const clears = saved.status === "ok" && typeof saved.value.cleared === "number";
   useL10n.setState((state) => {
     const edits = {...state.edits};
     const current = state.units.state === "ready" ? state.units.value : [];
@@ -132,7 +134,10 @@ async function flush() {
         stored.set(row.id, row.target);
       }
     }
-    const value = current.map((unit) => (stored.has(unit.id) ? {...unit, target: stored.get(unit.id)!, state: "translated" as const, previousSource: ""} : unit));
+    // An emptied line has no translation any more (saved with --clear-empty): it shows the source language again.
+    const value = current.map((unit) => (!stored.has(unit.id) ? unit : stored.get(unit.id)!.trim() === ""
+      ? (clears ? {...unit, target: "", state: "missing" as const, previousSource: ""} : unit)
+      : {...unit, target: stored.get(unit.id)!, state: "translated" as const, previousSource: ""}));
     return {edits, units: state.units.state === "ready" ? {...state.units, value} : state.units};
   });
   // The overview's bars follow, once the typing stops.

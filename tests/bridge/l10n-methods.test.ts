@@ -18,7 +18,8 @@ import {csvCell, methods} from "../../bridge/methods-l10n.ts";
 import {methods as previewMethods} from "../../bridge/methods-preview.ts";
 
 // export: writes the CSV and the record's lastExport, as the engine does; import: answers what it read;
-// build: writes the output listing and says which flags it got.
+// build: writes the output listing and says which flags it got. A project with a file "engine-new"
+// has an engine with \`l10n units\` and \`import --clear-empty\`; without it, those are refused as unknown.
 const cliSource = `
 const args = process.argv.slice(2);
 const fs = await import("node:fs");
@@ -26,13 +27,21 @@ const path = await import("node:path");
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
 const value = (name) => args[args.indexOf(name) + 1];
 const root = value("--project");
-if (args[0] === "l10n" && args[1] === "export") {
+const newer = fs.existsSync(path.join(root, "engine-new"));
+const refuse = (hint) => { say({severity: "error", code: "PXCLI0001", message: "Invalid command arguments", hint}); process.exitCode = 2; };
+if (args[0] === "l10n" && args[1] === "units" && newer) {
+  say({locale: value("--locale"), sourceLocale: "en", provisionalIds: 0, units: [
+    {id: "story-1", kind: "dialogue", file: "Story/main.pxstory", line: 3, speaker: "Aoi", source: "Hi, {name}", after: "Bye.", state: "stale", translation: "やあ", previousSource: "Hi", changedSinceExport: true},
+    {id: "ui-title", kind: "ui", file: "Content/UI/Title.tsx", line: 4, source: "Start", maxCharacters: 12, state: "missing", changedSinceExport: false}]});
+} else if (args[0] === "l10n" && args.includes("--clear-empty") && !newer) {
+  refuse("Unknown option for l10n: --clear-empty");
+} else if (args[0] === "l10n" && args[1] === "export") {
   fs.writeFileSync(value("--output"), "id,source,target,state\\r\\nstory-1,\\"Hi, {name}\\",,missing\\r\\n");
   fs.mkdirSync(path.join(root, "Content", "Localization"), {recursive: true});
   fs.writeFileSync(path.join(root, "Content", "Localization", value("--locale") + ".l10n.json"), '{"lastExport":"changed by export"}');
   say({exported: value("--output"), locale: value("--locale"), units: 1});
 } else if (args[0] === "l10n" && args[1] === "import") {
-  say({imported: 1, read: fs.readFileSync(args[2], "utf8"), locale: value("--locale"), rejected: 0});
+  say({imported: 1, read: fs.readFileSync(args[2], "utf8"), locale: value("--locale"), rejected: 0, clearEmpty: args.includes("--clear-empty")});
 } else if (args[0] === "build") {
   const output = value("--output");
   fs.mkdirSync(path.join(output, "Runtime"), {recursive: true});
@@ -71,6 +80,22 @@ test("reading a language's lines leaves the translator's record as it was", asyn
   await call("l10n.units", {projectRoot: root, locale: "ja"});
   assert.equal(await readFile(record, "utf8"), "{\"lastExport\":\"what the translator got\"}");
   assert.equal(existsSync(path.join(root, ".prismatix", "studio-l10n", "ja-units.csv")), false, "its own copy is removed");
+});
+
+test("with an engine that lists units, the editor reads them without an export, and an emptied line is cleared", async () => {
+  const root = await fakeProject();
+  await writeFile(path.join(root, "engine-new"), "");
+  const listed = await call<{units: {id: string; translation?: string}[] | null; csv?: string}>("l10n.units", {projectRoot: root, locale: "ja"});
+  assert.deepEqual(listed.units?.map((unit) => unit.id), ["story-1", "ui-title"]);
+  assert.equal(listed.csv, undefined, "no export ran");
+  assert.equal(existsSync(path.join(root, "Content", "Localization", "ja.l10n.json")), false, "nothing written");
+  const saved = await call<{result: {clearEmpty: boolean} | null}>("l10n.save", {projectRoot: root, locale: "ja", rows: [{id: "story-1", source: "Hi, {name}", target: ""}]});
+  assert.equal(saved.result?.clearEmpty, true);
+  // An engine before --clear-empty: the import runs as before.
+  await rm(path.join(root, "engine-new"));
+  const older = await call<{result: {clearEmpty: boolean; imported: number} | null}>("l10n.save", {projectRoot: root, locale: "ja", rows: [{id: "story-1", source: "Hi", target: "やあ"}]});
+  assert.equal(older.result?.imported, 1);
+  assert.equal(older.result?.clearEmpty, false);
 });
 
 test("the editor's lines reach the import as a CSV, quoted where needed", async () => {

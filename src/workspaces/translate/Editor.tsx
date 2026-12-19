@@ -114,7 +114,8 @@ function Row({unit, selected, locale, onSelect, onMove, fieldRef}: {
     }
     const text = draft.trim();
     setDraft(null);
-    if (text !== "" && (text !== (edit?.target ?? unit.target) || (confirm && unit.state === "stale"))) useL10n.getState().save(unit.id, text);
+    // An emptied field takes the line's translation away (the game shows the source language there again).
+    if (text === "" ? (edit?.target ?? unit.target) !== "" : text !== (edit?.target ?? unit.target) || (confirm && unit.state === "stale")) useL10n.getState().save(unit.id, text);
   };
 
   return (

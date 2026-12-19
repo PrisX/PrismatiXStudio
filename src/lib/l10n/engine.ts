@@ -49,6 +49,8 @@ export interface ImportResult {
   valid?: number;
   unchanged: number;
   empty: number;
+  /** Translations an empty line took away (--clear-empty; absent from an engine before it). */
+  cleared?: number;
   moved: number;
   rejected: number;
   errors: number;
@@ -147,13 +149,52 @@ export function unitsFromCsv(text: string): Unit[] {
   })).filter((unit) => unit.id !== "");
 }
 
-/** Every line of `locale`, for the editor (the translator's record is left as it was). */
+/** A unit as `l10n units --json` lists it. */
+interface ListedUnit {
+  id: string;
+  kind?: string;
+  file?: string;
+  line?: number;
+  speaker?: string;
+  group?: string;
+  source?: string;
+  before?: string;
+  after?: string;
+  maxCharacters?: number;
+  state?: string;
+  translation?: string;
+  previousSource?: string;
+  changedSinceExport?: boolean;
+}
+
+/** `l10n units --json` as units. */
+export function unitsFromList(list: readonly ListedUnit[]): Unit[] {
+  return list.filter((unit) => typeof unit?.id === "string" && unit.id !== "").map((unit): Unit => ({
+    id: unit.id,
+    file: unit.file ?? "",
+    line: typeof unit.line === "number" ? unit.line : null,
+    kind: unit.kind ?? "",
+    group: unit.group ?? "",
+    speaker: unit.speaker ?? "",
+    before: unit.before ?? "",
+    source: unit.source ?? "",
+    target: unit.translation ?? "",
+    after: unit.after ?? "",
+    state: unit.state === "translated" ? "translated" : unit.state === "stale" ? "stale" : "missing",
+    changed: unit.changedSinceExport === true,
+    previousSource: unit.previousSource ?? "",
+    maxCharacters: typeof unit.maxCharacters === "number" ? unit.maxCharacters : null,
+  }));
+}
+
+/** Every line of `locale`, for the editor (`l10n units`: nothing is written). */
 export async function loadUnits(root: string, locale: string): Promise<Outcome<Unit[]>> {
   try {
-    const loaded = await loadWithCode(root, () => call<{code: number | null; result: unknown; csv: string | null; records: CliRecord[]}>("l10n.units", {projectRoot: root, locale}));
+    const loaded = await loadWithCode(root, () => call<{code: number | null; units?: ListedUnit[] | null; csv?: string | null; records: CliRecord[]}>("l10n.units", {projectRoot: root, locale}));
     if (loaded.paused) return {status: "paused"};
-    const {csv, records} = loaded.value;
-    if (csv === null) return outcome<Unit[]>({code: loaded.value.code, stdout: "", stderr: "", records}, () => false);
+    const {units, csv, records} = loaded.value;
+    if (Array.isArray(units)) return {status: "ok", value: unitsFromList(units), problems: problemsOf(records)};
+    if (typeof csv !== "string") return outcome<Unit[]>({code: loaded.value.code, stdout: "", stderr: "", records}, () => false);
     return {status: "ok", value: unitsFromCsv(csv), problems: problemsOf(records)};
   } catch (error) {
     return {status: "failed", problems: [], message: error instanceof Error ? error.message : String(error)};
