@@ -63,7 +63,9 @@ export function LocalizationSection() {
   const [tab, setTab] = React.useState<Tab>("strings");
   const writeLocale = (state: LocaleState, doc: LocaleDocument) => void useProject.getState().writeJson(state.path, doc);
   const create = async (state: LocaleState) => {
-    await useProject.getState().writeJson(state.path, emptyLocale(state.locale));
+    // Its fonts start as the source language's, as `prismatix l10n add` does.
+    const source = locales.find((item) => item.locale === useProject.getState().manifest?.defaultLocale);
+    await useProject.getState().writeJson(state.path, emptyLocale(state.locale, source && source !== state ? source.doc?.fontChain ?? [] : []));
     await useProject.getState().refreshFiles();
     // Its own font first in its fontChain (prismatix add fonts).
     void addLanguageFonts({quietWhenNone: true});

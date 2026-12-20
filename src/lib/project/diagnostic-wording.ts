@@ -100,7 +100,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1430: "direction.needsHint", PXSTORY1431: "direction.needsHint", PXSTORY1432: "direction.needsHint", PXSTORY1433: "direction.lineHint",
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
-  PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint", PXJS7002: "extensionData.missingHint", PXSDKSEM1149: "ext.dataFieldTextHint",
+  PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint", PXJS7002: "extensionData.missingHint", PXBUILD1148: "extensionData.unshippedHint", PXSDKSEM1149: "ext.dataFieldTextHint",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
@@ -595,6 +595,10 @@ fixed(["PXSDKSEM1141"], "A Studio importer's accept list is for pick \"files\"; 
 // A data file field's words (title, labels, description, descriptions; engine 325c4258).
 rule(["PXSDKSEM1149"], shape(/^Extension data field text: (title|labels|description|descriptions)\b/u,
   (m) => [m[1]!.startsWith("description") ? "ext.dataFieldDescription" : "ext.dataFieldName"], [], () => ["ext.dataFieldTextHint"]));
+// A file an extension's data names in a field its schema does not mark ships only if something else names it (engine 0.1.0-rc.4).
+rule(["PXBUILD1148"], shape(/^(\S+) names (\S+) \(\S*\), which does not ship with the game$/u,
+  (m) => ["extensionData.unshipped", {data: m[1]!.split("/").pop() ?? m[1]!, file: m[2]!.split("/").pop() ?? m[2]!}],
+  [[/resourceFilter/u, () => ["extensionData.unshippedHint"]]], () => ["extensionData.unshippedHint"]));
 // A data file the game lacks reads as its declared default (engine 8e5a8b95).
 rule(["PXJS7002"], shape(/^extension data file is missing: (\S+)$/u, (m) => ["extensionData.missing", {file: m[1]!.split("/").pop() ?? m[1]!}],
   [[/which this game does not have/u, () => ["extensionData.missingHint"]]], () => ["extensionData.missingHint"]));

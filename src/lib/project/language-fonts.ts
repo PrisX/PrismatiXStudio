@@ -2,7 +2,7 @@ import {toast} from "sonner";
 import {cli} from "@/lib/host/bridge";
 import {t} from "@/lib/i18n";
 import {project as messages} from "@/lib/i18n/messages/project";
-import {emptyLocale, localePath} from "@/lib/project-settings/locales";
+import {emptyLocale, fontChainOf, localePath} from "@/lib/project-settings/locales";
 import {codeRuns} from "./trust";
 import {useProject} from "./store";
 
@@ -52,9 +52,11 @@ async function run(options: {quietWhenNone?: boolean}): Promise<FontsAdded> {
     const manifest = useProject.getState().manifest;
     const locales = [...new Set([manifest?.defaultLocale, ...(manifest?.supportedLocales ?? [])].filter((value): value is string => !!value))];
     const files = new Set(useProject.getState().files.map((file) => file.path));
+    const sourcePath = manifest?.defaultLocale ? localePath(root, manifest.defaultLocale) : null;
+    const sourceFonts = sourcePath && files.has(sourcePath) ? fontChainOf(await useProject.getState().loadText(sourcePath).catch(() => null)) : [];
     for (const locale of locales) {
       const path = localePath(root, locale);
-      if (!files.has(path)) await useProject.getState().writeJson(path, emptyLocale(locale));
+      if (!files.has(path)) await useProject.getState().writeJson(path, emptyLocale(locale, locale === manifest?.defaultLocale ? [] : sourceFonts));
     }
     const run = await cli.exec(["add", "fonts", "--json"], {projectRoot: root, cwd: root, timeoutMs: 120_000});
     const result = run.code === 0 ? fontsResult(run.records as Record<string, unknown>[]) : null;

@@ -19,8 +19,19 @@ export function localePath(root: string, locale: string): string {
   return join(root, localizationFolder, `${locale}.json`);
 }
 
-export function emptyLocale(locale: string): LocaleDocument {
-  return {format: "PrismatiXLocale", schemaRevision: 1, locale, strings: {}};
+/** A new language's file. Its fonts start as the source language's, as `prismatix l10n add` does (engine 0.1.0-rc.4). */
+export function emptyLocale(locale: string, sourceFonts: readonly string[] = []): LocaleDocument {
+  return {format: "PrismatiXLocale", schemaRevision: 1, locale, strings: {}, ...(sourceFonts.length > 0 ? {fontChain: [...sourceFonts]} : {})};
+}
+
+/** The fontChain of a locale file's text; none when it does not read. */
+export function fontChainOf(text: string | null | undefined): string[] {
+  try {
+    const chain = (JSON.parse(text ?? "") as LocaleDocument).fontChain;
+    return Array.isArray(chain) ? chain.filter((font): font is string => typeof font === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 /** Locale ids that have a file in Content/Localization. */

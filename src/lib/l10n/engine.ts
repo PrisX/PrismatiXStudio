@@ -83,6 +83,19 @@ export interface Unit {
   maxCharacters: number | null;
 }
 
+/** What a row of the editor is, when not a line a character says (engine 0.1.0-rc.4 added caption, notice, reason and name). */
+export type UnitKindLabel = "narration" | "choice" | "string" | "caption" | "notice" | "reason" | "name";
+
+/** The label a unit's row shows: its speaker for a line someone says, else what kind of text it is. */
+export function unitKindLabel(unit: Pick<Unit, "kind" | "speaker">): {speaker: string} | {kind: UnitKindLabel} {
+  switch (unit.kind) {
+    case "choice": case "string": case "caption": case "notice": case "reason": case "name":
+      return {kind: unit.kind};
+    default:
+      return unit.speaker ? {speaker: unit.speaker} : {kind: "narration"};
+  }
+}
+
 export type Outcome<T> =
   | {status: "ok"; value: T; problems: CliRecord[]}
   /** The project is not trusted yet: its engine does not run. */

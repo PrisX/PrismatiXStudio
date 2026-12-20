@@ -3,7 +3,7 @@ import {AlertTriangle, Copy, Keyboard, Loader2, RefreshCw} from "lucide-react";
 import {useT} from "@/lib/i18n";
 import {l10n as messages} from "@/lib/i18n/messages/l10n";
 import {useL10n} from "@/lib/l10n/store";
-import type {Unit, UnitState} from "@/lib/l10n/engine";
+import {unitKindLabel, type Unit, type UnitKindLabel, type UnitState} from "@/lib/l10n/engine";
 import {codesOf, visibleLength, wordDiff} from "@/lib/l10n/text";
 import {diagnosticHeadline, diagnosticHint} from "@/components/studio/diagnostic-text";
 import {EmptyState, IconButton, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
@@ -85,8 +85,10 @@ function KeysHelp() {
   );
 }
 
-const kindLabel = (unit: Unit, t: (key: "editor.kind.narration" | "editor.kind.choice" | "editor.kind.string") => string) =>
-  unit.speaker || (unit.kind === "choice" ? t("editor.kind.choice") : unit.kind === "string" ? t("editor.kind.string") : t("editor.kind.narration"));
+const kindLabel = (unit: Unit, t: (key: `editor.kind.${UnitKindLabel}`) => string) => {
+  const label = unitKindLabel(unit);
+  return "speaker" in label ? label.speaker : t(`editor.kind.${label.kind}`);
+};
 
 function Row({unit, selected, locale, onSelect, onMove, fieldRef}: {
   unit: Unit;
