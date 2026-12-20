@@ -377,7 +377,7 @@ export function card(ctx: Ctx, style: Style): StudioNode {
   const buttonH = px(ctx, style.art.button.normal.h);
   return group("Card", rect, undefined, [
     picture(ctx, style, "CardPaper", style.art.panel, {x: 0, y: 0, w, h}),
-    text(ctx, "CardTitle", {x: px(ctx, 80), y: px(ctx, 64), w: w - px(ctx, 160), h: px(ctx, 64)}, say(ctx, {zh: "標題", en: "Heading", ja: "見出し"}), {
+    text(ctx, "CardTitle", {x: px(ctx, 80), y: px(ctx, 64), w: w - px(ctx, 160), h: px(ctx, 64)}, say(ctx, {zh: "標題", zhCN: "标题", en: "Heading", ja: "見出し"}), {
       size: 42, color: style.ink, align: "Center", valign: "Center", font: style.font, spacing: 6,
     }),
     skinButton(ctx, style, "CardClose", {x: Math.round((w - buttonW) / 2), y: h - px(ctx, 64) - buttonH, w: buttonW, h: buttonH}, word(ctx, "back"),

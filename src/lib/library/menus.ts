@@ -124,7 +124,7 @@ function pageTabs(ctx: Ctx, style: Style, area: {x: number; y: number}, vertical
     const size = style.id === "washi" ? 28 : style.id === "pastel" ? 26 : 22;
     tabs.push(
       skinButton(ctx, style, `Page${page}`, {x, y, w, h}, "", act("saveLoad.page", {argument: String(page)}), {skin: tab, size, color: style.ink},
-        {visibleWhen: `!saveLoad.page${page}`, accessibilityLabel: say(ctx, {zh: `第 ${page} 頁`, en: `Page ${page}`, ja: `${page} ページ`}), accessibilityFocusOrder: 100 + page}),
+        {visibleWhen: `!saveLoad.page${page}`, accessibilityLabel: say(ctx, {zh: `第 ${page} 頁`, zhCN: `第 ${page} 页`, en: `Page ${page}`, ja: `${page} ページ`}), accessibilityFocusOrder: 100 + page}),
       text(ctx, `Page${page}Label`, textBox, label, {size, color: style.ink, align: "Center", valign: "Center", font: style.font, visibleWhen: `!saveLoad.page${page}`, extra: {mouseFilter: "Ignore"}}),
       picture(ctx, style, `Page${page}On`, tab.on, {x, y, w, h}, {visibleWhen: `saveLoad.page${page}`}),
       text(ctx, `Page${page}OnLabel`, textBox, label, {size, color: style.id === "nocturne" ? "#0B0F1CFF" : "#FFFFFFFF", align: "Center", valign: "Center", font: style.font,
@@ -358,9 +358,9 @@ export function backlog(ctx: Ctx, styleId: StyleId): StudioDocument {
     text(ctx, "EntryText", {x: px(ctx, 0), y: px(ctx, 54), w: listW - px(ctx, 160), h: rowH - px(ctx, 66)}, "", {size: 29, color: style.ink, wrap: true, font: style.font,
       bind: {text: "item.text"}}),
     skinButton(ctx, style, "EntryVoice", {x: listW - iconSize * 2 - px(ctx, 20), y: px(ctx, 10), w: iconSize, h: iconSize}, "", act("backlog.voice", {index: "$index"}),
-      {skin: style.art.icon("voice"), size: 10, color: style.ink}, {visibleWhen: "item.voice", accessibilityLabel: say(ctx, {zh: "重播語音", en: "Replay voice", ja: "ボイス再生"})}),
+      {skin: style.art.icon("voice"), size: 10, color: style.ink}, {visibleWhen: "item.voice", accessibilityLabel: say(ctx, {zh: "重播語音", zhCN: "重播语音", en: "Replay voice", ja: "ボイス再生"})}),
     skinButton(ctx, style, "EntryJump", {x: listW - iconSize, y: px(ctx, 10), w: iconSize, h: iconSize}, "", act("backlog.rollback", {index: "$index"}),
-      {skin: style.art.icon("jump"), size: 10, color: style.ink}, {accessibilityLabel: say(ctx, {zh: "回到這句", en: "Jump back here", ja: "ここに戻る"})}),
+      {skin: style.art.icon("jump"), size: 10, color: style.ink}, {accessibilityLabel: say(ctx, {zh: "回到這句", zhCN: "回到这句", en: "Jump back here", ja: "ここに戻る"})}),
     node("ColorRect", {name: "EntryRule", position: [0, rowH - Math.max(1, px(ctx, 2))], size: [listW, Math.max(1, px(ctx, 2))], color: line}),
   ]);
   return screenDocument("Backlog", ctx, "BacklogRoot", [
@@ -418,10 +418,10 @@ export function gallery(ctx: Ctx, styleId: StyleId): StudioDocument {
 
 function creditRoles(ctx: Ctx): [string, string][] {
   return [
-    [say(ctx, {zh: "劇本", en: "Story", ja: "シナリオ"}), say(ctx, {zh: "你的名字", en: "Your Name", ja: "あなたの名前"})],
-    [say(ctx, {zh: "原畫", en: "Art", ja: "原画"}), say(ctx, {zh: "畫師名稱", en: "The Artist", ja: "原画家"})],
-    [say(ctx, {zh: "音樂", en: "Music", ja: "音楽"}), say(ctx, {zh: "作曲者", en: "The Composer", ja: "作曲"})],
-    [say(ctx, {zh: "引擎", en: "Engine", ja: "エンジン"}), "PrismatiX"],
+    [say(ctx, {zh: "劇本", zhCN: "剧本", en: "Story", ja: "シナリオ"}), say(ctx, {zh: "你的名字", zhCN: "你的名字", en: "Your Name", ja: "あなたの名前"})],
+    [say(ctx, {zh: "原畫", zhCN: "原画", en: "Art", ja: "原画"}), say(ctx, {zh: "畫師名稱", zhCN: "画师名称", en: "The Artist", ja: "原画家"})],
+    [say(ctx, {zh: "音樂", zhCN: "音乐", en: "Music", ja: "音楽"}), say(ctx, {zh: "作曲者", zhCN: "作曲者", en: "The Composer", ja: "作曲"})],
+    [say(ctx, {zh: "引擎", zhCN: "引擎", en: "Engine", ja: "エンジン"}), "PrismatiX"],
   ];
 }
 

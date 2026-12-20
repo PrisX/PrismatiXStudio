@@ -7,7 +7,7 @@
 import {newId, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode} from "../screens/model.ts";
 import type {Art, Skin, Style} from "./styles.ts";
 
-export type Lang = "zh" | "en" | "ja";
+export type Lang = "zh" | "zhCN" | "en" | "ja";
 
 export interface Ctx {
   /** Project resolution. */
@@ -22,7 +22,8 @@ export interface Ctx {
 
 export function makeCtx(width: number, height: number, locale: string, game: string): Ctx {
   const language = locale.toLowerCase();
-  const lang: Lang = language.startsWith("ja") ? "ja" : language.startsWith("zh") ? "zh" : "en";
+  // Simplified Chinese (zh-CN, zh-SG, zh-Hans) has its own column; other Chinese is Traditional.
+  const lang: Lang = language.startsWith("ja") ? "ja" : /^zh-(cn|sg|hans)/u.test(language) ? "zhCN" : language.startsWith("zh") ? "zh" : "en";
   return {w: width, h: height, k: Math.min(width / 1920, height / 1080), lang, game};
 }
 
@@ -32,8 +33,8 @@ export const px = (ctx: Ctx, value: number) => Math.round(value * ctx.k);
 export const fs = (ctx: Ctx, value: number) => Math.max(10, Math.round(value * ctx.k));
 
 /** Picks the text for the project's language. */
-export function say(ctx: Ctx, text: {zh: string; en: string; ja?: string}): string {
-  return ctx.lang === "ja" ? text.ja ?? text.zh : ctx.lang === "zh" ? text.zh : text.en;
+export function say(ctx: Ctx, text: {zh: string; zhCN: string; en: string; ja?: string}): string {
+  return ctx.lang === "ja" ? text.ja ?? text.zh : ctx.lang === "zhCN" ? text.zhCN : ctx.lang === "zh" ? text.zh : text.en;
 }
 
 export const node = (type: NodeType, props: Props, children: StudioNode[] = []): StudioNode => ({id: newId(), type, props, children});

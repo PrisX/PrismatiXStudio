@@ -149,7 +149,10 @@ export function starterCastLines(locale: string | undefined): string[] {
   const [shirone, koharu] = starterCharacters;
   // Chinese and Japanese speak by display name (`@白音`), as the CLI's comment
   // line suggests; English names are identifiers, so those lines use the alias.
-  const speech = language === "zh"
+  const simplified = /^zh-(cn|sg|hans)/u.test((locale ?? "").toLowerCase());
+  const speech = simplified
+    ? ["@白音 你好，我是白音。欢迎你来。", "@小春 我、我是小春……在行首写 @ 加上名字，就能让我们说话。"]
+    : language === "zh"
     ? ["@白音 你好，我是白音。歡迎你來。", "@小春 我、我是小春……在行首寫 @ 加上名字，就能讓我們說話。"]
     : language === "ja"
       ? ["@白音「はじめまして、白音です。ようこそ」", "@小春「こ、小春です……行の頭に @ と名前を書くと、わたしたちが話せます」"]

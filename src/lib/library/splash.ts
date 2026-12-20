@@ -134,9 +134,10 @@ export function noticeSplash(ctx: Ctx, styleId: StyleId = "washi"): StudioDocume
   const cx = Math.round(ctx.w / 2);
   const cy = Math.round(ctx.h / 2);
   const width = Math.min(ctx.w - px(ctx, 200), px(ctx, 1240));
-  const heading = say(ctx, {zh: "注意事項", en: "Before you play", ja: "ご注意"});
+  const heading = say(ctx, {zh: "注意事項", zhCN: "注意事项", en: "Before you play", ja: "ご注意"});
   const body = say(ctx, {
     zh: "本作品純屬虛構，與真實人物、團體及事件無關。\n遊玩時請保持室內明亮，並與螢幕保持適當距離。",
+    zhCN: "本作品纯属虚构，与真实人物、团体及事件无关。\n游玩时请保持室内明亮，并与屏幕保持适当距离。",
     en: "This story is a work of fiction. Any resemblance to real people,\ngroups or events is coincidental. Please play in a well-lit room.",
     ja: "この物語はフィクションです。実在の人物・団体・事件とは関係ありません。\n部屋を明るくして、画面から離れてお楽しみください。",
   });

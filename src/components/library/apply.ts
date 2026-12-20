@@ -14,6 +14,8 @@ import {allNames, insertNodes, uniqueName, type StudioNode} from "@/lib/screens/
 import {useScreenEditor} from "@/lib/screens/editor";
 import {writeStudioScreen} from "@/lib/screens/project";
 import {playerName} from "@/lib/screens/player-names";
+import {statsHud} from "@/lib/library/stats-template";
+import {templateColumn} from "@/lib/library/templates";
 import {boundStory, insertSnippet, undo as undoStory} from "@/workspaces/story/controller";
 import {libraryAssetBlob} from "./assets";
 
@@ -120,8 +122,10 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
     /** The screen files the item replaced, now in the project's trash. */
     let replaced: string[] = [];
     await store.saveAll();
+    const stats = await statsColumn(root);
     await historyStep(scope, label, async () => {
-      for (const screen of plan.screens) writeStudioScreen(abs(screen.studioPath), screen.doc, {immediate: true});
+      // A stats game's HUD keeps its date, meters and quick-menu buttons under the new look.
+      for (const screen of plan.screens) writeStudioScreen(abs(screen.studioPath), screen.route === "hud" && stats ? statsHud(screen.doc, stats) : screen.doc, {immediate: true});
       for (const file of plan.texts) store.setText(abs(file.path), file.text, {immediate: true});
       if (plan.assets.length > 0) {
         const files = await Promise.all(plan.assets.map(async (asset) => ({path: abs(asset.to), data: await libraryAssetBlob(asset.key)})));
@@ -154,6 +158,15 @@ export async function addLibraryItem(item: LibraryItem, options: {scope?: string
     toast.error(t("failed", {name, message: error instanceof Error ? error.message : String(error)}), {id: "library"});
     return false;
   }
+}
+
+/** The stats template's words when the project's HUD has its date and meters (they were added at New project). */
+async function statsColumn(root: string): Promise<ReturnType<typeof templateColumn> | null> {
+  const store = useProject.getState();
+  const hud = store.manifest?.uiEntryPoints?.hud;
+  if (!hud) return null;
+  const text = await store.loadText(`${root}/${studioPathFor(hud)}`).catch(() => null);
+  return text?.includes("\"DateText\"") ? templateColumn(store.manifest?.defaultLocale) : null;
 }
 
 /** Copies the library art and fonts `nodes` use into the project; files already there are kept. */
