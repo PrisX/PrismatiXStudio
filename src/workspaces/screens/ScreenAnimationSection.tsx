@@ -76,7 +76,7 @@ function ClipSummary({doc, clip}: {doc: StudioDocument; clip: ScreenClip["clip"]
   );
 }
 
-/** The four curves a clip key can take, drawn. */
+/** The curves a clip key can take, drawn. */
 function ClipEasePicker({value, onChange}: {value: ClipEase; onChange(value: ClipEase): void}) {
   const t = useT(screens);
   return (
