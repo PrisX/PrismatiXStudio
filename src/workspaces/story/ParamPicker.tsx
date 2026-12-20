@@ -10,6 +10,10 @@ import {nameColorOf} from "@/lib/cast/name-style";
 import {useParameterOptions} from "@/lib/extensions/options";
 import {commandSpec, easeNames, type AssetCategory, type ParamKind, type ParamSpec} from "@/lib/story/catalog";
 import {readParam} from "@/lib/story/edit";
+import {depthNames} from "@/lib/story/camera-depth";
+import {performanceLabel} from "@/lib/story/performances";
+import {useLocale} from "@/lib/i18n";
+import {usePerformanceChoices} from "./StageFields";
 import type {CommandBlock} from "@/lib/story/model";
 import {
   anchorPresets, durationChoices, durationMs, hexToRgba, normalizeHex, numberProblem, rgbaToHex, stepNumber, toggleBoolean, type NumberRange,
@@ -116,6 +120,8 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
   const scenes = useProject((state) => state.scenes);
   const manifest = useProject((state) => state.manifest);
   const scan = useProjectScan(param !== null);
+  const performances = usePerformanceChoices(param?.kind.type === "performance");
+  const locale = useLocale((state) => state.locale);
   const kind = block && param ? effectiveKind(block, param, scan.variables) : null;
   const category: AssetCategory = kind?.type === "asset" ? kind.category : "bg";
   const assets = useStoryAssetNames(category);
@@ -191,7 +197,7 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
         return {
           suggestions: [
             ...(kind.allowAll ? [{value: "all", label: t("inspector.allCharacters")}] : []),
-            ...(kind.allowTargets ? ["window", "bg"].map((value) => ({value, label: valueLabel(t, value), detail: value})) : []),
+            ...(kind.allowTargets ? (kind.targets ?? ["window", "bg"]).map((value) => ({value, label: valueLabel(t, value, block.name, param.name)})) : []),
             ...characters.map((character) => ({
               value: character.alias,
               label: <span style={{color: nameColorOf(character.doc)}}>{character.displayName}</span>,
@@ -424,8 +430,25 @@ export function useParamPicker(block: CommandBlock | null, param: ParamSpec | nu
       case "text":
       case "identifier":
         return {suggestions: [], picker: {footer: defaultHint ? () => parts(defaultHint) : undefined}};
+      case "depth":
+        // The four named distances; a number from -0.9 to 50 is typed.
+        return {
+          suggestions: (Object.keys(depthNames) as (keyof typeof depthNames)[]).map((value) => ({
+            value, label: valueLabel(t, value, "depth", "value"), keywords: `${value} ${valueLabel(t, value, "depth", "value")}`,
+          })),
+          picker: {openOnFocus: true, footer: () => parts(t("depth.numberHint"))},
+        };
+      case "performance":
+        return {
+          suggestions: performances.map((item) => ({
+            value: item.name, label: performanceLabel(item, locale),
+            detail: item.origin ? t("perform.project") : undefined,
+            keywords: `${item.name} ${Object.values(item.labels).join(" ")}`,
+          })),
+          picker: {openOnFocus: true, footer: () => parts(performances.length === 0 && t("picker.loading"))},
+        };
     }
-  }, [kind, block, param, row, category, assets, files, root, characters, scenes, manifest, scan, t, extensionOptions]);
+  }, [kind, block, param, row, category, assets, files, root, characters, scenes, manifest, scan, t, extensionOptions, performances, locale]);
 }
 
 const jumpTarget: ParamSpec = {name: "target", kind: {type: "label"}};

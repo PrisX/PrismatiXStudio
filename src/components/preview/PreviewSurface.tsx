@@ -76,6 +76,8 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   const [status, setStatus] = useState<ViewStatus>({kind: "loading", step: "runtime"});
   const [drawn, setDrawn] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The line asked for is past an animation the engine cannot jump over: the placeholder (the sketch) instead.
+  const [blocked, setBlocked] = useState(false);
   const targetRef = useRef(target);
   targetRef.current = target;
   const onEventsRef = useRef(onEvents);
@@ -100,7 +102,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     const offEvents = view.onEvents((events) => onEventsRef.current?.(events));
     const rect = host.getBoundingClientRect();
     view.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-    void view.start(targetRef.current);
+    void view.start(targetRef.current).then(() => setBlocked(view.seekBlocked));
     onViewRef.current?.(view);
     const observer = new ResizeObserver(([entry]) => {
       if (entry) view.resize(entry.contentRect.width, entry.contentRect.height, window.devicePixelRatio || 1);
@@ -118,14 +120,20 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   }, [root, width, height, pseudo]);
 
   // What to draw changed (callers keep `target` the same object until it does): seek or show the screen.
+  // A change while the engine was loading is shown once it is ready.
+  const ready = status.kind === "ready";
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || view.current.kind !== "ready") return;
+    if (!view || view.current.kind !== "ready" || view.shown === targetRef.current) return;
     let live = true;
     setBusy(true);
-    void view.show(targetRef.current).finally(() => live && setBusy(false));
+    void view.show(targetRef.current).finally(() => {
+      if (!live) return;
+      setBusy(false);
+      setBlocked(view.seekBlocked);
+    });
     return () => { live = false; };
-  }, [target]);
+  }, [target, ready]);
 
   // A save: rebuild the game and draw the same target again.
   useEffect(() => {
@@ -151,7 +159,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     };
   }, [animate, status.kind]);
 
-  const showEngine = drawn && status.kind !== "unavailable";
+  const showEngine = drawn && status.kind !== "unavailable" && !(blocked && placeholder);
   return (
     <div className={cn("relative overflow-hidden bg-black", className)}>
       {!showEngine && placeholder}
@@ -163,13 +171,13 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
           void viewRef.current?.pointer(event.clientX - rect.left, event.clientY - rect.top);
         } : undefined}
       />
-      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} notice={viewRef.current?.notice ?? null}
+      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} blocked={blocked} notice={viewRef.current?.notice ?? null}
         buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
     </div>
   );
 }
 
-function StatusBadge({status, drawn, busy, buildProblems, notice, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; notice: VersionNotice | null; side?: "left" | "right"}) {
+function StatusBadge({status, drawn, busy, buildProblems, notice, blocked = false, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; notice: VersionNotice | null; blocked?: boolean; side?: "left" | "right"}) {
   const t = useT(preview);
   let label: string;
   let detail: string;
@@ -185,6 +193,10 @@ function StatusBadge({status, drawn, busy, buildProblems, notice, side = "left"}
   } else if (status.kind === "loading" && !drawn) {
     label = t("sketch");
     detail = `${t(`loading.${status.step}`)} ${t("sketch.hint")}`;
+  } else if (blocked) {
+    label = drawn ? t("engine") : t("sketch");
+    detail = t("seekBlocked");
+    tone = "warning";
   } else {
     label = t("engine");
     detail = buildProblems ? t("buildProblems") : t("engine.hint");

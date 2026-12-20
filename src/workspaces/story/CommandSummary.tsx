@@ -1,6 +1,6 @@
 import type {ReactNode} from "react";
 import {
-  ArrowRight, Blend, Columns3, Eye, EyeOff, FileText, Hash, Lock, Repeat, Volume2, Waves,
+  ArrowRight, Blend, Columns3, Eye, EyeOff, FileText, Hash, Lock, Repeat, Sparkles, Volume2, Waves,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {useT} from "@/lib/i18n";
@@ -15,7 +15,7 @@ import type {CommandBlock} from "@/lib/story/model";
 import {AssetThumb, AudioButton, Avatar, Chip, ExpressionThumb, Swatch, TimingBar, unquote, useCharacter} from "./media";
 import {PositionGlyph9, transitionLabel} from "./staging-ui";
 import {DressingSwatch, particleIcons} from "./dressing-ui";
-import {builtinRuleNames, trackWords} from "@/lib/story/staging";
+import {builtinRuleNames, durationMs, trackWords} from "@/lib/story/staging";
 import {revealLabel} from "./controller";
 import {Flagged} from "./problems";
 import {readCall} from "@/lib/story/scope";
@@ -28,6 +28,10 @@ import {useParameterOptions} from "@/lib/extensions/options";
 import {MapOpenSummary} from "./MapPlaces";
 import {ChangeSummary, ConditionWords, DeclarationSummary} from "./VariableFields";
 import {readCondition} from "@/lib/variables/conditions";
+import {useLocale} from "@/lib/i18n";
+import {cameraMoveDefaultMs, depthNames, depthValue, isCameraMove} from "@/lib/story/camera-depth";
+import {formatMs, performanceLabel} from "@/lib/story/performances";
+import {performValues, usePerformanceChoices} from "./StageFields";
 
 // One line that says what a command does, with pictures: thumbnails for
 // images, a play button for sounds, bars for timings, swatches for colours.
@@ -70,6 +74,36 @@ function Tracks({block, category}: {block: CommandBlock; category: "bgm"}) {
           <Flagged value={track}><Name>{track}</Name></Flagged>
         </span>
       ))}
+    </>
+  );
+}
+
+/** [depth]/[camera]/[perform]'s who: a character by name, the background or particles by their word, a distance by its word. */
+function WhoRef({who, bare = false}: {who: string | undefined; bare?: boolean}) {
+  const t = useT(story);
+  if (who === undefined) return null;
+  if (["bg", "particles", "particles-front", "particles-back"].includes(who)) return bare ? <>{valueLabel(t, who)}</> : <Chip>{valueLabel(t, who)}</Chip>;
+  if (depthValue(who) !== undefined) return <>{depthWord(t, who)}</>;
+  return <CharacterRef alias={who} />;
+}
+
+function depthWord(t: ReturnType<typeof useT<StoryKey>>, value: string): string {
+  return Object.hasOwn(depthNames, value) ? valueLabel(t, value, "depth", "value") : value;
+}
+
+/** [perform]: the performance by its name in the UI language, and who it is about. */
+function PerformSummary({block}: {block: CommandBlock}) {
+  const locale = useLocale((state) => state.locale);
+  const performances = usePerformanceChoices();
+  const name = readParam(block, "name");
+  const performance = performances.find((item) => item.name === name?.toLowerCase());
+  const values = performValues(block, performance);
+  const who = performance?.parameters.find((parameter) => parameter.kind === "who");
+  return (
+    <>
+      <Chip className="text-cat-stage"><Sparkles className="size-3" strokeWidth={1.75} />{performance ? performanceLabel(performance, locale) : name ?? "—"}</Chip>
+      {who && values.get(who.name) && <WhoRef who={values.get(who.name)} />}
+      {performance && performance.length > 0 && <TimingBar value={`${performance.length}ms`} tone="bg-cat-stage" />}
     </>
   );
 }
@@ -265,11 +299,39 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
         </>
       );
       break;
+    case "depth":
+      body = (
+        <>
+          <WhoRef who={read("target") ?? read("image")} />
+          {read("value") !== undefined && <Chip className="text-cat-stage">{depthWord(t, read("value")!)}</Chip>}
+          {read("duration") && durationMs(read("duration")!) !== 0 && <TimingBar value={read("duration")} tone="bg-cat-stage" />}
+        </>
+      );
+      break;
+    case "perform":
+      body = <PerformSummary block={block} />;
+      break;
     case "camera": {
       const value = read("value");
+      const move = read("move");
+      if (isCameraMove(move)) {
+        body = (
+          <>
+            <Chip className="text-cat-stage">{valueLabel(t, move, "camera", "move")}</Chip>
+            {(read("target") ?? read("image")) && <WhoRef who={read("target") ?? read("image")} />}
+            {read("amount") !== undefined && <Chip mono>×{read("amount")}</Chip>}
+            <TimingBar value={read("duration") ?? formatMs(cameraMoveDefaultMs(move))} tone="bg-cat-stage" />
+          </>
+        );
+        break;
+      }
       body = (
         <>
           {value && <Chip mono>{value}</Chip>}
+          {read("rotate") !== undefined && <Chip mono>{read("rotate")}°</Chip>}
+          {read("focus") !== undefined && <Chip><span className="text-faint-foreground">{paramLabel(t, "focus", "camera")}</span><WhoRef who={read("focus")} bare /></Chip>}
+          {read("blur") !== undefined && <Chip><span className="text-faint-foreground">{paramLabel(t, "blur", "camera")}</span>{read("blur")}</Chip>}
+          {read("sway") !== undefined && <Chip><span className="text-faint-foreground">{paramLabel(t, "sway", "camera")}</span>{read("sway")}</Chip>}
           {read("x") !== undefined && <Chip mono>x {read("x")}</Chip>}
           {read("y") !== undefined && <Chip mono>y {read("y")}</Chip>}
           {read("zoom") !== undefined && <Chip mono>×{read("zoom")}</Chip>}

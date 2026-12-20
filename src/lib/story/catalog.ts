@@ -3,7 +3,8 @@ import type {OptionsFrom} from "../extensions/manifest.ts";
 import type {PackDataSource, PackParameter} from "../packs/declarations.ts";
 import type {StoryLabels} from "./sdk/story-labels.js";
 import {Columns3, ListMinus, ListMusic, ListPlus, ListX, Pause, Play, Repeat, Repeat1, SkipBack, Table2, TableProperties} from "lucide-react";
-import {Aperture, BellRing, Captions, Focus, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
+import {Aperture, BellRing, Captions, Drama, Focus, Layers3, RectangleHorizontal, Snowflake, Theater} from "lucide-react";
+import {cameraMoves} from "./camera-depth.ts";
 import {Activity, AlignLeft, AppWindow, Asterisk, AudioWaveform, Blend, BookOpen, Braces, Camera, ChartGantt, CirclePlay, Clapperboard, CornerDownRight, Equal, Eraser, EyeOff, FileText, Film, Flag, Forward, GitBranch, GitBranchPlus, GitFork, GitMerge, Hourglass, Image, IterationCw, Layers, ListChecks, LockOpen, MessageSquare, Mic, Move, Music, Palette, PanelBottom, PanelBottomOpen, PersonStanding, Plus, ScrollText, SkipForward, Smile, Sparkle, Split, Square, TextCursorInput, type LucideIcon, Undo2, UserRoundMinus, UserRoundPlus, Variable, VolumeX, WandSparkles, Wind} from "lucide-react";
 
 // What the Studio knows about each Story command: its family, its icon and a
@@ -18,7 +19,12 @@ export type ParamKind =
   /** `builtins`: names the Player carries itself (the rule images of a wipe), offered before the project's files. */
   | {type: "asset"; category: AssetCategory; builtins?: readonly string[]}
   | {type: "resource"; extensions: string[]; filter?: string}
-  | {type: "character"; allowAll?: boolean; allowTargets?: boolean}
+  /** `targets`: what else it may name besides a character (`bg`, `particles`…); left out with allowTargets, the window and the background. */
+  | {type: "character"; allowAll?: boolean; allowTargets?: boolean; targets?: readonly string[]}
+  /** How far from the camera: far, back, stage, near, or a number from -0.9 to 50 ([depth], engine 3072e160). */
+  | {type: "depth"}
+  /** A performance by name: the engine's stock ones and the project's `.pxperform` files ([perform]). */
+  | {type: "performance"}
   | {type: "expression"}
   /** A named stage position; left out, the character is arranged with the others. */
   | {type: "position"}
@@ -280,14 +286,39 @@ export const commandSpecs: CommandSpec[] = [
     {name: "name", kind: {type: "imageLayer", allowAll: true}, positional: 0, required: true},
     {name: "duration", kind: duration(), positional: 1},
   ]},
+  // [camera push-in koharu]: a named move (engine 3072e160) with who it is about and how big;
+  // [camera x=120 zoom=1.2 focus=bg blur=0.6]: a shot by values. The Inspector shows one or the other (CameraFields.tsx).
   {name: "camera", category: "stage", icon: Camera, template: "camera ", params: [
+    {name: "move", kind: {type: "enum", values: [...cameraMoves]}, positional: 0},
+    {name: "target", kind: {type: "character", allowTargets: true, targets: ["bg", "particles"]}, positional: 1},
+    {name: "amount", kind: num({min: 0, max: 4, step: 0.05, slider: true}), defaultValue: "1"},
     {name: "x", kind: num({unit: "px"})},
     {name: "y", kind: num({unit: "px"})},
     {name: "zoom", kind: num({min: 0.05, step: 0.05}), defaultValue: "1"},
+    {name: "rotate", kind: num({min: -360, max: 360, step: 0.5, unit: "°"}), defaultValue: "0"},
+    {name: "focus", kind: {type: "depth"}},
+    {name: "blur", kind: num({min: 0, max: 1, step: 0.05, slider: true}), defaultValue: "0"},
+    {name: "sway", kind: num({min: 0, max: 1, step: 0.05, slider: true}), defaultValue: "0"},
     {name: "duration", kind: duration({presets: [0, 300, 600, 1200]}), defaultValue: "600ms"},
     {name: "ease", kind: {type: "ease"}, defaultValue: "outCubic"},
     {name: "wait", kind: bool, defaultValue: "true"},
-    {name: "value", kind: {type: "text"}, positional: 0, advanced: true},
+    {name: "image", kind: {type: "imageLayer"}, advanced: true},
+    {name: "value", kind: {type: "text"}, advanced: true},
+  ]},
+  // [depth bg far], [depth koharu near 800ms]: how far from the camera something stands; nothing moves until the camera does.
+  {name: "depth", category: "stage", icon: Layers3, template: "depth ", params: [
+    {name: "target", kind: {type: "character", allowTargets: true, targets: ["bg", "particles", "particles-front", "particles-back"]}, positional: 0},
+    {name: "value", kind: {type: "depth"}, positional: 1, required: true},
+    {name: "duration", kind: duration({presets: [0, 400, 800, 1500]}), positional: 2, defaultValue: "0"},
+    {name: "ease", kind: {type: "ease"}, defaultValue: "inOutCubic"},
+    {name: "wait", kind: bool, defaultValue: "true"},
+    {name: "image", kind: {type: "imageLayer"}, advanced: true},
+  ]},
+  // [perform impact koharu]: a named timeline of stage commands, the engine's or the project's (.pxperform).
+  {name: "perform", category: "stage", icon: Drama, template: "perform ", params: [
+    {name: "name", kind: {type: "performance"}, positional: 0, required: true},
+    {name: "who", kind: {type: "character", allowTargets: true, targets: ["bg"]}, positional: 1},
+    {name: "wait", kind: bool, defaultValue: "true"},
   ]},
 
   // Audio -------------------------------------------------------------------

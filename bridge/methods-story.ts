@@ -1,7 +1,7 @@
 import {stat} from "node:fs/promises";
 import path from "node:path";
 import {methods as core, writeAtomic, type BridgeContext} from "./methods.ts";
-import {checkStoryInWorker, extractCommandInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
+import {checkStoryInWorker, extractCommandInWorker, listPerformancesInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
 import {feedChange} from "./watch-feed.ts";
 
 // Story methods: keep a Story's save-identity sidecar (<story>.pxids.json)
@@ -104,6 +104,10 @@ export const methods = {
       name: params.name, ...(typeof params.description === "string" ? {description: params.description} : {}),
       ...(typeof params.revision === "number" ? {revision: params.revision} : {})}, await sdkFor(params.projectRoot, context));
   },
+  /** The stock performances and the project's .pxperform files, with what is wrong in those files (engine 3072e160). */
+  "story.performances": async (params: {projectRoot: string; revision?: number}, context: BridgeContext) =>
+    listPerformancesInWorker({projectRoot: params.projectRoot, ...(typeof params.revision === "number" ? {revision: params.revision} : {})},
+      await sdkFor(params.projectRoot, context)),
   /** Where save identities are now: a save's line, or where it goes on when that line is gone (the Play workspace's save viewer). */
   "story.locateIds": async (params: {projectRoot: string; paths: string[]; ids: string[]}, context: BridgeContext) => {
     if (!Array.isArray(params.paths) || !Array.isArray(params.ids)) throw Object.assign(new Error("paths and ids must be lists"), {code: "bad-params"});

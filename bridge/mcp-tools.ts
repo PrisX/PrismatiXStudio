@@ -61,7 +61,7 @@ const item = {
     "A line to write. `type` is one of:",
     "\"say\" {speaker: a character's alias or the name the scene already uses for them, text, expression?, position?} a line of dialogue;",
     "\"narration\" {text};",
-    "\"command\" {name: a command from list_commands, args?, result?: a variable that keeps what the command gives, when list_commands shows a result};",
+    "\"command\" {name: a command from list_commands, args?, result?: a variable that keeps what the command gives, when list_commands shows a result}; stage depth and camera moves: {name: \"depth\", args: {target: \"bg\", value: \"far\"}}, {name: \"camera\", args: {move: \"push-in\", target: \"koharu\"}}; a performance: {name: \"perform\", args: {name: \"reveal\", who: \"shirone\"}} with the parameters list_performances gives;",
     "\"variable\" {name, valueType: integer|number|string|boolean|list|table, value?, min?, max?: a number's range, profile?: true to keep it across play-throughs} declares a Story variable (put it near the top of the scene that first uses it);",
     "\"set\" {variable, then one of: to (a value), add, subtract, multiply (numbers), toggle: true (yes/no), listAdd, listRemove (an item), listClear: true} changes a variable;",
     "\"if\" {when: a condition, items, elseIf?: [{when, items}], else?: items} lines that play only when the condition holds;",
@@ -180,7 +180,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "list_commands",
     title: "Story command catalogue",
-    description: "The Story commands this project can use: built-in ones, those of installed packs and the author's own commands, each with its label, family (text, stage, audio, flow, effect, system) and a one-line description. With `command`, the full detail of that command: every parameter with its label, kind (asset of a category, character, expression, position, duration in ms or s such as \"400ms\", number with its unit and range, boolean, a list of allowed values...), whether it is required, its default and whether it is written without its name; `result` when the command gives a value a variable can keep, and `skippedInPreview` when the Studio's preview does not run it. Unknown command: error `unknown-command`.",
+    description: "The Story commands this project can use: built-in ones, those of installed packs and the author's own commands, each with its label, family (text, stage, audio, flow, effect, system) and a one-line description. With `command`, the full detail of that command: every parameter with its label, kind (asset of a category, character, expression, position, depth, performance, duration in ms or s such as \"400ms\", number with its unit and range, boolean, a list of allowed values...), whether it is required, its default and whether it is written without its name; `note` for camera, depth and perform; `result` when the command gives a value a variable can keep, and `skippedInPreview` when the Studio's preview does not run it. Unknown command: error `unknown-command`.",
     inputSchema: {
       type: "object",
       properties: {
@@ -189,6 +189,13 @@ export const mcpTools: McpToolDefinition[] = [
       },
       additionalProperties: false,
     },
+    annotations: {readOnlyHint: true, idempotentHint: true, openWorldHint: false},
+  },
+  {
+    name: "list_performances",
+    title: "Performances",
+    description: "The performances a [perform] line can play: timelines of camera, depth, shake, flash and other stage steps. The six stock ones (impact, heartbeat, reveal, flashback-in, flashback-out, tension) and the project's own .pxperform files, each with its name, label and description in `language`, parameters (name, kind who/number/color/text, label, required or default), length in ms, number of steps and source (built-in, or project with its file), plus the problems in the performance files. When the project's code may not run, only the stock names come back (`parametersKnown: false`).",
+    inputSchema: {type: "object", properties: {language}, additionalProperties: false},
     annotations: {readOnlyHint: true, idempotentHint: true, openWorldHint: false},
   },
   {
@@ -210,7 +217,7 @@ export const mcpTools: McpToolDefinition[] = [
   {
     name: "edit_story",
     title: "Edit a scene",
-    description: "Changes a scene with the Story editor's own operations: insert, replace, delete and move whole blocks, change a command's arguments or a line's words, and change the stage. All line numbers refer to `revision`; operations apply in order and the Studio follows the lines as earlier operations shift them. The whole call is one undo step for the author and is marked in the Studio as changed by AI until the author keeps or reverts it. Save identities of lines are kept (moves keep them; edited lines keep theirs). Refused, with nothing written, when: the revision is stale (`conflict`), the author is typing in one of those lines (`author-editing`), an operation would put a line under another speaker or branch, or break a choice (`refused`, with the reason), or a line number is outside the scene (`bad-line`). Returns the new revision, the lines each operation wrote in the new text, and the problems the check now finds in this scene.",
+    description: "Changes a scene with the Story editor's own operations: insert, replace, delete and move whole blocks, change a command's arguments or a line's words, and change the stage. All line numbers refer to `revision`; operations apply in order and the Studio follows the lines as earlier operations shift them. The whole call is one undo step for the author and is marked in the Studio as changed by AI until the author keeps or reverts it. Save identities of lines are kept (moves keep them; edited lines keep theirs). A [camera], [depth] or [perform] the engine would refuse is refused here (a move with x/y/zoom values, an unknown performance or its missing parameter). Refused, with nothing written, when: the revision is stale (`conflict`), the author is typing in one of those lines (`author-editing`), an operation would put a line under another speaker or branch, or break a choice (`refused`, with the reason), or a line number is outside the scene (`bad-line`). Returns the new revision, the lines each operation wrote in the new text, and the problems the check now finds in this scene.",
     inputSchema: {
       type: "object",
       properties: {
@@ -478,6 +485,6 @@ export const mcpInstructions = [
   "You are connected to PrismatiX Studio, the editor of a visual novel the author has open. Work alongside the author: they see your changes marked in the Studio and keep or revert them.",
   "Start with get_studio_context. Read before you edit: edit_story, edit_screen and write_pack_data need the revision you read, and a stale one is refused.",
   "Story files (.pxstory): indentation is never significant; the Studio writes it. Lines are 1-based. Each line has a save identity; edit through these tools, never by rewriting a file, so the identities survive.",
-  "Write lines with structured items (say, narration, command, label, choice); use list_commands for command arguments. After editing, call check_project for the scene and fix what you introduced.",
+  "Write lines with structured items (say, narration, command, label, choice); use list_commands for command arguments and list_performances for [perform]. After editing, call check_project for the scene and fix what you introduced.",
   "Paths are project-relative. You cannot run commands or read outside the project. Deleting files and removing packs ask the author first.",
 ].join("\n");

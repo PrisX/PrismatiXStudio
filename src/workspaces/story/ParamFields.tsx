@@ -32,6 +32,7 @@ import {PositionStrip, RulePicker, TransitionField} from "./staging-ui";
 import {LookPicker, PlacePicker, SliderInput} from "./dressing-ui";
 import {FieldChip, FieldReference, useMacroFields} from "./macro-fields";
 import {fieldReference} from "@/lib/story/macro-rows";
+import {DepthValueField, PerformancePicker, WhoField} from "./StageFields";
 
 // One control per kind of Story argument: assets with thumbnails, characters
 // with avatars, expressions as a picture grid, positions as L/C/R, durations
@@ -91,7 +92,13 @@ export function ParamControl({spec, value, onChange, read, command}: ParamFieldP
     case "options":
       return <OptionsField kind={kind} value={value} onChange={onChange} read={read} placeholder={placeholder} />;
     case "character":
+      // [depth]/[camera]/[perform]'s who: a character on the stage first, or the background (StageFields.tsx).
+      if (kind.targets) return <WhoField value={value} onChange={onChange} targets={kind.targets} />;
       return <CharacterField value={value} onChange={onChange} allowAll={kind.allowAll} />;
+    case "depth":
+      return <DepthValueField value={value} onChange={onChange} placeholder={placeholder} />;
+    case "performance":
+      return <PerformancePicker value={value} onChange={onChange} />;
     case "expression":
       return <ExpressionGrid character={read("character")} value={value} onChange={onChange} />;
     case "position":

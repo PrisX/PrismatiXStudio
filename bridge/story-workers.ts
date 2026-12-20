@@ -1,7 +1,7 @@
 import {existsSync, readdirSync, statSync, watch, type FSWatcher} from "node:fs";
 import path from "node:path";
 import {Worker} from "node:worker_threads";
-import type {CheckResult, ExtractParams, ExtractResult} from "./story-check.ts";
+import type {CheckResult, ExtractParams, ExtractResult, PerformancesResult} from "./story-check.ts";
 import type {Job, Located, LocateParams, SyncOutcome, SyncParams, WorkerMessage} from "./story-worker.ts";
 import {subscribeWatchFeed, watchedRoots} from "./watch-feed.ts";
 
@@ -286,6 +286,12 @@ export function locateIdsInWorker(params: LocateParams, sdkPath: string): Promis
 export function extractCommandInWorker(params: ExtractParams, sdkPath: string | null): Promise<ExtractResult> {
   if (!sdkPath) return Promise.resolve({status: "no-sdk", diagnostics: []});
   return pool(sdkPath).run<ExtractResult>({id: ++jobs, kind: "extract", params, sdkPath});
+}
+
+/** The stock and project performances (story-check.ts listPerformances). */
+export function listPerformancesInWorker(params: {projectRoot: string; revision?: number}, sdkPath: string | null): Promise<PerformancesResult> {
+  if (!sdkPath) return Promise.resolve({status: "no-sdk"});
+  return pool(sdkPath).run<PerformancesResult>({id: ++jobs, kind: "performances", params, sdkPath});
 }
 
 /** Stops every worker (tests, benchmarks). */

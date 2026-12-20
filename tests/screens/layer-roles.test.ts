@@ -28,6 +28,7 @@ test("a library HUD's layers get the role and section their conditions say", () 
     ADVPanel: "swap adv",
     ChoiceList: "overlay choices",
     ModeState: "overlay mode",
+    NoticePanel: "overlay notice",
     TextInputPanel: "modal input",
     ConfirmDialog: "modal confirm",
   });
@@ -113,21 +114,21 @@ test("a layer set as a modal may block clicks, but needs a way out", () => {
 
 test("bands order the stack, and a layer out of its band is put back", () => {
   const doc = pastel();
-  assert.deepEqual(topLayers(doc).map((node) => layerBand(node, doc)), [0, 0, 1, 1, 2, 3]);
+  assert.deepEqual(topLayers(doc).map((node) => layerBand(node, doc)), [0, 0, 1, 1, 1, 2, 3]);
   assert.deepEqual(bandIssues(doc), []);
   // The confirmation dragged under the message window.
   const confirm = find(doc, "ConfirmDialog");
   const root = doc.nodes[0]!;
-  const moved: StudioDocument = {...doc, nodes: [{...root, children: [root.children[0]!, confirm, ...root.children.slice(1, 5)]}]};
+  const moved: StudioDocument = {...doc, nodes: [{...root, children: [root.children[0]!, confirm, ...root.children.slice(1, 6)]}]};
   const issues = bandIssues(moved);
   assert.deepEqual(issues.map((issue) => issue.name), ["ConfirmDialog"]);
-  assert.deepEqual(issues[0]!.over.map((item) => item.name), ["ADVPanel", "ChoiceList", "ModeState", "TextInputPanel"]);
+  assert.deepEqual(issues[0]!.over.map((item) => item.name), ["ADVPanel", "ChoiceList", "ModeState", "NoticePanel", "TextInputPanel"]);
   assert.deepEqual(names(putInBand(moved, confirm.id)), names(doc));
   // A window dragged over everything is the one out of place.
   const adv = find(doc, "ADVPanel");
   const raised: StudioDocument = {...doc, nodes: [{...root, children: [...root.children.filter((node) => node.id !== adv.id), adv]}]};
   assert.deepEqual(bandIssues(raised).map((issue) => issue.name), ["ADVPanel"]);
-  assert.deepEqual(names(putInBand(raised, adv.id)), ["NVLPanel", "ADVPanel", "ChoiceList", "ModeState", "TextInputPanel", "ConfirmDialog"]);
+  assert.deepEqual(names(putInBand(raised, adv.id)), ["NVLPanel", "ADVPanel", "ChoiceList", "ModeState", "NoticePanel", "TextInputPanel", "ConfirmDialog"]);
   assert.equal(putInBand(doc, adv.id), doc);
   // The checks offer the same move.
   const order = check(moved).find((issue) => issue.kind === "order");
@@ -138,9 +139,9 @@ test("bands order the stack, and a layer out of its band is put back", () => {
 test("new layers go to the top of their band", () => {
   const doc = pastel();
   assert.equal(bandInsertIndex(doc, 0), 2);
-  assert.equal(bandInsertIndex(doc, 1), 4);
-  assert.equal(bandInsertIndex(doc, 2), 5);
-  assert.equal(bandInsertIndex(doc, 3), 6);
+  assert.equal(bandInsertIndex(doc, 1), 5);
+  assert.equal(bandInsertIndex(doc, 2), 6);
+  assert.equal(bandInsertIndex(doc, 3), 7);
 });
 
 test("ready-made layers come wired, in the screen's style, and pass the checks", () => {

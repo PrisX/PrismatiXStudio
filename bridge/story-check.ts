@@ -52,6 +52,7 @@ interface Normalized {
   resourceIncludes: string[];
   storyAssets?: unknown;
   storyMacros?: string[];
+  storyPerformances?: string[];
 }
 
 interface StoryIndex {
@@ -75,6 +76,8 @@ interface Model {
   resources: Map<string, Record<string, string>>;
   storyAssets?: unknown;
   storyMacroPaths: string[];
+  /** prismatix.json `storyPerformances`: the project's .pxperform files (engine 3072e160). */
+  storyPerformancePaths: string[];
   portraitPaths: string[];
   /** prismatix.json `ignoreWarnings`: warning codes the author turned off (an SDK that knows them). */
   ignoredWarnings: ReadonlySet<string>;
@@ -318,6 +321,7 @@ async function configFiles(root: string, manifest: string): Promise<string[]> {
       if (safeVirtual(source)) files.push(toFs(root, source));
     }
     for (const value of Array.isArray(raw.storyMacros) ? raw.storyMacros : []) if (safeVirtual(value)) files.push(toFs(root, value));
+    for (const value of Array.isArray(raw.storyPerformances) ? raw.storyPerformances : []) if (safeVirtual(value)) files.push(toFs(root, value));
     const locales = Array.isArray(raw.supportedLocales) ? raw.supportedLocales : [raw.defaultLocale ?? "en-US"];
     for (const locale of locales) if (typeof locale === "string") files.push(toFs(root, `Content/Localization/${locale}.json`));
   } catch {
@@ -345,7 +349,7 @@ async function load(root: string, sdk: Sdk, key: string): Promise<Model> {
   const manifestName = manifestNames.find((name) => existsSync(path.join(root, name))) ?? manifestNames[0]!;
   const model: Model = {
     key, sdk, root, valid: false, projectId: "project", defaultLocale: "en-US", storyIndexPath: "Story/story.pxindex",
-    characters: [], extensions: [], resourceAssets: [], resources: new Map(), storyMacroPaths: [], portraitPaths: [],
+    characters: [], extensions: [], resourceAssets: [], resources: new Map(), storyMacroPaths: [], storyPerformancePaths: [], portraitPaths: [],
     ignoredWarnings: new Set(),
   };
   let authored: Record<string, unknown> | undefined;
@@ -476,6 +480,7 @@ async function load(root: string, sdk: Sdk, key: string): Promise<Model> {
   const createIndex = sdk.createStoryAssetIndex as ((roots: unknown, files: string[]) => unknown) | undefined;
   if (value.storyAssets !== undefined && createIndex) model.storyAssets = createIndex(value.storyAssets, [...known].sort());
   model.storyMacroPaths = value.storyMacros ?? [];
+  model.storyPerformancePaths = value.storyPerformances ?? [];
   model.valid = true;
   return model;
 }
@@ -558,6 +563,23 @@ async function otherScene(file: string, virtual: string, collect: Collect | unde
 }
 
 let macroMemo: {model: Model; paths: string[]; sources: string[]; library: unknown} | undefined;
+let performanceMemo: {model: Model; sources: string[]; library: unknown} | undefined;
+
+/**
+ * The stock performances with the project's .pxperform files on top, as the
+ * compile reads them (`performances`); an SDK before them has none.
+ */
+async function performanceLibrary(model: Model, read: (file: string) => Promise<string | undefined>): Promise<unknown> {
+  const create = model.sdk.createStoryPerformanceLibrary as ((files: object[]) => {library: unknown}) | undefined;
+  if (!create || model.storyPerformancePaths.length === 0) return undefined;
+  const sources = await Promise.all(model.storyPerformancePaths.map(async (file) => (await read(file)) ?? ""));
+  if (performanceMemo?.model === model && performanceMemo.sources.every((source, at) => source === sources[at])) return performanceMemo.library;
+  // A missing file is the full check's to report (PXBUILD1123): the rest still load.
+  const files = model.storyPerformancePaths.map((file, at) => ({path: file, source: sources[at]!})).filter((file) => file.source !== "");
+  const library = create(files).library;
+  performanceMemo = {model, sources, library};
+  return library;
+}
 const portraitDocuments = new Map<string, {text: string; value: unknown}>();
 let portraitMemo: {model: Model; texts: (string | undefined)[]; index: unknown} | undefined;
 /** Whether the files a scene names exist, for one model (its key covers the file-list revision). */
@@ -582,6 +604,7 @@ export function resetStoryCaches() {
   sceneFacts.clear();
   portraitDocuments.clear();
   configMemo = macroMemo = portraitMemo = existing = undefined;
+  performanceMemo = undefined;
 }
 
 function labelStub(text: string): string {
@@ -709,6 +732,7 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
       macroMemo = {model, paths: macroPaths, sources: macroSources, library: storyMacros};
     }
   }
+  const performances = await performanceLibrary(model, read);
   let portraits: unknown;
   const portraitIndex = sdk.createStoryPortraitIndex as ((documents: Record<string, unknown>) => unknown) | undefined;
   const parseDocument = sdk.parseDocument as ((contract: string, text: string, file: string) => {valid: boolean; value?: unknown}) | undefined;
@@ -742,6 +766,7 @@ export async function checkStory(params: {projectRoot: string; path: string; tex
     resourceAssets: model.resourceAssets,
     ...(model.storyAssets === undefined ? {} : {storyAssets: model.storyAssets}),
     ...(storyMacros === undefined ? {} : {storyMacros}),
+    ...(performances === undefined ? {} : {performances}),
     ...(portraits === undefined ? {} : {portraits}),
     // A line being written has no save ID yet: an SDK that knows this option
     // gives it a temporary one and a PXSTORY1405 warning (with its hint)
@@ -835,6 +860,44 @@ export function spelledAsAuthored(extraction: NonNullable<ExtractResult["extract
     return {...parameter, value: alias};
   });
   return {...extraction, parameters, call};
+}
+
+export interface PerformanceStepInfo {at: number; command: string}
+
+export interface PerformanceInfo {
+  name: string;
+  labels: Record<string, string>;
+  description?: Record<string, string>;
+  parameters: {name: string; kind: string; labels: Record<string, string>; default?: string}[];
+  length: number;
+  steps: PerformanceStepInfo[];
+  /** The project file that defines it; absent for a stock one. */
+  origin?: string;
+}
+
+export type PerformancesResult =
+  | {status: "no-sdk"}
+  /** `files`: each listed file with its text as read, so an editor opens what the list shows. */
+  | {status: "ok"; performances: PerformanceInfo[]; files: {path: string; exists: boolean}[]; diagnostics: SdkDiagnostic[]};
+
+/**
+ * The stock performances and the project's own (prismatix.json
+ * `storyPerformances`, engine 3072e160), as storyPerformanceList gives them,
+ * with what is wrong in the project's files (PXSTORY1450).
+ */
+export async function listPerformances(params: {projectRoot: string; revision?: number}, sdkPath: string | null): Promise<PerformancesResult> {
+  if (!sdkPath) return {status: "no-sdk"};
+  const root = path.resolve(params.projectRoot);
+  const model = await modelFor(root, sdkPath, params.revision ?? 0);
+  const sdk = model.sdk;
+  const list = sdk.storyPerformanceList as ((library?: unknown) => PerformanceInfo[]) | undefined;
+  const create = sdk.createStoryPerformanceLibrary as ((files: object[]) => {library: unknown; diagnostics: SdkDiagnostic[]}) | undefined;
+  if (!list || !create) return {status: "no-sdk"};
+  const texts = await Promise.all(model.storyPerformancePaths.map((file) => sourceText(toFs(root, file))));
+  const files = model.storyPerformancePaths.map((file, at) => ({path: file, exists: texts[at] !== null}));
+  const built = create(model.storyPerformancePaths.flatMap((file, at) => (texts[at] === null ? [] : [{path: file, source: texts[at]!}])));
+  const performances = list(built.library).map((item) => ({...item, parameters: [...item.parameters], steps: [...item.steps]}));
+  return {status: "ok", performances, files, diagnostics: [...built.diagnostics]};
 }
 
 /**

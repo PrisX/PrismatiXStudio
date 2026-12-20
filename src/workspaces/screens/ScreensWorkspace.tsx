@@ -926,6 +926,9 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     if (!hud || !doc || !scene || settings.preview !== "data" || selection.length !== 1) return null;
     const box = scene.byId.get(selection[0]!);
     if (!box || box.shown || box.editorHidden) return null;
+    // The notice plate: the Player slides it in for a [notice], a new chapter or song, in any state.
+    for (let cursor: typeof box | undefined = box; cursor; cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined)
+      if (layerSection(cursor.node, doc) === "notice") return {name: shownName(box.node), showing: null, bySample: false, byPlayer: true};
     const candidates = [hudState, ...checkedHudStates, {mode: "adv", overlays: ["choices", "confirm"]} as HudState];
     const showing = candidates.find((state) => !state.overlays.includes("hidden") && !sameHudState(state, hudState) &&
       resolveScene(doc, {mock: applyHudState(baseMock, state, sampleLanguage), strings: textStrings, measure: measureText}).byId.get(box.id)?.shown) ?? null;
@@ -933,7 +936,7 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     let bySample = false;
     for (let cursor: typeof box | undefined = box; cursor; cursor = cursor.parentId ? scene.byId.get(cursor.parentId) : undefined)
       if (conditionPaths(str(cursor.node.props.visibleWhen)).some((path) => path.startsWith("vars."))) bySample = true;
-    return {name: shownName(box.node), showing, bySample};
+    return {name: shownName(box.node), showing, bySample, byPlayer: false};
   }, [hud, doc, scene, settings.preview, selection, hudState, baseMock, sampleLanguage, textStrings]);
 
   // Focus mode: one top-level layer, previewed in a state where it shows.
@@ -1825,7 +1828,7 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
           <FocusBar screen={entry.route === "hud" ? "HUD" : entry.route ?? entry.label} name={shownName(focusNode)} section={layerSection(focusNode, doc)} onExit={exitFocus} />
         )}
         {hud && doc && <HudStateBar state={hudState} active={settings.preview === "data" || engineShown} onChange={pickHudState} />}
-        {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} bySample={hiddenSelection.bySample} onSwitch={pickHudState} />}
+        {hiddenSelection && <HiddenInStateNotice name={hiddenSelection.name} state={hudState} showing={hiddenSelection.showing} bySample={hiddenSelection.bySample} byPlayer={hiddenSelection.byPlayer} onSwitch={pickHudState} />}
         <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {doc && scene ? (

@@ -28,7 +28,7 @@ export function CameraPad({block, index}: {block: CommandBlock; index: number}) 
   const height = manifest?.resolution?.height ?? 1080;
   const blocks = doc?.model.blocks;
   // The stage at this line, as the camera's shot is written over it.
-  const state = useMemo(() => (blocks ? simulateStage(blocks, index) : null), [blocks, index]);
+  const state = useMemo(() => (blocks ? simulateStage(blocks, index, {width, height}) : null), [blocks, index, width, height]);
   const plain = useMemo(() => (state ? {...state, camera: identity} : null), [state]);
   const pad = useRef<HTMLDivElement>(null);
   const drag = useRef<{dx: number; dy: number} | null>(null);

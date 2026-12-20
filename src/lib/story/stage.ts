@@ -7,6 +7,7 @@ import {commandSpec} from "./catalog.ts";
 import {expandCall} from "./macros.ts";
 import {isPositionWord, positionFraction, positionName, transitionHolds, type StagePosition} from "./staging.ts";
 import {arrangeStoryStage} from "./sdk/story-stage-placement.js";
+import {cameraAfterMove, depthValue, isCameraMove, type CameraState} from "./camera-depth.ts";
 
 // What the Stage shows after a run of Story blocks, replayed in reading order
 // (jumps and conditions are not followed: this is the author's linear view).
@@ -76,7 +77,14 @@ export interface StageState {
   focus: string | null;
   /** What [particles], [tone], [mask], [letterbox], [curtain] and [caption] put on the stage. */
   dressing: StageDressing;
-  camera: {x: number; y: number; zoom: number};
+  /**
+   * Where the camera ends up at this line: a shot's values, or where a named
+   * move leaves it (lib/story/camera-depth.ts). Roll, focus, blur and sway
+   * (engine 3072e160) are left out at rest.
+   */
+  camera: {x: number; y: number; zoom: number} & Partial<Omit<CameraState, "x" | "y" | "zoom">>;
+  /** [depth]: how far each target stands from the camera, as written (`bg`, an alias, a layer); 0 is left out. */
+  depths?: Record<string, number>;
   chapter?: string;
   /** Timed things that happened in the last block, for the timeline. */
   events: string[];
@@ -169,6 +177,36 @@ function unit(value: string | undefined): number | undefined {
 
 /** [particles amount=] as the Player multiplies the field (SDK storyParticleAmounts). */
 const particleAmounts: Record<string, number> = {light: 0.5, normal: 1, heavy: 1.8};
+
+/** The camera with every part (the sketch's state leaves the resting ones out). */
+function fullCamera(camera: StageState["camera"]): CameraState {
+  return {x: camera.x, y: camera.y, zoom: camera.zoom, rotation: camera.rotation ?? 0, focus: camera.focus ?? 0, blur: camera.blur ?? 0, sway: camera.sway ?? 0};
+}
+
+/** A target's depth as [depth] set it: by what was written, or the character it names. */
+export function depthOf(state: Pick<StageState, "depths" | "characters">, target: string): number {
+  const depths = state.depths ?? {};
+  if (Object.hasOwn(depths, target)) return depths[target]!;
+  if (target === "particles" && Object.hasOwn(depths, "particles-front")) return depths["particles-front"]!;
+  return 0;
+}
+
+/** The stage size of the simulation running now (simulateStage's `size`): camera moves are in its pixels. */
+let stageSize = {width: 1920, height: 1080};
+
+/** What a named move needs to know of the stage: its size, the characters' rough middles. */
+function moveContext(state: StageState) {
+  const {width, height} = stageSize;
+  return {
+    width, height,
+    depthOf: (who: string) => depthOf(state, who),
+    centreOf: (who: string) => {
+      if (who === "bg") return {x: width / 2, y: height / 2};
+      const character = state.characters.find((item) => item.alias === who);
+      return character ? {x: width * character.at + (character.x ?? 0), y: height * 0.55 - (character.y ?? 0)} : undefined;
+    },
+  };
+}
 
 function number(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
@@ -436,13 +474,38 @@ export function applyBlock(state: StageState, block: StoryBlock, activeSpeaker: 
       state.events.push(name);
       break;
     }
-    case "camera":
+    case "camera": {
+      const move = read("move");
+      if (isCameraMove(move)) {
+        state.camera = cameraAfterMove(fullCamera(state.camera), move, read("target") ?? read("image"), number(read("amount")) ?? 1, moveContext(state));
+        state.events.push("camera");
+        break;
+      }
+      const focus = read("focus");
+      const focusDepth = focus === undefined ? undefined : depthValue(focus) ?? depthOf(state, focus);
       state.camera = {
+        ...state.camera,
         x: number(read("x")) ?? state.camera.x,
         y: number(read("y")) ?? state.camera.y,
         zoom: number(read("zoom")) ?? state.camera.zoom,
+        ...(read("rotate") !== undefined ? {rotation: number(read("rotate")) ?? state.camera.rotation} : {}),
+        ...(focusDepth !== undefined ? {focus: focusDepth} : {}),
+        ...(read("blur") !== undefined ? {blur: number(read("blur")) ?? state.camera.blur} : {}),
+        ...(read("sway") !== undefined ? {sway: number(read("sway")) ?? state.camera.sway} : {}),
       };
       break;
+    }
+    case "depth": {
+      const target = read("target") ?? read("image");
+      const value = depthValue(read("value"));
+      if (target === undefined || value === undefined) break;
+      const depths = {...state.depths};
+      if (value === 0) delete depths[target];
+      else depths[target] = value;
+      state.depths = depths;
+      state.events.push("depth");
+      break;
+    }
     case "chapter":
       state.chapter = read("title");
       // The Player shows the title on its notice plate as the line runs (the stage's stock HUD draws it).
@@ -504,7 +567,8 @@ function say(state: StageState, speaker: string | null, text: string, voice?: st
 }
 
 /** The stage after `blocks[0..=upTo]`, along the way the story runs there (another option's branch is not on it). */
-export function simulateStage(blocks: readonly StoryBlock[], upTo: number): StageState {
+export function simulateStage(blocks: readonly StoryBlock[], upTo: number, size: {width: number; height: number} = {width: 1920, height: 1080}): StageState {
+  stageSize = size;
   const state = emptyStage();
   const speaker = {current: null as string | null};
   if (upTo < 0) return state;

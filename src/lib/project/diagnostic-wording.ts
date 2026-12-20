@@ -101,6 +101,11 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
   PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint", PXJS7002: "extensionData.missingHint", PXBUILD1148: "extensionData.unshippedHint", PXSDKSEM1149: "ext.dataFieldTextHint",
+  // Depth, the camera and performances (3072e160).
+  PXSTORY1444: "camera.pickMoveHint", PXSTORY1445: "camera.amountHint", PXSTORY1446: "camera.pickWhoHint", PXSTORY1447: "camera.valuesHint",
+  PXSTORY1448: "depth.pickWhoHint", PXSTORY1449: "depth.valueHint", PXSTORY1450: "perform.file.exampleHint", PXSTORY1451: "perform.pickHint",
+  PXSTORY1452: "perform.waitHint", PXSTORY1453: "perform.valuesHint", PXSTORY1454: "perform.stepAnyHint", PXBUILD1122: "perform.list.hint",
+  PXBUILD1123: "perform.list.missingHint",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
@@ -820,6 +825,96 @@ export function wordVoiceProblem(problem: {file: string; message: string}, inLoc
   const fill = ([key, values]: Part) => translate(table, inLocale, key, values);
   return {message: fill(worded.message), hint: fill(worded.hint)};
 }
+
+// Depth, the camera and performances (engine 3072e160) -------------------------------------
+// The engine's hints are Story syntax ([camera push-in amount=0.5]): the Studio
+// says what to pick in the block editor instead. Moves, distances and
+// performances go by the engine's own labels (推近, 遠景, 衝擊); a project
+// performance by its name; a file by its base name.
+
+/** A message shape whose hint, own or the catalogue's, is always the Studio's. */
+const ownHint = (pattern: RegExp, word: (m: RegExpExecArray) => Part, hint: (m: RegExpExecArray, record: DiagnosticRecord) => Part): Rule =>
+  (record, message) => {
+    const m = pattern.exec(message);
+    return m ? {message: word(m), hint: hint(m, record)} : null;
+  };
+const baseName = (file: string) => file.split(/[\\/]/u).pop() || file;
+const cameraMove = (move: string) => dressingValue(move, "camera", "move");
+/** A performance in quotes: its label for a stock one, its name for a project's, and its file's base name when it comes from one. */
+const performanceName = (name: string, file?: string) => translate(table, locale(), file ? "perform.namedInFile" : "perform.named",
+  {name: dressingValue(name, "perform", "name"), ...(file ? {file: baseName(file)} : {})});
+
+rule(["PXSTORY1444"], ownHint(/^(.+) is not a camera move$/u, (m) => ["camera.notMove", {move: m[1]!}], () => ["camera.pickMoveHint"]));
+rule(["PXSTORY1445"], ownHint(/^camera amount must be a number from 0 to 4/u, () => ["camera.amount"], () => ["camera.amountHint"]));
+rule(["PXSTORY1446"],
+  ownHint(/^\[(camera|depth)\] takes who it is about or image=, not both$/u,
+    (m) => ["camera.notBoth", {command: commandLabel(m[1]!), first: dressingParam("target", m[1]!), second: dressingParam("image", m[1]!)}], () => ["camera.keepOneHint"]),
+  ownHint(/^camera takes focus= or image=, not both$/u,
+    () => ["camera.notBoth", {command: commandLabel("camera"), first: dressingParam("focus", "camera"), second: dressingParam("image", "camera")}], () => ["camera.keepOneHint"]),
+  ownHint(/^camera (\S+) takes one who and one how long$/u, (m) => ["camera.oneWhoOneTime", {move: cameraMove(m[1]!)}], () => ["camera.oneWhoOneTimeHint"]),
+  ownHint(/^rack-focus needs who to focus on$/u, () => ["camera.needsWho", {move: cameraMove("rack-focus")}], () => ["camera.pickWhoHint"]),
+  ownHint(/^camera (target|amount)= goes with a named move$/u, (m) => ["camera.needsMove", {param: dressingParam(m[1]!, "camera")}],
+    (m) => [m[1] === "target" ? "camera.needsMoveTargetHint" : "camera.pickMoveHint"]));
+rule(["PXSTORY1447"],
+  ownHint(/^camera rotate must be degrees from -360 to 360$/u, () => ["camera.rotate"], () => ["camera.rotateHint"]),
+  ownHint(/^camera blur and sway must be numbers from 0 to 1$/u, () => ["camera.blurSway"], () => ["camera.blurSwayHint"]));
+rule(["PXSTORY1448"], ownHint(/^depth needs who it places$/u, () => ["depth.needsWho", {command: commandLabel("depth")}], () => ["depth.pickWhoHint"]));
+rule(["PXSTORY1449"],
+  ownHint(/^depth needs how far$/u, () => ["depth.needsValue", {command: commandLabel("depth")}], () => ["depth.valueHint"]),
+  ownHint(/^(.+) is not a depth$/u, (m) => ["depth.notValue", {value: m[1]!}], () => ["depth.valueHint"]));
+
+// A .pxperform file (the problem's file is the performance file itself).
+rule(["PXSTORY1450"],
+  ownHint(/^This performance file is not valid JSON$/u, () => ["perform.file.json"], () => ["perform.file.jsonHint"]),
+  ownHint(/^A performance file holds one object$/u, () => ["perform.file.object"], () => ["perform.file.exampleHint"]),
+  ownHint(/^A performance file starts with its format$/u, () => ["perform.file.format"], () => ["perform.file.formatHint"]),
+  ownHint(/^A performance has no "(.+)"$/u, (m) => ["perform.file.unknownField", {field: m[1]!}], (m) => ["perform.file.removeFieldHint", {field: m[1]!}]),
+  ownHint(/^A performance's name is lower-case letters, digits and hyphens$/u, () => ["perform.file.name"], () => ["perform.file.nameHint"]),
+  ownHint(/^(\S+): labels names it in four languages$/u, (m) => ["perform.file.labels", {performance: performanceName(m[1]!)}], () => ["perform.file.languagesHint"]),
+  ownHint(/^(\S+): description is in the same four languages$/u, (m) => ["perform.file.description", {performance: performanceName(m[1]!)}], () => ["perform.file.languagesHint"]),
+  ownHint(/^(\S+): each parameter has a name .*, a kind and labels$/u, (m) => ["perform.file.parameter", {performance: performanceName(m[1]!)}], () => ["perform.file.parameterHint"]),
+  ownHint(/^(\S+): length is how long it lasts, up to 60s$/u, (m) => ["perform.file.length", {performance: performanceName(m[1]!)}], () => ["perform.file.lengthHint"]),
+  ownHint(/^(\S+): steps lists 1 to (\d+) commands with their start times$/u, (m) => ["perform.file.steps", {performance: performanceName(m[1]!), max: m[2]!}], () => ["perform.file.stepHint"]),
+  ownHint(/^(\S+): each step has a start time within the length and one command$/u, (m) => ["perform.file.step", {performance: performanceName(m[1]!)}], () => ["perform.file.stepHint"]),
+  ownHint(/^(\S+) is also defined in (.+)$/u, (m) => ["perform.file.twice", {performance: performanceName(m[1]!), file: baseName(m[2]!)}], () => ["perform.file.renameHint"]));
+// [perform …] in a Story.
+rule(["PXSTORY1451"],
+  ownHint(/^perform needs which performance$/u, () => ["perform.needsName"], () => ["perform.pickHint"]),
+  ownHint(/^(.+) is not a performance$/u, (m) => ["perform.unknown", {name: m[1]!}], () => ["perform.pickHint"]));
+rule(["PXSTORY1452"], ownHint(/^perform wait must be true or false$/u, () => ["perform.wait"], () => ["perform.waitHint"]));
+// Several problems are joined with "; ": the first one's words.
+rule(["PXSTORY1453"],
+  ownHint(/^(\S+) has no (\S+)(?:;|$)/u, (m) => ["perform.noParam", {performance: performanceName(m[1]!), param: m[2]!}], () => ["perform.valuesHint"]),
+  ownHint(/^(\S+) takes \d+ value\(s\); /u, (m) => ["perform.tooMany", {performance: performanceName(m[1]!)}], () => ["perform.valuesHint"]),
+  ownHint(/^(\S+) needs [^;]*? \((\w+)=\)(?:;|$)/u, (m) => ["perform.needs", {performance: performanceName(m[1]!), param: dressingParam(m[2]!, "perform")}],
+    () => ["perform.valuesHint"]));
+/** The commands a step may be ([camera], [shake] …) as the editor names them: read from the engine's hint, else the engine's list (story-performances.ts). */
+const stepCommands = (hint: unknown) => {
+  const listed = typeof hint === "string" ? /^A step is one of (.+)$/u.exec(hint.trim())?.[1] : undefined;
+  const names = listed ? [...listed.matchAll(/\[([^\]]+)\]/gu)].map((match) => match[1]!)
+    : ["camera", "depth", "shake", "flash", "act", "move", "tone", "mask", "letterbox", "particles", "se"];
+  return names.map(commandLabel).join(locale() === "en" ? ", " : "、");
+};
+const inPerformance = String.raw`^in performance (\S+)(?: \((.+?)\))?, step at ([\d.]+)ms`;
+rule(["PXSTORY1454"],
+  ownHint(new RegExp(`${inPerformance} is not one stage command$`, "u"), (m) => ["perform.stepNotCommand", {performance: performanceName(m[1]!, m[2]), at: m[3]!}],
+    (_m, record) => ["perform.stepCommandsHint", {list: stepCommands(record.hint)}]),
+  ownHint(new RegExp(`${inPerformance}: a step never waits; the performance keeps the time$`, "u"),
+    (m) => ["perform.stepWaits", {performance: performanceName(m[1]!, m[2]), at: m[3]!}], () => ["perform.stepWaitsHint"]));
+// prismatix.json storyPerformances: the list of performance files.
+rule(["PXBUILD1122"],
+  ownHint(/^storyPerformances must be a list of project files$/u, () => ["perform.list.notList"], () => ["perform.list.hint"]),
+  ownHint(/^storyPerformances lists at most (\d+) files$/u, (m) => ["perform.list.tooMany", {max: m[1]!}], () => ["perform.list.tooManyHint"]),
+  ownHint(/^storyPerformances lists \.pxperform files inside the project/u, () => ["perform.list.outside"], () => ["perform.list.hint"]),
+  ownHint(/^storyPerformances lists a file twice$/u, () => ["perform.list.twice"], () => ["perform.list.hint"]));
+// The listed file's path is in details: the message names its base name.
+rule(["PXBUILD1123"], (record, message) => {
+  if (message !== "storyPerformances file is missing") return null;
+  const file = typeof record.details === "string" && record.details.trim() !== "" ? baseName(record.details.trim()) : undefined;
+  return {message: file ? ["perform.list.missing", {file}] : ["perform.list.missingAny"], hint: ["perform.list.missingHint"]};
+});
+// The Player refusing a save whose camera, depths or stage hold numbers it cannot use (StageCamera.cpp, StageState.cpp).
+rule(["PXSTAGE7510"], ownHint(/^Saved .+ contains? invalid numbers$/u, () => ["stage.badSave"], () => ["stage.badSaveHint"]));
 
 // Shipping -----------------------------------------------------------------------------
 

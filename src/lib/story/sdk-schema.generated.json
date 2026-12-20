@@ -3,8 +3,8 @@
   "sdkVersion": "0.1.0-rc.4",
   "engine": {
     "version": "0.1.0-rc.4",
-    "commit": "6a92248bf51f0d9c65377d9de7eaff7cc3fa41ea",
-    "fingerprint": "d47ffd059b3fe8bbb9190230dfd16d5157a3cb6b10182e937eaf913253cb2ca4",
+    "commit": "3072e160ac39fa2de67ee21114debd3faa77b18c",
+    "fingerprint": "a3f1952fcefc7f2419ba2dc5282e472ba3d0e5098d8c75515ffc70264beabc47",
     "contentFormat": 2
   },
   "families": [
@@ -2936,8 +2936,150 @@
     {
       "name": "camera",
       "family": "stage",
-      "description": "Pans and zooms the whole stage, or plays a camera preset.",
+      "description": "Moves the camera: a named move (push in, pull back, pan, rack focus, handheld sway), or pan, zoom, roll and focus by values. Targets at a depth move less the farther they are.",
       "parameters": [
+        {
+          "name": "move",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "push-in",
+              "pull-back",
+              "pan-left",
+              "pan-right",
+              "pan-up",
+              "pan-down",
+              "rack-focus",
+              "sway",
+              "still",
+              "reset"
+            ],
+            "labels": {
+              "push-in": {
+                "zh-TW": "推近",
+                "zh-CN": "推近",
+                "ja": "寄り",
+                "en": "Push in"
+              },
+              "pull-back": {
+                "zh-TW": "拉遠",
+                "zh-CN": "拉远",
+                "ja": "引き",
+                "en": "Pull back"
+              },
+              "pan-left": {
+                "zh-TW": "向左搖",
+                "zh-CN": "向左摇",
+                "ja": "左へパン",
+                "en": "Pan left"
+              },
+              "pan-right": {
+                "zh-TW": "向右搖",
+                "zh-CN": "向右摇",
+                "ja": "右へパン",
+                "en": "Pan right"
+              },
+              "pan-up": {
+                "zh-TW": "向上搖",
+                "zh-CN": "向上摇",
+                "ja": "上へパン",
+                "en": "Pan up"
+              },
+              "pan-down": {
+                "zh-TW": "向下搖",
+                "zh-CN": "向下摇",
+                "ja": "下へパン",
+                "en": "Pan down"
+              },
+              "rack-focus": {
+                "zh-TW": "轉焦",
+                "zh-CN": "转焦",
+                "ja": "ピント送り",
+                "en": "Rack focus"
+              },
+              "sway": {
+                "zh-TW": "手持晃動",
+                "zh-CN": "手持晃动",
+                "ja": "手ぶれ",
+                "en": "Handheld sway"
+              },
+              "still": {
+                "zh-TW": "停止晃動",
+                "zh-CN": "停止晃动",
+                "ja": "手ぶれを止める",
+                "en": "Hold still"
+              },
+              "reset": {
+                "zh-TW": "鏡頭歸位",
+                "zh-CN": "镜头归位",
+                "ja": "カメラを戻す",
+                "en": "Reset"
+              }
+            }
+          },
+          "positional": 0,
+          "conflicts": [
+            "value",
+            "x",
+            "y",
+            "zoom",
+            "rotate",
+            "focus",
+            "blur",
+            "sway"
+          ],
+          "description": "A named move; each takes its own stock time when duration= is left out.",
+          "labels": {
+            "zh-TW": "鏡頭動作",
+            "zh-CN": "镜头动作",
+            "ja": "カメラの動き",
+            "en": "Move"
+          }
+        },
+        {
+          "name": "target",
+          "kind": {
+            "type": "character",
+            "allowTargets": true,
+            "targets": [
+              "bg",
+              "particles"
+            ]
+          },
+          "positional": 1,
+          "requires": [
+            "move"
+          ],
+          "conflicts": [
+            "image"
+          ],
+          "description": "push-in: who the camera moves towards; rack-focus: who comes into focus.",
+          "labels": {
+            "zh-TW": "對象",
+            "zh-CN": "对象",
+            "ja": "対象",
+            "en": "Subject"
+          }
+        },
+        {
+          "name": "amount",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 4
+          },
+          "default": "1",
+          "requires": [
+            "move"
+          ],
+          "description": "How big the move is; 1 is the stock size.",
+          "labels": {
+            "zh-TW": "幅度",
+            "zh-CN": "幅度",
+            "ja": "大きさ",
+            "en": "Size"
+          }
+        },
         {
           "name": "x",
           "kind": {
@@ -2977,6 +3119,85 @@
             "zh-CN": "缩放",
             "ja": "ズーム",
             "en": "Zoom"
+          }
+        },
+        {
+          "name": "rotate",
+          "kind": {
+            "type": "number",
+            "min": -360,
+            "max": 360,
+            "unit": "°"
+          },
+          "default": "0",
+          "description": "Rolls the picture, clockwise.",
+          "labels": {
+            "zh-TW": "傾斜",
+            "zh-CN": "倾斜",
+            "ja": "傾き",
+            "en": "Roll"
+          }
+        },
+        {
+          "name": "focus",
+          "kind": {
+            "type": "text"
+          },
+          "description": "The depth that is sharp (far, back, stage, near or a number), or who to focus on.",
+          "labels": {
+            "zh-TW": "對焦",
+            "zh-CN": "对焦",
+            "ja": "ピント",
+            "en": "Focus"
+          }
+        },
+        {
+          "name": "blur",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0",
+          "description": "Depth of field: how much what is off the focus depth blurs, 0 (off) to 1.",
+          "labels": {
+            "zh-TW": "景深模糊",
+            "zh-CN": "景深模糊",
+            "ja": "被写界深度",
+            "en": "Depth of field"
+          }
+        },
+        {
+          "name": "sway",
+          "kind": {
+            "type": "number",
+            "min": 0,
+            "max": 1
+          },
+          "default": "0",
+          "description": "Handheld sway, 0 (still) to 1.",
+          "labels": {
+            "zh-TW": "手持晃動",
+            "zh-CN": "手持晃动",
+            "ja": "手ぶれ",
+            "en": "Handheld sway"
+          }
+        },
+        {
+          "name": "image",
+          "kind": {
+            "type": "imageLayer"
+          },
+          "advanced": true,
+          "conflicts": [
+            "target"
+          ],
+          "description": "An [image] layer to move towards or focus on.",
+          "labels": {
+            "zh-TW": "圖層",
+            "zh-CN": "图层",
+            "ja": "レイヤー",
+            "en": "Layer"
           }
         },
         {
@@ -3051,9 +3272,9 @@
           "kind": {
             "type": "text"
           },
-          "positional": 0,
           "advanced": true,
           "conflicts": [
+            "move",
             "x",
             "y",
             "zoom"
@@ -3069,16 +3290,302 @@
       ],
       "positionals": "fixed",
       "requiresAnyOf": [
+        "move",
         "value",
         "x",
         "y",
-        "zoom"
+        "zoom",
+        "rotate",
+        "focus",
+        "blur",
+        "sway",
+        "image"
       ],
       "labels": {
         "zh-TW": "鏡頭",
         "zh-CN": "镜头",
         "ja": "カメラ",
         "en": "Camera"
+      }
+    },
+    {
+      "name": "depth",
+      "family": "stage",
+      "description": "Places a character, the background, an image or the weather nearer or farther: the farther it is, the less it moves when the camera moves.",
+      "parameters": [
+        {
+          "name": "target",
+          "kind": {
+            "type": "character",
+            "allowTargets": true,
+            "targets": [
+              "bg",
+              "particles",
+              "particles-front",
+              "particles-back"
+            ]
+          },
+          "positional": 0,
+          "conflicts": [
+            "image"
+          ],
+          "labels": {
+            "zh-TW": "對象",
+            "zh-CN": "对象",
+            "ja": "対象",
+            "en": "Subject"
+          }
+        },
+        {
+          "name": "value",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "far",
+              "back",
+              "stage",
+              "near"
+            ],
+            "labels": {
+              "far": {
+                "zh-TW": "遠景",
+                "zh-CN": "远景",
+                "ja": "遠景",
+                "en": "Far"
+              },
+              "back": {
+                "zh-TW": "稍遠",
+                "zh-CN": "稍远",
+                "ja": "やや奥",
+                "en": "Back"
+              },
+              "stage": {
+                "zh-TW": "角色平面",
+                "zh-CN": "角色平面",
+                "ja": "キャラの面",
+                "en": "Stage"
+              },
+              "near": {
+                "zh-TW": "近景",
+                "zh-CN": "近景",
+                "ja": "近景",
+                "en": "Near"
+              }
+            }
+          },
+          "positional": 1,
+          "required": true,
+          "description": "far, back, stage (the characters' plane), near, or a number from -0.9 to 50.",
+          "labels": {
+            "zh-TW": "遠近",
+            "zh-CN": "远近",
+            "ja": "距離",
+            "en": "Distance"
+          }
+        },
+        {
+          "name": "duration",
+          "kind": {
+            "type": "duration",
+            "minMs": 0,
+            "maxMs": 2147483647
+          },
+          "positional": 2,
+          "default": "0",
+          "description": "How long the move to the new depth takes.",
+          "labels": {
+            "zh-TW": "時間",
+            "zh-CN": "时长",
+            "ja": "時間",
+            "en": "Duration"
+          }
+        },
+        {
+          "name": "ease",
+          "kind": {
+            "type": "ease",
+            "values": [
+              "linear",
+              "inQuad",
+              "outQuad",
+              "inOutQuad",
+              "inCubic",
+              "outCubic",
+              "inOutCubic",
+              "inQuart",
+              "outQuart",
+              "inOutQuart",
+              "inSine",
+              "outSine",
+              "inOutSine",
+              "inExpo",
+              "outExpo",
+              "inOutExpo",
+              "inBack",
+              "outBack",
+              "inOutBack",
+              "inElastic",
+              "outElastic",
+              "inBounce",
+              "outBounce",
+              "smoothstep"
+            ]
+          },
+          "default": "inOutCubic",
+          "labels": {
+            "zh-TW": "緩動",
+            "zh-CN": "缓动",
+            "ja": "イージング",
+            "en": "Easing"
+          }
+        },
+        {
+          "name": "wait",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "true",
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
+          }
+        },
+        {
+          "name": "image",
+          "kind": {
+            "type": "imageLayer"
+          },
+          "advanced": true,
+          "conflicts": [
+            "target"
+          ],
+          "labels": {
+            "zh-TW": "圖層",
+            "zh-CN": "图层",
+            "ja": "レイヤー",
+            "en": "Layer"
+          }
+        }
+      ],
+      "positionals": "shift",
+      "requiresAnyOf": [
+        "target",
+        "image"
+      ],
+      "labels": {
+        "zh-TW": "景深位置",
+        "zh-CN": "景深位置",
+        "ja": "奥行き",
+        "en": "Depth"
+      }
+    },
+    {
+      "name": "perform",
+      "family": "stage",
+      "description": "Plays a performance: a named timeline of camera, shake, flash, tone and other stage steps. A project adds its own with storyPerformances; storyPerformanceList() lists them for a picker.",
+      "parameters": [
+        {
+          "name": "name",
+          "kind": {
+            "type": "enum",
+            "values": [
+              "impact",
+              "heartbeat",
+              "reveal",
+              "flashback-in",
+              "flashback-out",
+              "tension"
+            ],
+            "labels": {
+              "impact": {
+                "zh-TW": "衝擊",
+                "zh-CN": "冲击",
+                "ja": "衝撃",
+                "en": "Impact"
+              },
+              "heartbeat": {
+                "zh-TW": "心跳",
+                "zh-CN": "心跳",
+                "ja": "鼓動",
+                "en": "Heartbeat"
+              },
+              "reveal": {
+                "zh-TW": "揭示",
+                "zh-CN": "揭示",
+                "ja": "見せ場",
+                "en": "Reveal"
+              },
+              "flashback-in": {
+                "zh-TW": "進入回憶",
+                "zh-CN": "进入回忆",
+                "ja": "回想に入る",
+                "en": "Flashback in"
+              },
+              "flashback-out": {
+                "zh-TW": "結束回憶",
+                "zh-CN": "结束回忆",
+                "ja": "回想から戻る",
+                "en": "Flashback out"
+              },
+              "tension": {
+                "zh-TW": "緊張推近",
+                "zh-CN": "紧张推近",
+                "ja": "緊迫の寄り",
+                "en": "Tension push-in"
+              }
+            }
+          },
+          "positional": 0,
+          "required": true,
+          "description": "Which performance; a project's own are listed by storyPerformanceList().",
+          "labels": {
+            "zh-TW": "演出",
+            "zh-CN": "演出",
+            "ja": "演出",
+            "en": "Performance"
+          }
+        },
+        {
+          "name": "who",
+          "kind": {
+            "type": "character",
+            "allowTargets": true,
+            "targets": [
+              "bg"
+            ]
+          },
+          "positional": 1,
+          "description": "Who the performance is about, for those that take someone.",
+          "labels": {
+            "zh-TW": "對象",
+            "zh-CN": "对象",
+            "ja": "対象",
+            "en": "Who"
+          }
+        },
+        {
+          "name": "wait",
+          "kind": {
+            "type": "boolean"
+          },
+          "default": "true",
+          "description": "false: the Story goes on once the last step has started.",
+          "labels": {
+            "zh-TW": "等待完成",
+            "zh-CN": "等待完成",
+            "ja": "完了を待つ",
+            "en": "Wait"
+          }
+        }
+      ],
+      "positionals": "fixed",
+      "labels": {
+        "zh-TW": "演出",
+        "zh-CN": "演出",
+        "ja": "演出",
+        "en": "Performance"
       }
     },
     {

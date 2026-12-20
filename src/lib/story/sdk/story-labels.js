@@ -1568,6 +1568,92 @@ export const storyCommandLabels = {
       "en": "Camera"
     },
     "params": {
+      "move": {
+        "label": {
+          "zh-TW": "鏡頭動作",
+          "zh-CN": "镜头动作",
+          "ja": "カメラの動き",
+          "en": "Move"
+        },
+        "values": {
+          "push-in": {
+            "zh-TW": "推近",
+            "zh-CN": "推近",
+            "ja": "寄り",
+            "en": "Push in"
+          },
+          "pull-back": {
+            "zh-TW": "拉遠",
+            "zh-CN": "拉远",
+            "ja": "引き",
+            "en": "Pull back"
+          },
+          "pan-left": {
+            "zh-TW": "向左搖",
+            "zh-CN": "向左摇",
+            "ja": "左へパン",
+            "en": "Pan left"
+          },
+          "pan-right": {
+            "zh-TW": "向右搖",
+            "zh-CN": "向右摇",
+            "ja": "右へパン",
+            "en": "Pan right"
+          },
+          "pan-up": {
+            "zh-TW": "向上搖",
+            "zh-CN": "向上摇",
+            "ja": "上へパン",
+            "en": "Pan up"
+          },
+          "pan-down": {
+            "zh-TW": "向下搖",
+            "zh-CN": "向下摇",
+            "ja": "下へパン",
+            "en": "Pan down"
+          },
+          "rack-focus": {
+            "zh-TW": "轉焦",
+            "zh-CN": "转焦",
+            "ja": "ピント送り",
+            "en": "Rack focus"
+          },
+          "sway": {
+            "zh-TW": "手持晃動",
+            "zh-CN": "手持晃动",
+            "ja": "手ぶれ",
+            "en": "Handheld sway"
+          },
+          "still": {
+            "zh-TW": "停止晃動",
+            "zh-CN": "停止晃动",
+            "ja": "手ぶれを止める",
+            "en": "Hold still"
+          },
+          "reset": {
+            "zh-TW": "鏡頭歸位",
+            "zh-CN": "镜头归位",
+            "ja": "カメラを戻す",
+            "en": "Reset"
+          }
+        }
+      },
+      "target": {
+        "label": {
+          "zh-TW": "對象",
+          "zh-CN": "对象",
+          "ja": "対象",
+          "en": "Subject"
+        }
+      },
+      "amount": {
+        "label": {
+          "zh-TW": "幅度",
+          "zh-CN": "幅度",
+          "ja": "大きさ",
+          "en": "Size"
+        }
+      },
       "x": {
         "label": {
           "zh-TW": "X",
@@ -1590,6 +1676,46 @@ export const storyCommandLabels = {
           "zh-CN": "缩放",
           "ja": "ズーム",
           "en": "Zoom"
+        }
+      },
+      "rotate": {
+        "label": {
+          "zh-TW": "傾斜",
+          "zh-CN": "倾斜",
+          "ja": "傾き",
+          "en": "Roll"
+        }
+      },
+      "focus": {
+        "label": {
+          "zh-TW": "對焦",
+          "zh-CN": "对焦",
+          "ja": "ピント",
+          "en": "Focus"
+        }
+      },
+      "blur": {
+        "label": {
+          "zh-TW": "景深模糊",
+          "zh-CN": "景深模糊",
+          "ja": "被写界深度",
+          "en": "Depth of field"
+        }
+      },
+      "sway": {
+        "label": {
+          "zh-TW": "手持晃動",
+          "zh-CN": "手持晃动",
+          "ja": "手ぶれ",
+          "en": "Handheld sway"
+        }
+      },
+      "image": {
+        "label": {
+          "zh-TW": "圖層",
+          "zh-CN": "图层",
+          "ja": "レイヤー",
+          "en": "Layer"
         }
       },
       "duration": {
@@ -1622,6 +1748,162 @@ export const storyCommandLabels = {
           "zh-CN": "值",
           "ja": "値",
           "en": "Value"
+        }
+      }
+    }
+  },
+  "depth": {
+    "label": {
+      "zh-TW": "景深位置",
+      "zh-CN": "景深位置",
+      "ja": "奥行き",
+      "en": "Depth"
+    },
+    "params": {
+      "target": {
+        "label": {
+          "zh-TW": "對象",
+          "zh-CN": "对象",
+          "ja": "対象",
+          "en": "Subject"
+        }
+      },
+      "value": {
+        "label": {
+          "zh-TW": "遠近",
+          "zh-CN": "远近",
+          "ja": "距離",
+          "en": "Distance"
+        },
+        "values": {
+          "far": {
+            "zh-TW": "遠景",
+            "zh-CN": "远景",
+            "ja": "遠景",
+            "en": "Far"
+          },
+          "back": {
+            "zh-TW": "稍遠",
+            "zh-CN": "稍远",
+            "ja": "やや奥",
+            "en": "Back"
+          },
+          "stage": {
+            "zh-TW": "角色平面",
+            "zh-CN": "角色平面",
+            "ja": "キャラの面",
+            "en": "Stage"
+          },
+          "near": {
+            "zh-TW": "近景",
+            "zh-CN": "近景",
+            "ja": "近景",
+            "en": "Near"
+          }
+        }
+      },
+      "duration": {
+        "label": {
+          "zh-TW": "時間",
+          "zh-CN": "时长",
+          "ja": "時間",
+          "en": "Duration"
+        }
+      },
+      "ease": {
+        "label": {
+          "zh-TW": "緩動",
+          "zh-CN": "缓动",
+          "ja": "イージング",
+          "en": "Easing"
+        }
+      },
+      "wait": {
+        "label": {
+          "zh-TW": "等待完成",
+          "zh-CN": "等待完成",
+          "ja": "完了を待つ",
+          "en": "Wait"
+        }
+      },
+      "image": {
+        "label": {
+          "zh-TW": "圖層",
+          "zh-CN": "图层",
+          "ja": "レイヤー",
+          "en": "Layer"
+        }
+      }
+    }
+  },
+  "perform": {
+    "label": {
+      "zh-TW": "演出",
+      "zh-CN": "演出",
+      "ja": "演出",
+      "en": "Performance"
+    },
+    "params": {
+      "name": {
+        "label": {
+          "zh-TW": "演出",
+          "zh-CN": "演出",
+          "ja": "演出",
+          "en": "Performance"
+        },
+        "values": {
+          "impact": {
+            "zh-TW": "衝擊",
+            "zh-CN": "冲击",
+            "ja": "衝撃",
+            "en": "Impact"
+          },
+          "heartbeat": {
+            "zh-TW": "心跳",
+            "zh-CN": "心跳",
+            "ja": "鼓動",
+            "en": "Heartbeat"
+          },
+          "reveal": {
+            "zh-TW": "揭示",
+            "zh-CN": "揭示",
+            "ja": "見せ場",
+            "en": "Reveal"
+          },
+          "flashback-in": {
+            "zh-TW": "進入回憶",
+            "zh-CN": "进入回忆",
+            "ja": "回想に入る",
+            "en": "Flashback in"
+          },
+          "flashback-out": {
+            "zh-TW": "結束回憶",
+            "zh-CN": "结束回忆",
+            "ja": "回想から戻る",
+            "en": "Flashback out"
+          },
+          "tension": {
+            "zh-TW": "緊張推近",
+            "zh-CN": "紧张推近",
+            "ja": "緊迫の寄り",
+            "en": "Tension push-in"
+          }
+        }
+      },
+      "who": {
+        "label": {
+          "zh-TW": "對象",
+          "zh-CN": "对象",
+          "ja": "対象",
+          "en": "Who"
+        }
+      },
+      "wait": {
+        "label": {
+          "zh-TW": "等待完成",
+          "zh-CN": "等待完成",
+          "ja": "完了を待つ",
+          "en": "Wait"
         }
       }
     }

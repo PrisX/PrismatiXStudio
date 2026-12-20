@@ -627,6 +627,30 @@ export const runtimeApi = {
       "signature": "camera(options: {readonly x?: number; readonly y?: number; readonly zoom?: number}): void"
     },
     {
+      "path": "ctx.stage.cameraTo",
+      "kind": "method",
+      "doc": "Eases the 2.5D camera: pan, zoom, roll, focus, depth of field and sway.",
+      "signature": "cameraTo(options: StageCameraOptions): void"
+    },
+    {
+      "path": "ctx.stage.cameraMove",
+      "kind": "method",
+      "doc": "Plays a named move; `target` is who push-in moves towards and rack-focus focuses on. Returns the seconds it takes: `await ctx.time.wait(seconds)`.",
+      "signature": "cameraMove(move: StageCameraMove, options?: {readonly target?: string; readonly amount?: number"
+    },
+    {
+      "path": "ctx.stage.depth",
+      "kind": "method",
+      "doc": "How far from the camera a target stands ([depth]): 0 the characters' plane, positive farther (it moves less when the camera moves), negative nearer; -0.9 to 50.",
+      "signature": "depth(target: string, depth: number, options?: {readonly duration?: number; readonly ease?: string}): void"
+    },
+    {
+      "path": "ctx.stage.cameraView",
+      "kind": "method",
+      "doc": "",
+      "signature": "cameraView(): StageCameraView"
+    },
+    {
       "path": "ctx.stage.screenEffect",
       "kind": "method",
       "doc": "",

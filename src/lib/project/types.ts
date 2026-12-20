@@ -29,6 +29,8 @@ export interface ProjectManifest {
   uiSlots?: ({slot: string; screen: string} | {slot: string; extension: string; off: true})[];
   storyAssets?: Partial<Record<string, string[]>>;
   storyMacros?: string[];
+  /** .pxperform files: the project's own performances (engine 3072e160). */
+  storyPerformances?: string[];
   storyIndex?: string;
   resourceIncludes?: string[];
   assets?: AssetEntry[];

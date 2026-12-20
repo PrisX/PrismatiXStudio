@@ -1,12 +1,13 @@
 // In-game HUDs: the message window with its name plate, the quick menu, the
-// click-wait mark, choices, the NVL page, the [input] prompt and the
-// confirmation dialog, two layouts per style. Every Player-filled control
+// click-wait mark, choices, the NVL page, the notice plate ([notice], a new
+// chapter or song: the Player keeps [caption]s clear of it), the [input]
+// prompt and the confirmation dialog, two layouts per style. Every Player-filled control
 // keeps its stock name (Speaker, Dialogue, NVLText, ChoiceList, TextInput,
 // ModeState...).
 
 import type {StudioDocument, StudioNode} from "../screens/model.ts";
 import {group, node, ornament, picture, px, screenDocument, show, text, type Ctx, type Rect} from "./kit.ts";
-import {choiceList, confirmDialog, defaultPlate, inputPanel, modeState, namePlate, nameShadow, nvlPanel, quickMenu, quickMenuWidth, speakerPlate, waitGlyph} from "./pieces.ts";
+import {choiceList, confirmDialog, defaultPlate, inputPanel, modeState, namePlate, nameShadow, noticePanel, nvlPanel, quickMenu, quickMenuWidth, speakerPlate, waitGlyph} from "./pieces.ts";
 import {styles, type Style} from "./styles.ts";
 
 function dialogue(ctx: Ctx, style: Style, rect: Rect, size = 31): StudioNode {
@@ -22,6 +23,7 @@ function hud(ctx: Ctx, style: Style, adv: StudioNode[], choicesY = 0.36): Studio
     group("ADVPanel", "fill", undefined, adv),
     choiceList(ctx, style, {y: choicesY}),
     modeState(ctx, style),
+    noticePanel(ctx, style),
     inputPanel(ctx, style),
     confirmDialog(ctx, style),
   ]);

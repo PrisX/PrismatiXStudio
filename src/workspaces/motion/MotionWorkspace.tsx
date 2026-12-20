@@ -1,6 +1,6 @@
 import * as React from "react";
 import {
-  Activity, ArrowLeftRight, Blend, Camera, ChartGantt, Clapperboard, Copy, Diamond, FilePlus2, Maximize2, MoreHorizontal,
+  Activity, ArrowLeftRight, Blend, Camera, ChartGantt, Clapperboard, Copy, Diamond, Drama, FilePlus2, Maximize2, MoreHorizontal,
   Move, Palette, PanelLeftOpen, PersonStanding, Play, Sparkle, Trash2, UserRoundPlus, WandSparkles, ZoomIn, ZoomOut, type LucideIcon,
 } from "lucide-react";
 import {toast} from "sonner";
@@ -19,7 +19,7 @@ import {useUiScale} from "@/lib/ui-scale";
 import {useFocusTrap} from "@/lib/focus-trap";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 import {useMotionT} from "./shared";
-import {clipEditor, motionHistory} from "./history";
+import {motionEditor, motionHistory} from "./history";
 import {useMotionUi, type ActionsTab, type MotionSection, type TransitionsTab} from "./state";
 import {ClipEditor, ClipsEmpty} from "./clips/ClipEditor";
 import {NewClipDialog} from "./clips/NewClipDialog";
@@ -28,20 +28,25 @@ import {
   addKeyAtPlayhead, copySelection, cutSelection, deleteSelection, goTo, jumpKey, paste, selectAllKeys, shuttle, stepFrames, togglePlay,
 } from "./clips/commands";
 import {timelineApi} from "./clips/timeline-api";
+import {PerformanceList} from "./performances/PerformanceList";
+import {fileKey} from "./performances/model";
 
 // 演出 · Motion: composed .pxmotion clips with a keyframe timeline, a
 // playground for character actions, whole-screen transitions and stage
-// effects, custom .pxeffect shaders, and .pxtimeline/.pxanim timelines.
+// effects, the performances [perform] plays (.pxperform), custom .pxeffect
+// shaders, and .pxtimeline/.pxanim timelines.
 
 const ActionsLab = React.lazy(() => import("./actions/ActionsLab"));
 const TransitionsLab = React.lazy(() => import("./transitions/TransitionsLab"));
 const EffectsEditor = React.lazy(() => import("./effects/EffectsEditor"));
 const TimelinesEditor = React.lazy(() => import("./timelines/TimelinesEditor"));
+const PerformancesSection = React.lazy(() => import("./performances/PerformancesSection"));
 
 const sections: {id: MotionSection; icon: LucideIcon}[] = [
   {id: "clips", icon: Clapperboard},
   {id: "actions", icon: PersonStanding},
   {id: "transitions", icon: Blend},
+  {id: "performances", icon: Drama},
   {id: "effects", icon: WandSparkles},
   {id: "timelines", icon: ChartGantt},
 ];
@@ -192,6 +197,7 @@ function Sidebar({onNewClip, className}: {onNewClip(): void; className?: string}
       <div className="flex min-h-0 flex-1 flex-col">
         {ui.section === "actions" && <SubNav items={actionTabs} value={ui.actionsTab} onChange={ui.setActionsTab} label={(id) => t(`actions.tab.${id}`)} />}
         {ui.section === "transitions" && <SubNav items={transitionTabs} value={ui.transitionsTab} onChange={ui.setTransitionsTab} label={(id) => t(`transitions.tab.${id}`)} />}
+        {ui.section === "performances" && <PerformanceList />}
         {(ui.section === "clips" || ui.section === "effects" || ui.section === "timelines") && (
           <>
             <div className="flex items-center gap-1 p-1.5 pb-1">
@@ -284,11 +290,14 @@ function useReveal() {
     const ui = useMotionUi.getState();
     const path = reveal.path;
     if (path?.endsWith(".pxmotion")) ui.openClip(path);
+    else if (path?.endsWith(".pxperform")) ui.openPerformance(fileKey(useProject.getState().rel(path)));
     else if (path?.endsWith(".pxeffect")) ui.openEffect(path);
     else if (path && /\.(pxtimeline|pxanim)$/u.test(path)) ui.openTimeline(path);
     else if (path?.endsWith(".hlsl")) ui.setSection("effects");
     const item = reveal.item;
-    if (item && ["clips", "actions", "transitions", "effects", "timelines"].includes(item)) ui.setSection(item as MotionSection);
+    if (item && ["clips", "actions", "transitions", "effects", "timelines", "performances"].includes(item)) ui.setSection(item as MotionSection);
+    // A performance by its name in the Story (`performance:impact`): the project's one by that name, else the built-in one.
+    else if (item?.startsWith("performance:")) ui.openPerformance(`name:${item.slice("performance:".length)}`);
     else if (item && ["act", "move", "show"].includes(item)) ui.setActionsTab(item as ActionsTab);
     else if (item && ["transition", "flash", "shake", "tone", "camera"].includes(item)) ui.setTransitionsTab(item as TransitionsTab);
   }, [reveal?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,7 +315,7 @@ export default function MotionWorkspace() {
   useClipCommands(openNew);
   useReveal();
   const t = useMotionT();
-  useEditHistory(motionHistory, {group: t("ws.title"), editor: clipEditor});
+  useEditHistory(motionHistory, {group: t("ws.title"), editor: motionEditor});
   const docked = dockedSides(useViewportWidth(), useUiScale((state) => state.scale));
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const drawerRef = React.useRef<HTMLDivElement>(null);
@@ -346,6 +355,7 @@ export default function MotionWorkspace() {
         {section === "clips" && (clip ? <ClipEditor /> : <ClipsEmpty clipCount={files.clips.length} />)}
         {section === "actions" && <ActionsLab />}
         {section === "transitions" && <TransitionsLab />}
+        {section === "performances" && <PerformancesSection />}
         {section === "effects" && <EffectsEditor shaders={files.shaders.map((file) => file.path)} />}
         {section === "timelines" && <TimelinesEditor />}
       </React.Suspense>

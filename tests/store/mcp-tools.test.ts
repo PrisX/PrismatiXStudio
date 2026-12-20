@@ -27,6 +27,7 @@ import {revertInto} from "../../src/lib/mcp/text-patch.ts";
 import {toolHandlers} from "../../src/lib/mcp/tools.ts";
 import {extensionCommandSpec, setExtensionCommands} from "../../src/lib/story/catalog.ts";
 import {useScreenContract} from "../../src/lib/screens/client.ts";
+import {usePerformances} from "../../src/lib/story/performances.ts";
 
 const h = setupHarness();
 const client = {key: "http:test", name: "Test assistant"};
@@ -565,5 +566,140 @@ describe("AGENTS.md", () => {
     h.bridge.seed(`${h.root}/AGENTS.md`, "mine");
     assert.equal(await writeAgentsGuide(h.root), false);
     assert.equal(h.bridge.text(`${h.root}/AGENTS.md`), "mine");
+  });
+});
+
+describe("depth, camera moves and performances", () => {
+  const words = (en: string, ja: string) => ({"zh-TW": en, "zh-CN": en, ja, en});
+  const who = (required: boolean) => ({name: "who", kind: "who", labels: words("Who", "対象"), ...(required ? {} : {default: ""})});
+  const stock = [
+    {name: "impact", labels: words("Impact", "衝撃"), description: words("A shake and a white flash", "揺れと白い閃光"), parameters: [who(false)], length: 950, steps: [{at: 0, command: "[shake 200ms 8]"}, {at: 0, command: "[flash white 120ms]"}]},
+    {name: "heartbeat", labels: words("Heartbeat", "鼓動"), parameters: [], length: 900, steps: [{at: 0, command: "[tone red 100ms]"}]},
+    {name: "reveal", labels: words("Reveal", "見せ場"), parameters: [who(true)], length: 2400, steps: [{at: 0, command: "[camera rack-focus %who]"}]},
+    {name: "tension", labels: words("Tension push-in", "緊迫の寄り"), parameters: [who(false)], length: 4000, steps: [{at: 0, command: "[camera push-in %who]"}]},
+  ];
+  const doorSlam = {name: "door-slam", labels: words("Door slam", "ドアを閉める"), origin: "Story/door-slam.pxperform", length: 1200,
+    parameters: [who(false), {name: "strength", kind: "number", labels: words("Strength", "強さ"), default: "1"}],
+    steps: [{at: 0, command: "[shake 250ms %strength]"}, {at: 300, command: "[camera push-in %who]"}]};
+  const listed = {status: "ok", performances: [...stock, doorSlam],
+    files: [{path: "Story/door-slam.pxperform", exists: true}, {path: "Story/broken.pxperform", exists: true}],
+    diagnostics: [{severity: "error", code: "PXSTORY1450", message: "A performance has no \"speed\"", hint: "Remove speed", path: "Story/broken.pxperform"}]};
+  const start = "*start\n[show koharu]\n[show shirone]\n@koharu Hello.\n[end]\n";
+
+  async function openStage(text = start) {
+    usePerformances.setState({root: null, revision: -1, status: "idle", performances: [], files: [], problems: []});
+    await open(text);
+    h.bridge.handle("story.performances", () => listed);
+  }
+
+  const insert = (items: unknown[]) => ({scene: "main", revision: revisionOf(text()), operations: [{op: "insert", after: 3, items}]});
+  const command = (name: string, args: Record<string, unknown>) => ({type: "command", name, args});
+
+  test("depth and named camera moves are written in the engine's word order", async () => {
+    await openStage();
+    await ok("edit_story", insert([
+      command("depth", {value: "far", target: "bg"}),
+      command("depth", {target: "koharu", value: "near", duration: "800ms"}),
+      command("camera", {target: "koharu", move: "push-in"}),
+      command("camera", {move: "rack-focus", duration: "1s", target: "shirone"}),
+      command("camera", {focus: "koharu", blur: 0.6}),
+    ]));
+    assert.match(text(), /\[show shirone\]\n\[depth bg far\]\n\[depth koharu near 800ms\]\n\[camera push-in koharu\]\n\[camera rack-focus shirone 1s\]\n\[camera focus=koharu blur=0\.6\]\n@koharu/u);
+  });
+
+  test("what the engine refuses in [depth] and [camera] is refused before anything is written", async () => {
+    await openStage();
+    const cases: [string, Record<string, unknown>, string, RegExp][] = [
+      ["depth", {target: "bg", value: "farther"}, "bad-request", /far, back, stage, near/u],
+      ["depth", {target: "bg", value: 51}, "bad-request", /-0\.9 to 50/u],
+      ["depth", {value: "far"}, "missing-argument", /needs target/u],
+      ["camera", {move: "zoom-in"}, "bad-request", /push-in, pull-back/u],
+      ["camera", {move: "rack-focus"}, "missing-argument", /needs target/u],
+      ["camera", {move: "push-in", zoom: 1.2}, "bad-request", /cannot be combined with zoom/u],
+      ["camera", {move: "push-in", amount: 5}, "bad-request", /0 to 4/u],
+      ["camera", {move: "pan-left", target: "koharu"}, "bad-request", /not about anyone/u],
+      ["camera", {target: "koharu"}, "bad-request", /goes with a named move/u],
+      ["camera", {blur: 2}, "bad-request", /0 \(off\) to 1/u],
+      ["camera", {rotate: -400}, "bad-request", /-360 to 360/u],
+    ];
+    for (const [name, args, code, message] of cases) {
+      const refusal = await refused("edit_story", insert([command(name, args)]), code);
+      assert.match(refusal.message, message, `${name} ${JSON.stringify(args)}`);
+    }
+    // set_args on a written move: adding values to it is refused too.
+    await ok("edit_story", insert([command("camera", {move: "push-in"})]));
+    await refused("edit_story", {scene: "main", revision: revisionOf(text()), operations: [{op: "set_args", line: 4, args: {sway: 0.5}}]}, "bad-request");
+    assert.match(text(), /\[camera push-in\]\n@koharu/u);
+  });
+
+  test("[perform]: a stock one with who as its second word, a project one with its own parameter, and the refusals", async () => {
+    await openStage();
+    await ok("edit_story", insert([
+      command("perform", {name: "impact", who: "koharu"}),
+      command("perform", {name: "reveal", who: "shirone", wait: false}),
+      command("perform", {name: "heartbeat"}),
+      command("perform", {name: "door-slam", strength: 2, who: "koharu"}),
+    ]));
+    assert.match(text(), /\[perform impact koharu\]\n\[perform reveal shirone wait=false\]\n\[perform heartbeat\]\n\[perform door-slam koharu strength=2\]\n/u);
+    const missing = await refused("edit_story", insert([command("perform", {name: "reveal"})]), "missing-argument");
+    assert.match(missing.message, /reveal needs who/u);
+    const unknown = await refused("edit_story", insert([command("perform", {name: "explode"})]), "unknown-performance");
+    assert.deepEqual((unknown.data as {performances: string[]}).performances, ["impact", "heartbeat", "reveal", "tension", "door-slam"]);
+    const param = await refused("edit_story", insert([command("perform", {name: "door-slam", speed: 3})]), "unknown-argument");
+    assert.match(param.message, /door-slam has no parameter speed\. Its parameters: who \(who\), strength \(number\)/u);
+    await refused("edit_story", insert([command("perform", {name: "door-slam", strength: "hard"})]), "bad-request");
+    await refused("edit_story", insert([command("perform", {name: "impact", wait: "maybe"})]), "bad-request");
+    // set_args reads the line as the engine binds it and writes it back the same way.
+    await ok("edit_story", {scene: "main", revision: revisionOf(text()), operations: [
+      {op: "set_args", line: 7, args: {strength: null, who: "shirone"}},
+      {op: "set_args", line: 4, args: {name: "tension"}},
+    ]});
+    assert.match(text(), /\[perform tension koharu\]\n\[perform reveal shirone wait=false\]\n\[perform heartbeat\]\n\[perform door-slam shirone\]\n/u);
+  });
+
+  test("list_performances: stock and project ones with parameters, labels in the language asked, and the files' problems", async () => {
+    await openStage();
+    const en = await ok("list_performances", {});
+    const performances = en.performances as {name: string; label: string; source: string; file?: string; lengthMs: number; steps: number; parameters: {name: string; kind: string; label: string; required: boolean; default?: string}[]; example: string}[];
+    assert.deepEqual(performances.map((item) => [item.name, item.source]), [["impact", "built-in"], ["heartbeat", "built-in"], ["reveal", "built-in"], ["tension", "built-in"], ["door-slam", "project"]]);
+    const slam = performances.find((item) => item.name === "door-slam")!;
+    assert.equal(slam.file, "Story/door-slam.pxperform");
+    assert.equal(slam.lengthMs, 1200);
+    assert.equal(slam.steps, 2);
+    assert.deepEqual(slam.parameters, [{name: "who", kind: "who", label: "Who", required: false, default: ""}, {name: "strength", kind: "number", label: "Strength", required: false, default: "1"}]);
+    assert.equal(performances.find((item) => item.name === "reveal")!.example, "[perform reveal koharu]");
+    const problems = en.problems as {code: string; what: string; file: string}[];
+    assert.deepEqual(problems.map((item) => [item.code, item.file]), [["PXSTORY1450", "Story/broken.pxperform"]]);
+    const ja = await ok("list_performances", {language: "ja"});
+    const jaList = ja.performances as {name: string; label: string; description: string | null; parameters: {label: string}[]}[];
+    assert.equal(jaList.find((item) => item.name === "impact")!.label, "衝撃");
+    assert.equal(jaList.find((item) => item.name === "impact")!.description, "揺れと白い閃光");
+    assert.equal(jaList.find((item) => item.name === "door-slam")!.parameters[1]!.label, "強さ");
+    assert.notEqual((ja.problems as {what: string}[])[0]!.what, problems[0]!.what, "the problem is worded in the language asked");
+  });
+
+  test("list_commands describes depth, the performance kind and who a command can name besides a character", async () => {
+    await openStage();
+    const depth = await ok("list_commands", {command: "depth"});
+    const params = depth.params as {name: string; kind: string; values?: Record<string, number>; min?: number; max?: number; alsoAccepts?: string[]}[];
+    assert.deepEqual(params.find((param) => param.name === "value")?.values, {far: 3, back: 1, stage: 0, near: -0.3});
+    assert.equal(params.find((param) => param.name === "value")?.min, -0.9);
+    assert.deepEqual(params.find((param) => param.name === "target")?.alsoAccepts, ["bg", "particles", "particles-front", "particles-back"]);
+    const perform = await ok("list_commands", {command: "perform"});
+    assert.match(String((perform.params as {name: string; format?: string}[]).find((param) => param.name === "name")?.format), /list_performances/u);
+    assert.match(String((await ok("list_commands", {command: "camera"})).note), /never both/u);
+  });
+
+  test("a project whose code may not run: only the stock names, and [perform] still written", async () => {
+    h.bridge.handle("project.trustState", (params) => ({state: "untrusted", ownCli: false, engine: "bundled", identity: {realRoot: String(params.root), id: "1", created: 1}}));
+    await openStage();
+    const listedNames = await ok("list_performances", {language: "zh-TW"});
+    assert.equal(listedNames.parametersKnown, false);
+    assert.deepEqual((listedNames.performances as {name: string; label: string}[]).map((item) => [item.name, item.label]),
+      [["impact", "衝擊"], ["heartbeat", "心跳"], ["reveal", "揭示"], ["flashback-in", "進入回憶"], ["flashback-out", "結束回憶"], ["tension", "緊張推近"]]);
+    assert.equal(h.bridge.callsTo("story.performances").length, 0, "the SDK is not asked");
+    await ok("edit_story", insert([command("perform", {name: "reveal", who: "shirone"}), command("perform", {name: "my-own", who: "koharu"})]));
+    assert.match(text(), /\[perform reveal shirone\]\n\[perform my-own who=koharu\]\n/u);
+    await refused("edit_story", insert([command("perform", {name: "Not A Name"})]), "unknown-performance");
   });
 });

@@ -41,9 +41,14 @@ interface StageTools {
   /** The shot while it is being framed, drawn before it is written. */
   camera: {x: number; y: number; zoom: number} | null;
   picker: Picker | null;
+  /**
+   * 播放預覽 on a [camera], [depth] or [perform] line: the stage plays on from
+   * that line (the engine's picture), or the sketch moves to it, for `ms`.
+   */
+  replay: {index: number; line: number; ms: number; nonce: number} | null;
 }
 
-export const useStageTools = create<StageTools>(() => ({frame: false, camera: null, picker: null}));
+export const useStageTools = create<StageTools>(() => ({frame: false, camera: null, picker: null, replay: null}));
 
 /** How far past an edge (a fraction of the stage) a dropped character leaves. */
 const leaveMargin = 0.02;

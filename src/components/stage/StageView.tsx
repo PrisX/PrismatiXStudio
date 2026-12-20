@@ -6,6 +6,7 @@ import {join, useProject} from "@/lib/project/store";
 import type {CharacterInfo, NameStyle} from "@/lib/project/types";
 import {nameColorOf} from "@/lib/cast/name-style";
 import {effectiveDirection, type StageState} from "@/lib/story/stage";
+import {depthBlur, depthTransform, restingCamera, type CameraState} from "@/lib/story/camera-depth";
 import {CaptionLayer, CoverLayers, MaskLayer, ParticleLayer, ToneLayers, toneFilter, toneLook} from "./dressing";
 import {stripMarkup} from "./markup";
 import {ProjectHudLayer, useProjectHud} from "./ProjectHud";
@@ -72,6 +73,23 @@ function revealed(text: string, count: number | undefined): string {
   return [...plain].slice(0, Math.max(0, Math.floor(count))).join("");
 }
 
+function hasDepth(state: StageState): boolean {
+  const camera = state.camera;
+  return Object.keys(state.depths ?? {}).length > 0 || !!camera.rotation || (camera.blur ?? 0) > 0 || (camera.sway ?? 0) > 0;
+}
+
+/** One layer seen through the camera at `depth`: its own scale and share of the pan, softened off the focus. */
+function DepthLayer({camera, depth, width, height, cover, children}: {camera: CameraState | null; depth: number; width: number; height: number; cover?: boolean; children: ReactNode}) {
+  if (!camera) return <>{children}</>;
+  const {transform, opacity} = depthTransform(camera, depth, width, height, {cover});
+  const blur = depthBlur(camera, depth, height);
+  return (
+    <div className="absolute inset-0" style={{transform, transformOrigin: "0 0", opacity, filter: blur > 0.2 ? `blur(${blur.toFixed(1)}px)` : undefined}}>
+      {children}
+    </div>
+  );
+}
+
 export function StageView({state, className, showWindow = true, reveal, cast, children}: {
   state: StageState;
   className?: string;
@@ -107,6 +125,15 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
   const face = messageFace(root, characters, state);
   // The project's own HUD when it has one; otherwise the engine's built-in look.
   const projectHud = useProjectHud();
+  // Depth, a roll, depth of field or sway: each layer through the camera at its own depth (lib/story/camera-depth.ts).
+  const deep = hasDepth(state) ? {...restingCamera, ...state.camera} : null;
+  const depthAt = (target: string) => {
+    const depths = state.depths ?? {};
+    if (Object.hasOwn(depths, target)) return depths[target]!;
+    const alias = findCharacter(characters, target)?.alias;
+    const written = Object.keys(depths).find((key) => alias !== undefined && findCharacter(characters, key)?.alias === alias);
+    return written === undefined ? 0 : depths[written]!;
+  };
 
   return (
     <div ref={ref} className={cn("relative flex items-center justify-center overflow-hidden", className)}>
@@ -118,12 +145,14 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
             className="absolute top-0 left-0 origin-top-left"
             style={{
               width, height, filter,
-              transform: `scale(${scale}) translate(${state.camera.x + width / 2}px, ${state.camera.y + height / 2}px) scale(${state.camera.zoom}) translate(${-width / 2}px, ${-height / 2}px)`,
+              // With depth, a roll or depth of field (engine 3072e160), each layer draws through the camera at its own depth.
+              transform: deep ? `scale(${scale})` : `scale(${scale}) translate(${state.camera.x + width / 2}px, ${state.camera.y + height / 2}px) scale(${state.camera.zoom}) translate(${-width / 2}px, ${-height / 2}px)`,
               transformOrigin: "0 0",
-              transition: "transform 300ms var(--ease-out), filter 300ms",
+              transition: deep ? undefined : "transform 300ms var(--ease-out), filter 300ms",
             }}
           >
             {background && (
+              <DepthLayer camera={deep} depth={depthAt("bg")} width={width} height={height} cover>
               <img
                 key={background}
                 src={fileUrl(background)}
@@ -134,6 +163,7 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
                   ? {left: state.background.x ?? 0, top: state.background.y ?? 0, transform: `scale(${state.background.zoom ?? 1})`, transformOrigin: "0 0", animation: fade}
                   : {inset: 0, width: "100%", height: "100%", objectFit: "cover", animation: fade}}
               />
+              </DepthLayer>
             )}
             {state.images.filter((image) => image.z < 0).map((image) => <Layer key={image.name} image={image} resolve={resolve} />)}
             {dressing.particles.back && <ParticleLayer particles={dressing.particles.back} width={width * scale} height={height * scale} className="pointer-events-none absolute inset-0" style={{width, height}} />}
@@ -161,19 +191,19 @@ export function StageView({state, className, showWindow = true, reveal, cast, ch
                 transition: "left 300ms var(--ease-out), transform 320ms var(--ease-out), filter 300ms var(--ease-out)",
                 animation: fade,
               };
-              if (src?.endsWith(".pxportrait")) {
-                return <LayeredPortrait key={character.alias} path={src} root={root} className="absolute" style={style} />;
-              }
-              if (!src) {
+              const drawn = src?.endsWith(".pxportrait") ? (
+                <LayeredPortrait key={character.alias} path={src} root={root} className="absolute" style={style} />
+              ) : !src ? (
                 // A character without art yet: a quiet stand-in at its slot.
-                return (
-                  <div key={character.alias} className="absolute flex items-start justify-center rounded-t-[40%] bg-gradient-to-b from-white/14 to-white/4 pt-[6%] text-white/60"
-                    style={{...style, width: width * 0.2, height: height * 0.78, fontSize: 34}}>
-                    {info?.displayName ?? character.alias}
-                  </div>
-                );
-              }
-              return <img key={character.alias} src={fileUrl(src)} alt={character.alias} draggable={false} className="absolute max-w-none" style={style} />;
+                <div key={character.alias} className="absolute flex items-start justify-center rounded-t-[40%] bg-gradient-to-b from-white/14 to-white/4 pt-[6%] text-white/60"
+                  style={{...style, width: width * 0.2, height: height * 0.78, fontSize: 34}}>
+                  {info?.displayName ?? character.alias}
+                </div>
+              ) : (
+                <img key={character.alias} src={fileUrl(src)} alt={character.alias} draggable={false} className="absolute max-w-none" style={style} />
+              );
+              if (!deep) return drawn;
+              return <DepthLayer key={character.alias} camera={deep} depth={depthAt(character.alias)} width={width} height={height}>{drawn}</DepthLayer>;
             })}
             {dressing.particles.front && <ParticleLayer particles={dressing.particles.front} width={width * scale} height={height * scale} className="pointer-events-none absolute inset-0" style={{width, height}} />}
             {children}

@@ -104,6 +104,12 @@ export class EngineView {
   buildDiagnostics: LoadedGame["build"]["diagnostics"] = [];
   /** What the version rule says of this preview, when it draws with something to say. */
   notice: VersionNotice | null = null;
+  /**
+   * The last Story line asked for could not be reached: a line before it is an
+   * animation the engine cannot replay while jumping (PXPREVIEW1704/1705: a
+   * [camera], [depth], [tween]…). The picture is not that line's.
+   */
+  seekBlocked = false;
   /** The project's engine version, sent with each apply (the module checks the rule too). */
   private projectEngineVersion: string | null = null;
   /** Whether the module shows one screen with sample data and follows reduced motion (engine df796dae on). */
@@ -127,6 +133,11 @@ export class EngineView {
 
   get current(): ViewStatus {
     return this.status;
+  }
+
+  /** What it was last asked to show (start or show). */
+  get shown(): ViewTarget {
+    return this.target;
   }
 
   onStatus(listener: (status: ViewStatus) => void): () => void {
@@ -275,8 +286,10 @@ export class EngineView {
       const drawn = await this.request({op: "render"});
       return {reply: drawn.ok ? drawn : {...drawn, ok: true}, seekMs: 0};
     }
+    this.seekBlocked = false;
     if (story && !screen) {
       const reply = await this.request({op: "seek", ...story});
+      this.seekBlocked = blockedSeek(reply);
       // A line before the story's first stop after an in-place apply (the story moved on): applied whole, from its start.
       if (reply.needsStart) return this.applyTarget();
       this.focus = reply.focus ?? this.focus;
@@ -318,6 +331,7 @@ export class EngineView {
       }
       if (!target.story) return null;
       const reply = await this.request({op: "seek", ...target.story});
+      this.seekBlocked = blockedSeek(reply);
       // A line before the story's first stop, the story having moved on: from its start again.
       if (reply.needsStart) {
         const {reply: again} = await this.applyTarget();
@@ -411,4 +425,9 @@ export class EngineView {
     this.statusListeners.clear();
     this.eventListeners.clear();
   }
+}
+
+/** A seek that stopped at an earlier line the engine cannot replay while jumping. */
+function blockedSeek(reply: CoreReply): boolean {
+  return !reply.ok && reply.diagnostics.some((item) => item.code === "PXPREVIEW1704" || item.code === "PXPREVIEW1705");
 }

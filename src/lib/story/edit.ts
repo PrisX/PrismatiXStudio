@@ -7,6 +7,7 @@ import {
 import {commandSpec, type CommandSpec, type ParamSpec} from "./catalog.ts";
 import type {CommandBlock, StoryArg} from "./model.ts";
 import {durationMs, isPositionWord, trackWords} from "./staging.ts";
+import {isCameraMove} from "./camera-depth.ts";
 
 // Reading and writing one argument of a command the way an author would: in
 // place when it is already written, by name when it is new. The rules are the
@@ -136,7 +137,41 @@ function transitionSlot(args: readonly StoryArg[], which: string): number {
   return -1;
 }
 
+/**
+ * `[camera push-in koharu 1s]` (engine 3072e160): the first word is a named
+ * move (or else a preset); after a move, who it is about and how long in
+ * either order. Other arguments are by name. -2: not one of these.
+ */
+function cameraSlot(args: readonly StoryArg[], which: string): number {
+  if (which !== "move" && which !== "value" && which !== "target" && which !== "duration") return -2;
+  const named = args.findIndex((arg) => arg.name === which);
+  if (named >= 0) return named;
+  const slots = positionalIndexes(args);
+  const first = slots[0];
+  const firstIsMove = first !== undefined && isCameraMove(decodeStoryArgValue(args[first]!.raw));
+  if (which === "move") return firstIsMove && !args.some((arg) => arg.name === "move") ? first! : -1;
+  if (which === "value") return first !== undefined && !firstIsMove && !args.some((arg) => arg.name === "move") ? first : -1;
+  if (!firstIsMove) return -1;
+  const after = slots.slice(1, 4);
+  const time = (slot: number) => durationMs(args[slot]!.raw) !== undefined;
+  return (which === "duration" ? after.find(time) : after.find((slot) => !time(slot))) ?? -1;
+}
+
+/** `[depth koharu near 800ms]`: who, how far, how long; with `image=` the words start at how far. */
+function depthSlot(args: readonly StoryArg[], which: string): number {
+  const order = args.some((arg) => arg.name === "image" || arg.name === "target") ? ["value", "duration"] : ["target", "value", "duration"];
+  if (!order.includes(which)) return which === "target" ? args.findIndex((arg) => arg.name === "target") : -2;
+  const named = args.findIndex((arg) => arg.name === which);
+  if (named >= 0) return named;
+  // The words fill the places the names leave.
+  const open = order.filter((name) => !args.some((arg) => arg.name === name));
+  const at = open.indexOf(which);
+  return positionalIndexes(args)[at] ?? -1;
+}
+
 const anyOrderSlot: Record<string, (args: readonly StoryArg[], which: string) => number> = {
+  camera: cameraSlot,
+  depth: depthSlot,
   show: (args, which) => (which === "expression" || which === "position" ? showSlot(args, which) : -2),
   transition: (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
   "transition.default": (args, which) => (which === "style" || which === "duration" ? transitionSlot(args, which) : -2),
@@ -167,6 +202,29 @@ function writeAnyOrder(block: CommandBlock, paramName: string, value: string | u
     return args;
   }
   const slots = positionalIndexes(args);
+  if (block.name === "camera") {
+    const move = cameraSlot(args, "move");
+    if (paramName === "move" || paramName === "value") args.splice(0, 0, {raw});
+    // Who and how long follow a move's name unnamed; without one they are named.
+    else if (move >= 0 && args[move]!.name === undefined) args.splice(Math.max(move, cameraSlot(args, "target"), cameraSlot(args, "duration")) + 1, 0, {raw});
+    else args.push({name: paramName, raw});
+    return args;
+  }
+  if (block.name === "depth") {
+    // In order after the words before it; a later word already there keeps its place after it.
+    const order = args.some((arg) => arg.name === "image" || arg.name === "target") ? ["value", "duration"] : ["target", "value", "duration"];
+    if (!order.includes(paramName)) {
+      args.push({name: paramName, raw});
+      return args;
+    }
+    const before = order.slice(0, order.indexOf(paramName)).map((name) => depthSlot(args, name)).filter((slot) => slot >= 0);
+    const positionalBefore = before.filter((slot) => args[slot]!.name === undefined);
+    // A word cannot follow a gap (how long with no how far yet): named then.
+    const gap = order.slice(0, order.indexOf(paramName)).some((name) => depthSlot(args, name) === -1);
+    if (gap) args.push({name: paramName, raw});
+    else args.splice(positionalBefore.length > 0 ? Math.max(...positionalBefore) + 1 : slots[0] ?? args.length, 0, {raw});
+    return args;
+  }
   if (block.name === "show") {
     // After the character (and the other word), unnamed; with no character yet there is no place for it.
     if (slots.length === 0) return args;

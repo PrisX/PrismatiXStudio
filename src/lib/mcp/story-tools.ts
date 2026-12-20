@@ -16,6 +16,8 @@ import {assistant as assistantMessages} from "@/lib/i18n/messages/assistant";
 import {writeWithHistory} from "@/lib/project/history";
 import {useProject} from "@/lib/project/store";
 import {storyFacts} from "@/lib/story/analyze";
+import {decodeValue, encodeValue} from "@/lib/story/args";
+import {cameraMoves, depthNames, depthRange, depthValue, isCameraMove, movesNeedingWho, movesTakingWho} from "@/lib/story/camera-depth";
 import {commandSpec} from "@/lib/story/catalog";
 import {deleteUnits, indentAtDepth, pasteRows, widenToUnits} from "@/lib/story/choice-edit";
 import {readParam, writeParam, writeResult} from "@/lib/story/edit";
@@ -32,6 +34,7 @@ import {idsMarkerIndex} from "@/lib/story/layout";
 import {withOption} from "@/lib/story/line-options";
 import type {CommandBlock, StoryArg, StoryBlock, StoryDocumentModel} from "@/lib/story/model";
 import {formatChoiceOption, formatSpeakerHead, parseStoryText, renderBlock, withChanges} from "@/lib/story/parse";
+import {performanceNamePattern, stockPerformanceNames, usePerformances, type Performance} from "@/lib/story/performances";
 import {placeCharacter, removeCharacter, setBackground, setExpression, showCharacter, type StageEdit} from "@/lib/story/stage-edit";
 import {recordChange, storyGroup, type AiBatch} from "./changes";
 import {McpToolError, toolError} from "./errors";
@@ -256,16 +259,213 @@ export function commandLine(name: string, args: unknown, result?: unknown): stri
   let block = parseStoryText(`[${name}]\n`).blocks[0] as CommandBlock;
   if (block?.kind !== "command") toolError("unknown-command", `${name} cannot be written as a command line.`);
   const entries = args && typeof args === "object" && !Array.isArray(args) ? Object.entries(args as Record<string, unknown>) : [];
+  // A performance takes its own parameters, which the catalog does not list.
+  if (spec!.name === "perform") {
+    if (result !== undefined && result !== null) toolError("bad-request", "perform gives no result; leave `result` out.");
+    return renderBlock(withChanges(block, {args: performArgs(entries)}))[0]!;
+  }
+  // The words written without a name go first, in their order: [depth bg far], [camera push-in koharu 1s].
+  const place = (param: string) => spec!.params.find((item) => item.name === param)?.positional ?? Number.POSITIVE_INFINITY;
+  entries.sort((a, b) => place(a[0]) - place(b[0]));
   for (const [param, raw] of entries) {
     if (!spec!.params.some((item) => item.name === param)) toolError("unknown-argument", `${name} has no argument ${param}. Its arguments: ${spec!.params.map((item) => item.name).join(", ")}.`);
+    if (spec!.name === "camera" && param === "move") cameraMove(argValue(raw, "camera move"));
     block = withChanges(block, {args: writeParam(block, param, argValue(raw, `${name} ${param}`))});
   }
   for (const param of spec!.params) if (param.required && readParam(block, param.name) === undefined) toolError("missing-argument", `${name} needs ${param.name}.`);
+  checkStageCommand(block);
   if (result !== undefined && result !== null) {
     if (!spec!.result) toolError("bad-request", `${name} gives no result; leave \`result\` out.`);
     block = withChanges(block, {args: writeResult(block, variableName(result, "result"))});
   }
   return renderBlock(block)[0]!;
+}
+
+// Depth, camera moves and performances (engine 3072e160) ------------------------------------
+
+/** A move as given: one of the named moves, or a refusal that lists them. */
+function cameraMove(value: string | undefined): string | undefined {
+  if (value !== undefined && value.trim() !== "" && !isCameraMove(value.trim()))
+    toolError("bad-request", `${value} is not a camera move. Moves: ${cameraMoves.join(", ")}.`, {moves: [...cameraMoves]});
+  return value;
+}
+
+/** A number written in a command, or a refusal when it is none or outside min..max. */
+function numberIn(block: CommandBlock, param: string, min: number, max: number, what: string): number | undefined {
+  const written = readParam(block, param);
+  if (written === undefined || written.trim() === "") return undefined;
+  const text = written.trim();
+  const value = Number(text);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text) || !Number.isFinite(value) || value < min || value > max)
+    toolError("bad-request", `${block.name} ${param} must be ${what}; got ${written}.`);
+  return value;
+}
+
+/**
+ * What the engine would refuse in a [camera] or [depth] line as written
+ * (PXSTORY1220, 1444 to 1449), refused here before anything is written.
+ */
+export function checkStageCommand(block: CommandBlock): void {
+  const given = (param: string) => {
+    const value = readParam(block, param);
+    return value !== undefined && value.trim() !== "" ? value : undefined;
+  };
+  if (block.name === "depth") {
+    const target = given("target");
+    const image = given("image");
+    if (target !== undefined && image !== undefined) toolError("bad-request", "depth takes target (who it places) or image= (a layer), not both.");
+    if (target === undefined && image === undefined)
+      toolError("missing-argument", "depth needs target: who it places (a character's alias, bg, particles, particles-front or particles-back), or image= an [image] layer's name.");
+    const value = given("value");
+    if (value === undefined) toolError("missing-argument", `depth needs value: ${Object.keys(depthNames).join(", ")} or a number from ${depthRange.min} to ${depthRange.max}.`);
+    if (depthValue(value) === undefined)
+      toolError("bad-request", `${value} is not a depth: write ${Object.keys(depthNames).join(", ")} or a number from ${depthRange.min} to ${depthRange.max}.`);
+    return;
+  }
+  if (block.name !== "camera") return;
+  const move = given("move");
+  const target = given("target");
+  const image = given("image");
+  const values = ["x", "y", "zoom", "rotate", "focus", "blur", "sway"].filter((param) => given(param) !== undefined);
+  if (move !== undefined) {
+    cameraMove(move);
+    if (values.length > 0 || given("value") !== undefined)
+      toolError("bad-request", `camera ${move} cannot be combined with ${[...values, ...(given("value") !== undefined ? ["value"] : [])].join(", ")}: write the move alone, and the values in a [camera] line of their own.`);
+    numberIn(block, "amount", 0, 4, "a number from 0 to 4 (1 is the stock size)");
+    if (target !== undefined && image !== undefined) toolError("bad-request", `camera ${move} takes target (who) or image= (a layer), not both.`);
+    if (movesNeedingWho.has(move) && target === undefined && image === undefined)
+      toolError("missing-argument", `camera ${move} needs target: who to focus on (a character's alias, bg, or image= a layer).`);
+    if (target !== undefined && !movesTakingWho.has(move))
+      toolError("bad-request", `camera ${move} is not about anyone; only ${[...movesTakingWho].join(" and ")} take target.`);
+    return;
+  }
+  if (target !== undefined || given("amount") !== undefined)
+    toolError("bad-request", `camera ${target !== undefined ? "target" : "amount"} goes with a named move (move: ${cameraMoves.join(", ")}); to focus on someone without a move, give focus=.`);
+  numberIn(block, "x", -1e9, 1e9, "a number of pixels");
+  numberIn(block, "y", -1e9, 1e9, "a number of pixels");
+  const zoom = numberIn(block, "zoom", 0, 1e6, "a positive number");
+  if (zoom === 0) toolError("bad-request", "camera zoom must be a positive number.");
+  numberIn(block, "rotate", -360, 360, "degrees from -360 to 360");
+  numberIn(block, "blur", 0, 1, "a number from 0 (off) to 1");
+  numberIn(block, "sway", 0, 1, "a number from 0 (still) to 1");
+}
+
+/** The performances a [perform] may name: the project's SDK's list, or `known: false` when the project's code may not run. */
+export interface PerformanceCatalog {
+  known: boolean;
+  performances: readonly Performance[];
+}
+
+/** Read once per edit_story call that writes a [perform] (performances.ts, the bridge's story.performances). */
+let performancesNow: PerformanceCatalog = {known: false, performances: []};
+
+export async function performanceCatalog(): Promise<PerformanceCatalog> {
+  await usePerformances.getState().load().catch(() => undefined);
+  const state = usePerformances.getState();
+  return state.status === "ready" ? {known: true, performances: state.performances} : {known: false, performances: []};
+}
+
+/** Stock performances whose first parameter is who (docs/story-reference.md "Performances"), for when the list is not known. */
+const stockAboutWho: ReadonlySet<string> = new Set(["impact", "reveal", "tension"]);
+
+const performanceNames = () => (performancesNow.known ? performancesNow.performances.map((item) => item.name) : [...stockPerformanceNames]);
+
+function performanceNamed(name: string): Performance | null {
+  if (!performancesNow.known) {
+    if (!performanceNamePattern.test(name)) toolError("unknown-performance", `${name} is not a performance name (lower-case letters, digits and hyphens). Stock performances: ${stockPerformanceNames.join(", ")}.`, {performances: [...stockPerformanceNames]});
+    return null;
+  }
+  const found = performancesNow.performances.find((item) => item.name === name.toLowerCase());
+  if (!found) toolError("unknown-performance", `No performance ${name}. The project's performances: ${performanceNames().join(", ")}; list_performances describes them.`, {performances: performanceNames()});
+  return found!;
+}
+
+const parameterOut = (performance: Performance) => performance.parameters.map((parameter) => `${parameter.name} (${parameter.kind}${parameter.default === undefined ? ", required" : ""})`).join(", ") || "none";
+
+/** A [perform]'s values checked against its performance's parameters; keys become the parameters' own names. */
+function settlePerformValues(performance: Performance | null, values: Map<string, string>): Map<string, string> {
+  if (!performance) return values;
+  const settled = new Map<string, string>();
+  for (const [key, value] of values) {
+    const parameter = performance.parameters.find((item) => item.name.toLowerCase() === key.toLowerCase());
+    if (!parameter) toolError("unknown-argument", `${performance.name} has no parameter ${key}. Its parameters: ${parameterOut(performance)}; perform also takes wait.`, {parameters: performance.parameters.map((item) => item.name)});
+    if (parameter!.kind === "number" && !Number.isFinite(Number(value))) toolError("bad-request", `${performance.name} ${parameter!.name} must be a number; got ${value}.`);
+    settled.set(parameter!.name, value);
+  }
+  for (const parameter of performance.parameters)
+    if (parameter.default === undefined && !settled.has(parameter.name))
+      toolError("missing-argument", `${performance.name} needs ${parameter.name} (${parameter.kind === "who" ? "who it is about: a character's alias" : parameter.kind}).`, {parameters: performance.parameters.map((item) => item.name)});
+  return settled;
+}
+
+/**
+ * `[perform reveal shirone]`, `[perform door-slam koharu strength=2 wait=false]`:
+ * who is the second word when it is the performance's first parameter; the
+ * other parameters are written by name, in the performance's order.
+ */
+function writePerform(name: string, performance: Performance | null, values: Map<string, string>, wait: string | undefined): StoryArg[] {
+  if (wait !== undefined && wait !== "true" && wait !== "false") toolError("bad-request", "perform wait must be true or false.");
+  const order = performance ? performance.parameters.map((parameter) => parameter.name) : [...values.keys()].sort((a, b) => Number(b === "who") - Number(a === "who"));
+  const first = performance ? performance.parameters[0]?.name : stockAboutWho.has(name) ? "who" : undefined;
+  const args: StoryArg[] = [{raw: encodeValue(performance?.name ?? name)}];
+  for (const param of order) {
+    const value = values.get(param);
+    if (value === undefined) continue;
+    args.push(param === first && param === "who" ? {raw: encodeValue(value)} : {name: param, raw: encodeValue(value)});
+  }
+  if (wait !== undefined) args.push({name: "wait", raw: wait});
+  return args;
+}
+
+/** A new [perform]'s arguments from `{name, wait?, <the performance's parameters>}`. */
+function performArgs(entries: [string, unknown][]): StoryArg[] {
+  let name: string | undefined;
+  let wait: string | undefined;
+  const values = new Map<string, string>();
+  for (const [key, raw] of entries) {
+    const value = argValue(raw, `perform ${key}`)?.trim();
+    if (value === undefined || value === "") continue;
+    if (key === "name") name = value;
+    else if (key === "wait") wait = value;
+    else values.set(key, value);
+  }
+  if (!name) toolError("missing-argument", `perform needs name: one of ${performanceNames().join(", ")}.`, {performances: performanceNames()});
+  const performance = performanceNamed(name!);
+  return writePerform(name!, performance, settlePerformValues(performance, values), wait);
+}
+
+/** A [perform] line with `changes` (null removes a value), bound as the engine binds it (story-performances.ts). */
+function editPerform(block: CommandBlock, changes: [string, unknown][]): StoryArg[] {
+  const named = new Map<string, string>();
+  const positional: string[] = [];
+  for (const arg of block.args) {
+    if (arg.name === undefined) positional.push(decodeValue(arg.raw));
+    else named.set(arg.name.toLowerCase(), decodeValue(arg.raw));
+  }
+  let name = named.get("name") ?? positional.shift();
+  let wait = named.get("wait");
+  named.delete("name");
+  named.delete("wait");
+  const before = name && performancesNow.known ? performancesNow.performances.find((item) => item.name === name!.toLowerCase()) : undefined;
+  const values = new Map(named);
+  if (before) {
+    const open = before.parameters.filter((parameter) => !values.has(parameter.name));
+    positional.forEach((value, index) => {
+      if (open[index]) values.set(open[index]!.name, value);
+    });
+  } else if (positional[0] !== undefined && !values.has("who")) values.set("who", positional[0]);
+  for (const [key, raw] of changes) {
+    const value = raw === null ? undefined : argValue(raw, `perform ${key}`)?.trim();
+    if (key === "name") {
+      if (!value) toolError("bad-request", "A [perform] keeps its name; delete the line instead.");
+      name = value;
+    } else if (key === "wait") wait = value || undefined;
+    else if (value === undefined || value === "") values.delete(key);
+    else values.set(key, value);
+  }
+  if (!name) toolError("missing-argument", `perform needs name: one of ${performanceNames().join(", ")}.`);
+  const performance = performanceNamed(name!);
+  return writePerform(name!, performance, settlePerformValues(performance, values), wait);
 }
 
 /** A speaker as the Story reads it after `@` (an alias or a name without spaces or brackets). */
@@ -565,10 +765,15 @@ function setArgs(work: Working, operation: Record<string, unknown>, op: number) 
   const spec = commandSpec((block as CommandBlock).name);
   const args = operation.args && typeof operation.args === "object" ? Object.entries(operation.args as Record<string, unknown>) : [];
   if (args.length === 0) toolError("bad-request", `Operation ${op + 1}: \`args\` names no argument.`);
-  for (const [param, raw] of args) {
-    if (spec && !spec.params.some((item) => item.name === param)) toolError("unknown-argument", `${spec.name} has no argument ${param}. Its arguments: ${spec.params.map((item) => item.name).join(", ")}.`);
-    const command = block as CommandBlock;
-    block = withChanges(command, {args: writeParam(command, param, argValue(raw, param))});
+  if (spec?.name === "perform") block = withChanges(block as CommandBlock, {args: editPerform(block as CommandBlock, args)});
+  else {
+    for (const [param, raw] of args) {
+      if (spec && !spec.params.some((item) => item.name === param)) toolError("unknown-argument", `${spec.name} has no argument ${param}. Its arguments: ${spec.params.map((item) => item.name).join(", ")}.`);
+      if (spec?.name === "camera" && param === "move") cameraMove(argValue(raw, "camera move"));
+      const command = block as CommandBlock;
+      block = withChanges(command, {args: writeParam(command, param, argValue(raw, param))});
+    }
+    checkStageCommand(block as CommandBlock);
   }
   const next = blocks.slice();
   next[row] = block;
@@ -651,6 +856,8 @@ export async function editStory(args: {scene?: unknown; revision?: unknown; oper
   const work: Working = {model, text: before, origins: Array.from({length: count}, (_, index) => index), moved: [], forward: Int32Array.from({length: count}, (_, index) => index), lastStep: new Int32Array(0)};
   const written: {op: number; kind: string; lines: [number, number] | null}[] = [];
   const types = await variableTypesFor(scene.path, before);
+  // A [perform] is checked against the project's performances: read them when the call may write one.
+  performancesNow = /perform/u.test(JSON.stringify(args.operations)) || /\[\s*perform\b/u.test(before) ? await performanceCatalog() : {known: false, performances: []};
   (args.operations as Record<string, unknown>[]).forEach((operation, op) => {
     const kind = String(operation?.op);
     let lines: {first: number; last: number} | null = null;

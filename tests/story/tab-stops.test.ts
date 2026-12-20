@@ -138,6 +138,11 @@ const refinedKinds: Record<string, string> = {
   "face.transition": "transition",
   "transition.style": "transition",
   "transition.default.style": "transition",
+  // How far from the camera (the SDK: a number or a name): far / back / stage / near, or a number, on a ruler.
+  "camera.focus": "depth",
+  "depth.value": "depth",
+  // A stock or project performance by name, from the list with its words.
+  "perform.name": "performance",
 };
 /**
  * Behind the inspector's disclosure in the Studio although the SDK lists

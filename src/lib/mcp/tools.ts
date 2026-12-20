@@ -38,7 +38,10 @@ import {placeLabel, placeNames, placesOf, projectSlots, slotLocale, splitSlot, s
 import {parseCondition, writeCondition} from "@/lib/screens/conditions";
 import {studioPathFor} from "@/lib/screens/files";
 import {storyFacts} from "@/lib/story/analyze";
+import {cameraMoves, depthNames, depthRange, movesTakingWho} from "@/lib/story/camera-depth";
 import {allCommandSpecs, commandSpec, stagePositions, type CommandSpec, type ParamSpec} from "@/lib/story/catalog";
+import {performanceLabel, pickWords, stockPerformanceNames, usePerformances} from "@/lib/story/performances";
+import {storyCommandLabels} from "@/lib/story/sdk/story-labels.js";
 import {parseMap, serializeMap} from "@/lib/story/map-choice";
 import type {CharacterDocument} from "@/lib/project/types";
 import {askAuthor} from "./ask";
@@ -212,9 +215,20 @@ function kindOut(param: ParamSpec): Record<string, unknown> {
     case "variable": return {kind: "variable", ...(kind.varType ? {type: kind.varType} : {})};
     case "options": return {kind: "options"};
     case "label": return {kind: "label", format: "a label of this scene, or \"scene:label\""};
+    case "character": return {kind: "character", format: "a character's alias", ...(kind.targets ? {alsoAccepts: kind.targets} : {})};
+    case "depth": return {kind: "depth", values: depthNames, min: depthRange.min, max: depthRange.max,
+      format: `${Object.keys(depthNames).join(", ")} (distances from the camera; the characters stand at 0) or a number from ${depthRange.min} to ${depthRange.max}${param.name === "focus" ? "; or who to focus on (a character's alias, bg)" : ""}`};
+    case "performance": return {kind: "performance", format: "a performance's name from list_performances; its own parameters are further arguments by name"};
     default: return {kind: kind.type};
   }
 }
+
+/** What a model needs to know to write these commands right (the engine refuses the rest). */
+const commandNotes: Record<string, string> = {
+  camera: `Either a named move (move: ${cameraMoves.join(", ")}; with target and amount 0..4; rack-focus needs target; only ${[...movesTakingWho].join(" and ")} take target) or values (x, y, zoom, rotate -360..360, focus, blur 0..1, sway 0..1), never both in one line. Example: [camera push-in koharu 1s].`,
+  depth: "Needs target (who it places) or image=, and value. Nothing moves until the camera does. Example: [depth bg far].",
+  perform: "name is a performance from list_performances; give its parameters by name in args (who is written as the second word when it is the first parameter). Example: [perform reveal shirone].",
+};
 
 function specLabel(spec: CommandSpec, locale: Locale): string {
   const tr = (key: StoryKey, values?: Record<string, string | number>) => translate(storyMessages, locale, key, values);
@@ -236,6 +250,7 @@ async function listCommands(args: {command?: unknown; language?: unknown}): Prom
       description: spec!.description ?? commandHint(tr, spec!.name) ?? null,
       source: spec!.macro ? "author" : spec!.extension ? "pack" : "built-in",
       ...(spec!.block ? {block: spec!.block} : {}),
+      ...(commandNotes[spec!.name] ? {note: commandNotes[spec!.name]} : {}),
       example: `[${spec!.name}${spec!.params.filter((param) => param.required).map((param) => (param.positional !== undefined ? ` <${param.name}>` : ` ${param.name}=<value>`)).join("")}]`,
       params: spec!.params.map((param) => ({
         name: param.name,
@@ -259,6 +274,60 @@ async function listCommands(args: {command?: unknown; language?: unknown}): Prom
     source: spec.macro ? "author" : spec.extension ? "pack" : "built-in",
     params: spec.params.filter((param) => !param.advanced).map((param) => param.name),
   }))}};
+}
+
+// Performances ------------------------------------------------------------------------------
+
+const performanceProblemCodes = new Set(["PXSTORY1450", "PXBUILD1122", "PXBUILD1123"]);
+
+/**
+ * The performances a [perform] can play (engine 3072e160): the stock ones and
+ * the project's .pxperform files, as the project's SDK lists them (bridge
+ * story.performances), with what is wrong in the performance files.
+ */
+async function listPerformancesTool(args: Args): Promise<ToolResult> {
+  const state = project();
+  const locale = localeOf(args.language);
+  const listed = codeRuns() ? await usePerformances.getState().load().then(() => usePerformances.getState(), () => usePerformances.getState()) : null;
+  if (!listed || listed.status !== "ready") {
+    const words = storyCommandLabels.perform?.params?.name?.values ?? {};
+    return {structured: {
+      parametersKnown: false,
+      note: !listed || listed.status === "no-sdk"
+        ? "The author has not allowed this project's code to run, so only the stock performances' names are known, not their parameters or the project's own performances."
+        : "The engine could not list the performances (it may be missing); only the stock names are known, not their parameters.",
+      performances: stockPerformanceNames.map((name) => ({name, label: pickWords(words[name], locale) ?? name, source: "built-in"})),
+    }};
+  }
+  const fileProblems = [
+    ...listed.problems.map((problem) => ({...problem, file: problem.path ? state.abs(problem.path) : undefined,
+      line: (problem as {span?: {start?: {line?: number}}}).span?.start?.line})),
+    ...state.diagnostics.filter((item) => item.code !== undefined && performanceProblemCodes.has(item.code) && !listed.problems.some((problem) => problem.code === item.code && problem.message === item.message)),
+  ];
+  return {structured: {
+    parametersKnown: true,
+    performances: listed.performances.map((performance) => ({
+      name: performance.name,
+      label: performanceLabel(performance, locale),
+      description: pickWords(performance.description, locale) ?? null,
+      source: performance.origin ? "project" : "built-in",
+      ...(performance.origin ? {file: performance.origin.replace(/\\/gu, "/")} : {}),
+      lengthMs: performance.length,
+      steps: performance.steps.length,
+      parameters: performance.parameters.map((parameter) => ({
+        name: parameter.name,
+        kind: parameter.kind,
+        label: pickWords(parameter.labels, locale) ?? parameter.name,
+        required: parameter.default === undefined,
+        ...(parameter.default !== undefined ? {default: parameter.default} : {}),
+      })),
+      example: `[perform ${performance.name}${performance.parameters.filter((parameter) => parameter.default === undefined)
+        .map((parameter, index) => (index === 0 && parameter.name === "who" && performance.parameters[0] === parameter ? " koharu" : ` ${parameter.name}=…`)).join("")}]`,
+    })),
+    files: listed.files.map((file) => ({file: file.path, exists: file.exists})),
+    problems: problemsOf(fileProblems, locale),
+    how: "Add one with edit_story: a command item {name: \"perform\", args: {name, <its parameters by name>, wait?}}. wait=false lets the Story go on once the last step has started.",
+  }};
 }
 
 // Scenes -----------------------------------------------------------------------------------
@@ -918,6 +987,7 @@ export const toolHandlers: Record<string, Handler> = {
   get_studio_context: () => studioContext(),
   get_project_structure: (args) => projectStructure(args),
   list_commands: (args) => listCommands(args),
+  list_performances: (args) => listPerformancesTool(args),
   read_story: async (args) => ({structured: await readStory(args)}),
   edit_story: async (args, context) => ({structured: await editStory(args, {batch: context.batch, tool: context.tool, client: context.client.name})}),
   create_scene: (args, context) => createSceneTool(args, context),

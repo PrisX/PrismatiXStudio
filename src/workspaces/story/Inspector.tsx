@@ -1,4 +1,4 @@
-import {useMemo, useState, type ReactNode} from "react";
+import {useEffect, useMemo, useState, type ReactNode} from "react";
 import {AlignLeft, ArrowDown, ArrowUp, CornerDownRight, CornerLeftUp, Asterisk, Braces, Clapperboard, CopyPlus, EyeOff, FileCode2, MessageSquare, MessageSquareQuote, MessagesSquare, Minus, Plus, ScrollText, Smile, Split, SquareMousePointer, Trash2, type LucideIcon, Wrench, X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {diagnosticHeadline} from "@/components/studio/diagnostic-text";
@@ -21,7 +21,8 @@ import type {
 import {choiceStructure, isMacroEndRow, isMacroHeadRow, macroStructure, optionRowsOf} from "@/lib/story/flat";
 import {branchSummary} from "@/lib/story/choice-edit";
 import {withChanges} from "@/lib/story/parse";
-import {simulateStage} from "@/lib/story/stage";
+import {simulateStage, type StageState} from "@/lib/story/stage";
+import {easeAt, mixCamera} from "@/lib/story/camera-depth";
 import {StageView} from "@/components/stage/StageView";
 import {PreviewSurface} from "@/components/preview/PreviewSurface";
 import {PseudoToggle} from "@/components/preview/PseudoToggle";
@@ -49,7 +50,8 @@ import {ChangeFields, ConditionBuilder, DeclarationFields, OptionConditionFields
 import {TransitionField} from "./staging-ui";
 import {StageDragLayer, StageTools, useStageTools} from "./stage-drag";
 import {MusicFields} from "./MusicFields";
-import {CameraPad} from "./CameraPad";
+import {StageCommandFields, stageCommandAdvanced, stageCommandNames} from "./StageFields";
+import {openPerformance} from "@/workspaces/motion/performances/open";
 import {openSaveCommand} from "./SaveMacroDialog";
 import {MacroInspector} from "./MacroInspector";
 import {MapOpenFields} from "./MapPlaces";
@@ -186,16 +188,30 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
   const blocks = doc && doc.path === path ? doc.model.blocks : noBlocks;
   const index = Math.max(0, Math.min(focus, blocks.length - 1));
   const line = (doc && doc.path === path ? doc.starts[index] ?? 0 : 0) + 1;
-  const simulated = useMemo(() => simulateStage(blocks, index), [blocks, index]);
+  const resolution = useProject((store) => store.manifest?.resolution);
+  const size = useMemo(() => ({width: resolution?.width ?? 1920, height: resolution?.height ?? 1080}), [resolution]);
+  const simulated = useMemo(() => simulateStage(blocks, index, size), [blocks, index, size]);
+  // 播放預覽 on this line (StageFields.tsx): the engine plays on from it; the sketch moves to it.
+  const replay = useStageTools((tools) => tools.replay);
+  const playing = replay && replay.index === index ? replay : null;
+  useEffect(() => {
+    if (!playing) return;
+    // Then back to the line as it stands (the engine seeks to it again).
+    const timer = window.setTimeout(() => useStageTools.setState((tools) => (tools.replay?.nonce === playing.nonce ? {replay: null} : {})), playing.ms + 1500);
+    return () => window.clearTimeout(timer);
+  }, [playing]);
+  const before = useMemo(() => (playing ? simulateStage(blocks, index - 1, size) : null), [playing, blocks, index, size]);
+  const moving = useSketchReplay(playing, before, simulated);
   // A shot being framed on the stage (stage-drag.tsx) shows before it is written.
   const framing = useStageTools((tools) => tools.camera);
-  const state = useMemo(() => (framing ? {...simulated, camera: framing} : simulated), [simulated, framing]);
+  const state = useMemo(() => (framing ? {...simulated, camera: framing} : moving ?? simulated), [simulated, framing, moving]);
   // Nothing drawable at this line (no background, layer, character or text):
   // say so in the frame instead of showing a bare black box.
   const empty = !(state.background && resolve("bg", state.background.asset)) &&
     !state.images.some((image) => resolve("bg", image.asset)) &&
     state.characters.length === 0 && !state.dialogue && !(state.nvl && state.nvl.length > 0);
-  const target = useMemo(() => ({story: {sourceUri: rel(path), line}}), [rel, path, line]);
+  // A new object for each play (its nonce): the surface plays again.
+  const target = useMemo(() => ({story: {sourceUri: rel(path), line, ...(playing ? {play: true, nonce: playing.nonce} : {})}}), [rel, path, line, playing]);
   // The engine draws the line itself; the Studio's sketch shows at once and
   // stays when the engine view is unavailable.
   // A background that is not drawn yet: a labelled stand-in (as the Player draws while writing), one click from picking the real one.
@@ -255,7 +271,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
     return (
       <div data-tour="story-stage" className="bg-background">
         <div className="relative">
-          <PreviewSurface pseudoAware target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full" />
+          <PreviewSurface pseudoAware target={target} animate={!!playing} placeholder={sketch} badgeSide="right" className="aspect-video w-full" />
           <StageDragLayer state={state} index={index} />
           {pick}
         </div>
@@ -275,7 +291,7 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
         <StageTools state={state} index={index} />
       </div>
       <div className="relative">
-        <PreviewSurface pseudoAware target={target} placeholder={sketch} badgeSide="right" className="aspect-video w-full rounded-md ring-1 ring-white/10" />
+        <PreviewSurface pseudoAware target={target} animate={!!playing} placeholder={sketch} badgeSide="right" className="aspect-video w-full rounded-md ring-1 ring-white/10" />
         <StageDragLayer state={state} index={index} />
         {pick}
       </div>
@@ -284,6 +300,36 @@ export function StagePreview({path, floating = false, strip = false}: {path: str
 }
 
 const noBlocks: StoryBlock[] = [];
+
+/**
+ * The sketch while a line plays: the camera and depths eased from the line
+ * before to this one over the play's time (the engine's picture, when it is
+ * on, plays the line itself).
+ */
+function useSketchReplay(playing: {ms: number; nonce: number} | null, before: StageState | null, after: StageState): StageState | null {
+  const [now, setNow] = useState<StageState | null>(null);
+  useEffect(() => {
+    if (!playing || !before) {
+      setNow(null);
+      return;
+    }
+    const start = performance.now();
+    const from = {rotation: 0, focus: 0, blur: 0, sway: 0, ...before.camera};
+    const to = {rotation: 0, focus: 0, blur: 0, sway: 0, ...after.camera};
+    let frame = 0;
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / playing.ms);
+      const k = easeAt("inOutCubic", t);
+      const keys = new Set([...Object.keys(before.depths ?? {}), ...Object.keys(after.depths ?? {})]);
+      const depths = Object.fromEntries([...keys].map((key) => [key, (before.depths?.[key] ?? 0) + ((after.depths?.[key] ?? 0) - (before.depths?.[key] ?? 0)) * k]));
+      setNow({...after, camera: mixCamera(from, to, k), depths});
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [playing, before, after]);
+  return now;
+}
 
 function InfoLine({text, tip}: {text: string; tip: string}) {
   return (
@@ -557,9 +603,11 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
   // Music: the tracks (接著播放) and the loop points on the waveform stand in for the asset and loop fields.
   const music = block.name === "bgm" || block.name === "bgm.queue" || block.name === "ambience";
   const inSection = new Set([...(transition ? [transition.styleName, ...transitionParamNames] : []), ...(music ? ["asset", "loop-start", "loop-end"] : [])]);
-  const main = spec.params.filter((param) => !param.advanced && !inSection.has(param.name));
-  const advanced = spec.params.filter((param) => param.advanced && !inSection.has(param.name));
-  const extra = unknownArgs(block);
+  // [camera], [depth], [perform]: named moves, a distance ruler, a performance with its values (StageFields.tsx).
+  const staged = stageCommandNames.has(block.name);
+  const main = staged ? [] : spec.params.filter((param) => !param.advanced && !inSection.has(param.name));
+  const advanced = staged ? stageCommandAdvanced(block) : spec.params.filter((param) => param.advanced && !inSection.has(param.name));
+  const extra = block.name === "perform" ? [] : unknownArgs(block);
 
   return (
     <>
@@ -582,11 +630,11 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
           <Field label={paramLabel(t, "title")}>
             <TextInput value={read("title")} onCommit={(value) => set("title")(value || undefined)} />
           </Field>
+        ) : staged ? (
+          <StageCommandFields block={block} index={index} onEdit={openPerformance} />
         ) : (
           main.map((param) => <ParamRow key={param.name} block={block} param={param} onChange={set(param.name)} />)
         )}
-        {/* [camera]: X and Y by dragging a frame over the stage, beside the number fields. */}
-        {block.name === "camera" && <CameraPad block={block} index={index} />}
         {/* Map select (prisx/map-select): the map with its places, placed by dragging. */}
         {spec.extension && block.name === mapOpenCommand && <MapOpenFields block={block} index={index} />}
         {/* TIPS (prisx/tips) and Phone messages (prisx/phone): their editors, the phone's conversation as a chat. */}
@@ -597,7 +645,7 @@ function CommandInspector({block, index, where}: {block: CommandBlock; index: nu
             <VariableField type={spec.result} value={readResult(block)} onChange={(name) => commitBlock(index, withChanges(block, {args: writeResult(block, name)}))} />
           </Field>
         )}
-        {main.length === 0 && !spec.result && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
+        {main.length === 0 && !staged && !spec.result && block.name !== "if" && block.name !== "elseif" && block.name !== "while" && block.name !== "chapter" && (
           <p className="text-xs text-faint-foreground">{t("inspector.none")}</p>
         )}
       </div>
