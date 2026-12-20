@@ -35,7 +35,7 @@ const answers = new Map<string, (args: Record<string, unknown>) => unknown>();
 const seen: {tool: string; args: Record<string, unknown>; client: {key: string; name: string}}[] = [];
 
 function env(): NodeJS.ProcessEnv {
-  return {...process.env, PRISMATIX_STUDIO_SETTINGS_DIR: settings, USERPROFILE: home, HOME: home, APPDATA: path.join(home, "AppData", "Roaming"), PRISMATIX_MCP_SDK: process.env.PRISMATIX_MCP_SDK ?? "package", PRISMATIX_MCP_CALL_TIMEOUT_MS: "1500"};
+  return {...process.env, PRISMATIX_STUDIO_SETTINGS_DIR: settings, USERPROFILE: home, HOME: home, APPDATA: path.join(home, "AppData", "Roaming"), XDG_CONFIG_HOME: path.join(home, ".config"), PRISMATIX_MCP_SDK: process.env.PRISMATIX_MCP_SDK ?? "package", PRISMATIX_MCP_CALL_TIMEOUT_MS: "1500"};
 }
 
 function start(): Promise<void> {
