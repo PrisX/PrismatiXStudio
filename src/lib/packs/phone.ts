@@ -1,6 +1,6 @@
 // Phone messages (prisx/phone): Content/Phone/phone.json as the Studio edits
 // it, and a phone conversation read from the Story the way the pack reads
-// it (extensions/official/phone/main.ts): after [phone.open thread=…], a
+// it (PrisX/prismatix-extensions phone/main.ts): after [phone.open thread=…], a
 // line by one of the thread's contacts is a received message, a line by
 // the player (me.speakers) a sent one, any other line is shown beside the
 // phone, a choice is offered as replies, until [phone.close].

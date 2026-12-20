@@ -267,25 +267,36 @@ major version, or another minor version before 1.0; `src/lib/story/sdk-version.t
 
 ## Official extension packs
 
-Extensions → 共享擴充 lists the official packs (`prisx/<name>`) of the engine
-the Studio itself runs (`bridge/methods-official.ts`, `studioEngine()` in
-`bridge/methods.ts`), described from the packs' own files, so a new pack needs
-no Studio code: an engine checkout's `extensions/official/<name>/` (manifest,
-`pxext.json`, sample picture) and `docs/official/<name>.md`; in an installed
-Studio, `<resources>/engine/official/<name>/` (`scripts/bundle-engine.mjs
---official <engine checkout>`), which also holds the packed `.pxext` and
-`guide.md`. A checkout's pack is packed on first install by its own
-`scripts/official-extensions.mjs` (pack, install into a Starter with its
-sample, validate) into the bridge's temporary folder, once per content of the
-pack's folder. Installing is the same prompt as any `.pxext` (`extension
-inspect`, then `extension add`). Once installed, its commands carry their
-manifest's `labels` / `descriptions` into the Story editor, and the screens it
-brings (`ui.routes`) show in Screens as extension screens with Customize a
-copy (the `.pxui` copied into `Content/UI` and named in `uiEntryPoints`).
+Extensions → 共享擴充 lists the official packs (`prisx/<name>`) from a
+release folder of the private repository `PrisX/prismatix-extensions`
+(`bridge/official-packs.ts`, `bridge/methods-official.ts`): what `node
+tools/check.mjs` writes to that repository's `dist/` (its `docs/studio.md`),
+`index.json` (each pack's id, version, names and descriptions in four
+languages, commands, screens, screenshots, guide, signature, and the size and
+SHA-256 of its `.pxext` and native packages), `SHA256SUMS`, the `.pxext`
+files and `packs/<name>/` (guide, README, manifest, screenshots). Nothing in
+the Studio names a pack. The folder is, first match wins,
+`PRISMATIX_OFFICIAL_PACKS`, an installed Studio's `<resources>/engine/official/`
+(`scripts/bundle-engine.mjs --official <folder>` copies it there unchanged after
+the checks below), or `../prismatix-extensions/dist/` beside the Studio's
+folder in a development run. `index.json` is used only when it matches
+`SHA256SUMS`; a package is shown as installable and handed to the install
+prompt only when its size and SHA-256 match `index.json` and `SHA256SUMS`
+(native packages for this computer included), checked again on install.
+Installing is the same prompt as any `.pxext` (`extension inspect`, then
+`extension add`; a native pack such as Live2D asks for consent and becomes
+`--allow-native --platform …`, its `-native-<platform>` packages beside the
+main file). A pack whose manifest lists `userFiles` for this computer (Live2D:
+`Live2DCubismCore.dll`) says on its card that the author gets that file from
+its maker and accepts its licence, with the manifest's own hint one step
+away. Once installed, its commands carry their manifest's `labels` /
+`descriptions` into the Story editor, and the screens it brings (`ui.routes`)
+show in Screens as extension screens with Customize a copy (the `.pxui`
+copied into `Content/UI` and named in `uiEntryPoints`).
 Map select (`[map.open]`) also has its own editing in the Story editor:
 `src/workspaces/story/MapPlaces.tsx` over `src/lib/story/map-choice.ts`.
-A pack's name and line come from `pxext.json`'s `displayNames` /
-`descriptions` (engine 6295f158), also in the install prompt.
+A pack's name and line come from `index.json`'s `displayNames` /
+`descriptions`, also in the install prompt.
 
 Packs whose data is a JSON file get an editor (`src/workspaces/packs/`):
 TIPS and character profiles (`Content/Tips/tips.json`: categories, entries,

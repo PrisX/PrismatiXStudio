@@ -4,7 +4,7 @@
 // a picker instead of a free text field.
 //
 // The packs declare their data only as TypeScript interfaces in their
-// scripts (extensions/official/<name>/main.ts), which the Studio cannot
+// scripts (PrisX/prismatix-extensions <name>/main.ts), which the Studio cannot
 // read; these declarations stand in for one until a manifest can carry
 // them. They use the same shape a manifest's `optionsFrom` would, so the
 // pickers, the problems and the editors below work from them alone.

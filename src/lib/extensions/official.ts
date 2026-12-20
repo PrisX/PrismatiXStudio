@@ -2,18 +2,18 @@ import * as React from "react";
 import {call} from "@/lib/host/bridge";
 import type {OfficialPacks} from "./official-words";
 
-// The official extension packs of the engine the Studio runs
-// (bridge/methods-official.ts): listed in Extensions, each installed from
-// its packed .pxext through the same prompt as any shared extension. Every
-// word shown comes from the pack's own files, so a new pack needs no Studio
-// code to be listed and installed.
+// The official extension packs (bridge/methods-official.ts), from a release
+// folder of PrisX/prismatix-extensions: listed in Extensions, each installed
+// from its checked .pxext through the same prompt as any shared extension.
+// Every word shown comes from the folder's index.json, so a new pack needs no
+// Studio code to be listed and installed.
 
 export type {LocalizedText, OfficialPack, OfficialPacks} from "./official-words";
 export {packSummary, packTitle} from "./official-words";
 
 export const officialPacks = {
   list: () => call<OfficialPacks>("official.list"),
-  /** The pack's .pxext (packed now in a development run when it has not been yet). */
+  /** The pack's .pxext, checked against its SHA-256 again. */
   file: (name: string) => call<{file: string}>("official.file", {name}),
 };
 

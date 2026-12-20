@@ -39,10 +39,11 @@ test("a new item starts valid, and a list names its items by their words", () =>
   assert.equal(itemName({}, 2, "en"), "#3");
 });
 
-const engine = process.env.PRISMATIX_ENGINE_ROOT;
-test("the official packs' files and folders here are the ones their manifests declare", {skip: !engine}, () => {
+// The manifests of a release folder of PrisX/prismatix-extensions (its dist/: packs/<name>/<name>.pxextension).
+const official = process.env.PRISMATIX_OFFICIAL_PACKS;
+test("the official packs' files and folders here are the ones their manifests declare", {skip: !official}, () => {
   for (const [id, name] of [["prisx/tips", "tips"], ["prisx/phone", "phone"]] as const) {
-    const path = `${engine}/extensions/official/${name}/${name}.pxextension`;
+    const path = `${official}/packs/${name}/${name}.pxextension`;
     if (!existsSync(path)) continue;
     const [data] = (JSON.parse(readFileSync(path, "utf8")) as {data: {path: string; include: string}[]}).data;
     assert.equal(packDeclaration(id)?.file, data!.path);

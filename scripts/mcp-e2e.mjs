@@ -24,6 +24,8 @@
 //   node scripts/mcp-e2e.mjs <project-folder> <out-dir> [--url http://127.0.0.1:5181] [--settings <dir>]
 // Needs the dev servers running (pnpm bridge, pnpm dev) with the settings
 // folder the bridge uses (PRISMATIX_STUDIO_SETTINGS_DIR) and a trusted project.
+// The phone section installs prisx/phone from the official packs: the bridge
+// finds them as bridge/official-packs.ts says (PRISMATIX_OFFICIAL_PACKS).
 // The page's stores are reached through the development hook lib/mcp/host.ts
 // sets (window.__pxAssistantDev).
 
@@ -393,7 +395,7 @@ try {
   // What the author's side of this section changes (the pack's data and its folder in the project file) is put back at its end.
   const manifestBeforePhone = readFileSync(manifestFile, "utf8");
   if (!hadPhone) {
-    // The author installs the official pack (the engine checkout's extensions/official/phone).
+    // The author installs the official pack (prisx/phone from the official packs' release folder).
     await dev(`dev.useNav.getState().show({workspace: 'extensions'}); return true;`);
     await waitFor(`Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim().startsWith('Installed and explore'))`, 15_000);
     await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim().startsWith('Installed and explore')).click()`);

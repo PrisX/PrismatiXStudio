@@ -8,7 +8,7 @@ import {itemsOfCategory, pickText, type TipsDocument} from "@/lib/packs/tips";
 // text, picture) or the profile (name, caption, facts, portrait). Game
 // drawing: its text is sized from the screen, not the Studio's type scale.
 
-/** The pack's own words on its screen (extensions/official/tips/main.ts). */
+/** The pack's own words on its screen (PrisX/prismatix-extensions tips/main.ts). */
 const screenWords: Record<string, {close: string; empty: string}> = {
   "zh-TW": {close: "返回", empty: "選擇左側的項目來閱讀。"},
   "zh-CN": {close: "返回", empty: "选择左侧的项目来阅读。"},

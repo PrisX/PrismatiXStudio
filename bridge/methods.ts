@@ -17,6 +17,7 @@ import {applyEngineRefs, carriedEngine, engineRefsOf, npmBesideNode, type Carrie
 import {writeLauncher} from "./launcher.ts";
 import {gatedCommand, runEnded, runOutput, runStarted, runStopping, waitForProject} from "./run-gate.ts";
 import {writeAtomic} from "./atomic.ts";
+import {findOfficialFolder, type OfficialFolder} from "./official-packs.ts";
 import {engineIdentity} from "./engine-identity.ts";
 import {listDirectory} from "./list.ts";
 import {readText} from "./text-stream.ts";
@@ -187,9 +188,13 @@ function engineRootCandidates(settings: StudioSettings) {
 /**
  * The engine the Studio itself runs when a project has none of its own: an
  * engine checkout first (built: its CLI's dist), else the engine the Studio
- * carries. What comes with that engine (its official extension packs,
- * methods-official.ts) is read from here.
+ * carries.
  */
+/** The official packs' release folder (bridge/official-packs.ts), or null. */
+export function officialFolder(): OfficialFolder | null {
+  return findOfficialFolder(studioRoot, bundledEngine);
+}
+
 export async function studioEngine(): Promise<{root: string; kind: "checkout" | "bundled"} | null> {
   const settings = await readJson<StudioSettings>(settingsFile, {});
   const checkout = engineRootCandidates(settings).find((candidate) => existsSync(path.join(candidate, "packages", "cli", "dist", "src", "cli.js")));
@@ -674,6 +679,8 @@ async function standingRoots(): Promise<string[]> {
     studioRoot,
     bundledEngine,
     bridgeTemporaryDirectory,
+    // The official packs' screenshots and guides.
+    ...[officialFolder()?.root].filter((root): root is string => typeof root === "string"),
     ...engineRootCandidates(settings),
     ...(settings.recentProjects ?? []).map((item) => item?.root).filter((root): root is string => typeof root === "string"),
     // Folders native extensions' user files are looked up in (relative ones are not servable).

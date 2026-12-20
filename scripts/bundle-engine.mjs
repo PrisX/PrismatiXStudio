@@ -2,7 +2,7 @@
 // nothing else (a test build for friends, before the packages are on npm):
 //
 //   node scripts/bundle-engine.mjs --packages <folder of the engine's npm tarballs> [--version <x.y.z>] [--preview <folder>]
-//     [--official <engine checkout of the same version, its CLI built>]
+//     [--official <release folder of PrisX/prismatix-extensions> [--official-test-signatures]]
 //   pnpm tauri build --config src-tauri/tauri.engine.conf.json
 //
 // The tarballs come from the engine's `node scripts/assemble-release.mjs
@@ -21,19 +21,21 @@
 //              (prismatix-preview.mjs/.wasm and preview-contract.json, from the
 //              engine's `pnpm run build:wasm-preview -- --package <folder>`), which
 //              draws the Studio's engine view (bridge/methods-preview.ts).
-//   official/  with --official: the engine's official extension packs
-//              (extensions/official/<name>/ of that checkout), each folder as
-//              it is there with its guide (docs/official/<name>.md as
-//              guide.md) and the prisx-<name>-<version>.pxext the checkout's
-//              scripts/official-extensions.mjs packs and validates; the
-//              Extensions workspace lists them (bridge/methods-official.ts).
+//   official/  with --official: the official extension packs, a release
+//              folder of PrisX/prismatix-extensions (what `node tools/check.mjs`
+//              writes to dist/ there: index.json, SHA256SUMS, the .pxext
+//              files, packs/<name>/), copied unchanged once index.json matches
+//              SHA256SUMS, every package matches both, and every pack accepts
+//              this engine version. Native packages signed with a throwaway
+//              key (a local or CI build of that repository) are refused unless
+//              --official-test-signatures is given: a build for others takes
+//              release-signed ones. The Extensions workspace lists them
+//              (bridge/methods-official.ts, bridge/official-packs.ts).
 // The install uses the Node and npm the Studio ships (scripts/fetch-node.mjs).
 
 import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {cp, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile} from "node:fs/promises";
-import {existsSync} from "node:fs";
-import {tmpdir} from "node:os";
+import {cp, copyFile, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import path from "node:path";
 
 const repo = path.resolve(import.meta.dirname, "..");
@@ -76,6 +78,18 @@ if (sums !== null) {
   console.log(`Checked ${names.length} tarballs against SHA256SUMS`);
 }
 
+// Checked before anything is written: a folder that does not hold up stops the build here.
+const officialSource = option("official");
+let official = null;
+if (officialSource) {
+  // The Studio's own reader checks it (bridge/official-packs.ts checkOfficialRelease).
+  const {checkOfficialRelease} = await import("../bridge/official-packs.ts");
+  const root = path.resolve(officialSource);
+  const {index, warnings} = await checkOfficialRelease(root, version, {testSignatures: process.argv.includes("--official-test-signatures")});
+  for (const warning of warnings) console.warn(warning);
+  official = {root, index};
+}
+
 await rm(output, {recursive: true, force: true});
 const packages = path.join(output, "packages");
 const tools = path.join(output, "tools");
@@ -102,30 +116,9 @@ if (previewSource) {
     await copyFile(path.join(previewSource, name), path.join(preview, name));
 }
 
-const officialSource = option("official");
-if (officialSource) {
-  // The checkout's own packing (pack, install into a Starter with the sample, validate) makes each .pxext.
-  const packsRoot = path.join(officialSource, "extensions", "official");
-  const names = (await readdir(packsRoot, {withFileTypes: true}))
-    .filter((entry) => entry.isDirectory() && existsSync(path.join(packsRoot, entry.name, `${entry.name}.pxextension`))).map((entry) => entry.name);
-  const packed = await mkdtemp(path.join(tmpdir(), "prismatix-official-bundle-"));
-  try {
-    const result = spawnSync(process.execPath, [path.join(officialSource, "scripts", "official-extensions.mjs"), ...names, "--output", packed],
-      {cwd: officialSource, stdio: "inherit"});
-    if (result.status !== 0) throw new Error(`official-extensions.mjs failed (${result.status ?? result.signal})`);
-    for (const name of names) {
-      const target = path.join(output, "official", name);
-      await cp(path.join(packsRoot, name), target, {recursive: true, filter: (file) => !file.split(/[\\/]/u).includes("node_modules")});
-      const guide = path.join(officialSource, "docs", "official", `${name}.md`);
-      if (existsSync(guide)) await copyFile(guide, path.join(target, "guide.md"));
-      const {version: packVersion} = JSON.parse(await readFile(path.join(packsRoot, name, `${name}.pxextension`), "utf8"));
-      const file = `prisx-${name}-${packVersion}.pxext`;
-      await copyFile(path.join(packed, file), path.join(target, file));
-    }
-    console.log(`Bundled the official packs: ${names.join(", ") || "none"}`);
-  } finally {
-    await rm(packed, {recursive: true, force: true});
-  }
+if (official) {
+  await cp(official.root, path.join(output, "official"), {recursive: true, filter: (file) => !file.split(/[\\/]/u).includes("node_modules")});
+  console.log(`Bundled the official packs (${official.index.commit?.slice(0, 8) ?? "unknown commit"}, engine ${official.index.engine.version}): ${official.index.packs.map((pack) => `${pack.id} ${pack.version}`).join(", ")}`);
 }
 
 const install = spawnSync(node, [npm, "install", "--omit=dev", "--no-audit", "--no-fund", "--no-package-lock"],

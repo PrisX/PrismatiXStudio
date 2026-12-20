@@ -1,6 +1,6 @@
 // TIPS and character profiles (prisx/tips): Content/Tips/tips.json as the
 // Studio edits it, and where the Story unlocks each entry and fact. The
-// shapes are the pack's own (extensions/official/tips/main.ts); every text
+// shapes are the pack's own (PrisX/prismatix-extensions tips/main.ts); every text
 // is one string or words per language.
 
 import type {Localized} from "./declarations.ts";

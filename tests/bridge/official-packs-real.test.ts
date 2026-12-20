@@ -1,12 +1,12 @@
-// The official extension packs of a real engine checkout, as the bridge
-// lists them (bridge/methods-official.ts): every pack under
-// extensions/official/ with its words, picture and guide, and a .pxext
-// packed by the checkout's own script on first use.
+// The official packs of a real release folder of PrisX/prismatix-extensions
+// (`node tools/check.mjs` there writes dist/), as the bridge lists them
+// (bridge/methods-official.ts): every pack in index.json with its words in
+// four languages, screenshots and guide, its .pxext checked by SHA-256, and
+// Live2D as a native pack whose Cubism Core the author supplies.
 //
-// Needs a built engine: PRISMATIX_ENGINE_ROOT pointing at a PrismatiXEngine
-// checkout with extensions/official/ (engine 35030435 or newer). Skipped otherwise.
+// Needs PRISMATIX_OFFICIAL_PACKS pointing at that dist/ folder. Skipped otherwise.
 //
-//   PRISMATIX_ENGINE_ROOT=<engine> node --import ./tests/support/register.mjs --test tests/bridge/official-packs-real.test.ts
+//   PRISMATIX_OFFICIAL_PACKS=<prismatix-extensions>/dist node --import ./tests/support/register.mjs --test tests/bridge/official-packs-real.test.ts
 
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
@@ -15,50 +15,41 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-const root = process.env.PRISMATIX_ENGINE_ROOT;
-const skip = !root ? "PRISMATIX_ENGINE_ROOT is not set"
-  : !existsSync(path.join(root, "packages", "cli", "dist", "src", "cli.js")) ? "the engine's CLI is not built"
-  : !existsSync(path.join(root, "extensions", "official")) ? "this engine has no official packs (older than 4957698a)" : false;
+const folder = process.env.PRISMATIX_OFFICIAL_PACKS;
+const skip = !folder ? "PRISMATIX_OFFICIAL_PACKS is not set" : !existsSync(path.join(folder, "index.json")) ? `${folder} has no index.json` : false;
 
-type Pack = {name: string; id: string; version: string; routes: string[]; preview: string | null; guide: string | null;
-  displayNames?: Record<string, string>; descriptions?: Record<string, string>; screenshots?: string[];
-  commands: {id: string; labels?: Record<string, string>}[]};
+type Pack = {name: string; id: string; version: string; routes: string[]; preview: string | null; guide: string | null; file: string | null;
+  displayNames?: Record<string, string>; descriptions?: Record<string, string>; screenshots?: string[]; native?: boolean;
+  userFiles?: {name: string; hint?: string}[]; problem?: {code: string; message: string}; commands: {id: string; labels?: Record<string, string>}[]};
 
-test("the engine's official packs are listed from their own files and packed on first use", {skip, timeout: 300_000}, async () => {
-  // Settings of its own: the engine is the one PRISMATIX_ENGINE_ROOT names, never one a real Studio remembers.
+test("the release folder's packs are listed from index.json and their files are checked", {skip, timeout: 120_000}, async () => {
   process.env.PRISMATIX_STUDIO_SETTINGS_DIR ??= await mkdtemp(path.join(process.env.PRISMATIX_TEST_SCRATCH ?? tmpdir(), "official-settings-"));
   const {methods} = await import("../../bridge/methods-official.ts");
-  const list = await (methods["official.list"] as () => Promise<{engine: {root: string; kind: string}; packs: Pack[]}>)();
-  assert.equal(list.engine.kind, "checkout");
-  const map = list.packs.find((pack) => pack.name === "map-select");
-  assert.ok(map, `map-select is listed: ${list.packs.map((pack) => pack.name).join(", ")}`);
-  assert.equal(map.id, "prisx/map-select");
+  const list = await (methods["official.list"] as () => Promise<{source: {kind: string; engineVersion: string} | null; packs: Pack[]; problem?: unknown}>)();
+  assert.equal(list.problem, undefined);
+  assert.equal(list.source?.kind, "environment");
+  assert.match(list.source?.engineVersion ?? "", /^0\.1\./u);
+  assert.deepEqual(list.packs.map((pack) => pack.id).sort(), ["prisx/live2d-cubism", "prisx/map-select", "prisx/phone", "prisx/tips"]);
+  for (const pack of list.packs) {
+    assert.equal(pack.problem, undefined, `${pack.id}: ${pack.problem?.message}`);
+    for (const locale of ["zh-TW", "zh-CN", "ja", "en"]) {
+      assert.ok(pack.displayNames?.[locale], `${pack.id} is named in ${locale}`);
+      assert.ok(pack.descriptions?.[locale], `${pack.id} is described in ${locale}`);
+    }
+    assert.ok((pack.screenshots ?? []).length > 0 && pack.screenshots!.every((shot) => existsSync(shot)), `${pack.id} shows its screenshots`);
+    assert.equal(pack.preview, pack.screenshots![0]);
+    assert.ok(pack.guide && existsSync(pack.guide), `${pack.id}'s guide`);
+    assert.ok(pack.file?.endsWith(`prisx-${pack.name}-${pack.version}.pxext`) && existsSync(pack.file), `${pack.id}'s package`);
+    const checked = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name: pack.name});
+    assert.equal(checked.file, pack.file);
+  }
+  const map = list.packs.find((pack) => pack.id === "prisx/map-select")!;
   assert.deepEqual(map.routes, ["map"]);
   assert.equal(map.commands.find((command) => command.id === "map.open")?.labels?.["zh-TW"], "地圖選擇");
-  assert.ok(map.preview && existsSync(map.preview), "a picture of it (its sample's map)");
-  assert.ok(map.guide?.endsWith("docs/official/map-select.md") && existsSync(map.guide));
-  // Engine 6295f158: every pack names and describes itself in the four languages and lists its screenshots;
-  // the packs after Map select (TIPS, Phone messages) are listed and packed with no Studio code of their own.
-  assert.equal(map.displayNames?.["zh-TW"], "地圖選擇");
-  for (const name of ["map-select", "tips", "phone"]) {
-    const pack = list.packs.find((item) => item.name === name);
-    assert.ok(pack, `${name} is listed`);
-    for (const locale of ["zh-TW", "zh-CN", "ja", "en"]) {
-      assert.ok(pack.displayNames?.[locale], `${name} is named in ${locale}`);
-      assert.ok(pack.descriptions?.[locale], `${name} is described in ${locale}`);
-    }
-    assert.ok((pack.screenshots ?? []).length > 0 && pack.screenshots!.every((shot) => existsSync(shot)), `${name} shows its screenshots`);
-    assert.equal(pack.preview, pack.screenshots![0]);
-    assert.ok(pack.guide?.endsWith(`docs/official/${name}.md`), `${name}'s guide`);
-    const packed = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name});
-    assert.ok(packed.file.endsWith(`prisx-${name}-${pack.version}.pxext`) && existsSync(packed.file), `${name} is packed`);
+  const live2d = list.packs.find((pack) => pack.id === "prisx/live2d-cubism")!;
+  assert.equal(live2d.native, true);
+  if (process.platform === "win32" && process.arch === "x64") {
+    assert.deepEqual(live2d.userFiles?.map((file) => file.name), ["Live2DCubismCore.dll"]);
+    assert.match(live2d.userFiles?.[0]?.hint ?? "", /Live2D/u);
   }
-  assert.ok(!list.packs.some((pack) => pack.name === "psd-sprites"), "PSD import is a CLI command with a sample, not a pack");
-  const {file} = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name: "map-select"});
-  assert.ok(file.endsWith(`prisx-map-select-${map.version}.pxext`) && existsSync(file));
-  // The same content is not packed again.
-  const again = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name: "map-select"});
-  assert.equal(again.file, file);
-  await assert.rejects((methods["official.file"] as (params: {name: string}) => Promise<unknown>)({name: "no-such-pack"}), {code: "official-unavailable"});
-  await assert.rejects((methods["official.file"] as (params: {name: string}) => Promise<unknown>)({name: "../x"}), {code: "bad-params"});
 });

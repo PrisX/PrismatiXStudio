@@ -5,8 +5,8 @@
 // .pxportrait per combination, the character registered), and the choices
 // are applied to the PSD's own tree.
 //
-// Needs a built engine with extensions/official/psd-sprites (engine 524d914e
-// or newer) at PRISMATIX_ENGINE_ROOT. The PSD-tree part runs without one.
+// Needs a built engine with the PSD sample in extensions/samples/psd-sprites
+// (engine c9f726da or newer) at PRISMATIX_ENGINE_ROOT. The PSD-tree part runs without one.
 //
 //   PRISMATIX_ENGINE_ROOT=<engine> node --import ./tests/support/register.mjs --test tests/bridge/psd-import-real.test.ts
 
@@ -19,10 +19,10 @@ import test from "node:test";
 import {applyChoices} from "../../bridge/methods-psd.ts";
 
 const root = process.env.PRISMATIX_ENGINE_ROOT;
-const sample = root ? path.join(root, "extensions", "official", "psd-sprites", "sample", "Art", "yuki.psd") : "";
+const sample = root ? path.join(root, "extensions", "samples", "psd-sprites", "sample", "Art", "yuki.psd") : "";
 const skip = !root ? "PRISMATIX_ENGINE_ROOT is not set"
   : !existsSync(path.join(root, "packages", "authoring-sdk", "dist", "src", "index.js")) ? "the engine's SDK is not built"
-  : !existsSync(sample) ? "this engine has no PSD sample (older than 524d914e)" : false;
+  : !existsSync(sample) ? "this engine has no PSD sample in extensions/samples (older than c9f726da)" : false;
 
 test("the author's choices rename and leave out a set's options in the PSD's own tree", () => {
   type Node = {kind: "layer" | "group"; name: string; hidden: boolean; opacity: number; children?: Node[]};

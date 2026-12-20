@@ -108,6 +108,32 @@ build by hand: `node scripts/bundle-engine.mjs --packages <tarballs> --preview
 build:wasm-preview -- --package <folder>` in the engine), then `pnpm tauri build
 --config src-tauri/tauri.engine.conf.json`.
 
+### The official extension packs inside
+
+The official packs (`prisx/map-select`, `prisx/tips`, `prisx/phone`,
+`prisx/live2d-cubism`) are built in the private repository
+`PrisX/prismatix-extensions`, not in the engine. A build gets them as that
+repository's release folder: `node tools/check.mjs` there (it downloads the
+engine release pinned in its `engine.json`, builds and tests every pack and
+writes `dist/`), then
+
+    node scripts/bundle-engine.mjs --packages <tarballs> --official <prismatix-extensions>/dist
+
+which refuses the folder unless `index.json` matches `SHA256SUMS`, every
+package matches both, and every pack was built for the bundled engine
+version or its `requiredEngineVersion` accepts it. Native packages signed with
+a throwaway key (what a local or CI build of that repository makes) are
+refused too: a build for others takes release-signed ones, and
+`--official-test-signatures` is for test builds only. The folder is copied
+unchanged to `<resources>/engine/official/`, which the Studio reads with the
+same checks (`bridge/official-packs.ts`).
+
+The build workflow does not do this yet: that repository's Actions cannot run
+(billing), so it publishes no release asset to download. Until it does,
+installers with the official packs are built by hand as above. A development
+run finds `../prismatix-extensions/dist/` beside the Studio's folder, or the
+folder `PRISMATIX_OFFICIAL_PACKS` names.
+
 ## Self-update
 
 The Studio checks for a newer version two minutes after it starts and then at

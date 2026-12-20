@@ -1,5 +1,5 @@
-// Map select (the official pack prisx/map-select, engine docs/official/
-// map-select.md): `[map.open map=<file>.map.json]` draws the next `[choice]`
+// Map select (the official pack prisx/map-select, PrisX/prismatix-extensions
+// map-select/guide.md): `[map.open map=<file>.map.json]` draws the next `[choice]`
 // as places on a picture. An option is a place when a spot of the map names
 // its jump target; the others are listed beside the map. This reads and
 // writes the map file (PrismatiXMap JSON) and finds which options of which
