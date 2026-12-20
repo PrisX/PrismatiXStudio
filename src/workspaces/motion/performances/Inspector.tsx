@@ -1,5 +1,5 @@
 import * as React from "react";
-import {AlertTriangle, ChevronLeft, Copy, Hash, Link2, Palette, Plus, Trash2, Type, UserRound, X, type LucideIcon} from "lucide-react";
+import {AlertTriangle, ChevronLeft, Clapperboard, Copy, Frame, Hash, Link2, Palette, Plus, Trash2, Type, UserRound, X, type LucideIcon} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {localeName, useLocale, useT} from "@/lib/i18n";
 import {paramLabel, story, valueLabel} from "@/lib/i18n/messages/story";
@@ -19,11 +19,13 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, 
 import {ParamControl} from "@/workspaces/story/ParamFields";
 import {useMotionT} from "../shared";
 import {
-  contentEnd, duplicateStep, freeParameterName, parameterKinds, parameterNamePattern, parseStep, readStepParam, removeStep, renameParameter, resizeStep,
-  setLength, setStepCommand, stepTemplate, stepTiming, stepsNeedingWho, whoParameter, withStepParam, type PerformanceIssue, type StepCommand,
+  cameraStepMode, contentEnd, duplicateStep, freeParameterName, parameterKinds, parameterNamePattern, parseStep, readStepParam, removeStep, renameParameter, resizeStep,
+  setCameraStepMode, setCameraStepMove, setLength, setStepCommand, stepParamApplies, stepTemplate, stepTiming, stepsNeedingWho, whoParameter, withStepParam,
+  type PerformanceIssue, type StepCommand,
 } from "./model";
 import {fourLanguages} from "./actions";
 import {readableMs} from "./PerformanceList";
+import {usePerformanceEditor} from "./store";
 import {stepIcon, stepTone, useStepWords} from "./words";
 
 // The side panel: the selected step (its kind, start, and its command's own
@@ -191,6 +193,7 @@ function StepPanel({performance, index, editable, onCommit, onBack, issues}: {
   issues: readonly PerformanceIssue[];
 }) {
   const t = useMotionT();
+  const ts = useT(story);
   const words = useStepWords(performance);
   const ses = useStoryAssetNames("se");
   const step = performance.steps[index]!;
@@ -199,7 +202,9 @@ function StepPanel({performance, index, editable, onCommit, onBack, issues}: {
   const spec = commandSpec(command);
   const Icon = stepIcon(command);
   const timing = stepTiming(step.command);
-  const write = (param: string, value: string | undefined) => onCommit(setStepCommand(performance, index, withStepParam(step.command, param, value)), `param:${index}:${param}`);
+  const write = (param: string, value: string | undefined) => onCommit(setStepCommand(performance, index,
+    command === "camera" && param === "move" ? setCameraStepMove(step.command, value) : withStepParam(step.command, param, value)), `param:${index}:${param}`);
+  const cameraMode = command === "camera" ? cameraStepMode(step.command) : null;
   const retype = (next: StepCommand) => {
     if (next === command) return;
     let doc = performance;
@@ -212,8 +217,9 @@ function StepPanel({performance, index, editable, onCommit, onBack, issues}: {
     onCommit(setStepCommand(doc, index, stepTemplate(next, {who, se: ses[0]?.name})));
   };
   // How long it plays has its own control (a flash's cycles and an act's segments scale to fit); a step never waits.
+  // Only what does something in this step: a camera move shows no x, y or zoom.
   const params = (spec?.params ?? []).filter((param) => param.name !== "wait" && param.name !== "duration" && param.name !== "image" &&
-    (param.name !== "value" || command === "depth"));
+    (param.name !== "value" || command === "depth") && stepParamApplies(command, step.command, param.name));
   const main = params.filter((param) => !param.advanced || param.name === "ease");
   const more = params.filter((param) => param.advanced && param.name !== "ease");
   const options: PickerOption[] = performanceStepCommands.map((name) => {
@@ -245,6 +251,11 @@ function StepPanel({performance, index, editable, onCommit, onBack, issues}: {
             <Field label={t("perf.type")}>
               <Picker value={command || undefined} options={options} onCommit={(next) => next && retype(next as StepCommand)} />
             </Field>
+            {cameraMode && (
+              <Segmented value={cameraMode} className="w-full"
+                options={[{value: "move", label: ts("cam.mode.move"), icon: Clapperboard}, {value: "shot", label: ts("cam.mode.shot"), icon: Frame}]}
+                onChange={(next) => onCommit(setStepCommand(performance, index, setCameraStepMode(step.command, next)))} />
+            )}
             <Field label={t("perf.start")} hint={t("perf.startHint")}>
               <NumberInput value={step.at} min={0} max={performance.length} step={50} unit="ms"
                 onCommit={(next) => onCommit({...performance, steps: performance.steps.map((item, at) => (at === index ? {...item, at: Math.min(performance.length, Math.max(0, Math.round(next ?? 0)))} : item))})} />
@@ -424,11 +435,13 @@ function PerformancePanel({performance, editable, onCommit, issues, others, onDu
             </div>
           </Section>
           <Section title={t("perf.advanced")} defaultOpen={false}>
-            <Field label={t("perf.storyName")} hint={t("perf.storyNameHint")}>
+            <Field label={t("perf.storyName")} hint={t("perf.storyNameHint")} stacked>
               <TextInput value={name} mono onCommit={(next) => {
                 const clean = next.trim().toLowerCase();
                 setName(clean);
-                if (performanceNamePattern.test(clean) && !others.includes(clean)) onCommit({...performance, name: clean});
+                // Its Story lines follow, in the same undo step.
+                if (performanceNamePattern.test(clean) && !others.includes(clean) && clean !== performance.name)
+                  usePerformanceEditor.getState().commit({...performance, name: clean}, undefined, {from: performance.name, to: clean});
               }} />
             </Field>
             {nameProblem && <p className="text-sm text-warning">{nameProblem}</p>}

@@ -3,7 +3,7 @@ import {readParam, writeParam} from "@/lib/story/edit";
 import {encodeStoryArgValue} from "@/lib/story/sdk/story-syntax.js";
 import type {CommandBlock} from "@/lib/story/model";
 import {durationMs} from "@/lib/story/staging";
-import {cameraMoveDefaultMs, isCameraMove} from "@/lib/story/camera-depth";
+import {cameraMoveDefaultMs, isCameraMove, movesTakingAmount, movesTakingWho} from "@/lib/story/camera-depth";
 import {actionPreset, expandAction, flashDuration, trackDuration} from "@/lib/motion/actions";
 import {
   formatMs, freePerformanceName, performanceLanguages, performanceNamePattern, performanceStepCommands, stockPerformanceNames,
@@ -71,6 +71,54 @@ export function withStepParam(command: string, param: string, value: string | un
 export function readStepParam(command: string, param: string): string | undefined {
   const block = parseStep(command);
   return block ? readParam(block, param) : undefined;
+}
+
+/** A framed shot's settings ([camera x= y= zoom= …]); a named move takes none of them. */
+const cameraShotParams = ["x", "y", "zoom", "rotate", "focus", "blur", "sway"];
+
+/** A camera step is a named move or a framed shot, as the Story's camera block is; an empty one is a move. */
+export function cameraStepMode(command: string): "move" | "shot" {
+  if (readStepParam(command, "move") !== undefined) return "move";
+  return cameraShotParams.some((name) => readStepParam(command, name) !== undefined) ? "shot" : "move";
+}
+
+/**
+ * Whether a setting does anything in this step: a camera move has no x, y,
+ * zoom, rotate, focus, blur or sway, and who and amount only with the moves
+ * that take them; a framed shot has no move. A move taken from one of the
+ * performance's fields keeps who and amount.
+ */
+export function stepParamApplies(command: string, text: string, param: string): boolean {
+  if (command !== "camera") return true;
+  if (cameraStepMode(text) === "shot") return !["move", "target", "amount"].includes(param);
+  if (cameraShotParams.includes(param)) return false;
+  const move = readStepParam(text, "move");
+  if (!isCameraMove(move)) return true;
+  if (param === "target") return movesTakingWho.has(move);
+  if (param === "amount") return movesTakingAmount.has(move);
+  return true;
+}
+
+/**
+ * A camera step made a named move (push-in) or a framed shot (zoom 1.2); its
+ * time, curve and wait stay, by name, as the Story's camera block keeps them.
+ */
+export function setCameraStepMode(command: string, mode: "move" | "shot"): string {
+  const block = parseStep(command);
+  if (!block || cameraStepMode(command) === mode) return command;
+  const kept = ["duration", "ease", "wait"].flatMap((name) => {
+    const value = readParam(block, name);
+    return value === undefined ? [] : [{name, raw: encodeStoryArgValue(value)}];
+  });
+  return renderStep(withChanges(block, {args: mode === "move" ? [{raw: "push-in"}, ...kept] : [...kept, {name: "zoom", raw: "1.2"}]}));
+}
+
+/** A camera step's move changed: who and amount go when the new move takes neither. */
+export function setCameraStepMove(command: string, move: string | undefined): string {
+  let text = withStepParam(command, "move", move);
+  if (isCameraMove(move) && !movesTakingWho.has(move)) text = withStepParam(text, "target", undefined);
+  if (isCameraMove(move) && !movesTakingAmount.has(move)) text = withStepParam(text, "amount", undefined);
+  return text;
 }
 
 export interface StepTiming {

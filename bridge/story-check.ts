@@ -900,6 +900,25 @@ export async function listPerformances(params: {projectRoot: string; revision?: 
   return {status: "ok", performances, files, diagnostics: [...built.diagnostics]};
 }
 
+/** One `[perform name]` in a Story, as the SDK's findStoryPerformanceUses gives it (engine rc.5). */
+export interface PerformanceUse {path: string; line: number; column: number; offset: number; length: number}
+
+export type PerformanceUsesResult = {status: "no-sdk"} | {status: "ok"; uses: PerformanceUse[]};
+
+/**
+ * Every `[perform name …]` of a performance in the given Story texts (the
+ * Studio's unsaved ones included), by the SDK's findStoryPerformanceUses, for
+ * the Performances editor to rename it everywhere. An SDK without the helper
+ * (before 0.1.0-rc.5) answers "no-sdk".
+ */
+export async function performanceUses(params: {files: Record<string, string>; name: string}, sdkPath: string | null): Promise<PerformanceUsesResult> {
+  if (!sdkPath) return {status: "no-sdk"};
+  const sdk = await import(pathToFileURL(sdkPath).href) as Sdk;
+  const find = sdk.findStoryPerformanceUses as ((files: Record<string, string>, name: string) => PerformanceUse[]) | undefined;
+  if (!find) return {status: "no-sdk"};
+  return {status: "ok", uses: find(params.files, params.name).map((use) => ({path: use.path, line: use.line, column: use.column, offset: use.offset, length: use.length}))};
+}
+
 /**
  * The SDK's extractStoryCommand (engine b941f9f6) on a Story's unsaved text,
  * with the project's extensions, shared macro files and characters, so their

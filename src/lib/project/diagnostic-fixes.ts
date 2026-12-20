@@ -120,6 +120,14 @@ export function hintLine(record: DiagnosticRecord, line: string): string | null 
     return `${indent}${split[1]}\n${indent}${split[2]}`;
   }
   if (!hint || hint.includes("\n")) return null;
+  // An unknown performance (rc.5): the hint is the nearest one's [perform name]. Only the name changes;
+  // whom it plays on and its other values stay as written.
+  if (record.code === "PXSTORY1451") {
+    const nearest = /^\[perform ([^\s\]="]+)\]$/u.exec(hint)?.[1];
+    if (!nearest) return null;
+    const fixedLine = line.replace(/^([ \t\u3000]*[[\uFF3B]perform\s+(?:name=)?)("[^"]*"|[^\s\]\uFF3D"]+)/u, (_all, head: string) => `${head}${nearest}`);
+    return fixedLine === line ? null : fixedLine;
+  }
   // Staging hints keep the line's other arguments (engine dab90aef). A wipe without its picture names a
   // made-up one (the row's rule picker asks instead), and so does a hint that sets a value the author did
   // not write (`softness=0.2`): only a hint that names the style an argument goes with is a fix.

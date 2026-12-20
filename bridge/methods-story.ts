@@ -1,7 +1,7 @@
 import {stat} from "node:fs/promises";
 import path from "node:path";
 import {methods as core, writeAtomic, type BridgeContext} from "./methods.ts";
-import {checkStoryInWorker, extractCommandInWorker, listPerformancesInWorker, locateIdsInWorker, syncIdsInWorker} from "./story-workers.ts";
+import {checkStoryInWorker, extractCommandInWorker, listPerformancesInWorker, locateIdsInWorker, performanceUsesInWorker, syncIdsInWorker} from "./story-workers.ts";
 import {feedChange} from "./watch-feed.ts";
 
 // Story methods: keep a Story's save-identity sidecar (<story>.pxids.json)
@@ -108,6 +108,13 @@ export const methods = {
   "story.performances": async (params: {projectRoot: string; revision?: number}, context: BridgeContext) =>
     listPerformancesInWorker({projectRoot: params.projectRoot, ...(typeof params.revision === "number" ? {revision: params.revision} : {})},
       await sdkFor(params.projectRoot, context)),
+  /** Every [perform name] of a performance in the given Story texts, by the SDK's findStoryPerformanceUses (engine rc.5): renaming a performance renames them. */
+  "story.performanceUses": async (params: {projectRoot: string; files: Record<string, string>; name: string}, context: BridgeContext) => {
+    if (typeof params.name !== "string" || typeof params.files !== "object" || params.files === null || Array.isArray(params.files)
+      || Object.values(params.files).some((text) => typeof text !== "string"))
+      throw Object.assign(new Error("files (path to text) and name are required"), {code: "bad-params"});
+    return performanceUsesInWorker({files: params.files, name: params.name}, await sdkFor(params.projectRoot, context));
+  },
   /** Where save identities are now: a save's line, or where it goes on when that line is gone (the Play workspace's save viewer). */
   "story.locateIds": async (params: {projectRoot: string; paths: string[]; ids: string[]}, context: BridgeContext) => {
     if (!Array.isArray(params.paths) || !Array.isArray(params.ids)) throw Object.assign(new Error("paths and ids must be lists"), {code: "bad-params"});

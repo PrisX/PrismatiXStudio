@@ -106,6 +106,8 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1448: "depth.pickWhoHint", PXSTORY1449: "depth.valueHint", PXSTORY1450: "perform.file.exampleHint", PXSTORY1451: "perform.pickHint",
   PXSTORY1452: "perform.waitHint", PXSTORY1453: "perform.valuesHint", PXSTORY1454: "perform.stepAnyHint", PXBUILD1122: "perform.list.hint",
   PXBUILD1123: "perform.list.missingHint",
+  // [motion] without its file; the same code also marks a camera move written with framing values (own rules below).
+  PXSTORY1220: "catalogue.motionFile",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
@@ -840,11 +842,29 @@ const ownHint = (pattern: RegExp, word: (m: RegExpExecArray) => Part, hint: (m: 
   };
 const baseName = (file: string) => file.split(/[\\/]/u).pop() || file;
 const cameraMove = (move: string) => dressingValue(move, "camera", "move");
-/** A performance in quotes: its label for a stock one, its name for a project's, and its file's base name when it comes from one. */
+/** The performances the project offers (stock and its own) with their labels, from the Performances list: a problem names them as the editor does. */
+let performanceWords: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map();
+export function setPerformanceWords(performances: readonly {name: string; labels: Readonly<Record<string, string>>}[]): void {
+  performanceWords = new Map(performances.map((item) => [item.name.toLowerCase(), item.labels]));
+}
+const performanceLabel = (name: string) => {
+  const labels = performanceWords.get(name.toLowerCase());
+  return labels?.[locale()] ?? labels?.en ?? dressingValue(name, "perform", "name");
+};
+/** A performance's label in the editor's language, as the problem list names it. */
+export const performanceLabelFor = (name: string): string => performanceLabel(name);
+/** A performance in quotes: its label in the editor's language (a stock one's from the engine's names), and its file's base name when it comes from one. */
 const performanceName = (name: string, file?: string) => translate(table, locale(), file ? "perform.namedInFile" : "perform.named",
-  {name: dressingValue(name, "perform", "name"), ...(file ? {file: baseName(file)} : {})});
+  {name: performanceLabel(name), ...(file ? {file: baseName(file)} : {})});
 
 rule(["PXSTORY1444"], ownHint(/^(.+) is not a camera move$/u, (m) => ["camera.notMove", {move: m[1]!}], () => ["camera.pickMoveHint"]));
+// A named move or a preset written with a framed shot's values (the engine's hint for the code is [motion]'s).
+const cameraModes = () => ({move: translate(storyMessages, locale(), "cam.mode.move"), shot: translate(storyMessages, locale(), "cam.mode.shot")});
+rule(["PXSTORY1220"],
+  ownHint(/^camera (\S+) cannot be combined with x, y, zoom, rotate, focus, blur or sway$/u, (m) => ["camera.moveWithShot", {move: cameraMove(m[1]!)}],
+    () => ["camera.moveOrShotHint", cameraModes()]),
+  ownHint(/^camera preset cannot be combined with x, y, or zoom$/u, () => ["camera.presetWithShot", {
+    x: dressingParam("x", "camera"), y: dressingParam("y", "camera"), zoom: dressingParam("zoom", "camera")}], () => ["camera.keepOneHint"]));
 rule(["PXSTORY1445"], ownHint(/^camera amount must be a number from 0 to 4/u, () => ["camera.amount"], () => ["camera.amountHint"]));
 rule(["PXSTORY1446"],
   ownHint(/^\[(camera|depth)\] takes who it is about or image=, not both$/u,
@@ -880,7 +900,12 @@ rule(["PXSTORY1450"],
 // [perform …] in a Story.
 rule(["PXSTORY1451"],
   ownHint(/^perform needs which performance$/u, () => ["perform.needsName"], () => ["perform.pickHint"]),
-  ownHint(/^(.+) is not a performance$/u, (m) => ["perform.unknown", {name: m[1]!}], () => ["perform.pickHint"]));
+  ownHint(/^(.+) is not a performance$/u, (m) => ["perform.unknown", {name: m[1]!}], () => ["perform.pickHint"]),
+  // rc.5: the engine names the nearest by its English label and puts its name in the hint ([perform door-slam]).
+  ownHint(/^(.+) is not a performance; the nearest is “.+”$/u, (m) => ["perform.unknown", {name: m[1]!}], (_m, record) => {
+    const nearest = typeof record.hint === "string" ? hintValue(record.hint) : undefined;
+    return nearest === undefined ? ["perform.pickHint"] : ["perform.nearestHint", {name: performanceName(nearest)}];
+  }));
 rule(["PXSTORY1452"], ownHint(/^perform wait must be true or false$/u, () => ["perform.wait"], () => ["perform.waitHint"]));
 // Several problems are joined with "; ": the first one's words.
 rule(["PXSTORY1453"],

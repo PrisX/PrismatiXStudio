@@ -229,10 +229,7 @@ test("list_performances and a [perform] with a project performance's own paramet
 
   assert.equal(run.edited.isError, undefined, JSON.stringify(run.edited.content));
   const problems = (run.edited.structuredContent as {problems: {code?: string; what: string}[]}).problems;
-  // Engine 3072e160: compileStoryProject does not hand `performances` on to compileStory (story-project.ts), so a project
-  // compile, the live check included, does not know the project's own performances yet. Drop this exception once it does.
-  const engineGap = (item: {code?: string; what: string}) => item.code === "PXSTORY1451" && /door-slam/u.test(item.what);
-  assert.deepEqual(problems.filter((item) => /^PXSTORY(?:122\d|14[4-5]\d)$/u.test(item.code ?? "") && !engineGap(item)), [], "the engine finds nothing wrong with the lines written");
+  assert.deepEqual(problems.filter((item) => /^PXSTORY(?:122\d|14[4-5]\d)$/u.test(item.code ?? "")), [], "the engine finds nothing wrong with the lines written");
   assert.equal(run.refused.isError, true);
   assert.match(run.refused.content?.map((item) => item.text).join("\n") ?? "", /^missing-argument: reveal needs who/u);
 

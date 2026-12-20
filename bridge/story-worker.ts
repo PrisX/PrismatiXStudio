@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import path from "node:path";
 import {pathToFileURL} from "node:url";
 import {isMainThread, parentPort} from "node:worker_threads";
-import {checkStory, extractCommand, feedStoryChange, listPerformances, resetStoryCaches, setStoryFeed, type ExtractParams} from "./story-check.ts";
+import {checkStory, extractCommand, feedStoryChange, listPerformances, performanceUses, resetStoryCaches, setStoryFeed, type ExtractParams} from "./story-check.ts";
 
 // The worker behind story-workers.ts: Story work that parses or compiles
 // whole scenes with the Authoring SDK runs here, off the bridge's one thread,
@@ -194,7 +194,8 @@ export type Job =
   | {id: number; kind: "sync"; params: SyncParams; sdkPath: string}
   | {id: number; kind: "locate"; params: LocateParams; sdkPath: string}
   | {id: number; kind: "extract"; params: ExtractParams; sdkPath: string}
-  | {id: number; kind: "performances"; params: Parameters<typeof listPerformances>[0]; sdkPath: string};
+  | {id: number; kind: "performances"; params: Parameters<typeof listPerformances>[0]; sdkPath: string}
+  | {id: number; kind: "uses"; params: Parameters<typeof performanceUses>[0]; sdkPath: string};
 
 /** What the bridge tells the worker about the project files it watches (watch-feed.ts). */
 export type WorkerMessage =
@@ -210,7 +211,8 @@ if (!isMainThread && parentPort) {
       const result = job.kind === "check" ? await checkStory(job.params, job.sdkPath)
         : job.kind === "locate" ? await locateIds(job.params, job.sdkPath)
         : job.kind === "extract" ? await extractCommand(job.params, job.sdkPath)
-        : job.kind === "performances" ? await listPerformances(job.params, job.sdkPath) : await computeIdsSync(job.params, job.sdkPath);
+        : job.kind === "performances" ? await listPerformances(job.params, job.sdkPath)
+        : job.kind === "uses" ? await performanceUses(job.params, job.sdkPath) : await computeIdsSync(job.params, job.sdkPath);
       port.postMessage({id: job.id, result});
     } catch (error) {
       const failure = error as NodeJS.ErrnoException;

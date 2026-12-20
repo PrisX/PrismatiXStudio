@@ -3,6 +3,8 @@ import {useProject} from "@/lib/project/store";
 import {performanceDocument, readPerformanceDocument, serializePerformance, type Performance} from "@/lib/story/performances";
 import {useMotionUi} from "../state";
 import {commitEdit, redoEdit, undoEdit, type EditHistoryState} from "./model";
+import {recheckPerformanceProblemsSoon} from "./recheck";
+import {renamePerformanceUses} from "./rename";
 
 // The project performance open in the editor: the file's text stays the
 // truth (every edit writes it back through the project store, which saves
@@ -23,15 +25,21 @@ interface PerformanceEditorState {
   load(path: string, rel: string, text: string): void;
   sync(text: string): void;
   close(): void;
-  commit(next: Performance, group?: string): void;
+  /** `renamed`: the step renames the performance; its Story lines follow (and come back with Undo). */
+  commit(next: Performance, group?: string, renamed?: Rename): void;
   undo(): void;
   redo(): void;
   selectStep(index: number | null): void;
 }
 
+interface Rename {from: string; to: string}
+/** The steps that renamed the performance, by the document they made (the history holds the same objects). */
+const renames = new WeakMap<Performance, Rename>();
+
 function write(path: string, doc: Performance): string {
   const text = serializePerformance(performanceDocument(doc));
   useProject.getState().setText(path, text, {history: false});
+  recheckPerformanceProblemsSoon();
   return text;
 }
 
@@ -71,12 +79,16 @@ export const usePerformanceEditor = create<PerformanceEditorState>((set, get) =>
     set({path: null, rel: null, doc: null, unreadable: false, text: null, history: null, selectedStep: null});
   },
 
-  commit(next, group) {
+  commit(next, group, renamed) {
     const {path, history} = get();
     if (!path || !history) return;
-    const updated = commitEdit(history, next, group, Date.now());
+    const updated = commitEdit(history, next, renamed ? undefined : group, Date.now());
     if (updated === history) return;
     set({doc: next, history: updated, text: write(path, next), selectedStep: clampSelection(get().selectedStep, next)});
+    if (renamed && renamed.from !== renamed.to) {
+      renames.set(next, renamed);
+      void renamePerformanceUses(renamed.from, renamed.to);
+    }
   },
 
   undo() {
@@ -84,6 +96,8 @@ export const usePerformanceEditor = create<PerformanceEditorState>((set, get) =>
     if (!path || !history || history.past.length === 0) return;
     const updated = undoEdit(history);
     set({doc: updated.present, history: updated, text: write(path, updated.present), selectedStep: clampSelection(get().selectedStep, updated.present)});
+    const renamed = renames.get(history.present);
+    if (renamed) void renamePerformanceUses(renamed.to, renamed.from);
   },
 
   redo() {
@@ -91,6 +105,8 @@ export const usePerformanceEditor = create<PerformanceEditorState>((set, get) =>
     if (!path || !history || history.future.length === 0) return;
     const updated = redoEdit(history);
     set({doc: updated.present, history: updated, text: write(path, updated.present), selectedStep: clampSelection(get().selectedStep, updated.present)});
+    const renamed = renames.get(updated.present);
+    if (renamed) void renamePerformanceUses(renamed.from, renamed.to);
   },
 
   selectStep(index) {

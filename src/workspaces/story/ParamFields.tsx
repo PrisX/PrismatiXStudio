@@ -800,7 +800,8 @@ export function EnumField({values, value, placeholder, onChange, command, param}
       />
     );
   }
-  return <Picker value={value} placeholder={placeholder} onCommit={onChange} allowCustom options={values.map((item) => ({value: item, label: word(item), detail: word(item) !== item ? item : undefined}))} />;
+  // The written word finds an option when typed, but is not shown beside its name.
+  return <Picker value={value} placeholder={placeholder} onCommit={onChange} allowCustom options={values.map((item) => ({value: item, label: word(item), keywords: item}))} />;
 }
 
 // Easing ----------------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import {blockAtLine} from "@/lib/story/editor-ops";
 import type {CommandBlock, StoryBlock} from "@/lib/story/model";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {applyReplacement, DiagnosticDetails, diagnosticHeadline, diagnosticHint, diagnosticTitle, idsFixTarget, isIdLineProblem, moveIdLines, syncIdsFor} from "@/components/studio/diagnostic-text";
+import {performanceLabelFor} from "@/lib/project/diagnostic-wording";
 import {hintLine, missingAssetCategory, missingMacroValue, stagingFix, suggestedReplacement} from "@/lib/project/diagnostic-fixes";
 import {commitLines, declareVariable, doc, removeBlock, startEdit, useEditor} from "./controller";
 import {fieldReference} from "@/lib/story/macro-rows";
@@ -297,7 +298,8 @@ function oneChange(block: CommandBlock, line: string): string | null {
   const change = changedParam(block, after);
   if (!change || change.value === undefined) return null;
   const spec = commandSpec(block.name)?.params.find((param) => param.name === change.param);
-  const value = spec?.kind.type === "enum" || spec?.kind.type === "boolean" ? valueLabel(storyT, change.value, block.name, change.param) : change.value;
+  const value = block.name === "perform" && change.param === "name" ? performanceLabelFor(change.value)
+    : spec?.kind.type === "enum" || spec?.kind.type === "boolean" ? valueLabel(storyT, change.value, block.name, change.param) : change.value;
   // The command's main word (its look, its kind, on or off): "改成「…」".
   if (spec?.positional === 0) return translate(common, "diag.replaceWith", {name: value});
   return translate(common, "diag.setParam", {param: paramLabel(storyT, change.param, block.name), value});

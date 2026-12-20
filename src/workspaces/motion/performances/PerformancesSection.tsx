@@ -1,5 +1,5 @@
 import * as React from "react";
-import {AlertTriangle, Copy, Drama, FileWarning, Loader2, Pause, Play, Repeat, Settings2, Square, Unlink} from "lucide-react";
+import {AlertTriangle, Copy, Drama, FileWarning, Loader2, Pause, Play, Repeat, Settings2, Square, Trash2, Unlink} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {fileUrl} from "@/lib/host/bridge";
 import {useLocale} from "@/lib/i18n";
@@ -22,7 +22,7 @@ import {useBackground} from "../stage-parts";
 import {duplicate, unlistPerformance} from "./actions";
 import {findEntry, usePerformanceEntries, usePerformanceList, type PerformanceEntry} from "./entries";
 import {PerformanceInspector} from "./Inspector";
-import {addStep, checkPerformance, contentEnd, stepTemplate, stepsNeedingWho, whoParameter, type StepCommand} from "./model";
+import {addStep, checkPerformance, contentEnd, removeStep, stepTemplate, stepsNeedingWho, whoParameter, type StepCommand} from "./model";
 import {readableMs} from "./PerformanceList";
 import {PreviewStage, type CastMember} from "./PreviewStage";
 import {activeSteps, planPreview, playedSteps, previewAt} from "./simulate";
@@ -222,8 +222,20 @@ function Editor({entry, all}: {entry: PerformanceEntry; all: readonly Performanc
   };
   useRegisterCommands(() => {
     const here = () => useMotionUi.getState().section === "performances";
-    return [{id: "performances.play", title: t("transport.play"), icon: Play, shortcut: "space", group: t("ws.title"), enabled: here, run: () => clock.toggle()}];
-  }, [t, clock.toggle]);
+    // Delete (or Backspace) removes the selected step of the performance on screen, one undo step.
+    const stepSelected = () => here() && editable && usePerformanceEditor.getState().doc !== null && usePerformanceEditor.getState().selectedStep !== null;
+    const deleteStep = () => {
+      const {doc, selectedStep} = usePerformanceEditor.getState();
+      if (!doc || selectedStep === null) return;
+      usePerformanceEditor.getState().commit(removeStep(doc, selectedStep));
+      usePerformanceEditor.getState().selectStep(doc.steps.length > 1 ? Math.min(selectedStep, doc.steps.length - 2) : null);
+    };
+    return [
+      {id: "performances.play", title: t("transport.play"), icon: Play, shortcut: "space", group: t("ws.title"), enabled: here, run: () => clock.toggle()},
+      {id: "performances.deleteStep", title: t("perf.deleteStep"), icon: Trash2, shortcut: "delete", group: t("ws.title"), enabled: stepSelected, run: deleteStep},
+      {id: "performances.deleteStep.backspace", title: t("perf.deleteStep"), shortcut: "backspace", hidden: true, group: t("ws.title"), enabled: stepSelected, run: deleteStep},
+    ];
+  }, [t, clock.toggle, editable]);
 
   const add = (command: StepCommand) => {
     if (!performance || !editable) return;

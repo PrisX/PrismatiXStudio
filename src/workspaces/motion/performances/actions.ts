@@ -12,6 +12,7 @@ import {useMotionUi} from "../state";
 import {
   duplicatePerformance, emptyPerformance, fileKey, normalizeRel, takenNames, withoutPerformanceRegistered, withPerformanceRegistered,
 } from "./model";
+import {recheckPerformanceProblems} from "./recheck";
 import {usePerformanceEditor} from "./store";
 
 // Making and removing project performances, each one step of the Motion
@@ -96,16 +97,6 @@ export async function removePerformance(rel: string, label: string) {
   toast(label, {action: {label: t(motion, "action.undo"), onClick: () => undoLatest(motionHistory, label)}});
 }
 
-/**
- * The last project check found a problem in a performance file or the list
- * of them: check again, so a file just taken off the list or fixed does not
- * stay listed under Problems.
- */
-export function recheckPerformanceProblems() {
-  const {diagnostics, validation, validate} = useProject.getState();
-  if (validation.state !== "done") return;
-  if (diagnostics.some((item) => /\.pxperform$/iu.test(item.file ?? "") || /storyPerformances/u.test(item.message ?? ""))) void validate();
-}
 
 /** Takes a file that is not there off prismatix.json's list. */
 export async function unlistPerformance(rel: string, label: string) {

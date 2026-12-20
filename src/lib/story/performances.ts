@@ -2,6 +2,7 @@ import {create} from "zustand";
 import {call} from "@/lib/host/bridge";
 import {useProject} from "@/lib/project/store";
 import {codeRuns} from "@/lib/project/trust";
+import {setPerformanceWords} from "@/lib/project/diagnostic-wording";
 
 // Performances (演出, engine 3072e160): named timelines of stage commands a
 // Story plays with `[perform impact koharu]`. The engine ships six; a project
@@ -116,7 +117,10 @@ export const usePerformances = create<PerformancesState>((set, get) => ({
         const listed = await call<Listed>("story.performances", {projectRoot: root, revision});
         if (useProject.getState().root !== root) return;
         if (listed.status !== "ok") set({root, revision, status: "no-sdk", performances: [], files: [], problems: []});
-        else set({root, revision, status: "ready", performances: listed.performances, files: listed.files, problems: listed.diagnostics});
+        else {
+          setPerformanceWords(listed.performances);
+          set({root, revision, status: "ready", performances: listed.performances, files: listed.files, problems: listed.diagnostics});
+        }
       } catch {
         set({root, revision, status: "failed"});
       } finally {
