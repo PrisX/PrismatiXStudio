@@ -67,7 +67,7 @@ export function NewScreenDialog({onClose, onCreated}: {onClose(): void; onCreate
         const path = await historyStep(screensHistory, t("history.created", {route: effectiveRoute}), async () => {
           const created = await createScreen(effectiveRoute, choice.starter, locale, {title: shownName, variables: pieceVariables});
           // One step more: a button that opens it, in the quick menu or the title's menu.
-          if (openFrom !== "none" && !await addMenuEntry(openFrom, shownName, {id: "screen.open", arguments: {argument: effectiveRoute}})) toast.warning(tn("new.noMenu"));
+          if (openFrom !== "none" && !await addMenuEntry(openFrom, shownName, {id: "screen.open", arguments: {argument: effectiveRoute}}, locale)) toast.warning(tn("new.noMenu"));
           return created;
         });
         onCreated(path, false);

@@ -47,7 +47,7 @@ import {
   addNodes, align, arrange, arrangeable, distribute, duplicate, group, insertionParent, modalPanel, moveBy, remove, setEditorFlags, setProps, topLevel, ungroup,
   type AlignEdge, type Arrange,
 } from "@/lib/screens/ops";
-import {regenerate, registerScreen, serializeStudio, syncSplashEntry, writeStudioScreen} from "@/lib/screens/project";
+import {contentLocale, regenerate, registerScreen, serializeStudio, syncSplashEntry, writeStudioScreen} from "@/lib/screens/project";
 import {resolveScene, type Box, type ResolvedScene} from "@/lib/screens/resolve";
 import {applyHudState, checkedHudStates, defaultHudState, hudFlags, hudOverlays, isHudScreen, sameHudState, toggleOverlay, type HudState} from "@/lib/screens/hud-states";
 import {buildHitTree, type ClickContext} from "@/lib/screens/hit-test";
@@ -1348,7 +1348,7 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     // Where the node may sit: its parent's content area (a dialog's panel), else the screen.
     const frame = parentBox ? (parentBox.node.type === "Modal" ? modalPanel(parentBox) : parentBox.rect) : {x: 0, y: 0, w: doc.scene.width, h: doc.scene.height};
     let node: StudioNode;
-    if (payload.kind === "node") node = createNode(payload.type, locale, scale);
+    if (payload.kind === "node") node = createNode(payload.type, contentLocale(locale), scale);
     // A place of the screen's own (slot:place-1) the project or an extension can add controls to.
     else if (payload.kind === "pattern" && payload.id === "place") node = newPlaceNode(doc, [0, 0]);
     else if (payload.kind === "pattern" && (variablePieceIds as string[]).includes(payload.id)) {
@@ -1358,11 +1358,11 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
       walk([node], (item) => void (item.editor?.meter && shown.add(item.editor.meter)));
       for (const name of shown) if (!pieceVariables.ranged?.includes(name)) void saveDeclaration(name, (current) => ({...current, min: current.min ?? 0, max: current.max ?? 100}));
     }
-    else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, locale, scale);
+    else if (payload.kind === "pattern") node = createPattern(payload.id as PatternId, contentLocale(locale), scale);
     else {
       // An image comes in at its own pixel size (smaller only when it would not
       // fit its parent), filling its box: no letterbox bars, no stretching.
-      node = createNode("Image", locale, scale);
+      node = createNode("Image", contentLocale(locale), scale);
       const natural = await imageSize(`${root}/${payload.path}`).catch(() => null);
       const fit = natural ? Math.min(1, frame.w / natural.width, frame.h / natural.height) : 1;
       node.props = {

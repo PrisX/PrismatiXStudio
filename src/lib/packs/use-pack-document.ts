@@ -36,6 +36,8 @@ export function usePackDocument<T>(declaration: PackDeclaration, read: (text: st
       await useProject.getState().writeJson(path, initial);
       setMissing(false);
       await useProject.getState().refreshFiles();
+      // The check said this file was missing: check again so that warning goes with it.
+      if (useProject.getState().diagnostics.some((item) => item.file?.endsWith(path) || item.message?.includes(path))) void useProject.getState().validate();
     },
   };
 }

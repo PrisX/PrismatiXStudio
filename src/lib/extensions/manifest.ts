@@ -242,7 +242,9 @@ const safePath = /^(?!asset:)(?![A-Za-z]:)(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\
 const semver = /^[vV]?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/u;
 
 const topKeys = new Set(["format", "schemaRevision", "language", "id", "version", "requiredEngineVersion", "entry", "modules", "capabilities", "safety", "commands", "actions",
-  "native", "platforms", "studio", "ui", "net", "data", "apiVersion", "textTags", "uiData", "effects", "events", "strings"]);
+  "native", "platforms", "studio", "ui", "net", "data", "apiVersion", "textTags", "uiData", "effects", "events", "strings",
+  // Controls added to screens' places (hud.quick-menu): the engine checks their shape (official TIPS 1.1.0 has one).
+  "slots"]);
 // labels / descriptions: the words per editor language (zh-TW, zh-CN, ja, en) the Studio shows (engine 502af7c0).
 const commandKeys = new Set(["id", "displayName", "description", "labels", "descriptions", "category", "await", "rollback", "allowAdditionalParameters", "capabilities", "safety", "parameters",
   "result", "preview"]);

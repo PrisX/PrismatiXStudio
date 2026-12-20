@@ -75,6 +75,8 @@ test("a manifest's newer fields are accepted, and a command the Preview would sk
   assert.deepEqual(issues(manifest({capabilities: ["runtime", "ui", "net"], net: {origins: ["https://api.example.com"]}, apiVersion: "0.1",
     data: [{path: "Content/Tips/tips.json", default: {}}], uiData: {"ext.map.open": {type: "boolean"}},
     commands: [{id: "map.open", preview: "run", result: "boolean", parameters: []}]})), []);
+  // Controls for screens' places (official TIPS 1.1.0, engine rc.3): not an unknown field.
+  assert.deepEqual(issues(manifest({slots: [{slot: "hud.quick-menu", screen: "ui/slot-0.pxui"}]})), []);
   assert.deepEqual(issues(command({preview: {mode: "skip", effect: "opens a map", result: false}})), []);
   assert.deepEqual(issues(command({preview: "maybe"})), ["error:preview:commands[0].preview"]);
   assert.deepEqual(issues(command({result: "date"})), ["error:result:commands[0].result"]);

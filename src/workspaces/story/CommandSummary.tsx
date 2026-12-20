@@ -575,7 +575,8 @@ export function CommandSummary({block, expressionChange = false}: {block: Comman
                 : param.kind.type === "resource" ? <span title={unquote(value)}>{fileStem(unquote(value))}</span>
                 : param.kind.type === "label" ? <span className="text-cat-flow">{unquote(value)}</span>
                 : value;
-              return <Flagged key={param.name} value={value}><Chip><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{shown}</Chip></Flagged>;
+              // Whole chips, one line each: a row with many values ends at its edge instead of squeezing every name onto two lines.
+              return <Flagged key={param.name} value={value}><Chip className="shrink-0 whitespace-nowrap"><span className="text-faint-foreground">{paramLabel(t, param.name, block.name)}</span>{shown}</Chip></Flagged>;
             })}
             {/* `-> name`: where what it gives back goes, as a [call]'s result shows. */}
             {spec.result && readResult(block) && <><span className="text-faint-foreground">→</span><Chip>{readResult(block)}</Chip></>}

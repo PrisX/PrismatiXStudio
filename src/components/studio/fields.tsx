@@ -366,7 +366,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
           <ChevronDown className="ml-auto size-3 shrink-0 text-faint-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-56 p-1" align="start">
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-72 p-1" align="start">
         <input
           autoFocus
           value={query}
@@ -409,7 +409,7 @@ export function Picker({value, options, onCommit, placeholder, allowCustom, empt
               )}
             >
               {option.icon}
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              <span className="min-w-0 flex-1 truncate" title={typeof option.label === "string" ? option.label : undefined}>{option.label}</span>
               {option.detail && <span className="max-w-[45%] shrink-0 truncate text-xs text-faint-foreground">{option.detail}</span>}
               {option.value === value && <Check className="size-3 shrink-0 text-blue" />}
             </button>

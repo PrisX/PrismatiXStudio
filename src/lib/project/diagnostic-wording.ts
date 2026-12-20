@@ -100,7 +100,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1430: "direction.needsHint", PXSTORY1431: "direction.needsHint", PXSTORY1432: "direction.needsHint", PXSTORY1433: "direction.lineHint",
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
-  PXSTORY1142: "tone.lookHint",
+  PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
@@ -420,6 +420,9 @@ rule(["PXSTORY1017"],
     // time= (as KAG writes it), a stop's fade=, [move]'s position=, intro=: the line as this language writes it.
     [/^\[[^\]]*\](?:: .+)?$/u, () => ["argument.writtenAsHint"]],
   ]));
+// A required field left out (an extension's [map.open] without its map): named as the fields panel names it, no syntax.
+rule(["PXSTORY1201"], shape(/^Command (\S+) requires argument (\S+)$/u, (m) => ["argument.required", {command: commandLabel(m[1]!), name: paramLabel(m[2]!)}], [],
+  () => ["argument.requiredHint"]));
 rule(["PXSTORY1016"],
   shape(/^Duplicate command argument: (.+)$/u, (m) => ["argument.duplicate", {name: paramLabel(m[1]!)}]));
 
@@ -458,6 +461,11 @@ rule(["PXBUILD1141"], shape(/^Story reads (\S+), but nothing sets it, so it is a
 rule(["PXBUILD1044"], shape(/^Project dependency source is missing: (.+)$/u, (m) => ["asset.missing", {file: m[1]!}], [
   [/^Referenced from (.+?)\. Add the file, or fix the path: it starts at the project folder and its letter case must match$/u, (m) => ["asset.missingHintFrom", {from: m[1]!}]],
   [/^Add the file, or fix the path: it starts at the project folder and its letter case must match$/u, () => ["asset.missingHint"]],
+]));
+
+// An extension's declared data file (PXBUILD1145): made from its editor, not with a command line.
+rule(["PXBUILD1145"], shape(/^(.+?) is missing: \S+ reads it$/u, (m) => ["extensionData.missing", {file: m[1]!}], [
+  [/^Run prismatix extension data --init to write (?:its|the file's) default, then fill it in$/u, () => ["extensionData.missingHint"]],
 ]));
 
 const categories = new Set(["bg", "rule", "sprite", "voice", "bgm", "se", "ambience", "video"]);

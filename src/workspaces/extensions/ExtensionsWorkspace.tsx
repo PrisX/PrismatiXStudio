@@ -89,8 +89,10 @@ export default function ExtensionsWorkspace() {
   const extensionActions = React.useMemo(() => new Set(entries.filter((entry) => entry.registered).flatMap((entry) => (entry.manifest?.actions ?? []).map((action) => action.id))), [entries]);
   const issuesByPath = React.useMemo(() => new Map(entries.map((entry) => [
     entry.path,
-    entry.manifest ? validateManifest(entry.manifest, {engineVersion, macroNames, studioVersion}) : [],
-  ])), [entries, engineVersion, macroNames]);
+    // An installed package's own choices (a native command the Preview skips) are not the author's to fix: editing it breaks its check.
+    entry.manifest ? validateManifest(entry.manifest, {engineVersion, macroNames, studioVersion})
+      .filter((issue) => !(issue.code === "previewSkipped" && installedByRel.has(entry.rel))) : [],
+  ])), [entries, engineVersion, macroNames, installedByRel]);
   const sharedFiles = stories.filter((story) => story.shared);
   const hostCount = normalizeContract(settingOf(manifest, contractKey)).actions.length;
 

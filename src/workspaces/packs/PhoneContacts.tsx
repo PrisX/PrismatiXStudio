@@ -56,6 +56,9 @@ function PhoneContacts({onClose}: {onClose(): void}) {
   );
 }
 
+/** Wide enough for "The player’s names" and "Speaker names" in every interface language. */
+const labelColumn = "grid-cols-[9.5rem_minmax(0,1fr)]";
+
 function ContactsForm({value, write}: {value: PhoneDocument; write(next: PhoneDocument): void}) {
   const t = useT(packMessages);
   const locale = useLocale((state) => state.locale);
@@ -68,7 +71,7 @@ function ContactsForm({value, write}: {value: PhoneDocument; write(next: PhoneDo
   const speakerOptions = characters.map((character) => ({value: character.displayName, label: character.displayName}));
   return (
     <div className="space-y-5 px-5 py-4">
-      <Field label={t("phone.me")} hint={t("phone.me.hint")}>
+      <Field className={labelColumn} label={t("phone.me")} hint={t("phone.me.hint")}>
         <Chips items={value.me.speakers} onChange={(speakers) => write({...value, me: {...value.me, speakers}})} options={speakerOptions} />
       </Field>
       <section className="space-y-2">
@@ -94,13 +97,13 @@ function ContactsForm({value, write}: {value: PhoneDocument; write(next: PhoneDo
                 contacts: value.contacts.filter((item) => item.id !== contact.id),
                 groups: (value.groups ?? []).map((group) => ({...group, members: group.members.filter((member) => member !== contact.id)}))})} />
             </div>
-            <Field label={t("phone.field.name")}>
+            <Field className={labelColumn} label={t("phone.field.name")}>
               <LocalizedInput label={t("phone.field.name")} value={contact.name} onCommit={(name) => setContact(contact.id, {name})} />
             </Field>
-            <Field label={t("phone.field.status")}>
+            <Field className={labelColumn} label={t("phone.field.status")}>
               <LocalizedInput label={t("phone.field.status")} value={contact.status} onCommit={(status) => setContact(contact.id, {status})} />
             </Field>
-            <Field label={t("phone.field.speakers")} hint={t("phone.field.speakers.hint")}>
+            <Field className={labelColumn} label={t("phone.field.speakers")} hint={t("phone.field.speakers.hint")}>
               <Chips items={contact.speakers ?? []} options={speakerOptions}
                 onChange={(speakers) => setContact(contact.id, {speakers: speakers.length > 0 ? speakers : undefined})} />
             </Field>
@@ -125,10 +128,10 @@ function ContactsForm({value, write}: {value: PhoneDocument; write(next: PhoneDo
               <TextButton icon={Trash2} tone="danger" aria-label={t("tips.delete")} title={t("tips.delete")}
                 onClick={() => write({...value, groups: (value.groups ?? []).filter((item) => item.id !== group.id)})} />
             </div>
-            <Field label={t("phone.field.name")}>
+            <Field className={labelColumn} label={t("phone.field.name")}>
               <LocalizedInput label={t("phone.field.name")} value={group.name} onCommit={(name) => setGroup(group.id, {name})} />
             </Field>
-            <Field label={t("phone.field.members")}>
+            <Field className={labelColumn} label={t("phone.field.members")}>
               <div className="flex flex-wrap gap-1">
                 {value.contacts.map((contact) => {
                   const on = group.members.includes(contact.id);

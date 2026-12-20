@@ -4,7 +4,7 @@
 // hand-written or canonical screen into a Studio layout with a way back.
 
 import {BridgeError, cli, fs} from "@/lib/host/bridge";
-import type {Locale} from "@/lib/i18n";
+import {isLocale, type Locale} from "@/lib/i18n/locale";
 import {currentText, recordDiskChange, untracked} from "@/lib/project/history";
 import {basename, useProject} from "@/lib/project/store";
 import {routeFileName, studioPathFor, tsxPathFor, type ScreenEntry} from "./files.ts";
@@ -31,22 +31,45 @@ function retitle(node: StudioNode, title: string) {
  * spacing the row evenly again (menu-row.ts). False when that screen is not
  * a Studio layout or has no such row.
  */
-export async function addMenuEntry(kind: "quick" | "title", label: string, action: {id: string; arguments?: Record<string, string>}): Promise<boolean> {
+export async function addMenuEntry(kind: "quick" | "title", label: string, action: {id: string; arguments?: Record<string, string>}, locale: Locale = "en"): Promise<boolean> {
   const store = useProject.getState();
+  if (!store.root) return false;
   const host = store.manifest?.uiEntryPoints?.[kind === "quick" ? "hud" : "title"];
-  if (!host || !store.root) return false;
-  const studioPath = studioPathFor(`${store.root}/${host}`);
-  let doc: StudioDocument;
+  const studioPath = host ? studioPathFor(`${store.root}/${host}`) : null;
+  const doc = studioPath ? await Promise.resolve(store.documents[studioPath]?.text ?? fs.read(studioPath))
+    .then((text) => JSON.parse(text) as StudioDocument).catch(() => null) : null;
+  const row = doc ? findMenuRow(doc, kind) : null;
+  if (studioPath && doc && row) {
+    writeStudioScreen(studioPath, addRowButton(doc, row, label, action).document, {immediate: true});
+    await flush();
+    return true;
+  }
+  // A built-in HUD or a code-written title has no row the Studio can edit: the button goes into the menu's place
+  // (hud.quick-menu, title.menu), where the Player puts it beside its own buttons.
+  return addMenuButtonToPlace(kind === "quick" ? "hud.quick-menu" : "title.menu", label, action, locale);
+}
+
+async function addMenuButtonToPlace(slot: string, label: string, action: {id: string; arguments?: Record<string, string>}, locale: Locale): Promise<boolean> {
   try {
-    doc = JSON.parse(store.documents[studioPath]?.text ?? await fs.read(studioPath)) as StudioDocument;
+    const placed = await addToPlace(slot, "button", locale);
+    const store = useProject.getState();
+    const doc = JSON.parse(store.documents[placed.studioPath]?.text ?? await fs.read(placed.studioPath)) as StudioDocument;
+    const names = new Set<string>();
+    walk(doc.nodes, (node) => { if (typeof node.props.name === "string") names.add(node.props.name); });
+    const route = action.id === "screen.open" ? action.arguments?.argument : undefined;
+    const base = route && /^[A-Za-z][A-Za-z0-9_-]*$/u.test(route)
+      ? `Open${route[0]!.toUpperCase()}${route.slice(1).replace(/[-_]+(\w)/gu, (_m, char: string) => char.toUpperCase())}` : "MenuButton";
+    let name = base;
+    for (let index = 2; names.has(name); index += 1) name = `${base}${index}`;
+    const named = (nodes: StudioNode[]): StudioNode[] => nodes.map((node) => node.id === placed.nodeId
+      ? {...node, props: {...node.props, name, text: label, action: {id: action.id, arguments: action.arguments ?? {}}}}
+      : {...node, children: named(node.children ?? [])});
+    writeStudioScreen(placed.studioPath, {...doc, nodes: named(doc.nodes)}, {immediate: true});
+    await flush();
+    return true;
   } catch {
     return false;
   }
-  const row = findMenuRow(doc, kind);
-  if (!row) return false;
-  writeStudioScreen(studioPath, addRowButton(doc, row, label, action).document, {immediate: true});
-  await flush();
-  return true;
 }
 
 export function serializeStudio(doc: StudioDocument): string {
@@ -71,9 +94,19 @@ async function flush() {
   await useProject.getState().saveAll();
 }
 
+/**
+ * The language a new screen's own words are written in: the game's (prismatix.json defaultLocale) when the
+ * Studio has words for it, else the Studio's. A zh-TW game made from a zh-CN Studio gets 返回, not 返回/没有.
+ */
+export function contentLocale(studioLocale: Locale): Locale {
+  const game = useProject.getState().manifest?.defaultLocale;
+  return isLocale(game) ? game : studioLocale;
+}
+
 export type Starter = "blank" | "menu" | "overlay" | "splash" | "status" | "inventory" | "collection";
 
-export async function createScreen(route: string, starter: Starter, locale: Locale, options: {title?: string; variables?: PieceVariables} = {}): Promise<string> {
+export async function createScreen(route: string, starter: Starter, studioLocale: Locale, options: {title?: string; variables?: PieceVariables} = {}): Promise<string> {
+  const locale = contentLocale(studioLocale);
   const store = useProject.getState();
   const root = store.root!;
   const width = store.manifest?.resolution?.width ?? 1920;
@@ -107,7 +140,8 @@ export async function createScreen(route: string, starter: Starter, locale: Loca
     if (options.title) retitle(rootNode.children[0]!, options.title);
   } else if (starter === "inventory" || starter === "collection") {
     // A list variable's items on a dark page with a heading and 返回: rows with picture, name and description, or a grid of cards.
-    const list = options.variables?.lists[0];
+    // No list in the Story yet: one is declared for it (named after the screen), so the screen has items to show and compiles.
+    const list = options.variables?.lists[0] ?? await declareListForScreen(root, route);
     const backdrop = createNode("ColorRect", locale, scale);
     backdrop.props = {name: "Backdrop", fill: true, color: "#0B0D14F2"};
     const heading = createNode("Text", locale, scale);
@@ -128,6 +162,37 @@ export async function createScreen(route: string, starter: Starter, locale: Loca
     ...(options.title && options.title !== route ? {settings: {...manifest.settings, "studio.screenNames": {...(manifest.settings?.["studio.screenNames"] as Record<string, string> | undefined), [route]: options.title}}} : {}),
   }));
   return tsxPath;
+}
+
+/**
+ * `[var <name>=[]]` in the entry Story, after its opening comments and any
+ * top-level `[var]` lines there: where the Story editor declares a new
+ * variable. The name comes from the screen's route; a taken one gets a number.
+ */
+export function withListDeclaration(story: string, route: string): {text: string; name: string} {
+  const newline = story.includes("\r\n") ? "\r\n" : "\n";
+  const lines = story.split(/\r?\n/u);
+  const base = route.replace(/[^A-Za-z0-9_]+/gu, "_").replace(/^[^A-Za-z]+/u, "") || "items";
+  let name = base;
+  const taken = (candidate: string) => new RegExp(`^\\s*\\[(?:var|local)\\s+${candidate}\\s*=`, "mu").test(story);
+  for (let index = 2; taken(name); index += 1) name = `${base}${index}`;
+  let at = 0;
+  while (at < lines.length && (/^\s*;/u.test(lines[at]!) || lines[at]!.trim() === "")) at += 1;
+  if (at < lines.length && /^\s*\[var\s/u.test(lines[at]!)) while (at < lines.length && /^\s*\[var\s/u.test(lines[at]!)) at += 1;
+  else while (at > 0 && lines[at - 1]!.trim() === "") at -= 1;
+  lines.splice(at, 0, `[var ${name}=[]]`);
+  return {text: lines.join(newline), name};
+}
+
+async function declareListForScreen(root: string, route: string): Promise<string | undefined> {
+  const store = useProject.getState();
+  const path = `${root}/Story/main.pxstory`;
+  const story = store.documents[path]?.text ?? await fs.read(path).catch(() => null);
+  if (story === null) return undefined;
+  const {text, name} = withListDeclaration(story, route);
+  store.setText(path, text, {immediate: true});
+  await flush();
+  return name;
 }
 
 /** Copies a stock Player screen with the CLI (`eject ui <route>`), which also registers it. */
@@ -298,7 +363,7 @@ export async function syncSplashEntry(doc: StudioDocument, sources: string[]) {
 /**
  * A screen an extension brings, made the project's own: its .pxui copied into
  * Content/UI and named in uiEntryPoints for its route (the project's screen
- * wins over the extension's, docs/official/<pack>.md "The screen"). Returns
+ * wins over the extension's, each pack's guide.md in PrisX/prismatix-extensions, "The screen"). Returns
  * the copy's path; the caller turns it into a Studio layout.
  */
 export async function customizePackScreen(entry: ScreenEntry): Promise<string> {
@@ -356,7 +421,8 @@ export function placeControlNode(control: PlaceControl, locale: Locale, scale: n
  * place's controls live in a screen of their own (Content/UI/Slots/…),
  * made and listed in prismatix.json `uiSlots` the first time.
  */
-export async function addToPlace(slot: string, control: PlaceControl, locale: Locale, variables?: PieceVariables): Promise<{tsxPath: string; studioPath: string; nodeId: string}> {
+export async function addToPlace(slot: string, control: PlaceControl, studioLocale: Locale, variables?: PieceVariables): Promise<{tsxPath: string; studioPath: string; nodeId: string}> {
+  const locale = contentLocale(studioLocale);
   const store = useProject.getState();
   const root = store.root!;
   const parts = splitSlot(slot);

@@ -498,7 +498,8 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
   const contributes = studio.contributes ?? {assetTypes: [], inspectors: [], parameterOptions: []};
   const rows = [
     {label: ts("contrib.assetTypes"), names: (contributes.assetTypes ?? []).map((item) => item.displayName || item.id)},
-    {label: ts("contrib.inspectors"), names: (contributes.inspectors ?? []).map((item) => item.assetType)},
+    // An inspector is named by the asset type it inspects (its name, not its id).
+    {label: ts("contrib.inspectors"), names: (contributes.inspectors ?? []).map((item) => (contributes.assetTypes ?? []).find((type) => type.id === item.assetType)?.displayName || item.assetType)},
     {label: ts("contrib.parameterOptions"), names: (contributes.parameterOptions ?? []).map((item) => item.displayName || item.id)},
     {label: ts("contrib.importers"), names: (contributes.importers ?? []).map((item) => item.displayName || item.id)},
   ].filter((row) => row.names.length > 0);
@@ -514,8 +515,9 @@ function StudioSideSummary({studio}: {studio: StudioSummary}) {
       ) : (
         <ul className="space-y-1">
           {permissions.map((permission) => (
-            <li key={permission} className="flex items-baseline gap-2 text-sm">
-              <code className="w-[5.25rem] shrink-0 font-mono text-xs text-cat-system">{permission}</code>
+            // In words; the permission's own name is its tooltip.
+            <li key={permission} className="flex items-baseline gap-2 text-sm" title={permission}>
+              <span className="size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-cat-system" />
               <span className="text-muted-foreground">
                 {permission === "project.read" || permission === "project.write" ? ts(`perm.${permission}`) : permission}
               </span>

@@ -305,11 +305,15 @@ export const packages = {
 
 /** The installed packages; "paused" while the project is not trusted; none when the engine could not say. */
 export async function loadInstalled(root: string): Promise<InstalledPackage[] | "paused"> {
-  try {
-    const loaded = await loadWithCode(root, () => packages.list(root));
-    return loaded.paused ? "paused" : loaded.value;
-  } catch {
-    return [];
+  // Once more after a moment: a list that failed while the project was still opening is not "nothing installed".
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const loaded = await loadWithCode(root, () => packages.list(root));
+      return loaded.paused ? "paused" : loaded.value;
+    } catch {
+      if (attempt >= 1) return [];
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
   }
 }
 
