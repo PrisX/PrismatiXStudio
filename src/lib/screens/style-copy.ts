@@ -15,7 +15,7 @@ const lookProps = ["style", "opacity", "hoverScale"] as const;
 /** Text styling (controls with a caption). */
 const textProps = [
   "font", "fontSize", "letterSpacing", "outlineSize", "outlineColor", "textShadow", "textGradient", "bold", "italic",
-  "horizontalAlignment", "verticalAlignment", "contentPadding",
+  "horizontalAlignment", "verticalAlignment", "contentPadding", "minFontSize", "textOverflow", "maxLines",
 ] as const;
 /** Pictures, between controls drawn from pictures. */
 const pictureProps = ["normalPath", "hoverPath", "pressedPath", "disabledPath", "slice", "sliceScale", "sliceCenter"] as const;

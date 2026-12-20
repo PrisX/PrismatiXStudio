@@ -26,10 +26,8 @@ function problems(doc: StudioDocument, locale: string): string[] {
   return layoutChecks(doc, {design, languages: [{locale, scene}], measure: estimateText})
     .filter((issue) => issue.kind !== "missingFile" && issue.kind !== "touchSmall")
     // The stat labels show the Story's values ("stamina 10"), which these samples do not have: measured below.
-    // The name plate is checked with the project's own longest character name in the editor, not this sample.
-    .filter((issue) => issue.name !== "StudyText" && issue.name !== "StaminaText" && issue.name !== "Speaker")
-    // Not fitted yet: the English long samples (a 66-letter chapter title, 60-letter choices) need text that shrinks to fit (engine).
-    .filter((issue) => !(locale === "en" && (issue.name === "ChapterTitle" || issue.name === "ChoiceButton")))
+    // Long names, a long chapter title and long choices fit: they shrink, then end with "…" (engine dff69300).
+    .filter((issue) => issue.name !== "StudyText" && issue.name !== "StaminaText")
     .map((issue) => `${issue.kind} ${issue.name}`);
 }
 

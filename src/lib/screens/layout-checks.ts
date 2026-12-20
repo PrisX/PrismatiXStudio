@@ -12,8 +12,9 @@
 // This module has no React or app imports so node can run it in tests.
 
 import {movable} from "./ops.ts";
-import {nodeName, nodeSpecs, num, paddingSides, record, walk, type StudioDocument, type StudioNode} from "./model.ts";
+import {nodeName, nodeSpecs, record, walk, type StudioDocument, type StudioNode} from "./model.ts";
 import {defaultFontSize, type Box, type ResolvedScene} from "./resolve.ts";
+import {fitText, textArea} from "./text-fit.ts";
 
 export type LayoutIssueKind = "missingFile" | "outside" | "partlyOutside" | "overflow" | "touchSmall";
 
@@ -90,25 +91,11 @@ export function textOverflows(box: Box, measure: LayoutCheckOptions["measure"]):
   if (!text || box.placeholder || !nodeSpecs[box.node.type].text) return false;
   // A box sized by its text always holds it.
   if (props.size === undefined && props.width === undefined && props.fill !== true && box.placement !== "flow") return false;
-  const fontSize = num(props.fontSize, defaultFontSize);
-  const padding = paddingSides(props.contentPadding) ?? [0, 0, 0, 0];
-  const width = box.rect.w - padding[0] - padding[2];
-  const height = box.rect.h - padding[1] - padding[3];
+  const {width, height} = textArea(props, box.rect.w, box.rect.h);
   if (width <= 0 || height <= 0) return false;
-  const size = measure(text, fontSize);
-  // The measure pads 4 px; a pixel or two of difference is the font's, not the layout's.
-  const slack = 2;
-  // Vertical lines (top to bottom, right to left): a column per box height, each a line's height wide.
-  if (props.vertical === true) {
-    const columns = text.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil((measure(line, fontSize).w - 4) / height)), 0);
-    return columns * fontSize * 1.35 > width + Math.max(slack, fontSize * 0.2);
-  }
-  if (props.wrap === true) {
-    let lines = 0;
-    for (const line of text.split("\n")) lines += Math.max(1, Math.ceil((measure(line, fontSize).w - 4) / width));
-    return lines * fontSize * 1.35 > height + Math.max(slack, fontSize * 0.2);
-  }
-  return size.w - 4 > width + slack;
+  // Shrunk to fit (minFontSize), it fits; ended with an ellipsis, it is cut on purpose.
+  const fit = fitText(box.node.type, props, text, width, height, measure, defaultFontSize);
+  return fit.cut && fit.textOverflow !== "ellipsis";
 }
 
 export function layoutChecks(doc: StudioDocument, options: LayoutCheckOptions): LayoutIssue[] {

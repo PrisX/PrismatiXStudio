@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {existsSync, readFileSync} from "node:fs";
 import {test} from "node:test";
 import {packDeclaration} from "../../src/lib/packs/declarations.ts";
-import {blankValue, fieldKind, fieldTitle, itemName, shownProperties} from "../../src/lib/packs/schema-form.ts";
+import {blankValue, fieldHint, fieldKind, fieldTitle, itemName, shownProperties} from "../../src/lib/packs/schema-form.ts";
 
 const phone = {
   type: "object", required: ["format", "me", "contacts"],
@@ -28,6 +28,13 @@ test("each part of a schema is a field: words per language, lists, numbers, choi
   assert.equal(fieldKind({oneOf: [{type: "string"}, {type: "number"}]}, phone), "unknown", "left to the source");
   assert.equal(fieldTitle("speakerNames", {}, phone), "Speaker names");
   assert.equal(fieldTitle("me", {title: "Who the player is"}, phone), "Who the player is");
+  // A field's words in the editor language (engine 325c4258), before its title.
+  const worded = {title: "Who the player is", labels: {"zh-TW": "玩家是誰", en: "Player"}, description: "The phone's owner", descriptions: {ja: "電話の持ち主"}};
+  assert.equal(fieldTitle("me", worded, phone, "zh-TW"), "玩家是誰");
+  assert.equal(fieldTitle("me", worded, phone, "en"), "Player");
+  assert.equal(fieldHint(worded, phone, "ja"), "電話の持ち主");
+  assert.equal(fieldHint({description: "The phone's owner"}, phone, "ja"), "The phone's owner");
+  assert.equal(fieldHint({}, phone, "ja"), undefined);
 });
 
 test("a new item starts valid, and a list names its items by their words", () => {

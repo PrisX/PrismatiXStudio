@@ -6,6 +6,7 @@
 
 import {newId, type JsonValue, type NodeType, type Props, type StudioDocument, type StudioNode} from "../screens/model.ts";
 import type {Art, Skin, Style} from "./styles.ts";
+import {fitTypes} from "../screens/text-fit.ts";
 
 export type Lang = "zh" | "zhCN" | "en" | "ja";
 
@@ -174,8 +175,34 @@ export function screenDocument(name: string, ctx: Ctx, rootName: string, childre
     format: "PrismatiXStudioLayout",
     schemaRevision: 1,
     scene: {kind: "scene", name, width: ctx.w, height: ctx.h, ...(extra ? {extra} : {})},
-    nodes: [node("Group", {name: rootName, fill: true}, children)],
+    nodes: [node("Group", {name: rootName, fill: true}, withTextFit(children))],
   };
+}
+
+/** The Story's lines keep their size: a typewriter draws them, and the window is made for them. */
+const storyText = new Set(["dialogue.text", "nvl.text"]);
+
+/**
+ * Text that fits its box (engine dff69300), as the Player's stock screens do:
+ * a label or caption too long in a language shrinks to 70% of its size (not
+ * under 12 px), then ends with "…"; a button's caption stays on one line.
+ * Not the Story's lines, nor text that already says how it fits.
+ */
+export function withTextFit(nodes: StudioNode[]): StudioNode[] {
+  return nodes.map((item) => {
+    const children = item.children.length > 0 ? withTextFit(item.children) : item.children;
+    const props = item.props;
+    const bound = props.bind && typeof props.bind === "object" && !Array.isArray(props.bind) ? (props.bind as Record<string, JsonValue>).text : undefined;
+    const path = typeof bound === "string" ? bound : bound && typeof bound === "object" && !Array.isArray(bound) && typeof bound.path === "string" ? bound.path : undefined;
+    const button = item.type === "Button" || item.type === "TextureButton";
+    // A label the Player fills by its name (Speaker, ChapterNotice) has no text of its own; a button without a caption has nothing to fit.
+    const shown = !button || typeof props.text === "string" && props.text !== "" || path !== undefined || typeof props.textKey === "string" || typeof props.template === "string";
+    if (!fitTypes.has(item.type) || !shown || (path && storyText.has(path)) || item.props.name === "Dialogue" || item.props.name === "NVLText" ||
+      props.minFontSize !== undefined || props.textOverflow !== undefined || props.maxLines !== undefined) return children === item.children ? item : {...item, children};
+    const size = typeof props.fontSize === "number" ? props.fontSize : 18;
+    const least = Math.max(12, Math.round(size * 0.7));
+    return {...item, children, props: {...props, ...(least < size ? {minFontSize: least} : {}), textOverflow: "ellipsis", ...(button && props.wrap !== true ? {maxLines: 1} : {})}};
+  });
 }
 
 /** Colour with its alpha replaced (`#RRGGBB` or `#RRGGBBAA` in, `#RRGGBBAA` out). */

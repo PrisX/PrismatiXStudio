@@ -79,6 +79,8 @@ const oneOf = (name: string, values: readonly string[]) => (value: JsonValue): [
   typeof value === "string" && values.includes(value) ? [name, value] : undefined;
 
 const horizontal = oneOf("horizontalAlignment", ["Left", "Center", "Right"]);
+// Text that fits its box (engine dff69300).
+const fitLifts = {minFontSize: isNumber("minFontSize"), textOverflow: oneOf("textOverflow", ["clip", "ellipsis"]), maxLines: isNumber("maxLines")};
 const vertical = oneOf("verticalAlignment", ["Top", "Center", "Bottom"]);
 const scaleModes = ["Stretch", "Fit", "Fill", "Original"];
 
@@ -86,10 +88,10 @@ const textLifts = {
   fontSize: isNumber("fontSize"), fontPath: isString("font"), letterSpacing: isNumber("letterSpacing"),
   wrap: isBoolean("wrap"), keepColor: isBoolean("keepColor"), outlineSize: isNumber("outlineSize"),
   outlineColor: (value: JsonValue): [string, JsonValue] | undefined => isColor(value) ? ["outlineColor", value.value] : undefined,
-  horizontalAlignment: horizontal, verticalAlignment: vertical,
+  horizontalAlignment: horizontal, verticalAlignment: vertical, ...fitLifts,
 };
 const buttonLifts = {
-  fontSize: isNumber("fontSize"), fontPath: isString("font"), horizontalAlignment: horizontal, verticalAlignment: vertical,
+  fontSize: isNumber("fontSize"), fontPath: isString("font"), horizontalAlignment: horizontal, verticalAlignment: vertical, ...fitLifts,
   contentPadding: (value: JsonValue): [string, JsonValue] | undefined => {
     const sides = paddingSides(rect(value));
     return sides ? ["contentPadding", sides] : undefined;

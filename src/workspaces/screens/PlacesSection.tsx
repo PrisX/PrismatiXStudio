@@ -5,7 +5,7 @@
 // project's own controls and what extensions put there) and an Add menu for
 // a button, text, meter or picture. No ids, paths or code.
 
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {Gauge, Image as ImageIcon, LayoutTemplate, Loader2, MousePointerClick, Plus, Puzzle, SquareDashed, Type, X} from "lucide-react";
 import {toast} from "sonner";
 import {cn} from "@/lib/utils";
@@ -25,6 +25,8 @@ import type {StudioDocument} from "@/lib/screens/model";
 import {addToPlace, removeFromPlace, type PlaceControl} from "@/lib/screens/project";
 import {containerName, extensionSlots, placeDescription, placeLabel, placeNames, placesOf, projectSlots, slotSwitchedOff, stockUiSlots, withSlotSwitched, type SlotLocale, type SlotPlace} from "@/lib/screens/ui-slots";
 import {ScreenThumbnail} from "./Thumbnail";
+import {screensApi, useCompiledScreens} from "@/lib/screens/client";
+import {importCanonical} from "@/lib/screens/import";
 import {withPlaceLayout} from "./place-layout";
 import {usePieceVariables} from "./variable-data";
 
@@ -89,14 +91,54 @@ export function PlacesSection({entries, status, layouts, onOpen}: {
         <InfoTip label={t("home.places")}>{t("home.places.hint")}</InfoTip>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] items-start gap-3">
-        {cards.map((card) => <PlaceCard key={card.place.slot} card={card} locale={locale} layouts={layouts} onOpen={onOpen} />)}
+        {cards.map((card) => <PlaceCard key={card.place.slot} card={card} locale={locale} entries={entries} layouts={layouts} status={status} onOpen={onOpen} />)}
       </div>
     </section>
   );
 }
 
-function PlaceCard({card, locale, layouts, onOpen}: {card: PlaceCardData; locale: SlotLocale; layouts: Record<string, StudioDocument | null>; onOpen(key: string): void}) {
+/** The stock Player's own screens, read once per route (the card of a place on a screen the project has not made its own). */
+const builtinScreens = new Map<string, Promise<StudioDocument | null>>();
+
+/**
+ * The host screen as the game shows it, for a place's card: the Studio layout
+ * with the project's controls in its places; else the hand-written screen as
+ * it compiles; else the Player's own screen.
+ */
+function useHostPicture(card: PlaceCardData, entries: ScreenEntry[], layouts: Record<string, StudioDocument | null>, status: (entry: ScreenEntry) => ScreenStatus): StudioDocument | null {
+  const root = useProject((state) => state.root) ?? "";
+  const revision = useProject((state) => state.revision);
+  const host = card.host;
+  const code = !card.shown && host && host.exists && status(host) !== "studio" && status(host) !== "missing" ? host.path : null;
+  const compiled = useCompiledScreens((state) => (code ? state.entries[code] : undefined));
+  const compile = useCompiledScreens((state) => state.compile);
+  useEffect(() => {
+    if (code && root) void compile(root, code, revision);
+  }, [code, root, revision, compile]);
+  const [builtin, setBuiltin] = useState<StudioDocument | null>(null);
+  const stock = !card.shown && !code && (!host || !host.exists) ? card.place.route : null;
+  useEffect(() => {
+    if (!stock || !root) return;
+    let live = true;
+    const key = `${root}|${stock}`;
+    if (!builtinScreens.has(key)) builtinScreens.set(key, screensApi.builtin(root, stock).then((document) => (document ? importCanonical(document as never).document : null)));
+    void builtinScreens.get(key)!.then((document) => live && setBuiltin(document));
+    return () => {
+      live = false;
+    };
+  }, [stock, root]);
+  return useMemo(() => {
+    if (card.shown) return card.shown;
+    const document = code ? compiled?.result?.document : null;
+    const base = document ? importCanonical(document).document : stock ? builtin : null;
+    return base ? withPlaceLayout(base, card.place.route, entries, layouts) ?? base : null;
+  }, [card.shown, card.place.route, code, compiled, stock, builtin, entries, layouts]);
+}
+
+function PlaceCard({card, locale, entries, layouts, status, onOpen}: {card: PlaceCardData; locale: SlotLocale; entries: ScreenEntry[]; layouts: Record<string, StudioDocument | null>;
+  status(entry: ScreenEntry): ScreenStatus; onOpen(key: string): void}) {
   const t = useT(screens);
+  const shown = useHostPicture(card, entries, layouts, status);
   const manifest = useProject((state) => state.manifest);
   const variables = usePieceVariables();
   const [busy, setBusy] = useState(false);
@@ -133,7 +175,7 @@ function PlaceCard({card, locale, layouts, onOpen}: {card: PlaceCardData; locale
         </span>
       </div>
       <div className="w-full overflow-hidden bg-black">
-        {card.shown ? <ScreenThumbnail doc={card.shown} highlight={containerName(card.place.place)} /> : (
+        {shown ? <ScreenThumbnail doc={shown} highlight={containerName(card.place.place)} /> : (
           <div className="checker flex aspect-video w-full items-center justify-center"><SquareDashed className="size-5 text-faint-foreground" strokeWidth={1.5} /></div>
         )}
       </div>

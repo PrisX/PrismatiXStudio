@@ -39,7 +39,7 @@ export interface ScreenContract {
   dataPaths: string[];
   authorDataPaths: string[];
   /** What the project's extensions publish for screens (manifest `uiData`), by path. */
-  extensionData?: Record<string, {type: string; fields?: string[]; description?: string; extension: string; manifest: string}>;
+  extensionData?: Record<string, {type: string; fields?: string[]; description?: string; descriptions?: Record<string, string>; extension: string; manifest: string}>;
   localeStrings: string[];
   strings: Record<string, string>;
   inputActions: string[];
@@ -78,6 +78,8 @@ export const screensApi = {
     mayRun(projectRoot)
       ? call<Record<string, CompiledScreen>>("screens.compileMany", {projectRoot, paths})
       : Promise.resolve(Object.fromEntries(paths.map((path) => [path, restricted(path)]))),
+  /** The stock Player's own screen for a route (its .pxui beside the Runtime), or null. */
+  builtin: (projectRoot: string, route: string) => call<{document: unknown}>("screens.builtin", {projectRoot, route}).then((result) => result.document).catch(() => null),
   contract: (projectRoot: string) => (mayRun(projectRoot) ? call<ScreenContract>("screens.contract", {projectRoot}) : Promise.resolve(emptyContract)),
 };
 

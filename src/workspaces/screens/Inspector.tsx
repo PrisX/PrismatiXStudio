@@ -19,6 +19,7 @@ import {useScreenEditor} from "@/lib/screens/editor";
 import {controlTypes, pressableTypes, stateFields, stateLook, type ControlState} from "@/lib/screens/control-states";
 import {union, type Rect} from "@/lib/screens/layout";
 import {imageSize, imageSizes} from "@/lib/cast/host";
+import {fitTypes} from "@/lib/screens/text-fit";
 import {keepsAspect, maxContentPadding, nodeName, nodeSpecs, paddingSides, pair, record, str, type JsonValue, type Props, type StudioDocument, type StudioNode} from "@/lib/screens/model";
 import {fileUrl} from "@/lib/host/bridge";
 import {VariableSection} from "./VariableSection";
@@ -619,6 +620,32 @@ function ContainerSection({edit, type}: {edit: EditApi; type: string}) {
 const paddedButtons = ["Button", "TextureButton", "KeyBindingButton", "WheelBindingButton"];
 
 /** A button's caption inset (`contentPadding`), and a one-click fix for art whose face is not the image's middle. */
+/** Text that does not fit its box: shrink to a smallest size, then cut it or end it with "…", on at most so many lines (engine dff69300). */
+function TextFitFields({edit}: {edit: EditApi}) {
+  const t = useT(screens);
+  const overflow = val(edit.props.textOverflow, isStr) === "ellipsis" ? "ellipsis" : "clip";
+  return (
+    <>
+      <Field label={t("text.minFontSize")} hint={t("text.fitHint")}>
+        <NumberInput value={val(edit.props.minFontSize, isNum)} placeholder={t("text.minFontSizeOff")} unit="px" min={0} max={512} step={1}
+          onCommit={(value) => edit.set("minFontSize", value === undefined || value <= 0 ? undefined : Math.round(value), true)} />
+      </Field>
+      <Field label={t("text.overflow")}>
+        <Segmented
+          size="xs"
+          value={overflow}
+          options={[{value: "clip", label: t("text.overflowClip")}, {value: "ellipsis", label: t("text.overflowEllipsis")}]}
+          onChange={(value) => edit.set("textOverflow", value === "ellipsis" ? "ellipsis" : undefined)}
+        />
+      </Field>
+      <Field label={t("text.maxLines")}>
+        <NumberInput value={val(edit.props.maxLines, isNum)} placeholder={t("text.maxLinesAuto")} min={0} max={64} step={1}
+          onCommit={(value) => edit.set("maxLines", value === undefined || value <= 0 ? undefined : Math.round(value), true)} />
+      </Field>
+    </>
+  );
+}
+
 function ContentPaddingField({edit, boxes}: {edit: EditApi; boxes: Box[]}) {
   const t = useT(screens);
   const root = useProject((state) => state.root);
@@ -755,6 +782,7 @@ function TextSection({edit, type, itemFields, boxes}: {edit: EditApi; type: stri
             </div>
           )}
           {type && paddedButtons.includes(type) && <ContentPaddingField edit={edit} boxes={boxes} />}
+          {type && fitTypes.has(type) && <TextFitFields edit={edit} />}
           {(type === "Text" || type === "RichTextLabel") && (
             <>
               <Field label={t("text.wrap")}><SwitchInput value={val(edit.props.wrap, isBool)} onCommit={(value) => edit.set("wrap", value || undefined)} /></Field>

@@ -9,6 +9,7 @@ import {defaultFontSize} from "@/lib/screens/resolve";
 import {modalPanel} from "@/lib/screens/ops";
 import {num, paddingSides, record, str, type JsonValue} from "@/lib/screens/model";
 import {lookup, type MockState} from "@/lib/screens/mock";
+import {fitPolicy, fitText, textArea} from "@/lib/screens/text-fit";
 import {fauxBoldPx, fauxItalicDegrees, maxOutlineSize, textGradientOf, textShadowOf} from "@/lib/screens/text-effects";
 import {controlTypes, stateLook, type ControlState} from "@/lib/screens/control-states";
 
@@ -292,10 +293,20 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
   const props = box.node.props;
   const family = useProjectFont(str(props.font), str(props.font) ? context.resolveAsset?.(str(props.font)!) : undefined);
   const span = useRef<HTMLSpanElement>(null);
-  const fontSize = num(props.fontSize, defaultFontSize);
+  // Text that fits its box (engine dff69300): the size it shrinks to, and whether it is still cut.
+  const rawText = box.text === undefined ? "" : props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
+  const area = button ? (() => {
+    const inset = captionInsets(props, box.rect.w);
+    return {width: box.rect.w - inset.left - inset.right, height: box.rect.h - inset.top - inset.bottom};
+  })() : textArea(props, box.rect.w, box.rect.h);
+  const policy = fitPolicy(box.node.type, props);
+  const fit = policy && rawText ? fitText(box.node.type, props, rawText, area.width, area.height, measureFor(family ?? context.themeFont), defaultFontSize) : null;
+  const fontSize = fit ? fit.fontSize : num(props.fontSize, defaultFontSize);
+  const ellipsis = fit?.cut === true && fit.textOverflow === "ellipsis";
+  const wraps = props.wrap === true || fit?.wraps === true;
   const vertical = alignment(props.verticalAlignment, center ? "center" : "start");
   const vertical90 = props.vertical === true;
-  const text = box.text === undefined ? "" : props.markup !== undefined || box.node.type === "RichTextLabel" ? stripMarkup(box.text) : box.text;
+  const text = rawText;
   // A RichTextLabel's lineHeight is line to line as a multiple of the font size, as the Player spaces it.
   const ownLineHeight = box.node.type === "RichTextLabel" ? num(props.lineHeight, 0) : 0;
   const lineHeight = ownLineHeight > 0 ? ownLineHeight : 1.35;
@@ -350,12 +361,15 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
           position: lift ? "relative" : undefined, top: lift || undefined,
           fontSize, lineHeight, fontFamily: family ?? context.themeFont ?? undefined,
           letterSpacing: typeof props.letterSpacing === "number" ? props.letterSpacing : undefined,
-          whiteSpace: props.wrap === true ? "pre-wrap" : "pre",
-          overflowWrap: props.wrap === true ? "anywhere" : undefined,
+          whiteSpace: wraps ? "pre-wrap" : "pre",
+          overflowWrap: wraps ? "anywhere" : undefined,
           writingMode: vertical90 ? "vertical-rl" : undefined,
           opacity: box.placeholder ? 0.45 : undefined,
           fontStyle: box.placeholder ? "italic" : undefined,
-          width: props.wrap === true ? "100%" : undefined,
+          width: wraps || ellipsis ? "100%" : undefined,
+          // Still too long at its smallest size: ended with "…" on its last line, as the Player does.
+          ...(ellipsis && !wraps ? {overflow: "hidden", textOverflow: "ellipsis", display: "block"} : {}),
+          ...(ellipsis && wraps ? {overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: fit!.maxLines > 0 ? fit!.maxLines : Math.max(1, Math.floor(area.height / (fontSize * lineHeight)))} : {}),
           // Faux italic leans the glyphs right about the first line's baseline.
           transform: slant ? `skewX(${-slant}deg)` : undefined,
           transformOrigin: slant ? `0 ${baseline}px` : undefined,
@@ -366,6 +380,18 @@ function TextContent({box, context, center, button}: {box: Box; context: RenderC
       </span>
     </div>
   );
+}
+
+/** Text widths for the fit, in the font the canvas draws with. */
+function measureFor(family: string | undefined) {
+  return (text: string, fontSize: number) => {
+    const holder = measureFor as unknown as {canvas?: HTMLCanvasElement};
+    holder.canvas ??= document.createElement("canvas");
+    const context = holder.canvas.getContext("2d")!;
+    context.font = `${fontSize}px ${family ?? '"Noto Sans TC", "Microsoft JhengHei UI", sans-serif'}`;
+    const lines = text.split("\n");
+    return {w: Math.max(...lines.map((line) => context.measureText(line).width)) + 4, h: lines.length * fontSize * 1.35};
+  };
 }
 
 /** A text field's text or hint, centred on its letters like the Player's (hint and text share the reference). */

@@ -141,6 +141,8 @@ export interface ExtensionUiData {
   type: string;
   fields?: string[];
   description?: string;
+  /** Its description in each editor language (zh-TW, zh-CN, ja, en; engine 325c4258). */
+  descriptions?: Record<string, string>;
   /** The extension that publishes it (its manifest `id`). */
   extension: string;
   /** Its manifest, as prismatix.json registers it. */
@@ -156,11 +158,14 @@ async function extensionUiData(root: string, manifest: Record<string, unknown>):
       const parsed = JSON.parse(await readFile(path.join(root, rel), "utf8")) as {id?: unknown; uiData?: Record<string, unknown>};
       for (const [key, value] of Object.entries(parsed.uiData ?? {})) {
         if (!value || typeof value !== "object" || found[key]) continue;
-        const declared = value as {type?: unknown; fields?: unknown; description?: unknown};
+        const declared = value as {type?: unknown; fields?: unknown; description?: unknown; descriptions?: unknown};
+        const descriptions = declared.descriptions && typeof declared.descriptions === "object" && !Array.isArray(declared.descriptions)
+          ? Object.fromEntries(Object.entries(declared.descriptions).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "")) : {};
         found[key] = {
           type: typeof declared.type === "string" ? declared.type : "unknown",
           ...(Array.isArray(declared.fields) ? {fields: declared.fields.filter((field): field is string => typeof field === "string")} : {}),
           ...(typeof declared.description === "string" ? {description: declared.description} : {}),
+          ...(Object.keys(descriptions).length > 0 ? {descriptions} : {}),
           extension: typeof parsed.id === "string" ? parsed.id : rel, manifest: rel,
         };
       }

@@ -203,7 +203,7 @@ export interface ExtensionManifest {
   textTags?: {name: string; displayName?: string; description?: string;
     parameters?: {name: string; default?: number; range?: {minimum?: number; maximum?: number}}[]}[];
   /** UI data it publishes for screens to bind, by path. */
-  uiData?: Record<string, {type: string; fields?: string[]; description?: string}>;
+  uiData?: Record<string, {type: string; fields?: string[]; description?: string; descriptions?: ExtensionLocalizedText}>;
 }
 
 /** Routes the Player's own screens use; an extension's screens take others (PXSDKSEM1142). */

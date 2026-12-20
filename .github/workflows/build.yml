@@ -147,6 +147,50 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "::notice title=Engine inside::PrismatiX ${tag#v} from $ENGINE_REPOSITORY"
 
+      # --- The official extension packs inside ------------------------------------
+      # Built here from PrisX/prismatix-extensions at the commit or tag the
+      # OFFICIAL_PACKS_REF variable names (its own `node tools/check.mjs
+      # --no-play`, which builds this system's native libraries and writes the
+      # release folder), so this does not wait on that repository's CI; the
+      # next step puts it inside with the engine. Needs the OFFICIAL_PACKS_TOKEN
+      # secret while that repository is private. With the
+      # PRISMATIX_EXTENSION_SIGNING_KEY secret the native packages are release-signed; without it they carry a throwaway key and the build
+      # says so (a test build). Without the variable the installers carry no
+      # official packs, and the Extensions workspace offers none.
+      - name: Look for the official packs
+        id: official
+        if: steps.engine.outputs.version != ''
+        shell: bash
+        env:
+          REF: ${{ vars.OFFICIAL_PACKS_REF }}
+          KEY: ${{ secrets.PRISMATIX_EXTENSION_SIGNING_KEY }}
+        run: |
+          if [ -z "$REF" ]; then
+            echo "ref=" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No official packs inside::Set the OFFICIAL_PACKS_REF variable (a commit or tag of PrisX/prismatix-extensions) and the OFFICIAL_PACKS_TOKEN secret."
+            exit 0
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEY" ]; then echo "signed=true" >> "$GITHUB_OUTPUT"; else echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Official packs with test signatures::No PRISMATIX_EXTENSION_SIGNING_KEY secret: the native packs are signed with a throwaway key (a test build)."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.official.outputs.ref != ''
+        with:
+          repository: PrisX/prismatix-extensions
+          ref: ${{ steps.official.outputs.ref }}
+          token: ${{ secrets.OFFICIAL_PACKS_TOKEN || github.token }}
+          path: official-packs-source
+          persist-credentials: false
+
+      - name: Build the official packs
+        if: steps.official.outputs.ref != ''
+        shell: bash
+        working-directory: official-packs-source
+        env:
+          PRISMATIX_EXTENSION_SIGNING_KEY: ${{ secrets.PRISMATIX_EXTENSION_SIGNING_KEY }}
+        run: node tools/check.mjs --no-play --output "$RUNNER_TEMP/official-packs"
+
       - name: Put the engine inside
         if: steps.engine.outputs.version != ''
         shell: bash
@@ -154,6 +198,8 @@ jobs:
           GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN || github.token }}
           TAG: ${{ steps.engine.outputs.tag }}
           ENGINE_REPOSITORY: ${{ steps.engine.outputs.repository }}
+          OFFICIAL: ${{ steps.official.outputs.ref }}
+          OFFICIAL_SIGNED: ${{ steps.official.outputs.signed }}
         run: |
           packages="$RUNNER_TEMP/engine-packages"
           # Only what scripts/bundle-engine.mjs installs: the three JavaScript
@@ -168,7 +214,12 @@ jobs:
             --pattern SHA256SUMS
           test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
           ls -l "$packages"
-          node scripts/bundle-engine.mjs --packages "$packages" --version "$version"
+          official=()
+          if [ -n "$OFFICIAL" ]; then
+            official=(--official "$RUNNER_TEMP/official-packs")
+            [ "$OFFICIAL_SIGNED" = "true" ] || official+=(--official-test-signatures)
+          fi
+          node scripts/bundle-engine.mjs --packages "$packages" --version "$version" "${official[@]}"
 
       # --- Which signing secrets exist ------------------------------------------
       # Secrets cannot be tested in `if:`, so they pass through env to one step

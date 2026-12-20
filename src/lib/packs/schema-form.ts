@@ -80,11 +80,20 @@ export function blankValue(schema: unknown, root: unknown): unknown {
 }
 
 /** A property's name as a field label: the schema's title, else its key in words (`speakerNames` → "Speaker names"). */
-export function fieldTitle(key: string, schema: unknown, root: unknown): string {
+export function fieldTitle(key: string, schema: unknown, root: unknown, locale?: string): string {
   const resolved = resolveSchema(schema, root);
+  // Its words in the editor language (`labels`, engine 325c4258), else its `title`, else the key in words.
+  const label = locale ? pickText(resolved.labels, locale).trim() : "";
+  if (label) return label;
   if (typeof resolved.title === "string" && resolved.title.trim()) return resolved.title.trim();
   const words = key.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/[_-]+/gu, " ").trim().toLowerCase();
   return words ? words[0]!.toUpperCase() + words.slice(1) : key;
+}
+
+/** What a field is for, in the editor language (`descriptions`), else its `description`. */
+export function fieldHint(schema: unknown, root: unknown, locale: string): string | undefined {
+  const resolved = resolveSchema(schema, root);
+  return pickText(resolved.descriptions, locale).trim() || (typeof resolved.description === "string" && resolved.description.trim() ? resolved.description.trim() : undefined);
 }
 
 /** The properties a form shows, in the schema's order: a `const` (the file's format) is kept as it is, not shown. */

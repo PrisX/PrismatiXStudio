@@ -20,6 +20,7 @@
 import type {Locale} from "../i18n/locale.ts";
 import type {StarterIo} from "./starter-content.ts";
 import {generateTsx} from "../screens/generate.ts";
+import {withTextFit} from "./kit.ts";
 import {noticePanel} from "../screens/library.ts";
 import {putInBand} from "../screens/layer-roles.ts";
 import {addRowButton, findMenuRow, layoutRow, removeRowButton, rowButton} from "../screens/menu-row.ts";
@@ -165,11 +166,18 @@ export function statsScreens(column: Column, width = 1920, height = 1080): {rout
   const status = emptyDocument("Status", width, height);
   status.nodes[0]!.children = [statusPanelNode({numbers: [w.study, w.stamina], texts: [w.date], lists: [], portrait: "Assets/Characters/koharu/normal.png"}, w.locale, scale)];
   walk(status.nodes, (node) => void (node.props.name === "Heading" && (node.props = {...node.props, text: w.status})));
+  inventory.nodes = withTextFit(inventory.nodes);
+  status.nodes = withTextFit(status.nodes);
   return [{route: "items", file: "Items", doc: inventory}, {route: "status", file: "Status", doc: status}];
 }
 
-/** The HUD with the date, the meters and the notice, and the quick menu opening the two screens (hide left out). */
+/** The HUD with the date, the meters and the notice, and the quick menu opening the two screens (hide left out); its text fits its boxes. */
 export function statsHud(doc: StudioDocument, column: Column): StudioDocument {
+  const next = statsHudParts(doc, column);
+  return {...next, nodes: withTextFit(next.nodes)};
+}
+
+function statsHudParts(doc: StudioDocument, column: Column): StudioDocument {
   const w = words[column];
   const root = doc.nodes.length === 1 ? doc.nodes[0]! : null;
   // Placed for 1920×1080, scaled to the game's size as the library's looks are.

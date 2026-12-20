@@ -9,7 +9,7 @@
 
 import type {ProjectManifest} from "../project/types.ts";
 import type {JsonValue, StudioDocument, StudioNode} from "../screens/model.ts";
-import {libraryFolder, makeCtx, usedFiles, type Ctx} from "./kit.ts";
+import {libraryFolder, makeCtx, usedFiles, withTextFit, type Ctx} from "./kit.ts";
 import {backlog, chapterCard, credits, gallery, savePages, saveLoad, settings, slotsPerPage} from "./menus.ts";
 import {hudNocturneCinema, hudNocturneFrame, hudPastelBalloon, hudPastelCard, hudWashiBand, hudWashiLetter} from "./hud.ts";
 import {buttonSheet, card, choiceList, confirmDialog, inputPanel, namePlate, quickMenu, routeConfirmations} from "./pieces.ts";
@@ -385,10 +385,10 @@ function pieceItem(id: string, style: StyleId, name: Text2, description: Text2, 
     preview: (context) => {
       const ctx = context.ctx;
       return {doc: {format: "PrismatiXStudioLayout", schemaRevision: 1, scene: {kind: "scene", name: "Piece", width: ctx.w, height: ctx.h},
-        nodes: [{id: `${id}-root`, type: "Group", props: {name: "Root", fill: true}, children: [build(ctx)]}]}, mock};
+        nodes: [{id: `${id}-root`, type: "Group", props: {name: "Root", fill: true}, children: withTextFit([build(ctx)])}]}, mock};
     },
     plan: (context) => {
-      const piece = [build(context.ctx)];
+      const piece = withTextFit([build(context.ctx)]);
       return {...empty(), piece, assets: assetsFor(piece)};
     },
   };

@@ -35,22 +35,65 @@ function schemaAt(schema, pointer) {
     return at;
 }
 const types = (schema) => typeof schema.type === "string" ? [schema.type] : Array.isArray(schema.type) ? schema.type.filter((item) => typeof item === "string") : [];
-/** Every `optionsFrom` in a schema, with its pointer below the schema and the schema node it is on. */
-function declarations(schema, at, found = []) {
+/** Every schema node `keep` accepts, with its pointer below the schema. */
+function nodes(schema, at, keep, found = []) {
     if (!isObject(schema))
         return found;
-    if (schema.optionsFrom !== undefined)
+    if (keep(schema))
         found.push([at, schema]);
     for (const keyword of ["properties", "$defs", "definitions", "patternProperties", "dependentSchemas"])
         if (isObject(schema[keyword]))
             for (const [name, child] of Object.entries(schema[keyword]))
-                declarations(child, `${at}/${keyword}/${escape(name)}`, found);
+                nodes(child, `${at}/${keyword}/${escape(name)}`, keep, found);
     for (const keyword of ["items", "additionalProperties", "contains", "not", "if", "then", "else", "propertyNames"])
-        declarations(schema[keyword], `${at}/${keyword}`, found);
+        nodes(schema[keyword], `${at}/${keyword}`, keep, found);
     for (const keyword of ["allOf", "anyOf", "oneOf", "prefixItems"])
         if (Array.isArray(schema[keyword]))
-            schema[keyword].forEach((child, index) => declarations(child, `${at}/${keyword}/${index}`, found));
+            schema[keyword].forEach((child, index) => nodes(child, `${at}/${keyword}/${index}`, keep, found));
     return found;
+}
+/** Every `optionsFrom` in a schema, with its pointer below the schema and the schema node it is on. */
+const declarations = (schema, at) => nodes(schema, at, (node) => node.optionsFrom !== undefined);
+/** The editor languages a field's `labels` and `descriptions` are written in, as an extension's other texts. */
+const editorLanguages = ["zh-TW", "zh-CN", "ja", "en"];
+const texts = ["title", "labels", "description", "descriptions"];
+/** The fields of a data file's schema that say what an editor shows for them, in schema order. @experimental */
+export function dataFieldTexts(file) {
+    return nodes(file.schema, "", (node) => texts.some((key) => node[key] !== undefined)).map(([pointer, node]) => {
+        const field = { pointer };
+        for (const key of texts)
+            if (node[key] !== undefined)
+                field[key] = node[key];
+        return field;
+    });
+}
+/** Problems of the field texts in a manifest's `data` schemas, as [pointer, message] pairs. */
+export function dataFieldTextProblems(files) {
+    const problems = [];
+    files.forEach((file, index) => {
+        for (const field of dataFieldTexts(file)) {
+            const at = `/data/${index}/schema${field.pointer}`;
+            for (const key of ["title", "description"])
+                if (field[key] !== undefined && (typeof field[key] !== "string" || field[key] === ""))
+                    problems.push([`${at}/${key}`, `${key} must be non-empty text`]);
+            for (const key of ["labels", "descriptions"]) {
+                const value = field[key];
+                if (value === undefined)
+                    continue;
+                if (!isObject(value) || Object.keys(value).length === 0) {
+                    problems.push([`${at}/${key}`, `${key} must be an object of text by editor language (${editorLanguages.join(", ")})`]);
+                    continue;
+                }
+                for (const [language, text] of Object.entries(value)) {
+                    if (!editorLanguages.includes(language))
+                        problems.push([`${at}/${key}/${escape(language)}`, `${key} takes ${editorLanguages.join(", ")}, not ${language}`]);
+                    else if (typeof text !== "string" || text === "" || text.length > 4096)
+                        problems.push([`${at}/${key}/${escape(language)}`, `${key}.${language} must be text of 1 to 4096 characters`]);
+                }
+            }
+        }
+    });
+    return problems;
 }
 /** Problems of the `optionsFrom` fields in a manifest's `data` schemas, as [pointer, message] pairs. */
 export function dataOptionsProblems(files) {

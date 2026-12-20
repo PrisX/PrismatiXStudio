@@ -25,6 +25,8 @@ const broken: [string, unknown][] = [
   ["PXSDKSEM1131", {...base, schemaRevision: 2, studio: {...studio, contributes: {inspectors: [{assetType: "live2d"}]}}}],
   ["PXSDKSEM1132", {...base, schemaRevision: 2, studio: {...studio, contributes: {inspectors: [{assetType: "text"}, {assetType: "text"}]}}}],
   ["PXSDKSEM1141", {...base, schemaRevision: 2, studio: {...studio, contributes: {importers: [{id: "i", displayName: "I", pick: "directory", accept: ["*.x"]}]}}}],
+  ["PXSDKSEM1149", {...base, schemaRevision: 2, language: "javascript", entry: "main.js", capabilities: [], commands: [], actions: [],
+    data: [{path: "Content/Glow/glow.json", default: {}, schema: {type: "object", properties: {name: {type: "string", labels: {fr: "Nom"}}, note: {type: "string", descriptions: "Note"}}}}]}],
 ];
 
 test("each finding the SDK makes on a broken manifest is worded, with what to do", {skip: !engineRoot || !existsSync(sdkEntry) ? "no built engine (PRISMATIX_ENGINE_ROOT)" : false}, async () => {
@@ -44,4 +46,11 @@ test("the wording takes the engine's sentences as written (without an engine)", 
   const worded = wordDiagnostic({code: "PXSDKSEM1128", message: "A Studio-only extension (no \"entry\") cannot have \"commands\"; add an \"entry\" to give it a game side"}, "en");
   assert.equal(worded?.message, "A Studio-only extension cannot have \"commands\"");
   assert.ok(wordDiagnostic({code: "PXSDKSEM1132", message: "An extension has at most one Studio inspector per asset type"}, "zh-TW")?.hint);
+  // A data file the game lacks (the Player's warning, engine 8e5a8b95): by its file name, with what to do.
+  const missing = wordDiagnostic({code: "PXJS7002", message: "extension data file is missing: Content/Phone/phone.json",
+    details: "prisx.phone reads Content/Phone/phone.json, which this game does not have; it carries on with the file's declared default. Write the file (prismatix extension data --init) and ship its folder (resourceIncludes)"}, "en");
+  assert.ok(missing?.message.includes("phone.json") && !missing.message.includes("Content/"), String(missing?.message));
+  assert.ok(missing?.hint);
+  for (const locale of ["zh-TW", "en", "ja", "zh-CN"] as const)
+    assert.ok(wordDiagnostic({code: "PXSDKSEM1149", message: "Extension data field text: labels takes zh-TW, zh-CN, ja, en, not fr"}, locale)?.hint, locale);
 });

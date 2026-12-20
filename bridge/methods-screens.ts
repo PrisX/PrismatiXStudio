@@ -6,6 +6,7 @@
 // screens.compile     {projectRoot, path, check?} -> {document, sources, diagnostics, ...}
 // screens.compileMany {projectRoot, paths}        -> the same, by path
 // screens.contract    {projectRoot}               -> Player data paths, lookup names, actions
+// screens.builtin     {projectRoot, route}        -> {document}: the stock Player's own screen (a file, no code)
 //
 // A TSX screen is compiled by the engine's permission-limited path:
 // `prismatix ui compile <file> --json --no-typecheck` through the warm CLI
@@ -21,6 +22,7 @@
 
 import {readFile, stat} from "node:fs/promises";
 import path from "node:path";
+import {pathToFileURL} from "node:url";
 import {execCli, methods as core, type BridgeContext} from "./methods.ts";
 import {assertProjectCodeAllowed} from "./trust.ts";
 import type {LocatedCli, ScreenDiagnostic} from "./screen-contract.ts";
@@ -161,8 +163,44 @@ async function compile(params: CompileParams, context: BridgeContext) {
   return compiled;
 }
 
+/**
+ * One of the stock Player's own screens (BuiltinUI/<route>.pxui beside the
+ * Runtime the project's CLI finds, as `prismatix eject ui` reads it): the
+ * places' cards draw a screen the project has not made its own. A file, no
+ * code: null when the Runtime has none.
+ */
+const builtinRoutes = new Set(["title", "hud", "backlog", "save", "load", "gallery", "settings"]);
+const builtinCache = new Map<string, unknown>();
+async function builtinScreen(params: {projectRoot: string; route: string}, context: BridgeContext) {
+  const route = String(params.route);
+  if (!builtinRoutes.has(route)) return {document: null};
+  const found = await (core["cli.locate"] as unknown as Locate)({projectRoot: params.projectRoot}, context);
+  if (!found.cli) return {document: null};
+  const key = `${found.cli}|${route}`;
+  if (builtinCache.has(key)) return {document: builtinCache.get(key)};
+  let document: unknown = null;
+  try {
+    const discovery = await import(pathToFileURL(path.join(path.dirname(found.cli), "runtime-discovery.js")).href) as {
+      discoverRuntimeTool(tool: "player"): Promise<{path: string}>;
+    };
+    const base = path.dirname((await discovery.discoverRuntimeTool("player")).path);
+    for (const folder of [path.join(base, "BuiltinUI"), path.join(base, "..", "share", "PrismatiX", "BuiltinUI"), path.join(base, "share", "PrismatiX", "BuiltinUI")]) {
+      const text = await readFile(path.join(folder, `${route}.pxui`), "utf8").catch(() => null);
+      if (text !== null) {
+        document = JSON.parse(text) as unknown;
+        break;
+      }
+    }
+  } catch {
+    // No Runtime beside this CLI, or one without its screens: the card says the place without a picture.
+  }
+  builtinCache.set(key, document);
+  return {document};
+}
+
 export const methods: Record<string, Handler> = {
   "screens.compile": compile as Handler,
+  "screens.builtin": builtinScreen as Handler,
   "screens.compileMany": (async (params: {projectRoot: string; paths: string[]}, context: BridgeContext) => {
     const results: Record<string, unknown> = {};
     // A few at a time: each compile that is not cached runs the engine's evaluator in a process of its own.

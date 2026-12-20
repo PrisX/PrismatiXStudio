@@ -92,7 +92,14 @@ GitHub Release and refuses tarballs that do not match. Which release: the
 (set it to pin tag builds), else the latest release of `ENGINE_REPOSITORY`
 (variable; default `PrisX/PrismatiXEngine`). A private engine repository needs
 an `ENGINE_RELEASE_TOKEN` secret that can read its releases. `engine: none`
-builds installers without the engine. Each job downloads only the four
+builds installers without the engine. The official extension packs go inside
+too when the `OFFICIAL_PACKS_REF` variable names a commit or tag of
+`PrisX/prismatix-extensions`: each job checks that repository out (with the
+`OFFICIAL_PACKS_TOKEN` secret while it is private), builds the release folder
+there with its own `node tools/check.mjs --no-play` (not that repository's CI)
+and passes it to `bundle-engine.mjs --official`. Native packs are
+release-signed with the `PRISMATIX_EXTENSION_SIGNING_KEY` secret; without it
+they carry a throwaway key and the run says it is a test build. Each job downloads only the four
 tarballs it installs (cli, authoring-sdk, runtime and its own system's
 native package; for 0.1.0-rc.2 on Windows `prisx-prismatix-cli-0.1.0-rc.2.tgz`,
 `prisx-prismatix-authoring-sdk-0.1.0-rc.2.tgz`, `prisx-prismatix-runtime-0.1.0-rc.2.tgz`

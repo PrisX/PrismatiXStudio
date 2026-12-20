@@ -162,7 +162,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
     const paths = [...(itemFields ?? []).map((field) => `item.${field}`), ...contract.dataPaths.filter((item) => !item.startsWith("vars.") && !extension[item])].filter((item) => !filter || filter(item));
     // What an extension publishes (manifest uiData): by its description, under the extension's name.
     const published = Object.entries(extension).filter(([item]) => !filter || filter(item)).map(([item, data]): PickerOption => ({
-      value: item, label: data.description ?? item, group: t("field.extensionData", {name: extensionById.get(data.extension) ?? data.extension}), keywords: `${item} ${data.extension}`,
+      value: item, label: data.descriptions?.[locale] ?? data.description ?? item, group: t("field.extensionData", {name: extensionById.get(data.extension) ?? data.extension}), keywords: `${item} ${data.extension}`,
       ...(typeTerms.has(data.type) ? {detail: tv(`type.${data.type}` as VariablesKey)} : {}),
     }));
     // The Player's own data by its name, grouped by what it is for (lib/screens/player-data-names.ts); the path stays searchable.
@@ -187,7 +187,8 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
     if (item) return `${t("field.itemField")} · ${item}`;
     const name = current && !contract.authorDataPaths.includes(current) ? playerDataName(current, locale) : null;
     if (name) return `${name.groupLabel} · ${name.label}`;
-    return (current && contract.extensionData?.[current]?.description) || current;
+    const published = current ? contract.extensionData?.[current] : undefined;
+    return published?.descriptions?.[locale] ?? published?.description ?? current;
   };
   return (
     <div className="flex items-center gap-1">
@@ -210,7 +211,7 @@ export function DataPathField({value, onCommit, itemFields, filter, placeholder,
         placeholder={placeholder ?? t("field.dataPath")}
         onCommit={(next) => onCommit(next ? `${negated ? "!" : ""}${next}` : undefined)}
         renderValue={(_, current) => (
-          <span title={current} className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) || (current && contract.extensionData?.[current]?.description) || (current && playerDataName(current, locale)) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
+          <span title={current} className={cn("min-w-0 flex-1 truncate", parseVariablePath(current) || (current && (contract.extensionData?.[current]?.descriptions?.[locale] ?? contract.extensionData?.[current]?.description)) || (current && playerDataName(current, locale)) ? "font-sans" : "font-mono", !current && "font-sans text-faint-foreground")}>{shown(current) ?? placeholder ?? t("field.dataPath")}</span>
         )}
       />
     </div>

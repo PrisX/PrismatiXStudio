@@ -95,6 +95,7 @@ import {useProjectFont, type RenderContext} from "./render";
 import {AnimationTimeline, MotionPlayer} from "./AnimationTimeline";
 import {buildShowTimeline} from "@/lib/screens/motion";
 import {usePlaybackContext, useScreenClips} from "./screen-animation";
+import {splashEntryFor} from "@/lib/screens/screen-motion";
 import {issueText, revealSource} from "./ActionField";
 import {actionProblems} from "@/lib/screens/action-catalog";
 import {useActionCatalog} from "@/lib/screens/use-action-catalog";
@@ -697,6 +698,14 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
   // How the Player shows this screen (a startup screen or not), for its own animations.
   const sources = [entry.source, tsxPath.startsWith(`${root}/`) ? tsxPath.slice(root.length + 1) : tsxPath];
   const playback = usePlaybackContext(sources);
+  // A startup screen's sound (player.splashes `audio` after `audioDelay`): the preview plays it as the Player does.
+  const splashSettings = useProject((state) => state.manifest?.settings) as Record<string, unknown> | undefined;
+  const startupSound = useMemo(() => {
+    const found = splashEntryFor(splashSettings, sources)?.entry;
+    if (typeof found?.audio !== "string" || !found.audio) return null;
+    const at = typeof found.audioDelay === "number" && found.audioDelay > 0 ? found.audioDelay : 0;
+    return {at, sound: {path: found.audio, volume: 1, delay: 0}};
+  }, [splashSettings, sources.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastWritten = useRef<string | null>(null);
   const [drift, setDrift] = useState(false);
   const [compileState, setCompileState] = useState<{loading: boolean; diagnostics: ScreenDiagnostic[]; sources: Record<number, {line: number}>; indexOf: Map<string, number>; byIndex: Map<number, string>}>({loading: false, diagnostics: [], sources: {}, indexOf: new Map(), byIndex: new Map()});
@@ -797,6 +806,19 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
     }, 300);
     return () => clearTimeout(timer);
   }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The project check's findings on this screen are from before its file last changed: check again, so a fixed
+  // problem leaves the list without reopening the project. Once per change (the check's time passes the file's).
+  const fileTime = useProject((state) => Math.max(0, ...[tsxPath, entry.path].flatMap((path) =>
+    [state.files.find((file) => file.path === path)?.mtime ?? 0, state.documents[path]?.mtime ?? 0])));
+  const checkedAt = useProject((state) => state.validation.at);
+  const checkRunning = useProject((state) => state.validation.state === "running");
+  const checkedHere = useProject((state) => shownDiagnostics(state).some((item) => item.file === tsxPath || item.file === entry.path));
+  useEffect(() => {
+    if (!checkedHere || checkRunning || checkedAt === null || fileTime <= checkedAt) return;
+    const timer = setTimeout(() => void useProject.getState().validate(), 1500);
+    return () => clearTimeout(timer);
+  }, [checkedHere, checkRunning, checkedAt, fileTime]);
 
   // Edits are saved: the layout and its generated TSX, through the project store.
   const editorRevision = useScreenEditor((state) => state.revision);
@@ -1861,7 +1883,7 @@ function ScreenEditorView({entry, entries, layouts, status, statusOf, animated, 
         {doc && scene && timeline && (
           <>
             <AnimationTimeline scene={scene} timeline={timeline} editable={editable} />
-            <MotionPlayer scene={scene} timeline={timeline} />
+            <MotionPlayer scene={scene} timeline={timeline} startupSound={startupSound} />
           </>
         )}
         <ProblemsBar diagnostics={diagnostics} onPick={(item) => {

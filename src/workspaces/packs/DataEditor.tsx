@@ -7,7 +7,7 @@ import {packMessages} from "@/lib/i18n/messages/packs";
 import {useExtensions} from "@/lib/extensions/discover";
 import type {ExtensionData} from "@/lib/extensions/manifest";
 import {pickText, type Localized, type PackDeclaration} from "@/lib/packs/declarations";
-import {blankValue, fieldKind, fieldTitle, itemName, resolveSchema, shownProperties, type JsonSchema} from "@/lib/packs/schema-form";
+import {blankValue, fieldHint, fieldKind, fieldTitle, itemName, resolveSchema, shownProperties, type JsonSchema} from "@/lib/packs/schema-form";
 import {usePackDocument} from "@/lib/packs/use-pack-document";
 import {cn} from "@/lib/utils";
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@/components/ui/dialog";
@@ -198,13 +198,14 @@ function SchemaValue({schema, root, value, onChange, label}: {schema: unknown; r
 }
 
 function ObjectFields({schema, root, value, onChange}: {schema: JsonSchema; root: unknown; value: unknown; onChange(next: unknown): void}) {
+  const locale = useLocale((state) => state.locale);
   const object = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
   const required = new Set(Array.isArray(schema.required) ? schema.required : []);
   return (
     <div className="space-y-2.5">
       {shownProperties(schema, root).map(([key, property]) => {
-        const title = fieldTitle(key, property, root);
-        const hint = typeof property.description === "string" ? property.description : undefined;
+        const title = fieldTitle(key, property, root, locale);
+        const hint = fieldHint(property, root, locale);
         const set = (next: unknown) => onChange({...object, [key]: next});
         const kind = fieldKind(property, root);
         // A list or a group of fields takes the width; a single value sits beside its name.

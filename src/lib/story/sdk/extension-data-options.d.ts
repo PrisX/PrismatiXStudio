@@ -34,6 +34,27 @@ export interface ExtensionDataOption {
     readonly value: string | number;
     readonly label: string | Readonly<Record<string, string>>;
 }
+/** The editor languages a field's `labels` and `descriptions` are written in, as an extension's other texts. */
+declare const editorLanguages: readonly ["zh-TW", "zh-CN", "ja", "en"];
+/**
+ * What an editor shows for one field of a data file: on the field's node in
+ * the `data` entry's `schema`, JSON Schema's `title` and `description`, and
+ * `labels` and `descriptions` with the same words in each editor language
+ * (zh-TW, zh-CN, ja, en, like `displayNames`).
+ * @experimental
+ */
+export interface ExtensionDataFieldText {
+    /** RFC 6901 pointer to the field's node below the schema, such as /properties/contacts/items/properties/name. */
+    readonly pointer: string;
+    readonly title?: string;
+    readonly labels?: Readonly<Partial<Record<(typeof editorLanguages)[number], string>>>;
+    readonly description?: string;
+    readonly descriptions?: Readonly<Partial<Record<(typeof editorLanguages)[number], string>>>;
+}
+/** The fields of a data file's schema that say what an editor shows for them, in schema order. @experimental */
+export declare function dataFieldTexts(file: Pick<ExtensionDataFile, "schema">): readonly ExtensionDataFieldText[];
+/** Problems of the field texts in a manifest's `data` schemas, as [pointer, message] pairs. */
+export declare function dataFieldTextProblems(files: readonly ExtensionDataFile[]): readonly (readonly [string, string])[];
 /** Problems of the `optionsFrom` fields in a manifest's `data` schemas, as [pointer, message] pairs. */
 export declare function dataOptionsProblems(files: readonly ExtensionDataFile[]): readonly (readonly [string, string])[];
 /**
@@ -43,3 +64,4 @@ export declare function dataOptionsProblems(files: readonly ExtensionDataFile[])
  * @experimental
  */
 export declare function dataFieldOptions(from: ExtensionDataOptionsFrom, document: JsonValue): readonly ExtensionDataOption[];
+export {};

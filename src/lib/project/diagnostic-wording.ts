@@ -100,7 +100,7 @@ const catalogueWording: Record<string, Key> = {
   PXSTORY1430: "direction.needsHint", PXSTORY1431: "direction.needsHint", PXSTORY1432: "direction.needsHint", PXSTORY1433: "direction.lineHint",
   PXSTORY1434: "particles.kindHint", PXSTORY1435: "particles.hint", PXSTORY1436: "tone.hint", PXSTORY1437: "mask.hint",
   PXSTORY1438: "cover.hint", PXSTORY1439: "caption.hint", PXSTORY1440: "dressing.durationHint", PXSTORY1441: "dressing.colorHint",
-  PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint",
+  PXSTORY1142: "tone.lookHint", PXSTORY1201: "argument.requiredHint", PXBUILD1145: "extensionData.missingHint", PXJS7002: "extensionData.missingHint", PXSDKSEM1149: "ext.dataFieldTextHint",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
 
@@ -592,6 +592,12 @@ rule(["PXSDKSEM1130"], shape(/^Studio (?:assetTypes|parameterOptions|importers) 
 rule(["PXSDKSEM1131"], shape(/^A Studio inspector names an asset type the extension does not declare/u, () => ["ext.inspectorType"], [], () => ["ext.inspectorTypeHint"]));
 fixed(["PXSDKSEM1132"], "An extension has at most one Studio inspector per asset type", "ext.inspectorTwice", [], "ext.inspectorTwiceHint");
 fixed(["PXSDKSEM1141"], "A Studio importer's accept list is for pick \"files\"; a folder is picked whole", "ext.importerAccept", [], "ext.importerAcceptHint");
+// A data file field's words (title, labels, description, descriptions; engine 325c4258).
+rule(["PXSDKSEM1149"], shape(/^Extension data field text: (title|labels|description|descriptions)\b/u,
+  (m) => [m[1]!.startsWith("description") ? "ext.dataFieldDescription" : "ext.dataFieldName"], [], () => ["ext.dataFieldTextHint"]));
+// A data file the game lacks reads as its declared default (engine 8e5a8b95).
+rule(["PXJS7002"], shape(/^extension data file is missing: (\S+)$/u, (m) => ["extensionData.missing", {file: m[1]!.split("/").pop() ?? m[1]!}],
+  [[/which this game does not have/u, () => ["extensionData.missingHint"]]], () => ["extensionData.missingHint"]));
 fixed(["PXSTORY1012"], "Command is missing a closing bracket", "syntax.closingBracket");
 fixed(["PXSTORY1013"], "Unterminated quoted command argument", "syntax.unterminatedQuote");
 fixed(["PXSTORY1240"], "A [choice] block holds `- text -> label` lines", "syntax.choiceLines");

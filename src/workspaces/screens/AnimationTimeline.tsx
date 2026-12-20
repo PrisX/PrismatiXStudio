@@ -9,7 +9,7 @@ import {useRegisterCommands} from "@/lib/commands";
 import {useProject} from "@/lib/project/store";
 import {useScreenEditor} from "@/lib/screens/editor";
 import {record, type JsonValue, type Props, type StudioDocument} from "@/lib/screens/model";
-import {easeOut, hoverSeconds, soundSpec, transitionSpec, type Ease, type MotionMode, type ScreenClipPlay, type ShowTimeline} from "@/lib/screens/motion";
+import {easeOut, hoverSeconds, soundSpec, transitionSpec, type Ease, type MotionMode, type ScreenClipPlay, type ShowTimeline, type SoundSpec} from "@/lib/screens/motion";
 import {clipEase, type Phase} from "@/lib/screens/screen-motion";
 import {setProps} from "@/lib/screens/ops";
 import type {Box, ResolvedScene} from "@/lib/screens/resolve";
@@ -37,7 +37,10 @@ type ScreensKey = typeof screens extends MessageTable<infer K> ? K : never;
 // The clock -------------------------------------------------------------------------
 
 /** Runs the preview clock and draws its frames on the canvas. Renders nothing. */
-export function MotionPlayer({scene, timeline}: {scene: ResolvedScene; timeline: ShowTimeline}) {
+export function MotionPlayer({scene, timeline, startupSound}: {scene: ResolvedScene; timeline: ShowTimeline;
+  /** A startup screen's own sound (player.splashes `audio`, `audioDelay` seconds in): it plays as the screen appears. */
+  startupSound?: {at: number; sound: SoundSpec} | null;
+}) {
   const root = useProject((state) => state.root) ?? "";
   const mode = useMotionPreview((state) => state.mode);
   const active = useMotionPreview((state) => state.active);
@@ -47,6 +50,8 @@ export function MotionPlayer({scene, timeline}: {scene: ResolvedScene; timeline:
   const model = useMemo(() => previewModel(scene, timeline, mode, scope), [scene, timeline, mode, scope]);
   const modelRef = useRef(model);
   modelRef.current = model;
+  const startupRef = useRef(startupSound);
+  startupRef.current = startupSound;
 
   useEffect(() => {
     useMotionPreview.setState({duration: model.duration});
@@ -65,6 +70,9 @@ export function MotionPlayer({scene, timeline}: {scene: ResolvedScene; timeline:
       let next = state.time + dt;
       // Sounds whose moment this frame passed (one at 0 plays on the first frame).
       for (const item of sounds) if (item.at >= state.time && item.at < next) playPreviewSound(root, item.sound);
+      // The whole screen appearing, as the Player starts the game: with the startup screen's sound.
+      const startup = startupRef.current;
+      if (startup && state.mode === "show" && !state.scope && startup.at >= state.time && startup.at < next) playPreviewSound(root, startup.sound);
       if (next >= duration + endHold) {
         if (!state.loop) {
           useMotionPreview.getState().stop();

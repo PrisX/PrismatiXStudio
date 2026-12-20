@@ -32,9 +32,9 @@
 
 import {record, str, walk, type JsonValue, type StudioDocument, type StudioNode} from "./model.ts";
 
-export type ClipEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "step";
-/** The curves the Inspector offers (step is kept when read, never offered). */
-export const clipEases: readonly ClipEase[] = ["easeOut", "linear", "easeIn", "easeInOut"];
+export type ClipEase = "linear" | "easeIn" | "easeOut" | "easeInOut" | "step" | "easeOutCubic" | "easeOutQuint" | "easeOutExpo";
+/** The curves the Inspector offers (step is kept when read, never offered); the stronger ease-outs since engine 09c704be. */
+export const clipEases: readonly ClipEase[] = ["easeOut", "easeOutCubic", "easeOutQuint", "easeOutExpo", "linear", "easeIn", "easeInOut"];
 
 /** Animation.cpp EaseValue. */
 export function clipEase(ease: ClipEase, value: number): number {
@@ -43,6 +43,9 @@ export function clipEase(ease: ClipEase, value: number): number {
     case "easeIn": return t * t;
     case "easeOut": return t * (2 - t);
     case "easeInOut": return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+    case "easeOutCubic": return 1 - (1 - t) ** 3;
+    case "easeOutQuint": return 1 - (1 - t) ** 5;
+    case "easeOutExpo": return t >= 1 ? 1 : 1 - 2 ** (-10 * t);
     case "step": return 0;
     default: return t;
   }
@@ -84,7 +87,7 @@ export interface ScreenAnimations {
   entry: string;
 }
 
-const easeNames = new Set<string>(["linear", "easeIn", "easeOut", "easeInOut", "step"]);
+const easeNames = new Set<string>(["linear", "easeIn", "easeOut", "easeInOut", "step", "easeOutCubic", "easeOutQuint", "easeOutExpo"]);
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 function readClip(value: JsonValue): Clip | null {
