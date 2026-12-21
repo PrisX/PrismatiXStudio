@@ -17,6 +17,8 @@ import {
 import {IconButton, PanelHeader, Pill, SearchInput, Segmented, ShortcutKeys} from "@/components/studio/primitives";
 import {keepFocusedRange, trackFocusedRow} from "@/components/studio/virtual-list";
 import {revealLine, setNavPinned, useEditor} from "./controller";
+import {ReachMark, ReachPill, useSceneReach} from "./scene-reach";
+import {reachOf, type SceneReachKind} from "@/lib/project/scene-reach";
 import {useUiScale} from "@/lib/ui-scale";
 import {useTutorial} from "@/lib/story/tutorial/store";
 
@@ -153,6 +155,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
 }) {
   const t = useT(story);
   const ts = useT(sceneMessages);
+  const reach = useSceneReach();
   // The scene row the shared context menu was opened on.
   const [menuScene, setMenuScene] = useState<{id: string; path: string} | null>(null);
   // Rows are memoised: hand them callbacks that never change.
@@ -238,6 +241,7 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                       path={row.path}
                       active={currentPath?.toLowerCase() === row.path.toLowerCase()}
                       problems={problemCount[row.path.toLowerCase()] ?? 0}
+                      reach={reachOf(reach, row.path, row.scene.id)}
                       deleteLabel={ts("delete.action")}
                       onOpen={open}
                       onDelete={remove}
@@ -245,20 +249,20 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
                   ) : row.kind === "othersHeading" ? (
                     <p className="mt-2 flex h-7 items-center px-1.5 text-sm font-semibold text-foreground">{t("nav.otherFiles")}</p>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpen(row.file.path)}
-                      title={row.file.rel}
+                    <div
                       className={cn(
-                        "flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left",
+                        "group/file flex h-7 w-full items-center gap-2 rounded-md pr-1 pl-5",
                         currentPath?.toLowerCase() === row.file.path.toLowerCase()
                           ? "bg-surface-3 text-foreground ring-1 ring-inset ring-edge-strong"
                           : "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
                       )}
                     >
-                      <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
-                      <span className="min-w-0 flex-1 truncate font-mono text-xs">{row.file.rel}</span>
-                    </button>
+                      <button type="button" onClick={() => onOpen(row.file.path)} title={row.file.rel} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                        <FileText className="size-3.5 shrink-0 text-faint-foreground" strokeWidth={1.75} />
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">{row.file.rel}</span>
+                      </button>
+                      {reachOf(reach, row.file.path) && <ReachMark kind={reachOf(reach, row.file.path)!} path={row.file.path} addable actionClassName="hidden group-focus-within/file:inline-flex group-hover/file:inline-flex" />}
+                    </div>
                   )}
                 </div>
               );
@@ -283,12 +287,13 @@ const SceneList = memo(function SceneList({groups, others, query, collapsed, onT
 });
 
 /** One scene in the list; memoised, so a list of hundreds renders only the rows that changed. */
-const SceneRow = memo(function SceneRow({id, title, path, active, problems, deleteLabel, onOpen, onDelete}: {
+const SceneRow = memo(function SceneRow({id, title, path, active, problems, reach, deleteLabel, onOpen, onDelete}: {
   id: string;
   title: string;
   path: string;
   active: boolean;
   problems: number;
+  reach: SceneReachKind | null;
   deleteLabel: string;
   onOpen(path: string): void;
   onDelete(id: string): void;
@@ -313,6 +318,7 @@ const SceneRow = memo(function SceneRow({id, title, path, active, problems, dele
         <FileText className={cn("size-3.5 shrink-0", active ? "text-foreground" : "text-faint-foreground")} strokeWidth={1.75} />
         <span className="min-w-0 flex-1 truncate text-sm">{title}</span>
         {title !== id && <span className="hidden max-w-[40%] truncate font-mono text-xs text-faint-foreground group-hover/scene:inline">{id}</span>}
+        {reach && <ReachPill kind={reach} />}
         {problems > 0 && <Pill tone="warning">{problems}</Pill>}
       </button>
       <button

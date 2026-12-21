@@ -97,6 +97,7 @@ export function SceneSwitcher({title, tip, current, switcher}: {title: string; t
                 className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground", at === active && "bg-white/[0.08]")}
               >
                 <span className="min-w-0 flex-1 truncate">{scene.title}</span>
+                {scene.reach && <span className="shrink-0 text-xs text-warning">{t(scene.reach === "notInGame" ? "reach.notInGame" : "reach.noWayIn")}</span>}
                 {here && <Check className="size-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />}
               </button>
             );

@@ -6,6 +6,8 @@ export interface SwitchScene {
   /** The Story file the entry opens. */
   path: string;
   title: string;
+  /** Whether the game never plays it (lib/project/scene-reach.ts). */
+  reach?: "notInGame" | "noWayIn" | null;
 }
 
 /** How many recently opened scenes are remembered. */

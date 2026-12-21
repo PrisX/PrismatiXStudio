@@ -143,17 +143,19 @@ export function seekPlan(ir: SeekGraph, operationIndex: number, maxAttempts = 40
   return plan;
 }
 
-export type SeekProblem = "blocked" | "notInGame" | null;
+export type SeekProblem = "blocked" | "notInGame" | "noRoute" | null;
 
 /**
  * Why a seek did not draw its line (null: it did): "blocked", an earlier
  * animation the engine cannot replay while jumping (PXPREVIEW1704/1705);
  * "notInGame", a file with no compiled operation (core.ts seek): a scene the
  * story index does not list, or any file but Story/main.pxstory in a project
- * without an index.
+ * without an index; "noRoute", no choices tried reach the line from the
+ * game's start (PXPREVIEW1104): a scene in the game that nothing leads to.
  */
 export function seekProblemOf(reply: {ok: boolean; diagnostics: readonly {code: string}[]; operationIndex?: number}): SeekProblem {
   if (reply.ok) return null;
   if (reply.diagnostics.some((item) => item.code === "PXPREVIEW1704" || item.code === "PXPREVIEW1705")) return "blocked";
-  return reply.operationIndex === -1 ? "notInGame" : null;
+  if (reply.operationIndex === -1) return "notInGame";
+  return reply.diagnostics.some((item) => item.code === "PXPREVIEW1104") ? "noRoute" : null;
 }

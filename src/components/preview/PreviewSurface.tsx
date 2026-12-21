@@ -68,6 +68,8 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   const root = useProject((state) => state.root);
   const resolution = useProject((state) => state.manifest?.resolution);
   const editedAt = useProject((state) => state.editedAt);
+  // The story index decides which scenes are in the game: writing it (Add to game, the story map) rebuilds too.
+  const storyIndex = useProject((state) => state.storyIndex);
   const pseudo = usePseudoPreview((state) => state.on) && pseudoAware;
   const width = resolution?.width ?? 1920;
   const height = resolution?.height ?? 1080;
@@ -136,16 +138,22 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     return () => { live = false; };
   }, [target, ready]);
 
-  // A save: rebuild the game and draw the same target again.
+  // A save or a new story index: rebuild the game and draw the same target again.
+  const indexSeen = useRef(storyIndex);
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || editedAt === 0) return;
+    const indexChanged = indexSeen.current !== storyIndex;
+    indexSeen.current = storyIndex;
+    if (!view || (editedAt === 0 && !indexChanged)) return;
     const timer = window.setTimeout(() => {
       setBusy(true);
-      void view.refresh().finally(() => setBusy(false));
+      void view.refresh().finally(() => {
+        setBusy(false);
+        setSeekProblem(view.seekProblem);
+      });
     }, refreshDelayMs);
     return () => window.clearTimeout(timer);
-  }, [editedAt]);
+  }, [editedAt, storyIndex]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -196,7 +204,7 @@ function StatusBadge({status, drawn, busy, buildProblems, notice, seekProblem = 
     detail = `${t(`loading.${status.step}`)} ${t("sketch.hint")}`;
   } else if (seekProblem) {
     label = drawn ? t("engine") : t("sketch");
-    detail = t(seekProblem === "notInGame" ? "notInGame" : "seekBlocked");
+    detail = t(seekProblem === "notInGame" ? "notInGame" : seekProblem === "noRoute" ? "noRoute" : "seekBlocked");
     tone = "warning";
   } else {
     label = t("engine");

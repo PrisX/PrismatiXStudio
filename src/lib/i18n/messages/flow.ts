@@ -18,6 +18,7 @@ export const flowMessages = defineMessages({
     "noIndex.create": "建立故事索引",
     "noIndex.createHint": "把 {file} 變成第一章的第一個場景，之後可以新增場景、從標籤拆分成場景。",
     "noIndex.created": "已建立故事索引",
+    "addToGame.done": "已把「{name}」加入遊戲",
 
     "toolbar.newScene": "新增場景",
     "toolbar.newChapter": "新增章節",
@@ -356,6 +357,7 @@ export const flowMessages = defineMessages({
     "noIndex.create": "Create story index",
     "noIndex.createHint": "Makes {file} the first scene of chapter 1; then add scenes or split labels into scenes.",
     "noIndex.created": "Story index created",
+    "addToGame.done": "Added “{name}” to the game",
 
     "toolbar.newScene": "New scene",
     "toolbar.newChapter": "New chapter",
@@ -692,6 +694,7 @@ export const flowMessages = defineMessages({
     "noIndex.create": "シナリオ目次を作成",
     "noIndex.createHint": "{file}を第1章の最初のシーンにします。その後シーンを追加したり、ラベルからシーンに分割したりできます。",
     "noIndex.created": "シナリオ目次を作成しました",
+    "addToGame.done": "「{name}」をゲームに追加しました",
     "toolbar.newScene": "新規シーン",
     "toolbar.newChapter": "新規章",
     "toolbar.fit": "全体を表示",
@@ -1014,6 +1017,7 @@ export const flowMessages = defineMessages({
     "noIndex.create": "创建故事索引",
     "noIndex.createHint": "把 {file} 变成第一章的第一个场景，之后可以添加场景、从标签拆分成场景。",
     "noIndex.created": "已创建故事索引",
+    "addToGame.done": "已把“{name}”加入游戏",
     "toolbar.newScene": "新建场景",
     "toolbar.newChapter": "新建章节",
     "toolbar.fit": "显示全部",

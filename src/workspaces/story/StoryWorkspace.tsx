@@ -30,6 +30,8 @@ import {SaveMacroDialog} from "./SaveMacroDialog";
 import {Navigator, scenePath} from "./Navigator";
 import {readRecent, withRecent} from "@/lib/story/scene-switch";
 import type {SceneSwitch} from "./SceneSwitcher";
+import {SceneReachContext, useSceneReachValue} from "./scene-reach";
+import {reachOf} from "@/lib/project/scene-reach";
 import {stopPreview} from "./media";
 import {TutorialOffer, TutorialPanel} from "./TutorialPanel";
 import {WriteHint} from "./WriteHint";
@@ -166,13 +168,15 @@ export default function StoryWorkspace() {
     setRecent(next);
     if (path) writeValue(`prismatix.story.recent:${root}`, JSON.stringify(next));
   }, [root, path]);
+  // The files the game never plays, marked in the scene list, the switcher and the header (scene-reach.tsx).
+  const reach = useSceneReachValue();
   const switcher = useMemo<SceneSwitch>(() => {
-    const listed = scenes.map((item) => ({path: scenePath(item, locale), title: item.title}));
+    const listed = scenes.map((item) => ({path: scenePath(item, locale), title: item.title, reach: reachOf(reach, null, item.id)}));
     const known = new Set(scenes.flatMap((item) => [item.path, ...Object.values(item.sources)]).map((item) => item.toLowerCase()));
     const others = storyFiles.filter((file) => !known.has(file.path.toLowerCase()))
-      .map((file) => ({path: file.path, title: file.path.split("/").slice(-2).join("/")}));
+      .map((file) => ({path: file.path, title: file.path.split("/").slice(-2).join("/"), reach: reachOf(reach, file.path)}));
     return {scenes: [...listed, ...others], recent, onOpen: open, onNewScene: () => setNewScene(true)};
-  }, [scenes, storyFiles, locale, recent, open]);
+  }, [scenes, storyFiles, locale, recent, open, reach]);
 
   // Each project reopens in the mode (blocks or source) it was left in.
   useEffect(() => restoreMode(root), [root]);
@@ -299,6 +303,7 @@ export default function StoryWorkspace() {
   );
 
   return (
+    <SceneReachContext.Provider value={reach}>
     <div ref={frame} className="relative flex min-h-0 min-w-0 flex-1">
       {tutorialOpen && !compact ? (
         <>
@@ -453,5 +458,6 @@ export default function StoryWorkspace() {
         }}
       />
     </div>
+    </SceneReachContext.Provider>
   );
 }

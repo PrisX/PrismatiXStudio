@@ -65,7 +65,8 @@ test("a scene the compiled game does not contain says so instead of leaving the 
   // An earlier animation the engine cannot replay while jumping stays "blocked".
   assert.equal(seekProblemOf({ok: false, diagnostics: [{code: "PXPREVIEW1704"}], operationIndex: 6}), "blocked");
   assert.equal(seekProblemOf({ok: false, diagnostics: [{code: "PXPREVIEW1705"}]}), "blocked");
-  // A seek that drew its line, or failed otherwise (no route: the engine says why), is neither.
+  assert.equal(seekProblemOf({ok: false, diagnostics: [{code: "PXPREVIEW1104"}], operationIndex: 6}), "noRoute");
+  // No choices tried reach the line (a scene nothing leads to) is "noRoute"; a seek that drew its line, or failed otherwise, is none.
   assert.equal(seekProblemOf({ok: true, diagnostics: [], operationIndex: 6}), null);
   assert.equal(seekProblemOf({ok: false, diagnostics: [], operationIndex: 6}), null);
 });

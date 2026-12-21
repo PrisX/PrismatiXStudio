@@ -4,6 +4,8 @@ import {openSaveCommand} from "./SaveMacroDialog";
 import {triggerShortcuts} from "@/lib/story/line-triggers";
 import {useHintFolded} from "./WriteHint";
 import {SceneSwitcher, type SceneSwitch} from "./SceneSwitcher";
+import {ReachMark, useSceneReach} from "./scene-reach";
+import {reachOf} from "@/lib/project/scene-reach";
 import {useVirtualizer} from "@tanstack/react-virtual";
 import {
   AlertTriangle, AlignLeft, Clapperboard, Code, CopyPlus, FileCode2, FolderOpen, GraduationCap, Keyboard, LayoutList, Merge, MessageSquareQuote, MoreHorizontal,
@@ -700,6 +702,7 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
   useEngineMatch((state) => state.status);
   const paused = useProject((state) => checksHeld(state));
   const fileName = path.split("/").pop() ?? path;
+  const reachKind = reachOf(useSceneReach(), path, scene?.id);
   const playHere = () => void usePlay.getState().start({at: useStoryCursor.getState().at ?? undefined});
   const menuItem = (label: string, icon: typeof Code, run: () => void, options: {shortcut?: string; disabled?: boolean; help?: string} = {}) => {
     const Icon = icon;
@@ -719,6 +722,7 @@ const EditorToolbar = memo(function EditorToolbar({scene, path, undoable, redoab
         ) : (
           <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground" title={scene ? scene.id : path}>{scene?.title ?? fileName}</h2>
         )}
+        {reachKind && <ReachMark kind={reachKind} path={path} addable className="self-center" />}
       </div>
       {malformed > 0 && (
         <Pill tone="warning" className="shrink-0"><AlertTriangle className="size-3" strokeWidth={2} />{malformed}</Pill>

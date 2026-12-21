@@ -477,6 +477,36 @@ export async function deleteScenes(sceneIds: readonly string[]): Promise<boolean
   }
 }
 
+/**
+ * Puts a Story file the game does not contain into the story index, so the
+ * game plays it (lib/project/scene-reach.ts "notInGame"): a scene named after
+ * the file, in the last chapter. A project without an index gets one first,
+ * around its main Story, as `add scene` makes it. One undo step.
+ */
+export async function addFileToGame(path: string): Promise<string | null> {
+  const state = project();
+  if (!state.root) return null;
+  const rel = state.rel(path);
+  const name = basename(path).replace(/\.pxstory$/iu, "");
+  let index = state.storyIndex ?? singleStoryIndex(null);
+  const taken = [...new Set([...state.scenes.map((item) => item.id), ...(index?.scenes.map((item) => item.id) ?? [])])];
+  const id = uniqueId(slugify(name, "scene"), taken);
+  // Not even a main Story: this file starts the game.
+  index ??= createIndex({id: typeof state.manifest?.id === "string" && state.manifest.id ? state.manifest.id : "story",
+    sceneId: id, title: name, chapterId: "chapter-1", chapterTitle: "Chapter 1", sources: {[defaultLocale()]: rel}});
+  const label = tr("addToGame.done", {name});
+  try {
+    const next = index.scenes.some((item) => item.id === id) ? index : addSceneEntry(index, {id, title: name, sources: {[defaultLocale()]: rel}}, index.chapters.at(-1)?.id ?? null);
+    await historyStep(flowHistory, label, () => state.writeJson(indexPath(), next));
+    await state.reload();
+    done(label);
+    return id;
+  } catch (error) {
+    fail(error);
+    return null;
+  }
+}
+
 /** Turns a single-Story project into one with a story index (the Story becomes scene "main"). */
 export async function createStoryIndexFromMain(): Promise<boolean> {
   const state = project();
