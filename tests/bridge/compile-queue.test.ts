@@ -37,8 +37,8 @@ describe("one compile of a project at a time", () => {
     const log: string[] = [];
     const check = work(log, "check", true);
     const build = work(log, "build");
-    const first = oneAtATime("C:/Games/Demo", check.run);
-    const second = oneAtATime("c:\\games\\demo\\", build.run); // the same folder spelled another way
+    const first = oneAtATime("/work/Demo", check.run);
+    const second = oneAtATime("/work/Demo/Story/../", build.run); // the same folder spelled another way
     await turn();
     assert.deepEqual(log, ["check start"]);
     check.finish();
