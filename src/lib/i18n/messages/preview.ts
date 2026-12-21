@@ -8,6 +8,7 @@ export const preview = defineMessages({
     "engine": "引擎畫面",
     "engine.hint": "由遊戲引擎本身繪製，和遊戲中看到的一致",
     "seekBlocked": "引擎預覽還不能跳過前面的鏡頭、景深等動畫，這一行先顯示草圖；實際畫面請按「試玩」",
+    "notInGame": "這個場景沒有編進遊戲，引擎畫不出它，這裡先顯示草圖",
     "sketch": "示意畫面",
     "sketch.hint": "引擎畫面載入前先顯示的示意",
 
@@ -93,6 +94,7 @@ export const preview = defineMessages({
     "engine": "Engine view",
     "engine.hint": "Drawn by the game engine itself, as players will see it",
     "seekBlocked": "The engine preview can't jump past an earlier camera, depth or other animation yet, so this line shows the sketch. Use Play to see it for real",
+    "notInGame": "This scene isn't part of the game, so the engine can't draw it. Showing the sketch",
     "sketch": "Sketch",
     "sketch.hint": "A quick sketch shown until the engine view loads",
 
@@ -178,6 +180,7 @@ export const preview = defineMessages({
     "engine": "エンジン表示",
     "engine.hint": "ゲームエンジン自身が描画します。プレイヤーが見る画面と同じです",
     "seekBlocked": "エンジンプレビューは前にあるカメラや奥行きなどのアニメーションをまだ飛ばせないため、この行はスケッチを表示します。実際の画面は「テストプレイ」で確認できます",
+    "notInGame": "このシーンはゲームに含まれていないため、エンジンでは描画できません。スケッチを表示しています",
     "sketch": "簡易表示",
     "sketch.hint": "エンジン表示の読み込み中に出す簡易表示",
     "loading.runtime": "エンジンを読み込み中…",
@@ -256,6 +259,7 @@ export const preview = defineMessages({
     "engine": "引擎画面",
     "engine.hint": "由游戏引擎本身绘制，和游戏中看到的一致",
     "seekBlocked": "引擎预览还不能跳过前面的镜头、景深等动画，这一行先显示草图；实际画面请按“试玩”",
+    "notInGame": "这个场景没有编进游戏，引擎画不出它，这里先显示草图",
     "sketch": "示意画面",
     "sketch.hint": "引擎画面加载前先显示的示意",
     "loading.runtime": "加载引擎…",

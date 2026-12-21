@@ -8,7 +8,7 @@ import {test} from "node:test";
 import {
   engineReadsFile, lineOperation, storyIndex, storyStructure,
 } from "../../src/lib/preview/story.ts";
-import {operationAtLine, seekPlan, type RuntimeIr, type SourceMap} from "../../src/lib/preview/seek.ts";
+import {operationAtLine, seekPlan, seekProblemOf, type RuntimeIr, type SourceMap} from "../../src/lib/preview/seek.ts";
 import {applyEnvelope, patchEnvelope, sameStoryStructure} from "../../src/lib/preview/protocol.ts";
 import {canPack, pack, unpack} from "../../src/lib/preview/pack.ts";
 import {sendWithRuntimeIr} from "../../src/lib/preview/heap.ts";
@@ -55,6 +55,19 @@ test("the kept index answers Story lines and seeks as the whole documents do", (
   assert.equal(index.operations[6]!.kind, index.operations[9]!.kind);
   assert.deepEqual(index.operations[1]!.arguments, {});
   assert.deepEqual(index.operations[3]!.arguments, {target: "left"});
+});
+
+test("a scene the compiled game does not contain says so instead of leaving the stage black", () => {
+  const index = storyIndex(ir, map);
+  // A file of the project the game does not compile (no story index lists it): no operation at any of its lines.
+  for (const line of [1, 5, 40]) assert.equal(lineOperation(index.files, "Story/maptest.pxstory", line), -1);
+  assert.equal(seekProblemOf({ok: false, diagnostics: [], operationIndex: -1}), "notInGame");
+  // An earlier animation the engine cannot replay while jumping stays "blocked".
+  assert.equal(seekProblemOf({ok: false, diagnostics: [{code: "PXPREVIEW1704"}], operationIndex: 6}), "blocked");
+  assert.equal(seekProblemOf({ok: false, diagnostics: [{code: "PXPREVIEW1705"}]}), "blocked");
+  // A seek that drew its line, or failed otherwise (no route: the engine says why), is neither.
+  assert.equal(seekProblemOf({ok: true, diagnostics: [], operationIndex: 6}), null);
+  assert.equal(seekProblemOf({ok: false, diagnostics: [], operationIndex: 6}), null);
 });
 
 test("the structure fingerprint agrees with comparing the operations", () => {

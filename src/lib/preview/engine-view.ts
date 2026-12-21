@@ -8,6 +8,7 @@ import {PreviewCore, type CoreReply, type CoreRequest} from "./core.ts";
 import {debugMessages, type PreviewDiagnostic, type PreviewEvent, type RuntimeFocus} from "./protocol.ts";
 import {gameFiles, loadGame, loadRuntime, PreviewUnavailable, storyFiles, type LoadedGame} from "./runtime.ts";
 import type {VersionNotice, VersionProblem} from "./version.ts";
+import {seekProblemOf, type SeekProblem} from "./seek.ts";
 
 export type ViewStatus =
   | {kind: "loading"; step: "runtime" | "build" | "files" | "apply"}
@@ -105,11 +106,14 @@ export class EngineView {
   /** What the version rule says of this preview, when it draws with something to say. */
   notice: VersionNotice | null = null;
   /**
-   * The last Story line asked for could not be reached: a line before it is an
-   * animation the engine cannot replay while jumping (PXPREVIEW1704/1705: a
-   * [camera], [depth], [tween]…). The picture is not that line's.
+   * Why the last Story line asked for is not on the canvas (null: it is).
+   * "blocked": a line before it is an animation the engine cannot replay
+   * while jumping (PXPREVIEW1704/1705: a [camera], [depth], [tween]…).
+   * "notInGame": its file is not in the compiled game (a scene the story
+   * index does not list, or a project without an index plays only
+   * Story/main.pxstory), so there is nothing to seek to and nothing drawn.
    */
-  seekBlocked = false;
+  seekProblem: SeekProblem = null;
   /** The project's engine version, sent with each apply (the module checks the rule too). */
   private projectEngineVersion: string | null = null;
   /** Whether the module shows one screen with sample data and follows reduced motion (engine df796dae on). */
@@ -286,10 +290,10 @@ export class EngineView {
       const drawn = await this.request({op: "render"});
       return {reply: drawn.ok ? drawn : {...drawn, ok: true}, seekMs: 0};
     }
-    this.seekBlocked = false;
+    this.seekProblem = null;
     if (story && !screen) {
       const reply = await this.request({op: "seek", ...story});
-      this.seekBlocked = blockedSeek(reply);
+      this.seekProblem = seekProblemOf(reply);
       // A line before the story's first stop after an in-place apply (the story moved on): applied whole, from its start.
       if (reply.needsStart) return this.applyTarget();
       this.focus = reply.focus ?? this.focus;
@@ -331,7 +335,7 @@ export class EngineView {
       }
       if (!target.story) return null;
       const reply = await this.request({op: "seek", ...target.story});
-      this.seekBlocked = blockedSeek(reply);
+      this.seekProblem = seekProblemOf(reply);
       // A line before the story's first stop, the story having moved on: from its start again.
       if (reply.needsStart) {
         const {reply: again} = await this.applyTarget();
@@ -427,7 +431,4 @@ export class EngineView {
   }
 }
 
-/** A seek that stopped at an earlier line the engine cannot replay while jumping. */
-function blockedSeek(reply: CoreReply): boolean {
-  return !reply.ok && reply.diagnostics.some((item) => item.code === "PXPREVIEW1704" || item.code === "PXPREVIEW1705");
-}
+export type {SeekProblem} from "./seek.ts";

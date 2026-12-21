@@ -7,7 +7,7 @@ import {useT} from "@/lib/i18n";
 import {preview} from "@/lib/i18n/messages/preview";
 import {useProject} from "@/lib/project/store";
 import {usePseudoPreview} from "@/lib/preview/pseudo";
-import {EngineView, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
+import {EngineView, type SeekProblem, type ViewStatus, type ViewTarget} from "@/lib/preview/engine-view";
 import type {PreviewEvent} from "@/lib/preview/protocol";
 import type {VersionNotice} from "@/lib/preview/version";
 import {failureLine, noticeLine, unavailableLine} from "@/lib/preview/wording";
@@ -76,8 +76,9 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
   const [status, setStatus] = useState<ViewStatus>({kind: "loading", step: "runtime"});
   const [drawn, setDrawn] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The line asked for is past an animation the engine cannot jump over: the placeholder (the sketch) instead.
-  const [blocked, setBlocked] = useState(false);
+  // The line asked for is past an animation the engine cannot jump over, or its scene is not in the game: the placeholder (the sketch) instead.
+  const [seekProblem, setSeekProblem] = useState<SeekProblem>(null);
+  const blocked = seekProblem !== null;
   const targetRef = useRef(target);
   targetRef.current = target;
   const onEventsRef = useRef(onEvents);
@@ -102,7 +103,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     const offEvents = view.onEvents((events) => onEventsRef.current?.(events));
     const rect = host.getBoundingClientRect();
     view.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-    void view.start(targetRef.current).then(() => setBlocked(view.seekBlocked));
+    void view.start(targetRef.current).then(() => setSeekProblem(view.seekProblem));
     onViewRef.current?.(view);
     const observer = new ResizeObserver(([entry]) => {
       if (entry) view.resize(entry.contentRect.width, entry.contentRect.height, window.devicePixelRatio || 1);
@@ -130,7 +131,7 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
     void view.show(targetRef.current).finally(() => {
       if (!live) return;
       setBusy(false);
-      setBlocked(view.seekBlocked);
+      setSeekProblem(view.seekProblem);
     });
     return () => { live = false; };
   }, [target, ready]);
@@ -171,13 +172,13 @@ function EngineSurface({target, placeholder, className, interactive = false, ani
           void viewRef.current?.pointer(event.clientX - rect.left, event.clientY - rect.top);
         } : undefined}
       />
-      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} blocked={blocked} notice={viewRef.current?.notice ?? null}
+      {badge && <StatusBadge status={status} drawn={showEngine} busy={busy} side={badgeSide} seekProblem={seekProblem} notice={viewRef.current?.notice ?? null}
         buildProblems={(viewRef.current?.buildDiagnostics ?? []).some((item) => item.severity === "error")} />}
     </div>
   );
 }
 
-function StatusBadge({status, drawn, busy, buildProblems, notice, blocked = false, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; notice: VersionNotice | null; blocked?: boolean; side?: "left" | "right"}) {
+function StatusBadge({status, drawn, busy, buildProblems, notice, seekProblem = null, side = "left"}: {status: ViewStatus; drawn: boolean; busy: boolean; buildProblems: boolean; notice: VersionNotice | null; seekProblem?: SeekProblem; side?: "left" | "right"}) {
   const t = useT(preview);
   let label: string;
   let detail: string;
@@ -193,9 +194,9 @@ function StatusBadge({status, drawn, busy, buildProblems, notice, blocked = fals
   } else if (status.kind === "loading" && !drawn) {
     label = t("sketch");
     detail = `${t(`loading.${status.step}`)} ${t("sketch.hint")}`;
-  } else if (blocked) {
+  } else if (seekProblem) {
     label = drawn ? t("engine") : t("sketch");
-    detail = t("seekBlocked");
+    detail = t(seekProblem === "notInGame" ? "notInGame" : "seekBlocked");
     tone = "warning";
   } else {
     label = t("engine");
