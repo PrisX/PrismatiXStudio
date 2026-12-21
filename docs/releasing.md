@@ -9,7 +9,7 @@ Two GitHub Actions workflows in `.github/workflows/`:
 
 Neither workflow publishes anything: attach the artifacts to a GitHub Release by
 hand once they look right. A manual Build run (`gh workflow run build.yml -f
-sign=false -f engine=0.1.0-rc.2`) is the dry run: unsigned installers for all
+sign=false -f engine=0.1.0-rc.7`) is the dry run: unsigned installers for all
 three systems with that engine release inside, nothing published (`-f
 engine=none` builds them without the engine). The engine's releases so far are
 pre-releases, which "the latest release" never picks: name one.
@@ -101,19 +101,34 @@ and passes it to `bundle-engine.mjs --official`. Native packs are
 release-signed with the `PRISMATIX_EXTENSION_SIGNING_KEY` secret; without it
 they carry a throwaway key and the run says it is a test build. Each job downloads only the four
 tarballs it installs (cli, authoring-sdk, runtime and its own system's
-native package; for 0.1.0-rc.2 on Windows `prisx-prismatix-cli-0.1.0-rc.2.tgz`,
-`prisx-prismatix-authoring-sdk-0.1.0-rc.2.tgz`, `prisx-prismatix-runtime-0.1.0-rc.2.tgz`
-and `prisx-prismatix-native-win32-x64-0.1.0-rc.2.tgz`: npm pack's names for the
-`@prisx/prismatix-*` packages) and `SHA256SUMS`. The artifacts are named
+native package; for 0.1.0-rc.7 on Windows `prisx-prismatix-cli-0.1.0-rc.7.tgz`,
+`prisx-prismatix-authoring-sdk-0.1.0-rc.7.tgz`, `prisx-prismatix-runtime-0.1.0-rc.7.tgz`
+and `prisx-prismatix-native-win32-x64-0.1.0-rc.7.tgz`: npm pack's names for the
+`@prisx/prismatix-*` packages), the WASM Preview and `SHA256SUMS`. The artifacts are named
 `...-engine-<version>` when the engine is inside.
 
-The engine's GitHub Release has no WASM Preview, so these installers bring no
-WASM Preview for the Studio's engine view (bridge/methods-preview.ts then looks
-for one elsewhere, as without the engine inside). To include it,
-build by hand: `node scripts/bundle-engine.mjs --packages <tarballs> --preview
-<folder>` with the engine's packaged WASM Preview of the same version (`pnpm run
-build:wasm-preview -- --package <folder>` in the engine), then `pnpm tauri build
---config src-tauri/tauri.engine.conf.json`.
+The WASM Preview draws the Studio's engine view: the Story stage, the Screens
+editor and the Play panel (`bridge/methods-preview.ts`). An installed Studio
+finds it only in `<resources>/engine/preview/`; without it those show sketches.
+From 0.1.0-rc.7 the engine release carries it as
+`prismatix-wasm-preview-<version>.tgz`. The workflow downloads it with the
+tarballs and passes it to `bundle-engine.mjs --preview <archive> --engine-commit
+<the tag's commit>`, which refuses it unless it is listed in and matches
+`SHA256SUMS` and its `preview-contract.json` names that version and commit. A
+release without it (0.1.0-rc.6 and earlier) fails the build rather than
+shipping an installer that only sketches. Only `prismatix-preview.mjs`,
+`prismatix-preview.wasm` and `preview-contract.json` go inside; the source map
+`prismatix-preview.wasm.map` (about 0.4 MB) stays out, since nothing in the
+Studio reads it. A build by hand does the same:
+
+    gh release download v<version> -R PrisX/PrismatiXEngine -D <tarballs> \
+      -p 'prisx-prismatix-*-<version>.tgz' -p 'prismatix-wasm-preview-*.tgz' -p SHA256SUMS
+    node scripts/bundle-engine.mjs --packages <tarballs> --version <version> \
+      --preview <tarballs>/prismatix-wasm-preview-<version>.tgz --engine-commit <tag commit>
+    pnpm tauri build --config src-tauri/tauri.engine.conf.json
+
+(`--preview` also takes a folder from the engine's `pnpm run build:wasm-preview
+-- --package <folder>`, for a local engine build.)
 
 ### The official extension packs inside
 

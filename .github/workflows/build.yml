@@ -110,9 +110,14 @@ jobs:
 
       # --- The engine inside ------------------------------------------------------
       # The engine's npm tarballs (cli, authoring-sdk, runtime and this system's
-      # native-<platform>-<arch>) come from a PrismatiXEngine GitHub Release and
-      # must match its SHA256SUMS; scripts/bundle-engine.mjs installs them into
-      # src-tauri/engine-bundle with the Node.js fetched above. Which release: the
+      # native-<platform>-<arch>) and its WASM Preview
+      # (prismatix-wasm-preview-<version>.tgz, which draws the Story stage, the
+      # Screens editor and the Play panel) come from a PrismatiXEngine GitHub
+      # Release and must match its SHA256SUMS; the Preview's contract must name
+      # the release's version and commit. scripts/bundle-engine.mjs checks them
+      # and installs them into src-tauri/engine-bundle with the Node.js fetched
+      # above. A release without the Preview (before 0.1.0-rc.7) fails the build:
+      # an installed Studio would show only sketches. Which release: the
       # run's `engine` input, else the ENGINE_VERSION repository variable, else the
       # latest. The repository is vars.ENGINE_REPOSITORY (default
       # PrisX/PrismatiXEngine); a private one needs an ENGINE_RELEASE_TOKEN secret
@@ -140,9 +145,15 @@ jobs:
               exit 1
             fi
           fi
+          # The commit the tag names: the WASM Preview must have been built from it.
+          if ! commit="$(gh api "repos/$ENGINE_REPOSITORY/commits/$tag" --jq .sha)"; then
+            echo "::error title=No engine commit::Could not read the commit of $tag in $ENGINE_REPOSITORY."
+            exit 1
+          fi
           {
             echo "version=${tag#v}"
             echo "tag=$tag"
+            echo "commit=$commit"
             echo "repository=$ENGINE_REPOSITORY"
           } >> "$GITHUB_OUTPUT"
           echo "::notice title=Engine inside::PrismatiX ${tag#v} from $ENGINE_REPOSITORY"
@@ -197,29 +208,35 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ENGINE_RELEASE_TOKEN || github.token }}
           TAG: ${{ steps.engine.outputs.tag }}
+          COMMIT: ${{ steps.engine.outputs.commit }}
           ENGINE_REPOSITORY: ${{ steps.engine.outputs.repository }}
           OFFICIAL: ${{ steps.official.outputs.ref }}
           OFFICIAL_SIGNED: ${{ steps.official.outputs.signed }}
         run: |
           packages="$RUNNER_TEMP/engine-packages"
           # Only what scripts/bundle-engine.mjs installs: the three JavaScript
-          # packages and this system's native package (the release also has
-          # every other system's, the Web Player and runtime archives, ~1 GB).
+          # packages, this system's native package and the WASM Preview (the
+          # release also has every other system's, the Web Player and runtime
+          # archives, ~1 GB).
           # The host is named as the script names it (process.platform-arch).
           host="$(node -p 'process.platform + "-" + process.arch')"
           version="${TAG#v}"
           gh release download "$TAG" --repo "$ENGINE_REPOSITORY" --dir "$packages" \
             --pattern "prisx-prismatix-cli-$version.tgz" --pattern "prisx-prismatix-authoring-sdk-$version.tgz" \
             --pattern "prisx-prismatix-runtime-$version.tgz" --pattern "prisx-prismatix-native-$host-$version.tgz" \
-            --pattern SHA256SUMS
+            --pattern "prismatix-wasm-preview-$version.tgz" --pattern SHA256SUMS
           test -f "$packages/SHA256SUMS" || { echo "::error::$TAG has no SHA256SUMS"; exit 1; }
+          preview="$packages/prismatix-wasm-preview-$version.tgz"
+          test -f "$preview" || { echo "::error title=No WASM Preview::$TAG has no prismatix-wasm-preview-$version.tgz; without it the installed Studio shows only sketches on the stage."; exit 1; }
           ls -l "$packages"
           official=()
           if [ -n "$OFFICIAL" ]; then
             official=(--official "$RUNNER_TEMP/official-packs")
             [ "$OFFICIAL_SIGNED" = "true" ] || official+=(--official-test-signatures)
           fi
-          node scripts/bundle-engine.mjs --packages "$packages" --version "$version" "${official[@]}"
+          # bundle-engine checks the Preview against SHA256SUMS and its contract against $version at $COMMIT, and fails otherwise.
+          node scripts/bundle-engine.mjs --packages "$packages" --version "$version" \
+            --preview "$preview" --engine-commit "$COMMIT" "${official[@]}"
 
       # --- Which signing secrets exist ------------------------------------------
       # Secrets cannot be tested in `if:`, so they pass through env to one step
