@@ -140,7 +140,9 @@ function transitionSlot(args: readonly StoryArg[], which: string): number {
 /**
  * `[camera push-in koharu 1s]` (engine 3072e160): the first word is a named
  * move (or else a preset); after a move, who it is about and how long in
- * either order. Other arguments are by name. -2: not one of these.
+ * either order. A time as the first word is how long (`[camera 300ms
+ * zoom=1.2]`, engine rc.6), not a preset. Other arguments are by name. -2:
+ * not one of these.
  */
 function cameraSlot(args: readonly StoryArg[], which: string): number {
   if (which !== "move" && which !== "value" && which !== "target" && which !== "duration") return -2;
@@ -148,12 +150,15 @@ function cameraSlot(args: readonly StoryArg[], which: string): number {
   if (named >= 0) return named;
   const slots = positionalIndexes(args);
   const first = slots[0];
+  const time = (slot: number) => durationMs(args[slot]!.raw) !== undefined;
+  const byName = args.some((arg) => arg.name === "move" || arg.name === "value");
   const firstIsMove = first !== undefined && isCameraMove(decodeStoryArgValue(args[first]!.raw));
+  const leadingTime = first !== undefined && !byName && !firstIsMove && time(first);
   if (which === "move") return firstIsMove && !args.some((arg) => arg.name === "move") ? first! : -1;
-  if (which === "value") return first !== undefined && !firstIsMove && !args.some((arg) => arg.name === "move") ? first : -1;
+  if (which === "value") return first !== undefined && !firstIsMove && !leadingTime && !args.some((arg) => arg.name === "move") ? first : -1;
+  if (leadingTime) return which === "duration" ? first! : -1;
   if (!firstIsMove) return -1;
   const after = slots.slice(1, 4);
-  const time = (slot: number) => durationMs(args[slot]!.raw) !== undefined;
   return (which === "duration" ? after.find(time) : after.find((slot) => !time(slot))) ?? -1;
 }
 

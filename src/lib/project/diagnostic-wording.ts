@@ -104,9 +104,9 @@ const catalogueWording: Record<string, Key> = {
   // Depth, the camera and performances (3072e160).
   PXSTORY1444: "camera.pickMoveHint", PXSTORY1445: "camera.amountHint", PXSTORY1446: "camera.pickWhoHint", PXSTORY1447: "camera.valuesHint",
   PXSTORY1448: "depth.pickWhoHint", PXSTORY1449: "depth.valueHint", PXSTORY1450: "perform.file.exampleHint", PXSTORY1451: "perform.pickHint",
-  PXSTORY1452: "perform.waitHint", PXSTORY1453: "perform.valuesHint", PXSTORY1454: "perform.stepAnyHint", PXBUILD1122: "perform.list.hint",
+  PXSTORY1452: "perform.waitHint", PXSTORY1453: "perform.valuesHint", PXSTORY1454: "perform.stepAnyHint", PXSTORY1455: "camera.keepOneHint", PXBUILD1122: "perform.list.hint",
   PXBUILD1123: "perform.list.missingHint",
-  // [motion] without its file; the same code also marks a camera move written with framing values (own rules below).
+  // [motion] without its file. Before rc.6 the same code also marked a camera move or preset written with framing values (PXSTORY1455 since).
   PXSTORY1220: "catalogue.motionFile",
   PXCLI1702: "ids.renewableHint", PXBUILD1058: "flow.routeOverridesOnceHint", PXBUILD1143: "screen.twoExtensionsAnyHint", PXUISTUDIO2146: "screen.itemConditionHint", PXUISTUDIO2147: "screen.itemBindingTypeHint",
 };
@@ -858,11 +858,12 @@ const performanceName = (name: string, file?: string) => translate(table, locale
   {name: performanceLabel(name), ...(file ? {file: baseName(file)} : {})});
 
 rule(["PXSTORY1444"], ownHint(/^(.+) is not a camera move$/u, (m) => ["camera.notMove", {move: m[1]!}], () => ["camera.pickMoveHint"]));
-// A named move or a preset written with a framed shot's values (the engine's hint for the code is [motion]'s).
+// A named move or a preset written with a framed shot's values: PXSTORY1455 since rc.6, PXSTORY1220 before.
 const cameraModes = () => ({move: translate(storyMessages, locale(), "cam.mode.move"), shot: translate(storyMessages, locale(), "cam.mode.shot")});
-rule(["PXSTORY1220"],
+rule(["PXSTORY1455", "PXSTORY1220"],
   ownHint(/^camera (\S+) cannot be combined with x, y, zoom, rotate, focus, blur or sway$/u, (m) => ["camera.moveWithShot", {move: cameraMove(m[1]!)}],
     () => ["camera.moveOrShotHint", cameraModes()]),
+  ownHint(/^camera \S+ is a preset, which cannot be combined with x, y, zoom, rotate, focus, blur or sway$/u, () => ["camera.presetWithValues"], () => ["camera.keepOneHint"]),
   ownHint(/^camera preset cannot be combined with x, y, or zoom$/u, () => ["camera.presetWithShot", {
     x: dressingParam("x", "camera"), y: dressingParam("y", "camera"), zoom: dressingParam("zoom", "camera")}], () => ["camera.keepOneHint"]));
 rule(["PXSTORY1445"], ownHint(/^camera amount must be a number from 0 to 4/u, () => ["camera.amount"], () => ["camera.amountHint"]));

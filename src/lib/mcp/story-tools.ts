@@ -303,7 +303,7 @@ function numberIn(block: CommandBlock, param: string, min: number, max: number, 
 
 /**
  * What the engine would refuse in a [camera] or [depth] line as written
- * (PXSTORY1220, 1444 to 1449), refused here before anything is written.
+ * (PXSTORY1455, 1444 to 1449), refused here before anything is written.
  */
 export function checkStageCommand(block: CommandBlock): void {
   const given = (param: string) => {

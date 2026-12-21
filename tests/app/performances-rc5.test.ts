@@ -138,13 +138,19 @@ test("removing the selected step (what Delete runs) is one undo step", async () 
   usePerformanceEditor.getState().close();
 });
 
-test("a camera move or preset written with framing values says so in four languages (PXSTORY1220)", () => {
-  const move = {code: "PXSTORY1220", message: "camera push-in cannot be combined with x, y, zoom, rotate, focus, blur or sway",
+test("a camera move or preset written with framing values says so in four languages (PXSTORY1455; PXSTORY1220 before rc.6)", () => {
+  const move = {code: "PXSTORY1455", message: "camera push-in cannot be combined with x, y, zoom, rotate, focus, blur or sway",
     hint: "Write the move alone ([camera push-in]), or the values alone in another [camera]"};
-  const preset = {code: "PXSTORY1220", message: "camera preset cannot be combined with x, y, or zoom", hint: "Name the motion file: [motion Assets/motion/wave.pxmotion]"};
+  // rc.6's preset message and hint (story.ts).
+  const preset = {code: "PXSTORY1455", message: "camera close-up is a preset, which cannot be combined with x, y, zoom, rotate, focus, blur or sway",
+    hint: "Write the preset alone ([camera close-up]), or the values alone: [camera zoom=1.2 300ms]"};
+  // rc.5 and earlier: the same problems under PXSTORY1220, with [motion]'s hint.
+  const oldMove = {...move, code: "PXSTORY1220"};
+  const oldPreset = {code: "PXSTORY1220", message: "camera preset cannot be combined with x, y, or zoom", hint: "Name the motion file: [motion Assets/motion/wave.pxmotion]"};
   assert.deepEqual(wordDiagnostic(move, "zh-TW"), {message: "「推近」不能和取景的數值一起用", hint: "只用「運鏡」或「取景」其中一種"});
+  assert.deepEqual(wordDiagnostic(preset, "zh-TW"), {message: "鏡頭預設不能和取景的數值一起用", hint: "留下其中一個就好"});
   for (const locale of ["zh-TW", "en", "ja", "zh-CN"] as const)
-    for (const record of [move, preset]) {
+    for (const record of [move, preset, oldMove, oldPreset]) {
       const worded = wordDiagnostic(record, locale)!;
       assert.ok(worded.message && worded.hint && !worded.engineHint, `${locale} ${record.message}`);
       assert.doesNotMatch(`${worded.message} ${worded.hint}`, /\[|push-in|\bmotion\b/u, `${locale}: ${worded.message} ${worded.hint}`);
