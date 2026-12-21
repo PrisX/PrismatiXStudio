@@ -223,9 +223,22 @@ export function setExpression(model: StoryDocumentModel, index: number, alias: s
   return insertLine(model, index, command("face", `${encodeValue(alias)} ${encodeValue(expression)}`));
 }
 
-/** The nearest `[camera]` on the way to `index` (the one framing the shot there), or -1. */
+/** A `[camera]` that frames a shot by its values (x, y, zoom ...), as the stage's frame tool writes it: no move, no preset. */
+function framesShot(block: CommandBlock): boolean {
+  if (readParam(block, "move") !== undefined || readParam(block, "value") !== undefined) return false;
+  return ["x", "y", "zoom", "rotate"].some((param) => readParam(block, param) !== undefined);
+}
+
+/**
+ * The `[camera]` framing the shot at `index`, or -1. Only the nearest
+ * `[camera]` on the way there counts, and only when it is a framed shot: a
+ * move, a preset or `[camera reset]` is direction the author wrote, which
+ * 回到自動 must not take away (taking a `[camera reset]` away would bring the
+ * move before it back, the opposite of going back to automatic).
+ */
 export function cameraRow(blocks: readonly StoryBlock[], index: number): number {
-  return pathBack(blocks, index).find((row) => blocks[row]?.kind === "command" && (blocks[row] as CommandBlock).name === "camera") ?? -1;
+  const row = pathBack(blocks, index).find((item) => blocks[item]?.kind === "command" && (blocks[item] as CommandBlock).name === "camera");
+  return row !== undefined && framesShot(blocks[row] as CommandBlock) ? row : -1;
 }
 
 const round = (value: number, places: number) => String(Number(value.toFixed(places)));

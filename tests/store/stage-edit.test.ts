@@ -17,7 +17,7 @@ import type {StoryDocumentModel} from "../../src/lib/story/model.ts";
 import {parseStoryText} from "../../src/lib/story/parse.ts";
 import {simulateStage} from "../../src/lib/story/stage.ts";
 import {
-  frameCamera, keepsStory, placeCharacter, removeCharacter, resetCamera, setBackground, setExpression, showCharacter, type StageEdit,
+  cameraRow, frameCamera, keepsStory, placeCharacter, removeCharacter, resetCamera, setBackground, setExpression, showCharacter, type StageEdit,
 } from "../../src/lib/story/stage-edit.ts";
 
 const scene = [
@@ -152,6 +152,23 @@ describe("stage gestures write the line an author would", () => {
     const reset = ok(resetCamera(model(again.text), rowOf(model(again.text), "ナレーション。")));
     assert.equal(reset.text, scene, "back to the scene as it was, byte for byte");
     assert.deepEqual(resetCamera(doc, row), {ok: false, reason: "noRow"});
+  });
+
+  test("回到自動 takes away only a framed shot: a camera move, a preset or [camera reset] the author wrote stays", () => {
+    for (const written of ["[camera reset]", "[camera rack-focus kei 1s]", "[camera push-in kei amount=0.4]", "[camera still]", "[camera reset duration=600ms]"]) {
+      const text = scene.replace("ナレーション。", `${written}\nナレーション。`);
+      const doc = model(text);
+      assert.deepEqual(cameraRow(doc.blocks, rowOf(doc, "ナレーション。")), -1, written);
+      assert.deepEqual(resetCamera(doc, rowOf(doc, "ナレーション。")), {ok: false, reason: "noRow"}, written);
+    }
+    // A move after a framed shot: the shot no longer frames what is shown, so nothing to take away either.
+    const moved = model(scene.replace("ナレーション。", "[camera x=10 y=0 zoom=1.2]\n[camera reset]\nナレーション。"));
+    assert.equal(cameraRow(moved.blocks, rowOf(moved, "ナレーション。")), -1);
+    // A framed shot further back (a line of text between) is still the one framing the line.
+    const shot = scene.replace("ナレーション。", "[camera x=10 y=0 zoom=1.2]\nナレーション。\n二度目。");
+    const back = model(shot);
+    const removed = ok(resetCamera(back, rowOf(back, "二度目。")));
+    assert.equal(removed.text, scene.replace("ナレーション。", "ナレーション。\n二度目。"));
   });
 
   test("a background replaces the [bg] that shows it, or starts from the selected line", () => {

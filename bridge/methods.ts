@@ -1,3 +1,4 @@
+import {compilesProject, oneAtATime} from "./compile-queue.ts";
 import {nameEncodings, restoreBackup, writeBackup} from "./backup.ts";
 import {spawn, type ChildProcess} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -1043,7 +1044,9 @@ export const methods: Record<string, Handler> = {
     await assertCommandAllowed(params);
     const located = await locateCli(params.projectRoot);
     if (!located.cli) throw Object.assign(new Error("No PrismatiX CLI was found for this project"), {code: "no-cli"});
-    const result = await execCli({cli: located.cli, sdk: located.sdk, delegate: located.delegate}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
+    const exec = () => execCli({cli: located.cli!, sdk: located.sdk, delegate: located.delegate}, params.args, params.cwd ?? params.projectRoot ?? homedir(), params.timeoutMs);
+    // A project's check and the Preview's build compile the same UI: one after the other (compile-queue.ts).
+    const result = params.projectRoot && compilesProject(params.args) ? await oneAtATime(params.projectRoot, exec) : await exec();
     return {...result, records: cliRecords(result.stdout, result.stderr)};
   },
   "proc.kill": async (params: {id: string}) => {

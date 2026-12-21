@@ -173,14 +173,24 @@ const building = new Map<string, Promise<LoadedGame | null>>();
  * diagnostics); null when there has never been one. Only where its files
  * are: the engine host fetches them (the page never holds the Runtime IR).
  */
+/** A failed build whose only problem is the bridge's own "the build stopped" (no problem in the project). */
+export function stoppedWithoutProblems(build: Pick<PreviewBuild, "ok" | "diagnostics">): boolean {
+  return !build.ok && build.diagnostics.length > 0 && build.diagnostics.every((item) => item.code === "PXSTUDIO-PREVIEW-BUILD");
+}
+
 export function loadGame(root: string, pseudo = false): Promise<LoadedGame | null> {
   // The pseudo-localised game (lib/preview/pseudo.ts) is a build of its own.
   const key = pseudo ? `${root}#pseudo` : root;
   const running = building.get(key);
   if (running) return running;
   const pending = (async () => {
-    const build = await call<PreviewBuild>("preview.build", {projectRoot: root, ...(pseudo ? {pseudo} : {})});
-    return build.runtimeIr ? {build} : null;
+    for (let attempt = 0; ; attempt += 1) {
+      const build = await call<PreviewBuild>("preview.build", {projectRoot: root, ...(pseudo ? {pseudo} : {})});
+      if (build.runtimeIr) return {build};
+      // A build that stopped without a word about the project (its CLI worker ran out of memory or
+      // crashed) says nothing about the game: build once more before showing "did not compile".
+      if (attempt > 0 || !stoppedWithoutProblems(build)) return null;
+    }
   })();
   building.set(key, pending);
   void pending.finally(() => building.delete(key)).catch(() => undefined);
