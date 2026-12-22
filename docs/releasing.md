@@ -94,10 +94,13 @@ GitHub Release and refuses tarballs that do not match. Which release: the
 an `ENGINE_RELEASE_TOKEN` secret that can read its releases. `engine: none`
 builds installers without the engine. The official extension packs go inside
 too when the `OFFICIAL_PACKS_REF` variable names a commit or tag of
-`PrisX/prismatix-extensions`: each job checks that repository out (with the
-`OFFICIAL_PACKS_TOKEN` secret while it is private), builds the release folder
-there with its own `node tools/check.mjs --no-play` (not that repository's CI)
-and passes it to `bundle-engine.mjs --official`. Native packs are
+`PrisX/prismatix-extensions` (public: no token): each job checks that
+repository out, builds the release folder there with its own `node
+tools/check.mjs --no-play` (not that repository's CI) and passes it to
+`bundle-engine.mjs --official`. A ref that cannot be fetched or a pack that
+does not build fails the job. Without the variable the installers have no
+packs, and the run warns "BUILT WITHOUT THE OFFICIAL PACKS" and repeats it in
+its summary; with it the summary lists the packs inside. Native packs are
 release-signed with the `PRISMATIX_EXTENSION_SIGNING_KEY` secret; without it
 they carry a throwaway key and the run says it is a test build. Each job downloads only the four
 tarballs it installs (cli, authoring-sdk, runtime and its own system's
@@ -133,7 +136,7 @@ Studio reads it. A build by hand does the same:
 ### The official extension packs inside
 
 The official packs (`prisx/map-select`, `prisx/tips`, `prisx/phone`,
-`prisx/live2d-cubism`) are built in the private repository
+`prisx/live2d-cubism`) are built in the public repository
 `PrisX/prismatix-extensions`, not in the engine. A build gets them as that
 repository's release folder: `node tools/check.mjs` there (it downloads the
 engine release pinned in its `engine.json`, builds and tests every pack and
@@ -150,9 +153,8 @@ refused too: a build for others takes release-signed ones, and
 unchanged to `<resources>/engine/official/`, which the Studio reads with the
 same checks (`bridge/official-packs.ts`).
 
-The build workflow does not do this yet: that repository's Actions cannot run
-(billing), so it publishes no release asset to download. Until it does,
-installers with the official packs are built by hand as above. A development
+The build workflow does the same from the commit `OFFICIAL_PACKS_REF` names
+(above); set it to a commit whose own CI ("Packs") is green. A development
 run finds `../prismatix-extensions/dist/` beside the Studio's folder, or the
 folder `PRISMATIX_OFFICIAL_PACKS` names.
 

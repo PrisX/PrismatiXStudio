@@ -11,6 +11,7 @@
 
 import {trustProject} from "../support/bridge-settings.ts";
 import assert from "node:assert/strict";
+import {existsSync} from "node:fs";
 import {mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
@@ -131,6 +132,8 @@ test("the wait is bounded: past it the run starts and the CLI says what holds th
   runGate.waitMs = 200;
   try {
     const first = await run(root, ["run", "--dev", "--keep-open", "--json", "--build-ms", "1500"]);
+    // The first holds the output before the second asks: on a busy computer it may take longer than the wait to start.
+    await until(() => existsSync(path.join(root, ".prismatix", ".output.lock")));
     const second = await run(root, ["run", "--dev", "--keep-open", "--json"]);
     await until(() => ended(second.id));
     assert.equal(exitOf(second.id), 1);

@@ -163,34 +163,40 @@ jobs:
       # OFFICIAL_PACKS_REF variable names (its own `node tools/check.mjs
       # --no-play`, which builds this system's native libraries and writes the
       # release folder), so this does not wait on that repository's CI; the
-      # next step puts it inside with the engine. Needs the OFFICIAL_PACKS_TOKEN
-      # secret while that repository is private. With the
-      # PRISMATIX_EXTENSION_SIGNING_KEY secret the native packages are release-signed; without it they carry a throwaway key and the build
-      # says so (a test build). Without the variable the installers carry no
-      # official packs, and the Extensions workspace offers none.
+      # next step puts it inside with the engine. That repository is public: no
+      # token is needed. With the PRISMATIX_EXTENSION_SIGNING_KEY secret the
+      # native packages are release-signed; without it they carry a throwaway
+      # key and the build says so (a test build). Once the variable names packs,
+      # a ref that cannot be fetched, a pack that does not build or packs missing
+      # from the bundle fail the build. Without the variable the installers carry
+      # no official packs (the Extensions workspace offers none), and the run
+      # says so in a warning and in its summary.
       - name: Look for the official packs
         id: official
-        if: steps.engine.outputs.version != ''
         shell: bash
         env:
+          ENGINE: ${{ steps.engine.outputs.version }}
           REF: ${{ vars.OFFICIAL_PACKS_REF }}
           KEY: ${{ secrets.PRISMATIX_EXTENSION_SIGNING_KEY }}
         run: |
-          if [ -z "$REF" ]; then
+          if [ -z "$ENGINE" ] || [ -z "$REF" ]; then
+            if [ -z "$ENGINE" ]; then why="this run builds without the engine (engine: none), which carries them"
+            else why="the OFFICIAL_PACKS_REF variable is not set (a commit or tag of PrisX/prismatix-extensions)"; fi
             echo "ref=" >> "$GITHUB_OUTPUT"
-            echo "::notice title=No official packs inside::Set the OFFICIAL_PACKS_REF variable (a commit or tag of PrisX/prismatix-extensions) and the OFFICIAL_PACKS_TOKEN secret."
+            echo "::warning title=BUILT WITHOUT THE OFFICIAL PACKS::The $RUNNER_OS installers of this run contain no official extension packs: $why."
+            echo "**$RUNNER_OS: built WITHOUT the official packs**: $why." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
           if [ -n "$KEY" ]; then echo "signed=true" >> "$GITHUB_OUTPUT"; else echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "::notice title=Official packs with test signatures::No PRISMATIX_EXTENSION_SIGNING_KEY secret: the native packs are signed with a throwaway key (a test build)."; fi
 
-      - uses: actions/checkout@v4
+      - name: Fetch the official packs' sources
+        uses: actions/checkout@v4
         if: steps.official.outputs.ref != ''
         with:
           repository: PrisX/prismatix-extensions
           ref: ${{ steps.official.outputs.ref }}
-          token: ${{ secrets.OFFICIAL_PACKS_TOKEN || github.token }}
           path: official-packs-source
           persist-credentials: false
 
@@ -237,6 +243,16 @@ jobs:
           # bundle-engine checks the Preview against SHA256SUMS and its contract against $version at $COMMIT, and fails otherwise.
           node scripts/bundle-engine.mjs --packages "$packages" --version "$version" \
             --preview "$preview" --engine-commit "$COMMIT" "${official[@]}"
+          if [ -n "$OFFICIAL" ]; then
+            # What went inside, read back from the bundle the installers are made of.
+            packs="$(node -e '
+              const index = JSON.parse(require("node:fs").readFileSync("src-tauri/engine-bundle/official/index.json", "utf8"));
+              if (!index.packs?.length) throw new Error("the bundle has no official packs");
+              console.log(index.packs.map((pack) => pack.id + " " + pack.version).join(", ") + " (commit " + index.commit + ")");
+            ')"
+            echo "Official packs inside: $packs"
+            echo "$RUNNER_OS: official packs inside: $packs" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       # --- Which signing secrets exist ------------------------------------------
       # Secrets cannot be tested in `if:`, so they pass through env to one step

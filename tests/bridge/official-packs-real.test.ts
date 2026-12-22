@@ -36,8 +36,11 @@ test("the release folder's packs are listed from index.json and their files are 
       assert.ok(pack.displayNames?.[locale], `${pack.id} is named in ${locale}`);
       assert.ok(pack.descriptions?.[locale], `${pack.id} is described in ${locale}`);
     }
-    assert.ok((pack.screenshots ?? []).length > 0 && pack.screenshots!.every((shot) => existsSync(shot)), `${pack.id} shows its screenshots`);
-    assert.equal(pack.preview, pack.screenshots![0]);
+    // Live2D brings no pictures (the author supplies the model): its card shows the placeholder.
+    const pictures = pack.screenshots ?? [];
+    assert.equal(pictures.length > 0, pack.id !== "prisx/live2d-cubism", `${pack.id}'s screenshots`);
+    assert.ok(pictures.every((shot) => existsSync(shot)), `${pack.id}'s screenshots are there`);
+    assert.equal(pack.preview, pictures[0] ?? null);
     assert.ok(pack.guide && existsSync(pack.guide), `${pack.id}'s guide`);
     assert.ok(pack.file?.endsWith(`prisx-${pack.name}-${pack.version}.pxext`) && existsSync(pack.file), `${pack.id}'s package`);
     const checked = await (methods["official.file"] as (params: {name: string}) => Promise<{file: string}>)({name: pack.name});
