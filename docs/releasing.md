@@ -101,7 +101,9 @@ tools/check.mjs --no-play` (not that repository's CI) and passes it to
 does not build fails the job. Without the variable the installers have no
 packs, and the run warns "BUILT WITHOUT THE OFFICIAL PACKS" and repeats it in
 its summary; with it the summary lists the packs inside. Native packs are
-release-signed with the `PRISMATIX_EXTENSION_SIGNING_KEY` secret; without it
+release-signed with the `PRISMATIX_EXTENSION_SIGNING_KEY` secret (the text of
+the PEM file `prismatix extension keygen` writes; the job keeps it in a
+restricted temporary file while it packs, then removes it); without it
 they carry a throwaway key and the run says it is a test build. Each job downloads only the four
 tarballs it installs (cli, authoring-sdk, runtime and its own system's
 native package; for 0.1.0-rc.7 on Windows `prisx-prismatix-cli-0.1.0-rc.7.tgz`,

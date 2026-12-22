@@ -205,8 +205,22 @@ jobs:
         shell: bash
         working-directory: official-packs-source
         env:
-          PRISMATIX_EXTENSION_SIGNING_KEY: ${{ secrets.PRISMATIX_EXTENSION_SIGNING_KEY }}
-        run: node tools/check.mjs --no-play --output "$RUNNER_TEMP/official-packs"
+          SIGNING_KEY_PEM: ${{ secrets.PRISMATIX_EXTENSION_SIGNING_KEY }}
+        run: |
+          # check.mjs takes the key as a file. The secret's text goes to one only this
+          # user can read, outside the workspace, removed when the step ends however it ends.
+          if [ -n "$SIGNING_KEY_PEM" ]; then
+            umask 077
+            key_folder="$(mktemp -d "${RUNNER_TEMP//\\//}/extension-key.XXXXXXXX")"
+            trap 'rm -f "$key_folder/key.pem"; rmdir "$key_folder"' EXIT
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$key_folder")" /inheritance:r /grant:r "$(whoami):(OI)(CI)F" > /dev/null
+            fi
+            printf '%s\n' "$SIGNING_KEY_PEM" > "$key_folder/key.pem"
+            export PRISMATIX_EXTENSION_SIGNING_KEY="$key_folder/key.pem"
+          fi
+          unset SIGNING_KEY_PEM
+          node tools/check.mjs --no-play --output "${RUNNER_TEMP//\\//}/official-packs"
 
       - name: Put the engine inside
         if: steps.engine.outputs.version != ''
